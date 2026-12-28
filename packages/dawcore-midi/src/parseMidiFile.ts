@@ -31,13 +31,12 @@ export interface ParsedMidi {
   /** Song name from MIDI header (empty string when not set) */
   name: string;
   /**
-   * Every tempo and time signature of the file, in its own ticks (`ppqn` says how
-   * many make a quarter note), as `arrangement.setMusicalTime()` takes them. A list
-   * is empty when the file has none, which plays at 120 bpm or in 4/4. Time
+   * Every tempo and time signature of the file, in quarter notes, as
+   * `arrangement.setMusicalTime()` takes them. A list is empty when the file has none, which plays at 120 bpm or in 4/4. Time
    * signatures a song cannot count in (one off the bar line of the one before) are
    * left out, all of them, with a warning.
    */
-  musicalTime: MusicalTime & { readonly ppqn: number };
+  musicalTime: MusicalTime;
 }
 
 export interface ParseMidiOptions {
@@ -114,7 +113,7 @@ export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {})
   const parsedTracks: ParsedMidiTrack[] = midi.tracks
     .filter((track) => track.notes.length > 0)
     .map((track) => {
-      const notes = mapNotes(track, musicalTime.ppqn);
+      const notes = mapNotes(track, midi.header.ppq);
       const instrument = track.instrument.name;
       const programNumber = track.instrument.number;
       // Channel 9 = GM percussion. Use "Drums" for clarity.

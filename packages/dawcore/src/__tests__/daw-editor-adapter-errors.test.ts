@@ -988,7 +988,7 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
 describe('<daw-editor>: a tempo change while the adapter throws (#1237)', () => {
   it('the tempo stands: one daw-error, no warning', async () => {
     const { editor, fake, a, trackId } = await setup();
-    editor._arrangement.updateTrack(trackId, (t) => ({ ...t, timebase: 'ticks' }));
+    editor._arrangement.updateTrack(trackId, (t) => ({ ...t, timebase: 'beats' }));
     editor._arrangement.moveClip(a, 0.5);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const errors = adapterDownWithNewErrors(fake);

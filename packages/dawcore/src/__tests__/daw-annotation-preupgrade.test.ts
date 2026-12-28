@@ -30,14 +30,14 @@ describe('<daw-annotation> properties set before its definition', () => {
     a.id = 'a';
     a.start = 5;
     a.end = 6;
-    a.startTick = 480;
-    a.endTick = 960;
+    a.startBeat = 0.5;
+    a.endBeat = 1;
     const c = document.createElement('daw-annotation') as unknown as Data;
     c.id = 'c';
     c.start = 9;
     c.end = '10';
-    c.startTick = 1920;
-    c.endTick = 2880;
+    c.startBeat = 2;
+    c.endBeat = 3;
     track.append(a, c);
     await nextTask();
     expect(track.annotations).toEqual([]); // not upgraded: pending
@@ -45,8 +45,8 @@ describe('<daw-annotation> properties set before its definition', () => {
     await nextTask();
     await nextTask();
     expect(track.annotations).toEqual([
-      { id: 'a', start: 5, end: 6, startTick: 480, endTick: 960, lines: [''] },
-      { id: 'c', start: 9, end: 10, startTick: 1920, endTick: 2880, lines: [''] },
+      { id: 'a', start: 5, end: 6, startBeat: 0.5, endBeat: 1, lines: [''] },
+      { id: 'c', start: 9, end: 10, startBeat: 2, endBeat: 3, lines: [''] },
     ]);
     for (const el of [a, c]) {
       expect(Object.prototype.hasOwnProperty.call(el, 'start')).toBe(false);

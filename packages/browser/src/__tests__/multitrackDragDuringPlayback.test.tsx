@@ -69,7 +69,6 @@ function createFakeAdapter() {
   };
   const adapter = {
     audioContext: audioContext as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},

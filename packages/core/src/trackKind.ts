@@ -84,7 +84,7 @@ export function assertTrackKind(track: NewTrack): void {
  * that kind (an empty track keeps the kind it has). A track holding both comes
  * back as two: the audio track keeps the id, the MIDI track gets `midiTrackId`
  * (default: the id + '-midi') and copies of the name, volume, pan, mute and solo.
- * A `timebase` stays on the audio track: a MIDI track is always in ticks.
+ * A `timebase` stays on the audio track: a MIDI track is always in beats.
  */
 export function splitTrackByKind(
   // `kind` optional: data saved before tracks had a kind does not have one.

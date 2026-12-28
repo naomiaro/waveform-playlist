@@ -1,3 +1,5 @@
+import type { MeterChange } from '../meterChanges';
+
 export interface MeterEntry {
   tick: number;
   numerator: number;
@@ -11,20 +13,18 @@ export interface MeterEntry {
  * to 1, we count how many beats were in the previous bar and derive the numerator.
  *
  * @param beats - Array of beat events with `time` (seconds) and `beat` (1-indexed number).
- * @param firstBeatTick - The tick position of beats[0] on the timeline.
- * @param ppqn - Ticks per quarter note (ticks per beat).
- * @returns Array of MeterEntry sorted by tick. Always includes an entry at tick 0.
+ * @param firstBeat - Where beats[0] is on the timeline, in quarter notes from 0.
+ * @returns The time signatures in order. Always includes one at beat 0.
  */
 export function detectMeterChanges(
   beats: { time: number; beat: number }[],
-  firstBeatTick: number,
-  ppqn: number
-): MeterEntry[] {
+  firstBeat: number
+): MeterChange[] {
   const DEFAULT_NUMERATOR = 4;
   const DENOMINATOR = 4;
 
-  const defaultResult: MeterEntry[] = [
-    { tick: 0, numerator: DEFAULT_NUMERATOR, denominator: DENOMINATOR },
+  const defaultResult: MeterChange[] = [
+    { beat: 0, numerator: DEFAULT_NUMERATOR, denominator: DENOMINATOR },
   ];
 
   if (beats.length === 0) {
@@ -56,38 +56,38 @@ export function detectMeterChanges(
   }
 
   // Build raw meter entries: emit a new entry only when numerator changes
-  const rawEntries: MeterEntry[] = [];
+  const rawEntries: MeterChange[] = [];
   let prevNumerator = -1;
 
   for (const bar of bars) {
     const numerator = bar.count;
     if (numerator !== prevNumerator) {
-      const tick = firstBeatTick + bar.beatIndex * ppqn;
-      rawEntries.push({ tick, numerator, denominator: DENOMINATOR });
+      const beat = firstBeat + bar.beatIndex;
+      rawEntries.push({ beat, numerator, denominator: DENOMINATOR });
       prevNumerator = numerator;
     }
   }
 
-  // Ensure tick 0 is always present
+  // Ensure beat 0 is always present
   if (rawEntries.length === 0) {
     return defaultResult;
   }
 
-  if (rawEntries[0].tick === 0) {
+  if (rawEntries[0].beat === 0) {
     return rawEntries;
   }
 
-  // First entry is after tick 0 — prepend tick 0 with the same numerator
-  const tick0Entry: MeterEntry = {
-    tick: 0,
+  // First entry is after beat 0 — prepend beat 0 with the same numerator
+  const beat0Entry: MeterChange = {
+    beat: 0,
     numerator: rawEntries[0].numerator,
     denominator: DENOMINATOR,
   };
 
-  // If the first raw entry has the same numerator as tick 0, we don't need it as a
+  // If the first raw entry has the same numerator as beat 0, we don't need it as a
   // separate entry (they'd be adjacent duplicates). Drop the first raw entry and use
-  // the tick-0 entry to represent it.
-  const rest = rawEntries[0].numerator === tick0Entry.numerator ? rawEntries.slice(1) : rawEntries;
+  // the beat-0 entry to represent it.
+  const rest = rawEntries[0].numerator === beat0Entry.numerator ? rawEntries.slice(1) : rawEntries;
 
-  return [tick0Entry, ...rest];
+  return [beat0Entry, ...rest];
 }

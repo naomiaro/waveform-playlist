@@ -6,17 +6,16 @@
  * an array or a Map it has replaced, so a reference is a snapshot.
  */
 
-import type { ArrangementTrack, ClipId, TrackId } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipId, MusicalTime, TrackId } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { countedIn, type KeptTime } from '../musicalTime';
 
 export type Tracks = readonly ArrangementTrack[];
 
 /** The tempos and time signatures an undo step has set: those before it, and its own. */
 export interface TimeChange {
-  readonly from: KeptTime;
-  readonly to: KeptTime;
+  readonly from: MusicalTime;
+  readonly to: MusicalTime;
 }
 
 /** The tracks and the mix from one moment: an undo or redo step, a transaction's base. */
@@ -133,13 +132,6 @@ export function withStateTracks(state: SavedState, tracks: Tracks): SavedState {
   return tracks === state.tracks ? state : { ...state, tracks };
 }
 
-/** The tempos of an edit, those that were given before any engine counted in the first one's ppqn. */
-export function withTimeIn<T extends { readonly time?: TimeChange }>(edit: T, ppqn: number): T {
-  if (!edit.time) return edit;
-  const { from, to } = edit.time;
-  return { ...edit, time: { from: countedIn(from, ppqn), to: countedIn(to, ppqn) } };
-}
-
 /** The steps without the tempos `isGone` picks; the same `history` when it picks none. */
 export function withoutTimes(history: History, isGone: (time: TimeChange) => boolean): History {
   const picks = ({ time }: SavedState) => time !== undefined && isGone(time);
@@ -148,26 +140,6 @@ export function withoutTimes(history: History, isGone: (time: TimeChange) => boo
     picks(state) ? { ...state, time: undefined } : state
   );
 }
-
-/** Without the steps that set nothing but tempos that `isUnheard` says play the same. */
-export function withoutUnheard(
-  { undo, redo }: History,
-  current: SavedState,
-  isUnheard: (time: TimeChange) => boolean
-): History {
-  // Both lists end with the step next to the current state.
-  const kept = (steps: readonly SavedState[]) =>
-    steps.filter(
-      (step, i) =>
-        !step.time ||
-        !isUnheard(step.time) ||
-        !sameStateByContent(step, steps[i + 1] ?? current, new Set())
-    );
-  return { undo: kept(undo), redo: kept(redo) };
-}
-
-export const withTimesIn = (history: History, ppqn: number): History =>
-  mapHistoryStates(history, (state) => withTimeIn(state, ppqn));
 
 /** Every step with its tracks passed through `map` (the mixes are kept). */
 export function mapHistoryTracks(history: History, map: (tracks: Tracks) => Tracks): History {

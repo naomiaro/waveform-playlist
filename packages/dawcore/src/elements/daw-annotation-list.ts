@@ -15,22 +15,23 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
 } from '@waveform-playlist/core';
-import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
+import type { AnnotationData } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
 import { ownerForHost } from '../annotations/track-annotations';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
+import { BEAT_UNITS_PER_QUARTER, beatUnits, isBeatBasedAnnotation } from '@waveform-playlist/core';
+import type { MeterChange, SongTempo } from '@waveform-playlist/core';
+import { meterUnits } from '../utils/beat-view';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
 interface AnnotationListHostEditor extends HTMLElement {
-  _secondsToTicks(seconds: number): number;
-  _meterEntries: readonly MeterEntry[];
-  ppqn: number;
+  _songTempo(): SongTempo;
+  _meters: readonly MeterChange[];
 }
 
 /** What the playing mark reads of the host editor. */
@@ -440,11 +441,13 @@ export class DawAnnotationListElement extends LitElement {
   ): string {
     if (this.timeDisplay === 'bars') {
       if (editor) {
-        const ticks = isTickBased(a);
-        const startTick = ticks ? (a.startTick as number) : editor._secondsToTicks(a.start);
-        const endTick = ticks ? (a.endTick as number) : editor._secondsToTicks(a.end);
-        const start = ticksToBarBeat(startTick, editor._meterEntries, editor.ppqn);
-        const end = ticksToBarBeat(endTick, editor._meterEntries, editor.ppqn);
+        const { secondsToBeat } = editor._songTempo();
+        const beats = isBeatBasedAnnotation(a)
+          ? [a.startBeat as number, a.endBeat as number]
+          : [secondsToBeat(a.start), secondsToBeat(a.end)];
+        const [start, end] = beats.map((beat) =>
+          ticksToBarBeat(beatUnits(beat), meterUnits(editor._meters), BEAT_UNITS_PER_QUARTER)
+        );
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
       }
       if (!this._warnedNoEditorForBars && !editorPending) {
@@ -465,7 +468,7 @@ export class DawAnnotationListElement extends LitElement {
    * the no-editor warning, and draw bars once it is defined.
    */
   private _barsEditor(track: Element): AnnotationListHostEditor | null {
-    const editor = hostEditorOf<AnnotationListHostEditor>(track, '_secondsToTicks');
+    const editor = hostEditorOf<AnnotationListHostEditor>(track, '_songTempo');
     if (!editor && !this._awaitingEditor && this._listeners && editorNotDefinedYet(track)) {
       this._awaitingEditor = true;
       whenEditorDefined(this._listeners.signal, () => {

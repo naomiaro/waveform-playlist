@@ -55,7 +55,7 @@ describe('an audio track goes by its timebase, else by scale-mode', () => {
   it.each([
     ['', 'temporal', 2],
     ['', 'beats', 4],
-    ['timebase="ticks"', 'temporal', 4],
+    ['timebase="beats"', 'temporal', 4],
     ['timebase="seconds"', 'beats', 2],
   ])('%s in %s: the clip at 2 s is at %d s at half the tempo', async (track, mode, start) => {
     const { editor } = await mount({ track, editor: { 'scale-mode': mode } });
@@ -107,59 +107,59 @@ describe('<daw-track timebase>', () => {
     expect(plain.el.timebase).toBeNull();
     expect('timebase' in plain.held()).toBe(false);
     expect(plain.editor.tracks[0].timebase).toBeNull();
-    const ticks = await mount({ track: 'timebase="ticks"' });
-    expect(ticks.el.timebase).toBe('ticks');
-    expect(ticks.held().timebase).toBe('ticks');
-    expect(ticks.editor.tracks[0].timebase).toBe('ticks');
+    const ticks = await mount({ track: 'timebase="beats"' });
+    expect(ticks.el.timebase).toBe('beats');
+    expect(ticks.held().timebase).toBe('beats');
+    expect(ticks.editor.tracks[0].timebase).toBe('beats');
   });
 
   it('live: a set moves nothing and is one undo step; the attribute stays', async () => {
     const { editor, el, held } = await mount({ track: 'timebase="seconds"' });
-    el.timebase = 'ticks';
-    expect(held()).toMatchObject({ timebase: 'ticks', clips: [{ start: 2 }] });
+    el.timebase = 'beats';
+    expect(held()).toMatchObject({ timebase: 'beats', clips: [{ start: 2 }] });
     expect(el.getAttribute('timebase')).toBe('seconds');
     editor.undo();
     expect(el.timebase).toBe('seconds');
     expect(editor.canUndo).toBe(false);
     editor.redo();
-    expect(el.timebase).toBe('ticks');
+    expect(el.timebase).toBe('beats');
     el.timebase = null;
     expect(held().timebase).toBeUndefined();
   });
 
   it('the same value again is no undo step', async () => {
-    const { editor, el } = await mount({ track: 'timebase="ticks"' });
-    el.timebase = 'ticks';
-    editor.updateTrack(el.trackId, { timebase: 'ticks' });
+    const { editor, el } = await mount({ track: 'timebase="beats"' });
+    el.timebase = 'beats';
+    editor.updateTrack(el.trackId, { timebase: 'beats' });
     expect(editor.canUndo).toBe(false);
   });
 
   it('a new attribute is a set; removing it leaves the track without one', async () => {
     const { el, held } = await mount();
-    el.setAttribute('timebase', 'ticks');
-    expect(held().timebase).toBe('ticks');
+    el.setAttribute('timebase', 'beats');
+    expect(held().timebase).toBe('beats');
     el.removeAttribute('timebase');
     expect(held().timebase).toBeUndefined();
   });
 
   it('a value that is none is ignored with a warning', async () => {
     const warn = warnings();
-    const { el, held } = await mount({ track: 'timebase="beats"' });
+    const { el, held } = await mount({ track: 'timebase="bars"' });
     expect(held().timebase).toBeUndefined();
-    el.timebase = 'Ticks';
+    el.timebase = 'Beats';
     expect(el.timebase).toBeNull();
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
-      expect.stringMatching(/<daw-track>: timebase must be 'seconds' or 'ticks', got .*beats/),
-      expect.stringMatching(/<daw-track>: timebase must be 'seconds' or 'ticks', got .*Ticks/),
+      expect.stringMatching(/<daw-track>: timebase must be 'seconds' or 'beats', got .*bars/),
+      expect.stringMatching(/<daw-track>: timebase must be 'seconds' or 'beats', got .*Beats/),
     ]);
   });
 
   it('a value that is none leaves the one the track has', async () => {
     const warn = warnings();
-    const { el, held } = await mount({ track: 'timebase="ticks"' });
-    el.timebase = 'beats';
-    expect(el.timebase).toBe('ticks');
-    expect(held().timebase).toBe('ticks');
+    const { el, held } = await mount({ track: 'timebase="beats"' });
+    el.timebase = 'bars';
+    expect(el.timebase).toBe('beats');
+    expect(held().timebase).toBe('beats');
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -175,66 +175,66 @@ describe('<daw-track timebase>', () => {
     el.timebase = 'seconds';
     expect(el.timebase).toBeNull();
     expect(warn).toHaveBeenCalledTimes(2);
-    expect(warn.mock.calls[0][0]).toMatch(/a MIDI track's timebase is 'ticks'/);
+    expect(warn.mock.calls[0][0]).toMatch(/a MIDI track's timebase is 'beats'/);
   });
 });
 
 describe('addTrack() and updateTrack() take a timebase', () => {
   it('addTrack: the track enters with it, and says so while it waits', async () => {
     const { editor } = await mount({ adapter: false });
-    void editor.addTrack({ name: 'A', timebase: 'ticks' }).catch(() => {});
-    expect(editor.tracks.map((t: any) => [t.name, t.timebase])).toContainEqual(['A', 'ticks']);
+    void editor.addTrack({ name: 'A', timebase: 'beats' }).catch(() => {});
+    expect(editor.tracks.map((t: any) => [t.name, t.timebase])).toContainEqual(['A', 'beats']);
     editor.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter;
     await settle(editor);
-    expect(editor.arrangement.getTracks().map((t: any) => t.timebase)).toContain('ticks');
+    expect(editor.arrangement.getTracks().map((t: any) => t.timebase)).toContain('beats');
   });
 
   it('updateTrack: one undo step, on a waiting track too', async () => {
     const { editor, el, held } = await mount();
-    editor.updateTrack(el.trackId, { timebase: 'ticks' });
-    expect(held().timebase).toBe('ticks');
+    editor.updateTrack(el.trackId, { timebase: 'beats' });
+    expect(held().timebase).toBe('beats');
     editor.undo();
     expect(held().timebase).toBeUndefined();
 
     const waiting = await mount({ adapter: false });
-    waiting.editor.updateTrack(waiting.el.trackId, { timebase: 'ticks' });
-    expect(waiting.el.timebase).toBe('ticks');
+    waiting.editor.updateTrack(waiting.el.trackId, { timebase: 'beats' });
+    expect(waiting.el.timebase).toBe('beats');
     void waiting.editor.addTrack({ name: 'B' }).catch(() => {});
     const b = waiting.editor.tracks.find((t: any) => t.name === 'B');
-    waiting.editor.updateTrack(b.trackId, { timebase: 'ticks' });
-    expect(waiting.editor.tracks.find((t: any) => t.name === 'B').timebase).toBe('ticks');
+    waiting.editor.updateTrack(b.trackId, { timebase: 'beats' });
+    expect(waiting.editor.tracks.find((t: any) => t.name === 'B').timebase).toBe('beats');
   });
 
   it("a bad value and a MIDI track's 'seconds' are ignored with a warning", async () => {
     const warn = warnings();
-    const { editor, el, held } = await mount({ track: 'timebase="ticks"' });
-    editor.updateTrack(el.trackId, { timebase: 'beats' });
-    expect(held().timebase).toBe('ticks');
+    const { editor, el, held } = await mount({ track: 'timebase="beats"' });
+    editor.updateTrack(el.trackId, { timebase: 'bars' });
+    expect(held().timebase).toBe('beats');
     await editor.addTrack({ name: 'M', midi: { notes: NOTES }, timebase: 'seconds' });
     expect(editor.arrangement.getTracks()[1].timebase).toBeUndefined();
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
       expect.stringMatching(/editor\.updateTrack: timebase must be/),
-      expect.stringMatching(/editor\.addTrack: a MIDI track's timebase is 'ticks'/),
+      expect.stringMatching(/editor\.addTrack: a MIDI track's timebase is 'beats'/),
     ]);
   });
 
   it('on a track that still waits: the same rules, and the call is named', async () => {
     const warn = warnings();
-    const { editor, el } = await mount({ track: 'timebase="ticks"', adapter: false });
+    const { editor, el } = await mount({ track: 'timebase="beats"', adapter: false });
     editor.updateTrack(el.trackId, { name: 'New' });
-    editor.updateTrack(el.trackId, { timebase: 'beats' });
-    expect(el.timebase).toBe('ticks');
+    editor.updateTrack(el.trackId, { timebase: 'bars' });
+    expect(el.timebase).toBe('beats');
     void editor.addTrack({ name: 'M', midi: { notes: NOTES } }).catch(() => {});
     const m = editor.tracks.find((t: any) => t.name === 'M');
     editor.updateTrack(m.trackId, { timebase: 'seconds' });
     expect(editor.tracks.find((t: any) => t.name === 'M').timebase).toBeNull();
     el.kind = 'midi';
     editor.updateTrack(el.trackId, { timebase: 'seconds' });
-    expect(el.timebase).toBe('ticks');
+    expect(el.timebase).toBe('beats');
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
       expect.stringMatching(/editor\.updateTrack: timebase must be/),
-      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'ticks'/),
-      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'ticks'/),
+      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'beats'/),
+      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'beats'/),
     ]);
   });
 

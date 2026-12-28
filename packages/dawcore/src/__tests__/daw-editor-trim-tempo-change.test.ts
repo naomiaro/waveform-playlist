@@ -9,6 +9,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { temposOf } from './helpers/song-tempo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -24,18 +25,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** 1920 ticks a second, and `later` a second from `from` seconds on. */
+/** 120 bpm, and `later` from `from` seconds on. */
 function setTempo(editor: Editor, later: number, from = 0.5) {
-  const tickOf = from * 1920;
-  editor.secondsToTicks = (s: number) => (s < from ? s * 1920 : tickOf + (s - from) * later);
-  editor.ticksToSeconds = (t: number) => (t < tickOf ? t / 1920 : from + (t - tickOf) / later);
+  editor.arrangement.setMusicalTime({ tempos: temposOf(120, [from * 2, later]), meters: [] });
 }
 
 const pointer = (type: string, clientX: number) =>
   new PointerEvent(type, { clientX, pointerId: 1, isPrimary: true, bubbles: true });
 
 /** A clip of 2 s from 0 s, at 4 ticks a pixel: 960 px wide at 120 bpm. */
-async function mounted({ callbacks }: { callbacks: boolean }) {
+async function mounted({ hasSecondTempo }: { hasSecondTempo: boolean }) {
   const editor: Editor = await mountEditor({
     adapter: makeFakeAdapter({ sampleRate: 48000 }).adapter,
     before: (e) => {
@@ -45,7 +44,7 @@ async function mounted({ callbacks }: { callbacks: boolean }) {
     },
   });
   Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
-  if (callbacks) setTempo(editor, 1920);
+  if (hasSecondTempo) setTempo(editor, 120);
   const clip = createClipFromSeconds({ start: 0, duration: 2, audioBuffer: makeAudioBuffer(3) });
   editor.arrangement.addTrack(createTrack({ name: 't', clips: [clip] }));
   const settled = async () => {
@@ -84,14 +83,14 @@ async function mounted({ callbacks }: { callbacks: boolean }) {
 describe('<daw-editor>: the tempo changes while an edge is held', () => {
   const changes: Array<[string, boolean, (editor: Editor) => void, string]> = [
     ['bpm', false, (editor) => (editor.bpm = 60), '480px'],
-    ['the tempo callbacks', true, (editor) => setTempo(editor, 960), '600px'],
+    ['a tempo after the first', true, (editor) => setTempo(editor, 60), '600px'],
   ];
-  for (const [name, callbacks, change, width] of changes) {
+  for (const [name, hasSecondTempo, change, width] of changes) {
     it.each(['left', 'right'] as const)(
       `${name}: the trim of the %s edge is cancelled, and the box is as wide as the clip`,
       async (edge) => {
         const { editor, settled, box, trims, hold, move, release, duration } = await mounted({
-          callbacks,
+          hasSecondTempo,
         });
         expect(box().width).toBe('960px');
         const inward = edge === 'left' ? 48 : -48;
@@ -114,9 +113,9 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     );
   }
 
-  for (const [name, callbacks, change, width] of changes) {
+  for (const [name, hasSecondTempo, change, width] of changes) {
     it(`${name}: a move is cancelled, and the box is as wide as the clip`, async () => {
-      const { editor, settled, box, hold, move, release } = await mounted({ callbacks });
+      const { editor, settled, box, hold, move, release } = await mounted({ hasSecondTempo });
       const moves = vi.fn();
       editor.addEventListener('daw-clip-move', moves);
       hold('header', 48);
@@ -168,7 +167,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     it.each(['left', 'right'] as const)(
       `a zoom by ${name}: the trim of the %s edge is cancelled`,
       async (edge) => {
-        const page = await mounted({ callbacks: false });
+        const page = await mounted({ hasSecondTempo: false });
         const { editor, settled, box, trims, hold, move, release, duration } = page;
         before(editor);
         await settled();
@@ -192,7 +191,9 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
 
   for (const [name, before, zoom, , after] of zooms) {
     it(`a zoom by ${name}: a move is cancelled`, async () => {
-      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      const { editor, settled, box, hold, move, release } = await mounted({
+        hasSecondTempo: false,
+      });
       const moves = vi.fn();
       editor.addEventListener('daw-clip-move', moves);
       before(editor);
@@ -214,7 +215,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   }
 
   it('a drag released before the zoom is drawn is cancelled', async () => {
-    const page = await mounted({ callbacks: false });
+    const page = await mounted({ hasSecondTempo: false });
     page.hold('right', -48);
     page.editor.ticksPerPixel = 8;
     page.release(-48);
@@ -224,7 +225,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   });
 
   it('a zoom that changes nothing on the screen leaves the trim', async () => {
-    const { editor, settled, box, trims, hold, release } = await mounted({ callbacks: false });
+    const { editor, settled, box, trims, hold, release } = await mounted({ hasSecondTempo: false });
     hold('right', -48);
     editor.ticksPerPixel = 4;
     await settled();
@@ -242,18 +243,8 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     expect(trims).toHaveBeenCalledTimes(1);
   });
 
-  it('a tempo the callbacks do not give moves nothing, and leaves the trim', async () => {
-    const { editor, settled, hold } = await mounted({ callbacks: true });
-    hold('right', -48);
-    const samples = editor.renderSamplesPerPixel;
-    editor.bpm = 60;
-    await settled();
-    expect(editor.renderSamplesPerPixel).not.toBe(samples);
-    expect(editor._clipPointer.isDragging).toBe(true);
-  });
-
   it('in time mode, ticks per pixel draw nothing and leave the trim', async () => {
-    const { editor, settled, hold } = await mounted({ callbacks: false });
+    const { editor, settled, hold } = await mounted({ hasSecondTempo: false });
     editor.scaleMode = 'temporal';
     await settled();
     hold('right', -20);
@@ -263,20 +254,22 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   });
 
   it('a move after a trim is not held to the tempo of the trim', async () => {
-    const { editor, settled, hold, release } = await mounted({ callbacks: true });
+    const { editor, settled, hold, release } = await mounted({ hasSecondTempo: true });
     hold('right', -48);
     release(-48);
     await settled();
-    setTempo(editor, 960);
+    setTempo(editor, 60);
     editor.ticksPerPixel = 8;
     await settled();
     expect(editor._clipPointer.isOutdated).toBe(false);
   });
 
   it('a tempo change after the clip, another meter and a new render leave the trim', async () => {
-    const { editor, settled, trims, hold, release, duration } = await mounted({ callbacks: true });
+    const { editor, settled, trims, hold, release, duration } = await mounted({
+      hasSecondTempo: true,
+    });
     hold('right', -48);
-    setTempo(editor, 960, 2);
+    setTempo(editor, 60, 2);
     await settled();
     editor.timeSignature = [3, 4];
     await settled();
@@ -290,11 +283,11 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   });
 
   it('in time mode, where the tempo moves nothing of the clip, the trim goes on', async () => {
-    const { editor, settled, hold } = await mounted({ callbacks: true });
+    const { editor, settled, hold } = await mounted({ hasSecondTempo: true });
     editor.scaleMode = 'temporal';
     await settled();
     hold('right', -20);
-    setTempo(editor, 960);
+    setTempo(editor, 60);
     await settled();
     expect(editor._clipPointer.isDragging).toBe(true);
   });
@@ -305,7 +298,9 @@ describe('<daw-editor>: the clips stop being editable while one is held', () => 
     const inward = part === 'right' ? -48 : 48;
 
     it(`interactiveClips switched off: the drag is cancelled (${part})`, async () => {
-      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      const { editor, settled, box, hold, move, release } = await mounted({
+        hasSecondTempo: false,
+      });
       editor.arrangement.clearHistory();
       const before = box();
       hold(part, inward);
@@ -322,7 +317,9 @@ describe('<daw-editor>: the clips stop being editable while one is held', () => 
     });
 
     it(`switched off between the press and its first move: no drag starts (${part})`, async () => {
-      const { editor, settled, box, hold, move, release } = await mounted({ callbacks: false });
+      const { editor, settled, box, hold, move, release } = await mounted({
+        hasSecondTempo: false,
+      });
       editor.arrangement.clearHistory();
       const before = box();
       hold(part, 0);
@@ -337,7 +334,7 @@ describe('<daw-editor>: the clips stop being editable while one is held', () => 
     });
 
     it(`released while the page hides the editor: nothing is stored (${part})`, async () => {
-      const { editor, settled, box, hold, release } = await mounted({ callbacks: false });
+      const { editor, settled, box, hold, release } = await mounted({ hasSecondTempo: false });
       editor.arrangement.clearHistory();
       const before = box();
       hold(part, inward);

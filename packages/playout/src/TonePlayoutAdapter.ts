@@ -49,9 +49,9 @@ export interface ToneAdapterOptions extends LatencyOptions {
    *  Defaults to 192 (Tone.js native); `null` is read as not given. Any other
    *  value throws, as the native `Transport` constructor does.
    *
-   *  A given one is also the `PPQ` of `Tone.getTransport()`, so that `"480i"` in
-   *  your own Tone.js parts counts the ticks of a clip's `startTick`. Tone does
-   *  not convert what it has: with parts on the Transport already, or another
+   *  It is the `PPQ` of `Tone.getTransport()`, for your own Tone.js parts: with
+   *  480, `"480i"` is a beat. The song is in beats and does not depend on it.
+   *  Tone does not convert what it has: with parts on the Transport already, or another
    *  adapter in use, its PPQ stays and a warning says so. */
   ppqn?: number;
 }
@@ -110,13 +110,13 @@ function adapterPpqn(given: number | null | undefined): number {
 
 export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // Checked before anything is built: a refused ppqn leaves no Tone graph behind.
-  const _ppqn = adapterPpqn(options?.ppqn);
+  const ppqn = adapterPpqn(options?.ppqn);
   const _latencies = new GivenLatencies('createToneAdapter', options);
   // Ensure the global shared context exists BEFORE creating the playout.
   // Without this, TonePlayout's Volume is created on Tone's default context,
   // which is replaced by getGlobalContext() later — causing cross-context errors.
   getGlobalContext();
-  if (options?.ppqn != null) songTempo().countIn(_ppqn);
+  if (options?.ppqn != null) songTempo().countIn(ppqn);
 
   let _playoutGeneration = 1;
   let playout: TonePlayout | null = new TonePlayout({ effects: options?.effects });
@@ -136,7 +136,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _musicalTime: MusicalTime | null = null;
   // What the notes, which are in beats, are timed by. An engine that lets go of
   // the adapter leaves it: the adapter keeps what it plays.
-  let _noteTempo = tempoOf({ tempos: [], meters: [] }, _ppqn);
+  let _noteTempo = tempoOf({ tempos: [] });
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/
   // updateTrack/removeTrack and the per-track control setters. Used by
@@ -272,7 +272,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       });
     }
 
-    if (_musicalTime) songTempo().setMusicalTime(playout, _musicalTime, _ppqn);
+    if (_musicalTime) songTempo().setMusicalTime(playout, _musicalTime);
     for (const track of tracks) {
       addTrackToPlayout(playout, track);
     }
@@ -560,14 +560,10 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       return browserOutputLatency(getGlobalAudioContext());
     },
 
-    get ppqn(): number {
-      return _ppqn;
-    },
-
     setMusicalTime(time: MusicalTime | null): void {
-      const noteTempo = time ? tempoOf(time, _ppqn) : _noteTempo;
+      const noteTempo = time ? tempoOf(time) : _noteTempo;
       if (playout) {
-        if (time) songTempo().setMusicalTime(playout, time, _ppqn);
+        if (time) songTempo().setMusicalTime(playout, time);
         else songTempo().letGo(playout);
       }
       // Kept once nothing can throw. The engine gives the tracks whose notes move again.

@@ -23,7 +23,6 @@ export interface TempoStep {
 /** The song's tempos, in the ticks of Tone's Transport. */
 export interface SongMap {
   readonly time: MusicalTime;
-  readonly ppqn: number;
   readonly tonePpq: number;
   tickAt(seconds: number): number;
   secondsAt(tick: number): number;
@@ -46,15 +45,13 @@ export interface SongMap {
   catchUp(seconds: number, tick: number, limit: number): TempoStep | null;
 }
 
-/** `ppqn` is what the ticks of `time` are counted in when it does not say, `tonePpq` what Tone counts in. */
-export function createSongMap(time: MusicalTime, ppqn: number, tonePpq: number): SongMap {
-  const { secondsToTicks, ticksToSeconds } = tempoOf(time, ppqn);
-  const perListTick = ppqn / (time.ppqn ?? ppqn);
-  const ratio = tonePpq / ppqn;
-  const tickAt = (seconds: number) => secondsToTicks(seconds) * ratio;
-  const secondsAt = (tick: number) => ticksToSeconds(tick / ratio);
+/** `tonePpq` is what Tone counts in. */
+export function createSongMap(time: MusicalTime, tonePpq: number): SongMap {
+  const { secondsToBeat, beatToSeconds } = tempoOf(time);
+  const tickAt = (seconds: number) => secondsToBeat(seconds) * tonePpq;
+  const secondsAt = (tick: number) => beatToSeconds(tick / tonePpq);
   const bpmFor = (ticks: number, seconds: number) => (ticks / tonePpq / seconds) * 60;
-  const starts = time.tempos.map(({ tick }) => ticksToSeconds(tick * perListTick));
+  const starts = time.tempos.map(({ beat }) => beatToSeconds(beat));
 
   const stepFrom = (seconds: number, limit: number): TempoStep => {
     const after = starts.findIndex((start) => start > seconds + 1e-9);
@@ -89,5 +86,5 @@ export function createSongMap(time: MusicalTime, ppqn: number, tonePpq: number):
     return null;
   };
 
-  return { time, ppqn, tonePpq, tickAt, secondsAt, stepFrom, stepFromTick, catchUp };
+  return { time, tonePpq, tickAt, secondsAt, stepFrom, stepFromTick, catchUp };
 }

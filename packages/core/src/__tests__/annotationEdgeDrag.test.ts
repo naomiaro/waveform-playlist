@@ -11,7 +11,7 @@ import {
   type AnnotationEdgeDrag,
   type AnnotationEdgeDragMove,
 } from '../annotations/edgeDrag';
-import type { AnnotationTempo } from '../annotations/edgeTypes';
+import { tempoOf } from '../tempoMap';
 import type { AnnotationData } from '../types';
 
 type List = readonly AnnotationData[];
@@ -21,20 +21,19 @@ const A = (id: string, start: number, end: number): AnnotationData => ({
   end,
   lines: [id],
 });
-/** 96 ticks per second. */
-const TEMPO: AnnotationTempo = {
-  ppqn: 48,
-  ticksToSeconds: (ticks) => ticks / 96,
-  secondsToTicks: (seconds) => seconds * 96,
-};
-const T = (id: string, startTick: number, endTick: number): AnnotationData => ({
-  ...A(id, startTick / 96, endTick / 96),
-  startTick,
-  endTick,
+/** 48 steps to a beat: 96 per second. */
+const STEP = 1 / 48;
+const TEMPO = tempoOf({ tempos: [{ beat: 0, bpm: 120 }] });
+/** In beats, from numbers of steps. */
+const B = (id: string, from: number, to: number): AnnotationData => ({
+  ...A(id, from / 96, to / 96),
+  startBeat: from * STEP,
+  endBeat: to * STEP,
 });
 const LIST = [A('a', 0, 1), A('b', 1, 2), A('c', 3, 4)];
 const times = (list: List | null | undefined) => list?.map((a) => [a.start, a.end]);
-const ticks = (list: List | null | undefined) => list?.map((a) => [a.startTick, a.endTick]);
+const steps = (list: List | null | undefined) =>
+  list?.map((a) => [a.startBeat! / STEP, a.endBeat! / STEP]);
 const put = (list: List, id: string, fields: Partial<AnnotationData>): List =>
   list.map((a) => (a.id === id ? { ...a, ...fields } : a));
 
@@ -167,8 +166,8 @@ describe('the app changes the list during the drag', () => {
       ],
     ],
     [
-      'a lone tick of it',
-      (l) => put(l, 'a', { startTick: 0 }),
+      'a lone beat of it',
+      (l) => put(l, 'a', { startBeat: 0 }),
       [
         [0, 1],
         [1, 2],
@@ -176,9 +175,9 @@ describe('the app changes the list during the drag', () => {
       ],
     ],
     [
-      'the list to ticks',
-      (l) => l.map((a) => T(a.id, a.start * 96, a.end * 96)),
-      times(at.held.map((a) => T(a.id, a.start * 96, a.end * 96)))!,
+      'the list to beats',
+      (l) => l.map((a) => B(a.id, a.start * 96, a.end * 96)),
+      times(at.held.map((a) => B(a.id, a.start * 96, a.end * 96)))!,
     ],
   ])('%s: the drag is over; what the app wrote stays, and the moves go back', (_, change, left) => {
     const held = change(at.held);
@@ -351,26 +350,33 @@ it('a carried neighbour the app removes: the drag goes on without it, and nothin
   expect(annotationsBeforeEdgeDrag(further.drag, further.held)).toEqual([LIST[0], LIST[2]]);
 });
 
-describe('a drag in ticks', () => {
-  const list = [T('a', 0, 96), T('b', 96, 192), T('c', 288, 384)];
-  const inTicks = { tempo: TEMPO };
+describe('a drag in beats', () => {
+  const list = [B('a', 0, 96), B('b', 96, 192), B('c', 288, 384)];
+  const inBeats = { tempo: TEMPO };
 
-  it('lands on whole ticks, a carried neighbour with it, their seconds from the tempo', () => {
-    const moved = move(begin(list), list, 0.254, inTicks); // 24.4 ticks
-    expect(moved?.list).toEqual([T('a', 0, 120), T('b', 120, 192), T('c', 288, 384)]);
+  it('moves the edge, a carried neighbour with it, their seconds from the tempo', () => {
+    const moved = move(begin(list), list, 0.25, inBeats);
+    expect(moved?.list).toEqual([B('a', 0, 120), B('b', 120, 192), B('c', 288, 384)]);
   });
 
-  it('where the tempo varies, the pointer counts in seconds and the edge lands on their tick', () => {
-    // 96 ticks in the first second, 192 in every second after it.
-    const varying = {
-      ppqn: TEMPO.ppqn,
-      secondsToTicks: (s: number) => (s <= 1 ? s * 96 : 96 + (s - 1) * 192),
-      ticksToSeconds: (t: number) => (t <= 96 ? t / 96 : 1 + (t - 96) / 192),
-    };
+  it('lands on the beat grid', () => {
+    const [a, b] = move(begin(list), list, 1 / 7, inBeats)!.list;
+    expect(a.endBeat! * 322_560).toBe(Math.round((2 + 2 / 7) * 322_560));
+    expect([b.startBeat, b.start]).toEqual([a.endBeat, a.end]);
+  });
+
+  it('where the tempo varies, the pointer counts in seconds and the edge lands on their beat', () => {
+    // 96 steps in the first second, 192 in every second after it.
+    const varying = tempoOf({
+      tempos: [
+        { beat: 0, bpm: 120 },
+        { beat: 2, bpm: 240 },
+      ],
+    });
     const at = (id: string, from: number, to: number) => ({
-      ...T(id, from, to),
-      start: varying.ticksToSeconds(from),
-      end: varying.ticksToSeconds(to),
+      ...B(id, from, to),
+      start: varying.beatToSeconds(from * STEP),
+      end: varying.beatToSeconds(to * STEP),
     });
     const held = [at('a', 0, 96), at('b', 96, 288), at('c', 480, 576)];
     const drag = begin(held);
@@ -380,37 +386,40 @@ describe('a drag in ticks', () => {
     expect(back.list).toEqual([at('a', 0, 72), at('b', 72, 288), at('c', 480, 576)]);
   });
 
-  it('goes by the ticks of the pointer where they are given', () => {
-    const moved = move(begin(list), list, 5, { ...inTicks, by: { seconds: 5, ticks: 10 } });
-    expect(ticks(moved?.list)?.[0]).toEqual([0, 106]);
+  it('goes by the beats of the pointer where they are given', () => {
+    const moved = move(begin(list), list, 5, { ...inBeats, by: { seconds: 5, beats: 10 * STEP } });
+    expect(moved?.list[0]).toMatchObject({ startBeat: 0, endBeat: 106 / 48 });
   });
 
-  it('snaps the tick', () => {
-    const moved = move(begin(list), list, 0.3, { ...inTicks, snap: { tick: () => 132 } });
-    expect(ticks(moved?.list)?.[0]).toEqual([0, 132]);
+  it('snaps the beat', () => {
+    const moved = move(begin(list), list, 0.3, { ...inBeats, snap: { beat: () => 132 * STEP } });
+    expect(steps(moved?.list)?.[0]).toEqual([0, 132]);
   });
 
-  it('snaps by the seconds, through the tempo, where no tick is given', () => {
-    // 1.3 s is tick 124.8; the line at 1.25 s is tick 120.
+  it('snaps by the seconds, through the tempo, where no beat is given', () => {
+    // 1.3 s is step 124.8; the line at 1.25 s is step 120.
     const seconds = vi.fn(() => 1.25);
-    const moved = move(begin(list), list, 0.3, { ...inTicks, snap: { seconds } });
+    const moved = move(begin(list), list, 0.3, { ...inBeats, snap: { seconds } });
     expect(seconds).toHaveBeenCalledWith(1.3);
-    expect(moved?.list[0]).toMatchObject({ endTick: 120, end: 1.25 });
-    const both = move(begin(list), list, 0.3, { ...inTicks, snap: { seconds, tick: () => 132 } });
-    expect(ticks(both?.list)?.[0]).toEqual([0, 132]);
+    expect(moved?.list[0]).toMatchObject({ endBeat: 120 * STEP, end: 1.25 });
+    const both = move(begin(list), list, 0.3, {
+      ...inBeats,
+      snap: { seconds, beat: () => 132 * STEP },
+    });
+    expect(steps(both?.list)?.[0]).toEqual([0, 132]);
   });
 
-  it('snaps the tick a pointer in ticks is at', () => {
-    const tick = vi.fn(() => 132);
-    const by = { seconds: 5, ticks: 24 };
-    const moved = move(begin(list), list, 5, { ...inTicks, by, snap: { seconds: () => 9, tick } });
-    expect(tick).toHaveBeenCalledWith(list[0].endTick! + 24);
-    expect(moved?.list[0].endTick).toBe(132);
+  it('snaps the beat a pointer in beats is at', () => {
+    const beat = vi.fn(() => 132 * STEP);
+    const by = { seconds: 5, beats: 0.5 };
+    const moved = move(begin(list), list, 5, { ...inBeats, by, snap: { seconds: () => 9, beat } });
+    expect(beat).toHaveBeenCalledWith(2.5);
+    expect(moved?.list[0].endBeat).toBe(132 * STEP);
   });
 
-  it('snaps by the seconds a pointer in ticks is at', () => {
+  it('snaps by the seconds a pointer in beats is at', () => {
     const seconds = vi.fn((at: number) => at);
-    move(begin(list), list, 5, { ...inTicks, by: { seconds: 5, ticks: 24 }, snap: { seconds } });
+    move(begin(list), list, 5, { ...inBeats, by: { seconds: 5, beats: 0.5 }, snap: { seconds } });
     expect(seconds).toHaveBeenCalledWith(1.25);
   });
 
@@ -420,29 +429,29 @@ describe('a drag in ticks', () => {
 
   it('goes back to the seconds of the press, not through the tempo', () => {
     const stale = put(list, 'b', { start: 1.0004 });
-    const moved = move(begin(stale), stale, 0.25, inTicks)!;
+    const moved = move(begin(stale), stale, 0.25, inBeats)!;
     const drag = storedAnnotationEdgeDrag(moved.drag, moved.list);
     expect(annotationsBeforeEdgeDrag(drag, moved.list)).toEqual(stale);
-    expect(move(drag, moved.list, 0.001, inTicks)?.list).toEqual(stale);
+    expect(move(drag, moved.list, 1e-7, inBeats)?.list).toEqual(stale);
   });
 
-  it('other seconds for the same ticks are the tempo, not the app: the drag goes on', () => {
+  it('other seconds for the same beats are the tempo, not the app: the drag goes on', () => {
     const held = put(list, 'a', { start: 0, end: 7 });
     expect(annotationsDuringEdgeDrag(begin(list), held)).toBe(held);
   });
 
-  it('puts no seconds back on an edge whose tick is back already: they are the tempo now', () => {
-    const there = move(begin(list), list, 0.25, inTicks)!;
-    const back = move(storedAnnotationEdgeDrag(there.drag, there.list), there.list, 0, inTicks)!;
+  it('puts no seconds back on an edge whose beat is back already: they are the tempo now', () => {
+    const there = move(begin(list), list, 0.25, inBeats)!;
+    const back = move(storedAnnotationEdgeDrag(there.drag, there.list), there.list, 0, inBeats)!;
     const drag = storedAnnotationEdgeDrag(back.drag, back.list);
-    // The tempo doubled: the sweep wrote other seconds for the same ticks.
+    // The tempo doubled: the sweep wrote other seconds for the same beats.
     const slower = back.list.map((a) => ({ ...a, start: a.start * 2, end: a.end * 2 }));
     expect(annotationsBeforeEdgeDrag(drag, slower)).toBe(slower);
     expect(annotationsDuringEdgeDrag(drag, slower)).toBe(slower);
   });
 
   it.each<[string, (l: List) => List]>([
-    ['a tick', (l) => put(l, 'a', { endTick: 90 })],
+    ['a beat', (l) => put(l, 'a', { endBeat: 90 * STEP })],
     ['the list to seconds', () => LIST],
   ])('%s of the dragged annotation changed by the app ends it', (_, change) => {
     expect(annotationsDuringEdgeDrag(begin(list), change(list))).toBeNull();

@@ -184,7 +184,7 @@ const snap = useCallback(
 );
 ```
 
-`snapSampleToBeats` converts the position to ticks without rounding it, snaps it within its bar and converts it back to a whole sample, at the transport's 192 ticks per quarter note unless you pass `ppqn`.
+`snapSampleToBeats` converts the position to ticks without rounding it, snaps it within its bar and converts it back to a whole sample, at 192 ticks per quarter note unless you pass `ppqn`.
 
 `snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged.
 

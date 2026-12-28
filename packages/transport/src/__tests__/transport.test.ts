@@ -849,7 +849,7 @@ describe('Transport', () => {
     const transport = new Transport(ctx);
     // Clip at tick 5000: beyond the 2 s end at 120 BPM (3840 ticks) but inside
     // it at 240 BPM (7680 ticks). After the tempo change it must be scheduled.
-    transport.setTracks([makeTrack([makeClip({ startTick: 5000 as Tick, start: 2.5 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 5000 / 960, start: 2.5 })])]);
     transport.play(0, 2);
     transport.setTempo(240);
     (ctx as any).currentTime = 1.2; // window [1.2, 1.4 s) = ticks [4608, 5376) at 240 BPM
@@ -871,7 +871,7 @@ describe('Transport', () => {
       // At 240 BPM then 60 BPM from tick 960: tick 5000 sits at 0.25 s + 4.21 s,
       // outside play(0, 2). Dropping the 60 BPM entry puts it at 1.302 s.
       transport.setTempo(60, 960 as Tick);
-      transport.setTracks([makeTrack([makeClip({ startTick: 5000 as Tick, start: 2.5 })])]);
+      transport.setTracks([makeTrack([makeClip({ startBeat: 5000 / 960, start: 2.5 })])]);
       transport.play(0, 2);
       if (method === 'removeTempo') transport.removeTempo(960 as Tick);
       else transport.clearTempos();
@@ -932,7 +932,7 @@ describe('Transport', () => {
     // enough — they must be re-created from the held position.
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -958,7 +958,7 @@ describe('Transport', () => {
   it('a re-base seen by a UI reader before a stop is not replayed on the next play', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -1005,7 +1005,7 @@ describe('Transport', () => {
   it('a re-base absorbed inside seek() while playing is not resynced a second time', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -1025,7 +1025,7 @@ describe('Transport', () => {
   it('a resync before a wrap is heard re-creates the end of the pass, not pre-loop content', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0, duration: 10 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0, duration: 10 })])]);
     transport.setLoop(true, 1920 as Tick, 3840 as Tick); // [1 s, 2 s)
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
@@ -1129,7 +1129,7 @@ describe('Transport', () => {
   it('seek(NaN) throws before touching playback', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     transport.play();
     (ctx as any).currentTime = 0.1;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS); // the first window arms the clip at tick 0

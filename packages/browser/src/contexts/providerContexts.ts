@@ -18,8 +18,8 @@ import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationStore,
-  AnnotationTempo,
   DecidedPanLaw,
+  SongTempo,
   TrackId,
   ClipId,
 } from '@waveform-playlist/core';
@@ -476,7 +476,7 @@ export interface EngineRefsContextValue {
 }
 
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by beats. */
 export interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -607,17 +607,17 @@ export interface PlayoutAdapterSource {
    */
   onLeaves(listener: () => void): () => void;
   /**
-   * The tempo of the engine in place, as it is now: what an edit of a
-   * tick-based annotation counts with. `null` while there is no engine.
+   * The tempos of the arrangement as they are now: what an edit of a beat-based
+   * annotation counts with.
    */
-  tempo(): AnnotationTempo | null;
+  tempo(): SongTempo;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI; an annotation
- * edit reads its tempo, and an edge drag listens for its leaving. Never changes for a mount.
+ * makes it. The WAV export asks the adapter for the MIDI; an annotation edit
+ * reads the song's tempo here, and an edge drag listens for the adapter's leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */

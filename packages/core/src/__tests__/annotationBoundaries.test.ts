@@ -3,8 +3,6 @@ import {
   updateAnnotationBoundaries,
   LINK_THRESHOLD,
   MIN_ANNOTATION_DURATION,
-  ANNOTATION_LINK_THRESHOLD_TICKS,
-  annotationMinDurationTicks,
 } from '../annotations/boundaries';
 import type { AnnotationData } from '../types/annotations';
 
@@ -337,12 +335,6 @@ describe('updateAnnotationBoundaries', () => {
 });
 
 describe('updateAnnotationBoundaries — parameterized units', () => {
-  it('exports tick constants', () => {
-    expect(ANNOTATION_LINK_THRESHOLD_TICKS).toBe(0.5);
-    expect(annotationMinDurationTicks(960)).toBe(30);
-    expect(annotationMinDurationTicks(16)).toBe(1); // floor at 1 tick
-  });
-
   it('defaults preserve existing behavior (min duration 0.1)', () => {
     const result = updateAnnotationBoundaries({
       annotationIndex: 0,
@@ -355,8 +347,8 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
     expect(result[0].start).toBeCloseTo(1.9);
   });
 
-  it('tick units: min duration and link threshold from options', () => {
-    // Integer tick positions; minDuration 30 ticks (ppqn 960).
+  it('other units: min duration and link threshold from options', () => {
+    // Whole units; minDuration 30.
     const result = updateAnnotationBoundaries(
       {
         annotationIndex: 0,
@@ -367,13 +359,13 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
         linkEndpoints: false,
       },
       {
-        linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
-        minDuration: annotationMinDurationTicks(960),
+        linkThreshold: 0.5,
+        minDuration: 30,
       }
     );
     expect(result[0].end).toBe(3840); // clamped to duration, not 0.1-seconds math
 
-    // Linked neighbors at integer ticks: |960 - 960| < 0.5 → linked.
+    // Linked neighbors at whole units: |960 - 960| < 0.5 → linked.
     const linked = updateAnnotationBoundaries(
       {
         annotationIndex: 1,
@@ -392,7 +384,7 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
     expect(linked[0].end).toBe(480);
   });
 
-  it("tick units: a linked drag stops at the neighbour's minimum in ticks (#748)", () => {
+  it("other units: a linked drag stops at the neighbour's minimum in them (#748)", () => {
     const result = updateAnnotationBoundaries(
       {
         annotationIndex: 0,
@@ -427,12 +419,12 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
         },
         { linkThreshold: 0.5, minDuration: 30 }
       );
-    // 0.5 ticks: not linked, so the end stops at b and b stays.
+    // 0.5 units: not linked, so the end stops at b and b stays.
     expect(drag(0.5).map((a) => [a.start, a.end])).toEqual([
       [0, 960.5],
       [960.5, 1920],
     ]);
-    // 0.25 ticks: linked, b's start follows.
+    // 0.25 units: linked, b's start follows.
     expect(drag(0.25)[1].start).toBe(1000);
     const startDrag = (gap: number) =>
       updateAnnotationBoundaries(
@@ -454,7 +446,7 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
     expect(startDrag(0.25)[0].end).toBe(900);
   });
 
-  it('tick min duration clamps start drags', () => {
+  it('min duration clamps start drags', () => {
     const result = updateAnnotationBoundaries(
       {
         annotationIndex: 0,
@@ -466,6 +458,6 @@ describe('updateAnnotationBoundaries — parameterized units', () => {
       },
       { linkThreshold: 0.5, minDuration: 30 }
     );
-    expect(result[0].start).toBe(930); // end - 30 ticks
+    expect(result[0].start).toBe(930); // end - 30 units
   });
 });

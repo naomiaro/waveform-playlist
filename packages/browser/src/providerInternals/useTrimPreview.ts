@@ -44,12 +44,12 @@ export interface TrimPreviewInputs {
   peaksCacheRef: React.RefObject<PeaksCache>;
 }
 
-/** `clip` at the previewed times. A MIDI clip is drawn from its ticks. */
+/** `clip` at the previewed times. A MIDI clip is drawn from its beats. */
 function clipAt(clip: TrackClip, times: ClipTimes): TrackClip {
   const { start, duration, offset } = times;
   if (!isMidiClip(clip)) return { ...clip, start, duration, offset };
-  const { startTick, durationTicks, offsetTicks } = times;
-  return { ...clip, start, duration, offset, startTick, durationTicks, offsetTicks };
+  const { startBeat, durationBeats, offsetBeats } = times;
+  return { ...clip, start, duration, offset, startBeat, durationBeats, offsetBeats };
 }
 
 /** The previewed clip's record, by the same per-clip step as every other clip. */

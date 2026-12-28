@@ -2,11 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   isSnapping,
   snapSecondsAt,
-  tickSnapOf,
+  beatSnapOf,
   type SnapHost,
 } from '../interactions/snap-position';
+import { songTempo } from './helpers/song-tempo';
 
-/** 48000 Hz, 960 PPQN at 120 bpm (1920 ticks a second), 4/4. */
+/** 48000 Hz, 120 bpm, 4/4. */
 function host(overrides: Partial<SnapHost> = {}): SnapHost {
   return {
     snapTo: 'off',
@@ -14,10 +15,8 @@ function host(overrides: Partial<SnapHost> = {}): SnapHost {
     effectiveSampleRate: 48000,
     samplesPerPixel: 1024,
     ticksPerPixel: 4,
-    ppqn: 960,
-    _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
-    _secondsToTicks: (seconds) => seconds * 1920,
-    _ticksToSeconds: (ticks) => ticks / 1920,
+    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+    _songTempo: () => songTempo(120),
     ...overrides,
   };
 }
@@ -40,48 +39,38 @@ describe('snapSecondsAt', () => {
     expect(snapSecondsAt(host({ snapTo: 'beat' }), 1.3)).toBe(1.5);
   });
 
-  it('snaps a time unit in beats mode in seconds, not through ticks', () => {
-    const rounding = host({
-      scaleMode: 'beats',
-      snapTo: 'millisecond',
-      _secondsToTicks: (seconds) => Math.round(seconds * 1920),
-    });
-    // 1.2343 s: a round trip through whole ticks would land on 1.234375.
-    expect(snapSecondsAt(rounding, 1.2343, 2369.856)).toBeCloseTo(1.234, 12);
+  it('snaps a time unit in beats mode in seconds, not through beats', () => {
+    // The beat given is another time: it is not read.
+    const at = host({ scaleMode: 'beats', snapTo: 'millisecond' });
+    expect(snapSecondsAt(at, 1.2343, 7)).toBeCloseTo(1.234, 12);
   });
 
-  it('snaps a musical value in beats mode from the tick given', () => {
-    expect(snapSecondsAt(host({ scaleMode: 'beats', snapTo: 'beat' }), 1.3, 2496)).toBe(1.5);
+  it('snaps a musical value in beats mode from the beat given', () => {
+    expect(snapSecondsAt(host({ scaleMode: 'beats', snapTo: 'beat' }), 1.3, 4.1)).toBe(2);
   });
 
   it('smart follows the time ruler in time mode (1 s at 1024 samples per pixel)', () => {
     expect(snapSecondsAt(host({ snapTo: 'smart' }), 1.3)).toBe(1);
   });
 
-  it('lands on the line under tempo callbacks that round to whole ticks (0.3 tick past a beat)', () => {
-    const perSecond = (126 * 960) / 60;
-    const rounding = {
-      _secondsToTicks: (seconds: number) => Math.round(seconds * perSecond),
-      _ticksToSeconds: (ticks: number) => ticks / perSecond,
-    };
-    const input = 7680.3 / perSecond;
-    const line = 7680 / perSecond;
-    expect(Object.is(snapSecondsAt(host({ snapTo: 'beat', ...rounding }), input), line)).toBe(true);
-    expect(Object.is(snapSecondsAt(host({ snapTo: '1/16', ...rounding }), input), line)).toBe(true);
+  it('lands exactly on the line, a third of a tick past a beat', () => {
+    const line = songTempo(126).beatToSeconds(8);
+    const input = ((8 + 0.3 / 960) * 60) / 126;
+    const at126 = { _songTempo: () => songTempo(126) };
+    expect(snapSecondsAt(host({ snapTo: 'beat', ...at126 }), input)).toBe(line);
+    expect(snapSecondsAt(host({ snapTo: '1/16', ...at126 }), input)).toBe(line);
   });
 
-  it('leaves the time exactly where there is no grid, under rounding tempo callbacks', () => {
-    const perSecond = (126 * 960) / 60;
+  it('leaves the time exactly where there is no grid', () => {
     const noGrid = host({
       snapTo: 'beat',
-      _meterEntries: [{ tick: 0, numerator: 4, denominator: 0 }],
-      _secondsToTicks: (seconds) => Math.round(seconds * perSecond),
-      _ticksToSeconds: (ticks) => ticks / perSecond,
+      _meters: [{ beat: 0, numerator: 4, denominator: 0 }],
+      _songTempo: () => songTempo(126),
     });
-    expect(Object.is(snapSecondsAt(noGrid, 0.12345), 0.12345)).toBe(true);
-    expect(
-      Object.is(snapSecondsAt({ ...noGrid, scaleMode: 'beats', snapTo: 'smart' }, 0.12345), 0.12345)
-    ).toBe(true);
+    expect(snapSecondsAt(noGrid, 0.12345)).toBe(0.12345);
+    expect(snapSecondsAt({ ...noGrid, scaleMode: 'beats', snapTo: 'smart' }, 0.12345)).toBe(
+      0.12345
+    );
   });
 
   it('leaves the time for off and an unknown value', () => {
@@ -90,15 +79,15 @@ describe('snapSecondsAt', () => {
   });
 });
 
-describe('tickSnapOf', () => {
-  it('snaps a musical value on the grid of the ticks', () => {
-    expect(tickSnapOf(host({ snapTo: 'beat' }))!(1000)).toBe(960);
-    expect(tickSnapOf(host({ snapTo: 'smart', scaleMode: 'beats' }))!(955)).toBe(960);
+describe('beatSnapOf', () => {
+  it('snaps a musical value on the grid of the beats', () => {
+    expect(beatSnapOf(host({ snapTo: 'beat' }))!(1.04)).toBe(1);
+    expect(beatSnapOf(host({ snapTo: 'smart', scaleMode: 'beats' }))!(0.995)).toBe(1);
   });
 
   it('is undefined where the editor snaps in time, or not at all', () => {
-    expect(tickSnapOf(host({ snapTo: 'millisecond' }))).toBeUndefined();
-    expect(tickSnapOf(host({ snapTo: 'smart' }))).toBeUndefined();
-    expect(tickSnapOf(host())).toBeUndefined();
+    expect(beatSnapOf(host({ snapTo: 'millisecond' }))).toBeUndefined();
+    expect(beatSnapOf(host({ snapTo: 'smart' }))).toBeUndefined();
+    expect(beatSnapOf(host())).toBeUndefined();
   });
 });

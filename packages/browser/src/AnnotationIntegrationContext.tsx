@@ -55,11 +55,11 @@ export interface AnnotationTextIntegrationProps {
    */
   takesKeyFirst?: TakesKeyFirst;
   /**
-   * Whether there is a tempo that says where a tick is, asked when an action
-   * button is pressed. While there is one, a button may change `startTick` and
-   * `endTick`, and a change of only the seconds of a tick-based annotation is
-   * refused, since they follow the ticks. Without one, or without this
-   * function, any change of a tick-based annotation's times is refused.
+   * Whether there is a tempo that says where a beat is, asked when an action
+   * button is pressed. While there is one, a button may change `startBeat` and
+   * `endBeat`, and a change of only the seconds of a beat-based annotation is
+   * refused, since they follow the beats. Without one, or without this
+   * function, any change of a beat-based annotation's times is refused.
    */
   hasTempo?: () => boolean;
 }

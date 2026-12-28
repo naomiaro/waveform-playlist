@@ -22,18 +22,17 @@ const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const TRACK_COUNT = 2;
 
 interface EditorProbe extends HTMLElement {
+  bpm: number;
   engine?: { getState(): { tracks: unknown[] }; setTempo(bpm: number): void };
   _arrangement: { sources: { getSnapshot(): { isLoading: boolean } } };
-  _secondsToTicks(seconds: number): number;
-  _ticksToSeconds(ticks: number): number;
 }
 
 interface Annotation {
   id: string;
   start: number;
   end: number;
-  startTick?: number;
-  endTick?: number;
+  startBeat?: number;
+  endBeat?: number;
   lines: string[];
 }
 
@@ -49,8 +48,8 @@ interface AnnotationProbe extends HTMLElement {
   annotationId: string;
   start: number;
   end: number;
-  startTick: number | null;
-  endTick: number | null;
+  startBeat: number | null;
+  endBeat: number | null;
 }
 
 /** `[dawcore]` warnings the page gives, collected from the start of the test. */
@@ -390,76 +389,65 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
     });
   });
 
-  test('a track turned tick-based in one task: a carried neighbour meets the dragged edge on a whole tick', async ({
+  test('a track turned beat-based in one task: a carried neighbour meets the dragged edge on its beat', async ({
     page,
   }) => {
     const warnings = collectWarnings(page);
     await openAnnotationsPage(page);
-    // Every section gets its ticks in one task: the sets are judged together
+    // Every section gets its beats in one task: the sets are judged together
     // at the end of the task, so the track changes kind without passing
-    // through a mixed list. The editor's private _secondsToTicks /
-    // _ticksToSeconds are the only way to compute a tick at the page's bpm
-    // and ppqn (the adapter's); the drag's math uses the same two functions.
-    const startTick = await page.evaluate(() => {
+    // through a mixed list. The page has one tempo.
+    const { startBeat, bpm } = await page.evaluate(() => {
       const editor = document.getElementById('editor') as EditorProbe;
       const all = [...document.querySelectorAll('#sections > daw-annotation')] as AnnotationProbe[];
       // Read every time first: a read flushes, which would judge the sets made so far.
-      const ticks = all.map((el) =>
-        [el.start, el.end].map((t) => Math.round(editor._secondsToTicks(t)))
-      );
+      const beats = all.map((el) => [el.start, el.end].map((t) => (t * editor.bpm) / 60));
       all.forEach((el, i) => {
-        el.startTick = ticks[i][0];
-        el.endTick = ticks[i][1];
+        el.startBeat = beats[i][0];
+        el.endBeat = beats[i][1];
       });
-      return ticks[1][0];
+      return { startBeat: beats[1][0], bpm: editor.bpm };
     });
-    await expect.poll(async () => (await sections(page))[1].startTick).toBe(startTick);
+    await expect.poll(async () => (await sections(page))[1].startBeat).toBe(startBeat);
     const before = await sections(page);
-    expect(before.every((s) => s.startTick != null && s.endTick != null)).toBe(true);
-    expect(before[0].endTick).toBe(before[1].startTick);
+    expect(before.every((s) => s.startBeat != null && s.endBeat != null)).toBe(true);
+    expect(before[0].endBeat).toBe(before[1].startBeat);
 
-    // Intro's end edge, a fractional distance right: a tick drag that
+    // Intro's end edge, a fractional distance right: a drag in beats that
     // carries Verse 1's start (link-endpoints).
     await dragEdge(page, before[0].id, 'end', 30.37);
 
-    await expect.poll(async () => (await sections(page))[1].startTick).toBeGreaterThan(startTick);
+    await expect.poll(async () => (await sections(page))[1].startBeat).toBeGreaterThan(startBeat);
     const after = await sections(page);
-    const tickSeconds = await page.evaluate(
-      (tick) => (document.getElementById('editor') as EditorProbe)._ticksToSeconds(tick),
-      after[1].startTick as number
-    );
-    expect(Number.isInteger(after[1].startTick)).toBe(true);
-    expect(after[0].endTick).toBe(after[1].startTick);
-    expect(after[1].start).toBe(tickSeconds);
+    expect(after[0].endBeat).toBe(after[1].startBeat);
+    expect(after[1].start).toBeCloseTo((after[1].startBeat! * 60) / bpm, 9);
     expect(after[0].end).toBe(after[1].start);
     expect(warnings).toEqual([]);
   });
 
-  test('a tempo change during an edge drag ends the drag, and the ticks are where they were', async ({
+  test('a tempo change during an edge drag ends the drag, and the beats are where they were', async ({
     page,
   }) => {
     await openAnnotationsPage(page);
     const bpm = await page.evaluate(() => {
-      const editor = document.getElementById('editor') as EditorProbe & { bpm: number };
+      const editor = document.getElementById('editor') as EditorProbe;
       const all = [...document.querySelectorAll('#sections > daw-annotation')] as AnnotationProbe[];
       // Read every time first, as in the test above.
-      const ticks = all.map((el) =>
-        [el.start, el.end].map((t) => Math.round(editor._secondsToTicks(t)))
-      );
+      const beats = all.map((el) => [el.start, el.end].map((t) => (t * editor.bpm) / 60));
       all.forEach((el, i) => {
-        [el.startTick, el.endTick] = ticks[i];
+        [el.startBeat, el.endBeat] = beats[i];
       });
       return editor.bpm;
     });
     await expect
-      .poll(async () => (await sections(page)).every((s) => s.endTick != null))
+      .poll(async () => (await sections(page)).every((s) => s.endBeat != null))
       .toBe(true);
     const before = await sections(page);
 
     await pullEdge(page, before[0].id, 'end', 40);
     await expect
-      .poll(async () => (await sections(page))[0].endTick)
-      .toBeGreaterThan(before[0].endTick!);
+      .poll(async () => (await sections(page))[0].endBeat)
+      .toBeGreaterThan(before[0].endBeat!);
     await page.evaluate(
       (half) => (document.getElementById('editor') as EditorProbe).engine!.setTempo(half),
       bpm / 2
@@ -470,8 +458,8 @@ test.describe('dawcore annotation store', { tag: ['@webcomponents', '@annotation
     await taskBoundary(page);
 
     const after = await sections(page);
-    expect(after.map((s) => [s.startTick, s.endTick])).toEqual(
-      before.map((s) => [s.startTick, s.endTick])
+    expect(after.map((s) => [s.startBeat, s.endBeat])).toEqual(
+      before.map((s) => [s.startBeat, s.endBeat])
     );
     after.forEach((s, i) => {
       expect(s.start).toBeCloseTo(before[i].start * 2, 6);

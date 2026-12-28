@@ -167,7 +167,7 @@
   <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
-    import { SLIDER_TOUCH_ACTION, detectMeterChanges, followSliderTouch } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, detectMeterChanges, followSliderTouch, tempoOf } from '@waveform-playlist/core';
 
     import { NativePlayoutAdapter } from '@dawcore/transport';
 
@@ -276,15 +276,12 @@
     }
 
     // --- Build tempo curve ---
-    // Single-clock: tick 0 = audio time 0 (start of file).
+    // Single-clock: beat 0 = audio time 0 (start of file).
     // First downbeat (beat === 1) lands on the first bar boundary with room
     // for the intro audio and any pickup beats before it (e.g. bar 2 beat 1
     // for a 4/4 song with a short intro). Empty lead-in bars run at the
-    // first segment's tempo so ticksToSeconds maps to correct audio times.
+    // first segment's tempo so the beats keep the times of the audio.
     function buildTempoCurve(beats) {
-      const ppqn = 960;
-      const ticksPerBeat = ppqn;
-
       const firstDownbeatIdx = beats.findIndex(b => b.beat === 1);
       if (firstDownbeatIdx < 0) throw new Error('No downbeat (beat 1) found in beat map');
 
@@ -300,7 +297,6 @@
       );
       const leadMeter =
         secondDownbeatIdx > firstDownbeatIdx ? secondDownbeatIdx - firstDownbeatIdx : 4;
-      const ticksPerBar = leadMeter * ticksPerBeat;
 
       // BPM from first full beat interval (at the downbeat)
       let beatBpm = 120;
@@ -309,41 +305,37 @@
         if (interval > 0.1) beatBpm = 60 / interval;
       }
 
-      // Use beatBpm uniformly from tick 0 — no gap BPM needed.
+      // Use beatBpm uniformly from beat 0 — no gap BPM needed.
       // Compute where beat 1 naturally falls at beatBpm, then round up
       // to the next bar boundary for the downbeat.
-      const naturalFirstBeatTick = Math.round(
-        (beats[0].time * ppqn * beatBpm) / 60
-      );
-      const firstDownbeatBar = Math.max(1, Math.ceil(
-        (naturalFirstBeatTick + pickupBeats * ticksPerBeat) / ticksPerBar
+      const naturalFirstBeat = (beats[0].time * beatBpm) / 60;
+      // A rounding error above a bar line is no extra bar.
+      const leadBars = Math.max(1, Math.ceil(
+        (naturalFirstBeat + pickupBeats) / leadMeter - 1e-6
       ));
-      const firstDownbeatTick = firstDownbeatBar * ticksPerBar;
 
-      // Clip starts at the tick where the audio begins — shifted so that
+      // Clip starts at the beat where the audio begins — shifted so that
       // beat 1 in the audio lines up with the bar boundary.
-      const firstBeatTick = firstDownbeatTick - pickupBeats * ticksPerBeat;
-      const clipStartTick = Math.max(0, firstBeatTick - naturalFirstBeatTick);
+      const firstBeat = leadBars * leadMeter - pickupBeats;
+      const clipStartBeat = Math.max(0, firstBeat - naturalFirstBeat);
 
-      // Build tempo events — beatBpm from tick 0, per-beat BPMs from first beat
-      const tempoEvents = firstBeatTick > 0 ? [{ tick: 0, bpm: beatBpm }] : [];
-      let currentTick = firstBeatTick;
+      // Build tempo events — beatBpm from beat 0, per-beat BPMs from first beat
+      const tempoEvents = firstBeat > 0 ? [{ beat: 0, bpm: beatBpm }] : [];
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
         // Defensive: parseBeats dedupes, but a non-positive interval would
         // make setMusicalTime() throw. Carry the previous tempo instead.
         if (interval > 0) {
-          tempoEvents.push({ tick: currentTick, bpm: 60 / interval });
+          tempoEvents.push({ beat: firstBeat + i, bpm: 60 / interval });
         }
-        currentTick += ticksPerBeat;
       }
 
       const bpms = tempoEvents.map(e => e.bpm).filter(b => b > 30 && b < 300);
       bpms.sort((a, b) => a - b);
       const medianBpm = bpms.length > 0 ? bpms[Math.floor(bpms.length / 2)] : beatBpm;
 
-      const meterChanges = detectMeterChanges(beats, firstBeatTick, ppqn);
-      return { medianBpm, tempoEvents, totalBeats: beats.length, firstBeatTick, clipStartTick, meterChanges };
+      const meterChanges = detectMeterChanges(beats, firstBeat);
+      return { medianBpm, tempoEvents, totalBeats: beats.length, firstBeat, clipStartBeat, meterChanges };
     }
 
     // --- Apply tempo curve ---
@@ -360,8 +352,6 @@
         tempos: curve.tempoEvents,
         meters: curve.meterChanges,
       });
-      editor.secondsToTicks = (s) => transport.timeToTick(s);
-      editor.ticksToSeconds = (t) => transport.tickToTime(t);
     }
 
     // --- Handle loading independently or together ---
@@ -369,19 +359,19 @@
 
     // Reposition every loaded clip so beat 1 in the audio lands on the
     // curve's bar boundary. Needed in BOTH drop orders: beats-then-audio
-    // (after loadFiles) and audio-then-beats (clip sits at tick 0 until
+    // (after loadFiles) and audio-then-beats (clip sits at beat 0 until
     // the curve arrives).
     function repositionClips(curve) {
       if (!editor.engine) return false;
       const state = editor.engine.getState();
       if (state.tracks.length === 0) return false;
-      const clipStartSec = transport.tickToTime(curve.clipStartTick);
+      const start = tempoOf(editor.arrangement.musicalTime).beatToSeconds(curve.clipStartBeat);
       const tracks = state.tracks.map(t => ({
         ...t,
         clips: t.clips.map(c => ({
           ...c,
-          startTick: curve.clipStartTick,
-          start: clipStartSec,
+          startBeat: curve.clipStartBeat,
+          start,
         })),
       }));
       editor.engine.setTracks(tracks);
@@ -429,7 +419,7 @@
 
         if (beatsApplied && lastCurve) {
           repositionClips(lastCurve);
-          addLog('meters: ' + lastCurve.meterChanges.map(m => m.numerator + '/' + m.denominator + ' @tick ' + m.tick).join(', '));
+          addLog('meters: ' + lastCurve.meterChanges.map(m => m.numerator + '/' + m.denominator + ' @beat ' + m.beat).join(', '));
         } else {
           addLog('audio loaded — single BPM (drop .beats to add variable tempo)');
         }
@@ -474,7 +464,7 @@
 
     // --- Track playback state for the tempo/position display ---
     // No custom playhead wiring: daw-editor animates the playhead itself
-    // through the secondsToTicks/ticksToSeconds callbacks set above, with
+    // by the tempos of its arrangement, with
     // output-latency compensation (engine.getAudibleTime). Re-driving it
     // from raw transport.getCurrentTime() would undo that compensation.
     editor.addEventListener('daw-play', () => {

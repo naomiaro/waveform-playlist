@@ -8,21 +8,21 @@ import {
   type MusicalTime,
 } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { mapAdapter, playAt, single, throwsAt } from './helpers/mapAdapter';
 
 const TIME: MusicalTime = {
   tempos: [
-    { tick: 0, bpm: 90, interpolation: 'step' },
-    { tick: 960, bpm: 60, interpolation: 'step' },
-    { tick: 2880, bpm: 150, interpolation: { type: 'curve', slope: 0.3 } },
+    { beat: 0, bpm: 90, interpolation: 'step' },
+    { beat: 1, bpm: 60, interpolation: 'step' },
+    { beat: 3, bpm: 150, interpolation: { type: 'curve', slope: 0.3 } },
   ],
   meters: [
-    { tick: 0, numerator: 3, denominator: 4 },
-    { tick: 5760, numerator: 7, denominator: 8 },
+    { beat: 0, numerator: 3, denominator: 4 },
+    { beat: 6, numerator: 7, denominator: 8 },
   ],
 };
-const BPM_140 = [{ tick: 0, bpm: 140, interpolation: 'step' }];
+const BPM_140 = [{ beat: 0, bpm: 140, interpolation: 'step' }];
 
 const track = (start: number) =>
   createTrack({
@@ -36,7 +36,7 @@ function playedAt(time: MusicalTime): Arrangement {
   arrangement.setTracks([track(0)]);
   arrangement.updateTrack(arrangement.getTracks()[0].id, (t) => ({
     ...t,
-    clips: t.clips.map((c) => ({ ...c, startTick: 3840 })) as never,
+    clips: t.clips.map((c) => ({ ...c, startBeat: 4 })) as never,
   }));
   new EditorEngine({ arrangement }).dispose();
   return arrangement;
@@ -55,39 +55,16 @@ describe('a new engine', () => {
     const adapter = mapAdapter();
     const engine = new EditorEngine({ adapter, arrangement });
     expect(adapter.log).toEqual(['time', 'tracks 1']);
-    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
+    expect(adapter.time).toEqual(TIME);
     expect(engine.getState().bpm).toBe(90);
-    expect(adapter.ticksToSeconds(3840)).toBeCloseTo(startOf(arrangement), 8);
+    expect(adapter.beatToSeconds(4)).toBeCloseTo(startOf(arrangement), 8);
   });
 
   it('tells it also that nothing was set: it plays at 120 bpm and 4/4', () => {
     const adapter = mapAdapter();
     new EditorEngine({ adapter });
     expect(adapter.log).toEqual(['time']);
-    expect(adapter.time).toEqual({ ppqn: 960, tempos: [], meters: [] });
-  });
-
-  it('tells it in the ticks of its ppqn, and two tempos stay two', () => {
-    const tempos = [
-      { tick: 0, bpm: 60, interpolation: 'step' as const },
-      { tick: 9600, bpm: 180, interpolation: 'linear' as const },
-      { tick: 9601, bpm: 60, interpolation: 'step' as const },
-      { tick: 9602, bpm: 90, interpolation: 'step' as const },
-    ];
-    const arrangement = playedAt({ tempos, meters: TIME.meters });
-    const adapter = mapAdapter(96);
-    new EditorEngine({ adapter, arrangement });
-    expect(adapter.time.tempos.map(({ tick }) => tick)).toEqual([0, 960, 961, 962]);
-    expect(adapter.time.meters.map(({ tick }) => tick)).toEqual([0, 576]);
-  });
-
-  it('leaves out time signatures its ppqn cannot count, with a warning', () => {
-    const adapter = mapAdapter(5);
-    new EditorEngine({ adapter, arrangement: playedAt(TIME) });
-    expect(adapter.time.meters).toEqual([]);
-    expect(adapter.time.tempos).toHaveLength(3);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/time signatures.*ppqn 5/));
+    expect(adapter.time).toEqual({ tempos: [], meters: [] });
   });
 
   it('is not built when its adapter cannot play them, and the next one gets them all', () => {
@@ -95,15 +72,15 @@ describe('a new engine', () => {
     const before = arrangement.getTracks();
     const heard = vi.fn();
     arrangement.subscribe(heard);
-    const adapter = throwsAt(90, mapAdapter(480));
+    const adapter = throwsAt(90, mapAdapter());
     expect(() => new EditorEngine({ adapter, arrangement })).toThrow('no tempo');
     expect(adapter.log).toEqual(['let go']);
     expect(arrangement.getTracks()).toBe(before);
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual(TIME);
     expect(heard).not.toHaveBeenCalled();
     const next = mapAdapter();
     new EditorEngine({ adapter: next, arrangement });
-    expect(next.time).toEqual({ ...TIME, ppqn: 960 });
+    expect(next.time).toEqual(TIME);
     expect(warn).not.toHaveBeenCalled(); // not "a second engine was built"
   });
 
@@ -114,7 +91,7 @@ describe('a new engine', () => {
     const engine = new EditorEngine({ adapter, arrangement });
     arrangement.setMusicalTime(TIME);
     expect(engine.getState().bpm).toBe(90);
-    expect(startOf(arrangement)).toBeCloseTo(tempoOf(TIME, 960).ticksToSeconds(3840), 8);
+    expect(startOf(arrangement)).toBeCloseTo(tempoOf(TIME).beatToSeconds(4), 8);
     expect(() => engine.dispose({ keepAdapter: true })).not.toThrow();
   });
 });
@@ -129,10 +106,10 @@ describe('a `bpm` given to a new engine', () => {
   it('is set on the arrangement: the clips move to their beats at it', () => {
     const { arrangement, adapter, engine } = given({ ...single(140), meters: TIME.meters }, 100);
     expect(startOf(arrangement)).toBeCloseTo(2.4, 8);
-    expect(adapter.ticksToSeconds(3840)).toBeCloseTo(2.4, 8);
+    expect(adapter.beatToSeconds(4)).toBeCloseTo(2.4, 8);
     expect(adapter.time.meters).toEqual(TIME.meters);
     expect(engine.getState().bpm).toBe(100);
-    expect(arrangement.musicalTime.tempos).toMatchObject([{ tick: 0, bpm: 100 }]);
+    expect(arrangement.musicalTime.tempos).toMatchObject([{ beat: 0, bpm: 100 }]);
   });
 
   it('that is there already is told once', () => {
@@ -144,7 +121,7 @@ describe('a `bpm` given to a new engine', () => {
 
   it('does not replace several tempos: it is left out, with a warning', () => {
     const { arrangement, engine } = given(TIME, 100);
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual(TIME);
     expect(engine.getState().bpm).toBe(90);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/bpm 100 is not set.*3 tempos/));
   });
@@ -214,7 +191,7 @@ describe('an engine that lets go', () => {
     const arrangement = createArrangement({ musicalTime: TIME });
     const engine = new EditorEngine({ adapter, arrangement });
     expect(() => new EditorEngine({ adapter, bpm: 100 })).toThrow('no tempo');
-    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
+    expect(adapter.time).toEqual(TIME);
     expect(adapter.log).not.toContain('let go');
     engine.dispose();
     expect(adapter.log).toContain('let go');
@@ -224,12 +201,12 @@ describe('an engine that lets go', () => {
     const adapter = mapAdapter();
     new EditorEngine({ adapter, arrangement: playedAt(TIME) }).dispose({ keepAdapter: true });
     new EditorEngine({ adapter });
-    expect(adapter.time).toEqual({ ppqn: 960, tempos: [], meters: [] });
+    expect(adapter.time).toEqual({ tempos: [], meters: [] });
   });
 });
 
 describe('a time signature set during a play', () => {
-  const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+  const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
 
   it.each<[string, (arrangement: Arrangement, engine: EditorEngine) => void]>([
     ['a tempo', (arrangement) => arrangement.setMusicalTime(single(60))],
@@ -281,7 +258,7 @@ describe('after an adapter call that threw, a time signature sends every track',
       throw new Error('gone');
     });
     const { id } = arrangement.getTracks()[0];
-    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
     const setMeter = () => arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
     return { adapter, engine, id, setMeter };
   }
@@ -313,7 +290,7 @@ describe('after an adapter call that threw, a time signature sends every track',
     expect(() => engine.moveClip('c', 0.5)).toThrow('gone');
     adapter.log.length = 0;
     engine.updateTrack(arrangement.getTracks()[0].id);
-    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
     arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
     expect(adapter.log).toEqual(['tracks 1', 'time']);
   });
@@ -342,11 +319,11 @@ describe('engine.setTempo()', () => {
     const adapter = mapAdapter();
     const engine = new EditorEngine({ adapter, arrangement });
     engine.setTempo(90);
-    engine.setTempo(60, 960);
+    engine.setTempo(60, 1);
     expect(arrangement.musicalTime).toMatchObject({
       tempos: [
-        { tick: 0, bpm: 90 },
-        { tick: 960, bpm: 60 },
+        { beat: 0, bpm: 90 },
+        { beat: 1, bpm: 60 },
       ],
       meters: TIME.meters,
     });
@@ -354,21 +331,21 @@ describe('engine.setTempo()', () => {
     expect(engine.getState().bpm).toBe(90);
   });
 
-  it('works with no adapter at all, a tempo at a tick too', () => {
+  it('works with no adapter at all, a tempo at a beat too', () => {
     const arrangement = createArrangement({ tracks: [track(4)] });
     const engine = new EditorEngine({ arrangement });
-    engine.setTempo(60, 960);
+    engine.setTempo(60, 1);
     expect(startOf(arrangement)).toBe(7.5);
     expect(engine.getState().bpm).toBe(120);
   });
 
-  it('without a tick does not replace several tempos, and says so', () => {
+  it('without a beat does not replace several tempos, and says so', () => {
     const arrangement = createArrangement({ musicalTime: TIME });
     const adapter = mapAdapter();
     const engine = new EditorEngine({ adapter, arrangement });
     adapter.log.length = 0;
     engine.setTempo(100);
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual(TIME);
     expect(adapter.log).toEqual([]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('arrangement.setMusicalTime()'));
     engine.setTempo(100, 0);
@@ -376,12 +353,12 @@ describe('engine.setTempo()', () => {
     expect(arrangement.musicalTime.tempos).toHaveLength(3);
   });
 
-  it('at a tick keeps how the other tempos are reached', () => {
+  it('at a beat keeps how the other tempos are reached', () => {
     const arrangement = createArrangement({ musicalTime: TIME });
     const engine = new EditorEngine({ arrangement });
-    engine.setTempo(100, 960);
+    engine.setTempo(100, 1);
     const [first, , last] = TIME.tempos;
-    expect(arrangement.musicalTime.tempos).toMatchObject([first, { tick: 960, bpm: 100 }, last]);
+    expect(arrangement.musicalTime.tempos).toMatchObject([first, { beat: 1, bpm: 100 }, last]);
   });
 
   it('that changes nothing tells nobody', () => {

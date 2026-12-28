@@ -17,6 +17,12 @@ import { createClipId, createTrackId } from '../ids';
 import type { ClipId, TrackId } from '../ids';
 import { clipPastSourceMessage, clipRunsPastSource, clipSourceDuration } from '../clipTime';
 import { assertClipTimesBelowLimit, restOfSource } from '../clipFactoryChecks';
+import { beatProblem } from '../beatTime';
+import { tempoChangesProblem, type MusicalTime } from '../musicalTime';
+import { shownValue } from '../shownValue';
+import { isValidTempo } from '../utils/tempoMeterRules';
+import { warnOfOldTicks } from '../oldTicks';
+import { tempoOf } from '../tempoMap';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -65,18 +71,18 @@ interface BaseClip {
 
   /**
    * Position on the timeline where this clip starts, in seconds. It places the
-   * clip on a track in seconds; on one in ticks it is worked out from
-   * `startTick` (`ClipTrack.timebase`).
+   * clip on a track in seconds; on one in beats it is worked out from
+   * `startBeat` (`ClipTrack.timebase`).
    */
   readonly start: number;
 
   /**
-   * Position on the timeline in ticks. It places the clip on a track in ticks,
-   * where `start` is worked out from it; on one in seconds it is worked out
-   * from `start` (`ClipTrack.timebase`).
-   * Optional: the engine gives a clip without one a tick when it enters.
+   * Position on the timeline in quarter notes from 0. It places the clip on a
+   * track in beats, where `start` is worked out from it; on one in seconds it is
+   * worked out from `start` (`ClipTrack.timebase`).
+   * Optional: an arrangement gives a clip without one its beat when it enters.
    */
-  readonly startTick?: number;
+  readonly startBeat?: number;
 
   /** How much of the source plays, in seconds */
   readonly duration: number;
@@ -151,8 +157,8 @@ export interface AudioClip extends BaseClip {
   readonly midiNotes?: undefined;
   readonly midiChannel?: undefined;
   readonly midiProgram?: undefined;
-  readonly durationTicks?: undefined;
-  readonly offsetTicks?: undefined;
+  readonly durationBeats?: undefined;
+  readonly offsetBeats?: undefined;
 }
 
 /**
@@ -165,14 +171,14 @@ export interface MidiClip extends BaseClip {
   readonly midiNotes: readonly MidiNoteData[];
 
   /**
-   * How long the clip is, in ticks: a MIDI clip keeps its beats when the tempo
-   * changes, and `duration` is worked out from this. Missing until an engine
-   * has given the clip its ticks, as `startTick` can be.
+   * How long the clip is, in quarter notes: a MIDI clip keeps its beats when the
+   * tempo changes, and `duration` is worked out from this. Missing until the
+   * clip is in an arrangement, as `startBeat` can be.
    */
-  readonly durationTicks?: number;
+  readonly durationBeats?: number;
 
-  /** Where in the notes the clip begins, in ticks; `offset` is worked out from it. */
-  readonly offsetTicks?: number;
+  /** Where in the notes the clip begins, in quarter notes; `offset` is worked out from it. */
+  readonly offsetBeats?: number;
 
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   readonly midiChannel?: number;
@@ -294,8 +300,8 @@ export function isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip
 /** What a track holds: audio clips or MIDI clips. A track never holds both. */
 export type TrackKind = 'audio' | 'midi';
 
-/** What places a clip: its `start` in seconds, or its `startTick`. */
-export type Timebase = 'seconds' | 'ticks';
+/** What places a clip: its `start` in seconds, or its `startBeat`. */
+export type Timebase = 'seconds' | 'beats';
 
 /**
  * Represents a track containing multiple clips of one kind
@@ -314,8 +320,8 @@ export interface ClipTrack {
 
   /**
    * What places the clips of this track, and so what they do when the tempo
-   * changes: in `'seconds'` they stay where they are, in `'ticks'` they stay on
-   * their beats. A change of it moves nothing by itself. Left out: ticks for a
+   * changes: in `'seconds'` they stay where they are, in `'beats'` they stay on
+   * their beats. A change of it moves nothing by itself. Left out: beats for a
    * MIDI track, which takes no `'seconds'`, and for an audio track what the
    * engine's `audioTimebase` says (seconds by default).
    */
@@ -374,8 +380,8 @@ export interface CreateClipOptionsSeconds {
   audioBuffer?: AudioBuffer;
   /** Position on the timeline, in seconds */
   start: number;
-  /** Timeline position in ticks (optional) */
-  startTick?: number;
+  /** Timeline position in quarter notes from 0 (optional) */
+  startBeat?: number;
   /** Defaults to the rest of the source after `offset` (`sourceDuration - offset`), in seconds */
   duration?: number;
   /** Defaults to 0, in seconds */
@@ -398,53 +404,45 @@ export interface CreateClipOptionsSeconds {
 }
 
 /**
- * Options for creating a new audio clip from a tick position.
- * `start` is worked out from `startTick`. In an arrangement the tick places the
- * clip only on a track placed by ticks (`ClipTrack.timebase`); on one in seconds
- * the `start` made here does.
- *
- * Provide either:
- * - ticksToSeconds callback (for variable-tempo / multi-tempo), or
- * - bpm + ppqn (for single-tempo convenience)
+ * Options for creating a new audio clip from a beat. `start` is worked out from
+ * `startBeat`, at the tempos of `musicalTime` (an arrangement's), or at `bpm`
+ * for a song of one tempo. In an arrangement the beat places the clip only on a
+ * track in beats (`ClipTrack.timebase`); on one in seconds the `start` made here
+ * does.
  */
-export interface CreateClipOptionsTicks extends Omit<CreateClipOptionsSeconds, 'start'> {
-  startTick: number;
-  ticksToSeconds?: (tick: number) => number;
-  bpm?: number;
-  ppqn?: number;
-}
+export type CreateClipOptionsBeats = Omit<CreateClipOptionsSeconds, 'start' | 'startBeat'> & {
+  /** Position on the timeline, in quarter notes from 0 */
+  startBeat: number;
+} & (
+    | { musicalTime: Pick<MusicalTime, 'tempos'>; bpm?: undefined }
+    | { bpm: number; musicalTime?: undefined }
+  );
 
-/** Options `createClipFromTicks` took as sample counts. Left unread, they give a clip of the whole source. */
-const OLD_TICK_CLIP_OPTIONS = ['durationSamples', 'offsetSamples', 'sourceDurationSamples'];
-
-export function createClipFromTicks(options: CreateClipOptionsTicks): AudioClip {
-  const { startTick, ticksToSeconds, bpm, ppqn, ...rest } = options;
-
-  // A name that is undefined or null is not given, as for a clip's optional numbers.
-  const given: Record<string, unknown> = { ...options };
-  const old = OLD_TICK_CLIP_OPTIONS.find((name) => given[name] != null);
-  if (old !== undefined) {
-    throw new TypeError(
-      `createClipFromTicks: ${old} is no longer an option; pass duration, offset and sourceDuration in seconds`
-    );
+/**
+ * Creates a new AudioClip at a beat of a song.
+ *
+ * @throws RangeError for a `startBeat` that is no place in a song, for tempos
+ * that are no list of a song's, and as `createClipFromSeconds` does.
+ * @throws TypeError without `musicalTime` and `bpm`, and for `midiNotes`.
+ */
+export function createClipFromBeats(options: CreateClipOptionsBeats): AudioClip {
+  const { startBeat, musicalTime, bpm, ...rest } = options;
+  const caller = 'createClipFromBeats';
+  if (musicalTime == null && bpm == null) {
+    throw new TypeError(`${caller}: give the musicalTime of the song, or a bpm`);
   }
-
-  if (startTick < 0) {
-    throw new Error('createClipFromTicks: startTick must be non-negative');
+  const problem = beatProblem(startBeat);
+  if (problem !== null) throw new RangeError(`${caller}: startBeat: ${problem}`);
+  if (musicalTime == null && !isValidTempo(bpm)) {
+    throw new RangeError(`${caller}: bpm must be a finite number above 0, got ${shownValue(bpm)}`);
   }
-
-  let toSeconds: (tick: number) => number;
-  if (ticksToSeconds) {
-    toSeconds = ticksToSeconds;
-  } else if (bpm !== undefined && ppqn !== undefined) {
-    toSeconds = (tick: number) => (tick * 60) / (ppqn * bpm);
-  } else {
-    throw new Error(
-      'createClipFromTicks: either ticksToSeconds callback or both bpm and ppqn are required'
-    );
-  }
-
-  return buildClip({ ...rest, start: toSeconds(startTick), startTick }, 'createClipFromTicks');
+  const tempos = musicalTime == null ? [{ beat: 0, bpm: bpm as number }] : musicalTime.tempos;
+  const temposProblem = tempos?.length === 0 ? null : tempoChangesProblem(tempos);
+  if (temposProblem !== null) throw new RangeError(`${caller}: tempos: ${temposProblem}`);
+  const tempo = tempoOf({ tempos });
+  // Not put on the clip-time grid by itself: with a `duration` from the same
+  // tempo the end could then be a unit past the start of the clip that follows.
+  return buildClip({ ...rest, startBeat, start: tempo.beatToSeconds(startBeat) }, caller);
 }
 
 /**
@@ -496,7 +494,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
   const {
     audioBuffer,
     start,
-    startTick,
+    startBeat,
     offset = 0,
     gain = 1.0,
     name,
@@ -513,6 +511,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
       `${caller}: midiNotes is not an option of an audio clip; make a MIDI clip with createMidiClip()`
     );
   }
+  warnOfOldTicks(options, 'clip');
   // The source's length, from its one owner: the buffer, else the declared
   // length, else the peaks (#1096).
   const sourceDuration = clipSourceDuration({
@@ -551,7 +550,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     id: createClipId(),
     audioBuffer,
     start,
-    startTick,
+    startBeat,
     duration,
     offset,
     sourceDuration,

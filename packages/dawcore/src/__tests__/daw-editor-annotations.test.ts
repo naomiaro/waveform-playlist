@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { createAnnotationId } from '@waveform-playlist/core';
 import '../index'; // registers all elements
+import { temposOf } from './helpers/song-tempo';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -59,7 +60,6 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     setMusicalTime: vi.fn(),
@@ -166,16 +166,16 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('re-derives tick annotation seconds when the engine BPM changes', async () => {
+  it('re-derives the seconds of a beat-based annotation when the BPM changes', async () => {
     const editor = await makeEditor();
     editor.innerHTML +=
-      '<daw-annotation-track id="ticks">' +
-      '<daw-annotation id="t1" start-tick="960" end-tick="1920"></daw-annotation>' +
+      '<daw-annotation-track id="beats">' +
+      '<daw-annotation id="t1" start-beat="1" end-beat="2"></daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
     await editor.updateComplete;
     const el = editor.querySelector('#t1') as HTMLElement & { start: number; end: number };
-    // Default 120 BPM, ppqn 960: 960 ticks = 0.5s.
+    // 120 BPM by default: a beat is 0.5 s.
     expect(el.start).toBeCloseTo(0.5);
     editor.bpm = 60;
     await editor.updateComplete;
@@ -201,42 +201,36 @@ describe('<daw-editor> annotation lanes', () => {
     editor.remove();
   });
 
-  it('the sweep runs on a store change, on registration and on tempo callback changes; a refused ppqn sweeps nothing', async () => {
+  it('the sweep runs on a store change, on registration and on a change of the tempos', async () => {
     const warn = vi.spyOn(console, 'warn');
     const editor = await makeEditor();
     editor.innerHTML +=
-      '<daw-annotation-track id="ticks">' +
-      '<daw-annotation id="t1" start="7" end="8" start-tick="960" end-tick="1920"></daw-annotation>' +
+      '<daw-annotation-track id="beats">' +
+      '<daw-annotation id="t1" start="7" end="8" start-beat="1" end-beat="2"></daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
     await editor.updateComplete;
     const el = editor.querySelector('#t1') as HTMLElement & {
       start: number;
       end: number;
-      startTick: number | null;
+      startBeat: number | null;
+      endBeat: number | null;
     };
-    // Registration: 120 BPM, ppqn 960: 960 ticks = 0.5 s (the declared 7–8 s is replaced).
+    // Registration: 120 BPM: a beat is 0.5 s (the declared 7–8 s is replaced).
     expect(el.start).toBeCloseTo(0.5);
     expect(el.end).toBeCloseTo(1);
     // A store change (a page request): derived in the same task.
-    el.startTick = 480;
+    el.startBeat = 0.5;
+    el.endBeat = 1;
     expect(el.start).toBeCloseTo(0.25);
-    // ppqn: refused once the engine is built (#1146), so nothing is swept.
-    // The ppqn sweep runs on an editor without an engine (a test below).
-    editor.ppqn = 480;
-    expect(editor.ppqn).toBe(960);
+    // A tempo after the first: 60 BPM from beat 1 on.
+    editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 60]), meters: [] });
     expect(el.start).toBeCloseTo(0.25);
-    expect(el.end).toBeCloseTo(1);
-    // The tempo callbacks (both set: a variable-tempo map). While only one is
-    // set the sweep waits: no missing-callback warning.
-    editor.ticksToSeconds = (t: number) => t / 100;
-    editor.secondsToTicks = (s: number) => s * 100;
-    expect(el.start).toBeCloseTo(4.8);
-    expect(el.end).toBeCloseTo(19.2);
-    const missing = warn.mock.calls.filter((c) => String(c[0]).includes('Both callbacks'));
-    expect(missing).toEqual([]);
+    expect(el.end).toBeCloseTo(0.5);
+    el.endBeat = 2;
+    expect(el.end).toBeCloseTo(1.5);
     // The attributes keep the page's declaration; the sweep never asked the
-    // element (in an editor a seconds set on a live tick-based annotation is
+    // element (in an editor a seconds set on a live beat-based annotation is
     // refused with a warning).
     expect(el.getAttribute('start')).toBe('7');
     const derived = warn.mock.calls.filter((c) => String(c[0]).includes('derived from'));
@@ -248,8 +242,8 @@ describe('<daw-editor> annotation lanes', () => {
     const editor = await makeEditor(1);
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
-      '<daw-annotation id="a" start-tick="1920" end-tick="5760">A</daw-annotation>' +
-      '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
+      '<daw-annotation id="a" start-beat="2" end-beat="6">A</daw-annotation>' +
+      '<daw-annotation id="b" start-beat="6" end-beat="10">B</daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
     await editor.updateComplete;
@@ -277,56 +271,42 @@ describe('<daw-editor> annotation lanes', () => {
       );
 
     // bpm: a drag of a's end that carries b (a track is one kind, #960;
-    // 120 BPM, ppqn 960: 1 s = 1920 ticks).
+    // 120 BPM: 1 s is 2 beats).
     dragAEnd();
-    expect(track.annotations[1].startTick).toBe(track.annotations[0].endTick);
+    expect(track.annotations[1].startBeat).toBe(track.annotations[0].endBeat);
     editor.bpm = 60;
     await editor.updateComplete;
     await flush();
     expect(drag.isActive).toBe(false);
     expect(track.annotations).toMatchObject([
-      { id: 'a', startTick: 1920, endTick: 5760, start: 2, end: 6 },
-      { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
+      { id: 'a', startBeat: 2, endBeat: 6, start: 2, end: 6 },
+      { id: 'b', startBeat: 6, endBeat: 10, start: 6, end: 10 },
     ]);
     noneInverted();
 
-    // ppqn: refused once the engine is built (#1146): the drag goes on and
-    // nothing is swept. (A ppqn set without an engine: a test below.)
+    // A tempo after the first
     await editor.updateComplete;
     dragAEnd();
-    const during = track.annotations;
-    const refused = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    editor.ppqn = 480;
-    expect(refused).toHaveBeenCalledTimes(1);
-    refused.mockRestore();
-    expect(editor.ppqn).toBe(960);
-    expect(drag.isActive).toBe(true);
-    expect(track.annotations).toEqual(during);
-    drag.cancel();
-
-    // a tempo callback (one set already counts)
-    await editor.updateComplete;
-    dragAEnd();
-    editor.ticksToSeconds = (t: number) => t / 480;
+    editor.arrangement.setMusicalTime({ tempos: temposOf(60, [4, 120]), meters: [] });
     expect(drag.isActive).toBe(false);
     expect(track.annotations[0]).toMatchObject({
-      startTick: 1920,
-      endTick: 5760,
-      start: 4,
-      end: 12,
+      startBeat: 2,
+      endBeat: 6,
+      start: 2,
+      end: 5,
     });
     editor.remove();
   });
 
-  it('a bpm or ppqn set during a drag on an editor without an engine cancels it and sweeps', async () => {
+  it('a bpm set during a drag on an editor without an engine cancels it and sweeps', async () => {
     // No adapter: no engine, so no statechange.
     const editor = document.createElement('daw-editor') as Awaited<ReturnType<typeof makeEditor>>;
     document.body.appendChild(editor);
     await editor.updateComplete;
     editor.innerHTML +=
       '<daw-annotation-track id="lane" editable link-endpoints>' +
-      '<daw-annotation id="a" start-tick="1920" end-tick="5760">A</daw-annotation>' +
-      '<daw-annotation id="b" start-tick="5760" end-tick="9600">B</daw-annotation>' +
+      '<daw-annotation id="a" start-beat="2" end-beat="6">A</daw-annotation>' +
+      '<daw-annotation id="b" start-beat="6" end-beat="10">B</daw-annotation>' +
       '</daw-annotation-track>';
     await flush();
     await editor.updateComplete;
@@ -345,38 +325,19 @@ describe('<daw-editor> annotation lanes', () => {
     });
     drag.onPointerDown(pointer(500), track);
     drag._onPointerMove(pointer(547)); // about +1 s: a's end carries b
-    expect(track.annotations[1].startTick).toBe(track.annotations[0].endTick);
+    expect(track.annotations[1].startBeat).toBe(track.annotations[0].endBeat);
     editor.bpm = 240;
-    // At once: the drag is cancelled, then the seconds follow the ticks at 240 BPM.
+    // At once: the drag is cancelled, then the seconds follow the beats at 240 BPM.
     expect(drag.isActive).toBe(false);
     expect(track.annotations).toMatchObject([
-      { id: 'a', startTick: 1920, endTick: 5760, start: 0.5, end: 1.5 },
-      { id: 'b', startTick: 5760, endTick: 9600, start: 1.5, end: 2.5 },
+      { id: 'a', startBeat: 2, endBeat: 6, start: 0.5, end: 1.5 },
+      { id: 'b', startBeat: 6, endBeat: 10, start: 1.5, end: 2.5 },
     ]);
     drag._onPointerMove(pointer(560)); // ignored
-    expect(track.annotations[1]).toMatchObject({ startTick: 5760, endTick: 9600 });
+    expect(track.annotations[1]).toMatchObject({ startBeat: 6, endBeat: 10 });
     // With no drag (no commit to sweep after), the set still sweeps.
     editor.bpm = 120;
     expect(track.annotations[1]).toMatchObject({ start: 3, end: 5 });
-    // ppqn: with no engine the page's ppqn is taken; 480 ticks per quarter at
-    // 120 BPM, so 1920 ticks = 2 s.
-    await editor.updateComplete;
-    drag.onPointerDown(pointer(500), track);
-    drag._onPointerMove(pointer(547));
-    expect(drag.isActive).toBe(true);
-    editor.ppqn = 480;
-    expect(drag.isActive).toBe(false);
-    expect(track.annotations).toMatchObject([
-      { id: 'a', startTick: 1920, endTick: 5760, start: 2, end: 6 },
-      { id: 'b', startTick: 5760, endTick: 9600, start: 6, end: 10 },
-    ]);
-    // With no drag (no cancel that writes the lane back), the ppqn set still
-    // sweeps: 240 ticks per quarter at 120 BPM, so 1920 ticks = 4 s.
-    editor.ppqn = 240;
-    expect(track.annotations).toMatchObject([
-      { id: 'a', startTick: 1920, endTick: 5760, start: 4, end: 12 },
-      { id: 'b', startTick: 5760, endTick: 9600, start: 12, end: 20 },
-    ]);
     editor.remove();
   });
 

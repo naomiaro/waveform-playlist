@@ -21,7 +21,7 @@ beforeEach(async () => {
   page = await newPage();
   song = songTempo();
   song.countIn(PPQ);
-  song.setMusicalTime(owner, steady(120), PPQ);
+  song.setMusicalTime(owner, steady(120));
 });
 
 /** Plays from 0; `at` turns a context time into a place of that play. */
@@ -220,10 +220,10 @@ it('while Tone catches up, what begins before it has is not left to Tone', () =>
 
 it('a play in a glide from the last tick of a loop goes round', () => {
   const glide: MusicalTime = tempos(
-    { tick: 0, bpm: 60 },
-    { tick: 96, bpm: 180, interpolation: 'linear' }
+    { beat: 0, bpm: 60 },
+    { beat: 4, bpm: 180, interpolation: 'linear' }
   );
-  song.setMusicalTime(owner, glide, PPQ);
+  song.setMusicalTime(owner, glide);
   const loop = { start: 0, end: 1.5 };
   // Where Tone goes back: the tick before that of the end.
   for (let after = 0; after < 0.04; after += 0.001) {

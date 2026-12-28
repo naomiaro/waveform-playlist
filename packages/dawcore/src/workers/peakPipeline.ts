@@ -38,7 +38,7 @@ import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataU
 export interface PeakSlice {
   offsetSamples: number;
   durationSamples: number;
-  timeline?: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>;
+  timeline?: Pick<TrackClip, 'start' | 'offset' | 'duration'>;
 }
 
 /** The slice in the data's own samples, which own peaks can count at another rate than the audio. */

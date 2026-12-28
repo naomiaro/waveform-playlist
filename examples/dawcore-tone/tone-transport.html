@@ -158,7 +158,7 @@
     let switches = ALL_ON;
     let isLooping = false;
 
-    const song = createSong(choice, PPQN);
+    const song = createSong(choice);
     const arrangement = createArrangement({
       tracks: buildTracks(song),
       musicalTime: song.musicalTime,

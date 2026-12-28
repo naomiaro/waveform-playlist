@@ -78,12 +78,21 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
     editor.remove();
   });
 
+  it('in beats mode is 32 bars wide at least', () => {
+    const editor = setupEditor({ viewportWidth: 800 });
+    editor.scaleMode = 'beats';
+    editor._duration = 0;
+    // 128 beats of 960 ticks, 24 to a pixel.
+    expect(editor._totalWidth).toBe(5120);
+    editor.remove();
+  });
+
   it('in beats mode runs past the 32-bar floor in pixels of the beat scale', () => {
     const editor = setupEditor({ viewportWidth: 20000 });
     editor.scaleMode = 'beats';
     editor._duration = 0;
     const [num] = editor.timeSignature;
-    const floor = Math.ceil((32 * num * editor.ppqn) / editor.ticksPerPixel);
+    const floor = Math.ceil((32 * num * 960) / editor.ticksPerPixel);
     expect(editor._totalWidth).toBe(Math.max(floor, 60000));
     editor.remove();
   });
@@ -91,14 +100,14 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
   it("in beats mode follows the playhead on the beat scale, at the editor's tempo", () => {
     const editor = setupEditor({ viewportWidth: 800 });
     editor.scaleMode = 'beats';
-    editor.bpm = 60; // one beat a second: a tick is 1/ppqn s
+    editor.bpm = 60; // one beat a second: a tick is 1/960 s
     editor._duration = 0;
     const [num] = editor.timeSignature;
     const tpp = editor.ticksPerPixel;
-    const floor = Math.ceil((32 * num * editor.ppqn) / tpp);
+    const floor = Math.ceil((32 * num * 960) / tpp);
     // The playhead 2000 px of the beat scale past the 32-bar floor.
     const playheadPx = floor + 2000;
-    editor._followPlayheadReach((playheadPx * tpp) / editor.ppqn);
+    editor._followPlayheadReach((playheadPx * tpp) / 960);
     expect(editor._totalWidth).toBe((Math.floor(playheadPx / 800) + 2) * 800);
     editor.remove();
   });

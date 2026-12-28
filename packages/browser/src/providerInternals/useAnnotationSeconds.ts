@@ -1,18 +1,16 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import {
   changedDerivedSeconds,
   createAnnotationSecondsSweep,
   type AnnotationData,
   type AnnotationStore,
 } from '@waveform-playlist/core';
-import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
-import { engineTempo } from './engineTempo';
+import { songTempoOf, type Arrangement } from '@waveform-playlist/engine';
 
 export interface UseAnnotationSecondsOptions {
   annotationStore: AnnotationStore | undefined;
   /** Has the tempo, and says when it has changed. */
   arrangement: Arrangement;
-  engineRef: RefObject<EditorEngine | null>;
 }
 
 /**
@@ -36,7 +34,7 @@ function byId(list: readonly AnnotationData[]): (id: string) => readonly Annotat
 
 /**
  * Follows `store` with `sweep`, and warns when the sweep puts back seconds
- * the app wrote without their ticks: once for each annotation, as `<daw-editor>`.
+ * the app wrote without their beats: once for each annotation, as `<daw-editor>`.
  */
 function followStore(store: AnnotationStore, sweep: () => void): () => void {
   let last = store.getAnnotations();
@@ -59,52 +57,43 @@ function followStore(store: AnnotationStore, sweep: () => void): () => void {
       console.warn(
         '[waveform-playlist] annotation "' +
           id +
-          '": start/end of a tick-based annotation follow its ticks under WebAudioProvider. ' +
-          'The seconds were put back; set startTick/endTick.'
+          '": start/end of a beat-based annotation follow its beats under WebAudioProvider. ' +
+          'The seconds were put back; set startBeat/endBeat.'
       );
     }
   });
 }
 
 /**
- * The seconds of the tick-based annotations in the app's store follow the tempo
- * (#1099), by core's rule, which `<daw-editor>` has too. Derived after every
- * change of the store, when the tempo changes and when an engine arrives;
- * without an engine there is no tempo, and they stay as they are. The store
- * stays the one owner: nothing is kept here.
- *
- * Returns what to call with a new engine, before `engineRef` holds it.
+ * The seconds of the beat-based annotations in the app's store follow the tempos
+ * of the arrangement (#1099), engine or not, by core's rule, which `<daw-editor>`
+ * has too. Derived after every change of the store and when the tempo changes. The
+ * store stays the one owner: nothing is kept here.
  */
 export function useAnnotationSeconds({
   annotationStore,
   arrangement,
-  engineRef,
-}: UseAnnotationSecondsOptions): (engine: EditorEngine) => void {
-  const arrivingRef = useRef<EditorEngine | null>(null);
-
+}: UseAnnotationSecondsOptions): void {
   const sweep = useMemo(() => {
     if (!annotationStore) return () => {};
     const derive = createAnnotationSecondsSweep({
       annotations: readerOf(annotationStore),
       update: (fn) => annotationStore.update(fn),
-      tempo: () => {
-        const engine = arrivingRef.current ?? engineRef.current;
-        return engine && engineTempo(engine, arrangement).ticksToSeconds;
-      },
+      tempo: () => songTempoOf(arrangement).beatToSeconds,
       warn: (message) => console.warn('[waveform-playlist] ' + message),
     });
     return () => {
-      // A rule of the app that throws must not stop a tempo change or an engine.
+      // A rule of the app that throws must not stop a tempo change.
       try {
         derive();
       } catch (error) {
         console.warn(
-          '[waveform-playlist] The seconds of the tick-based annotations did not follow the tempo:',
+          '[waveform-playlist] The seconds of the beat-based annotations did not follow the tempo:',
           error
         );
       }
     };
-  }, [annotationStore, engineRef, arrangement]);
+  }, [annotationStore, arrangement]);
 
   // Before any passive effect of the tree, so that a change a child makes in one is heard.
   useLayoutEffect(() => {
@@ -118,17 +107,4 @@ export function useAnnotationSeconds({
       }),
     [arrangement, sweep]
   );
-
-  const sweepRef = useRef(sweep);
-  useLayoutEffect(() => {
-    sweepRef.current = sweep;
-  }, [sweep]);
-  return useCallback((engine) => {
-    arrivingRef.current = engine;
-    try {
-      sweepRef.current();
-    } finally {
-      arrivingRef.current = null;
-    }
-  }, []);
 }

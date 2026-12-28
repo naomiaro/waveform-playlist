@@ -8,12 +8,11 @@ import { mapAdapter } from './helpers/mapAdapter';
 
 /** Tempos that are an undo step, or a part of one: those of a MIDI file that is loaded. */
 const time = (bpm: number, more: Partial<MusicalTime> = {}): MusicalTime => ({
-  ppqn: 960,
-  tempos: [{ tick: 0, bpm }],
+  tempos: [{ beat: 0, bpm }],
   meters: [],
   ...more,
 });
-const track = (id: string, startTick = 1920) => ({
+const track = (id: string, startBeat = 2) => ({
   id,
   name: id,
   kind: 'midi' as const,
@@ -24,7 +23,7 @@ const track = (id: string, startTick = 1920) => ({
   clips: [
     {
       ...createMidiClip({
-        startTick,
+        startBeat,
         midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }],
       }),
       id: `${id}1`,
@@ -264,14 +263,14 @@ describe('tempos in the undo history', () => {
 
   it('a list that plays the same makes no step', () => {
     const { arrangement } = setup();
-    const meters = [{ tick: 0, numerator: 4, denominator: 4 }];
+    const meters = [{ beat: 0, numerator: 4, denominator: 4 }];
     arrangement.setMusicalTime(time(120, { meters }), { undoable: true });
     expect(arrangement.canUndo).toBe(false);
   });
 
   it('time signatures too', () => {
     const { arrangement } = setup();
-    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
     arrangement.setMusicalTime(time(120, { meters }), { undoable: true });
     arrangement.undo();
     expect(arrangement.musicalTime.meters).toEqual([]);
@@ -374,7 +373,7 @@ describe('tempos in the undo history', () => {
 
     it('every other step is made', () => {
       const { arrangement, engine, now } = setup();
-      const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+      const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
       arrangement.addTrack(track('B', 0), { undoable: true });
       arrangement.setMusicalTime(time(120, { meters }), { undoable: true });
       engine.play();
@@ -415,7 +414,7 @@ describe('tempos in the undo history', () => {
     arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
     // 3 * 2^21 s at 1024 bpm; the undo would go back to that tempo.
     const beats = (3 * 2 ** 21 * 2 ** 10) / 60;
-    const far = track('far', Math.round(beats) * 960);
+    const far = track('far', Math.round(beats));
     arrangement.addTrack(far, { undoable: false });
     arrangement.undo();
     expect(takeWarning()).toContain('undo: Track "far"');
@@ -540,7 +539,7 @@ describe('tempos in the undo history', () => {
     arrangement.beginTransaction();
     arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
     const beats = (3 * 2 ** 21 * 120) / 60; // 3 * 2^21 s at 120 bpm
-    arrangement.addTrack(track('far', beats * 960), { undoable: true });
+    arrangement.addTrack(track('far', beats), { undoable: true });
     arrangement.abortTransaction();
     expect(now()).toEqual(BEFORE);
   });
@@ -585,110 +584,5 @@ describe('tempos in the undo history', () => {
     expect(arrangement.canUndo).toBe(true);
     arrangement.undo();
     expect([arrangement.getMixer().get('A')?.volume, arrangement.canUndo]).toEqual([1, false]);
-  });
-
-  it.each([false, true])(
-    'a step stays through an engine that shows both its tempos on one tick (made before any: %s)',
-    (isEarly) => {
-      const at = (tick: number) => ({
-        ppqn: 960,
-        tempos: [
-          { tick: 0, bpm: 120 },
-          { tick, bpm: 60 },
-        ],
-        meters: [],
-      });
-      const arrangement = createArrangement({ musicalTime: at(1003) });
-      const tick = () => arrangement.musicalTime.tempos[1].tick;
-      if (!isEarly) new EditorEngine({ arrangement, ppqn: 960 }).dispose();
-      arrangement.setMusicalTime(at(1005), { undoable: true });
-      new EditorEngine({ arrangement, ppqn: 192 }).dispose();
-      new EditorEngine({ arrangement, ppqn: 960 });
-      expect([tick(), arrangement.canUndo]).toEqual([1005, true]);
-      arrangement.undo();
-      expect(tick()).toBe(1003);
-    }
-  );
-
-  it('given before any engine, it is counted by the first one from then on', () => {
-    const arrangement = createArrangement();
-    const list = (tick: number) => ({
-      tempos: [
-        { tick: 0, bpm: 120 },
-        { tick, bpm: 60 },
-      ],
-      meters: [],
-    });
-    arrangement.setMusicalTime(list(192), { undoable: true });
-    arrangement.setMusicalTime(list(384), { undoable: true });
-    new EditorEngine({ arrangement, ppqn: 192 }).dispose();
-    new EditorEngine({ arrangement, ppqn: 960 });
-    const ticks = () => arrangement.musicalTime.tempos.map(({ tick }) => tick);
-    expect(ticks()).toEqual([0, 1920]);
-    arrangement.undo();
-    expect(ticks()).toEqual([0, 960]);
-    arrangement.undo();
-    expect(ticks()).toEqual([]);
-    arrangement.redo();
-    arrangement.redo();
-    expect(ticks()).toEqual([0, 1920]);
-  });
-
-  it('tempos given back in another ppqn, beside new time signatures, keep the ticks they were given in', () => {
-    const arrangement = createArrangement();
-    const tempos = [
-      { tick: 0, bpm: 120 },
-      { tick: 1003, bpm: 60 },
-    ];
-    arrangement.setMusicalTime({ ppqn: 960, tempos, meters: [] });
-    new EditorEngine({ arrangement, ppqn: 192 }).dispose();
-    const shown = arrangement.musicalTime;
-    expect(shown.tempos[1].tick).toBe(201);
-    arrangement.setMusicalTime({
-      ppqn: 960,
-      tempos: shown.tempos.map((tempo) => ({ ...tempo, tick: tempo.tick * 5 })),
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
-    });
-    new EditorEngine({ arrangement, ppqn: 960 });
-    expect(arrangement.musicalTime.tempos).toMatchObject(tempos);
-    expect(arrangement.musicalTime.meters).toHaveLength(1);
-  });
-
-  describe('the first engine counts the ticks of tempos given before it', () => {
-    const list = {
-      tempos: [
-        { tick: 0, bpm: 120 },
-        { tick: 192, bpm: 60 },
-      ],
-      meters: [],
-    };
-    const attach = (arrangement: ReturnType<typeof createArrangement>, ppqn: number) =>
-      new EditorEngine({ arrangement, adapter: mapAdapter(ppqn) });
-    const ticks = ({ musicalTime }: ReturnType<typeof createArrangement>) =>
-      musicalTime.tempos.map(({ tick }) => tick);
-
-    it('in an open transaction', () => {
-      const arrangement = createArrangement();
-      arrangement.setMusicalTime(list);
-      arrangement.beginTransaction();
-      arrangement.setMusicalTime({ tempos: [], meters: [] }, { undoable: true });
-      attach(arrangement, 192).dispose();
-      attach(arrangement, 960);
-      arrangement.abortTransaction();
-      expect(ticks(arrangement)).toEqual([0, 960]);
-    });
-
-    it('in the steps a gesture brings back', () => {
-      const arrangement = createArrangement({ tracks: [track('A')] });
-      arrangement.setMusicalTime(list, { undoable: true });
-      arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
-      attach(arrangement, 192).dispose();
-      attach(arrangement, 960);
-      arrangement.setTrackVolume('A', 1, { gesture: 'g' });
-      arrangement.undo();
-      expect(ticks(arrangement)).toEqual([]);
-      arrangement.redo();
-      expect(ticks(arrangement)).toEqual([0, 960]);
-    });
   });
 });

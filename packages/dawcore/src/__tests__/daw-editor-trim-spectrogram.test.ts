@@ -17,6 +17,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { temposOf } from './helpers/song-tempo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -84,8 +85,7 @@ async function mounted({ tempo = false, two = false, long = 0 } = {}) {
   if (tempo) {
     // 100 px a second up to second 2 of the timeline, then 50.
     Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 19.2 });
-    editor.secondsToTicks = (s: number) => (s < 2 ? s * 1920 : 3840 + (s - 2) * 960);
-    editor.ticksToSeconds = (t: number) => (t < 3840 ? t / 1920 : 2 + (t - 3840) / 960);
+    editor.arrangement.setMusicalTime({ tempos: temposOf(120, [4, 60]), meters: [] });
   }
   const clip = createClipFromSeconds({
     start: 1,

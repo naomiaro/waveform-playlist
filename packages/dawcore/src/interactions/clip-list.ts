@@ -26,6 +26,7 @@ import type { Arrangement, ClipEdit, ClipStepView } from '@waveform-playlist/eng
 import type { DawClipMoveDetail, DawClipTrimDetail } from '../events';
 import type { ClipControlsHost } from './clip-controls-host';
 import { watchClipBox, type ClipBoxHost } from './drag-watch';
+import { pixelAtSeconds, secondsAtPixel } from '../utils/beat-view';
 import { isSnapping, snapSecondsAt, type SnapHost } from './snap-position';
 
 export interface ClipListHost extends SnapHost, ClipBoxHost {
@@ -252,7 +253,7 @@ export class ClipList {
     const h = this._host;
     const pixel =
       h.scaleMode === 'beats'
-        ? h._ticksToSeconds(h._secondsToTicks(at) + h.ticksPerPixel) - at
+        ? secondsAtPixel(pixelAtSeconds(at, h) + 1, h) - at
         : h.renderSamplesPerPixel / h.effectiveSampleRate;
     return isSnapping(h) ? { pixel, snap: (seconds) => snapSecondsAt(h, seconds) } : { pixel };
   }

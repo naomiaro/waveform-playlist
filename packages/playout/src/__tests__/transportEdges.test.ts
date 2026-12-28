@@ -62,7 +62,7 @@ describe('an app event on the first beat is called once, at any tempo', () => {
 });
 
 it('a loop from just before a tempo step: the event on the step is with the clip', async () => {
-  const stepped = tempos({ tick: 0, bpm: 155 }, { tick: 4 * PPQN, bpm: 67 });
+  const stepped = tempos({ beat: 0, bpm: 155 }, { beat: 4, bpm: 67 });
   const { engine } = await newEditor(page, stepped);
   const app = appBeats(page);
   const step = (4 * 60) / 155;
@@ -79,7 +79,7 @@ it('a loop from just before a tempo step: the event on the step is with the clip
 it.each([0.0011, 0.0145, 0.0302])(
   'a loop that ends slower than it starts, from %s s before a beat, keeps the clip on it',
   async (early) => {
-    const slower = tempos({ tick: 0, bpm: 182 }, { tick: 5 * PPQN, bpm: 90 });
+    const slower = tempos({ beat: 0, bpm: 182 }, { beat: 5, bpm: 90 });
     const { engine } = await newEditor(page, slower);
     const app = appBeats(page);
     const beat = 60 / 182;
@@ -203,7 +203,7 @@ describe('an app that moves Tone’s Transport during a play', () => {
     const { adapter, arrangement } = await newEditor(page, steady(120));
     const song = songTempo();
     const owner = {};
-    song.setMusicalTime(owner, arrangement.musicalTime, PPQN);
+    song.setMusicalTime(owner, arrangement.musicalTime);
     const none = () => undefined;
     const time = page.transport.now() + 0.4;
     song.start(owner, { time, seconds: 2, loop: null, onPass: none, onStop: none, onEnd: none });

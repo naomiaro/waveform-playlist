@@ -164,11 +164,11 @@ describe('an outside change cancels a React drag (#848)', () => {
   });
 
   it('a tempo change during a trim stops it when it moves the clip, and not when it does not', async () => {
-    const at = (id: string, startTick: number) => ({
-      ...clip(id, startTick / 1920, 1),
-      startTick,
+    const at = (id: string, startBeat: number) => ({
+      ...clip(id, startBeat / 2, 1),
+      startBeat,
     });
-    mount([{ ...track('A', [at('first', 0), at('later', 3840)]), timebase: 'ticks' }]);
+    mount([{ ...track('A', [at('first', 0), at('later', 4)]), timebase: 'beats' }]);
     await act(flush);
     for (const [id, goesOn] of [
       ['first', true],

@@ -14,7 +14,7 @@ import type {
   NewTrack,
 } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
@@ -68,7 +68,7 @@ afterEach(() => {
 });
 
 describe('a loading clip enters the arrangement', () => {
-  it('is held as a copy, with its fields, and is given no tick', () => {
+  it('is held as a copy, with its fields, and is given no beat', () => {
     const mine = loading('L');
     const arrangement = createArrangement();
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
@@ -77,10 +77,10 @@ describe('a loading clip enters the arrangement', () => {
     const held = heldLoading(arrangement);
     expect(held).not.toBe(mine);
     expect(held).toEqual(mine);
-    expect('startTick' in held).toBe(false);
+    expect('startBeat' in held).toBe(false);
     expect(isLoadingClip(held)).toBe(true);
-    // The loaded clip beside it did get its tick.
-    expect((clipsOf(arrangement, 'A')[0] as AudioClip).startTick).toBe(0);
+    // The loaded clip beside it did get its beat.
+    expect((clipsOf(arrangement, 'A')[0] as AudioClip).startBeat).toBe(0);
     engine.dispose();
   });
 
@@ -88,18 +88,15 @@ describe('a loading clip enters the arrangement', () => {
     const arrangement = createArrangement({ tracks: fixture() });
     const before = heldLoading(arrangement);
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
-    // The attach gave the loaded clips their ticks ...
-    expect((clipsOf(arrangement, 'A')[2] as AudioClip).startTick).toBeGreaterThan(0);
-    // ... and left the loading clip alone.
     expect(heldLoading(arrangement)).toBe(before);
-    expect('startTick' in heldLoading(arrangement)).toBe(false);
+    expect('startBeat' in heldLoading(arrangement)).toBe(false);
     engine.dispose();
   });
 
-  it('a tempo change moves it as it moves the others; a tick from plain JavaScript is not read', () => {
-    // LoadingClip has no startTick; an untyped caller can still pass one.
-    const withTick = { ...loading('L', 3), startTick: 960 } as LoadingClip;
-    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', SECOND), withTick])] });
+  it('a tempo change moves it as it moves the others; a beat from plain JavaScript is not read', () => {
+    // LoadingClip has no startBeat; an untyped caller can still pass one.
+    const withBeat = { ...loading('L', 3), startBeat: 1 } as LoadingClip;
+    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', SECOND), withBeat])] });
     const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
 
     engine.setTempo(60);
@@ -107,7 +104,7 @@ describe('a loading clip enters the arrangement', () => {
     expect(toSamples((clipsOf(arrangement, 'A')[0] as AudioClip).start, SAMPLE_RATE)).toBe(
       2 * SECOND
     );
-    // ... and the loading clip from its start, not from the tick it came with.
+    // ... and the loading clip from its start, not from the beat it came with.
     expect(heldLoading(arrangement).start).toBe(6);
     expect(isLoadingClip(heldLoading(arrangement))).toBe(true);
     engine.dispose();
@@ -559,7 +556,7 @@ describe('a change to loading clips only is not sent to the adapter', () => {
     const a = arrangement.getTracks()[0];
     arrangement.updateTrack('A', {
       ...a,
-      clips: [{ ...ofB, id: 'x', startTick: undefined, start: ofB.start + 2 }, ofB],
+      clips: [{ ...ofB, id: 'x', startBeat: undefined, start: ofB.start + 2 }, ofB],
     });
     const stored = arrangement.getTracks()[0].clips;
     expect(stored[1]).toEqual(ofB);

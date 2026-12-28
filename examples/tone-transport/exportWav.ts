@@ -11,7 +11,8 @@ export async function renderOutsideParts(
   switches: PartSwitches,
   duration: number,
   sampleRate: number,
-  song: Song
+  song: Song,
+  ppqn: number
 ): Promise<AudioBuffer> {
   const rendered = await Tone.Offline(
     (context) => {
@@ -21,15 +22,15 @@ export async function renderOutsideParts(
       // An offline render has a Transport of its own, at 120 until it is told.
       const { transport } = context;
       // The ticks of the page's Transport, which the adapter has set.
-      transport.PPQ = song.ppqn;
+      transport.PPQ = ppqn;
       transport.timeSignature = song.beatsPerBar;
-      song.musicalTime.tempos.forEach(({ tick, bpm, interpolation }) => {
-        const time = song.secondsAt(tick);
+      song.musicalTime.tempos.forEach(({ beat, bpm, interpolation }) => {
+        const time = song.secondsAt(beat);
         // Our 'linear' is even in beats: in seconds that is Tone's exponential ramp.
         if (interpolation === 'linear') transport.bpm.exponentialRampToValueAtTime(bpm, time);
         else transport.bpm.setValueAtTime(bpm, time);
       });
-      createOutsideParts(Tone, switches, song.ppqn);
+      createOutsideParts(Tone, switches, ppqn);
       // The file is longer than the song by the time its last notes ring.
       transport.start(0).stop(song.duration);
     },

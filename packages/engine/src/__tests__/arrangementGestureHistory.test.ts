@@ -1,8 +1,8 @@
 /**
  * A gesture keeps the history from before its step was pushed (`before`),
  * and puts it back when the gesture returns to where it began (#843). These
- * tests pin what keeps that history in step with the arrangement: the time
- * base an engine attaches, the switch to loaded clips and the sources it
+ * tests pin what keeps that history in step with the arrangement: a tempo
+ * change, the switch to loaded clips and the sources it
  * names. And an `undoable: false` write that makes the step below the
  * gesture's equal to it does not split the drag (review #909).
  */
@@ -15,12 +15,6 @@ import { ArrangementImpl as Arrangement } from '../arrangement/Arrangement';
 import { sampleClip } from './helpers/samples';
 
 const RATE = 48000;
-
-function timeBase() {
-  return {
-    ppqn: 960,
-  };
-}
 
 function clip(id: string, startSample: number): AudioClip {
   return {
@@ -80,17 +74,17 @@ afterEach(() => {
 });
 
 describe("a gesture's saved history follows the arrangement (review #909)", () => {
-  it('an engine that attaches during the gesture gives ticks to the history that comes back', () => {
-    // No time base yet: the clip has no tick.
+  it('a tempo set during the gesture moves the clips of the history that comes back', () => {
     const arrangement = new Arrangement({ tracks: [track('A', [clip('a1', RATE)])] });
-    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A2' })); // a step with a tickless clip
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A2', timebase: 'beats' }));
+    arrangement.updateTrack('A', (t) => ({ ...t, name: 'A3' }));
     arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
-    arrangement.attachEngine(timeBase());
+    arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
     arrangement.setTrackVolume('A', 1, { gesture: 'g' }); // back where it began
 
-    arrangement.undo(); // the rename
-    expect(arrangement.getTracks()[0].name).toBe('A');
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).startTick).toBe(1920);
+    arrangement.undo();
+    const [held] = arrangement.getTracks();
+    expect([held.name, held.clips[0].start]).toEqual(['A2', 2]);
   });
 
   it('audio that arrives during the gesture is loaded in the history that comes back', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TempoMap, tempoOf } from '../tempoMap';
+import { TempoMap } from '../tempoMap';
 
 describe('TempoMap', () => {
   it('single tempo: ticksToSeconds at 120 BPM, 960 PPQN', () => {
@@ -802,30 +802,23 @@ describe('TempoMap immutability (#636)', () => {
   });
 });
 
-describe('tempoOf', () => {
-  const tempos = [
-    { tick: 0, bpm: 120 },
-    { tick: 1920, bpm: 60 },
-  ];
-
-  it('converts through every tempo of the list, not rounded', () => {
-    const tempo = tempoOf({ tempos, meters: [] }, 960);
-    expect(tempo.ppqn).toBe(960);
-    expect(tempo.ticksToSeconds(3840)).toBeCloseTo(3, 12);
-    expect(tempo.secondsToTicks(3)).toBeCloseTo(3840, 9);
-    expect(tempo.secondsToTicks(0.0001)).toBeCloseTo(0.192, 9);
+describe('TempoMap.fromTempos', () => {
+  it('counts the beats in ticks of its ppqn, not rounded', () => {
+    const map = TempoMap.fromTempos(960, [
+      { beat: 0, bpm: 120 },
+      { beat: 1 / 7, bpm: 60, interpolation: 'step' },
+    ]);
+    expect(map.entries.map(({ tick }) => tick)).toEqual([0, 960 / 7]);
+    expect(map.ticksToSeconds(960)).toBeCloseTo(0.5 / 7 + 6 / 7, 12);
   });
 
-  it('is 120 bpm and 4/4 when nothing was set, in any ppqn', () => {
-    const tempo = tempoOf({ tempos: [], meters: [] }, 192);
-    expect(tempo.ticksToSeconds(192)).toBeCloseTo(0.5, 12);
-    expect(tempo.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
+  it('has nothing to ramp from at the first tempo', () => {
+    const map = TempoMap.fromTempos(960, [{ beat: 0, bpm: 90, interpolation: 'linear' }]);
+    expect(map.entries[0].interpolation).toBe('step');
   });
 
-  it('has the meters it was given, and refuses tempos that are not a list from tick 0 on', () => {
-    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
-    expect(tempoOf({ tempos, meters }, 960).meterEntries).toEqual(meters);
-    expect(() => tempoOf({ tempos: [{ tick: 5, bpm: 120 }], meters }, 960)).toThrow('tick 0');
-    expect(() => tempoOf({ tempos: [{ tick: 0, bpm: 0 }], meters }, 960)).toThrow('bpm');
+  it('is 120 bpm for an empty list, and refuses a list that is none', () => {
+    expect(TempoMap.fromTempos(192, []).ticksToSeconds(192)).toBe(0.5);
+    expect(() => TempoMap.fromTempos(192, [{ beat: 5, bpm: 120 }])).toThrow(RangeError);
   });
 });

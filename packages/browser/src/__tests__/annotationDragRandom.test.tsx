@@ -13,8 +13,8 @@ import {
   applyAppStep,
   EDGE_DRAG_EVENTS,
   EDGE_ENGINE_EVENTS,
+  EDGE_BEAT_LIST,
   EDGE_LIST,
-  EDGE_TICK_LIST,
   EDGE_VIEW,
   edgeDragOf,
   runEdgeDrag,
@@ -99,7 +99,7 @@ async function startInProvider(
     tempos: drag.tempos,
   });
   const { store, engine, editor, clip } = bench;
-  const at = clip().startTick;
+  const at = clip().startBeat;
   act(() => engine()!.moveClip(clip().id, 1));
   bench.start(drag.id, drag.edge);
   return {
@@ -110,14 +110,14 @@ async function startInProvider(
         else store.update((held) => applyAppStep(held, step));
       }),
     async engine(step: Parameters<NonNullable<EdgeDragEditor['engine']>>[0]) {
-      if (step.do === 'tempo') act(() => engine()!.setTempo(step.bpm, step.tick));
+      if (step.do === 'tempo') act(() => engine()!.setTempo(step.bpm, step.beat));
       else if (step.do === 'swap') {
         bench.leave();
         await bench.arrived();
       } else {
-        const isMoved = clip().startTick !== at;
+        const isMoved = clip().startBeat !== at;
         act(() => (isMoved ? editor().undo() : editor().redo()));
-        expect(clip().startTick !== at).toBe(!isMoved);
+        expect(clip().startBeat !== at).toBe(!isMoved);
       }
     },
     end: bench.end,
@@ -129,20 +129,20 @@ async function startInProvider(
 it.each([
   ['seconds', true],
   ['seconds', false],
-  ['ticks', true],
-  ['ticks', false],
+  ['beats', true],
+  ['beats', false],
 ] as const)(
   'random edge drags go as core says through tempo changes, engine swaps and an undo of a clip (%s, preview: %s)',
   async (unit, showsOnly) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const met = new Map<string, number>();
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const isInTicks = unit === 'ticks';
-      const drag = withEngineSteps(edgeDragOf(seed), { isInTicks });
-      const list = isInTicks ? EDGE_TICK_LIST : EDGE_LIST;
+      const isInBeats = unit === 'beats';
+      const drag = withEngineSteps(edgeDragOf(seed), { isInBeats });
+      const list = isInBeats ? EDGE_BEAT_LIST : EDGE_LIST;
       const run = await runEdgeDrag(core, drag, await startInProvider(drag, list, showsOnly), {
         showsOnly,
-        isInTicks,
+        isInBeats,
         hasEngine: true,
       });
       expect(run.difference).toBeNull();

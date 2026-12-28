@@ -7,12 +7,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapter } from './helpers/recordingAdapter';
 import { loaded } from './helpers/loadedTracks';
-import { sampleClip, toSamples } from './helpers/samples';
+import { sampleClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
@@ -100,8 +100,8 @@ describe('an engine constructor that fails', () => {
 describe('an engine that cannot attach', () => {
   it('leaves the arrangement exactly as it was, and unattached', () => {
     const arrangement = createArrangement({ tracks: fixture() });
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 }).dispose();
-    arrangement.addTrack(track('C', [clip('c1', 48000)]), { undoable: true }); // no tick: no engine
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE }).dispose();
+    arrangement.addTrack(track('C', [clip('c1', 48000)]), { undoable: true });
     const tracks = arrangement.getTracks();
     const version = arrangement.tracksVersion;
     const listener = vi.fn();
@@ -119,11 +119,11 @@ describe('an engine that cannot attach', () => {
     expect(arrangement.tracksVersion).toBe(version);
     expect(listener).not.toHaveBeenCalled();
     expect(arrangement.canUndo).toBe(true);
-    // Not attached: the clip that is moved gets no tick, and the next engine is the first.
+    // Not attached: the next engine is the only one.
     expect(() => arrangement.moveClip('a1', 1000 / SAMPLE_RATE)).not.toThrow();
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, ppqn: 192 });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
     expect(warn).not.toHaveBeenCalled();
-    expect(loaded(arrangement)[2].clips[0].startTick).toBe(384);
+    expect(loaded(arrangement)[2].clips[0].startBeat).toBe(2);
   });
 });
 
@@ -131,10 +131,10 @@ describe('two engines on one arrangement', () => {
   it('disposing the first after the second attached leaves the second its time base', () => {
     const arrangement = createArrangement();
     const first = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE });
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120 });
     first.dispose();
     arrangement.addTrack(track('A', [clip('a1', 48000)]));
-    expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
+    expect(loaded(arrangement)[0].clips[0].startBeat).toBe(2);
   });
 });
 
@@ -750,196 +750,72 @@ describe('a transaction that ends where it began', () => {
   });
 });
 
-describe('an engine with another tick resolution (ppqn) takes over', () => {
-  const tickOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
-    loaded(arrangement)
-      .find((t) => t.id === trackId)
-      ?.clips.find((c) => c.id === clipId)?.startTick;
-  const sampleOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
-    toSamples(
+describe('another engine takes over', () => {
+  const engineFor = (arrangement: Arrangement) =>
+    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120 });
+
+  it('changes no state, and nobody is told', () => {
+    const arrangement = createArrangement({ tracks: fixture() });
+    arrangement.moveClip('a2', 1);
+    engineFor(arrangement).dispose();
+    const tracks = arrangement.getTracks();
+    const version = arrangement.tracksVersion;
+    const listener = vi.fn();
+    arrangement.subscribe(listener);
+    engineFor(arrangement);
+    expect(arrangement.getTracks()).toBe(tracks);
+    expect(arrangement.tracksVersion).toBe(version);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('a tempo change after it moves the undo and redo states and a transaction too', () => {
+    const startOf = (arrangement: Arrangement, clipId: string) =>
       loaded(arrangement)
-        .find((t) => t.id === trackId)
-        ?.clips.find((c) => c.id === clipId)?.start,
-      SAMPLE_RATE
-    );
-  const engineAt = (arrangement: Arrangement, ppqn: number) =>
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn });
-
-  it('the ticks are converted, so a tempo change puts no clip somewhere else', () => {
-    const arrangement = createArrangement({ tracks: fixture() }); // a2 at 2 s
-    engineAt(arrangement, 192).dispose();
-    expect(tickOf(arrangement, 'A', 'a2')).toBe(768);
-
-    const second = engineAt(arrangement, 960);
-    expect(tickOf(arrangement, 'A', 'a2')).toBe(3840);
-    expect(sampleOf(arrangement, 'A', 'a2')).toBe(96000);
-
-    second.setTempo(121);
-    second.setTempo(120);
-    expect(sampleOf(arrangement, 'A', 'a2')).toBe(96000);
-
-    second.setTempo(60); // half the tempo: twice as late
-    expect(sampleOf(arrangement, 'A', 'a2')).toBe(192000);
-  });
-
-  it('the undo and redo states are converted too', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    const first = engineAt(arrangement, 192);
-    first.moveClip('a2', 48000 / SAMPLE_RATE); // undo state: a2 at 2 s
-    first.moveClip('b1', 48000 / SAMPLE_RATE);
-    first.undo(); // redo state: b1 at 1 s
-    first.dispose();
-
-    const second = engineAt(arrangement, 960);
-    second.redo();
-    expect(tickOf(arrangement, 'B', 'b1')).toBe(1920);
-    second.undo();
-    second.undo();
-    expect(tickOf(arrangement, 'A', 'a2')).toBe(3840);
-    second.setTempo(60);
-    expect(sampleOf(arrangement, 'A', 'a2')).toBe(192000);
-  });
-
-  it('an open transaction’s base is converted too', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    const first = engineAt(arrangement, 192);
-    arrangement.beginTransaction();
-    arrangement.moveClip('a2', 48000 / SAMPLE_RATE);
-    first.dispose();
-    engineAt(arrangement, 960);
-    arrangement.abortTransaction();
-    expect(tickOf(arrangement, 'A', 'a2')).toBe(3840);
-  });
-
-  it('states go on sharing the tracks they shared', () => {
-    const arrangement = createArrangement({
-      tracks: [track('A', [clip('a1', 0), clip('a2', 96000)]), track('B', [clip('b1', 48000)])],
-    });
-    const first = engineAt(arrangement, 192);
-    first.moveClip('a2', 48000 / SAMPLE_RATE);
-    first.dispose();
-    const before = arrangement.getTracks()[1];
-    engineAt(arrangement, 960);
-    const trackB = arrangement.getTracks()[1];
-    expect(trackB).not.toBe(before); // its tick was converted
+        .flatMap(({ clips }) => clips)
+        .find(({ id }) => id === clipId)?.start;
+    const arrangement = createArrangement({ tracks: fixture() }); // a2 at 2 s, b1 at 0
+    arrangement.moveClip('a2', 1);
+    arrangement.moveClip('b1', 1);
     arrangement.undo();
-    expect(arrangement.getTracks()[1]).toBe(trackB); // one object in both states, as before
+    const second = engineFor(arrangement);
+    second.setTempo(60);
+    second.redo();
+    expect(startOf(arrangement, 'b1')).toBe(2);
+    second.undo();
+    second.undo();
+    expect(startOf(arrangement, 'a2')).toBe(4);
+    arrangement.beginTransaction();
+    arrangement.moveClip('a2', 1);
+    arrangement.setMusicalTime({ tempos: [], meters: [] });
+    arrangement.abortTransaction();
+    expect(startOf(arrangement, 'a2')).toBe(2);
   });
 
   it('states go on sharing a clip they hold in two track objects (#996)', () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
-    const first = engineAt(arrangement, 192);
-    const before = loaded(arrangement)[0].clips[0];
+    const engine = engineFor(arrangement);
     // The undo state holds the track from before a2: another track object, the same a1.
     arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
-    expect(loaded(arrangement)[0].clips[0]).toBe(before);
-    first.dispose();
-    engineAt(arrangement, 960);
+    engine.setTempo(60);
     const a1 = loaded(arrangement)[0].clips[0];
-    expect(a1.startTick).toBe(1920); // converted from 384
+    expect(a1.startBeat).toBe(2);
     arrangement.undo();
-    expect(loaded(arrangement)[0].clips[0]).toBe(a1); // one object in both states, as before
-  });
-
-  it('a clip taken out of every state then leaves no redo that changes nothing (#996)', () => {
-    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
-    const first = engineAt(arrangement, 192);
-    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
+    expect(loaded(arrangement)[0].clips[0]).toBe(a1);
+    arrangement.redo();
     arrangement.undo(); // a2 is in the redo state only
-    first.dispose();
-    engineAt(arrangement, 960);
-    expect(arrangement.canRedo).toBe(true);
     arrangement.removeClip('a2', { undoable: false });
     expect(arrangement.canRedo).toBe(false);
   });
 
   it('a clip added over an older one of its id then leaves no undo that changes nothing (#996)', () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
-    const first = engineAt(arrangement, 192);
+    const engine = engineFor(arrangement);
     arrangement.addClip('A', clip('a2', 144000)); // not an undo step
     arrangement.removeClip('a2'); // a step: a2 is in the undo state only
-    first.dispose();
-    engineAt(arrangement, 960);
+    engine.setTempo(60);
     expect(arrangement.canUndo).toBe(true);
-    arrangement.addClip('A', clip('a2', 240000)); // the older a2 goes from every state first
+    arrangement.addClip('A', clip('a2', 480000)); // the older a2 goes from every state first
     expect(arrangement.canUndo).toBe(false);
-  });
-
-  it('a clip two states share gets its first tick as one object too (#996)', () => {
-    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 48000)])] });
-    // No engine yet, so no clip has a tick.
-    arrangement.updateTrack('A', (t) => ({ ...t, clips: [...t.clips, clip('a2', 144000)] }));
-    arrangement.undo(); // a2 is in the redo state only
-    engineAt(arrangement, 960);
-    expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
-    expect(arrangement.canRedo).toBe(true);
-    arrangement.removeClip('a2', { undoable: false });
-    expect(arrangement.canRedo).toBe(false);
-  });
-
-  it('tracks whose ticks come out the same are left as they are, and nobody is told', () => {
-    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0)])] }); // tick 0
-    engineAt(arrangement, 192).dispose();
-    const tracks = arrangement.getTracks();
-    const listener = vi.fn();
-    arrangement.subscribe(listener);
-    engineAt(arrangement, 960);
-    expect(arrangement.getTracks()).toBe(tracks);
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('clips without a tick get one in the undo states too, not only in the current tracks', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    arrangement.moveClip('a2', 48000 / SAMPLE_RATE); // no engine: the undo state holds a2 at 2 s, no tick
-    const second = engineAt(arrangement, 960);
-    second.undo();
-    expect(tickOf(arrangement, 'A', 'a2')).toBe(3840);
-    second.setTempo(60);
-    expect(sampleOf(arrangement, 'A', 'a2')).toBe(192000);
-  });
-
-  it('subscribers are told once, and it is not an undo step', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    engineAt(arrangement, 192).dispose();
-    const listener = vi.fn();
-    arrangement.subscribe(listener);
-    const version = arrangement.tracksVersion;
-    engineAt(arrangement, 960);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(arrangement.tracksVersion).toBe(version + 1);
-    expect(arrangement.canUndo).toBe(false);
-  });
-
-  it('an engine with the same ppqn changes nothing', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    engineAt(arrangement, 960).dispose();
-    const tracks = arrangement.getTracks();
-    const listener = vi.fn();
-    arrangement.subscribe(listener);
-    engineAt(arrangement, 960);
-    expect(arrangement.getTracks()).toBe(tracks);
-    expect(listener).not.toHaveBeenCalled();
-  });
-
-  it('going to a coarser resolution rounds to its nearest tick, and back is the tick it had', () => {
-    const arrangement = createArrangement({
-      tracks: [track('A', [{ ...clip('a1', 0), startTick: 7 }])],
-    });
-    engineAt(arrangement, 960).dispose();
-    engineAt(arrangement, 192).dispose(); // 7 / 5 = 1.4
-    expect(tickOf(arrangement, 'A', 'a1')).toBe(1);
-    engineAt(arrangement, 960); // and back: 7, not 5
-    expect(tickOf(arrangement, 'A', 'a1')).toBe(7);
-  });
-
-  it('a tick a clip came with before any engine is read in the first engine’s ppqn', () => {
-    const arrangement = createArrangement({
-      tracks: [track('A', [{ ...clip('a1', 48000), startTick: 384 }])],
-    });
-    engineAt(arrangement, 192).dispose();
-    expect(tickOf(arrangement, 'A', 'a1')).toBe(384);
-    engineAt(arrangement, 960);
-    expect(tickOf(arrangement, 'A', 'a1')).toBe(1920);
   });
 });
 

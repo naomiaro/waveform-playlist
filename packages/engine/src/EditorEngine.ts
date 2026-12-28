@@ -20,13 +20,12 @@ import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
-  isValidPpqn,
   selectedTrackAfterAbsence,
-  shownValue,
+  tempoOf,
 } from '@waveform-playlist/core';
 import { HeardPosition } from './heardPosition';
 import { LoopRegion } from './loopRegion';
-import { DEFAULT_BPM, conversionsOf, temposWith } from './musicalTime';
+import { DEFAULT_BPM, songTempoOf, temposWith } from './musicalTime';
 import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
@@ -42,8 +41,8 @@ import {
 } from './arrangement/attach';
 import {
   checkedTimebase,
+  assertBeat,
   assertFiniteNumber,
-  assertNonNegative,
   assertPositiveFinite,
   assertValidTempo,
   assertValidVolume,
@@ -56,13 +55,6 @@ import type {
   EditorEngineOptions,
   EngineDisposeOptions,
 } from './types';
-
-const DEFAULT_PPQN = 960;
-
-/** The ppqn when it is one (core's rule: a whole number from 1 to 2^53 - 1), else `undefined`. */
-function validPpqn(value: number | undefined): number | undefined {
-  return isValidPpqn(value) ? value : undefined;
-}
 
 type EventName = keyof EngineEvents;
 
@@ -94,10 +86,7 @@ export class EditorEngine {
   private _selectionStart = 0;
   private _selectionEnd = 0;
   private _masterVolume = 1.0;
-  private readonly _loop = new LoopRegion({
-    ticksToSeconds: (tick) => this._arrangement.tempo.ticksToSeconds(tick),
-    secondsToTicks: (seconds) => this._arrangement.tempo.secondsToTicks(seconds),
-  });
+  private readonly _loop = new LoopRegion(() => songTempoOf(this._arrangement));
   private _isLoopEnabled = false;
   /** Whether the adapter was last told to loop, a take left out (`_sendLoop`). */
   private _adapterLoops = false;
@@ -108,7 +97,6 @@ export class EditorEngine {
   /** What the adapter was told of the takes (`PlayoutAdapter.setRecording`). */
   private _toldRecording = false;
   private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
-  private _ppqn: number;
   private _audioTimebase: Timebase;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
@@ -143,27 +131,7 @@ export class EditorEngine {
       );
     }
     this._zoomIndex = zoomIndex;
-    // Adapter is the source of truth for PPQN when it supplies a whole number from 1 to 2^53 - 1;
-    // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
-    // that is not given (undefined or null) is passed over without a warning.
-    const adapterPpqn = options.adapter?.ppqn;
-    const optionPpqn = options.ppqn;
-    const validAdapterPpqn = validPpqn(adapterPpqn);
-    const validOptionPpqn = validPpqn(optionPpqn);
-    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
-    if (adapterPpqn != null && validAdapterPpqn === undefined) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${shownValue(adapterPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
-      );
-    }
-    if (optionPpqn != null && validOptionPpqn === undefined) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${shownValue(optionPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
-      );
-    }
-
     const timeBase = {
-      ppqn: this._ppqn,
       audioTimebase: () => this._audioTimebase,
       tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
       followTempo: (moved: MoveWithTempo) => this._followTempo(moved),
@@ -189,8 +157,7 @@ export class EditorEngine {
 
     const bpmRefusal = this._arrangement.startTempoRefusal();
     try {
-      // Attach first (the adapter is told the tempos, clips without a tick get
-      // one, the others go to their beats), then follow, then bring the adapter
+      // Attach first (the adapter is told the tempos), then follow, then bring the adapter
       // in step with the tracks that are already there.
       this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
       try {
@@ -304,7 +271,6 @@ export class EditorEngine {
       loopEnd: this._loop.end,
       isLoopEnabled: this._isLoopEnabled,
       bpm: bpmOf(this._arrangement.musicalTime),
-      ppqn: this._ppqn,
       canUndo: this.canUndo,
       canRedo: this.canRedo,
     };
@@ -667,43 +633,36 @@ export class EditorEngine {
 
   /**
    * Set a tempo on the arrangement, which owns them. `bpm` must be a finite
-   * number above 0 (core's `isValidTempo`) and `atTick`, where the tempo
-   * starts, a whole number of 0 or more; `undefined` or `null` was not given.
+   * number above 0 (core's `isValidTempo`) and `atBeat`, where the tempo
+   * starts, a beat (quarter notes from 0); `undefined` or `null` was not given.
    * Anything else throws before anything changes, a `TypeError` for a value
    * that is not a finite number and a `RangeError` for one out of range.
    *
-   * Without `atTick` it is the tempo of the whole timeline. It does not replace
+   * Without `atBeat` it is the tempo of the whole timeline. It does not replace
    * several: on a timeline with more than one tempo such a call is ignored with
    * a warning (`arrangement.setMusicalTime()` replaces them).
    *
    * Another tempo throws an `Error` while something plays or waits to, and
    * during a take: pause or stop first.
    */
-  setTempo(bpm: number, atTick?: number): void {
-    // A bpm that cannot be played throws before anything changes, as the
-    // tick below does, also on a disposed engine (#1027).
+  setTempo(bpm: number, atBeat?: number): void {
+    // A value that cannot be played throws before anything changes, also on a
+    // disposed engine (#1027).
     assertValidTempo(bpm, 'setTempo: bpm');
-    // A tick that was not given is undefined or null (#985).
-    const tick = atTick ?? undefined;
-    if (tick !== undefined) {
-      assertNonNegative(tick, 'setTempo: atTick');
-      if (!Number.isSafeInteger(tick)) {
-        throw new RangeError(
-          `[waveform-playlist] setTempo: atTick must be a whole number, got ${tick}`
-        );
-      }
-    }
+    // A beat that was not given is undefined or null (#985).
+    const beat = atBeat ?? undefined;
+    if (beat !== undefined) assertBeat(beat, 'setTempo: atBeat');
     if (this._disposed) return;
     const time = this._arrangement.musicalTime;
-    if (tick === undefined && time.tempos.length > 1) {
+    if (beat === undefined && time.tempos.length > 1) {
       console.warn(
         `[waveform-playlist/engine] setTempo(${bpm}): the timeline has ${time.tempos.length} ` +
-          'tempos, and this call would replace them all. Pass the tick of the one to change, ' +
+          'tempos, and this call would replace them all. Pass the beat of the one to change, ' +
           'or set them with arrangement.setMusicalTime()'
       );
       return;
     }
-    const tempos = temposWith(time, this._ppqn, bpm, tick);
+    const tempos = temposWith(time, bpm, beat);
     this._arrangement.setMusicalTime({ ...time, tempos }, {}, `setTempo(${bpm})`);
   }
 
@@ -717,7 +676,7 @@ export class EditorEngine {
 
   /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
   private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
-    if (!this._loop.canFollow(conversionsOf(time, this._ppqn).ticksToSeconds)) {
+    if (!this._loop.canFollow(songTempoOf({ musicalTime: time }))) {
       throw new RangeError(
         `[waveform-playlist] ${caller}: the loop would start or end at 2^22 s or later`
       );
@@ -849,7 +808,7 @@ export class EditorEngine {
 
   /**
    * Set the loop, in seconds. It stays on its beats: a tempo change
-   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips placed by ticks.
+   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips placed by beats.
    */
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
@@ -1063,14 +1022,14 @@ export class EditorEngine {
   private _startAtTempo(bpm: number, refusal: string | null): void {
     const time = this._arrangement.musicalTime;
     if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
-    const tempo = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
+    const tempo = tempoOf({ tempos: [{ beat: 0, bpm }] });
     const problem =
       time.tempos.length > 1
         ? `the arrangement has ${time.tempos.length} tempos`
         : (refusal ?? this._arrangement.startOverLimitWith(tempo));
     if (problem === null) {
       this._arrangement.setMusicalTime(
-        { ...time, tempos: temposWith(time, this._ppqn, bpm) },
+        { ...time, tempos: temposWith(time, bpm) },
         {},
         `EditorEngine: bpm ${bpm}`,
         false

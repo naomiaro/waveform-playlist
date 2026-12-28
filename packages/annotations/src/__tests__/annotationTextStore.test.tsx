@@ -181,15 +181,15 @@ describe('AnnotationText: a control whose list breaks a rule of a list (#960)', 
   });
 });
 
-describe('AnnotationText: a control on a tick-based list (#960)', () => {
-  const ticks = (): AnnotationData[] => [
-    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
-    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+describe('AnnotationText: a control on a beat-based list (#960)', () => {
+  const beats = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startBeat: 0, endBeat: 1, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startBeat: 2, endBeat: 3, lines: ['second'] },
   ];
 
   it('one that changes a time is refused with a warning; one that changes the text is not', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = createAnnotationStore(ticks());
+    const store = createAnnotationStore(beats());
     const before = store.getAnnotations();
     const shorter: AnnotationAction = {
       text: '-',
@@ -206,14 +206,14 @@ describe('AnnotationText: a control on a tick-based list (#960)', () => {
       },
     };
     const { getAllByTitle } = renderList(store, {
-      annotations: ticks(),
+      annotations: beats(),
       controls: [shorter, shout],
     });
     fireEvent.click(getAllByTitle('Shorter')[0]);
     expect(store.getAnnotations()).toBe(before);
     expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] annotation "a" is tick-based, and there is no tempo to move its ticks ' +
-        'by: that needs a WebAudioProvider whose engine is ready. The change is refused.',
+      '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats ' +
+        'by: that needs a WebAudioProvider. The change is refused.',
     ]);
     fireEvent.click(getAllByTitle('Shout')[0]);
     expect(store.getAnnotations()[0].lines).toEqual(['FIRST']);
@@ -221,12 +221,12 @@ describe('AnnotationText: a control on a tick-based list (#960)', () => {
   });
 });
 
-describe('AnnotationText: a control that changes the kind or only the ticks (#960)', () => {
-  const tickMessage = (id: string) =>
+describe('AnnotationText: a control that changes the kind or only the beats (#960)', () => {
+  const beatMessage = (id: string) =>
     '[waveform-playlist] annotation "' +
     id +
-    '" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider ' +
-    'whose engine is ready. The change is refused.';
+    '" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. ' +
+    'The change is refused.';
   const run = (
     initial: AnnotationData[],
     action: AnnotationAction['action'],
@@ -252,28 +252,28 @@ describe('AnnotationText: a control that changes the kind or only the ticks (#96
     cleanup();
     return result;
   };
-  const ticks = (): AnnotationData[] => [
-    { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['first'] },
-    { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['second'] },
+  const beats = (): AnnotationData[] => [
+    { id: 'a', start: 0, end: 1, startBeat: 0, endBeat: 1, lines: ['first'] },
+    { id: 'b', start: 2, end: 3, startBeat: 2, endBeat: 3, lines: ['second'] },
   ];
 
-  const toTicks: AnnotationAction['action'] = (_annotation, _index, all) => {
+  const toBeats: AnnotationAction['action'] = (_annotation, _index, all) => {
     all.forEach((a) => {
-      a.startTick = a.start * 960;
-      a.endTick = a.end * 960;
+      a.startBeat = a.start;
+      a.endBeat = a.end;
     });
   };
   const toSeconds: AnnotationAction['action'] = (_annotation, _index, all) => {
     all.forEach((a) => {
-      delete a.startTick;
-      delete a.endTick;
+      delete a.startBeat;
+      delete a.endBeat;
     });
   };
   const shorter: AnnotationAction['action'] = (annotation) => {
-    annotation.endTick = 480;
+    annotation.endBeat = 0.5;
   };
   const adds: AnnotationAction['action'] = (_annotation, _index, all) => {
-    all.push({ id: 'c', start: 4, end: 5, startTick: 3840, endTick: 4800, lines: [] });
+    all.push({ id: 'c', start: 4, end: 5, startBeat: 4, endBeat: 5, lines: [] });
   };
   const removes: AnnotationAction['action'] = (_annotation, index, all) => {
     all.splice(index, 1);
@@ -282,58 +282,58 @@ describe('AnnotationText: a control that changes the kind or only the ticks (#96
   it.each<[string, (() => boolean) | undefined]>([
     ['without `hasTempo`', undefined],
     ['when it says there is none', () => false],
-  ])('%s, one that changes ticks or the kind is refused', (_, hasTempo) => {
-    const refused = { same: true, warnings: [tickMessage('a')] };
-    expect(run(list(), toTicks, hasTempo)).toMatchObject(refused);
-    expect(run(ticks(), toSeconds, hasTempo)).toMatchObject(refused);
-    expect(run(ticks(), shorter, hasTempo)).toMatchObject(refused);
+  ])('%s, one that changes beats or the kind is refused', (_, hasTempo) => {
+    const refused = { same: true, warnings: [beatMessage('a')] };
+    expect(run(list(), toBeats, hasTempo)).toMatchObject(refused);
+    expect(run(beats(), toSeconds, hasTempo)).toMatchObject(refused);
+    expect(run(beats(), shorter, hasTempo)).toMatchObject(refused);
   });
 
-  it('without a tempo, one that adds or removes a tick-based annotation works', () => {
-    expect(run(ticks(), adds)).toMatchObject({ list: { length: 3 }, warnings: [] });
-    expect(run(ticks(), removes)).toMatchObject({ list: { length: 1 }, warnings: [] });
+  it('without a tempo, one that adds or removes a beat-based annotation works', () => {
+    expect(run(beats(), adds)).toMatchObject({ list: { length: 3 }, warnings: [] });
+    expect(run(beats(), removes)).toMatchObject({ list: { length: 1 }, warnings: [] });
   });
 
   describe('with a tempo (#1099)', () => {
     const hasTempo = () => true;
 
-    it('one that changes the ticks, or the kind, works', () => {
-      const moved = run(ticks(), shorter, hasTempo);
-      expect(moved).toMatchObject({ list: [{ endTick: 480 }, {}], warnings: [] });
-      expect(run(list(), toTicks, hasTempo)).toMatchObject({
-        list: [{ endTick: 960 }, { endTick: 1920 }],
+    it('one that changes the beats, or the kind, works', () => {
+      const moved = run(beats(), shorter, hasTempo);
+      expect(moved).toMatchObject({ list: [{ endBeat: 0.5 }, {}], warnings: [] });
+      expect(run(list(), toBeats, hasTempo)).toMatchObject({
+        list: [{ endBeat: 1 }, { endBeat: 2 }],
         warnings: [],
       });
-      const plain = run(ticks(), toSeconds, hasTempo);
+      const plain = run(beats(), toSeconds, hasTempo);
       expect(plain.warnings).toEqual([]);
-      expect(plain.list[0]).not.toHaveProperty('startTick');
+      expect(plain.list[0]).not.toHaveProperty('startBeat');
     });
 
-    it('one that changes only the seconds is refused, with a warning that names the ticks', () => {
+    it('one that changes only the seconds is refused, with a warning that names the beats', () => {
       expect(
-        run(ticks(), (annotation) => (annotation.end += 0.5) as unknown as void, hasTempo)
+        run(beats(), (annotation) => (annotation.end += 0.5) as unknown as void, hasTempo)
       ).toMatchObject({
         same: true,
         warnings: [
-          '[waveform-playlist] annotation "a" is tick-based: its start and end follow its ' +
-            'startTick and endTick; change those. The change is refused.',
+          '[waveform-playlist] annotation "a" is beat-based: its start and end follow its ' +
+            'startBeat and endBeat; change those. The change is refused.',
         ],
       });
     });
 
     it('is asked at each press, of the last render', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const store = createAnnotationStore(ticks());
+      const store = createAnnotationStore(beats());
       const controls: AnnotationAction[] = [{ text: 'x', title: 'Do', action: shorter }];
-      const props = { annotations: ticks(), editable: true, store, controls };
+      const props = { annotations: beats(), editable: true, store, controls };
       const { getAllByTitle, rerender } = render(<AnnotationText {...props} />);
       fireEvent.click(getAllByTitle('Do')[0]);
-      expect(store.getAnnotations()[0].endTick).toBe(960);
+      expect(store.getAnnotations()[0].endBeat).toBe(1);
       let isThere = false;
       rerender(<AnnotationText {...props} hasTempo={() => isThere} />);
       isThere = true;
       fireEvent.click(getAllByTitle('Do')[0]);
-      expect(store.getAnnotations()[0].endTick).toBe(480);
+      expect(store.getAnnotations()[0].endBeat).toBe(0.5);
       warn.mockRestore();
     });
   });

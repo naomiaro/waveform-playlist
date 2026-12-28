@@ -1,14 +1,19 @@
 /**
- * The records of an arrangement's MIDI clips (./midiPlaces.ts), by clip object
- * as `ClipPlaces` keeps what it knows: every state that holds a clip object
- * shares its record. Each clip on a track, or in a state an undo can return
- * to, has one from the moment it comes in.
+ * MIDI clips on their way into an arrangement, and at another tempo.
+ *
+ * A MIDI clip follows the tempo in all its times: where its notes begin, its
+ * start and its end are beats, and its seconds are worked out from them. The
+ * clip's own beats are the one record of where it is.
  */
 
 import {
+  beatUnits,
   clipDurationUnits,
+  clipEndUnits,
+  clipTimeSeconds,
   clipTimeUnits,
   isMidiClip,
+  midiNotesEndBeat,
   validMidiNotes,
 } from '@waveform-playlist/core';
 import type {
@@ -19,80 +24,102 @@ import type {
   MidiNoteData,
   NewMidiClip,
   NewTrack,
+  SongTempo,
   TrackClip,
 } from '@waveform-playlist/core';
 import {
-  atOtherTempo,
-  countedPlaces,
-  placesOf,
-  projectMidiClip,
-  shareEdges,
-  type CountingTempo,
-  type MidiPlaces,
-} from './midiPlaces';
+  beatUnitsAt,
+  timeUnitsAt,
+  timesOfSpan,
+  type MidiSpan,
+} from '../operations/midiClipOperations';
 
-/** A clip that says another time in seconds than its ticks do, which count: which field is not read. */
+const QUARTER = beatUnits(1);
+
+/** A clip that says another time in seconds than its beats do, which count: which field is not read. */
 export interface IgnoredTime {
   readonly clip: { readonly id: ClipId; readonly midiNotes?: unknown };
   readonly field: 'start' | 'duration';
   /** The seconds it said. */
   readonly seconds: number;
   /** The field that counts, and what it says. */
-  readonly tickField: 'startTick' | 'durationTicks';
-  readonly ticks: number;
+  readonly beatField: 'startBeat' | 'durationBeats';
+  readonly beats: number;
 }
 
 type HeldClips = ReadonlyMap<ClipId, TrackClip | LoadingClip>;
 
-export class MidiClipPlaces {
-  private readonly _records = new WeakMap<NewMidiClip, MidiPlaces>();
+/** Whether two places are one: beats are compared on the grid. */
+export const isSameBeat = (a: number | undefined, b: number | undefined): boolean =>
+  a == null || b == null ? a == b : beatUnits(a) === beatUnits(b);
+
+/**
+ * Where a clip that comes in is. Beats count before seconds, each field on its
+ * own. A clip without a length ends with its last note, a quarter note from
+ * its start at least.
+ */
+function spanOfNew(clip: NewMidiClip, tempo: SongTempo): MidiSpan {
+  const { startBeat, durationBeats, offsetBeats, duration } = clip;
+  /** Clips that touch in seconds are cut at the same unit. */
+  const unitsAt = (timeUnits: number) => beatUnitsAt(tempo, clipTimeSeconds(timeUnits));
+  const start = startBeat != null ? beatUnits(startBeat) : unitsAt(clipTimeUnits(clip.start ?? 0));
+  const from = startBeat != null ? clipTimeSeconds(timeUnitsAt(tempo, start)) : (clip.start ?? 0);
+
+  const offset = clipTimeUnits(clip.offset ?? 0);
+  const begin =
+    offsetBeats != null
+      ? start - beatUnits(offsetBeats)
+      : offset === 0
+        ? start
+        : unitsAt(clipTimeUnits(from) - offset);
+  const notes = Math.min(begin, start);
+
+  const end =
+    durationBeats != null
+      ? start + beatUnits(durationBeats)
+      : duration != null
+        ? unitsAt(clipEndUnits({ start: from, duration }))
+        : Math.max(notes + beatUnits(midiNotesEndBeat(clip.midiNotes)), start + QUARTER);
+  return { notes, start, end: Math.max(end, start + 1) };
+}
+
+/** The clip with the times of `span`: the one place that writes a MIDI clip's beats and seconds. */
+function clipOnSpan(clip: NewMidiClip, span: MidiSpan, tempo: SongTempo): MidiClip {
+  const { notes, end } = span;
+  const lastNote = notes + beatUnits(midiNotesEndBeat(clip.midiNotes));
+  const sourceEnd = timeUnitsAt(tempo, Math.max(end, lastNote));
+  return {
+    ...clip,
+    ...timesOfSpan(span, tempo),
+    sourceDuration: clipTimeSeconds(sourceEnd - timeUnitsAt(tempo, notes)),
+  };
+}
+
+/** Where a new MIDI clip will be in a song at this tempo, with all its times: what `addTrack` makes of it. */
+export const midiClipAt = (clip: NewMidiClip, tempo: SongTempo): MidiClip =>
+  clipOnSpan(clip, spanOfNew(clip, tempo), tempo);
+
+export class MidiClips {
   /**
    * The valid notes of each list given: checked once, and the same list every
    * time, by which the halves of a split are told from other clips.
    */
   private readonly _validNotes = new WeakMap<readonly MidiNoteData[], readonly MidiNoteData[]>();
+  /** The clips made here: one from before a tempo change has old seconds, which nobody changed. */
+  private readonly _own = new WeakSet<NewMidiClip>();
 
   /**
-   * The clip each one became, up to the first engine: at another tempo, and as the
-   * engine counted it. An app can hand back an object from before, which is where
-   * the last of them is by now.
+   * The clip at another tempo: on its beats. Always a new object: its notes may
+   * be at other seconds, and who draws or plays a clip tells a change by the object.
    */
-  private readonly _countedAs = new WeakMap<NewMidiClip, MidiClip>();
-
-  /** `to` is a copy of `from` with the same times. */
-  copy(from: NewMidiClip, to: MidiClip): void {
-    const record = this._records.get(from);
-    if (record) this._records.set(to, record);
+  at(clip: NewMidiClip, tempo: SongTempo): MidiClip {
+    return this.own(midiClipAt(clip, tempo));
   }
 
-  private _project(clip: NewMidiClip, record: MidiPlaces, at: CountingTempo): MidiClip {
-    const next = projectMidiClip(clip, record, at);
-    this._records.set(next, record);
-    return next;
-  }
-
-  /** The clip at another tempo: on its beats, always a new object. */
-  retimed(clip: MidiClip, at: CountingTempo): MidiClip {
-    const next = this._project(clip, atOtherTempo(clip, this._recordOf(clip, at), at), at);
-    if (!at.isCounted) this._countedAs.set(clip, next);
-    return next;
-  }
-
-  /** Its times are in ticks of no known ppqn, in part at least: another ppqn moves it. */
-  isUncounted(clip: MidiClip): boolean {
-    const record = this._records.get(clip);
-    return !!record && [record.notes, record.start, record.end].some(({ ticks }) => ticks !== 0);
-  }
-
-  /** The clip as an engine with another ppqn, or the first one, counts it. */
-  counted(clip: MidiClip, at: CountingTempo): MidiClip {
-    const next = this._project(clip, countedPlaces(clip, this._recordOf(clip, at), at), at);
-    this._countedAs.set(clip, next);
-    return next;
-  }
-
-  private _recordOf(clip: MidiClip, at: CountingTempo): MidiPlaces {
-    return this._records.get(clip) ?? placesOf(clip, at, undefined);
+  /** `clip` is one the arrangement holds. */
+  own(clip: MidiClip): MidiClip {
+    this._own.add(clip);
+    return clip;
   }
 
   /**
@@ -103,44 +130,26 @@ export class MidiClipPlaces {
   enter(
     track: NewTrack,
     held: HeldClips,
-    at: CountingTempo,
+    tempo: SongTempo,
     ignore?: (time: IgnoredTime) => void
   ): ArrangementTrack {
-    const isHeld = (clip: { id: ClipId }) => held.get(clip.id) === clip;
-    const entered = track.clips.map((clip) => {
-      if (!isMidiClip(clip) || isHeld(clip)) return clip as TrackClip | LoadingClip;
+    const clips = track.clips.map((clip) => {
       const was = held.get(clip.id);
-      const wasMidi = was && isMidiClip(was) ? was : undefined;
-      const next = this._enterClip(clip, wasMidi, at);
-      if (ignore && !this._records.has(clip)) {
-        const source = wasMidi ?? copiedFrom(clip, held);
+      if (!isMidiClip(clip) || was === clip) return clip as TrackClip | LoadingClip;
+      const next = this._enterClip(clip, tempo);
+      if (ignore && !this._own.has(clip)) {
+        const source = was && isMidiClip(was) ? was : copiedFrom(clip, held);
         if (source) ignoredTimes(clip, source, next).forEach(ignore);
       }
       return next;
     });
-    return { ...track, clips: this._sharingEdges(entered, isHeld, at) };
+    return { ...track, clips };
   }
 
-  private _enterClip(given: NewMidiClip, was: MidiClip | undefined, at: CountingTempo): MidiClip {
+  private _enterClip(given: NewMidiClip, tempo: SongTempo): MidiClip {
     // A gain or a fade given from plain JavaScript is not kept: nothing plays it.
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
-    const checked = { ...clip, midiNotes: this._checked(given.midiNotes) };
-    // An object of the arrangement's own, from before a tempo change or an edit: it is where it was.
-    const own = this._records.get(this._latestOf(given));
-    const record = own
-      ? at.isCounted
-        ? countedPlaces(checked, own, at)
-        : own
-      : placesOf(checked, at, was && this._records.get(was), was?.midiNotes !== checked.midiNotes);
-    return this._project(checked, record, at);
-  }
-
-  /** What `clip` is by now (`_countedAs`). */
-  private _latestOf(clip: NewMidiClip): NewMidiClip {
-    let latest = clip;
-    for (let next = this._countedAs.get(clip); next; next = this._countedAs.get(next))
-      latest = next;
-    return latest;
+    return this.at({ ...clip, midiNotes: this._checked(given.midiNotes) }, tempo);
   }
 
   private _checked(notes: readonly MidiNoteData[]): readonly MidiNoteData[] {
@@ -152,72 +161,53 @@ export class MidiClipPlaces {
     this._validNotes.set(kept, kept);
     return kept;
   }
-
-  /** The clips of a track with the edges they touch at shared (`shareEdges`). */
-  private _sharingEdges(
-    clips: readonly (TrackClip | LoadingClip)[],
-    isHeld: (clip: MidiClip) => boolean,
-    at: CountingTempo
-  ): readonly (TrackClip | LoadingClip)[] {
-    const records = new Map<MidiClip, MidiPlaces>();
-    for (const clip of clips) {
-      const record = isMidiClip(clip) ? this._records.get(clip) : undefined;
-      if (record) records.set(clip as MidiClip, record);
-    }
-    // The place is on the same tick, so the clip has the times it has.
-    for (const [clip, record] of shareEdges(records, isHeld, at.isCounted)) {
-      if (record !== records.get(clip)) this._records.set(clip, record);
-    }
-    return clips;
-  }
 }
 
-/** The held clip that `given`, which has an id of its own, is a copy of with its ticks. */
+const hasBeatsOf = (given: NewMidiClip, clip: MidiClip): boolean =>
+  isSameBeat(clip.startBeat, given.startBeat) &&
+  isSameBeat(clip.durationBeats, given.durationBeats) &&
+  isSameBeat(clip.offsetBeats, given.offsetBeats);
+
+/** The held clip that `given`, which has an id of its own, is a copy of with its beats. */
 function copiedFrom(given: NewMidiClip, held: HeldClips): MidiClip | undefined {
-  if (given.startTick == null) return undefined;
   for (const clip of held.values()) {
-    if (
-      isMidiClip(clip) &&
-      clip.midiNotes === given.midiNotes &&
-      clip.startTick === given.startTick &&
-      clip.durationTicks === given.durationTicks &&
-      clip.offsetTicks === given.offsetTicks
-    ) {
+    if (isMidiClip(clip) && clip.midiNotes === given.midiNotes && hasBeatsOf(given, clip)) {
       return clip;
     }
   }
   return undefined;
 }
 
-/** The times in seconds that `given` changed alone: its ticks are those of the clip that was there. */
+/** The times in seconds that `given` changed alone: its beats are those of the clip that was there. */
 function ignoredTimes(given: NewMidiClip, was: MidiClip, next: MidiClip): IgnoredTime[] {
   const times: IgnoredTime[] = [];
-  const { start, startTick, duration, durationTicks } = given;
+  const { start, startBeat, duration, durationBeats } = given;
   if (
     start != null &&
-    startTick != null &&
-    startTick === was.startTick &&
+    startBeat != null &&
+    isSameBeat(startBeat, was.startBeat) &&
     clipTimeUnits(start) !== clipTimeUnits(next.start)
   ) {
     times.push({
       clip: next,
       field: 'start',
       seconds: start,
-      tickField: 'startTick',
-      ticks: startTick,
+      beatField: 'startBeat',
+      beats: startBeat,
     });
   }
-  const isSameLength =
-    duration == null ||
-    clipDurationUnits({ start: next.start, duration }) === clipDurationUnits(next);
-  if (durationTicks != null && durationTicks === was.durationTicks && !isSameLength) {
-    const seconds = duration as number;
+  if (
+    duration != null &&
+    durationBeats != null &&
+    isSameBeat(durationBeats, was.durationBeats) &&
+    clipDurationUnits({ start: next.start, duration }) !== clipDurationUnits(next)
+  ) {
     times.push({
       clip: next,
       field: 'duration',
-      seconds,
-      tickField: 'durationTicks',
-      ticks: durationTicks,
+      seconds: duration,
+      beatField: 'durationBeats',
+      beats: durationBeats,
     });
   }
   return times;

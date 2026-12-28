@@ -355,7 +355,7 @@ adapter.transport.setMetronomeEnabled(true);
 adapter.transport.connectTrackEffects('vocals', reverbNode, reverbNode);
 ```
 
-The `transport` getter exposes the full Transport API for the metronome, count-in, and effects — features that don't exist in the `PlayoutAdapter` interface. Tempos and time signatures come from the arrangement of the engine that plays the adapter (`arrangement.setMusicalTime()`, which reaches it as `setMusicalTime()`): `transport.setTempo()` and `setMeter()` throw while it does.
+The `transport` getter exposes the full Transport API for the metronome, count-in, and effects — features that don't exist in the `PlayoutAdapter` interface. Tempos and time signatures come from the arrangement of the engine that plays the adapter (`arrangement.setMusicalTime()`, which reaches it as `setMusicalTime()`). They are in beats, quarter notes from 0, and the transport works out its own ticks from them. When its `ppqn` cannot count the time signatures, the metronome and the count-in are in 4/4, with a warning. `transport.setTempo()` and `setMeter()` throw while it does.
 
 ## Testing
 

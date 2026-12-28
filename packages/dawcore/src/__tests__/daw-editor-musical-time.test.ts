@@ -35,15 +35,15 @@ afterEach(() => {
 /** A track with one clip, on beat 4 at the tempo of the engine there is. */
 const trackAt = (start: number) => {
   const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start, duration: 1 });
-  return createTrack({ name: 't', timebase: 'ticks', clips: [clip] });
+  return createTrack({ name: 't', timebase: 'beats', clips: [clip] });
 };
 
-const oneTempo = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });
+const oneTempo = (bpm: number): MusicalTime => ({ tempos: [{ beat: 0, bpm }], meters: [] });
 /** 90 bpm for a beat, then 60. */
 const TWO_TEMPOS: MusicalTime = {
   tempos: [
-    { tick: 0, bpm: 90 },
-    { tick: 960, bpm: 60 },
+    { beat: 0, bpm: 90 },
+    { beat: 1, bpm: 60 },
   ],
   meters: [],
 };
@@ -54,7 +54,7 @@ function madeAt(time: number | MusicalTime): Arrangement {
   const musicalTime = typeof time === 'number' ? oneTempo(time) : time;
   const arrangement = createArrangement({ musicalTime });
   const engine = new EditorEngine({ arrangement });
-  arrangement.setTracks([trackAt(tempoOf(musicalTime, 960).ticksToSeconds(3840))]);
+  arrangement.setTracks([trackAt(tempoOf(musicalTime).beatToSeconds(4))]);
   engine.dispose();
   return arrangement;
 }
@@ -92,7 +92,7 @@ async function mount(
 /** Where the clip is drawn and where it is played, in seconds. */
 function clipTimes(editor: any, adapter: NativePlayoutAdapter): [number, number] {
   const clip = editor.arrangement.getTracks()[0].clips[0];
-  return [clip.start, adapter.transport.tickToTime(clip.startTick)];
+  return [clip.start, adapter.transport.tickToTime((clip.startBeat * 960) as never)];
 }
 function expectClipAt(editor: any, adapter: NativePlayoutAdapter, seconds: number) {
   const [drawn, heard] = clipTimes(editor, adapter);
@@ -115,10 +115,10 @@ describe('<daw-editor> inserted again with a new adapter', () => {
     const { editor, adapter } = await mount();
     editor.arrangement.setTracks([trackAt(3)]);
     editor.engine.setTempo(90);
-    editor.engine.setTempo(60, 960);
+    editor.engine.setTempo(60, 1);
     editor.arrangement.setMusicalTime({
       ...editor.arrangement.musicalTime,
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+      meters: [{ beat: 0, numerator: 3, denominator: 4 }],
     });
     const [drawn, heard] = clipTimes(editor, adapter);
     expect(drawn).toBeCloseTo(heard, 8);
@@ -143,13 +143,10 @@ describe('<daw-editor> inserted again with a new adapter', () => {
     expectClipAt(editor, next, drawn);
   });
 
-  it('tick-based annotations are where the clips are', async () => {
+  it('beat-based annotations are where the clips are', async () => {
     const { editor } = await mount();
-    // The page draws by the tempo map of the adapter there is.
-    editor.secondsToTicks = (s: number) => editor.adapter?.transport.timeToTick(s) ?? s * 1920;
-    editor.ticksToSeconds = (t: number) => editor.adapter?.transport.tickToTime(t) ?? t / 1920;
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     const times = () => {
@@ -158,28 +155,28 @@ describe('<daw-editor> inserted again with a new adapter', () => {
     };
     expect(times()).toEqual([2, 3]);
     // The tempo at the start stays 120.
-    editor.engine.setTempo(60, 960);
+    editor.engine.setTempo(60, 1);
     expect(times()).toEqual([3.5, 5.5]);
     await reinsert(editor);
     expect(times()).toEqual([3.5, 5.5]);
   });
 
-  it('the ticks of an annotation are counted in the ppqn of the new adapter', async () => {
+  it('the beats of an annotation are the same whatever the new adapter counts in', async () => {
     const { editor } = await mount();
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     expect(editor.querySelector('#a').start).toBe(2);
     await reinsert(editor, native({ ppqn: 480 }));
-    expect(editor.querySelector('#a').start).toBe(4);
+    expect(editor.querySelector('#a').start).toBe(2);
   });
 
   it('the tempo the new adapter came with is replaced, and the annotations stay', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor } = await mount();
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     const next = await reinsert(editor, native({ tempo: 60 }));
@@ -291,12 +288,12 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor } = await mount();
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     editor.arrangement.setTracks([trackAt(2)]);
     await tick(2);
     editor.engine.setTempo(90);
-    editor.engine.setTempo(60, 9600);
+    editor.engine.setTempo(60, 10);
     const [{ id }] = editor.arrangement.getTracks()[0].clips;
     editor.engine.moveClip(id, 1);
     for (const change of [() => (editor.bpm = 100), () => editor.undo(), () => editor.redo()]) {
@@ -310,7 +307,7 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
   it('a tempo the page sets on the engine is the bpm of the editor, drawn and heard of', async () => {
     const { editor } = await mount();
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     await editor.updateComplete;
@@ -322,32 +319,11 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(updated.mock.calls.some(([map]: any) => map.get('bpm') === 120)).toBe(true);
   });
 
-  it('with both tick callbacks the bpm the page gives is shown, until they go', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { editor } = await mount({ bpm: '100' });
-    const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
-    editor.appendChild(lane);
-    await tick(2);
-    editor.secondsToTicks = (s: number) => s * 1600;
-    editor.ticksToSeconds = (t: number) => t / 1600;
-    editor.engine.setTempo(80);
-    expect(editor.bpm).toBe(80);
-    editor.bpm = 110;
-    expect(editor.bpm).toBe(110);
-    expect(editor.engine.getState().bpm).toBe(80);
-    editor.secondsToTicks = undefined;
-    editor.ticksToSeconds = undefined;
-    expect(editor.bpm).toBe(80);
-    expect(editor.querySelector('#a').start).toBe(3);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
   it('a swap: each arrangement at its own tempo, and at 120 where it has none', async () => {
     const { editor, adapter } = await mount({ arrangement: madeAt(90) });
     const second = madeAt({
       ...oneTempo(140),
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+      meters: [{ beat: 0, numerator: 3, denominator: 4 }],
     });
     editor.arrangement = second;
     expect(editor.bpm).toBe(140);
@@ -369,29 +345,14 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(editor.bpm).toBe(120);
   });
 
-  it('with both tick callbacks bpm is for display: neither the arrangement nor the adapter gets it', async () => {
-    const editor: any = await mountEditor({
-      adapter: native() as any,
-      before: (e: any) => {
-        e.arrangement = createArrangement({ musicalTime: oneTempo(90) });
-        e.secondsToTicks = (s: number) => s * 1440;
-        e.ticksToSeconds = (t: number) => t / 1440;
-        e.bpm = 100;
-      },
-    });
-    editors.push(editor);
-    expect(editor.adapter.transport.getTempo()).toBe(90);
-    expect(editor.bpm).toBe(100);
-  });
-
   it('one bpm again after several tempos: clips and annotations come back', async () => {
     const { editor, adapter } = await mount({ bpm: '100' });
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     editor.arrangement.setTracks([trackAt(2.4)]);
     await tick(2);
-    editor.engine.setTempo(60, 960);
+    editor.engine.setTempo(60, 1);
     expectClipAt(editor, adapter, 3.6);
     expect(editor.querySelector('#a').start).toBeCloseTo(3.6, 8);
     editor.arrangement.setMusicalTime(oneTempo(100));
@@ -472,8 +433,8 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     editor.remove();
     await tick(2);
     const meters = [
-      { tick: 0, numerator: 7, denominator: 4 },
-      { tick: 6720, numerator: 2, denominator: 4 },
+      { beat: 0, numerator: 7, denominator: 4 },
+      { beat: 7, numerator: 2, denominator: 4 },
     ];
     editor.arrangement.setMusicalTime({ ...oneTempo(60), meters });
     expect(editor.timeSignature).toEqual([7, 4]);
@@ -486,37 +447,11 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     expect(editor.meterEntries).toBeUndefined();
   });
 
-  it('a ppqn the page sets before the first engine counts the ticks of annotations', async () => {
-    const editor: any = document.createElement('daw-editor');
-    stubPeakPipeline(editor);
-    editor.arrangement = createArrangement({ musicalTime: oneTempo(120) });
-    editor.innerHTML =
-      '<daw-annotation-track><daw-annotation start-tick="1920" end-tick="3840"></daw-annotation></daw-annotation-track>';
-    editors.push(editor);
-    document.body.appendChild(editor);
-    await tick(4);
-    const annotation = editor.querySelector('daw-annotation');
-    expect([annotation.start, annotation.end]).toEqual([1, 2]);
-    editor.ppqn = 480;
-    expect([annotation.start, annotation.end]).toEqual([2, 4]);
-  });
-
-  it('between two engines an annotation given ticks only is counted in the ppqn of the page', async () => {
-    const editor: any = await mountEditor({ adapter: native() as any, before: stubPeakPipeline });
-    editors.push(editor);
-    editor.arrangement.setMusicalTime(oneTempo(60) as any);
-    editor.remove();
-    await tick(2);
-    editor.ppqn = 480;
-    expect(editor._ticksToSeconds(960)).toBe(2);
-    expect(editor._secondsToTicks(2)).toBe(960);
-  });
-
   it('before the first engine an arrangement put in has the annotations at its tempo', async () => {
     const editor: any = await mountEditor({ adapter: null as any, before: stubPeakPipeline });
     editors.push(editor);
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="4" end-beat="6"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     expect(editor.querySelector('#a').start).toBe(2);
@@ -547,7 +482,7 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
       later: (e: any) => {
         e.bpm = 100;
         e.timeSignature = [3, 4];
-        const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+        const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
         expect(arrangement.musicalTime).toMatchObject({ ...oneTempo(100), meters });
       },
     });
@@ -564,37 +499,33 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
   it('a build that fails changes no tempo and no time signature', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const meters = [
-      { tick: 0, numerator: 4, denominator: 4 },
-      { tick: 3840, numerator: 7, denominator: 4 },
+      { beat: 0, numerator: 4, denominator: 4 },
+      { beat: 4, numerator: 7, denominator: 4 },
     ];
     const { editor } = await mount();
     editor.arrangement.setMusicalTime({ ...TWO_TEMPOS, meters });
-    const broken = throwing(native({ ppqn: 480 }));
-    Object.defineProperty(broken, 'setPpqn', { value: undefined });
-    await reinsert(editor, broken);
+    await reinsert(editor, throwing(native({ ppqn: 480 })));
     expect(editor.engine).toBeNull();
-    expect([editor.bpm, editor.ppqn, editor.meterEntries]).toEqual([90, 960, meters]);
+    expect([editor.bpm, editor.meterEntries]).toEqual([90, meters]);
     const next = await reinsert(editor);
     expect(editor.arrangement.musicalTime).toMatchObject({ ...TWO_TEMPOS, meters });
     expect(next.transport.getMeter(3840 as never).numerator).toBe(7);
   });
 
-  it('an engine that fails on its tracks: the lists it counted in its ticks read as before', async () => {
+  it('an engine that fails on its tracks: the tempo and the time signatures read as before', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const meters = [4, 7].map((numerator, i) => ({ tick: i * 3840, numerator, denominator: 4 }));
+    const meters = [4, 7].map((numerator, i) => ({ beat: i * 4, numerator, denominator: 4 }));
     const arrangement = createArrangement({
       tracks: [trackAt(2)],
       musicalTime: { ...oneTempo(140), meters },
     });
-    new EditorEngine({ arrangement, ppqn: 960 }).dispose();
     const broken = native({ ppqn: 480 });
     broken.setTracks = () => {
       throw new Error('no tracks');
     };
-    Object.defineProperty(broken, 'setPpqn', { value: undefined });
     const { editor } = await mount({ arrangement, adapter: broken });
     expect(editor.engine).toBeNull();
-    expect([editor.bpm, editor.ppqn, editor.meterEntries]).toEqual([140, 960, meters]);
+    expect([editor.bpm, editor.meterEntries]).toEqual([140, meters]);
     await reinsert(editor);
     expect(arrangement.musicalTime.meters).toEqual(meters);
   });
@@ -634,7 +565,7 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     });
     editors.push(editor);
     const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="960" end-tick="1920"></daw-annotation>';
+    lane.innerHTML = '<daw-annotation id="a" start-beat="1" end-beat="2"></daw-annotation>';
     editor.appendChild(lane);
     await tick(2);
     const a = editor.querySelector('#a');
@@ -653,36 +584,5 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     await editor.updateComplete;
     expect(changed.mock.calls.some(([map]: any) => map.get('bpm') === 120)).toBe(true);
     expect(editor.bpm).toBe(90);
-  });
-
-  it('with tick callbacks and no bpm: the number shown is the tempo of the arrangement', async () => {
-    const { transport } = native();
-    const editor: any = await mountEditor({
-      adapter: native() as any,
-      before: (e: any) => {
-        stubPeakPipeline(e);
-        e.arrangement = createArrangement({ musicalTime: oneTempo(90) });
-        e.secondsToTicks = (s: number) => transport.timeToTick(s);
-        e.ticksToSeconds = (t: number) => transport.tickToTime(t as never);
-      },
-    });
-    editors.push(editor);
-    expect(editor.bpm).toBe(90);
-  });
-
-  it('a build that fails at another ppqn leaves the annotations where they were', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { editor } = await mount({ bpm: '100' });
-    const lane = document.createElement('daw-annotation-track');
-    lane.innerHTML = '<daw-annotation id="a" start-tick="3840" end-tick="5760"></daw-annotation>';
-    editor.appendChild(lane);
-    await tick(2);
-    const { start } = editor.querySelector('#a');
-    const broken = throwing(native({ ppqn: 480 }));
-    Object.defineProperty(broken, 'setPpqn', { value: undefined });
-    await reinsert(editor, broken);
-    expect(editor.engine).toBeNull();
-    expect(editor.ppqn).toBe(960);
-    expect(editor.querySelector('#a').start).toBe(start);
   });
 });

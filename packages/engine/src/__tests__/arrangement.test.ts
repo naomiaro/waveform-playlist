@@ -23,11 +23,11 @@ import { steadyTempo } from './helpers/tempo';
 
 const SAMPLE_RATE = 48000;
 
-const timeBase = (): ArrangementTimeBase => ({ ppqn: 960, audioTimebase: () => 'ticks' });
+const timeBase = (): ArrangementTimeBase => ({ audioTimebase: () => 'beats' });
 
 /** The arrangement at one tempo. */
 const setBpm = (arrangement: Arrangement, bpm: number) =>
-  arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm }], meters: [] });
+  arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm }], meters: [] });
 
 function clip(id: string, startSample: number) {
   return {
@@ -84,7 +84,7 @@ describe('Arrangement: tracks', () => {
     expect(arrangement.canRedo).toBe(false);
   });
 
-  it('setTracks stores copies with a startTick on every clip, bumps tracksVersion, announces "set"', () => {
+  it('setTracks stores copies with a startBeat on every clip, bumps tracksVersion, announces "set"', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const changes: ArrangementChange[] = [];
     arrangement.onChange((change) => changes.push(change));
@@ -94,16 +94,16 @@ describe('Arrangement: tracks', () => {
 
     expect(arrangement.getTracks()).not.toBe(given);
     expect(arrangement.getTracks()[0]).not.toBe(given[0]);
-    expect(loaded(arrangement)[0].clips.map((c) => c.startTick)).toEqual([0, 3840]);
-    expect(given[0].clips[1].startTick).toBeUndefined();
+    expect(loaded(arrangement)[0].clips.map((c) => c.startBeat)).toEqual([0, 4]);
+    expect(given[0].clips[1].startBeat).toBeUndefined();
     expect(arrangement.tracksVersion).toBe(1);
     expect(changes).toEqual([{ type: 'set' }]);
   });
 
-  it('setTracks keeps a startTick a clip already has', () => {
+  it('setTracks keeps a startBeat a clip already has', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
-    arrangement.setTracks([track('A', [{ ...clip('a1', 48000), startTick: 7 }])]);
-    expect(loaded(arrangement)[0].clips[0].startTick).toBe(7);
+    arrangement.setTracks([track('A', [{ ...clip('a1', 48000), startBeat: 7 / 960 }])]);
+    expect(loaded(arrangement)[0].clips[0].startBeat).toBe(7 / 960);
   });
 
   it('setTracks clears the history', () => {
@@ -119,14 +119,14 @@ describe('Arrangement: tracks', () => {
 
   // #812: addTrack and updateTrack return nothing, as in the design (during the
   // extraction they returned the stored track for the engine's adapter call).
-  it('addTrack appends, gives ticks, is an undo step, announces "add"', () => {
+  it('addTrack appends, gives beats, is an undo step, announces "add"', () => {
     const { arrangement, changes, ids } = setup();
     const before = arrangement.getTracks();
     arrangement.addTrack(track('C', [clip('c1', 48000)]), { undoable: true });
 
     expect(ids()).toEqual(['A', 'B', 'C']);
     expect(arrangement.getTracks()).not.toBe(before);
-    expect(loaded(arrangement)[2].clips[0].startTick).toBe(1920);
+    expect(loaded(arrangement)[2].clips[0].startBeat).toBe(2);
     expect(arrangement.tracksVersion).toBe(2);
     expect(arrangement.canUndo).toBe(true);
     expect(changes).toEqual([{ type: 'add', trackId: 'C' }]);
@@ -179,10 +179,10 @@ describe('Arrangement: tracks', () => {
     expect(changes).toEqual([]);
   });
 
-  it('updateTrack replaces the track, gives ticks, is an undo step, announces "update"', () => {
+  it('updateTrack replaces the track, gives beats, is an undo step, announces "update"', () => {
     const { arrangement, changes } = setup();
     arrangement.updateTrack('A', track('A', [clip('a3', 48000)]));
-    expect(loaded(arrangement)[0].clips.map((c) => [c.id, c.startTick])).toEqual([['a3', 1920]]);
+    expect(loaded(arrangement)[0].clips.map((c) => [c.id, c.startBeat])).toEqual([['a3', 2]]);
     expect(arrangement.tracksVersion).toBe(2);
     expect(arrangement.canUndo).toBe(true);
     expect(changes).toEqual([
@@ -235,14 +235,14 @@ describe('Arrangement: tracks', () => {
 });
 
 describe('Arrangement: clips', () => {
-  it('moveClip moves by the constrained delta, updates the tick, announces "update", returns the delta', () => {
+  it('moveClip moves by the constrained delta, updates the beat, announces "update", returns the delta', () => {
     const { arrangement, changes, clipOf } = setup();
     const others = arrangement.getTracks()[1];
 
     expect(toSamples(arrangement.moveClip('a1', 24000 / SAMPLE_RATE), SAMPLE_RATE)).toBe(24000);
 
     expect(toSamples(clipOf('A', 'a1').start, SAMPLE_RATE)).toBe(24000);
-    expect(clipOf('A', 'a1').startTick).toBe(960);
+    expect(clipOf('A', 'a1').startBeat).toBe(1);
     expect(arrangement.getTracks()[1]).toBe(others);
     expect(arrangement.tracksVersion).toBe(2);
     expect(arrangement.canUndo).toBe(true);
@@ -283,12 +283,12 @@ describe('Arrangement: clips', () => {
     expect(changes).toEqual([]);
   });
 
-  it('trimClip on the left moves the start, the offset and the tick, and shortens the clip', () => {
+  it('trimClip on the left moves the start, the offset and the beat, and shortens the clip', () => {
     const { arrangement, changes, clipOf } = setup();
     arrangement.trimClip('a2', 'left', 24000 / SAMPLE_RATE);
     const trimmed = clipOf('A', 'a2');
     expect(toSamples(trimmed.start, SAMPLE_RATE)).toBe(120000);
-    expect(trimmed.startTick).toBe(4800);
+    expect(trimmed.startBeat).toBe(5);
     expect(toSamples(trimmed.offset, SAMPLE_RATE)).toBe(24000);
     expect(toSamples(trimmed.duration, SAMPLE_RATE)).toBe(24000);
     expect(arrangement.canUndo).toBe(true);
@@ -349,7 +349,7 @@ describe('Arrangement: clips', () => {
     expect(arrangement.getClipBounds('nope')).toBeNull();
   });
 
-  it('splitClip replaces the clip with two, each with a tick, and announces "update"', () => {
+  it('splitClip replaces the clip with two, each with a beat, and announces "update"', () => {
     const { arrangement, changes } = setup();
     arrangement.splitClip('a1', 24000 / SAMPLE_RATE);
     const clips = loaded(arrangement)[0].clips;
@@ -357,12 +357,12 @@ describe('Arrangement: clips', () => {
       clips.map((c) => [
         toSamples(c.start, SAMPLE_RATE),
         toSamples(c.duration, SAMPLE_RATE),
-        c.startTick,
+        c.startBeat,
       ])
     ).toEqual([
       [0, 24000, 0],
-      [24000, 24000, 960],
-      [96000, 48000, 3840],
+      [24000, 24000, 1],
+      [96000, 48000, 4],
     ]);
     expect(arrangement.canUndo).toBe(true);
     expect(changes).toEqual([
@@ -609,7 +609,7 @@ describe('Arrangement: transactions', () => {
 });
 
 describe('Arrangement: a tempo change', () => {
-  it('derives start from startTick, bumps tracksVersion, announces "recompute"', () => {
+  it('derives start from startBeat, bumps tracksVersion, announces "recompute"', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
     arrangement.setTracks(fixture());
     const changes: ArrangementChange[] = [];
@@ -625,43 +625,45 @@ describe('Arrangement: a tempo change', () => {
     expect(changes).toEqual([{ type: 'recompute' }]);
   });
 
-  it('moves no clip while no engine is attached, and is announced', () => {
+  it('with no engine leaves audio where it is, on the beat that is there, and is announced', () => {
     const arrangement = new Arrangement({ tracks: fixture() });
     const changes: ArrangementChange[] = [];
     arrangement.onChange((change) => changes.push(change));
-    const tracks = arrangement.getTracks();
     setBpm(arrangement, 60);
-    expect(arrangement.getTracks()).toBe(tracks);
-    expect(arrangement.tracksVersion).toBe(1);
+    expect(loaded(arrangement)[0].clips.map((c) => [c.start, c.startBeat])).toEqual([
+      [0, 0],
+      [2, 2],
+    ]);
+    expect(arrangement.tracksVersion).toBe(2);
     expect(changes).toEqual([{ type: 'recompute' }]);
   });
 
   // #812, immutability: a clip is never written in place, so the earlier test
-  // that deleted a clip's startTick to show "left where it is" is gone.
+  // that deleted a clip's startBeat to show "left where it is" is gone.
   it('changes nothing in a clip whose start is already right, and keeps the object', () => {
     const { arrangement, clipOf } = setup();
-    const a2 = clipOf('A', 'a2'); // on tick 3840, where the tempo changes
+    const a2 = clipOf('A', 'a2'); // on beat 4, where the tempo changes
     const tracks = arrangement.getTracks();
-    const tempos = [120, 60].map((bpm, i) => ({ tick: i * 3840, bpm }));
+    const tempos = [120, 60].map((bpm, i) => ({ beat: i * 4, bpm }));
     arrangement.setMusicalTime({ tempos, meters: [] });
     expect(clipOf('A', 'a2')).toBe(a2);
     expect(arrangement.getTracks()[0]).toBe(tracks[0]);
     expect(arrangement.tracksVersion).toBe(2);
   });
 
-  it('keeps a clip whose start is the same grid time as its tick, though not the same double', () => {
-    // 97 bpm at 960 ppqn: most ticks give seconds that are not grid values.
-    const secondsAt = (tick: number) => (tick * 60) / (97 * 960);
-    const tick = [960, 1920, 2880, 3840].find(
+  it('keeps a clip whose start is the same grid time as its beat, though not the same double', () => {
+    // 97 bpm: most beats give seconds that are not grid values.
+    const secondsAt = (beat: number) => (beat * 60) / 97;
+    const beat = [1, 2, 3, 4].find(
       (t) => clipTimeSeconds(clipTimeUnits(secondsAt(t))) !== secondsAt(t)
     )!;
-    expect(tick).toBeDefined();
+    expect(beat).toBeDefined();
     const arrangement = new Arrangement({ timeBase: timeBase() });
-    // The start as an edit stores it: the grid value of the tick's time.
-    const stored = clipTimeSeconds(clipTimeUnits(secondsAt(tick)));
+    // The start as an edit stores it: the grid value of the beat's time.
+    const stored = clipTimeSeconds(clipTimeUnits(secondsAt(beat)));
     setBpm(arrangement, 97);
     arrangement.setTracks([
-      { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: tick, start: stored }] },
+      { ...fixture()[0], clips: [{ ...clip('a1', 0), startBeat: beat, start: stored }] },
     ]);
     const [track] = arrangement.getTracks();
     expect(track.clips[0].start).toBe(stored);
@@ -669,8 +671,8 @@ describe('Arrangement: a tempo change', () => {
     // Another list of the same tempo, which works the places out again.
     arrangement.setMusicalTime({
       tempos: [
-        { tick: 0, bpm: 97 },
-        { tick: 960000, bpm: 120 },
+        { beat: 0, bpm: 97 },
+        { beat: 1000, bpm: 120 },
       ],
       meters: [],
     });
@@ -679,31 +681,31 @@ describe('Arrangement: a tempo change', () => {
     expect(arrangement.getTracks()[0].clips[0]).toBe(track.clips[0]);
   });
 
-  it('replaces a clip whose start is one grid unit from its tick', () => {
-    // 97 bpm: tick 960's time is between two grid units.
+  it('replaces a clip whose start is one grid unit from its beat', () => {
+    // 97 bpm: beat 1's time is between two grid units.
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const right = 60 / 97;
     expect(clipTimeSeconds(clipTimeUnits(right))).not.toBe(right);
     const off = clipTimeSeconds(clipTimeUnits(right) + 1);
     arrangement.setTracks([
-      { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: 960, start: off }] },
+      { ...fixture()[0], clips: [{ ...clip('a1', 0), startBeat: 1, start: off }] },
     ]);
 
     setBpm(arrangement, 97);
 
-    // Stored as an edit stores it: the grid value of the tick's time.
+    // Stored as an edit stores it: the grid value of the beat's time.
     expect(loaded(arrangement)[0].clips[0].start).toBe(clipTimeSeconds(clipTimeUnits(right)));
   });
 
   it('keeps the length on the grid, so a clip on the source-end margin stays valid (#1093)', () => {
     const U = 282_240_000;
     const MARGIN = U / 44100;
-    // 120 bpm at 960 ppqn: tick 1920 is 1 s, on a unit.
+    // 120 bpm: beat 2 is 1 s, on a unit.
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const onMargin = {
       ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
       id: 'm',
-      startTick: 1920,
+      startBeat: 2,
       duration: (U + MARGIN + 0.45) / U,
     };
     arrangement.setTracks([{ ...fixture()[0], clips: [onMargin] }]);
@@ -724,7 +726,7 @@ describe('Arrangement: a tempo change', () => {
     const between = {
       ...createClipFromSeconds({ start: 1, offset: 0, duration: 1, sourceDuration: 1 }),
       id: 'm',
-      startTick: 1920,
+      startBeat: 2,
       start: 1 + 0.7 / U,
       duration: (U + MARGIN + 0.6) / U,
     };
@@ -740,20 +742,20 @@ describe('Arrangement: a tempo change', () => {
 
   it('startOverLimitWith reads the times a tempo change would store', () => {
     // Found by search: at this start the stored times end at the limit, while
-    // the tick's double with the duration kept would end a unit before it.
-    const tickTime = 4194300.6187194223;
+    // the beat's double with the duration kept would end a unit before it.
+    const beatTime = 4194300.6187194223;
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const near = {
       ...createClipFromSeconds({ start: 2, offset: 0, duration: 1, sourceDuration: 10 }),
       id: 'n',
-      startTick: 960,
+      startBeat: 1,
       start: 2.5549644382324166,
       duration: 3.3812805752226605,
     };
     arrangement.setTracks([{ ...fixture()[0], clips: [near] }]);
-    expect(clipTimeOverLimit({ start: tickTime, offset: 0, duration: near.duration })).toBeNull();
+    expect(clipTimeOverLimit({ start: beatTime, offset: 0, duration: near.duration })).toBeNull();
     expect(
-      arrangement.startOverLimitWith({ ...steadyTempo(), ticksToSeconds: () => tickTime })
+      arrangement.startOverLimitWith({ ...steadyTempo(), beatToSeconds: () => beatTime })
     ).toMatch(/clip "n"/);
   });
 });

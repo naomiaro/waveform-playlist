@@ -9,9 +9,7 @@ import { ArrangementImpl } from '../arrangement/Arrangement';
 import type { ArrangementTimeBase } from '../arrangement/Arrangement';
 import { callPastAdapter } from '../index';
 
-const timeBase: ArrangementTimeBase = {
-  ppqn: 960,
-};
+const timeBase: ArrangementTimeBase = {};
 
 /** An arrangement with one track whose listener (the engine's place) throws from now on. */
 function setup() {

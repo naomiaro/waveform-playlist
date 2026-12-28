@@ -67,7 +67,7 @@ const viewChanges: Array<[string, Partial<ArrangementTrack>]> = [
   ['renderMode', { renderMode: 'both' }],
   ['spectrogramConfig', { spectrogramConfig: { fftSize: 1024 } }],
   ['spectrogramColorMap', { spectrogramColorMap: 'inferno' }],
-  ['timebase', { timebase: 'ticks' }],
+  ['timebase', { timebase: 'beats' }],
 ];
 
 describe('the fields that say how a track is drawn or edited do not reach the adapter', () => {

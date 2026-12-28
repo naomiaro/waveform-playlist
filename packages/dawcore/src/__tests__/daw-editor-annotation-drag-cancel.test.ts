@@ -25,8 +25,8 @@ const LISTS = {
     '<daw-annotation id="b" start="2" end="3"></daw-annotation>',
   // 60 bpm.
   ticks:
-    '<daw-annotation id="a" start-tick="960" end-tick="1920"></daw-annotation>' +
-    '<daw-annotation id="b" start-tick="1920" end-tick="2880"></daw-annotation>',
+    '<daw-annotation id="a" start-beat="1" end-beat="2"></daw-annotation>' +
+    '<daw-annotation id="b" start-beat="2" end-beat="3"></daw-annotation>',
 };
 
 /** 100 px to a second in either mode; the end of `a` is held 50 px on. */

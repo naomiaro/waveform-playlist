@@ -3,6 +3,7 @@ import { render } from 'lit';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
 import { renderClipFades } from '../interactions/clip-fade-overlay';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
+import { songTempo } from './helpers/song-tempo';
 import type { ArrangementTrack } from '@waveform-playlist/core';
 
 // ---------------------------------------------------------------------------
@@ -74,17 +75,14 @@ function createMockHost(
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
-      musicalTime: { ppqn: 960, tempos: [], meters: [] },
+      musicalTime: { tempos: [], meters: [] },
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
     ticksPerPixel: 24,
-    bpm: 120,
-    ppqn: 960,
-    _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
     snapTo: 'off' as const,
-    _secondsToTicks: (s: number) => (s * 120 * 960) / 60,
-    _ticksToSeconds: (t: number) => (t * 60) / (120 * 960),
+    _songTempo: () => songTempo(120),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event);
       return true;
@@ -94,7 +92,6 @@ function createMockHost(
     _secondsSegments: () => undefined,
     _pixelAtBeat: () => Number,
     // The mock clip, from 0 s and 1 s long, is drawn in the tests' box: 200px, 400px wide.
-    _drawnStart: ({ start }) => start,
     _drawnBox: ({ start, duration }) => ({
       clipLeft: 200 + Math.round((start * 48000) / 1024),
       width: 400 + Math.round(((duration - 1) * 48000) / 1024),
@@ -1065,7 +1062,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     const engine = createMockEngine();
     const host = createMockHost(engine, {
       arrangement: {
-        musicalTime: { ppqn: 960, tempos: [], meters: [] },
+        musicalTime: { tempos: [], meters: [] },
         getTracks: () => current as readonly ArrangementTrack[],
         subscribe: (listener: () => void) => {
           listeners.add(listener);
@@ -1158,7 +1155,7 @@ describe('snap-to on clip moves and trims (#1139)', () => {
   });
 
   it('a time unit snaps in beats mode in seconds', () => {
-    // 50 px of 24 ticks is 1200 ticks, 0.625 s at 120 bpm: to 0.6 s.
+    // 50 px of 24 ticks is 1.25 beats, 0.625 s at 120 bpm: to 0.6 s.
     const engine = drag(
       { scaleMode: 'beats', snapTo: 'decisecond' },
       makeClipEl('clip-1', 'track-1'),
@@ -1320,8 +1317,6 @@ describe('the fade drawings during a trim preview', () => {
   it('a left trim in beats mode measures the fades from the new start, where the tempo differs', () => {
     // 120 bpm for the first second (80 px a second at 24 ticks a pixel), 60
     // bpm after it (40 px a second).
-    const toTicks = (s: number) => (s <= 1 ? s * 1920 : 1920 + (s - 1) * 960);
-    const toSeconds = (t: number) => (t <= 1920 ? t / 1920 : 1 + (t - 1920) / 960);
     const engine = createMockEngine();
     const clip = {
       id: 'clip-1',
@@ -1344,8 +1339,7 @@ describe('the fade drawings during a trim preview', () => {
     const host = createMockHost(engine, {
       shadowRoot: shadow,
       scaleMode: 'beats',
-      _secondsToTicks: toTicks,
-      _ticksToSeconds: toSeconds,
+      _songTempo: () => songTempo(120, [2, 60]),
     });
     const container = document.createElement('div');
     container.classList.add('clip-container');

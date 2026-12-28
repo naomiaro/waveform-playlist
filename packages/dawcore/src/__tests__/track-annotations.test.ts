@@ -154,13 +154,13 @@ describe('TrackAnnotations: requests and library writes', () => {
     const a = ann('a', 1, 2);
     const { owner } = track(a);
     owner.list();
-    owner.request(a, { startTick: 10, endTick: 20 });
+    owner.request(a, { startBeat: 10 / 960, endBeat: 20 / 960 });
     expect(owner.list()).toEqual([
-      { id: 'a', start: 1, end: 2, startTick: 10, endTick: 20, lines: ['text'] },
+      { id: 'a', start: 1, end: 2, startBeat: 10 / 960, endBeat: 20 / 960, lines: ['text'] },
     ]);
-    owner.request(a, { startTick: null });
-    expect('startTick' in owner.list()[0]).toBe(false);
-    expect(owner.list()[0].endTick).toBe(20);
+    owner.request(a, { startBeat: null });
+    expect('startBeat' in owner.list()[0]).toBe(false);
+    expect(owner.list()[0].endBeat).toBe(20 / 960);
   });
 
   it('a request that would break a rule of the list changes nothing and warns at the end of the task (#960)', async () => {
@@ -176,13 +176,13 @@ describe('TrackAnnotations: requests and library writes', () => {
     await task();
     owner.request(a, { start: 2.5 });
     await task();
-    owner.request(b, { startTick: 0, endTick: 960 });
+    owner.request(b, { startBeat: 0, endBeat: 1 });
     await task();
     expect(owner.list()).toBe(before);
     expect(warn.mock.calls.map(([text]) => text)).toEqual([
       '[dawcore] daw-annotation "a": annotations "b" (3–4) and "a" (1–3.5) overlap; annotations may touch but not overlap. The change is refused.',
       '[dawcore] daw-annotation "a": annotation "a" ends before it starts (2.5–2). The change is refused.',
-      '[dawcore] daw-annotation "b": annotation "b" is tick-based and "a" is seconds-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based. The change is refused.',
+      '[dawcore] daw-annotation "b": annotation "b" is beat-based and "a" is seconds-based; the annotations of a list are all beat-based (startBeat and endBeat) or all seconds-based. The change is refused.',
     ]);
   });
 

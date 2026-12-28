@@ -372,20 +372,19 @@ describe('undoable: false takes a clip moved to another track out of every state
 });
 
 describe('a track whose clips a tempo change made overlap (#1343)', () => {
-  const ticked = (id: string, startSample: number, startTick: number) => ({
+  const placed = (id: string, startSample: number, startBeat: number) => ({
     ...clip(id, startSample),
-    startTick,
+    startBeat,
   });
 
   it('removeClip removes a clip, as one undo step, although two others overlap', () => {
     const a = createArrangement({
-      tracks: [
-        track('T', [ticked('c1', 0, 0), ticked('c2', RATE, 960), ticked('c3', 2 * RATE, 1920)]),
-      ],
+      tracks: [track('T', [placed('c1', 0, 0), placed('c2', RATE, 2), placed('c3', 2 * RATE, 4)])],
     });
-    attachTimeBase(a, { ppqn: 960 });
+    attachTimeBase(a, { audioTimebase: () => 'beats' });
     // c1 (0-1s) and c2 (.5-1.5s) overlap now, without an edit.
     a.setMusicalTime(single(240));
+    expect(a.getTracks()[0].clips[1].start).toBe(0.5);
 
     expect(() => a.removeClip('c3')).not.toThrow();
     expect(clipIds(a, 'T')).toEqual(['c1', 'c2']);
@@ -395,11 +394,9 @@ describe('a track whose clips a tempo change made overlap (#1343)', () => {
 
   it('updateTrack with a list that only takes clips away passes too', () => {
     const a = createArrangement({
-      tracks: [
-        track('T', [ticked('c1', 0, 0), ticked('c2', RATE, 960), ticked('c3', 2 * RATE, 1920)]),
-      ],
+      tracks: [track('T', [placed('c1', 0, 0), placed('c2', RATE, 2), placed('c3', 2 * RATE, 4)])],
     });
-    attachTimeBase(a, { ppqn: 960 });
+    attachTimeBase(a, { audioTimebase: () => 'beats' });
     a.setMusicalTime(single(240));
 
     expect(() =>

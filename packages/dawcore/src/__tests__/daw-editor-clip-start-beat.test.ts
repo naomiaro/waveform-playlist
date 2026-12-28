@@ -1,6 +1,6 @@
-// A clip's `startTick` decides its place when there is one. A start the page
-// sets on a live clip writes the tick too, as `arrangement.moveClip()` does:
-// with the old tick the native transport played the clip at its old place, the
+// A clip's `startBeat` decides its place when there is one. A start the page
+// sets on a live clip writes the beat too, as `arrangement.moveClip()` does:
+// with the old beat the native transport played the clip at its old place, the
 // beats view drew it there, and the next tempo change put its start back.
 import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vitest';
 import { isLoadingClip, TempoMap, type TrackClip } from '@waveform-playlist/core';
@@ -37,9 +37,6 @@ type Editor = HTMLElement & {
   undo(): void;
   redo(): void;
 };
-
-// 960 ticks a quarter at 120 bpm.
-const TICKS_PER_SECOND = 1920;
 
 async function setup(kind: 'audio' | 'midi') {
   stubFetch({ '/a.wav': 'ok' });
@@ -78,24 +75,24 @@ async function setup(kind: 'audio' | 'midi') {
   return { editor, clip, drawnLeft, adapter: fake.adapter };
 }
 
-const placeOf = ({ start, startTick }: TrackClip) => ({ start, startTick });
+const placeOf = ({ start, startBeat }: TrackClip) => ({ start, startBeat });
 
 describe.each(['audio', 'midi'] as const)(
-  'a new start of a live %s clip moves its tick',
+  'a new start of a live %s clip moves its beat',
   (kind) => {
-    it('updateClip(): the tick moveClip() gives; a tempo change keeps the place in the music', async () => {
+    it('updateClip(): the beat moveClip() gives; a tempo change keeps the place in the music', async () => {
       const { editor, clip } = await setup(kind);
 
       editor.updateClip(clip().id, { start: 0.5 });
       const set = placeOf(clip());
-      expect(set).toEqual({ start: 0.5, startTick: 0.5 * TICKS_PER_SECOND });
+      expect(set).toEqual({ start: 0.5, startBeat: 1 });
 
       editor.undo();
       editor._arrangement.moveClip(clip().id, 0.5);
       expect(placeOf(clip())).toEqual(set);
 
       editor.bpm = 60;
-      expect(placeOf(clip())).toEqual({ start: 1, startTick: 0.5 * TICKS_PER_SECOND });
+      expect(placeOf(clip())).toEqual({ start: 1, startBeat: 1 });
     });
 
     it('the beats view draws it at the new place', async () => {
@@ -104,62 +101,62 @@ describe.each(['audio', 'midi'] as const)(
 
       editor.updateClip(clip().id, { start: 0.5 });
 
-      // 24 ticks a pixel by default.
-      expect(await drawnLeft()).toBe((0.5 * TICKS_PER_SECOND) / 24);
+      // Beat 1, at 24 ticks a pixel by default and 960 to a beat.
+      expect(await drawnLeft()).toBe(960 / 24);
     });
 
-    it('an Undo and a Redo bring back the tick with the start', async () => {
+    it('an Undo and a Redo bring back the beat with the start', async () => {
       const { editor, clip } = await setup(kind);
       editor.updateClip(clip().id, { start: 0.5 });
 
       editor.undo();
-      expect(placeOf(clip())).toEqual({ start: 0, startTick: 0 });
+      expect(placeOf(clip())).toEqual({ start: 0, startBeat: 0 });
       editor.redo();
-      expect(placeOf(clip())).toEqual({ start: 0.5, startTick: 0.5 * TICKS_PER_SECOND });
+      expect(placeOf(clip())).toEqual({ start: 0.5, startBeat: 1 });
     });
 
-    it('a start equal to the one held keeps the start and the tick as they are', async () => {
+    it('a start equal to the one held keeps the start and the beat as they are', async () => {
       const { editor, clip } = await setup(kind);
       const track = editor._arrangement.getTracks()[0];
       editor._arrangement.updateTrack(track.id, (t) => ({
         ...t,
-        clips: [{ ...clip(), startTick: 961 }],
+        clips: [{ ...clip(), startBeat: 1.001 }],
       }));
 
       const held = placeOf(clip());
-      expect(held.startTick).toBe(961);
+      expect(held.startBeat).toBeCloseTo(1.001, 5);
       editor.updateClip(clip().id, { start: held.start + 1e-12, name: 'New' });
 
       expect(clip().name).toBe('New');
       expect(placeOf(clip())).toEqual(held);
     });
 
-    it('a tempo map with two tempos: the tick is the one of the map', async () => {
+    it('a tempo map with two tempos: the beat is the one of the map', async () => {
       const { editor, clip } = await setup(kind);
       // 120 bpm for the first second, then 60.
       editor._arrangement.setMusicalTime({
         tempos: [
-          { tick: 0, bpm: 120 },
-          { tick: 1920, bpm: 60 },
+          { beat: 0, bpm: 120 },
+          { beat: 2, bpm: 60 },
         ],
         meters: [],
       });
 
       editor.updateClip(clip().id, { start: 2 });
 
-      expect(placeOf(clip())).toEqual({ start: 2, startTick: 2880 });
+      expect(placeOf(clip())).toEqual({ start: 2, startBeat: 3 });
     });
   }
 );
 
-it('<daw-audio-clip start> set on a live clip moves the tick too', async () => {
+it('<daw-audio-clip start> set on a live clip moves the beat too', async () => {
   const { editor, clip } = await setup('audio');
   const el = editor.querySelector('daw-audio-clip') as unknown as { start: number };
 
   el.start = 0.5;
   await tick();
 
-  expect(placeOf(clip())).toEqual({ start: 0.5, startTick: 0.5 * TICKS_PER_SECOND });
+  expect(placeOf(clip())).toEqual({ start: 0.5, startBeat: 1 });
 });
 
 it("the native transport's clip player starts the clip at its new place", async () => {

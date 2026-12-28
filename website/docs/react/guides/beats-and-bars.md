@@ -116,7 +116,7 @@ const createAdapter = useToneAdapter();
 
 A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn. Each warning is printed once for the page.
 
-The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, except for an edge in a [tick-based annotation list](/docs/react/guides/annotations#editing-a-tick-based-list), which goes to the beats of the engine: give the provider the engine's tempo, or the two differ. With several tempos in the engine they differ after the first change. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
+The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, except for an edge in a [beat-based annotation list](/docs/react/guides/annotations#editing-a-beat-based-list), which goes to the beats of the song: give the provider the [song's tempo](#the-tempo-of-the-song), or the two differ. With several tempos in the song they differ after the first change. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
 
 `snap` can also be a function, your own snap for all of these: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
 
@@ -149,7 +149,7 @@ The snap applies to the clip's **absolute position**, not the drag delta. This m
 
 ## PPQN (Pulses Per Quarter Note)
 
-All beat/bar math uses **192 PPQN** — the same resolution as [Tone.js](https://tonejs.github.io/)'s internal transport. Every musical snap value is a whole number of ticks at 192 PPQN, so its grid lines do not drift with non-integer beat durations. The snap converts a position to ticks without rounding it to a whole tick first, so it always lands on the nearer line.
+The timescale, the grid and the snap of the React view count **192 ticks to a quarter note** (192 PPQN), whatever audio engine plays. Clips, annotations and the tempos of the song hold no ticks: their places are in seconds or in beats (quarter notes). Every musical snap value is a whole number of ticks at 192 PPQN, so its grid lines do not drift with non-integer beat durations. The snap converts a position to ticks without rounding it to a whole tick first, so it always lands on the nearer line.
 
 The core math utilities are available from `@waveform-playlist/core`:
 
@@ -224,7 +224,7 @@ The provider takes one tempo and one time signature, so its bars are those of th
 A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats with their notes and their length. Audio clips stay where they are, and the bar lines move past them. For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
 
 ```tsx
-audioTrack({ src: '/audio/loop.wav', start: 2, timebase: 'ticks' });
+audioTrack({ src: '/audio/loop.wav', start: 2, timebase: 'beats' });
 ```
 
 The audio itself is not stretched: only its start moves, and the clip keeps its length in seconds. [What Places a Clip](/docs/framework-agnostic/engine#what-places-a-clip) has the rules.

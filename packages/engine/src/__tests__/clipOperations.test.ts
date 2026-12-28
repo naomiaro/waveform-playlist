@@ -257,11 +257,11 @@ describe('splitClip of a MIDI clip (#838)', () => {
   const midi: MidiClip = {
     id: 'm1',
     start: 1,
-    startTick: 1920,
+    startBeat: 2,
     duration: 2,
-    durationTicks: 3840,
+    durationBeats: 4,
     offset: 0,
-    offsetTicks: 0,
+    offsetBeats: 0,
     sourceDuration: 2,
     name: 'Bass',
     color: '#123456',
@@ -288,13 +288,13 @@ describe('splitClip of a MIDI clip (#838)', () => {
     ]).toEqual([88200, 44100, 44100]);
   });
 
-  it('the halves are whole MIDI clips: named, coloured, with no audio field, on ticks that touch', () => {
+  it('the halves are whole MIDI clips: named, coloured, with no audio field, on beats that touch', () => {
     const { left, right } = splitClip(midi, 88200);
     expect([left.id, left.name, right.name]).toEqual(['m1', 'Bass (1)', 'Bass (2)']);
     expect(right.id).not.toBe('m1');
-    expect([left, right].map((h) => [h.startTick, h.durationTicks, h.offsetTicks])).toEqual([
-      [1920, 1920, 0],
-      [3840, 1920, 1920],
+    expect([left, right].map((h) => [h.startBeat, h.durationBeats, h.offsetBeats])).toEqual([
+      [2, 2, 0],
+      [4, 2, 2],
     ]);
     for (const half of [left, right]) {
       expect(half).toMatchObject({ color: '#123456', sourceDuration: 2 });

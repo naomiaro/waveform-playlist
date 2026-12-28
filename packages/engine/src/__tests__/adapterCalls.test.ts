@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { withoutViewFields } from './helpers/viewFields';
@@ -543,9 +543,9 @@ describe.each([
       const { adapter, engine, states } = setup({ incremental, timed: true });
       const before = engine.getState().tracksVersion;
       engine.setTempo(60);
-      const tempos = [{ tick: 0, bpm: 60, interpolation: 'step' }];
+      const tempos = [{ beat: 0, bpm: 60, interpolation: 'step' }];
       expect(adapter.calls).toEqual([
-        { method: 'setMusicalTime', args: [{ ppqn: 960, tempos, meters: [] }] },
+        { method: 'setMusicalTime', args: [{ tempos, meters: [] }] },
         ...everyTrack([A, B]),
       ]);
       expect(states).toHaveLength(1);
@@ -600,14 +600,14 @@ describe('what the adapter is handed, and when', () => {
   // its clips. So "the stored object" is shown by its clips array, the same
   // object, and by the copy equalling the stored track without those fields.
   // (Before: the adapter was given the stored track object itself.)
-  it('addTrack and updateTrack(id, track) send a track whose clips have ticks, and it is the stored object', () => {
+  it('addTrack and updateTrack(id, track) send a track whose clips have beats, and it is the stored object', () => {
     const { adapter, engine } = setup();
     engine.addTrack(track('C', [clip('c1', 48000)]));
     engine.updateTrack('A', track('A', [clip('a3', 48000)]));
     const added = adapter.rawCalls[0].args[0] as ClipTrack;
     const updated = sentTrack(adapter.rawCalls[1]);
-    expect(added.clips[0].startTick).toBe(1920);
-    expect(updated.clips[0].startTick).toBe(1920);
+    expect(added.clips[0].startBeat).toBe(2);
+    expect(updated.clips[0].startBeat).toBe(2);
     expect(added.clips).toBe(engine.getState().tracks[2].clips);
     expect(added).toEqual(withoutViewFields(engine.getState().tracks[2]));
     expect(updated.clips).toBe(engine.getState().tracks[0].clips);

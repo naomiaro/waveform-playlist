@@ -1,8 +1,7 @@
 import { useMemo, useRef } from 'react';
-import type { Arrangement, EditorEngine, PlayoutAdapter } from '@waveform-playlist/engine';
+import { songTempoOf, type Arrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { deferred, type Deferred } from '../utils/deferred';
-import { engineTempo } from './engineTempo';
 
 export interface AdapterSource {
   /** What `PlayoutAdapterContext` gives to the WAV export and to the annotation edits. */
@@ -27,7 +26,6 @@ export interface AdapterSource {
  */
 export function useAdapterSource(
   adapterRef: React.RefObject<PlayoutAdapter | null>,
-  engineRef: React.RefObject<EditorEngine | null>,
   arrangement: Arrangement
 ): AdapterSource {
   // True before the first build too: its effect has not run yet.
@@ -57,8 +55,7 @@ export function useAdapterSource(
             leavesRef.current = new Set([...leavesRef.current].filter((e) => e !== entry));
           };
         },
-        tempo: () =>
-          engineRef.current === null ? null : engineTempo(engineRef.current, arrangement),
+        tempo: () => songTempoOf(arrangement),
       },
       isExpected() {
         isComingRef.current = true;
@@ -82,5 +79,5 @@ export function useAdapterSource(
         });
       },
     };
-  }, [adapterRef, engineRef, arrangement]);
+  }, [adapterRef, arrangement]);
 }

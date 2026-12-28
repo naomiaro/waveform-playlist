@@ -1,4 +1,10 @@
-import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
+import {
+  BEAT_UNITS_PER_QUARTER,
+  beatUnits,
+  clipEndUnits,
+  clipTimeUnits,
+  scheduleLiveClipFades,
+} from '@waveform-playlist/core';
 import type {
   PlayoutTrack,
   TrackClip,
@@ -46,11 +52,11 @@ export interface ClipEvent extends SchedulerEvent {
 interface ActiveSource {
   readonly trackId: TrackId;
   readonly gainNode: GainNode;
-  /** The tick of the clip's start for one the scheduler's window found; null
-   *  for one started mid-clip, which no window finds again. */
+  /** The whole tick at which the scheduler's window found the clip, and finds
+   *  it again; null for one started mid-clip, which no window finds. */
   readonly startTick: Tick | null;
   /** The clip's start in seconds when that is what places it (it has no
-   *  `startTick`): its tick is another one after a tempo change. */
+   *  `startBeat`): its tick is another one after a tempo change. */
   readonly startSeconds: number | null;
   /** The context time its clip ends at. */
   readonly clipEndsAt: number;
@@ -148,16 +154,15 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         // A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter.
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
-        // Use startTick when available, fall back to the tick of the start
-        const clipTick: number =
-          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
+        const clipTick = this._tickOf(clip);
+        const cursorTick = Math.round(clipTick);
 
         // Only schedule when the clip START falls within this window.
         // Clips that started in a previous window are already playing
         // (AudioBufferSourceNode runs for its full duration).
         // Mid-clip starts (seek, loop wrap) are handled by onPositionJump().
-        if (clipTick < (fromTick as number)) continue;
-        if (clipTick >= (toTick as number)) continue;
+        if (cursorTick < (fromTick as number)) continue;
+        if (cursorTick >= (toTick as number)) continue;
 
         // A clip's times are seconds: the same place on a timeline and in
         // a buffer of any sample rate, so nothing is converted here. A clip
@@ -271,8 +276,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const info: ActiveSource = {
       trackId: event.trackId,
       gainNode,
-      startTick: event.clipElapsed === undefined ? event.tick : null,
-      startSeconds: clip?.startTick === undefined ? event.start : null,
+      startTick: event.clipElapsed === undefined ? (Math.round(event.tick) as Tick) : null,
+      startSeconds: clip?.startBeat == null ? event.start : null,
       clipEndsAt: when + durationSeconds,
     };
     this._activeSources.set(source, info);
@@ -299,6 +304,15 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
+  /** The tick a clip sounds at, with its fraction: of its beat; one without a beat has the nearest
+   *  tick to its `start`. The scheduler's windows, a loop's ends and a jump are whole ticks, so
+   *  what is found by them is the nearest tick: else a clip between two ticks begins part-way in
+   *  at the start of its loop, or is heard for a moment when it follows the loop. */
+  private _tickOf({ start, startBeat }: TrackClip): number {
+    if (startBeat == null) return this._tempoMap.secondsToTicks(start);
+    return (beatUnits(startBeat) * this._tempoMap.ppqn) / BEAT_UNITS_PER_QUARTER;
+  }
+
   /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
   private _startSpanning(newTick: Tick, only?: ReadonlySet<TrackId>): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
@@ -313,10 +327,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
-        const clipTick: number =
-          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
-
-        if (clipTick >= (newTick as number)) continue; // hasn't started yet
+        if (Math.round(this._tickOf(clip)) >= (newTick as number)) continue; // hasn't started yet
 
         // End comparison on the clip-time grid, as every other comparison
         // of clip times is: a jump to a clip's end starts nothing.

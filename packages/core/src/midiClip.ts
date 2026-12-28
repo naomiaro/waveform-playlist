@@ -1,7 +1,9 @@
 /**
  * MIDI clips: how one is made, and which notes it takes.
  */
+import { beatProblem, beatUnits } from './beatTime';
 import { createClipId } from './ids';
+import { warnOfOldTicks } from './oldTicks';
 import { isPositiveFinite } from './positiveFinite';
 import { shownValue } from './shownValue';
 import { assertClipTimesBelowLimit } from './clipFactoryChecks';
@@ -61,24 +63,24 @@ export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
 
 /**
  * Options for creating a MIDI clip. Each time can be given in seconds or in
- * ticks. The arrangement works the other one out, at the song's tempo, and
- * the ticks count when both are given.
+ * beats. The arrangement works the other one out, at the song's tempo, and
+ * the beats count when both are given.
  */
 export interface CreateMidiClipOptions {
   /** The notes, in beats from where they begin. May be empty. */
   midiNotes: readonly MidiNoteData[];
   /** Position on the timeline, in seconds. Default 0. */
   start?: number;
-  /** Position on the timeline, in ticks. */
-  startTick?: number;
+  /** Position on the timeline, in quarter notes from 0. */
+  startBeat?: number;
   /** Default: to the end of the last note, at least one quarter note. */
   duration?: number;
-  /** The length in ticks. */
-  durationTicks?: number;
+  /** The length in quarter notes. */
+  durationBeats?: number;
   /** Where in the notes the clip starts playing, in seconds. Default 0. */
   offset?: number;
-  /** Where in the notes the clip starts playing, in ticks. */
-  offsetTicks?: number;
+  /** Where in the notes the clip starts playing, in quarter notes. */
+  offsetBeats?: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   midiChannel?: number;
   /** MIDI program number (0-127). GM instrument for SoundFont playback. */
@@ -89,27 +91,21 @@ export interface CreateMidiClipOptions {
 
 const CALLER = 'createMidiClip';
 
-/** The tick fields of a MIDI clip, each with the least it can be. */
-const TICK_FIELDS = [
-  ['startTick', 0],
-  ['offsetTicks', 0],
-  ['durationTicks', 1],
-] as const;
-
 /**
- * Throws a `RangeError` for a tick field that is given and is no whole number
- * from 0 (from 1 for the length). `caller` begins the message.
+ * Throws a `RangeError` for a field in beats that is given and is no place in a
+ * song, and for a length of nothing. `caller` begins the message.
  */
-export function assertMidiClipTicks(
-  clip: Pick<NewMidiClip, 'startTick' | 'offsetTicks' | 'durationTicks'>,
+export function assertMidiClipBeats(
+  clip: Pick<NewMidiClip, 'startBeat' | 'offsetBeats' | 'durationBeats'>,
   caller: string
 ): void {
-  for (const [field, least] of TICK_FIELDS) {
+  for (const field of ['startBeat', 'offsetBeats', 'durationBeats'] as const) {
     const value = clip[field];
-    if (value != null && !(Number.isSafeInteger(value) && value >= least)) {
-      throw new RangeError(
-        `${caller}: ${field} must be a whole number of ${least} or more, got ${shownValue(value)}`
-      );
+    if (value == null) continue;
+    const problem = beatProblem(value);
+    if (problem !== null) throw new RangeError(`${caller}: ${field}: ${problem}`);
+    if (field === 'durationBeats' && beatUnits(value) === 0) {
+      throw new RangeError(`${caller}: durationBeats must be more than 0, got ${value}`);
     }
   }
 }
@@ -144,14 +140,14 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
  * that cannot be played are left out with a warning (`validMidiNotes`).
  *
  * @throws RangeError when a time is at or past `CLIP_TIME_LIMIT_SECONDS`
- * (2^22 s), and for ticks that are no whole number of 0 or more (1 for the
- * length).
+ * (2^22 s), and for beats that are no place in a song (more than 0 for the length).
  * @throws TypeError with no array of `midiNotes`, and for an `audioBuffer` or a
  * `sourceDuration` (plain JavaScript).
  */
 export function createMidiClip(options: CreateMidiClipOptions): NewMidiClip {
   assertMidiOptions(options);
-  assertMidiClipTicks(options, CALLER);
+  assertMidiClipBeats(options, CALLER);
+  warnOfOldTicks(options, 'clip');
   const { midiChannel, midiProgram, name, color } = options;
   // null, from plain JavaScript, is not given.
   const start = options.start ?? undefined;
@@ -164,11 +160,11 @@ export function createMidiClip(options: CreateMidiClipOptions): NewMidiClip {
   return {
     id: createClipId(),
     start,
-    startTick: options.startTick ?? undefined,
+    startBeat: options.startBeat ?? undefined,
     duration,
-    durationTicks: options.durationTicks ?? undefined,
+    durationBeats: options.durationBeats ?? undefined,
     offset,
-    offsetTicks: options.offsetTicks ?? undefined,
+    offsetBeats: options.offsetBeats ?? undefined,
     name,
     color,
     midiNotes: validMidiNotes(options.midiNotes),

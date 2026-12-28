@@ -39,11 +39,9 @@
  * "100.2"-style beats at bar 100. Run with the estimate held at its 16 px
  * value (the served code rewritten so the root font reads 16), every
  * long-label test fails, counting overlapping pairs among all drawn labels:
- * dawcore hours 36, dawcore bar 1000 at 12 px a beat (80 ticks per pixel at
- * ppqn 960) 57, React bar 100 at 100 BPM and 512 samples per pixel 28, React
+ * dawcore hours 36, dawcore bar 1000 at 12 px a beat (80 ticks per pixel) 57, React bar 100 at 100 BPM and 512 samples per pixel 28, React
  * bar 1000 at 108 BPM and 2048 samples per pixel 34. With the real estimate
- * each has none. The dawcore bar-1000 zoom and scroll are derived from the
- * editor's ppqn, which the adapter can replace.
+ * each has none.
  *
  * A change of the root font size alone (no scroll, zoom or resize) spaces
  * the labels again: each editor follows it through core's
@@ -81,6 +79,8 @@ const LARGE_LABEL: Record<Surface, string> = { react: '24px', dawcore: LARGE_DAW
 /** The dawcore bar of four digits the 200 % test scrolls to, and its zoom: 12 px a beat. */
 const LONG_BAR = 1000;
 const LONG_BAR_PIXELS_PER_BEAT = 12;
+/** The ticks of a beat in `ticks-per-pixel`. */
+const TICKS_PER_BEAT = 960;
 
 type Surface = 'react' | 'dawcore';
 type Tier = 'major' | 'minor' | 'minorMinor';
@@ -829,18 +829,15 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
   test('labels do not overlap at 200 % text size at four-digit bars', async ({ page }) => {
     await openDawcore(page, 'beats-grid.html');
     await page.addStyleTag({ content: LARGE_ROOT_FONT });
-    // 12 px a beat, from the editor's ppqn (the adapter's replaces the
-    // page's), scrolled to the start of bar 1000.
-    const { ppqn, timeSignature } = await page.evaluate(() => {
+    // 12 px a beat, scrolled to the start of bar 1000.
+    const [beats, unit] = await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as {
-        ppqn: number;
         timeSignature: [number, number];
       };
-      return { ppqn: editor.ppqn, timeSignature: editor.timeSignature };
+      return editor.timeSignature;
     });
-    const ticksPerPixel = ppqn / LONG_BAR_PIXELS_PER_BEAT;
-    const [beats, unit] = timeSignature;
-    const barPixels = (beats * (4 / unit) * ppqn) / ticksPerPixel;
+    const ticksPerPixel = TICKS_PER_BEAT / LONG_BAR_PIXELS_PER_BEAT;
+    const barPixels = beats * (4 / unit) * LONG_BAR_PIXELS_PER_BEAT;
     await setEditor(page, { scaleMode: 'beats', ticksPerPixel });
     await scrollTimeline(page, 'dawcore', Math.round((LONG_BAR - 1) * barPixels));
     // The state meant: the first bar labelled on screen is bar 1000, or
@@ -852,7 +849,7 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     await expectNoLabelOverlap(
       page,
       'dawcore',
-      `dawcore beats, ${ticksPerPixel} ticks per pixel (ppqn ${ppqn}), bar ${LONG_BAR}`,
+      `dawcore beats, ${ticksPerPixel} ticks per pixel, bar ${LONG_BAR}`,
       LARGE_DAWCORE_LABEL
     );
   });

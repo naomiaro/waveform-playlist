@@ -1,5 +1,5 @@
 import { isMidiClip, timedNotes } from '@waveform-playlist/core';
-import type { ClipTrack, MidiClip, MidiNoteData, SnapTempo } from '@waveform-playlist/core';
+import type { ClipTrack, MidiClip, MidiNoteData, SongTempo } from '@waveform-playlist/core';
 import { synthChannels, synthReleaseSeconds, type MidiClipInfo } from './MidiToneTrack';
 import { soundFontPreset, soundFontRingSeconds } from './SoundFontToneTrack';
 import type { SoundFontCache } from './SoundFontCache';
@@ -41,7 +41,7 @@ const instrumentOf = (clip: MidiClip) => ({
  */
 export function midiTrackParts(
   track: MidiTrack,
-  tempo: SnapTempo,
+  tempo: SongTempo,
   soundFontCache: SoundFontCache | undefined
 ): MidiTrackParts | null {
   const clips = clipsWithNotes(track);
@@ -80,7 +80,7 @@ export interface SoundingNote {
 /** The notes of a MIDI track that are heard; one the SoundFont has no sample for is not. */
 export function soundingNotes(
   track: MidiTrack,
-  tempo: SnapTempo,
+  tempo: SongTempo,
   soundFontCache: SoundFontCache | undefined
 ): SoundingNote[] {
   const clips = clipsWithNotes(track);

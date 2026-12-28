@@ -2132,7 +2132,6 @@ describe('RecordingController', () => {
       function makeEngine() {
         const adapter = {
           audioContext: host.audioContext,
-          ppqn: 960,
           setTracks: vi.fn(),
           updateTrack: vi.fn(),
           setTempo: vi.fn(),

@@ -1,10 +1,11 @@
+import type { SongTempo } from '@waveform-playlist/core';
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
   annotationIndexAfter,
   annotationWidgetAction,
   compareAnnotationOrder,
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
   moveAnnotationEdge,
   remapBindings,
   takenByShortcutsFirst,
@@ -43,10 +44,7 @@ interface AnnotationHostEditor extends HTMLElement {
   /** Before the first ready a play does nothing: true then. */
   _refusePlayBeforeReady(): boolean;
   readonly _playheadHeld: boolean;
-  _secondsToTicks(seconds: number): number;
-  _ticksToSeconds(ticks: number): number;
-  readonly _hasAnnotationTempo: boolean;
-  ppqn: number;
+  _songTempo(): SongTempo;
 }
 
 /**
@@ -153,8 +151,8 @@ export class DawAnnotationTrackElement extends LitElement {
 
   /** @internal True while a connected editor's AnnotationController draws
    *  this track (the controller sets and clears it). A seconds set on a live
-   *  tick-based annotation is then refused: in an editor its seconds follow
-   *  its ticks. */
+   *  beat-based annotation is then refused: in an editor its seconds follow
+   *  its beats. */
   _isDrawnByEditor = false;
   /**
    * @internal Connected since the editor last registered it: a removal the
@@ -174,13 +172,13 @@ export class DawAnnotationTrackElement extends LitElement {
     return this._owner.view;
   }
 
-  /** The annotations in time order (by start tick in a tick-based track), as
+  /** The annotations in time order (by start beat in a beat-based track), as
    *  fresh mutable copies. */
   get annotations(): AnnotationData[] {
     return this._owner.list().map(copyAnnotation);
   }
 
-  /** Child `<daw-annotation>` elements: those of the track's kind (tick-based
+  /** Child `<daw-annotation>` elements: those of the track's kind (beat-based
    *  or seconds-based, as the store's annotations are; seconds-based while the
    *  store is empty) in the store's time order of their read times (core's
    *  `compareAnnotationOrder`; a read time includes a set that waits for the end
@@ -191,18 +189,18 @@ export class DawAnnotationTrackElement extends LitElement {
     // Each read flushes: read each element's times once, then sort.
     const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
     const first = this._owner.list()[0];
-    const trackTicks = first !== undefined && isTickBasedAnnotation(first);
+    const trackBeats = first !== undefined && isBeatBasedAnnotation(first);
     const read = Array.from(children, (el) => {
       const times = {
         start: el.start,
         end: el.end,
-        startTick: el.startTick ?? undefined,
-        endTick: el.endTick ?? undefined,
+        startBeat: el.startBeat ?? undefined,
+        endBeat: el.endBeat ?? undefined,
       };
-      return { el, times, otherKind: isTickBasedAnnotation(times) !== trackTicks };
+      return { el, times, otherKind: isBeatBasedAnnotation(times) !== trackBeats };
     });
-    // Two kinds are never compared with each other: ticks and seconds are not
-    // one scale (a detached element's seconds need not follow its ticks).
+    // Two kinds are never compared with each other: beats and seconds are not
+    // one scale (a detached element's seconds need not follow its beats).
     return read
       .sort(
         (a, b) =>
@@ -310,8 +308,8 @@ export class DawAnnotationTrackElement extends LitElement {
     }
     const id = this._owner.selectedId;
     if (id === null) return;
-    // The tempo a tick-based edit needs of the editor.
-    const editor = this._hostEditor('_ticksToSeconds');
+    // The tempo a beat-based edit needs of the editor.
+    const editor = this._hostEditor('_songTempo');
     const move: AnnotationEdgeMove = {
       id,
       edge: isStart ? 'start' : 'end',
@@ -327,9 +325,8 @@ export class DawAnnotationTrackElement extends LitElement {
     });
     if (hasNoTempo) {
       console.warn(
-        '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
+        '[dawcore] daw-annotation-track: beat-based boundary edits need a parent <daw-editor> for tempo conversion' +
           (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
-          (editor ? ' (its engine is gone, and the next one is not there yet)' : '') +
           ' — call ignored'
       );
     }

@@ -99,7 +99,6 @@ function makeTrack(id: string, renderMode?: RenderMode): ClipTrack {
 const createAdapter = () =>
   ({
     audioContext: { currentTime: 0, sampleRate: SAMPLE_RATE, state: 'running', outputLatency: 0 },
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},

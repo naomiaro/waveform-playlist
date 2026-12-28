@@ -3,9 +3,10 @@
  * where the clip's notes begin; its seconds follow from the song's tempos and
  * are stored nowhere.
  */
+import { beatOfUnits, beatUnits } from './beatTime';
 import { clipTimeSeconds, clipTimeUnits } from './clipTime';
+import type { SongTempo } from './tempoMap';
 import type { MidiClip, MidiNoteData } from './types/clip';
-import type { SnapTempo } from './utils/snap';
 
 /** The least a MIDI clip that is given no length is long, in quarter notes. */
 const MIN_BEATS = 1;
@@ -19,32 +20,34 @@ export interface TimedNote {
 }
 
 /**
- * The seconds of a tick on the clip-time grid, so that two places on one tick
- * are one time. Below tick 0, where the notes of a trimmed clip can begin, the
+ * The seconds of a beat on the clip-time grid, so that two places on one beat
+ * are one time. Below beat 0, where the notes of a trimmed clip can begin, the
  * first tempo goes on.
  */
-export function secondsAtTick(tempo: SnapTempo, tick: number): number {
-  return clipTimeSeconds(clipTimeUnits(tempo.ticksToSeconds(tick)));
+export function secondsAtBeat(tempo: Pick<SongTempo, 'beatToSeconds'>, beat: number): number {
+  return clipTimeSeconds(clipTimeUnits(tempo.beatToSeconds(beat)));
 }
 
 /** What of a clip says where its notes are. */
-export type NotesPlace = Pick<MidiClip, 'start' | 'offset' | 'startTick' | 'offsetTicks'>;
+export type NotesPlace = Pick<MidiClip, 'start' | 'offset' | 'startBeat' | 'offsetBeats'>;
 
 /**
- * The ticks a clip and its notes begin on; the notes' can be below 0. A clip
- * that no engine has given ticks yet is read by its seconds.
+ * The beats a clip and its notes begin on; the notes' can be below 0. A clip
+ * that has no beats yet (it is in no arrangement) is read by its seconds.
  */
-export function clipAndNotesTick(clip: NotesPlace, tempo: SnapTempo): [number, number] {
-  const { start, offset, startTick, offsetTicks } = clip;
-  if (startTick != null && offsetTicks != null) return [startTick, startTick - offsetTicks];
-  return [tempo.secondsToTicks(start), tempo.secondsToTicks(start - offset)];
+export function clipAndNotesBeat(clip: NotesPlace, tempo: SongTempo): [number, number] {
+  const { start, offset, startBeat, offsetBeats } = clip;
+  if (startBeat != null && offsetBeats != null) {
+    return [startBeat, beatOfUnits(beatUnits(startBeat) - beatUnits(offsetBeats))];
+  }
+  return [tempo.secondsToBeat(start), tempo.secondsToBeat(start - offset)];
 }
 
 /** Every note of the clip with its seconds, in the clip's order, at the tempos the clip lies on. */
-export function timedNotes(clip: MidiClip, tempo: SnapTempo): readonly TimedNote[] {
-  const [clipTick, begin] = clipAndNotesTick(clip, tempo);
-  const clipStart = tempo.ticksToSeconds(clipTick);
-  const at = (beat: number) => tempo.ticksToSeconds(begin + beat * tempo.ppqn);
+export function timedNotes(clip: MidiClip, tempo: SongTempo): readonly TimedNote[] {
+  const [clipBeat, begin] = clipAndNotesBeat(clip, tempo);
+  const clipStart = tempo.beatToSeconds(clipBeat);
+  const at = (beat: number) => tempo.beatToSeconds(begin + beat);
   return clip.midiNotes.map((note) => {
     const start = at(note.startBeat);
     return {

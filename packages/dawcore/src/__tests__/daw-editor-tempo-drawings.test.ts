@@ -16,6 +16,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { temposOf } from './helpers/song-tempo';
 
 beforeAll(async () => {
   await import('../index');
@@ -25,16 +26,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** 1920 ticks a second, and `later` a second from tick 960 on. */
+/** 120 bpm, and `later` from beat 1 on. */
 function setTempo(editor: Editor, later: number) {
-  editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * later);
-  editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / later);
+  editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, later]), meters: [] });
 }
-
-const TEMPOS = [
-  { tick: 0, bpm: 120 },
-  { tick: 960, bpm: 60 },
-];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -54,9 +49,7 @@ async function mounted({ start = 0, offset = 0 } = {}) {
     before: (e) => void stubPeakPipeline(e),
   });
   Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
-  setTempo(editor, 960);
-  // The tempo that plays, which the page's callbacks draw.
-  editor.arrangement.setMusicalTime({ tempos: TEMPOS, meters: [] });
+  setTempo(editor, 60);
   const times = { start, offset, duration: 2, sourceDuration: 3 };
   const midiNotes = [{ midi: 60, name: 'C4', startBeat: 2, durationBeats: 0.2, velocity: 1 }];
   const notes = createMidiClip({ start, offset, duration: 2, midiNotes });
@@ -100,7 +93,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     const pixelAt = segmentPixel(spectrogram().segments!);
     expect([0, 0.25, 1.25, 2].map((at) => +pixelAt(at).toFixed(6))).toEqual([0, 120, 360, 540]);
     // At 120 bpm the clip starts 1.4 beats into its notes.
-    expect([1.4, 2.4].map((beat) => +roll().pixelAtBeat!(beat).toFixed(6))).toEqual([0, 240]);
+    expect([1.4, 2.4].map((beat) => Math.round(roll().pixelAtBeat!(beat)) + 0)).toEqual([0, 240]);
   });
 
   it('are the same function until the zoom, the tempo or the clip changes', async () => {
@@ -111,7 +104,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     expect(roll().pixelAtBeat).toBe(last);
     const changes = [
       () => (editor.ticksPerPixel = 8),
-      () => editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 90 }], meters: [] }),
+      () => editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 90 }], meters: [] }),
       () => editor.arrangement.trimClip(notes.id, 'right', -0.5),
     ];
     for (const change of changes) {
@@ -152,7 +145,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     expect(starts.size).toBe(3);
     expect(spectrogram().segments).not.toBe(before); // of another clip object
     expect(registered).toEqual([]);
-    setTempo(editor, 1000);
+    setTempo(editor, 62.5);
     await settled();
     expect(registered).toHaveLength(1);
   });
@@ -167,7 +160,9 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     const drawnSegments = () => spectrogram().segments;
     /** The pixels of two beats of the notes, and the width they are drawn over. */
     const beatsAt = (start: number, duration: number) => {
-      const [from, to] = [start, start + duration].map((at) => editor._secondsToTicks(at) / 4);
+      const [from, to] = [start, start + duration].map(
+        (at) => (editor._songTempo().secondsToBeat(at) * 960) / 4
+      );
       return [0 - from, 480 - from, to - from].map(Math.round);
     };
     const drawnBeats = () => {
@@ -215,7 +210,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
         const handle = box(id).querySelector(`[data-boundary-edge=${edge}]`)!;
         handle.dispatchEvent(pointer('pointerdown', 300));
         timeline.dispatchEvent(pointer('pointermove', 300 + by));
-        // 24 px are 96 ticks: 0.05 s at the start, 0.1 s at the end.
+        // 24 px are a tenth of a beat: 0.05 s at the start, 0.1 s at the end.
         const expected =
           edge === 'left' ? at(start + 0.05, duration - 0.05) : at(start, duration - 0.1);
         expect(drawn()).toEqual(expected);
@@ -349,10 +344,9 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
 
     it('to the pixel, of an audio clip that is moved over even bars', async () => {
       const { editor, audio, settled } = await mounted({ start: 2 / 1920 });
-      Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
       const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
       Object.assign(editor, view);
-      editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+      editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 120 }], meters: [] });
       await settled();
       const left = () =>
         editor.shadowRoot.querySelector(`[data-clip-option="${audio.id}"]`).style.left;
@@ -379,30 +373,10 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
       }
     });
 
-    it('and its fades are measured from the tick it is on, by the callbacks of the page', async () => {
-      const { editor, audio, settled } = await mounted({ start: 1.5 });
-      Object.assign(editor, { interactiveClips: true, clipHeaders: true });
-      // Another tempo than the song's: tick 2880 is at 2.5 s here, where a second has 1920 ticks.
-      editor.secondsToTicks = (s: number) => (s < 2 ? s * 960 : 1920 + (s - 2) * 1920);
-      editor.ticksToSeconds = (t: number) => (t < 1920 ? t / 960 : 2 + (t - 1920) / 1920);
-      editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }], meters: [] });
-      const track = editor.arrangement
-        .getTracks()
-        .find(({ clips }: { clips: { id: string }[] }) => clips[0].id === audio.id);
-      const clip = { ...audio, start: 1.5, startTick: 2880, fadeIn: { duration: 0.25 } };
-      editor.arrangement.updateTrack(track.id, { ...track, clips: [clip] });
-      editor.fades = true;
-      await settled();
-      const box = editor.shadowRoot.querySelector(`[data-clip-option="${audio.id}"]`);
-      expect(box.style.left).toBe('720px');
-      expect(box.querySelector('svg.clip-fade').style.width).toBe('120px');
-    });
-
     it.each(['.clip-header', '[data-boundary-edge="left"]', '[data-boundary-edge="right"]'])(
       'with its fades, of an audio clip held by %s over even bars',
       async (grip) => {
         const { editor, audio, settled } = await mounted({ start: 2 / 1920, offset: 0.5 });
-        Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
         const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
         Object.assign(editor, view);
         const track = editor.arrangement
@@ -461,48 +435,24 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
   });
 
   it.each([
-    [480, 960],
-    [undefined, 480],
-  ])('are on their box before an adapter: song ppqn %s, editor %i', async (ppqn, own) => {
+    ['seconds', { start: 1, duration: 1 }],
+    ['beats', { startBeat: 2, durationBeats: 2 }],
+  ])('given in %s, are on their box before an adapter', async (_, times) => {
     const editor: Editor = await mountEditor({
       adapter: null,
       before: (e) => void stubPeakPipeline(e),
     });
-    Object.assign(editor, { scaleMode: 'beats', ppqn: own, ticksPerPixel: 4 });
-    editor.arrangement.setMusicalTime({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 4 });
+    editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 120 }], meters: [] });
     const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }];
-    const clip = createMidiClip({ start: 1, duration: 1, midiNotes });
+    const clip = createMidiClip({ ...times, midiNotes });
     editor.arrangement.addTrack({ ...createTrack({ name: 'm', clips: [clip] }), kind: 'midi' });
     await tick(3);
     await editor.updateComplete;
     const { pixelAtBeat, length } = editor.shadowRoot.querySelector('daw-piano-roll');
     // A second is two beats.
-    expect([pixelAtBeat(0), pixelAtBeat(2)]).toEqual([0, length]);
+    expect([pixelAtBeat(0), pixelAtBeat(2), length]).toEqual([0, 480, 480]);
   });
-
-  it.each([
-    [480, 960],
-    [undefined, 480],
-    [960, 480],
-  ])(
-    'given in ticks, are on their box before an adapter: song ppqn %s, editor %i',
-    async (ppqn, own) => {
-      const editor: Editor = await mountEditor({
-        adapter: null,
-        before: (e) => void stubPeakPipeline(e),
-      });
-      Object.assign(editor, { scaleMode: 'beats', ppqn: own, ticksPerPixel: 4 });
-      editor.arrangement.setMusicalTime({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
-      const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }];
-      const beat = ppqn ?? 960;
-      const clip = createMidiClip({ startTick: 2 * beat, durationTicks: 2 * beat, midiNotes });
-      editor.arrangement.addTrack({ ...createTrack({ name: 'm', clips: [clip] }), kind: 'midi' });
-      await tick(3);
-      await editor.updateComplete;
-      const { pixelAtBeat, length } = editor.shadowRoot.querySelector('daw-piano-roll');
-      expect([pixelAtBeat(0), pixelAtBeat(2), length]).toEqual([0, own / 2, own / 2]);
-    }
-  );
 
   it("draw the beats by the song's tempo in time mode", async () => {
     const { editor, roll, settled } = await mounted();
@@ -518,28 +468,15 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     expect(spectrogram().segments).toBeUndefined();
   });
 
-  it('are the same by the tempos of the song as by tick callbacks that say the same', async () => {
-    const { editor, spectrogram, settled } = await mounted();
-    const byCallbacks = spectrogram().segments;
-    expect(byCallbacks).toBeDefined();
-    Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
-    await settled();
-    expect(spectrogram().segments).toEqual(byCallbacks);
-  });
-
   it('follow a tempo after the first, which leaves bpm as it is, and have no segments with one', async () => {
     const { editor, spectrogram, settled } = await mounted();
-    Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
-    await settled();
     const [before, { bpm }] = [spectrogram().segments, editor];
-    const [first, second, ...rest] = TEMPOS;
-    const changed = [first, { ...second, bpm: second.bpm * 2 }, ...rest];
-    editor.arrangement.setMusicalTime({ tempos: changed, meters: [] });
+    setTempo(editor, 90);
     await settled();
     expect(editor.bpm).toBe(bpm);
     expect(spectrogram().segments).not.toEqual(before);
 
-    editor.arrangement.setMusicalTime({ tempos: [first], meters: [] });
+    editor.arrangement.setMusicalTime({ tempos: temposOf(120), meters: [] });
     await settled();
     expect(spectrogram().segments).toBeUndefined();
   });

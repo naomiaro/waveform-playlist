@@ -121,9 +121,8 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     (event: KeyboardEvent) => takenByShortcutsFirst(editor, event),
     [editor]
   );
-  // Asked at a press: an engine that arrives renders nothing here.
   const adapters = usePlayoutAdapterSource();
-  const hasTempo = useCallback(() => (adapters?.tempo() ?? null) !== null, [adapters]);
+  const hasTempo = useCallback(() => adapters !== null, [adapters]);
 
   if (annotations.length === 0) return null;
 

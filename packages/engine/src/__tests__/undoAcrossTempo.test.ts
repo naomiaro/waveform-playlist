@@ -2,7 +2,7 @@
 // back to are at the tempo there is, each clip on its beat.
 import { describe, expect, it, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { fakeTake } from './helpers/fakeTake';
 import type { PlayoutAdapter } from '../types';
 
@@ -116,10 +116,10 @@ describe('an edit, a tempo change, and back', () => {
     expect(kinds).toEqual(['restore', 'restoreMix']);
   });
 
-  it('a tempo at a tick moves the clips after it only', () => {
+  it('a tempo at a beat moves the clips after it only', () => {
     const { arrangement, engine } = setUp();
     engine.moveClip('c', 2);
-    engine.setTempo(60, 5760);
+    engine.setTempo(60, 6);
     engine.undo();
     // 4 s is one second past the tempo at 3 s, which takes two now.
     expect(starts(arrangement)).toEqual([expect.closeTo(5, 8), 2]);

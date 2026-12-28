@@ -105,7 +105,6 @@ async function mountWebAudio(holdFirstPlay: boolean): Promise<Mounted> {
   const none = () => {};
   const adapter = {
     audioContext: audioContext as unknown as AudioContext,
-    ppqn: 960,
     init: () => (holdFirstPlay ? new Promise<void>((resolve) => (open = resolve)) : undefined),
     play: (start: number, end?: number) => {
       now = start;

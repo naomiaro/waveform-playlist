@@ -24,7 +24,7 @@ export interface TrackDescriptor {
   soloed: boolean;
   /** What the track holds: audio clips or MIDI clips, never both (#756). */
   kind: TrackKind;
-  /** What places its clips, `'seconds'` or `'ticks'`; `null` when the track does not say. */
+  /** What places its clips, `'seconds'` or `'beats'`; `null` when the track does not say. */
   timebase: Timebase | null;
   /** How an audio track is drawn. A MIDI track is drawn as a piano roll from
    *  its `kind`; its `renderMode` is always `'waveform'` and means nothing. */
@@ -312,8 +312,8 @@ export interface TrackConfig {
   kind?: TrackKind;
   /**
    * What places its clips: in `'seconds'` they stay where they are when the
-   * tempo changes, in `'ticks'` they stay on their beats. `null`, or left out
-   * in `addTrack`: ticks for a MIDI track, and for an audio track ticks in
+   * tempo changes, in `'beats'` they stay on their beats. `null`, or left out
+   * in `addTrack`: beats for a MIDI track, and for an audio track beats in
    * `scale-mode="beats"`, else seconds. A MIDI track takes no `'seconds'`:
    * that, and any other value, is ignored with a warning.
    */

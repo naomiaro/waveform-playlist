@@ -90,8 +90,8 @@ describe('parseMidiFile', () => {
 
     expect(result.name).toBe('Test Song');
     // BPM has minor precision loss from MIDI's microseconds-per-beat integer format
-    expect(result.musicalTime.tempos).toEqual([{ tick: 0, bpm: expect.closeTo(140, 0) }]);
-    expect(result.musicalTime.meters).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
+    expect(result.musicalTime.tempos).toEqual([{ beat: 0, bpm: expect.closeTo(140, 0) }]);
+    expect(result.musicalTime.meters).toEqual([{ beat: 0, numerator: 4, denominator: 4 }]);
     expect(result.tracks).toHaveLength(1);
 
     const track = result.tracks[0];
@@ -193,7 +193,7 @@ describe('parseMidiFile', () => {
 
     expect(result.name).toBe('');
     // None: 120 bpm in 4/4
-    expect(result.musicalTime).toEqual({ ppqn: 480, tempos: [], meters: [] });
+    expect(result.musicalTime).toEqual({ tempos: [], meters: [] });
   });
 
   it('handles empty MIDI file with no tracks', () => {

@@ -9,7 +9,7 @@
 
 **Breaking:** a `position` that an app sets on the Transport during a play, a `stop()` with a `start()` right after it and a `loop` it turns on are undone, with a warning: the song goes on where it was. Seek and loop through the engine or the editor.
 
-**Breaking:** the `ppqn` given to `createToneAdapter()` is also Tone's `Transport.PPQ`, so `'960i'` counts the ticks of a clip's `startTick`. Tone does not convert the parts it has: with something on the Transport already its PPQ stays, with a warning, and the clips are on their beats all the same. Without the option the PPQ is not touched. `useToneAdapter()` takes `ppqn` as well.
+**Breaking:** the `ppqn` given to `createToneAdapter()` is also Tone's `Transport.PPQ`, so with `ppqn: 960`, `'960i'` is a beat. Tone does not convert the parts it has: with something on the Transport already its PPQ stays, with a warning, and the clips are on their beats all the same. Without the option the PPQ is not touched. `useToneAdapter()` takes `ppqn` as well.
 
 **A play with an end is heard to its end.** The sound of `play(start, end)`, of an annotation for example, stopped up to 0.1 s early.
 

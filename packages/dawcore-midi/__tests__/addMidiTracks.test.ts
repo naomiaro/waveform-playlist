@@ -2,7 +2,7 @@ import { Midi } from '@tonejs/midi';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tempoOf, timedNotes, type MidiClip, type NewTrack } from '@waveform-playlist/core';
 import { attachPlayback, createArrangement, type Arrangement } from '@waveform-playlist/engine';
-import { addMidiTracks, loadMidiTracks, takeMidiTempos, type LoadedMidi } from '../src';
+import { addMidiTracks, loadMidiTracks, type LoadedMidi } from '../src';
 import { exampleFile, midiBytes } from './helpers';
 
 afterEach(() => vi.restoreAllMocks());
@@ -39,7 +39,7 @@ describe('addMidiTracks', () => {
       const arrangement = createArrangement();
       addMidiTracks(arrangement, await loadMidiTracks(new Blob([bytes])));
       const { musicalTime } = arrangement;
-      const tempo = tempoOf(musicalTime, 960);
+      const tempo = tempoOf(musicalTime);
       const inFile = new Midi(bytes).tracks.filter(({ notes }) => notes.length > 0);
       expect(arrangement.getTracks()).toHaveLength(inFile.length);
       arrangement.getTracks().forEach((track, i) => {
@@ -107,8 +107,8 @@ describe('addMidiTracks', () => {
   });
 
   describe('musicalTime: whose tempos and time signatures the song has', () => {
-    const SEVEN = { tick: 0, numerator: 7, denominator: 8 };
-    const FAST = { tick: 0, bpm: 100 };
+    const SEVEN = { beat: 0, numerator: 7, denominator: 8 };
+    const FAST = { beat: 0, bpm: 100 };
     /** `load()` has 60 bpm, 90 from beat 2, in 3/4, at 480 ticks a beat. */
     const after = async (
       own: Partial<Arrangement['musicalTime']>,
@@ -170,48 +170,17 @@ describe('addMidiTracks', () => {
       expect(ids(playing)).toHaveLength(1);
     });
 
-    it('the lists of the song and of the file stay on their beats, whatever each counts in', async () => {
+    it('several time signatures of the song stay beside the tempos of the file', async () => {
       const arrangement = createArrangement({
         musicalTime: {
-          ppqn: 192,
           tempos: [],
-          meters: [SEVEN, { tick: 7 * 96, numerator: 5, denominator: 4 }],
+          meters: [SEVEN, { beat: 3.5, numerator: 5, denominator: 4 }],
         },
       });
       addMidiTracks(arrangement, await load());
-      const { ppqn = 0, tempos, meters } = arrangement.musicalTime;
-      expect(tempos.map(({ tick }) => tick / ppqn)).toEqual([0, 2]);
-      expect(meters.map(({ tick }) => tick / ppqn)).toEqual([0, 3.5]);
-    });
-
-    describe('before the first engine', () => {
-      const TEMPO = [{ tick: 0, bpm: 90 }];
-      const METER = [{ tick: 0, numerator: 7, denominator: 8 }];
-
-      it('a song with changes in ticks of no known ppqn keeps its own', async () => {
-        const arrangement = createArrangement();
-        const tempos = [...TEMPO, { tick: 1920, bpm: 60 }];
-        arrangement.setMusicalTime({ tempos, meters: [] });
-        addMidiTracks(arrangement, await load());
-        expect(arrangement.musicalTime).toMatchObject({ tempos, meters: [] });
-        expect(arrangement.getTracks()).toHaveLength(1);
-      });
-
-      it('lists that both name no ppqn go on naming none', () => {
-        const arrangement = createArrangement();
-        arrangement.setMusicalTime({ tempos: TEMPO, meters: [] });
-        takeMidiTempos(arrangement, { tempos: [], meters: METER });
-        expect(arrangement.musicalTime).toMatchObject({ tempos: TEMPO, meters: METER });
-        expect(arrangement.musicalTime.ppqn).toBeUndefined();
-      });
-
-      it('one that names no ppqn is counted in that of the other', () => {
-        const arrangement = createArrangement();
-        arrangement.setMusicalTime({ ppqn: 480, tempos: [], meters: METER });
-        const tempos = [...TEMPO, { tick: 480, bpm: 60 }];
-        takeMidiTempos(arrangement, { tempos, meters: [] });
-        expect(arrangement.musicalTime).toMatchObject({ ppqn: 480, tempos, meters: METER });
-      });
+      const { tempos, meters } = arrangement.musicalTime;
+      expect(tempos.map(({ beat }) => beat)).toEqual([0, 2]);
+      expect(meters.map(({ beat }) => beat)).toEqual([0, 3.5]);
     });
 
     it('any other value is refused, and nothing is added', async () => {

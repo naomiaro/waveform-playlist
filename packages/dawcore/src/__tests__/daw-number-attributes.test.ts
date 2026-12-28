@@ -55,7 +55,7 @@ function make(tag: string): El {
 
 const silence = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-/** The "is invalid" warnings (a lone tick attribute also warns once that it is half-configured). */
+/** The "is invalid" warnings (a lone beat attribute also warns once that it is half-configured). */
 const invalidWarnings = (warn: ReturnType<typeof silence>): string[] =>
   warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes(' is invalid'));
 
@@ -168,8 +168,8 @@ describe('<daw-player playback-rate>', () => {
 const DATA: Array<[string, string, string, number | null, string, number]> = [
   ['daw-annotation', 'start', 'start', 0, '1.5', 1.5],
   ['daw-annotation', 'end', 'end', 0, '2', 2],
-  ['daw-annotation', 'start-tick', 'startTick', null, '480', 480],
-  ['daw-annotation', 'end-tick', 'endTick', null, '960', 960],
+  ['daw-annotation', 'start-beat', 'startBeat', null, '0.5', 0.5],
+  ['daw-annotation', 'end-beat', 'endBeat', null, '1.25', 1.25],
   ['daw-audio-clip', 'start', 'start', 0, '1.5', 1.5],
   ['daw-audio-clip', 'duration', 'duration', 0, '2.25', 2.25],
   ['daw-audio-clip', 'offset', 'offset', 0, '.5', 0.5],
@@ -184,7 +184,6 @@ const DATA: Array<[string, string, string, number | null, string, number]> = [
   ['daw-track', 'volume', 'volume', 1, '0.5', 0.5],
   ['daw-track', 'pan', 'pan', 0, '-0.5', -0.5],
   ['daw-editor', 'bpm', 'bpm', 120, '96', 96],
-  ['daw-editor', 'ppqn', 'ppqn', 960, '480', 480],
 ];
 
 describe.each(DATA)(
@@ -256,11 +255,9 @@ describe('data ranges', () => {
     ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '16'],
     ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '3.5'],
     ['daw-midi-clip', 'midi-program', 'midiProgram', '40', 40, '128'],
-    ['daw-annotation', 'start-tick', 'startTick', '480', 480, '480.5'],
-    ['daw-annotation', 'start-tick', 'startTick', '480', 480, '99999999999999999999'],
+    ['daw-annotation', 'start-beat', 'startBeat', '1.5', 1.5, '-1'],
+    ['daw-annotation', 'start-beat', 'startBeat', '1.5', 1.5, '1/2'],
     ['daw-editor', 'bpm', 'bpm', '90', 90, '0'],
-    ['daw-editor', 'ppqn', 'ppqn', '480', 480, '0'],
-    ['daw-editor', 'ppqn', 'ppqn', '480', 480, '480.5'],
   ])('<%s %s="%s"> refuses', async (tag, attribute, property, validText, valid, outside) => {
     const warn = silence();
     const el = make(tag);
@@ -371,53 +368,6 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(clip.duration).toBe(1);
     expect(warn).toHaveBeenCalledTimes(3);
   });
-
-  it('an adapter without a ppqn leaves the page ppqn to the editor and the engine, with a warning naming the adapter', async () => {
-    const warn = silence();
-    const adapter = makeFakeAdapter().adapter;
-    (adapter as { ppqn: unknown }).ppqn = undefined;
-    const editor = await mountEditor({
-      adapter,
-      before: (e) => {
-        stubPeakPipeline(e);
-        e.setAttribute('ppqn', '480');
-      },
-    });
-    mounted.push(editor);
-    await settle(editor);
-    expect(editor.ppqn).toBe(480);
-    const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
-    expect(engine.getState().ppqn).toBe(480);
-    expect(invalidWarnings(warn)).toHaveLength(0);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-      "[dawcore] the adapter's ppqn undefined is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480"
-    );
-  });
-
-  it.each([0, 480.5, 2 ** 53])(
-    'an adapter with an invalid ppqn (%s) keeps the page ppqn on both editor and engine (#985)',
-    async (badPpqn) => {
-      const warn = silence();
-      const adapter = makeFakeAdapter().adapter;
-      (adapter as { ppqn: unknown }).ppqn = badPpqn;
-      const editor = await mountEditor({
-        adapter,
-        before: (e) => {
-          stubPeakPipeline(e);
-          e.setAttribute('ppqn', '480');
-        },
-      });
-      mounted.push(editor);
-      await settle(editor);
-      expect(editor.ppqn).toBe(480);
-      const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
-      expect(engine.getState().ppqn).toBe(480);
-      expect(invalidWarnings(warn)).toHaveLength(0);
-      expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-        `[dawcore] the adapter's ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480`
-      );
-    }
-  );
 
   it('editor.updateTrack reads a string as the attribute and null as the default', async () => {
     const editor = await mountLive();
@@ -555,6 +505,6 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(editor.bpm).toBe(120);
     editor.setAttribute('bpm', '90');
     expect(setTime).toHaveBeenCalledTimes(1);
-    expect(editor._arrangement.musicalTime.tempos).toMatchObject([{ tick: 0, bpm: 90 }]);
+    expect(editor._arrangement.musicalTime.tempos).toMatchObject([{ beat: 0, bpm: 90 }]);
   });
 });

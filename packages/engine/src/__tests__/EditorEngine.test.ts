@@ -33,7 +33,6 @@ const mockAudioContext = {
 function createMockAdapter(): PlayoutAdapter {
   return {
     audioContext: mockAudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     play: vi.fn(),
@@ -122,7 +121,7 @@ describe('EditorEngine', () => {
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
       ];
       engine.setTracks(tracks);
-      // setTracks enriches clips with startTick, so stored tracks differ from input
+      // setTracks enriches clips with startBeat, so stored tracks differ from input
       const state = engine.getState();
       expect(state.tracks).toHaveLength(1);
       expect(state.tracks[0].id).toBe('t1');
@@ -151,7 +150,6 @@ describe('EditorEngine', () => {
       const mockSetTracks = vi.fn();
       const adapter = {
         audioContext: mockAudioContext,
-        ppqn: 960,
         init: vi.fn().mockResolvedValue(undefined),
         setTracks: mockSetTracks,
         addTrack: mockAddTrack,
@@ -1610,18 +1608,16 @@ describe('EditorEngine', () => {
   });
 
   describe('tempo management', () => {
-    it('has default bpm of 120 and ppqn of 960', () => {
+    it('has default bpm of 120', () => {
       const engine = new EditorEngine();
       const state = engine.getState();
       expect(state.bpm).toBe(120);
-      expect(state.ppqn).toBe(960);
     });
 
-    it('accepts bpm and ppqn in constructor', () => {
-      const engine = new EditorEngine({ bpm: 140, ppqn: 480 });
+    it('accepts bpm in constructor', () => {
+      const engine = new EditorEngine({ bpm: 140 });
       const state = engine.getState();
       expect(state.bpm).toBe(140);
-      expect(state.ppqn).toBe(480);
     });
 
     it('setTempo updates bpm and tells the adapter (engineTellsAdapter.test.ts has the rest)', () => {
@@ -1630,8 +1626,7 @@ describe('EditorEngine', () => {
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
       expect(adapter.setMusicalTime).toHaveBeenLastCalledWith({
-        ppqn: 960,
-        tempos: [{ tick: 0, bpm: 140, interpolation: 'step' }],
+        tempos: [{ beat: 0, bpm: 140, interpolation: 'step' }],
         meters: [],
       });
     });
@@ -1645,10 +1640,10 @@ describe('EditorEngine', () => {
     });
   });
 
-  describe('startTick enrichment', () => {
-    it('setTracks enriches clips without startTick', () => {
+  describe('startBeat enrichment', () => {
+    it('setTracks enriches clips without startBeat', () => {
       const adapter = createMockAdapter();
-      const engine = new EditorEngine({ adapter, bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ adapter, bpm: 120 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ sampleRate: 48000, id: 'c1', startSample: 24000, durationSamples: 48000 }),
@@ -1656,12 +1651,12 @@ describe('EditorEngine', () => {
       ]);
       const clip = engine.getState().tracks[0].clips[0];
       // Engine _sampleRate is 48000; 24000 / 48000 = 0.5 seconds
-      // 0.5 * 960 * 120 / 60 = 960 ticks
-      expect(clip.startTick).toBe(960);
+      // 0.5 * 120 / 60 = 1 beat
+      expect(clip.startBeat).toBe(1);
     });
 
-    it('setTracks preserves existing startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
+    it('setTracks preserves existing startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120, audioTimebase: 'beats' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1669,15 +1664,15 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000,
             durationSamples: 48000,
-            startTick: 500,
+            startBeat: 500 / 960,
           }),
         ]),
       ]);
-      expect(engine.getState().tracks[0].clips[0].startTick).toBe(500);
+      expect(engine.getState().tracks[0].clips[0].startBeat).toBe(500 / 960);
     });
 
-    it('setTempo recomputes start from startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
+    it('setTempo recomputes start from startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120, audioTimebase: 'beats' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1685,15 +1680,15 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000,
             durationSamples: 48000,
-            startTick: 960,
+            startBeat: 1,
           }),
         ]),
       ]);
-      // At 120 BPM: 960 ticks → 0.5s → 0.5 * 48000 = 24000 samples
+      // At 120 BPM: 1 beat → 0.5s → 0.5 * 48000 = 24000 samples
       expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(24000);
 
       engine.setTempo(60);
-      // At 60 BPM: 960 ticks → 1.0s → 1.0 * 48000 = 48000 samples
+      // At 60 BPM: 1 beat → 1.0s → 1.0 * 48000 = 48000 samples
       expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(48000);
     });
   });
@@ -2071,12 +2066,12 @@ describe('EditorEngine', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // startTick propagation through clip mutations
+  // startBeat propagation through clip mutations
   // ---------------------------------------------------------------------------
 
-  describe('startTick propagation', () => {
+  describe('startBeat propagation', () => {
     function setupWithTick() {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -2084,7 +2079,7 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000, // 0.5s at 48kHz
             durationSamples: 48000, // 1.0s
-            startTick: 960,
+            startBeat: 1,
           }),
         ]),
       ]);
@@ -2092,97 +2087,97 @@ describe('EditorEngine', () => {
     }
 
     function setupWithoutTick() {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120 });
       const clip = makeClip({
         sampleRate: 48000,
         id: 'c1',
         startSample: 24000,
         durationSamples: 48000,
       });
-      // Remove startTick that setTracks would add
+      // Remove startBeat that setTracks would add
       engine.setTracks([makeTrack('t1', [clip])]);
       return engine;
     }
 
     // --- moveClip ---
 
-    it('moveClip recomputes startTick when present', () => {
+    it('moveClip recomputes startBeat when present', () => {
       const engine = setupWithTick();
-      engine.moveClip('c1', 24000 / 48000); // move +0.5s = +960 ticks
+      engine.moveClip('c1', 24000 / 48000); // move +0.5s = +1 beat
       const clip = engine.getState().tracks[0].clips[0];
-      // new startSample = 24000 + 24000 = 48000 → 1.0s → 1920 ticks
+      // new startSample = 24000 + 24000 = 48000 → 1.0s → 2 beats
       expect(toSamples(clip.start, 48000)).toBe(48000);
-      expect(clip.startTick).toBe(1920);
+      expect(clip.startBeat).toBe(2);
     });
 
-    it('moveClip leaves startTick undefined when not present', () => {
+    it('moveClip leaves startBeat undefined when not present', () => {
       const engine = setupWithoutTick();
-      // startTick was enriched by setTracks, so get the enriched value
-      const before = engine.getState().tracks[0].clips[0].startTick;
+      // startBeat was enriched by setTracks, so get the enriched value
+      const before = engine.getState().tracks[0].clips[0].startBeat;
       engine.moveClip('c1', 24000 / 48000);
-      const after = engine.getState().tracks[0].clips[0].startTick;
-      // startTick should be recomputed (was enriched by setTracks)
+      const after = engine.getState().tracks[0].clips[0].startBeat;
+      // startBeat should be recomputed (was enriched by setTracks)
       expect(after).toBeDefined();
       expect(after).not.toBe(before);
     });
 
     // --- splitClip ---
 
-    it('splitClip enriches both halves with startTick', () => {
+    it('splitClip enriches both halves with startBeat', () => {
       const engine = setupWithTick();
       // Split at sample 36000 (0.75s, midpoint of clip)
       engine.splitClip('c1', 36000 / 48000);
       const clips = engine.getState().tracks[0].clips;
       expect(clips).toHaveLength(2);
-      // Left half: startSample = 24000 → startTick = 960
-      expect(clips[0].startTick).toBe(960);
-      // Right half: startSample = 36000 → 0.75s → 1440 ticks
+      // Left half: startSample = 24000 → startBeat = 960
+      expect(clips[0].startBeat).toBe(1);
+      // Right half: startSample = 36000 → 0.75s → 1.5 beats
       expect(toSamples(clips[1].start, 48000)).toBe(36000);
-      expect(clips[1].startTick).toBe(1440);
+      expect(clips[1].startBeat).toBe(1.5);
     });
 
-    it('splitClip does not add startTick when original lacks it', () => {
+    it('splitClip does not add startBeat when original lacks it', () => {
       const engine = setupWithoutTick();
-      // The clip was enriched by setTracks, so it has startTick.
+      // The clip was enriched by setTracks, so it has startBeat.
       // This test verifies the split propagates it.
       engine.splitClip('c1', 36000 / 48000);
       const clips = engine.getState().tracks[0].clips;
       expect(clips).toHaveLength(2);
-      expect(clips[0].startTick).toBeDefined();
-      expect(clips[1].startTick).toBeDefined();
+      expect(clips[0].startBeat).toBeDefined();
+      expect(clips[1].startBeat).toBeDefined();
     });
 
     // --- trimClip ---
 
-    it('left trim recomputes startTick', () => {
+    it('left trim recomputes startBeat', () => {
       const engine = setupWithTick();
       engine.trimClip('c1', 'left', 12000 / 48000); // trim 0.25s from left
       const clip = engine.getState().tracks[0].clips[0];
-      // new startSample = 24000 + 12000 = 36000 → 0.75s → 1440 ticks
+      // new startSample = 24000 + 12000 = 36000 → 0.75s → 1.5 beats
       expect(toSamples(clip.start, 48000)).toBe(36000);
-      expect(clip.startTick).toBe(1440);
+      expect(clip.startBeat).toBe(1.5);
     });
 
-    it('right trim does not change startTick', () => {
+    it('right trim does not change startBeat', () => {
       const engine = setupWithTick();
       engine.trimClip('c1', 'right', -12000 / 48000); // shorten by 0.25s
       const clip = engine.getState().tracks[0].clips[0];
       expect(toSamples(clip.start, 48000)).toBe(24000); // unchanged
-      expect(clip.startTick).toBe(960); // unchanged
+      expect(clip.startBeat).toBe(1); // unchanged
     });
 
     // --- setTempo ---
 
-    it('setTempo does not modify clips without startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('setTempo does not modify clips without startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120 });
       // Bypass setTracks enrichment by directly setting _tracks
-      // (simulating a legacy clip that somehow has no startTick)
+      // (simulating a legacy clip that somehow has no startBeat)
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ sampleRate: 48000, id: 'c1', startSample: 24000, durationSamples: 48000 }),
         ]),
       ]);
-      // setTracks always enriches with startTick, so this test just verifies
+      // setTracks always enriches with startBeat, so this test just verifies
       // that setTempo doesn't crash and the bpm updates correctly.
       engine.setTempo(60);
       expect(engine.getState().bpm).toBe(60);
@@ -2190,8 +2185,8 @@ describe('EditorEngine', () => {
 
     // --- addTrack enrichment ---
 
-    it('addTrack enriches clips with startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('addTrack enriches clips with startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120 });
       engine.setTracks([]);
       engine.addTrack(
         makeTrack('t1', [
@@ -2199,8 +2194,8 @@ describe('EditorEngine', () => {
         ])
       );
       const clip = engine.getState().tracks[0].clips[0];
-      // 24000 / 48000 = 0.5s → 960 ticks at 120 BPM
-      expect(clip.startTick).toBe(960);
+      // 24000 / 48000 = 0.5s → 1 beat at 120 BPM
+      expect(clip.startBeat).toBe(1);
     });
 
     // --- setTempo validation: arrangementIndexAndTick.test.ts, "setTempo throws for a bpm" ---

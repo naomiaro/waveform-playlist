@@ -244,7 +244,7 @@ export class ArrangementSources {
    * current tracks: one that only an undo or redo state holds is not
    * something the app can see or mend.
    *
-   * @param places the tick the loaded clip gets, and where it is cut
+   * @param places the beat the loaded clip gets, and where it is cut
    */
   beginPass(places: ClipPlaces): {
     current(tracks: Tracks): Tracks;
@@ -368,7 +368,7 @@ export class ArrangementSources {
     if (memo && memo.buffer === buffer) return memo.result;
     let result = resolveLoadingClip(clip, buffer);
     if ('clip' in result) {
-      result = { clip: { ...result.clip, startTick: places.tickOf(clip) } };
+      result = { clip: { ...result.clip, startBeat: places.beatOf(clip) } };
       places.copy(clip, result.clip);
     }
     this._resolved.set(clip, { buffer, result });

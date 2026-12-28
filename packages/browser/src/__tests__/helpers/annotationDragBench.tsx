@@ -31,13 +31,13 @@ import {
   type RecordingAdapter,
 } from './arrangementProvider';
 
-/** In ticks; the seconds are the provider's to derive. */
-export const inTicks = (id: string, startTick: number, endTick: number): AnnotationData => ({
+/** In beats, at a second each; the seconds are the provider's to derive. */
+export const inBeats = (id: string, startBeat: number, endBeat: number): AnnotationData => ({
   id,
-  start: startTick / 960,
-  end: endTick / 960,
-  startTick,
-  endTick,
+  start: startBeat,
+  end: endBeat,
+  startBeat,
+  endBeat,
   lines: [id],
 });
 
@@ -46,8 +46,8 @@ export interface BenchOptions {
   hasPreview?: boolean;
   linkEndpoints?: boolean;
   snap?: SnapTo | SnapFunction;
-  /** Set on the first engine: each from its tick on. */
-  tempos?: readonly { bpm: number; tick: number }[];
+  /** Set on the first engine: each from its beat on. */
+  tempos?: readonly { bpm: number; beat: number }[];
   /** The tempo of the ruler drawn. */
   rulerBpm?: number;
   /** The app's rule over the store's changes. */
@@ -103,7 +103,7 @@ export async function mountDragBench({
   const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
   const factory = (make: () => RecordingAdapter) => async () => make();
   const view = renderWithArrangement(
-    [createTrack({ name: 't', timebase: 'ticks', clips: [clip] })],
+    [createTrack({ name: 't', timebase: 'beats', clips: [clip] })],
     {
       createAdapter: factory(recordingAdapter),
       annotationStore: store,
@@ -127,7 +127,7 @@ export async function mountDragBench({
   await arrived();
   act(() => {
     engineRef.current!.setTempo(60);
-    for (const { bpm, tick } of tempos) engineRef.current!.setTempo(bpm, tick);
+    for (const { bpm, beat } of tempos) engineRef.current!.setTempo(bpm, beat);
   });
   let source: object = {};
   const operation = () => ({

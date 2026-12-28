@@ -26,7 +26,6 @@ function setup({ lookAhead = 0.1, outputLatency, late = 0 }: Options = {}) {
   };
   const adapter = {
     audioContext: context as unknown as AudioContext,
-    ppqn: 960,
     lookAhead,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),

@@ -15,16 +15,15 @@ const A = (id, start, end) => ({ id, start, end, lines: [id] });
 /** Where every drag begins: a and b touch, so do c and d. */
 export const EDGE_LIST = [A('a', 1, 2), A('b', 2, 3), A('c', 4, 5), A('d', 5, 6)];
 
-/** The same list in ticks: 960 to a second. */
-export const EDGE_TICK_LIST = EDGE_LIST.map(inTicks);
+/** The same list in beats: one to a second. */
+export const EDGE_BEAT_LIST = EDGE_LIST.map(inBeats);
 const EDGE_TEMPO = {
-  ppqn: 960,
-  secondsToTicks: (seconds) => tickOf(seconds),
-  ticksToSeconds: (ticks) => ticks / 960,
+  secondsToBeat: (seconds) => seconds,
+  beatToSeconds: (beat) => beat,
 };
-function inTicks(a) {
-  const [startTick, endTick] = [tickOf(a.start), tickOf(a.end)];
-  return { ...a, start: startTick / 960, end: endTick / 960, startTick, endTick };
+function inBeats(a) {
+  const [startBeat, endBeat] = [beatOf(a.start), beatOf(a.end)];
+  return { ...a, start: startBeat, end: endBeat, startBeat, endBeat };
 }
 
 /** The zoom the steps count in: 100 px to a second. */
@@ -32,65 +31,63 @@ export const EDGE_VIEW = { sampleRate: 48000, samplesPerPixel: 480 };
 
 /** What a run of many drags must have met. */
 export const EDGE_DRAG_EVENTS = [
-  ...['neighbour', 'other', 'dragged', 'ticks', 'text', 'add'],
+  ...['neighbour', 'other', 'dragged', 'beats', 'text', 'add'],
   ...['removed', 'again', 'renamed', 'dragged renamed', 'dragged removed', 'cancel', 'release'],
 ];
 
 /** What a run with an engine must have met too. */
 export const EDGE_ENGINE_EVENTS = ['tempo', 'swap', 'undo'];
 
-/** Several tempos, each from its tick on: 960 ticks to a beat. */
+/** Several tempos, each from its beat on. */
 function createEdgeTempoMap() {
   /** Those that were set: 120 bpm where none was. */
   let tempos = [];
-  const secondsPerTick = (bpm) => 60 / (bpm * 960);
+  const secondsPerBeat = (bpm) => 60 / bpm;
   /** Each tempo with its time. */
   const spans = () => {
     let start = 0;
-    const all = tempos[0]?.tick === 0 ? tempos : [{ tick: 0, bpm: 120 }, ...tempos];
+    const all = tempos[0]?.beat === 0 ? tempos : [{ beat: 0, bpm: 120 }, ...tempos];
     return all.map((at, i) => {
       const previous = all[i - 1];
-      if (previous) start += (at.tick - previous.tick) * secondsPerTick(previous.bpm);
+      if (previous) start += (at.beat - previous.beat) * secondsPerBeat(previous.bpm);
       return { ...at, start };
     });
   };
   return {
-    ppqn: 960,
-    setTempo(bpm, tick = 0) {
-      tempos = [...tempos.filter((t) => t.tick !== tick), { tick, bpm }];
-      tempos.sort((a, b) => a.tick - b.tick);
+    setTempo(bpm, beat = 0) {
+      tempos = [...tempos.filter((t) => t.beat !== beat), { beat, bpm }];
+      tempos.sort((a, b) => a.beat - b.beat);
     },
-    bpmFrom: (tick) => tempos.find((t) => t.tick === tick)?.bpm,
-    ticksToSeconds(ticks) {
-      const span = spans().findLast((s) => s.tick <= ticks) ?? spans()[0];
-      return span.start + (ticks - span.tick) * secondsPerTick(span.bpm);
+    bpmFrom: (beat) => tempos.find((t) => t.beat === beat)?.bpm,
+    beatToSeconds(beat) {
+      const span = spans().findLast((s) => s.beat <= beat) ?? spans()[0];
+      return span.start + (beat - span.beat) * secondsPerBeat(span.bpm);
     },
-    secondsToTicks(seconds) {
+    secondsToBeat(seconds) {
       const span = spans().findLast((s) => s.start <= seconds) ?? spans()[0];
-      return span.tick + (seconds - span.start) / secondsPerTick(span.bpm);
+      return span.beat + (seconds - span.start) / secondsPerBeat(span.bpm);
     },
   };
 }
 
 /** `drag` with steps of the engine between its own, and a snap value of the view. */
-export function withEngineSteps(drag, { isInTicks }) {
+export function withEngineSteps(drag, { isInBeats }) {
   const random = randomOf(drag.seed + 1e6);
   const pick = (list) => list[Math.floor(random() * list.length)];
   const between = () => {
     const kind = random();
-    if (kind < 0.05)
-      return [{ do: 'tempo', bpm: pick([30, 75, 60, 133]), tick: 960 * pick([0, 2, 4]) }];
+    if (kind < 0.05) return [{ do: 'tempo', bpm: pick([30, 75, 60, 133]), beat: pick([0, 2, 4]) }];
     if (kind < 0.09) return [{ do: 'swap' }];
     if (kind < 0.2) return [{ do: 'undo' }];
     return [];
   };
   return {
     ...drag,
-    snapTo: pick(['off', 'decisecond', isInTicks ? 'beat' : 'off']),
+    snapTo: pick(['off', 'decisecond', isInBeats ? 'beat' : 'off']),
     // Under several tempos from the start, half of the time.
     tempos: [
-      { bpm: 60, tick: 0 },
-      ...(random() < 0.5 ? [] : [{ bpm: pick([45, 100]), tick: 960 * pick([1, 3]) }]),
+      { bpm: 60, beat: 0 },
+      ...(random() < 0.5 ? [] : [{ bpm: pick([45, 100]), beat: pick([1, 3]) }]),
     ],
     steps: drag.steps.flatMap((step) => [step, ...between()]),
   };
@@ -100,15 +97,19 @@ export function withEngineSteps(drag, { isInTicks }) {
 function snapOf(core, snapTo) {
   const { sampleRate, samplesPerPixel } = EDGE_VIEW;
   const grid = { scaleMode: 'temporal', sampleRate, samplesPerPixel };
-  const beats = { meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }], ppqn: 960 };
+  const ppqn = core.BEAT_UNITS_PER_QUARTER;
+  const beats = { meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }], ppqn };
   if (snapTo === 'decisecond') {
     return { seconds: (at) => core.snapSample(at * sampleRate, snapTo, grid) / sampleRate };
   }
-  return snapTo === 'beat' ? { tick: (at) => core.snapTick(at, snapTo, beats) } : undefined;
+  return snapTo === 'beat'
+    ? { beat: (at) => core.beatOfUnits(core.snapTick(core.beatUnits(at), snapTo, beats)) }
+    : undefined;
 }
 
-function tickOf(seconds) {
-  return Math.round(seconds * 960);
+/** On a hundredth of a second, where every step puts a time: both grids hold it. */
+function beatOf(seconds) {
+  return Math.round(seconds * 960) / 960;
 }
 
 const NEIGHBOURS = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
@@ -130,7 +131,7 @@ export function edgeDragOf(seed) {
     if (kind < 0.7) return { do: 'set', what: 'neighbour', id: pick(NEIGHBOURS[id]), ...times() };
     if (kind < 0.8) return { do: 'set', what: 'other', id: pick(others), ...times() };
     if (kind < 0.86) return { do: 'set', what: 'dragged', id, ...times() };
-    if (kind < 0.88) return { do: 'ticks', id };
+    if (kind < 0.88) return { do: 'beats', id };
     if (kind < 0.91) return { do: 'text', id, text: 't' + Math.round(random() * 100) };
     if (kind < 0.92) return { do: 'remove', what: 'removed', id: pick(others) };
     if (kind < 0.94) {
@@ -161,10 +162,10 @@ export function edgeDragOf(seed) {
 export function applyAppStep(list, step) {
   const { id, start, end } = step;
   if (step.do === 'remove') return list.filter((a) => a.id !== id);
-  const placed = (a) => (list.some((b) => b.startTick != null) ? inTicks(a) : a);
+  const placed = (a) => (list.some((b) => b.startBeat != null) ? inBeats(a) : a);
   if (step.do === 'add') return [...list, placed(A(id, start, end))];
-  if (step.do === 'ticks') {
-    return list.map((a) => ({ ...a, startTick: tickOf(a.start), endTick: tickOf(a.end) }));
+  if (step.do === 'beats') {
+    return list.map((a) => ({ ...a, startBeat: beatOf(a.start), endBeat: beatOf(a.end) }));
   }
   const fields = step.do === 'text' ? { lines: [step.text] } : placed({ start, end });
   return list.map((a) => (a.id === id ? { ...a, ...fields } : a));
@@ -175,8 +176,8 @@ export function applyAppStep(list, step) {
  * moves out of its store until the release, as React does with a preview;
  * without, it stores every move, as `<daw-editor>` does.
  */
-export function createModelEditor(core, drag, { showsOnly, isInTicks = false, hasEngine }) {
-  const list = isInTicks ? EDGE_TICK_LIST : EDGE_LIST;
+export function createModelEditor(core, drag, { showsOnly, isInBeats = false, hasEngine }) {
+  const list = isInBeats ? EDGE_BEAT_LIST : EDGE_LIST;
   const store = core.createAnnotationStore(list);
   const stored = () => store.getAnnotations();
   const tempo = hasEngine ? createEdgeTempoMap() : EDGE_TEMPO;
@@ -184,11 +185,11 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false, ha
     ? core.createAnnotationSecondsSweep({
         annotations: stored,
         update: (fn) => store.update(fn),
-        tempo: () => tempo.ticksToSeconds,
+        tempo: () => tempo.beatToSeconds,
         warn: () => {},
       })
     : () => {};
-  for (const { bpm, tick } of drag.tempos ?? []) tempo.setTempo(bpm, tick);
+  for (const { bpm, beat } of drag.tempos ?? []) tempo.setTempo(bpm, beat);
   store.subscribe(sweep);
   sweep();
   let record = core.startAnnotationEdgeDrag(stored(), drag.id, drag.edge);
@@ -197,7 +198,7 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false, ha
       if (!record) return;
       const moved = core.moveAnnotationEdgeDrag(record, stored(), {
         by: { seconds: (px * EDGE_VIEW.samplesPerPixel) / EDGE_VIEW.sampleRate },
-        tempo: isInTicks ? tempo : null,
+        tempo: isInBeats ? tempo : null,
         snap: snapOf(core, drag.snapTo),
         linkEndpoints: drag.linkEndpoints,
       });
@@ -225,9 +226,9 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false, ha
     /** A step of the engine; false when it changes nothing. */
     engine(step) {
       if (step.do === 'undo') return true;
-      if (step.do === 'tempo' && tempo.bpmFrom(step.tick) === step.bpm) return false;
+      if (step.do === 'tempo' && tempo.bpmFrom(step.beat) === step.bpm) return false;
       this.end(true);
-      if (step.do === 'tempo') tempo.setTempo(step.bpm, step.tick);
+      if (step.do === 'tempo') tempo.setTempo(step.bpm, step.beat);
       sweep();
       return true;
     },
@@ -246,15 +247,20 @@ export function createModelEditor(core, drag, { showsOnly, isInTicks = false, ha
 }
 
 const plain = (list) =>
-  list.map(({ id, start, end, startTick, endTick, lines }) => ({
+  list.map(({ id, start, end, startBeat, endBeat, lines }) => ({
     id,
     start,
     end,
-    startTick: startTick ?? null,
-    endTick: endTick ?? null,
+    startBeat: startBeat ?? null,
+    endBeat: endBeat ?? null,
     lines,
   }));
-const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+/** The two tempo maps count one time in another order: their last bits can differ. */
+const nearly = (_key, value) => (typeof value === 'number' ? +value.toFixed(9) : value);
+const same = (a, b, isExact) => {
+  const [one, other] = [a, b].map((list) => JSON.stringify(plain(list), isExact ? null : nearly));
+  return one === other;
+};
 
 /**
  * Runs the drag on `editor` and on the model. Returns the first difference as
@@ -272,7 +278,7 @@ export async function runEdgeDrag(core, drag, editor, options) {
   const differs = (at) => {
     const where = `seed ${drag.seed}, ${at}: `;
     for (const read of ['stored', 'shown']) {
-      if (!same(editor[read](), model[read]())) {
+      if (!same(editor[read](), model[read](), !options.hasEngine)) {
         const lists = [editor[read](), model[read]()].map((list) => JSON.stringify(plain(list)));
         return `${where}${read} ${lists[0]}, not ${lists[1]}`;
       }
@@ -296,10 +302,10 @@ export async function runEdgeDrag(core, drag, editor, options) {
       if (step.do !== 'undo') hasEnded = true;
     } else {
       const before = model.stored();
-      const isInTicks = before.some((a) => a.startTick != null);
+      const isInBeats = before.some((a) => a.startBeat != null);
       if (before.some((a) => a.id === step.id) === (step.do === 'add')) continue;
       const isTimes = step.do === 'set' || step.do === 'add';
-      if (isInTicks && (step.do === 'ticks' || (isTimes && !options.isInTicks))) continue;
+      if (isInBeats && (step.do === 'beats' || (isTimes && !options.isInBeats))) continue;
       if (model.app(step) !== null) continue;
       await editor.app(step, model.stored());
       if (step.do === 'rename') ids.set(planned.id, step.to);
@@ -307,9 +313,9 @@ export async function runEdgeDrag(core, drag, editor, options) {
       const isNew = planned.id === drag.id && step.do !== 'text';
       const now = model.stored().find((a) => a.id === step.id);
       const isChange =
-        ['ticks', 'rename', 'remove'].includes(step.do) ||
-        (isInTicks
-          ? was?.startTick !== now?.startTick || was?.endTick !== now?.endTick
+        ['beats', 'rename', 'remove'].includes(step.do) ||
+        (isInBeats
+          ? was?.startBeat !== now?.startBeat || was?.endBeat !== now?.endBeat
           : was?.start !== now?.start || was?.end !== now?.end);
       if (!hasEnded) met.push(step.what ?? step.do);
       if (isNew && isChange) hasEnded = true;

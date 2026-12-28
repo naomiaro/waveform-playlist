@@ -2,8 +2,12 @@ import type { SetTempoOptions, TrackId } from '@waveform-playlist/core';
 import {
   TempoMap,
   isPositiveFinite,
+  beatUnits,
   isValidTempo,
+  meterEntriesProblem,
   meterProblem,
+  musicalTimeProblem,
+  tickOfBeatUnits,
   trackPanLaw,
   type MusicalTime,
   type PanLaw,
@@ -98,8 +102,8 @@ interface LoopWrap {
 type TransportEventType = keyof TransportEvents;
 
 /** Where nothing was set. */
-const DEFAULT_TEMPO = Object.freeze({ tick: 0, bpm: 120 });
-const DEFAULT_METER = Object.freeze({ tick: 0, numerator: 4, denominator: 4 });
+const DEFAULT_BPM = 120;
+const DEFAULT_METER = Object.freeze({ numerator: 4, denominator: 4 });
 
 const isSameList = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -181,7 +185,7 @@ export class Transport {
 
     const sampleRate = options.sampleRate ?? audioContext.sampleRate;
     const ppqn = options.ppqn ?? 960;
-    const tempo = options.tempo ?? DEFAULT_TEMPO.bpm;
+    const tempo = options.tempo ?? DEFAULT_BPM;
     const numerator = options.numerator ?? DEFAULT_METER.numerator;
     const denominator = options.denominator ?? DEFAULT_METER.denominator;
     const lookahead = options.schedulerLookahead ?? 0.2;
@@ -888,24 +892,18 @@ export class Transport {
   // --- An engine that plays this transport ---
 
   /** For `NativePlayoutAdapter`: plays at `time`, and refuses the calls below
-   *  until it is told `null`. Throws, and changes nothing, for lists it cannot play,
-   *  those counted in another ppqn than its own among them: an engine counts in this one. */
+   *  until it is told `null`. Throws, and changes nothing, for lists that are none
+   *  of a song's. When its ppqn cannot count one of the time signatures, none is
+   *  used: the metronome is in 4/4, with a warning. */
   protected _playForEngine(time: MusicalTime | null): void {
     if (time === null) {
       this._isEnginePlaying = false;
       return;
     }
-    if (time.ppqn !== undefined && time.ppqn !== this._ppqn) {
-      throw new RangeError(
-        `[waveform-playlist] Transport: the lists are counted in ppqn ${shownValue(time.ppqn)} and ` +
-          `this transport counts in ${this._ppqn}. Set them with arrangement.setMusicalTime(), ` +
-          'which converts them'
-      );
-    }
-    const tempos = time.tempos.length > 0 ? time.tempos : [DEFAULT_TEMPO];
-    const tempoMap = TempoMap.fromTempos(this._ppqn, tempos);
-    const meterMap = new MeterMap(this._ppqn);
-    meterMap.replaceMeters(time.meters.length > 0 ? time.meters : [DEFAULT_METER]);
+    const refused = musicalTimeProblem(time);
+    if (refused !== null) throw new RangeError(`[waveform-playlist] Transport: ${refused}`);
+    const tempoMap = TempoMap.fromTempos(this._ppqn, time.tempos);
+    const meterMap = this._meterMapOf(time.meters);
     const isNewTempo = !isSameList(tempoMap.entries, this._tempoMap.entries);
     const isNewMeter = !isSameList(meterMap.entries, this._meterMap.entries);
     if (this._isOwnTime && (isNewTempo || isNewMeter)) {
@@ -925,6 +923,28 @@ export class Transport {
       if (isNewTempo) this._emit('tempochange', { bpm: this.getTempo(), atTick: 0 as Tick });
       if (isNewMeter) this._emit('meterchange', { ...this.getMeter(), atTick: 0 as Tick });
     });
+  }
+
+  /** The time signatures of a song in ticks. They are the metronome's and the
+   *  count-in's alone: when one has no whole ticks here, a song plays on with none. */
+  private _meterMapOf(meters: MusicalTime['meters']): MeterMap {
+    const meterMap = new MeterMap(this._ppqn);
+    if (meters.length === 0) return meterMap;
+    const entries = meters.map(({ beat, numerator, denominator }) => ({
+      tick: tickOfBeatUnits(beatUnits(beat), this._ppqn) as Tick,
+      numerator,
+      denominator,
+    }));
+    const problem = meterEntriesProblem(entries, this._ppqn);
+    if (problem === null) meterMap.replaceMeters(entries);
+    else {
+      console.warn(
+        `[waveform-playlist] Transport: its ppqn ${this._ppqn} cannot count the time signatures of ` +
+          `the arrangement, so its metronome and count-in are in 4/4: ${problem}. ` +
+          'Give the transport a larger ppqn'
+      );
+    }
+    return meterMap;
   }
 
   /** The tempos and time signatures are this transport's to change, or `method` throws. */

@@ -3,19 +3,17 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { EngineState, PlayoutAdapter } from '../types';
 
 function setUp({
-  ppqn = 960,
   arrangement = createArrangement(),
   setMusicalTime,
-}: Pick<PlayoutAdapter, 'setMusicalTime'> & { ppqn?: number; arrangement?: Arrangement } = {}) {
+}: Pick<PlayoutAdapter, 'setMusicalTime'> & { arrangement?: Arrangement } = {}) {
   let position = 0;
   const loops: [boolean, number, number][] = [];
   const adapter = {
     audioContext: { sampleRate: 48000, currentTime: 0 } as unknown as AudioContext,
-    ppqn,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     play: vi.fn((start: number) => {
@@ -98,27 +96,23 @@ describe('a tempo change moves the loop', () => {
     expectRegion([engine.getState().loopStart, engine.getState().loopEnd], AT_140);
   });
 
-  it.each([192, 960])(
-    'and moves it back: the times it was set to, at %i ticks to the beat',
-    (ppqn) => {
-      const { engine, region } = setUp({ ppqn });
-      // Neither end is on a tick at 192.
-      engine.setLoopRegion(1.2345, 2.6);
-      expect(region()).toEqual([1.2345, 2.6]);
-      for (const bpm of [140, 97.3, 61, 233.7, 120]) engine.setTempo(bpm);
-      expectRegion(region(), [1.2345, 2.6]);
-    }
-  );
+  it('and moves it back: the times it was set to', () => {
+    const { engine, region } = setUp();
+    engine.setLoopRegion(1.2345, 2.6);
+    expect(region()).toEqual([1.2345, 2.6]);
+    for (const bpm of [140, 97.3, 61, 233.7, 120]) engine.setTempo(bpm);
+    expectRegion(region(), [1.2345, 2.6]);
+  });
 
-  it('a tempo set at a tick moves what comes after it, also at the bpm there is', () => {
+  it('a tempo set at a beat moves what comes after it, also at the bpm there is', () => {
     const { engine, loops, loopOver, region } = setUp();
     loopOver(1.2345, 3);
     loops.length = 0;
-    engine.setTempo(60, 3840);
+    engine.setTempo(60, 4);
     expect(region()[0]).toBe(1.2345);
     expect(region()[1]).toBeCloseTo(4, 8);
     expect(loops).toEqual([[true, ...region()]]);
-    engine.setTempo(60, 1920);
+    engine.setTempo(60, 2);
     expectRegion(region(), [1 + 2 * 0.2345, 5]);
   });
 
@@ -126,7 +120,7 @@ describe('a tempo change moves the loop', () => {
     const { engine, loops, loopOver, region } = setUp();
     loopOver(1.2345, 1.777);
     loops.length = 0;
-    engine.setTempo(60, 3840);
+    engine.setTempo(60, 4);
     expect(region()).toEqual([1.2345, 1.777]);
     expect(loops).toEqual([]);
   });
@@ -229,18 +223,18 @@ describe('a play with an end does not loop (setLoopRegion, setLoopEnabled)', () 
 
 describe('a new engine on the arrangement, given the loop in seconds', () => {
   /** The loop is from 2 to 2.6 s at 120 bpm; the first engine leaves it at 140. */
-  function rebuilt(ppqn = 960) {
+  function rebuilt() {
     const first = setUp();
     first.loopOver(2, 2.6);
     first.engine.setTempo(140);
     const [start, end] = first.region();
     first.engine.dispose();
-    const next = setUp({ ppqn, arrangement: first.arrangement });
+    const next = setUp({ arrangement: first.arrangement });
     return { ...next, start, end };
   }
 
-  it.each([960, 192])('has it on its beats (%i ppqn)', (ppqn) => {
-    const { engine, loops, loopOver, region, start, end } = rebuilt(ppqn);
+  it('has it on its beats', () => {
+    const { engine, loops, loopOver, region, start, end } = rebuilt();
     loopOver(start, end);
     engine.play(1.8);
     loops.length = 0;

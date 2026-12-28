@@ -1,12 +1,12 @@
 /**
- * The seconds of a tick-based annotation follow its ticks (#983, #1099): both
+ * The seconds of a beat-based annotation follow its beats (#983, #1099): both
  * editors derive them again when the tempo or the annotations change.
  */
 import type { AnnotationData } from '../types/annotations';
 import { shownValue } from '../shownValue';
 import { applyAnnotationBounds } from './bounds';
 import type { AnnotationBoundsChange } from './bounds';
-import { isAnnotationTime, isTickBasedAnnotation } from './listRules';
+import { isAnnotationTime, isBeatBasedAnnotation } from './listRules';
 
 export interface AnnotationSecondsSweepOptions {
   /**
@@ -18,21 +18,21 @@ export interface AnnotationSecondsSweepOptions {
   /** One change of them. `fn` reads nothing but `current`. */
   update: (fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]) => void;
   /** The conversion of the tempo there is now, or `null` while there is none. */
-  tempo: () => ((ticks: number) => number) | null;
-  /** Told once for each annotation whose ticks give a time it may not have. */
+  tempo: () => ((beat: number) => number) | null;
+  /** Told once for each annotation whose beats give a time it may not have. */
   warn: (message: string) => void;
 }
 
-/** The seconds of one annotation, with the ticks they come from. */
+/** The seconds of one annotation, with the beats they come from. */
 interface DerivedSeconds extends AnnotationBoundsChange {
-  readonly startTick: number;
-  readonly endTick: number;
+  readonly startBeat: number;
+  readonly endBeat: number;
 }
 
 type Seconds = Pick<AnnotationData, 'start' | 'end'>;
 
-const hasTicksOf = (a: AnnotationData, d: DerivedSeconds) =>
-  a.startTick === d.startTick && a.endTick === d.endTick;
+const hasBeatsOf = (a: AnnotationData, d: DerivedSeconds) =>
+  a.startBeat === d.startBeat && a.endBeat === d.endBeat;
 const hasSecondsOf = (a: Seconds, s: Seconds) => a.start === s.start && a.end === s.end;
 
 /** The writes one sweep may make: past them, somebody answers each with another change. */
@@ -43,15 +43,15 @@ let written: readonly (() => readonly AnnotationData[])[] = [];
 
 /**
  * Makes the sweep of one list of annotations: a function that derives the
- * seconds of every tick-based annotation from its ticks and writes the ones
+ * seconds of every beat-based annotation from its beats and writes the ones
  * that differ, in one change. Call it after every change of the annotations and
  * of the tempo, and when there is a tempo for the first time.
  *
- * It writes nothing when nothing differs. An annotation whose ticks give a time
+ * It writes nothing when nothing differs. An annotation whose beats give a time
  * it may not have (`isAnnotationTime`) keeps its seconds, with one warning, and
  * the others get theirs.
  *
- * A sweep looks again after its write, since the write can bring other ticks or
+ * A sweep looks again after its write, since the write can bring other beats or
  * another tempo. What the list's owner stores in place of the seconds it was
  * given (the `beforeChange` of an app that rounds, or that locks an annotation)
  * stands until the next sweep, which asks again: nothing is remembered between
@@ -81,24 +81,24 @@ export function createAnnotationSecondsSweep({
     if (warned.has(id)) return;
     warned = new Set([...warned, id]);
     warn(
-      `annotation "${id}": tick-to-seconds gave ${shownValue(value)} — seconds left as they are`
+      `annotation "${id}": beat-to-seconds gave ${shownValue(value)} — seconds left as they are`
     );
   };
 
-  /** The seconds of every tick-based annotation, those it has already included. */
-  const derive = (list: readonly AnnotationData[], toSeconds: (ticks: number) => number) =>
+  /** The seconds of every beat-based annotation, those it has already included. */
+  const derive = (list: readonly AnnotationData[], toSeconds: (beat: number) => number) =>
     list.flatMap((a): DerivedSeconds[] => {
-      if (!isTickBasedAnnotation(a)) return [];
-      const { id, startTick, endTick } = a as AnnotationData & DerivedSeconds;
-      const [start, end] = [toSeconds(startTick), toSeconds(endTick)];
+      if (!isBeatBasedAnnotation(a)) return [];
+      const { id, startBeat, endBeat } = a as AnnotationData & DerivedSeconds;
+      const [start, end] = [toSeconds(startBeat), toSeconds(endBeat)];
       if (!isAnnotationTime(start) || !isAnnotationTime(end)) {
         warnOnce(id, isAnnotationTime(start) ? end : start);
         return [];
       }
-      return [{ id, startTick, endTick, start, end }];
+      return [{ id, startBeat, endBeat, start, end }];
     });
 
-  /** By the time of the write the ticks can be other ones: those are for the next look. */
+  /** By the time of the write the beats can be other ones: those are for the next look. */
   const write = (wrong: readonly DerivedSeconds[]) =>
     update((current) => {
       const now = new Map(current.map((a) => [a.id, a]));
@@ -106,7 +106,7 @@ export function createAnnotationSecondsSweep({
         current,
         wrong.filter((d) => {
           const a = now.get(d.id);
-          return a !== undefined && hasTicksOf(a, d);
+          return a !== undefined && hasBeatsOf(a, d);
         })
       );
     });

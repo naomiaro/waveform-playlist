@@ -14,13 +14,15 @@ import {
   type FadePixelScale,
 } from '../interactions/clip-fade-overlay';
 
+import { songTempo } from './helpers/song-tempo';
+
 /** 100 px a second in time mode. */
 const TIME: FadePixelScale = {
   scaleMode: 'temporal',
   ticksPerPixel: 24,
   effectiveSampleRate: 48000,
   renderSamplesPerPixel: 480,
-  _secondsToTicks: (s) => s * 1920,
+  _songTempo: () => songTempo(120),
 };
 
 let containers: HTMLElement[] = [];
@@ -117,21 +119,20 @@ describe('renderClipFades', () => {
     ).toBeNull();
   });
 
-  it("in beats mode, places the curve's points by the tempo (xAt) and the width by the ticks", () => {
-    // Tempo doubles after 1 s: ticks run twice as fast from there.
-    const toTicks = (s: number) => (s <= 1 ? s * 960 : 960 + (s - 1) * 1920);
+  it("in beats mode, places the curve's points by the tempo (xAt) and the width by the beats", () => {
     const scale: FadePixelScale = {
       ...TIME,
       scaleMode: 'beats',
       ticksPerPixel: 9.6,
-      _secondsToTicks: toTicks,
+      // The tempo doubles after 1 s: the beats run twice as fast from there.
+      _songTempo: () => songTempo(60, [1, 120]),
     };
     const c = draw({ start: 0, duration: 4, fadeIn: { duration: 2, type: 'linear' } }, scale);
     const svg = drawing(c, 'in')!;
-    // 0 → 2 s is 2880 ticks, 300 px.
+    // 0 → 2 s is 3 beats, 300 px.
     expect(svg.style.width).toBe('300px');
     const curve = svg.querySelector('.fade-curve')!.getAttribute('d')!;
-    // Half the fade's time (1 s, gain 0.5) is a third of the way across (960 of 2880 ticks).
+    // Half the fade's time (1 s, gain 0.5) is a third of the way across (1 of 3 beats).
     expect(curve).toContain(' L 100,50 ');
   });
 });

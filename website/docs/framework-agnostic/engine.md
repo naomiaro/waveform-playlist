@@ -85,9 +85,8 @@ const engine = new EditorEngine(options?: EditorEngineOptions);
 | `zoomLevels`          | `number[]`             | `[256, 512, 1024, 2048, 4096, 8192]` | Available zoom steps (samples per pixel)                                                                                                                                                                                                                                                                                                                                                      |
 | `undoLimit`           | `number`               | `100`                                | Maximum number of undo steps. Only when the engine makes its own arrangement; with `arrangement` it is ignored, with a console warning                                                                                                                                                                                                                                                        |
 | `attachDecodeContext` | `boolean`              | `true`                               | With an adapter, the engine gives its arrangement `adapter.audioContext` to decode audio with and takes it away in `dispose()`. `false`: the host attaches a context itself. See [Loading Audio](#loading-audio)                                                                                                                                                                              |
-| `bpm`                 | `number`               | the arrangement's tempo, else `120`  | Initial tempo, set as `setTempo(bpm)` sets it: the clips of a passed `arrangement` that are placed by ticks move to their beats at it. The default is the tempo the arrangement has ([The Tempos and Time Signatures](#the-tempos-and-time-signatures)); the adapter's own is not asked for. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
-| `ppqn`                | `number`               | `960`                                | Pulses per quarter note without an adapter, or when the adapter's is invalid. A valid `adapter.ppqn` is used before it. Either one that is given but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid one is used, else `960`. `undefined` or `null` is passed over without a warning                                                               |
-| `audioTimebase`       | `'seconds' \| 'ticks'` | `'seconds'`                          | What places the clips of an audio track without a `timebase` when the tempo changes ([What Places a Clip](#what-places-a-clip)). Change it with `setAudioTimebase()`. Any other value throws a `TypeError`; `undefined` or `null` takes the default                                                                                                                                           |
+| `bpm`                 | `number`               | the arrangement's tempo, else `120`  | Initial tempo, set as `setTempo(bpm)` sets it: the clips of a passed `arrangement` that are placed by beats move to their beats at it. The default is the tempo the arrangement has ([The Tempos and Time Signatures](#the-tempos-and-time-signatures)); the adapter's own is not asked for. Throws for a value that is not a positive finite number; `undefined` or `null` takes the default |
+| `audioTimebase`       | `'seconds' \| 'beats'` | `'seconds'`                          | What places the clips of an audio track without a `timebase` when the tempo changes ([What Places a Clip](#what-places-a-clip)). Change it with `setAudioTimebase()`. Any other value throws a `TypeError`; `undefined` or `null` takes the default                                                                                                                                           |
 
 ### State Snapshot
 
@@ -146,8 +145,7 @@ The returned `EngineState` contains:
 
 | Field     | Type      | Description                                                                                                     |
 | --------- | --------- | --------------------------------------------------------------------------------------------------------------- |
-| `bpm`     | `number`  | The tempo at the start of the timeline; one set at a later tick does not change it                              |
-| `ppqn`    | `number`  | Pulses per quarter note                                                                                         |
+| `bpm`     | `number`  | The tempo at the start of the timeline; one set at a later beat does not change it                              |
 | `canUndo` | `boolean` | Whether `undo()` does something now: a step that brings back another tempo waits until nothing plays or records |
 | `canRedo` | `boolean` | The same for `redo()`                                                                                           |
 
@@ -190,11 +188,11 @@ engine.selectTrack(trackId: TrackId | null): void;
 - a track whose clips do not match its `kind`;
 - a track ID that another track has;
 - two clips with the same ID on one track, or a clip whose ID another track holds (clip IDs are unique in the arrangement; the arrangement's `addClip` refuses such a clip too). A clip that `addTrack` or the arrangement's `addClip` adds without an undo step takes its ID out of every other track in the undo and redo states and an open transaction's base, so no undo, redo or abort puts one clip ID on two tracks (an older state has the clip only on the track it was added to; for the arrangement's `addClip`, on no track where it would overlap a clip there or the state does not hold that track; a step that no longer changes anything is dropped). So do not give a new clip the ID of a removed clip: the removed clip is then taken out of every older state, so an undo of its removal no longer brings it back;
-- clips on one track that overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap; `assertNoOverlappingClips(track)` and `assertClipsOfTrackKind(track)` throw the arrangement's own error for a track before you offer it). On an audio track placed by ticks a tempo change moves the starts of clips and not their lengths, so it can make clips overlap. (A MIDI clip keeps its length in ticks, so two of them never come to overlap that way.) `updateTrack` and `addClip` then refuse only an overlap the edit adds: a clip can still be removed, changed or added in a free place, and a take can be recorded. `findAddedClipOverlap(clips, before)` names the first overlap that `before`, the track's clips until now, did not have.
+- clips on one track that overlap (clips that touch are accepted; `findClipOverlap(clips)` names the first two that overlap; `assertNoOverlappingClips(track)` and `assertClipsOfTrackKind(track)` throw the arrangement's own error for a track before you offer it). On an audio track placed by beats a tempo change moves the starts of clips and not their lengths, so it can make clips overlap. (A MIDI clip keeps its length in beats, so two of them never come to overlap that way.) `updateTrack` and `addClip` then refuse only an overlap the edit adds: a clip can still be removed, changed or added in a free place, and a take can be recorded. `findAddedClipOverlap(clips, before)` names the first overlap that `before`, the track's clips until now, did not have.
 
-They also throw for a number that cannot be played, a `TypeError` for a value that is not a finite number and a `RangeError` for one out of range: a track's `volume` (0 or more) and `pan` (-1 to 1), and each loaded clip's `start`, `offset`, `sourceDuration`, `gain` and `startTick` (0 or more) and `duration` (above 0); a `fadeIn` or `fadeOut` must be an object (else a `TypeError`) with a `duration` of 0 or more, and a `type` that is one of core's `FADE_TYPES` (`linear`, `logarithmic`, `sCurve`, `exponential`) or not given (else a `TypeError`). A clip also needs a length on the clip-time grid (its end at least one unit, about 3.5 ns, past its start) and a `start`, an `offset`, an end (`start + duration`) and an end in the source (`offset + duration`) under 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`): outside either is a `RangeError`. So is a loaded clip whose end in the source (`offset + duration`) runs past the end of its source by more than a sample at 44100 Hz (core's `clipRunsPastSource`; #1093): the source's length is its buffer's duration when it has one, else its `sourceDuration`, else its waveform data's (core's `clipSourceDuration`; a clip with none of the three gets `offset + duration`). The arrangement stores that length as the `sourceDuration` of every loaded clip it takes, so a length declared beside a buffer, longer or shorter, is replaced by the buffer's, and a right trim stops at the end of the audio. A MIDI clip that carries an `audioBuffer` is refused with a `TypeError` (`… a MIDI clip takes no audioBuffer; its notes are its source`) on a `kind: 'midi'` track and by `addClip`; on an audio track, `setTracks`, `addTrack` and `updateTrack` refuse it first as a MIDI clip on an audio track. A move or a trim stops a grid unit before the 2^22 s limit, as it stops at 0 and at a neighbour, and a tempo change that would move a clip there throws a `RangeError` before anything changes. A tempo change stores each start it re-derives on the clip-time grid with the clip's length, as a move does, so a clip keeps its end in the source. So every edit of a valid clip, a split and a recording's carve included, gives valid clips, and a tempo change keeps every clip inside its source and under the limit. A tempo change can make clips overlap on a track placed by ticks: a `duration` is seconds and does not follow the tempo, so clips that touch can overlap after a faster tempo, or a slightly slower one (each start is placed from its own rounded tick). `setTracks` and `addTrack` then refuse that track until its clips are moved apart or the tempo is set back, while an edit of it is refused only for an overlap it adds; a tempo change is not an undo step (#1062). An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`, which is also what a clip in the older shape gets (sample counts and a `sampleRate`, no `start`): its old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A loading clip's numbers are checked when its audio arrives (see [Loading Audio](#loading-audio)).
+They also throw for a number that cannot be played, a `TypeError` for a value that is not a finite number and a `RangeError` for one out of range: a track's `volume` (0 or more) and `pan` (-1 to 1), and each loaded clip's `start`, `offset`, `sourceDuration`, `gain` and `startBeat` (0 or more, and a `startBeat` less than 2^32, core's `BEAT_LIMIT`) and `duration` (above 0); a `fadeIn` or `fadeOut` must be an object (else a `TypeError`) with a `duration` of 0 or more, and a `type` that is one of core's `FADE_TYPES` (`linear`, `logarithmic`, `sCurve`, `exponential`) or not given (else a `TypeError`). A clip also needs a length on the clip-time grid (its end at least one unit, about 3.5 ns, past its start) and a `start`, an `offset`, an end (`start + duration`) and an end in the source (`offset + duration`) under 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`): outside either is a `RangeError`. So is a loaded clip whose end in the source (`offset + duration`) runs past the end of its source by more than a sample at 44100 Hz (core's `clipRunsPastSource`; #1093): the source's length is its buffer's duration when it has one, else its `sourceDuration`, else its waveform data's (core's `clipSourceDuration`; a clip with none of the three gets `offset + duration`). The arrangement stores that length as the `sourceDuration` of every loaded clip it takes, so a length declared beside a buffer, longer or shorter, is replaced by the buffer's, and a right trim stops at the end of the audio. A MIDI clip that carries an `audioBuffer` is refused with a `TypeError` (`… a MIDI clip takes no audioBuffer; its notes are its source`) on a `kind: 'midi'` track and by `addClip`; on an audio track, `setTracks`, `addTrack` and `updateTrack` refuse it first as a MIDI clip on an audio track. A move or a trim stops a grid unit before the 2^22 s limit, as it stops at 0 and at a neighbour, and a tempo change that would move a clip there throws a `RangeError` before anything changes. A tempo change stores each start it re-derives on the clip-time grid with the clip's length, as a move does, so a clip keeps its end in the source. So every edit of a valid clip, a split and a recording's carve included, gives valid clips, and a tempo change keeps every clip inside its source and under the limit. A tempo change can make clips overlap on an audio track placed by beats: a `duration` is seconds and does not follow the tempo, so clips that touch can overlap after a faster tempo. `setTracks` and `addTrack` then refuse that track until its clips are moved apart or the tempo is set back, while an edit of it is refused only for an overlap it adds; a tempo change is not an undo step (#1062). An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startBeat`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`, which is also what a clip in the older shape gets (sample counts and a `sampleRate`, no `start`): its old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A loading clip's numbers are checked when its audio arrives (see [Loading Audio](#loading-audio)).
 
-A MIDI clip has no `gain` and no fades: from plain JavaScript they are not read and not kept. Its `startTick`, `offsetTicks` and `durationTicks` are checked too, and it may leave out its times ([MIDI clips](#midi-clips)).
+A MIDI clip has no `gain` and no fades: from plain JavaScript they are not read and not kept. Its `startBeat`, `offsetBeats` and `durationBeats` are checked too, and it may leave out its times ([MIDI clips](#midi-clips)).
 
 A track's `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are the mix it enters with (a track without a `panLaw` takes the law of the first decoded audio it holds, and keeps it). They are read when its ID has no mixer entry yet. `setTracks()` keeps the mix of an ID that is in the tracks it replaces; `updateTrack(id, track)` keeps the track's mix, also when the new track has another ID. In those cases the fields are not read (a `volume` or `pan` that cannot be played still throws). `addTrack()` reads them, also for the ID of a track removed earlier. Use the [volume methods](#volume) to change the mix.
 
@@ -246,7 +244,7 @@ engine.splitClip(clipId: ClipId, at: number): void;
 
 A split keeps the clip's `id` on the left half and gives the right half a new one, so whatever names the clip (a selection, an element, a cache keyed by id) follows its left half. An undo brings the whole clip back under the same id.
 
-A MIDI clip splits the same way, on the tick nearest to the place you name. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offset` and `duration`). The piano roll draws only the notes inside a clip's window, and the Tone adapter (`@waveform-playlist/playout`, the adapter that plays MIDI) plays only those. A note that crosses the split is played by both halves: the left half releases it at the split and the right half strikes it again there. A SoundFont sample that does not loop (a piano, a drum) rings for its whole length, also past the split.
+A MIDI clip splits the same way, on the beat grid (322,560 places to the beat), at the one nearest to the place you name. Both halves keep the clip's whole `midiNotes` array, its `midiChannel` and its `midiProgram`; as with audio, each half is a window on that source (`offset` and `duration`). The piano roll draws only the notes inside a clip's window, and the Tone adapter (`@waveform-playlist/playout`, the adapter that plays MIDI) plays only those. A note that crosses the split is played by both halves: the left half releases it at the split and the right half strikes it again there. A SoundFont sample that does not loop (a piano, a drum) rings for its whole length, also past the split.
 
 All three methods:
 
@@ -305,7 +303,7 @@ engine.setLoopRegion(start: number, end: number): void;
 engine.setLoopEnabled(enabled: boolean): void;
 ```
 
-The loop stays on its beats: a tempo change moves `loopStart` and `loopEnd` as it moves a clip placed by ticks. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
+The loop stays on its beats: a tempo change moves `loopStart` and `loopEnd` as it moves a clip placed by beats. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm, and goes back to 2 to 2.6 s at 120 bpm. The new times come in the same `statechange` as the new `bpm` and the clips.
 
 It does so for every tempo change: `engine.setTempo()` and `arrangement.setMusicalTime()`.
 
@@ -336,18 +334,18 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 ```typescript
 // bpm: a finite number above 0 (core's isValidTempo). Any other value throws before
 // anything changes, also on a disposed engine: a TypeError for a value that is not a
-// finite number, a RangeError for 0 or less. atTick, when given (not undefined or
-// null), is where the tempo starts: a whole tick of 0 or more, else it throws the
-// same way. A tempo that would move a clip placed by ticks, or the loop, to 2^22 s or
+// finite number, a RangeError for 0 or less. atBeat, when given (not undefined or
+// null), is where the tempo starts: a beat (quarter notes from 0), else it throws the
+// same way. A tempo that would move a clip placed by beats, or the loop, to 2^22 s or
 // past it throws a RangeError. It is a request to the arrangement, which owns the tempos:
-// without atTick it is the tempo of the whole timeline, and one with several tempos
+// without atBeat it is the tempo of the whole timeline, and one with several tempos
 // ignores it with a warning (arrangement.setMusicalTime() replaces them). Not an
 // undo step (arrangement.setMusicalTime(time, { undoable: true }) is). Another tempo throws an Error while something plays or waits to, and
 // during a take: pause or stop first.
-engine.setTempo(bpm: number, atTick?: number): void;
+engine.setTempo(bpm: number, atBeat?: number): void;
 
 // What places the clips of audio tracks without a timebase of their own; it moves nothing
-engine.setAudioTimebase(timebase: 'seconds' | 'ticks'): void;
+engine.setAudioTimebase(timebase: 'seconds' | 'beats'): void;
 ```
 
 ### Volume
@@ -545,7 +543,7 @@ arrangement.canRedo;
 
 `getTracks()` holds each track as it entered: its `volume`, `muted`, `soloed`, `pan` and `panLaw` fields are not updated by the mixer setters. The current values are in `getMixer()`. (`engine.getState().tracks` is the same tracks with the current mix written into those fields and without the clips that are [still loading](#loading-audio).)
 
-A subscriber is called with `{ type, removedClips?, removedTrackIds?, edit? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. `removedTrackIds` lists the ids of the tracks a removal, an undo, a redo, an abort or a new ID took away; it is absent when there are none and on every other kind of change, also on a `'set'`: `setTracks` replaces the whole set, and an app may empty the tracks and add them again, so compare `getTracks()` for those. `edit` names the undo step the change made, an undo took back or a redo made again (`{ kind: 'clipMove', step: 'undone', track, clip, count }`), for a message or a history list; it is absent for a change that is no undo step and inside an open transaction, whose commit has it. A listener reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `startTick` assignment when an engine attaches, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
+A subscriber is called with `{ type, removedClips?, removedTrackIds?, edit? }`: the kind of change it was (`ArrangementChangeType` in the [type reference](#typescript)) and, when the change took clips out by itself because nothing of their audio was left after their `offset`, those clips (`{ trackId, clipId, cause: 'noAudioLeft' }`); an `updateTrack(id, next, { removedClips })` lists the clip ids it is given there too, with `cause: 'requested'`, as a take does for the part of a clip still loading that its punch-in left with nothing of its peaks (the `dropped` of `carveTrackClipRange`). `<daw-editor>` reports the `'noAudioLeft'` entries as `daw-clip-error`; a take of its own reports the tails it dropped, with its own message; ids an app requests fire nothing. `removedTrackIds` lists the ids of the tracks a removal, an undo, a redo, an abort or a new ID took away; it is absent when there are none and on every other kind of change, also on a `'set'`: `setTracks` replaces the whole set, and an app may empty the tracks and add them again, so compare `getTracks()` for those. `edit` names the undo step the change made, an undo took back or a redo made again (`{ kind: 'clipMove', step: 'undone', track, clip, count }`), for a message or a history list; it is absent for a change that is no undo step and inside an open transaction, whose commit has it. A listener reads what changed from the arrangement itself. A listener that takes no argument works as well. It is called after the engine has made its adapter call for that change. Two changes reach subscribers without the adapter being in step: one made with `skipAdapter`, and the `bpm` a new engine is given, which subscribers hear before that engine sends its first tracks to its adapter. `getMixer()` is also replaced, without a change of `mixerVersion`, when a track with a new ID enters or entries are dropped, and an undo, a redo or an abort replaces it with the mix of the state it returns to. A subscriber that throws is reported with `console.warn` and does not fail the change. `getTracks()` and `getMixer()` return the same object until it changes, so a subscriber can tell what changed by comparing with what it read last time.
 
 Make track changes from an event handler (or a listener of `arrangement.sources`), not from inside a `subscribe()` or `statechange` listener: two or more track edits made inside one listener run make an engine send its adapter every track at once (`setTracks`), which can interrupt playback (see [Events](#events)). The same rule holds under the React provider: see [Loading Audio](/docs/react/guides/loading-audio#adding-tracks-at-runtime).
 
@@ -635,7 +633,7 @@ A `src` is a URL string, a `Blob` or a `File`. A string is one source however ma
 
 #### What a loading clip is, and is not
 
-- It is copied on its way in, stays the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startTick`.
+- It is copied on its way in, stays the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startBeat`; the arrangement keeps its beat beside it.
 - It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one unit of the clip-time grid, a few nanoseconds), which nothing may cover.
 - It is an audio clip, whatever else it carries. `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` throw for a `kind: 'midi'` track that holds one, with the same error as for a MIDI track that holds a loaded audio clip, and change nothing.
 - An engine neither plays nor reports it. The tracks an adapter is sent and `getState().tracks` are each track without its loading clips, and `getState().duration` counts loaded clips only. Read `arrangement.getTracks()` to draw the clips that are still loading.
@@ -654,7 +652,7 @@ Every loading clip that names the source becomes an `AudioClip`:
 - It keeps its `start`, `offset` and `duration` in seconds. Without a `duration` the clip runs from `offset` to the end of the audio, and its `sourceDuration` is the buffer's duration.
 - The clip keeps its `id`, and its `name`, `color`, `gain`, `fadeIn`, `fadeOut`, `waveformData` and `src`.
 - A `duration` that runs past the end of the audio is cut to it, with one console warning when it is more than one sample of the buffer past the end.
-- It gets a `startTick` when an engine is attached; without one, when the next engine attaches.
+- It gets the `startBeat` of the place it has.
 
 This happens in the current tracks and in every undo and redo state, so an undo brings back a loaded clip. It is not an undo step. When the current tracks changed, subscribers are told once and `tracksVersion` goes up by one; an engine sends each track that gained a clip to its adapter (`updateTrack`, or `setTracks` for an adapter without it) and emits one `statechange`. When only undo or redo states changed, nobody is told except the subscribers of `sources`.
 
@@ -792,9 +790,7 @@ detach();
 
 ### Without an Engine
 
-An arrangement needs no engine. Every method above works on one that has none, with one difference:
-
-- Clips are given no `startTick`, because there is no tempo to convert with. A clip that came with one keeps it until it is moved, trimmed on the left or split; after that it has none. When an engine attaches, every clip without a `startTick` gets one from its `start`, in the current tracks and in every undo and redo state.
+An arrangement needs no engine. Every method above works on one that has none, and a new tempo moves the clips placed by beats at once.
 
 ### Swapping the Engine
 
@@ -814,48 +810,47 @@ engine.getState().tracks.length; // as before
 engine.canUndo; // true
 ```
 
-A clip's `startTick` is counted in an engine's `ppqn`. When an engine attaches, every clip without a `startTick` gets one from its `start`, and when the engine has another `ppqn` than the one before (the Tone.js adapter at 192 after the native transport at 960, or the reverse) every stored tick is converted to the new unit, rounded to the nearest tick (for a MIDI clip its start, length and offset, from unrounded places the arrangement keeps, so clips that touch go on touching). Both happen in the current tracks, in every undo and redo state and in the base of an open transaction. On a track placed by ticks a clip that is off its beat at the new engine's tempo gets its `start` from its `startTick`, in all of those too; any other clip keeps its `start`. At one tempo another `ppqn` alone moves no clip, and an engine at the `ppqn` a clip was placed in finds the tick it had there. With several tempos, one that starts between two ticks of the new `ppqn` starts on the nearest one, and the clips placed by ticks after it go with it (measured: up to 6.6 ms at 100 `ppqn`, after a change from 120 to 60 bpm); the tempo is back at its tick, and the clip within half a tick of its place, with the next engine at the first `ppqn`. None of this is an undo step. When the current tracks changed, subscribers are told once (`tracksVersion` goes up by one); with the same `ppqn`, the same tempo and a tick on every clip, nothing happens. It is all or nothing: if the adapter throws on the tempos it is told, the constructor throws, nothing in the arrangement has changed and it is not attached.
+A clip's `startBeat`, the tempos and the time signatures are in beats, quarter notes from 0. A beat means the same with every adapter and with no engine, so an engine that attaches converts nothing: the tracks, the undo and redo states and `tracksVersion` stay as they are, and no subscriber is told. An adapter that counts ticks works out its own from the beats. If the adapter throws on the tempos it is told, the constructor throws, nothing in the arrangement has changed and the engine is not attached.
 
-A `setTempo` places the clips of a track placed by ticks on the tick grid of the engine it is called on, swap or no swap, in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings such a clip back to its beat, not to its old seconds (one that would pass the limit of clip times there keeps them); a clip placed by seconds comes back to its seconds, with the tick they have now. Going to a coarser `ppqn` rounds: a clip on tick 7 of 960 is on tick 1 of 192, and on tick 7 again when an engine at 960 takes over. While the coarser engine plays, a tempo change puts a clip placed by ticks on the nearest tick there is, up to half a tick from its beat (measured: up to 1.0 ms at 192 `ppqn`, 2.5 ms at 100, at 121 bpm). The engine at the first `ppqn` puts it back, to within half a tick of its own.
+A new tempo moves the clips placed by beats in every undo and redo state and in the base of an open transaction too. An undo after a tempo change therefore brings such a clip back to its beat, not to its old seconds (one that would pass the limit of clip times there keeps them); a clip placed by seconds comes back to its seconds, with the beat they have now.
 
 The loop is not handed on: give it to the new engine with `setLoopRegion()`, in seconds. At the same tempos it is then on the beats it had.
 
-The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atTick` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
+The new engine sends the tracks it finds to its adapter once, in its constructor, with their mix. If that call throws, the constructor throws and the engine is no longer attached to the arrangement. After `dispose()`, the engine's track, clip, mixer, recording and history methods still change the arrangement, but call no adapter and emit no `statechange`, and `setTempo()` changes nothing (a `bpm` or an `atBeat` that cannot be played still throws). It holds no adapter any more: `play()` does nothing, and `pause()`, `stop()` and `seek()` do not reach a kept adapter that the next engine plays on. Selection, loop, zoom, the playback position and the master volume belong to the engine and start from their defaults in the new one.
 
-An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported, in particular with different `ppqn`: the second engine's time base replaces the first's, so ticks the first engine gives later are computed with the second engine's. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v15`, `@waveform-playlist/engine/arrangement/attach-decode/v15` and `@waveform-playlist/engine/arrangement/playback/v15` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began, v10 until a change said which tracks it took away, v11 until the arrangement owned the tempos and time signatures, v12 until a tempo change moved the cursor and the selection, v13 until `musicalTime` named its `ppqn`, v14 until MIDI clips were held in ticks): an engine and an arrangement from copies on either side of such a change refuse each other.
+An arrangement plays through one engine at a time. Building a second engine on an arrangement whose first engine has not been disposed logs a console warning. Two engines alive on one arrangement is unsupported: the second engine takes the place of the first, whose adapter is not told of later tempos. The `arrangement` option accepts only an object made by `createArrangement()`; anything else throws. `isArrangement(value)` (exported) tells whether a value is one, the way the engine checks it. The engine recognises an arrangement by a versioned `Symbol.for` key, not by `instanceof`, so one made by another installed copy of `@waveform-playlist/engine` (an app and a library that pin different versions) is accepted when both copies use the same key version. The keys are `@waveform-playlist/engine/arrangement/time-base/v16`, `@waveform-playlist/engine/arrangement/attach-decode/v16` and `@waveform-playlist/engine/arrangement/playback/v16` (v1 until the mixer became undoable, v2 until `addTrack` took an `index`, v3 until `addTrack` became no undo step by default and `addClip` was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the arrangement held the running takes, v7 until a take's latency became one number, v8 until `takeTrackIds`, v9 until a take told when its capture began, v10 until a change said which tracks it took away, v11 until the arrangement owned the tempos and time signatures, v12 until a tempo change moved the cursor and the selection, v13 until `musicalTime` named its `ppqn`, v14 until MIDI clips were held in ticks, v15 until the song was counted in beats): an engine and an arrangement from copies on either side of such a change refuse each other.
 
 ### The Tempos and Time Signatures
 
-The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime()` replaces them. `engine.setTempo()` asks the arrangement. The engine tells its adapter what to play; it never reads a tempo from it. They are in ticks, as a clip's `startTick`:
+The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime()` replaces them. `engine.setTempo()` asks the arrangement. The engine tells its adapter what to play; it never reads a tempo from it. They are placed in beats, as a clip's `startBeat`:
 
 ```typescript
 const arrangement = createArrangement({
   tracks,
   musicalTime: {
-    ppqn: 960, // what the ticks are counted in
     tempos: [
-      { tick: 0, bpm: 120 },
-      { tick: 3840, bpm: 90, interpolation: 'linear' }, // a ramp from 120 to 90
+      { beat: 0, bpm: 120 },
+      { beat: 4, bpm: 90, interpolation: 'linear' }, // a ramp from 120 to 90
     ],
-    meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
   },
 });
 
 // Later: one list is replaced, the other stays
 arrangement.setMusicalTime({
   ...arrangement.musicalTime,
-  meters: [{ tick: 0, numerator: 7, denominator: 8 }],
+  meters: [{ beat: 0, numerator: 7, denominator: 8 }],
 });
 ```
 
-- `ppqn` says what the ticks of both lists are counted in: `setMusicalTime({ ppqn: 480, tempos, meters })` takes ticks as a MIDI file with 480 per quarter note has them, whatever the engine counts in. The rules for a list hold for a file's too: a first tempo after tick 0, or two on one tick, is refused. Left out, they are the engine's ticks, or those of the first engine to come. A tempo change that falls between two of the engine's ticks moves to the nearest; a time signature that does is refused. `arrangement.musicalTime` gives the lists in the engine's ticks and says its `ppqn`, so `{ ...arrangement.musicalTime, tempos }` passes both. Give a song's lists their `ppqn` when you set them before there is an engine: until then a tick has no length, and a clip placed in seconds can end up on another beat. Before the first engine another `ppqn` alone moves the MIDI clips given in ticks, and is an undo step with `undoable: true` when it moves one, until the first engine attaches; an audio clip waits for the engine. Name the song's `ppqn` before you add or edit clips in ticks: a finer one said later can put an edited clip over its neighbour, or leave it a tick long. A clip's `startTick` names no `ppqn`: before the first engine it is taken as that engine's.
-- An empty list means that none was set: 120 bpm, 4/4. Core's `tempoOf(arrangement.musicalTime, ppqn)` converts between seconds and ticks with it, and the engine and both editors convert with it too.
+- **A beat is a quarter note, counted from 0, in every time signature.** In 7/8 a bar is 3.5 beats long. A beat may be a fraction. Every beat is kept on a grid of 322,560 units to the beat (core's `BEAT_UNITS_PER_QUARTER`), which holds triplets and the usual tuplets exactly. Core's `positionToBeat('8:0:0', arrangement.musicalTime)` gives the beat of a place in bars, counted through every time signature, and `notationToBeats('8n.')` the length of a note. A place that comes in ticks, from a MIDI file for example, is `tick / ppqn` beats.
+- An empty list means that none was set: 120 bpm, 4/4. Core's `tempoOf(arrangement.musicalTime)` converts between seconds and beats with it, and the engine and both editors convert with it too.
 - **The tempos change only at rest.** While something plays, a play waits to start or a take is being recorded or saved, `setMusicalTime()` and `engine.setTempo()` throw an `Error` for other tempos, also for one that starts after the playhead, and nothing changes. Pause or stop first, then play on. The same tempos again, or other time signatures, are accepted. A tempo change during playback may come once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps that are set before Play are played through without a break.
-- With an engine, the clips of tracks [placed by ticks](#what-places-a-clip), the loop, the selection, the cursor and the place Stop returns to move with their beats at once: pause at beat 9, change the tempo, and Play goes on from beat 9. Without an engine the lists are kept, a MIDI clip has its times at them, everything else keeps its seconds, and the next engine plays the lists and moves those to their beats (before the first engine a clip without a `startTick` has no beat, and keeps its seconds).
-- It is no undo step, unless you ask for one: `setMusicalTime(time, { undoable: true })`. An undo of that step (an edit of kind `'tempoChange'`) brings back the tempos and time signatures from before. An audio clip placed by ticks comes back to its tick, which can be up to half a tick from the seconds it had. Tempos set without the option take those of earlier steps out of the history, unless they play the same (set back to the ones the last tempo step replaced, only that step goes, and any tempo step of Redo): no undo brings back tempos your app has replaced.
-- Each change that is heard or drawn elsewhere, or gives the lists other ticks, is announced to `subscribe()` as `'recompute'`, `engine.setTempo()` included.
-- It throws, and changes nothing, for a list that cannot be played (a `RangeError`: a list starts at tick 0, its ticks increase, a time signature begins on a bar line, also in the engine's ticks), for a `ppqn` that is not a whole number from 1, for a tempo that would move a clip or the loop to 2^22 s or past it, for a call made from inside an adapter's own `setMusicalTime()`, and when that method throws. An adapter that throws later, on a track it is sent at its new time, does not undo the change. A value that is no list throws a `TypeError`. Before the first engine a time signature off a bar line is not refused in lists that name no `ppqn`: the first engine leaves the list out, with a warning. Without an engine neither is a tempo that moves a clip past the limit: such a clip keeps its seconds at the next engine.
-- Set many tempos with one `setMusicalTime()`: a loop of `engine.setTempo(bpm, tick)` works out every clip each time.
+- The clips of tracks [placed by beats](#what-places-a-clip), the loop, the selection, the cursor and the place Stop returns to move with their beats at once: pause at beat 9, change the tempo, and Play goes on from beat 9. The clips move without an engine too.
+- It is no undo step, unless you ask for one: `setMusicalTime(time, { undoable: true })`. An undo of that step (an edit of kind `'tempoChange'`) brings back the tempos and time signatures from before. Tempos set without the option take those of earlier steps out of the history, unless they play the same (set back to the ones the last tempo step replaced, only that step goes, and any tempo step of Redo): no undo brings back tempos your app has replaced.
+- Each change that is played differently is announced to `subscribe()` as `'recompute'`, `engine.setTempo()` included.
+- It throws, and changes nothing, for a list that cannot be played (a `RangeError`: a list starts at beat 0, its beats increase, a time signature begins on a bar line), for a tempo that would move a clip or the loop to 2^22 s or past it, for a call made from inside an adapter's own `setMusicalTime()`, and when that method throws. An adapter that throws later, on a track it is sent at its new time, does not undo the change. A value that is no list throws a `TypeError`.
+- Set many tempos with one `setMusicalTime()`: a loop of `engine.setTempo(bpm, beat)` works out every clip each time.
 
 Both adapters play several tempos and ramps: clips, MIDI notes, the loop, bounded plays and the exported file.
 
@@ -863,9 +858,9 @@ Both adapters play several tempos and ramps: clips, MIDI notes, the loop, bounde
 
 **On the Tone.js adapter, Tone's own Transport runs at the arrangement's tempos** while an engine plays the adapter, so that what your app schedules on it in beats is on the beats of the clips: [Your own Tone.js parts beside the clips](#your-own-tonejs-parts-beside-the-clips).
 
-A new engine plays the tempos and time signatures the arrangement has: its adapter is told them before it gets the tracks, with the ticks in its `ppqn`. A clip placed by ticks that is off its beat there is moved to it, one whose audio is still loading too.
+A new engine plays the tempos and time signatures the arrangement has: its adapter is told them before it gets the tracks.
 
-- Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next engine that can count them.
+- A native transport whose `ppqn` cannot count the time signatures (a beat or a bar line between two of its ticks) plays the song all the same, with its metronome and its count-in in 4/4, and warns.
 - A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it: an arrangement made at 140 bpm and given to an engine with `bpm: 100` is drawn and played at 100. When the arrangement has several tempos, when a clip would pass the limit of clip times, while the engine before it still plays, or during a take, it is not set, with a warning.
 - An adapter that throws on the tempos, or on the `bpm`, stops the build: the constructor throws, the engine is not attached to the arrangement, and the tempos stay with the arrangement for the next adapter. Dispose the adapter yourself, or build with it again.
 
@@ -875,25 +870,25 @@ A track's `timebase` says what its clips hold on to when the tempo changes:
 
 | `timebase`  | A tempo change                         | The clip is placed by                                          |
 | ----------- | -------------------------------------- | -------------------------------------------------------------- |
-| `'seconds'` | leaves them where they are             | `start`; its `startTick` is worked out                         |
-| `'ticks'`   | moves them, so they stay on their beat | `startTick`, or `start` without one; its `start` is worked out |
+| `'seconds'` | leaves them where they are             | `start`; its `startBeat` is worked out                         |
+| `'beats'`   | moves them, so they stay on their beat | `startBeat`, or `start` without one; its `start` is worked out |
 
 ```typescript
-const loop = createTrack({ name: 'Drum loop', timebase: 'ticks', clips });
+const loop = createTrack({ name: 'Drum loop', timebase: 'beats', clips });
 
 arrangement.updateTrack(loop.id, (track) => ({ ...track, timebase: 'seconds' }));
 ```
 
-- **A MIDI track is always placed by ticks,** and its clips follow the tempo with their length and their notes too ([MIDI clips](#midi-clips)). The arrangement refuses one with `timebase: 'seconds'` (a `TypeError`).
-- **An audio track without a `timebase` goes by the engine's `audioTimebase`,** which is `'seconds'`. `engine.setAudioTimebase('ticks')` changes it. `<daw-editor>` sets it from its `scale-mode`: seconds where it draws time evenly, ticks where it draws bars evenly. The React editor draws time evenly, so its audio tracks stay where they are.
+- **A MIDI track is always placed by beats,** and its clips follow the tempo with their length and their notes too ([MIDI clips](#midi-clips)). The arrangement refuses one with `timebase: 'seconds'` (a `TypeError`).
+- **An audio track without a `timebase` goes by the engine's `audioTimebase`,** which is `'seconds'`. `engine.setAudioTimebase('beats')` changes it. `<daw-editor>` sets it from its `scale-mode`: seconds where it draws time evenly, beats where it draws bars evenly. The React editor draws time evenly, so its audio tracks stay where they are.
 - So the same song can move in one app and stay in another. Set the `timebase` of a track that has to do the same everywhere.
-- **Setting either moves nothing.** The next tempo change goes by it. A track's `timebase` is part of an undo step; the engine's `audioTimebase` is not. Between two engines the last one's `audioTimebase` still holds, and a tempo you set there is a change when the next engine attaches: it goes by the `timebase` each track has then. Before the first engine a clip without a `startTick` keeps its seconds at any tempo.
-- On a track placed by ticks only the ticks count: a clip offered with another `start` and the `startTick` it had stays where it was, with a warning in development. Change its `startTick`, leave it out, or call `moveClip(clipId, delta)`, which moves it by `delta` seconds on either.
+- **Setting either moves nothing.** The next tempo change goes by it. A track's `timebase` is part of an undo step; the engine's `audioTimebase` is not. Between two engines the last one's `audioTimebase` still holds.
+- On a track placed by beats only the beats count: a clip offered with another `start` and the `startBeat` it had stays where it was, with a warning in development. Change its `startBeat`, leave it out, or call `moveClip(clipId, delta)`, which moves it by `delta` seconds on either.
 - The sound inside an audio clip keeps its speed: only its start moves, and the clip keeps its length in seconds.
 
 ### MIDI Clips
 
-A MIDI clip holds its notes in beats and its place in ticks, so all of it follows the tempo. Its times in seconds are worked out from them, again after each tempo change and each move.
+A MIDI clip holds its notes and its place in beats, so all of it follows the tempo. Its times in seconds are worked out from them, again after each tempo change and each move.
 
 ```typescript
 import { createMidiClip, createTrack } from '@waveform-playlist/core';
@@ -903,7 +898,7 @@ const lead = createTrack({
   kind: 'midi',
   clips: [
     createMidiClip({
-      start: 2, // seconds, or startTick
+      startBeat: 4, // or start, in seconds
       midiNotes: [
         // Quarter notes, from where the notes of the clip begin
         { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
@@ -916,11 +911,10 @@ const lead = createTrack({
 arrangement.addTrack(lead);
 ```
 
-- **Its times may be missing.** `createMidiClip()` gives a `NewMidiClip`: `start`, `duration` and `offset`, each in seconds or in ticks (`startTick`, `durationTicks`, `offsetTicks`, in the engine's `ppqn`) or left out. The arrangement fills them in at the song's tempo when the clip goes in: no start is 0, no offset is 0, and without a length the clip ends where its last note ends, at least a quarter note long. A track with such clips is a `NewTrack`, which `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement take; `addClip()` takes the clip. `midiClipAt(clip, songTempoOf(arrangement))` gives the clip with the times it will have, for the engine's own `setTracks()`, `addTrack()` and `updateTrack()`.
-- **Ticks count before seconds.** To move or resize a clip with `updateTrack()`, change its ticks, or leave them out and give the seconds. A `start` or a `duration` changed beside the ticks the clip had is ignored, with a warning in development. `moveClip()` and `trimClip()` take seconds, as for audio, and the clip lands on the nearest tick.
-- **A clip moved to another tempo has another length in seconds** and the same one in ticks. Whether it fits before its neighbour is judged in ticks.
+- **Its times may be missing.** `createMidiClip()` gives a `NewMidiClip`: `start`, `duration` and `offset`, each in seconds or in beats (`startBeat`, `durationBeats`, `offsetBeats`) or left out. The arrangement fills them in at the song's tempo when the clip goes in: no start is 0, no offset is 0, and without a length the clip ends where its last note ends, at least a quarter note long. A track with such clips is a `NewTrack`, which `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement take; `addClip()` takes the clip. `midiClipAt(clip, songTempoOf(arrangement))` gives the clip with the times it will have, for the engine's own `setTracks()`, `addTrack()` and `updateTrack()`.
+- **Beats count before seconds.** To move or resize a clip with `updateTrack()`, change its beats, or leave them out and give the seconds. A `start` or a `duration` changed beside the beats the clip had is ignored, with a warning in development. `moveClip()` and `trimClip()` take seconds, as for audio, and the clip lands on the nearest place of the beat grid.
+- **A clip moved to another tempo has another length in seconds** and the same one in beats. Whether it fits before its neighbour is judged in beats.
 - **Its right edge goes on past the last note,** up to the next clip: there is no audio that ends.
-- Before the first engine a clip has the ticks you gave it, and no others: nothing says yet what a tick is.
 
 ### Your own Tone.js parts beside the clips
 
@@ -931,16 +925,16 @@ import * as Tone from 'tone';
 import { createToneAdapter } from '@waveform-playlist/playout';
 
 // First the adapter: it gives Tone its audio context, and with it a new Transport.
-const adapter = createToneAdapter({ ppqn: 960 });
+const adapter = createToneAdapter();
 
 const hat = new Tone.NoiseSynth().toDestination();
 new Tone.Loop((time) => hat.triggerAttackRelease('32n', time), '4n').start(0);
 Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '2:0:0');
-Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '4800i'); // beat 6
+Tone.getTransport().schedule((time) => hat.triggerAttackRelease('8n', time), '1:2:0'); // beat 6
 ```
 
 - **Create the adapter before your parts.** A part made before it is on another Transport, which nobody starts. In React, make them once the provider is ready (`useIsPlaying().canPlay`), since `useToneAdapter` makes the adapter.
-- **Give the adapter a `ppqn` to count in ticks.** It is also the `PPQ` of Tone's Transport, so `"960i"` counts the ticks of a clip's `startTick`. Without one Tone has its own 192. Do not set `Tone.getTransport().PPQ` yourself: Tone keeps its parts in ticks and does not convert them, so the ones you have would play at the wrong speed. For the same reason an adapter leaves the PPQ as it is, with a warning, when something is on the Transport already or the PPQ would be above 15360. The clips are on their beats all the same. Tone calls back on every tick: about 1 ms of work for each second of play at 192 (at 120 bpm), 2 ms at 480 and 4 ms at 960.
+- **A time in Tone's ticks needs the adapter's `ppqn`.** Notation (`"4n"`, `"2:0:0"`) needs none. For a time such as `"480i"`, say what a tick is: with `createToneAdapter({ ppqn: 480 })` (`useToneAdapter({ ppqn: 480 })` in React) the `PPQ` of Tone's Transport is 480 and `"480i"` is one beat. Without the option the PPQ stays what it is, Tone's own 192 unless something changed it. The song is in beats and does not depend on it. Do not set `Tone.getTransport().PPQ` yourself: Tone keeps its parts in ticks and does not convert them, so the ones you have would play at the wrong speed. For the same reason an adapter leaves the PPQ as it is, with a warning, when something is on the Transport already or the PPQ would be above 15360. Tone calls back on every tick: about 1 ms of work for each second of play at 192 (at 120 bpm), 2 ms at 480 and 4 ms at 960.
 - **Change the tempo with `arrangement.setMusicalTime()`,** not with `Tone.getTransport().bpm`. A `bpm` your app writes is put back to the song's tempo, with a warning that names the call. Tone has it for about 50 ms, and your parts are back on the beat within half a second more; the clips do not move. The song's own tempo changes only while it is paused or stopped.
 - **Move the song with the engine or the editor,** not with the Transport. While it plays, a `position` your app sets there, a `stop()` with a `start()` right after it, or a `loop` it turns on is undone within about 50 ms, with a warning: the clips go on where they were. A `stop()` or `pause()` of the Transport alone stops the song there, but the engine is not told and a clip that sounds plays on to its end: call `engine.pause()` instead.
 - **Prefer `Tone.Loop` and `Transport.schedule()` where a fraction of a tick counts.** `Tone.Part` and `Tone.Sequence` keep their events on whole ticks, and Tone's own rounding can put one a tick off, also a step that is a whole number of ticks: 3.5 ms at 90 bpm and 192 ticks, under 1 ms at 133 bpm and 480. A higher `ppqn` makes it smaller.
@@ -962,7 +956,6 @@ import type { MusicalTime, PlayoutTrack } from '@waveform-playlist/core';
 
 class MyAudioAdapter implements PlayoutAdapter {
   readonly audioContext = new AudioContext();
-  readonly ppqn = 960;
 
   async init(): Promise<void> {
     // Resume the audio context, load worklets, etc.
@@ -1052,7 +1045,7 @@ const engine = new EditorEngine({
 
 `addTrack(track)`, `removeTrack(trackId)` and `updateTrack(trackId, track)` are optional. When the adapter has them, the engine calls them for a change to one track; otherwise it calls `setTracks` with every track. The tracks an adapter receives carry the current mix in their `volume`, `muted`, `soloed` and `pan` fields.
 
-The clips, the notes and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter without `setMusicalTime` plays every tempo and misses nothing. With it, the engine tells the adapter the lists when it is built, before the tracks, and before each change, in the `ppqn` it read from the adapter (core's `tempoOf(time, ppqn)` converts with them). Throw for a list you cannot play: the change is then made nowhere. The native adapter throws for lists that name another `ppqn` than its own; the Tone.js one converts them. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
+The clips, the notes and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter without `setMusicalTime` plays every tempo and misses nothing. With it, the engine tells the adapter the lists when it is built, before the tracks, and before each change, placed in beats (core's `tempoOf(time)` converts with them). An adapter that counts ticks works out its own: core's `tickOfBeatUnits(beatUnits(beat), ppqn)`. Throw for a list you cannot play: the change is then made nowhere. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
 
 :::tip Built-in adapter
 The `@waveform-playlist/playout` package provides `createToneAdapter()` — a production `PlayoutAdapter` built on Tone.js. The React provider uses this internally.
@@ -1085,13 +1078,13 @@ const sortedClips = trackClipSpans(track.clips);
 const clipIndex = sortedClips.indexOf(clip);
 
 // Every delta, position and minimum below is in seconds. The tempo is the song's:
-// a MIDI clip is judged in ticks and lands on one, and its length in seconds
+// a MIDI clip is judged in beats, and its length in seconds
 // depends on where it is. Made once for each arrangement.musicalTime.
 const tempo = songTempoOf(arrangement);
 
 // Constrain a drag delta to prevent overlaps (a delta of 0 never moves the clip)
 const safeDelta = constrainClipDrag(clip, delta, sortedClips, clipIndex, tempo);
-// Where the clip is then: { start, duration, offset } and, of a MIDI clip, its ticks
+// Where the clip is then: { start, duration, offset } and, of a MIDI clip, its beats
 const moved = timesAfterMove(clip, safeDelta, tempo);
 
 // Constrain a boundary trim (MIN_CLIP_DURATION_SECONDS is from @waveform-playlist/core)
@@ -1245,7 +1238,7 @@ Consumers can trust that `EngineState.selectionStart <= selectionEnd` and `loopS
 
 ### tracksVersion Counter
 
-The `tracksVersion` field in `EngineState` is a monotonic counter that increments **only** on structural track changes: `setTracks`, `addTrack`, `removeTrack`, `reorderTrack`, `updateTrack(id, track)`, `moveClip`, `trimClip`, `splitClip`, `undo`, `redo`, an aborted transaction that had changed something, a change of the tempos (`setTempo` or `arrangement.setMusicalTime()`; not a change of the time signatures alone, nor `setTempo` with the one tempo there is), and an engine being built on an arrangement that has clips without a `startTick`, whose ticks are in another `ppqn` (they are converted), or whose clips it moves to their beats at another tempo, and the audio of a loading clip in the current tracks arriving (see [Loading Audio](#loading-audio)). It does **not** increment on selection, zoom, master volume, or loop changes, on a change of the undo history alone (`commitTransaction`, `clearHistory`), nor on per-track mixer edits. Use it to skip expensive operations (like audio graph rebuilds or peak regeneration) when only non-structural state changed.
+The `tracksVersion` field in `EngineState` is a monotonic counter that increments **only** on structural track changes: `setTracks`, `addTrack`, `removeTrack`, `reorderTrack`, `updateTrack(id, track)`, `moveClip`, `trimClip`, `splitClip`, `undo`, `redo`, an aborted transaction that had changed something, a change of the tempos (`setTempo`, `arrangement.setMusicalTime()` or the `bpm` of a new engine; not a change of the time signatures alone, nor `setTempo` with the one tempo there is), and the audio of a loading clip in the current tracks arriving (see [Loading Audio](#loading-audio)). It does **not** increment on selection, zoom, master volume, or loop changes, on a change of the undo history alone (`commitTransaction`, `clearHistory`), nor on per-track mixer edits. Use it to skip expensive operations (like audio graph rebuilds or peak regeneration) when only non-structural state changed.
 
 Per-track mixer edits (`setTrackVolume`, `setTrackMute`, `setTrackSolo`, `setTrackPan`, `setTrackPanLaw`) instead bump a separate `mixerVersion` counter (and emit `statechange`). This lets a consumer refresh what it shows of the mix without re-running the structural work gated on `tracksVersion`. The split matters because mixer setters fire continuously during a volume/pan slider drag.
 
@@ -1397,7 +1390,6 @@ interface EngineState {
   loopEnd: number;
   isLoopEnabled: boolean;
   bpm: number;
-  ppqn: number;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -1414,9 +1406,8 @@ interface EditorEngineOptions {
   zoomLevels?: number[];
   undoLimit?: number;
   attachDecodeContext?: boolean; // default true
-  audioTimebase?: 'seconds' | 'ticks'; // default 'seconds'
+  audioTimebase?: 'seconds' | 'beats'; // default 'seconds'
   bpm?: number;
-  ppqn?: number;
 }
 ```
 
@@ -1510,7 +1501,7 @@ type ArrangementChangeType =
   | 'load' // audio arrived: loading clips became loaded clips (or were removed: removedClips)
   | 'mixer' // one of the mixer setters changed a volume, mute, solo, pan or pan law
   | 'recording' // a take was added or removed (`takes`), or it began to record or is stopping
-  | 'recompute' // musicalTime is another, with clips moved to their beats, also by an undo, a redo or an abort (one change, with any tracks and mix it brings back); or an engine gave clips their ticks and positions
+  | 'recompute' // musicalTime is another, with clips moved to their beats, also by an undo, a redo or an abort (one change, with any tracks and mix it brings back)
   | 'history'; // only what can be undone or redone changed
 
 interface ArrangementChangeInfo {
@@ -1639,8 +1630,8 @@ interface Arrangement {
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void;
   readonly canPlay: boolean; // the first ready has happened (#1203)
-  readonly musicalTime: MusicalTime; // every tempo and time signature: the arrangement owns them; ticks of its ppqn, the engine's that plays, or did last
-  setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void; // { ppqn?, tempos, meters }: replaces both lists; an empty one is 120 bpm or 4/4. ppqn left out: the engine's. An undo step with { undoable: true }. Throws for what cannot be played
+  readonly musicalTime: MusicalTime; // every tempo and time signature: the arrangement owns them; placed in beats
+  setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void; // { tempos, meters }: replaces both lists; an empty one is 120 bpm or 4/4. An undo step with { undoable: true }. Throws for what cannot be played
   holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 ```
@@ -1650,7 +1641,6 @@ interface Arrangement {
 ```typescript
 interface PlayoutAdapter {
   readonly audioContext: AudioContext;
-  readonly ppqn: number;
   init(): Promise<void>;
   setTracks(tracks: readonly PlayoutTrack[]): void; // PlayoutTrack: a ClipTrack without core's TRACK_VIEW_FIELDS
   addTrack?(track: PlayoutTrack): void;
@@ -1679,9 +1669,9 @@ interface PlayoutAdapter {
   setLoop(enabled: boolean, start: number, end: number): void;
   /** Optional, for an adapter that uses the tempo itself (a metronome, a transport other code reads): clips,
    *  notes and the loop come in seconds, and again when a tempo moves them. Called when an engine is built, before
-   *  the tracks, and before each change; ticks of `ppqn`, an empty list is 120 bpm or 4/4. Throw for what cannot be
+   *  the tracks, and before each change; placed in beats, an empty list is 120 bpm or 4/4. Throw for what cannot be
    *  played: the change is made nowhere. null: the engine has let go of the adapter. */
-  setMusicalTime?(time: MusicalTime | null): void; // from core: { ppqn?: number; tempos: TempoChange[]; meters: MeterEntry[] }, all readonly
+  setMusicalTime?(time: MusicalTime | null): void; // from core: { tempos: TempoChange[]; meters: MeterChange[] }, all readonly
   dispose(): void;
 
   // Optional, in seconds. How far ahead of its context's clock the position runs (Tone.js 0.1)
@@ -1711,9 +1701,9 @@ interface MidiRenderWindow {
 }
 ```
 
-The interface has further optional members (tempo and tick conversion, worklet helpers, `masterOutputNode`); see `packages/engine/src/types.ts`.
+The interface has further optional members (worklet helpers, `masterOutputNode`); see `packages/engine/src/types.ts`.
 
-**An adapter that plays MIDI** reads the seconds of a clip's notes with core's `timedNotes(clip, tempo)`, at the tempo it was told: `tempoOf(time, ppqn)` of the time its `setMusicalTime()` was given. The engine tells it the tempos before it sends the tracks.
+**An adapter that plays MIDI** reads the seconds of a clip's notes with core's `timedNotes(clip, tempo)`, at the tempo it was told: `tempoOf(time)` of the time its `setMusicalTime()` was given. The engine tells it the tempos before it sends the tracks.
 
 **It gives them to an export with `prepareMidiRender(track)`.** An export (`exportWav()` in React, `editor.exportAudio()`) calls it once for each MIDI track when it starts, so the voices are those that play then: a SoundFont changed later changes nothing in the file. `render()` returns the notes as they sound in the window: one that began before `startTime` goes on in it and does not start again. The export puts the buffer through the track's effects, volume, pan and mute. Render without disturbing playback: an export can run while the adapter plays. Without the method MIDI tracks are left out of the file, with a warning for each.
 

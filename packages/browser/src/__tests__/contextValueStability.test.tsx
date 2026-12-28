@@ -74,7 +74,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},

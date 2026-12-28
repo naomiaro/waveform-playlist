@@ -5,11 +5,11 @@ import type { Timebase, TrackKind } from '../index';
 describe('timebaseOf', () => {
   it.each<[TrackKind, Timebase | undefined, Timebase, Timebase]>([
     ['audio', undefined, 'seconds', 'seconds'],
-    ['audio', undefined, 'ticks', 'ticks'],
-    ['audio', 'ticks', 'seconds', 'ticks'],
-    ['audio', 'seconds', 'ticks', 'seconds'],
-    ['midi', undefined, 'seconds', 'ticks'],
-    ['midi', 'ticks', 'seconds', 'ticks'],
+    ['audio', undefined, 'beats', 'beats'],
+    ['audio', 'beats', 'seconds', 'beats'],
+    ['audio', 'seconds', 'beats', 'seconds'],
+    ['midi', undefined, 'seconds', 'beats'],
+    ['midi', 'beats', 'seconds', 'beats'],
   ])('%s track, its own %s, audio in %s: %s', (kind, timebase, audio, expected) => {
     expect(timebaseOf({ kind, timebase }, audio)).toBe(expected);
   });
@@ -20,7 +20,7 @@ describe('assertTimebase', () => {
     assertTimebase({ id: 'a', kind, timebase: timebase as Timebase });
 
   it('takes what a track may have, null and undefined as left out', () => {
-    for (const timebase of ['ticks', undefined, null]) {
+    for (const timebase of ['beats', undefined, null]) {
       expect(check('audio', timebase)).not.toThrow();
       expect(check('midi', timebase)).not.toThrow();
     }
@@ -28,14 +28,14 @@ describe('assertTimebase', () => {
   });
 
   it('refuses another value, and seconds for a MIDI track', () => {
-    expect(check('audio', 'beats')).toThrow(/"a": timebase must be 'seconds' or 'ticks', got/);
-    expect(check('midi', 'seconds')).toThrow(/a MIDI track's timebase is 'ticks'/);
+    expect(check('audio', 'ticks')).toThrow(/"a": timebase must be 'seconds' or 'beats', got/);
+    expect(check('midi', 'seconds')).toThrow(/a MIDI track's timebase is 'beats'/);
     expect(check('midi', 'seconds')).toThrow(TypeError);
   });
 });
 
 it('isTimebase is true for the two alone', () => {
-  expect(['seconds', 'ticks', 'Ticks', '', null].map(isTimebase)).toEqual([
+  expect(['seconds', 'beats', 'Beats', '', null].map(isTimebase)).toEqual([
     true,
     true,
     false,
@@ -45,7 +45,7 @@ it('isTimebase is true for the two alone', () => {
 });
 
 it('createTrack gives the timebase it is given, and no field without one', () => {
-  expect(createTrack({ name: 'a', timebase: 'ticks' }).timebase).toBe('ticks');
+  expect(createTrack({ name: 'a', timebase: 'beats' }).timebase).toBe('beats');
   expect(createTrack({ name: 'a' })).not.toHaveProperty('timebase');
 });
 

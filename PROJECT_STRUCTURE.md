@@ -100,16 +100,16 @@ waveform-playlist/
   - `clipTimeHelpers.ts` — `clipPixelWidth` (the pixel width of a clip from its samples of the view)
   - `dBUtils.ts` — `dBToNormalized`, `normalizedToDb`, `gainToNormalized` (dB ↔ 0-1 conversions for VU meters)
   - `valueSource.ts` — `ValueSource<T>` (`subscribe` + `getSnapshot`), `createValueSource()`, `MeterLevels`/`MeterSource`, `RecordingProgress`/`RecordingProgressSource`, `silentMeterLevels()` (values that change ~60 times a second and are kept out of UI state)
-  - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and ticks, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
-  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given tick 0 or more), one kind (`isTickBasedAnnotation`: both ticks), none ending before it starts, no overlap; a tick list judged on its ticks, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on ticks or the grid), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedTickBasedAnnotation` and `changedDerivedSeconds` (what an action button of React's list may not change, without a tempo and with one), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
+  - `annotations/store.ts` — `createAnnotationStore(initial?, { beforeChange? })`, `AnnotationStore`, `AnnotationStoreOptions`: the one owner of the annotations, which both React providers take as `annotationStore` (#867). `set` / `update` apply before they return; every list is put in time order and validated (finite numeric `start`/`end` and beats, unique ids, and the rules of `listRules.ts`; a `TypeError` otherwise); `beforeChange(next, current)` accepts, refuses or adjusts each change; `updateAnnotationsIfValid(store, fn)` is one `update` that returns the rule broken instead of throwing (the editors' own edits use it and warn). `annotations/devFreeze.ts` (not exported) freezes what it holds outside production builds
+  - `annotations/listRules.ts` — the rules a list of annotations follows (#960): every time in range (`isAnnotationTime`: from 0 to under the clip-time limit on the grid; a given beat 0 or more), one kind (`isBeatBasedAnnotation`: both beats), none ending before it starts, no overlap; a list in beats judged on its beats, a seconds list on the clip-time grid. `compareAnnotationOrder` (the store's order: start, then end, judged on beats or seconds), `annotationEntryProblem`, `annotationListProblem` (internal: the store's), `annotationProblemMessage`, `changedBeatBasedAnnotation` and `changedDerivedSeconds` (what an action button of React's list may not change, without a tempo and with one), `AnnotationProblem`, `AnnotationTimeField`. dawcore's `<daw-annotation-track>` judges its entries and requests with them.
   - `mixerGesture.ts` — `createMixerGesture()`, `MixerGesture`: the gesture id of one mixer control, so that a fader drag is one undo step of the engine's mixer setters (#843). In core, not the engine, so dawcore's `<daw-editor>` can use it and keep its engine import lazy
   - `sliderTouch.ts` — `followSliderTouch(input, press)`, `SLIDER_TOUCH_ACTION`: a finger that scrolls from a range input leaves its value; every slider of both editors and of the WAM parameter panel uses it
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `focusAfterRemoval.ts` — where the focus goes when its item is removed: `focusAfterRemoval(focusedId, before, after)`, `createRowFocus(isDragged?)` (the rows of track controls of both editors), `ignoreHeldEnter(event)`
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what the tempo sweep writes)
-  - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or ticks; browser's hooks and dawcore's track and drag handler run them
+  - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or beats; browser's hooks and dawcore's track and drag handler run them
   - `annotations/sameList.ts` (not exported) — whether two lists hold the same content; when a rule adjusted a change back to that, the store tells nobody
-  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of tick-based annotations from their ticks at the tempo there is; `WebAudioProvider` and `<daw-editor>` run it
+  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; `WebAudioProvider` and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
@@ -130,9 +130,13 @@ waveform-playlist/
   - `peaksScale.ts` — `peaksScaleAtZoom` (the scale to cut peaks at when the audio is at another rate than the view), `fitPeaksToWidth` and `fitTakePeaks` (the cut fitted to a clip's or a running take's pixels), `finestZoomOfPeaks` (the finest zoom peaks of a scale can be drawn at), `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw` (a clip's given peaks or those generated from its audio)
   - `sampleLine.ts` — the line through the samples that both editors draw at the closest zooms: `sampleLineZoom` (where), `generatedPeaksScale` and `sampleLinePeaks` (its peaks), `addSampleLineToPath` and `SAMPLE_LINE_STYLE` (its path)
   - `clipSegments.ts` — `ClipSegment` and `segmentPosition` (`segmentPixel`, the way back, is internal): a clip whose pixels are of different lengths (dawcore under a tempo that changes inside it), and the way from a pixel to its position
-  - `tempoMap.ts` — `tempoOf` (seconds and ticks of a `MusicalTime`) and `TempoMap`, with several tempos and ramps
-  - `midiClip.ts` — `createMidiClip` (a `NewMidiClip`, whose times may be missing), `validMidiNotes`, `assertMidiClipTicks`
-  - `midiClipTime.ts` — where the notes of a MIDI clip are in time: `timedNotes` (their seconds at the song's tempos), `secondsAtTick`, `clipAndNotesTick`, `midiNotesEndBeat`
+  - `tempoMap.ts` — `tempoOf` (seconds and beats of a `MusicalTime`, `SongTempo`) and `TempoMap` (seconds and ticks, for who counts ticks), with several tempos and ramps
+  - `beatTime.ts` — the grid that beats are compared on: `BEAT_UNITS_PER_QUARTER` (322,560), `beatUnits`, `beatOfUnits`, `tickOfBeatUnits`, `beatProblem`
+  - `musicalTime.ts`, `meterChanges.ts` — `MusicalTime`, `TempoChange`, `MeterChange` and their rules: `musicalTimeProblem`, `meterChangesProblem`
+  - `beatNotation.ts` — `notationToBeats('8n.')`, `positionToBeat('2:1:0', musicalTime)`
+  - `oldTicks.ts` — `warnOfOldTicks`: one warning for a clip or an annotation that still has its place in ticks
+  - `midiClip.ts` — `createMidiClip` (a `NewMidiClip`, whose times may be missing), `validMidiNotes`, `assertMidiClipBeats`
+  - `midiClipTime.ts` — where the notes of a MIDI clip are in time: `timedNotes` (their seconds at the song's tempos), `secondsAtBeat`, `clipAndNotesBeat`, `midiNotesEndBeat`
   - `noteBoxes.ts` — `beatPixels`: the pixel of a clip for a beat of its notes (`PixelAtBeat`); `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
   - `audioPeaks.ts` — `cutAudioPeaks`: the exact bars (or, at the closest zooms, the samples) of a clip drawn from its audio, from generated peaks of 128 samples each and the audio's samples at the edges of a pixel; `audioBars` and `audioSamples` are its two halves
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
@@ -184,7 +188,7 @@ interface AudioClip {
   readonly id: string;
   readonly audioBuffer?: AudioBuffer;
   readonly start: number; // Position on the timeline (seconds)
-  readonly startTick?: number; // Position in ticks (places the clip on a track in ticks)
+  readonly startBeat?: number; // Position in quarter notes (places the clip on a track in beats)
   readonly duration: number; // How much of the audio plays (seconds)
   readonly offset: number; // Where in the audio playing starts (seconds)
   readonly sourceDuration: number; // Length of the whole source (seconds)
@@ -194,7 +198,7 @@ interface AudioClip {
 
 - Clip times are compared in whole units of one grid (`clipTime.ts`: `clipTimeUnits`, 282,240,000 units per second, which every common sample rate divides). An edit computes in units and stores the result, so clips that touch keep touching.
 - A sample count is derived where one is needed, at the rate of the thing being indexed: `clipTimelineSamples(clip, rate)` for a timeline at a view's or an engine's rate, `clipSourceSamples(clip, rate)` for the clip's own buffer or peaks.
-- Audio clips are made with `createClipFromSeconds()` or `createClipFromTicks()`, MIDI clips with `createMidiClip()`. A `MidiClip` has `midiNotes` (in quarter notes) in place of the audio, the gain and the fades, and its start, length and offset in ticks (`startTick`, `durationTicks`, `offsetTicks`), from which the arrangement works out its seconds; `TrackClip` is either of the two.
+- Audio clips are made with `createClipFromSeconds()` or `createClipFromBeats()`, MIDI clips with `createMidiClip()`. A `MidiClip` has `midiNotes` (in quarter notes) in place of the audio, the gain and the fades, and its start, length and offset in beats (`startBeat`, `durationBeats`, `offsetBeats`), from which the arrangement works out its seconds; `TrackClip` is either of the two.
 
 **Location:** `packages/core/src/types/clip.ts`
 
@@ -210,7 +214,7 @@ interface AudioClip {
 - **Purpose:** Framework-agnostic timeline engine — stateful `EditorEngine` class with event emitter
 - **Architecture:** Three layers — pure operations functions, the arrangement (owner of the tracks, the mix and the undo history), and the stateful class that plays an arrangement
   - `operations/clipOperations.ts` — Drag constraints, boundary trim, split, and where a clip is after an edit (`timesAfterMove`, `timesAfterTrim`)
-  - `operations/midiClipOperations.ts` — The same rules for a MIDI clip, judged in ticks
+  - `operations/midiClipOperations.ts` — The same rules for a MIDI clip, judged in beats
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
   - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the running takes (`takes`, `addTake`) the tracks they mute (`recordingTrackIds`) and keep (`takeTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
@@ -224,10 +228,9 @@ interface AudioClip {
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
   - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map, and the tempos when the step set them)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
-  - `arrangement/ticks.ts` — Clip mapping across states (`clipMapper`), what an attaching engine does to every state (`tickPreparer`) and tick rescaling between ppqn values (`rescaleTick`)
-  - `arrangement/midiPlaces.ts` — `MidiPlaces`: where a MIDI clip and its notes are, in quarter notes; its ticks and seconds are worked out from it (`projectMidiClip`, `midiClipAt`)
-  - `arrangement/midiClips.ts` — `MidiClipPlaces`: those records by clip object, and a MIDI track on its way in
-  - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the ticks of clips that are still loading, the tick before a conversion to another ppqn, where each started before a tempo change, which an arriving clip is cut by)
+  - `arrangement/clipMapper.ts` — Clip mapping across states (`clipMapper`)
+  - `arrangement/midiClips.ts` — `MidiClips`: a MIDI clip on its way in, and at another tempo (its beats are the one record of where it is)
+  - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the beats of clips that are still loading, where each started before a tempo change, which an arriving clip is cut by)
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `arrangement/describeEdit.ts` — what one undo step changed (`ArrangementEdit`), read from the two states it lies between
@@ -236,8 +239,8 @@ interface AudioClip {
   - `exportMidi.ts` — `prepareExportMidi`, `warnMidiLeftOut`: the MIDI tracks of an export, from the adapter's `prepareMidiRender` (both editors)
   - `adapterSync.ts` — `AdapterSync`: the adapter call for each arrangement change, and the projection that `getState().tracks` and the adapter are given (each track without its loading clips, with the current mix)
   - `heardPosition.ts` — `HeardPosition`: the position that is heard, for `getAudibleTime()` (latency, look-ahead, loop wraps)
-  - `loopRegion.ts` — `LoopRegion`: the loop in ticks, and its seconds after a tempo change
-  - `musicalTime.ts` — the tempos and time signatures of an arrangement: each list in the ticks it was given in, counted in those of the engine that plays
+  - `loopRegion.ts` — `LoopRegion`: the loop in beats, and its seconds after a tempo change
+  - `musicalTime.ts` — the tempos and time signatures of an arrangement, in beats, and what moves when a tempo changes
   - `checkedMusicalTime.ts` — what `setMusicalTime()` and the `musicalTime` option refuse
   - `latency.ts` — Which latency counts: the app's on the adapter, else the browser's; a take's round trip
   - `EditorEngine.ts` — Transport, selection, loop, zoom + events; follows its arrangement by subscription and hands each change to its `AdapterSync`
@@ -411,8 +414,7 @@ interface AudioClip {
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo and redo on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
-  │   ├── useAnnotationSeconds.ts       # WebAudioProvider: the seconds of tick-based annotations follow the tempo (when core's sweep runs)
-  │   ├── engineTempo.ts                # ticks and seconds at the arrangement's tempos, in the engine's ppqn
+  │   ├── useAnnotationSeconds.ts       # WebAudioProvider: the seconds of beat-based annotations follow the tempo (when core's sweep runs)
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
@@ -804,7 +806,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `controllers/editor-playback.ts` — the editor's play state: core's `createPlayback` over its engine, and the `daw-starting` / `daw-play` / `daw-pause` / `daw-stop` / `daw-seek` / `daw-error` events it sends
   - `controllers/player-playback.ts` — the same for `<daw-player>`, over its audio element: `daw-play` / `daw-pause` / `daw-stop` / `daw-ended` / `daw-error`
   - `ClipPointerHandler` (`interactions/clip-pointer-handler.ts`) — Move (header drag) and trim (boundary drag) with engine delegation
-  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `tickSnapOf` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
+  - `snap-position.ts` — the snap of every site (clip move and trim, selection, seek click, annotation edges) in both scale modes: `snapSecondsAt` / `beatSnapOf` over core's `snapTickLine`, `snapTick` and `snapSample`, from the editor's `snapTo`
   - `splitAtPlayhead` (`interactions/split-handler.ts`) — Split clip at current playhead position (S key)
   - `takenByShortcutsFirst` (core's `shortcutsFirst.ts`) — each connected `<daw-keyboard-shortcuts>` registers a check there for the `<daw-editor>` it is in (a custom shortcut, or Stop while playing or recording), asked by the `<daw-annotation-track>`s of that editor and their `<daw-annotation-list>`s before they take a key
   - `clip-peak-sync.ts` — Regenerates peaks after split/trim via `_syncPeaksForChangedClips`
@@ -825,7 +827,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Annotations (`src/annotations/`, #983):** `<daw-annotation-track>` owns its annotations in a core `AnnotationStore`; the `<daw-annotation>` children are the page's declaration and the library writes none of their attributes or text. Internal (not exported)
   - `track-annotations.ts` — `TrackAnnotations`, the owner one track makes for its life: the store, a life-long `MutationObserver` on the track, the read-only `view` behind `track.annotationStore`, requests from the elements, the selection and the `daw-annotation-update` dispatch; `track-flush.ts` (the flush: one `store.update` from the observer's records and the waiting entries, and the take-over of a move), `track-judgement.ts` (the end-of-task judgement: what is still refused is detached and warned about), `track-events.ts`, `track-links.ts` (element to annotation id), `track-registry.ts` (module-wide host/element/owner links and the removal stash), `track-records.ts`, `track-selection.ts`, `track-patch.ts`
   - `reconcile.ts`, `reconcile-stable.ts`, `rekeys.ts` — the flush's pure step: removals, then re-keys until stable, then entries and moves in DOM order, judged on the final list; `changed-ids.ts` (the values that changed since the last dispatch), `parsing.ts` (a child the HTML parser may still be filling), `generated-id.ts`
-  - `editor-tempo.ts` — the tempo of the host editor, for core's edge rule (the boundary methods and keys). The tempo sweep that derives the seconds of tick-based annotations is core's (`controllers/annotation-controller.ts` runs it; `interactions/annotation-drag.ts` is the edge drag)
+  - `editor-tempo.ts` — the tempo of the host editor, for core's edge rule (the boundary methods and keys). The tempo sweep that derives the seconds of beat-based annotations is core's (`controllers/annotation-controller.ts` runs it; `interactions/annotation-drag.ts` is the edge drag)
 - **Effects Chain (`src/effects/`):**
   - `effects-chain-controller.ts` — `EffectsChainController`, an ordered effect chain wired between owned input/output gain nodes; chain operations (add/remove/move/bypass) are kind-agnostic (`'native' | 'wam'`)
   - `effect-registry.ts` — the `native-*` built-in effects (BaseAudioContext nodes), registered on import through the shared registry in `@waveform-playlist/core` (`packages/core/src/effects/registry.ts`: `registerEffect` / `getEffectDefinitions` / `prepareEffect` / `createEffectInstance`, also used by the React effects hooks)
@@ -861,7 +863,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`), `addMidiTracks()` and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
 - **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `{ tracks, musicalTime, durationBeats, name }` (`tracks`: `NewTrack[]` of `kind: 'midi'`, notes in `clip.midiNotes`). One file gives one track per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Notes are in quarter notes, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
 - **`addMidiTracks()`** (`src/addMidiTracks.ts`): puts what was loaded into an arrangement, all or nothing. `takeMidiTempos()`, which `<daw-editor>` asks too, says what the song takes of the file's tempos and time signatures: by default, in a song with no tracks, those it has not set (`musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`).
-- **`src/fileTime.ts`:** the tempos and time signatures of a file, in its own ticks.
+- **`src/fileTime.ts`:** the tempos and time signatures of a file, in quarter notes.
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
 - **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call, loads with `loadMidiTracks()` and adds the tracks itself) and React apps (`loadMidiTracks()`, `addMidiTracks()`).
 - **Dependencies:** `@waveform-playlist/core` (`createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`, `assertTimeLimit`, `refuseSignalAsOptions`, `shownValue`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
@@ -1055,7 +1057,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
 
 27. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of tick-based annotations read its tempo, and an annotation edge drag is told when it leaves; the value never changes
+28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of beat-based annotations read the song's tempo from it, and an annotation edge drag is told when the adapter leaves; the value never changes
 
 29. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 

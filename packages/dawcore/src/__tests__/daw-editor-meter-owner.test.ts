@@ -4,7 +4,7 @@
 // editor draws and reads. `bpm` follows the arrangement the same way.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NativePlayoutAdapter } from '@dawcore/transport';
-import type { MeterEntry } from '@waveform-playlist/core';
+import type { MeterChange } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
 import { native } from './helpers/native-adapter';
@@ -24,13 +24,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const meter = (tick: number, numerator: number, denominator: number): MeterEntry => ({
-  tick,
+const meter = (beat: number, numerator: number, denominator: number): MeterChange => ({
+  beat,
   numerator,
   denominator,
 });
 const THREE_FOUR = [meter(0, 3, 4)];
-const CHANGING = [meter(0, 4, 4), meter(3840, 7, 8)];
+const CHANGING = [meter(0, 4, 4), meter(4, 7, 8)];
 
 async function mount(
   options: {
@@ -164,15 +164,6 @@ describe('a meter the page sets', () => {
     expect(editor.arrangement.musicalTime.meters).toEqual(seven.meters);
   });
 
-  it('that an adapter cannot count is not named when the arrangement has its own', async () => {
-    const { editor } = await mount({ set: { timeSignature: [5, 32] } });
-    editor.arrangement.setMusicalTime({ tempos: [], meters: [meter(0, 7, 4)] });
-    warn.mockClear();
-    await reinsert(editor, native({ ppqn: 100 }));
-    expect(editor.timeSignature).toEqual([7, 4]);
-    expect(warn.mock.calls.flat().join(' ')).not.toContain('timeSignature');
-  });
-
   it('timeSignature does not replace several time signatures, whoever set them', async () => {
     const { editor } = await mount();
     editor.meterEntries = CHANGING;
@@ -191,7 +182,7 @@ describe('a meter the page sets', () => {
 
   it('what is read can be set again: no warning, and nothing changes', async () => {
     const tempos = [120, 60].map((bpm, i) => ({
-      tick: i * 3840,
+      beat: i * 4,
       bpm,
       interpolation: 'step' as const,
     }));
@@ -266,16 +257,16 @@ describe('a meter set elsewhere', () => {
     editor.arrangement.setMusicalTime({ tempos: [], meters: THREE_FOUR });
     expect(editor.timeSignature).toEqual([3, 4]);
     expect(editor.meterEntries).toBeUndefined();
-    expect(editor._meterEntries).toEqual(THREE_FOUR);
+    expect(editor._meters).toEqual(THREE_FOUR);
     expect(updated).toHaveBeenCalledWith('timeSignature', [4, 4]);
     expect(editor.timeSignature).toBe(editor.timeSignature);
   });
 
   it('several of them read as meterEntries, and the first as timeSignature', async () => {
     const { editor } = await mount();
-    const meters = [meter(0, 3, 4), meter(5760, 7, 8)];
+    const meters = [meter(0, 3, 4), meter(6, 7, 8)];
     editor.arrangement.setMusicalTime({ tempos: [], meters });
-    expect(editor.meterEntries).toEqual([meter(0, 3, 4), meter(5760, 7, 8)]);
+    expect(editor.meterEntries).toEqual([meter(0, 3, 4), meter(6, 7, 8)]);
     expect(editor.timeSignature).toEqual([3, 4]);
   });
 });
@@ -283,161 +274,46 @@ describe('a meter set elsewhere', () => {
 describe('an arrangement with tempos and time signatures, before an engine', () => {
   it('is what bpm, timeSignature and meterEntries read', async () => {
     const arrangement = createArrangement({
-      musicalTime: { tempos: [{ tick: 0, bpm: 90 }], meters: THREE_FOUR },
+      musicalTime: { tempos: [{ beat: 0, bpm: 90 }], meters: THREE_FOUR },
     });
     const { editor } = await mount({ adapter: null, arrangement });
     expect(editor.bpm).toBe(90);
     expect(editor.timeSignature).toEqual([3, 4]);
-    arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 70 }], meters: CHANGING });
+    arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 70 }], meters: CHANGING });
     expect(editor.bpm).toBe(70);
     expect(editor.meterEntries).toEqual(CHANGING);
     expect(editor.meterEntries).toBe(arrangement.musicalTime.meters);
   });
 
-  describe('a list written for another ppqn than the adapter counts in', () => {
-    const shifted = () =>
-      warn.mock.calls
-        .map(([text]: any) => String(text))
-        .filter((text: string) => /other bars/.test(text));
-    const LATER = [meter(0, 4, 4), meter(3840, 3, 4)];
-
-    it('keeps its ticks, with a warning', async () => {
-      const { editor } = await mount({
-        adapter: native({ ppqn: 480 }),
-        set: { meterEntries: LATER },
+  it('its beats are the ones of every engine, whatever its adapter counts in', async () => {
+    const { editor } = await mount({ set: { meterEntries: CHANGING } });
+    for (const ppqn of [480, 1000]) {
+      const next = await reinsert(editor, native({ ppqn }));
+      expect(editor.meterEntries).toEqual(CHANGING);
+      expect(next.transport.getMeter((4 * ppqn) as never)).toEqual({
+        numerator: 7,
+        denominator: 8,
       });
-      expect(editor.meterEntries).toEqual(LATER);
-      expect(shifted()).toHaveLength(1);
-      expect(shifted()[0]).toMatch(/at ppqn 960 .*at ppqn 480, the engine's/);
-      await reinsert(editor, native({ ppqn: 1920 })); // converted from here on
-      expect(shifted()).toHaveLength(1);
-      expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(15360, 3, 4)]);
-    });
-
-    it('set between two engines it is converted, without a warning', async () => {
-      const { editor } = await mount();
-      editor.remove();
-      await tick(2);
-      editor.meterEntries = LATER;
-      editor.adapter = native({ ppqn: 480 });
-      document.body.appendChild(editor);
-      await tick(2);
-      expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(1920, 3, 4)]);
-      expect(shifted()).toEqual([]);
-    });
-
-    it('also when a tempo came after it, and when another arrangement was played first', async () => {
-      const { editor } = await mount({ adapter: null, set: { meterEntries: LATER, bpm: 90 } });
-      editor.arrangement = createArrangement();
-      editor.adapter = native({ ppqn: 480 });
-      await tick(2);
-      expect(shifted()).toEqual([]);
-      editor.arrangement = null;
-      await tick(2);
-      expect(editor.meterEntries).toEqual(LATER);
-      expect(shifted()).toHaveLength(1);
-    });
-
-    it('it was written for the ppqn the page had, also once the attribute is removed', async () => {
-      for (const [ppqn, warnings] of [
-        [480, 0],
-        [960, 1],
-      ]) {
-        warn.mockClear();
-        const { editor } = await mount({ adapter: null, set: { ppqn: 480, meterEntries: LATER } });
-        editor.ppqn = null; // what a removed attribute sets
-        expect(editor.ppqn).toBe(960);
-        editor.adapter = native({ ppqn });
-        await tick(2);
-        expect(editor.meterEntries).toEqual(LATER);
-        expect(shifted()).toHaveLength(warnings);
-      }
-    });
-
-    it('also when the page gives the list the arrangement has', async () => {
-      const arrangement = createArrangement({ musicalTime: { tempos: [], meters: LATER } });
-      await mount({ adapter: native({ ppqn: 480 }), arrangement, set: { meterEntries: LATER } });
-      expect(shifted()).toHaveLength(1);
-    });
-
-    it('also when the ppqn is the one of an engine before, kept for an adapter with an invalid one', async () => {
-      const { editor } = await mount({ adapter: null, set: { meterEntries: LATER } });
-      editor.arrangement = createArrangement();
-      editor.adapter = native({ ppqn: 480 });
-      await tick(2);
-      editor.remove();
-      await tick(2);
-      const adapter = native({ ppqn: 480 });
-      Object.defineProperty(adapter, 'ppqn', { value: 0 });
-      editor.arrangement = null;
-      editor.adapter = adapter;
-      document.body.appendChild(editor);
-      await tick(2);
-      expect(editor.ppqn).toBe(480);
-      expect(editor.meterEntries).toEqual(LATER);
-      expect(shifted()).toHaveLength(1);
-    });
-
-    it('no warning for a list a listener put in the place of the one of the page', async () => {
-      const { editor } = await mount({ adapter: null });
-      const { arrangement } = editor;
-      const others = [meter(0, 5, 4), meter(4800, 3, 4)];
-      const stop = arrangement.subscribe(() => {
-        stop();
-        arrangement.setMusicalTime({ tempos: [], meters: others });
-      });
-      editor.meterEntries = LATER;
-      editor.adapter = native({ ppqn: 480 });
-      await tick(2);
-      expect(editor.meterEntries).toEqual(others);
-      expect(shifted()).toEqual([]);
-    });
-
-    it.each([
-      ['the page set that ppqn before it', 480, { ppqn: 480, meterEntries: LATER }],
-      ['the page set that ppqn after it', 480, { meterEntries: LATER, ppqn: 480 }],
-      ['the adapter counts in the same', 960, { meterEntries: LATER }],
-      ['there is one time signature', 480, { timeSignature: [3, 4] }],
-      ['it is left out, which has a warning of its own', 1000, { meterEntries: LATER }],
-    ])('no warning when %s', async (_when, ppqn, set) => {
-      await mount({ adapter: native({ ppqn }), set });
-      expect(shifted()).toEqual([]);
-    });
-
-    it('no warning for a list on an arrangement, whose ticks are the ones of the adapter', async () => {
-      const arrangement = createArrangement({ musicalTime: { tempos: [], meters: LATER } });
-      await mount({ adapter: native({ ppqn: 480 }), arrangement, set: { ppqn: 960 } });
-      expect(shifted()).toEqual([]);
-    });
+    }
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('after an engine they are read in ticks of the ppqn of the page, which has to count them', async () => {
+  it('out of the page it is read as it was given, one frozen list for every read', async () => {
     const arrangement = createArrangement({ musicalTime: { tempos: [], meters: CHANGING } });
     const { editor } = await mount({ arrangement });
     editor.remove();
     await tick(2);
-    editor.ppqn = 1; // an eighth is half a tick
-    expect(editor.ppqn).toBe(960);
-    editor.ppqn = 1000;
-    expect(editor.ppqn).toBe(1000);
-    expect(editor.meterEntries).toBe(editor.meterEntries); // one list, not one for each read
-    const [, seven] = editor.meterEntries;
-    expect(seven).toEqual(meter(4000, 7, 8));
-    expect([editor.meterEntries, seven].every(Object.isFrozen)).toBe(true);
-    // Given in the ticks they are read in.
-    editor.meterEntries = [meter(0, 4, 4), meter(8000, 7, 8)];
-    expect(arrangement.musicalTime.meters).toEqual([meter(0, 4, 4), meter(7680, 7, 8)]);
-    editor.meterEntries = [meter(0, 4, 4), meter(4000, 7, 8)];
-    editor.adapter = native({ ppqn: 1000 });
-    document.body.appendChild(editor);
-    await tick(2);
-    expect(editor.ppqn).toBe(1000);
-    expect(editor.meterEntries).toEqual([meter(0, 4, 4), meter(4000, 7, 8)]);
+    expect(editor.meterEntries).toEqual(CHANGING);
+    expect(editor.meterEntries).toBe(editor.meterEntries);
+    expect([editor.meterEntries, editor.meterEntries[1]].every(Object.isFrozen)).toBe(true);
+    const later = [meter(0, 4, 4), meter(8, 7, 8)];
+    editor.meterEntries = later;
+    expect(arrangement.musicalTime.meters).toEqual(later);
   });
 
   it('gives way to what the page set after it', async () => {
     const arrangement = createArrangement({
-      musicalTime: { tempos: [{ tick: 0, bpm: 90 }], meters: THREE_FOUR },
+      musicalTime: { tempos: [{ beat: 0, bpm: 90 }], meters: THREE_FOUR },
     });
     const { editor } = await mount({
       adapter: null,
@@ -454,7 +330,7 @@ describe('bpm', () => {
     const { editor, adapter } = await mount();
     expect(() => adapter.transport.setTempo(60)).toThrow(/arrangement\.setMusicalTime/);
     expect(editor.bpm).toBe(120);
-    editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 75 }], meters: [] });
+    editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 75 }], meters: [] });
     expect(editor.bpm).toBe(75);
     expect(adapter.transport.getTempo()).toBe(75);
   });

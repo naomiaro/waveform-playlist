@@ -61,7 +61,7 @@ The reverse of mapping a performance: the song has its tempo, and a song, a stem
 
 1. Set the song's tempo and grid first, with a click.
 2. Cut the clip at its first real downbeat, with snapping off: finished recordings nearly always have silence or a pickup before it. Then snap the clip's start to a bar line.
-3. Only then switch the track to ticks and turn the stretch on, with the algorithm for that material.
+3. Only then switch the track to beats and turn the stretch on, with the algorithm for that material.
 
 The cut comes before the snap because a clip snaps by its start: with the silence still in it, the silence is on the bar line and the downbeat is not. For the stretch, the clip then has to say how many beats it holds, or its own tempo (added): the speed is `songBpm / clipBpm`.
 

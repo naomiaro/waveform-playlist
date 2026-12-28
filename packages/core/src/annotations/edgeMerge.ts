@@ -1,40 +1,42 @@
 /**
  * What an edit of an edge writes into the list (`edgeMove.ts`, `edgeDrag.ts`):
- * the results of the boundary math merged into it, in whole ticks for a
- * tick-based list. Internal to core.
+ * the results of the boundary math merged into it, in whole units of the beat
+ * grid for a beat-based list. Internal to core.
  */
 import type { AnnotationData } from '../types/annotations';
-import type { AnnotationEdge, AnnotationTempo } from './edgeTypes';
+import { beatOfUnits, beatUnits } from '../beatTime';
+import type { SongTempo } from '../tempoMap';
+import type { AnnotationEdge } from './edgeTypes';
 
 /** The edge fields a merge writes for one annotation; a field left out is not written. */
-type EdgeFields = Partial<Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>>;
+type EdgeFields = Partial<Pick<AnnotationData, 'start' | 'end' | 'startBeat' | 'endBeat'>>;
 
-const EDGE_KEYS = ['start', 'end', 'startTick', 'endTick'] as const;
-const TICK_KEY = { start: 'startTick', end: 'endTick' } as const;
+const EDGE_KEYS = ['start', 'end', 'startBeat', 'endBeat'] as const;
+const BEAT_KEY = { start: 'startBeat', end: 'endBeat' } as const;
 const OTHER: Record<AnnotationEdge, AnnotationEdge> = { start: 'end', end: 'start' };
 
 /**
- * A tick-based annotation in tick space: its ticks in start/end, so the link
- * and collision math runs on ticks. A ticks run is made only over a tick list
- * (a list is one kind, #960).
+ * A beat-based annotation with the units of its beats in start/end, so the link
+ * and collision math runs on whole numbers. A run in beats is made only over a
+ * list in beats (a list is one kind, #960).
  */
-export function tickSpaceData(a: AnnotationData): AnnotationData {
-  return { ...a, start: a.startTick as number, end: a.endTick as number };
+export function unitSpaceData(a: AnnotationData): AnnotationData {
+  return { ...a, start: beatUnits(a.startBeat as number), end: beatUnits(a.endBeat as number) };
 }
 
 interface MergeBoundaryArgs {
   /** The store's list now. */
   current: readonly AnnotationData[];
-  /** The list `results` were computed over: `current`, in tick space (`tickSpaceData`) for a ticks run. */
+  /** The list `results` were computed over: `current`, in units (`unitSpaceData`) for a run in beats. */
   base: readonly AnnotationData[];
   /** The boundary math over `base`. */
   results: readonly AnnotationData[];
   draggedId: string;
   draggedEdge: AnnotationEdge;
-  /** The tempo of a ticks run; null for a run in seconds. */
-  tempo: AnnotationTempo | null;
-  /** The store's list when the gesture began: an edge whose tick comes back to
-   *  its tick there gets its seconds there (no round trip through the tempo). */
+  /** The tempo of a run in beats; null for a run in seconds. */
+  tempo: SongTempo | null;
+  /** The store's list when the gesture began: an edge that comes back to its
+   *  beat there gets its beat and seconds there (no round trip through the tempo). */
   origin: readonly AnnotationData[];
 }
 
@@ -45,24 +47,28 @@ interface Lookup {
   origin: ReadonlyMap<string, AnnotationData>;
 }
 
-/** The seconds of an edge at `tick`: its seconds at the gesture's start when its tick was `tick` then. */
-function secondsAt(
+/** An edge at `units` of the beat grid: as it was at the gesture's start when it was there then. */
+function edgeAt(
   id: string,
   key: AnnotationEdge,
-  tick: number,
-  tempo: AnnotationTempo,
+  units: number,
+  tempo: SongTempo,
   origin: Lookup['origin']
-): number {
+): EdgeFields {
+  const beatKey = BEAT_KEY[key];
   const start = origin.get(id);
-  return start && start[TICK_KEY[key]] === tick ? start[key] : tempo.ticksToSeconds(tick);
+  if (start && beatUnits(start[beatKey] as number) === units) {
+    return { [key]: start[key], [beatKey]: start[beatKey] };
+  }
+  const beat = beatOfUnits(units);
+  return { [key]: tempo.beatToSeconds(beat), [beatKey]: beat };
 }
 
-/** One moved edge: the result in a seconds run; a whole tick and its seconds in a ticks run. */
+/** One moved edge: the result in a seconds run; a beat and its seconds in a run in beats. */
 function movedEdge(id: string, key: AnnotationEdge, value: number, lookup: Lookup): EdgeFields {
   const { tempo } = lookup.args;
   if (!tempo) return { [key]: value };
-  const tick = Math.round(value);
-  return { [key]: secondsAt(id, key, tick, tempo, lookup.origin), [TICK_KEY[key]]: tick };
+  return edgeAt(id, key, Math.round(value), tempo, lookup.origin);
 }
 
 /** The fields of every edge `results` moved against `base`. */
@@ -82,19 +88,10 @@ function movedEdges(lookup: Lookup): Map<string, EdgeFields> {
   return edges;
 }
 
-/** The first whole tick near `t` that `fits`: the nearest one, then the
- *  other side, then one further each way (for when the nearest ticks would
- *  leave an annotation at zero length); undefined when none fits. */
-function pickTick(t: number, fits: (tick: number) => boolean): number | undefined {
-  const floor = Math.floor(t);
-  const ceil = Math.ceil(t);
-  return [Math.round(t), floor, ceil, floor - 1, ceil + 1].find(fits);
-}
-
-/** [lo, hi] in ticks for the dragged edge: not past `ownLimit` (its own
+/** [lo, hi] in units for the dragged edge: not past `ownLimit` (its own
  *  other edge) and not past `nbLimit` (the near edge of a neighbour it did
  *  not carry, the far edge of one it carried). No end of the timeline: it has
- *  none (#851). In ticks, the unit the store judges a tick list in (#960), so
+ *  none (#851). In the units the store judges a list in beats in (#960), so
  *  the choice holds whatever the seconds hold. */
 function edgeBounds(
   key: AnnotationEdge,
@@ -105,17 +102,17 @@ function edgeBounds(
   return [nbLimit ?? -Infinity, ownLimit];
 }
 
-/** One edge's tick: the merge's value when it moved, else the current one. */
-function edgeTick(
+/** One edge's units: the merge's value when it moved, else the current one. */
+function edgeUnits(
   edges: ReadonlyMap<string, EdgeFields>,
   a: AnnotationData,
   key: AnnotationEdge
 ): number {
-  const tickKey = TICK_KEY[key];
-  return (edges.get(a.id)?.[tickKey] ?? a[tickKey]) as number;
+  const beatKey = BEAT_KEY[key];
+  return beatUnits((edges.get(a.id)?.[beatKey] ?? a[beatKey]) as number);
 }
 
-/** `edges` without one edge of `id` (seconds and tick): that edge keeps its current value. */
+/** `edges` without one edge of `id` (seconds and beat): that edge keeps its current value. */
 function withoutEdge(
   edges: ReadonlyMap<string, EdgeFields>,
   id: string,
@@ -124,31 +121,29 @@ function withoutEdge(
   const next = new Map(edges);
   const fields = edges.get(id);
   if (fields) {
-    const tickKey = TICK_KEY[key];
+    const beatKey = BEAT_KEY[key];
     next.set(
       id,
-      Object.fromEntries(Object.entries(fields).filter(([k]) => k !== key && k !== tickKey))
+      Object.fromEntries(Object.entries(fields).filter(([k]) => k !== key && k !== beatKey))
     );
   }
   return next;
 }
 
 /**
- * A ticks run's dragged edge and the neighbour edge that meets it. The
- * dragged edge becomes one whole tick, shared with a neighbour it carried so
- * the two meet exactly (#747); with a neighbour it did not carry, the tick
- * rounds toward the dragged annotation instead of crossing the neighbour.
- * The tick leaves the dragged annotation and a carried neighbour longer than
- * zero. The timeline sets no limit: it has no end (#851).
+ * A run in beats: its dragged edge and the neighbour edge that meets it. The
+ * dragged edge is one place, shared with a neighbour it carried so the two meet
+ * exactly (#747), and not past one it did not carry. The place leaves the
+ * dragged annotation and a carried neighbour longer than zero. The timeline
+ * sets no limit: it has no end (#851).
  *
- * When no whole tick near the result fits (its only tick would leave an
- * annotation at zero length), the dragged edge and the carried
- * neighbour's edge keep their current values.
+ * When the place does not fit, the dragged edge and the carried neighbour's
+ * edge keep their current values.
  */
 function settleDraggedEdge(
   edges: ReadonlyMap<string, EdgeFields>,
   lookup: Lookup,
-  tempo: AnnotationTempo
+  tempo: SongTempo
 ): ReadonlyMap<string, EdgeFields> {
   const { args } = lookup;
   const key = args.draggedEdge;
@@ -165,21 +160,19 @@ function settleDraggedEdge(
   const carried = !!nb && !!nbWas && !!nbNow && nb[meetKey] !== nbWas[meetKey];
   if (result === was[key] && !carried) return edges;
 
-  const ownLimit = edgeTick(edges, dragged, meetKey);
-  const nbLimit = nbNow ? edgeTick(edges, nbNow, carried ? key : meetKey) : undefined;
+  const ownLimit = edgeUnits(edges, dragged, meetKey);
+  const nbLimit = nbNow ? edgeUnits(edges, nbNow, carried ? key : meetKey) : undefined;
   const [lo, hi] = edgeBounds(key, ownLimit, nbLimit);
   const nbFar = carried ? nbLimit : undefined;
-  const fits = (tick: number) => tick >= lo && tick <= hi && tick !== ownLimit && tick !== nbFar;
-  const tick = pickTick(result, fits);
+  const units = Math.round(result);
 
-  if (tick === undefined) {
+  if (units < lo || units > hi || units === ownLimit || units === nbFar) {
     const kept = withoutEdge(edges, args.draggedId, key);
     return carried && nbNow ? withoutEdge(kept, nbNow.id, meetKey) : kept;
   }
   const meet = (id: string, edge: AnnotationEdge): EdgeFields => ({
     ...edges.get(id),
-    [edge]: secondsAt(id, edge, tick, tempo, lookup.origin),
-    [TICK_KEY[edge]]: tick,
+    ...edgeAt(id, edge, units, tempo, lookup.origin),
   });
   const next = new Map(edges);
   next.set(args.draggedId, meet(args.draggedId, key));
@@ -199,9 +192,9 @@ function withEdges(a: AnnotationData, edges: EdgeFields | undefined): Annotation
  * Merge boundary-math results into the current list. `results` are the
  * boundary math over `base`. Writes only the edges the results moved; every
  * other field and annotation is kept. A moved edge in a seconds run is the
- * result. In a ticks run it is a whole tick and its seconds (the seconds it
- * had in `origin` when it comes back to its tick there), and the dragged edge
- * and a neighbour edge it carried share one tick and meet exactly (#747); see
+ * result. In a run in beats it is a beat of the grid and its seconds (those it
+ * had in `origin` when it comes back to its beat there), and the dragged edge
+ * and a neighbour edge it carried share one beat and meet exactly (#747); see
  * `settleDraggedEdge`. Returns `current` when nothing differs.
  */
 export function mergeBoundaryEdges(args: MergeBoundaryArgs): readonly AnnotationData[] {

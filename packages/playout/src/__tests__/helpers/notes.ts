@@ -1,7 +1,7 @@
 import { tempoOf, type MidiNoteData, type TimedNote } from '@waveform-playlist/core';
 
 /** 120 bpm throughout: a second is two beats. */
-export const STEADY = tempoOf({ tempos: [], meters: [] }, 192);
+export const STEADY = tempoOf({ tempos: [] });
 
 interface NoteInSeconds extends Omit<MidiNoteData, 'startBeat' | 'durationBeats'> {
   /** From where the notes of the clip begin. */

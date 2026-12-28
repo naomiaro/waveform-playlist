@@ -64,6 +64,7 @@ vi.mock('tone', () => ({
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
+import { song } from './helpers/fakeSong';
 import { createMidiClip, tempoOf } from '@waveform-playlist/core';
 import type {
   AudioClip,
@@ -786,7 +787,7 @@ describe('createToneAdapter', () => {
       const engine = new EditorEngine({
         adapter: createToneAdapter(),
         arrangement,
-        audioTimebase: 'ticks',
+        audioTimebase: 'beats',
       });
       arrangement.setTracks([
         makeTrack('t1', [
@@ -797,25 +798,25 @@ describe('createToneAdapter', () => {
       engine.setLoopRegion(1, 4);
       const time: MusicalTime = {
         tempos: [
-          { tick: 0, bpm: 120 },
-          { tick: 192 * 4, bpm: 60 },
-          { tick: 192 * 10, bpm: 90, interpolation: 'linear' },
+          { beat: 0, bpm: 120 },
+          { beat: 4, bpm: 60 },
+          { beat: 10, bpm: 90, interpolation: 'linear' },
         ],
         meters: [
-          { tick: 0, numerator: 4, denominator: 4 },
-          { tick: 192 * 8, numerator: 3, denominator: 4 },
+          { beat: 0, numerator: 4, denominator: 4 },
+          { beat: 8, numerator: 3, denominator: 4 },
         ],
       };
       arrangement.setMusicalTime(time);
-      const { ticksToSeconds } = tempoOf(time, 192);
+      const { beatToSeconds } = tempoOf(time);
       const { results } = vi.mocked(TonePlayout).mock;
       const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
       const { track, clips } = playout.addTrack.mock.lastCall![0];
       const starts = clips!.map((clip) => track.startTime + clip.startTime);
-      [1, ticksToSeconds(192 * 8)].forEach((at, i) => expect(starts[i]).toBeCloseTo(at, 8));
+      [1, beatToSeconds(8)].forEach((at, i) => expect(starts[i]).toBeCloseTo(at, 8));
       const [, start, end] = playout.setLoop.mock.lastCall!;
       expect(start).toBeCloseTo(1, 8);
-      expect(end).toBeCloseTo(ticksToSeconds(192 * 8), 8);
+      expect(end).toBeCloseTo(beatToSeconds(8), 8);
       expect(arrangement.musicalTime).toMatchObject(time);
       engine.dispose();
     });
@@ -830,10 +831,9 @@ describe('createToneAdapter', () => {
       });
       /** The two beats of the clip are 1.5 s long either way round: only the notes move. */
       const tempos = (first: number, then: number): MusicalTime => ({
-        ppqn: 192,
         tempos: [
-          { tick: 0, bpm: first },
-          { tick: 192, bpm: then },
+          { beat: 0, bpm: first },
+          { beat: 1, bpm: then },
         ],
         meters: [],
       });
@@ -842,7 +842,7 @@ describe('createToneAdapter', () => {
         const arrangement = createArrangement({ musicalTime: tempos(120, 60) });
         const engine = new EditorEngine({ adapter, arrangement });
         const midiNotes = [note(0), note(1)];
-        const clip = createMidiClip({ midiNotes, startTick: 0, durationTicks: 384 });
+        const clip = createMidiClip({ midiNotes, startBeat: 0, durationBeats: 2 });
         arrangement.setTracks([{ ...makeTrack('t1', [], 'midi'), clips: [clip] }]);
         const { results } = vi.mocked(TonePlayout).mock;
         const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
@@ -909,7 +909,7 @@ describe('createToneAdapter', () => {
         const engine = new EditorEngine({
           adapter: createToneAdapter(),
           arrangement,
-          audioTimebase: 'ticks',
+          audioTimebase: 'beats',
         });
         const { results } = vi.mocked(TonePlayout).mock;
         const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
@@ -924,20 +924,20 @@ describe('createToneAdapter', () => {
         ]);
         engine.setLoopRegion(beats[1] / 2, beats[2] / 2);
         for (let step = 0; step < 8; step++) {
-          let tick = 0;
+          let beat = 0;
           const tempos = Array.from({ length: 1 + pick(5) }, (_, i) => ({
-            tick: i === 0 ? 0 : (tick += 1 + pick(2000)),
+            beat: i === 0 ? 0 : (beat += (1 + pick(2000)) / 192),
             bpm: 40 + pick(200),
             interpolation: (['step', 'linear', { type: 'curve', slope: 0.3 }] as const)[pick(3)],
           }));
           if (pick(3) > 0) arrangement.setMusicalTime({ tempos, meters: [] });
-          else if (pick(2) === 0) engine.setTempo(40 + pick(200), pick(3000));
+          else if (pick(2) === 0) engine.setTempo(40 + pick(200), pick(3000) / 192);
           else {
             engine.play();
             engine.pause();
           }
-          const { ticksToSeconds } = tempoOf(arrangement.musicalTime, 192);
-          const at = beats.map((beat) => ticksToSeconds(beat * 192));
+          const { beatToSeconds } = tempoOf(arrangement.musicalTime);
+          const at = beats.map(beatToSeconds);
           const { track, clips } = playout.addTrack.mock.lastCall![0];
           clips!.forEach((clip, i) =>
             expect(track.startTime + clip.startTime, `run ${run}, step ${step}`).toBeCloseTo(
@@ -1306,22 +1306,16 @@ describe('createToneAdapter', () => {
   });
 
   describe('ppqn', () => {
-    it('defaults to 192', () => {
-      const adapter = createToneAdapter();
-      expect(adapter.ppqn).toBe(192);
-    });
-
-    it('uses custom ppqn from options', () => {
-      const adapter = createToneAdapter({ ppqn: 960 });
-      expect(adapter.ppqn).toBe(960);
-    });
-
-    it('takes 1 and 2^53 - 1, and reads a null ppqn as not given', () => {
-      expect(createToneAdapter({ ppqn: 1 }).ppqn).toBe(1);
-      expect(createToneAdapter({ ppqn: Number.MAX_SAFE_INTEGER }).ppqn).toBe(
-        Number.MAX_SAFE_INTEGER
-      );
-      expect(createToneAdapter({ ppqn: null as unknown as number }).ppqn).toBe(192);
+    it.each([
+      ['is not touched when none is given', undefined, []],
+      ['nor for null', null, []],
+      ['is a given one', 960, [[960]]],
+      ['also 1', 1, [[1]]],
+      ['also 2^53 - 1', Number.MAX_SAFE_INTEGER, [[Number.MAX_SAFE_INTEGER]]],
+    ])('the PPQ of Tone.js %s', (_, ppqn, asked) => {
+      song.countIn.mockClear();
+      createToneAdapter({ ppqn: ppqn as number });
+      expect(song.countIn.mock.calls).toEqual(asked);
     });
 
     // The rule and the error of the native Transport (core's meterProblem): both

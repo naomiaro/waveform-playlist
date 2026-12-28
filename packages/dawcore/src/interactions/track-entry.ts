@@ -22,7 +22,7 @@ import type {
   FadeType,
   LoadingClip,
   NewMidiClip,
-  SnapTempo,
+  SongTempo,
   TrackClip,
   TrackKind,
   ClipId,
@@ -255,7 +255,7 @@ export function buildArrangementTrack(
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
   /** The song's: how long a MIDI clip is depends on it. */
-  tempo: SnapTempo,
+  tempo: SongTempo,
   /**
    * The clip another track holds under this id, when the page moved its
    * element here: the editor takes that clip over as it is, so the

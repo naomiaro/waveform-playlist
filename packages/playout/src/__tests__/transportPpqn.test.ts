@@ -4,7 +4,7 @@ import * as Tone from 'tone';
 import { createToneAdapter } from '../TonePlayoutAdapter';
 import { heard, newEditor, newPage, steady, type Page } from './helpers/song';
 
-/** The adapter's `ppqn` is Tone's PPQ, so an app counts in the ticks of the clips. */
+/** The adapter's `ppqn` is Tone's PPQ, for the parts of an app. */
 let page: Page;
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
@@ -22,7 +22,7 @@ describe('an adapter with a ppqn', () => {
     [480, 90],
     [960, 97.31],
     [1000, 120],
-  ])('%s: parts in ticks are on the clips of those ticks', async (ppqn, bpm) => {
+  ])('%s: parts in ticks are on the clips of those beats', async (ppqn, bpm) => {
     const { engine } = await newEditor(page, steady(bpm), { ppqn });
     const { transport } = page;
     expect(transport.PPQ).toBe(ppqn);
@@ -55,9 +55,8 @@ describe('an adapter with a ppqn', () => {
 
   it.each([undefined, null])('%s: Tone’s PPQ is not touched', (ppqn) => {
     page.transport.PPQ = 480;
-    const adapter = createToneAdapter({ ppqn: ppqn as undefined });
+    createToneAdapter({ ppqn: ppqn as undefined });
     expect(page.transport.PPQ).toBe(480);
-    expect(adapter.ppqn).toBe(192);
   });
 });
 
@@ -70,9 +69,8 @@ describe('a Transport that already counts in another PPQ', () => {
     'is left as it is with %s on it, with one warning; the clips are on the beat',
     async (_, use) => {
       use();
-      const { engine, adapter } = await newEditor(page, steady(90), { ppqn: 960 });
+      const { engine } = await newEditor(page, steady(90), { ppqn: 960 });
       expect(page.transport.PPQ).toBe(192);
-      expect(adapter.ppqn).toBe(960);
       const texts = warnings();
       expect(texts).toHaveLength(1);
       expect(texts[0]).toContain('960');
@@ -106,9 +104,8 @@ describe('a Transport that already counts in another PPQ', () => {
     expect(page.transport.PPQ).toBe(480);
   });
 
-  it('a ppqn Tone could not keep up with stays the adapter’s own', () => {
-    const adapter = createToneAdapter({ ppqn: 1_000_000 });
-    expect(adapter.ppqn).toBe(1_000_000);
+  it('a ppqn Tone could not keep up with is not set', () => {
+    createToneAdapter({ ppqn: 1_000_000 });
     expect(page.transport.PPQ).toBe(192);
     expect(warnings()).toHaveLength(1);
   });

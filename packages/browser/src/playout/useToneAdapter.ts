@@ -34,8 +34,7 @@ export interface UseToneAdapterOptions {
   sampleRate?: number;
   /** Ticks per quarter note, a whole number from 1; 192 when not given, as in
    *  Tone.js. A given one is also the `PPQ` of `Tone.getTransport()`, so that
-   *  `"480i"` in your own Tone.js parts counts the ticks of a clip's
-   *  `startTick`. Tone.js does not convert parts it has: make them once the
+   *  `"480i"` in your own Tone.js parts is the beat at `ppqn: 480`. Tone.js does not convert parts it has: make them once the
    *  provider is ready. With some on its Transport already its PPQ stays, with a
    *  warning. Read when an adapter is made. */
   ppqn?: number | undefined;

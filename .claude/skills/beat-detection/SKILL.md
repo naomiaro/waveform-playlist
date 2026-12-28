@@ -31,7 +31,7 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 - **A performance that speeds up and slows down needs a marker on every downbeat,** or on every beat where the tempo moves inside the bar. One marker at the end gives the average tempo: the last bar line is right and the ones between drift from the downbeats.
 - **Detection proposes, the user decides.** Even the automatic pass is told the time signature and the bar and beat of both ends of the passage (or the end is tapped in), starts exactly on the attack of a downbeat, and has a choice of what to listen for (kick and bass, cymbals, a full mix), of one marker per bar or per beat, and of the sensitivity.
 - **The check is by ear:** play with the click on, and drag each marker that sounds early or late.
-- **Afterwards whatever is on ticks follows the band:** the grid, the quantize, and MIDI that is played or drawn. That is what the map is for, so notes that keep seconds inside their clip would lose it.
+- **Afterwards whatever is on beats follows the band:** the grid, the quantize, and MIDI that is played or drawn. That is what the map is for, so notes that keep seconds inside their clip would lose it.
 - **A marker that is dragged keeps its bar and beat and gets another time,** and the tempo before it is worked out again. The tempo after it has to be worked out too, or every later marker leaves its place in the audio (added; the lesson names only the one before).
 - **Markers and tempos typed by hand do not mix in one song:** adding a marker turns the tempos there are into markers. In terms of this project (added): the markers and the tempo list say the same thing, so one is the owner and the other is computed (`state-ownership`).
 
@@ -44,10 +44,10 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 
 ## From a beat map to a grid (here)
 
-- **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, a missed beat as a bar of 3/4, and a missed downbeat as one of 7/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
+- **A beat map:** core's `detectMeterChanges(beats, firstBeat)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, a missed beat as a bar of 3/4, and a missed downbeat as one of 7/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
 - **One tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
 - **Give all the tempos in one `arrangement.setMusicalTime()`.** One `setTempo()` per beat works out every clip each time.
-- **The clip moves with the tempos** when its track is in ticks (`timebase`): keep a recording in seconds while its grid is fitted, or set its place from the finished map, not before it.
+- **The clip moves with the tempos** when its track is in beats (`timebase`): keep a recording in seconds while its grid is fitted, or set its place from the finished map, not before it.
 - **Where the grid and the audio part tells the fault:** a constant offset is the tempo or the place of the lead-in before the first beat; an offset that grows is the tempos of the beats.
 
 ## When detection is wrong (added)

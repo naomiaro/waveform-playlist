@@ -3,7 +3,7 @@ import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstr
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits, isMidiClip } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  SnapTempo,
+  SongTempo,
   TrackClip,
   ClipId,
   TrackId,
@@ -98,7 +98,7 @@ interface ProposedTrim {
   sampleRate: number;
   order: TrimOrder;
   snap: ((samplePosition: number) => number) | undefined;
-  tempo: SnapTempo;
+  tempo: SongTempo;
 }
 
 /**

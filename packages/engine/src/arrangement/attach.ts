@@ -1,6 +1,7 @@
 /**
- * The three points where something attaches to an arrangement: a context to
- * decode audio with, an engine's time base, and the playback of an editor.
+ * The points where something attaches to an arrangement: a context to decode
+ * audio with, an engine's time base, the playback of an editor and the failures
+ * a page is told of.
  *
  * They are reached through `Symbol.for` keys, not through `instanceof` or a
  * method name. An app whose own version of this package differs from the one
@@ -69,6 +70,10 @@
  * their notes in beats, `startOverLimitWith()` takes the whole tempo, and
  * `setMusicalTime()` has its options second.
  *
+ * v16: the song is counted in beats: clips and `musicalTime` hold beats and no
+ * ppqn, a time base has none, and `tempo` and `startOverLimitWith()` are core's
+ * `SongTempo`.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -80,15 +85,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v15'
+  '@waveform-playlist/engine/arrangement/attach-decode/v16'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v15'
+  '@waveform-playlist/engine/arrangement/time-base/v16'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v15'
+  '@waveform-playlist/engine/arrangement/playback/v16'
 );
 
 /** Where a place in seconds is once the tempo has changed: on the beat it was on. */
@@ -107,6 +112,9 @@ export interface ArrangementPlayback {
   /** How late what it plays is heard, and how far it has played; `null` while
    *  nothing plays. The engine says it, from its adapter; left out by the editor around it. */
   latency?(): PlaybackLatency | null;
+  /** What audio tracks without a `timebase` go by, for a tempo that is set before
+   *  the editor has its engine. Left out by the engine, which says it itself. */
+  audioTimebase?(): Timebase;
   /** The tempo has changed, which it does only at rest: put what the editor holds
    *  in seconds (its cursor, its selection) where `moved` says. Called once the
    *  clips and the engine are there, before the change is announced. */
@@ -115,7 +123,10 @@ export interface ArrangementPlayback {
 
 /** The arrangement's side of it. */
 export interface ArrangementPlaybackPoint
-  extends Omit<ArrangementPlayback, 'sampleRate' | 'samplesPerPixel' | 'latency' | 'followTempo'> {
+  extends Omit<
+    ArrangementPlayback,
+    'sampleRate' | 'samplesPerPixel' | 'latency' | 'audioTimebase' | 'followTempo'
+  > {
   sampleRate(): number | null;
   samplesPerPixel(): number | null;
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
@@ -143,8 +154,6 @@ export interface ArrangementFailurePoint {
 
 /** What an engine gives the arrangement it plays. */
 export interface ArrangementTimeBase {
-  /** The unit its ticks are counted in: ticks per quarter note. */
-  ppqn: number;
   /** What audio tracks without a `timebase` go by. Read when it is needed: it can change. */
   audioTimebase?(): Timebase;
   /** Play at `time` from now on. Called when the engine attaches and before

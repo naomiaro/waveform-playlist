@@ -490,13 +490,13 @@ describe('the switch: audio arrives', () => {
     expect(told).toHaveBeenCalledTimes(1);
   });
 
-  it('with an engine attached the loaded clip has its tick', async () => {
+  it('with an engine attached the loaded clip has its beat', async () => {
     const { arrangement, loads } = await setup([track('A', [loading('L', 'a.opus', 1)])]);
     const engine = new EditorEngine({ arrangement, sampleRate: RATE });
     loads.calls[0].resolve(fakeBuffer());
     await flush();
     // 1 s at 120 bpm is two beats.
-    expect((clipOf(arrangement, 'A', 'L') as AudioClip).startTick).toBe(2 * engine.getState().ppqn);
+    expect((clipOf(arrangement, 'A', 'L') as AudioClip).startBeat).toBe(2);
     engine.dispose();
   });
 

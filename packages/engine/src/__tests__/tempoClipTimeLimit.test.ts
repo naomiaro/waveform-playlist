@@ -1,18 +1,17 @@
 /**
- * A tempo change that would move a clip with a `startTick` to the limit of
+ * A tempo change that would move a clip with a `startBeat` to the limit of
  * clip times (2^22 s) or past it is refused before anything changes (#1066),
  * as a move or a trim stops before the limit.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { CLIP_TIME_LIMIT_SECONDS, createClipFromSeconds } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { PlayoutAdapter } from '../types';
 import { mapAdapter } from './helpers/mapAdapter';
 
-const PPQN = 960;
-/** The tick that is `seconds` from the start at `bpm`. */
-const tickAt = (seconds: number, bpm: number) => (seconds * bpm * PPQN) / 60;
+/** The beat that is `seconds` from the start at `bpm`. */
+const beatAt = (seconds: number, bpm: number) => (seconds * bpm) / 60;
 
 function trackWith(clip: AudioClip): ClipTrack {
   return {
@@ -33,9 +32,9 @@ function engineWithFarClip(adapter?: PlayoutAdapter) {
   const clip = {
     ...createClipFromSeconds({ start, duration: 10, sourceDuration: 10 }),
     id: 'far',
-    startTick: tickAt(start, 120),
+    startBeat: beatAt(start, 120),
   };
-  const engine = new EditorEngine({ bpm: 120, ppqn: PPQN, adapter });
+  const engine = new EditorEngine({ bpm: 120, adapter });
   engine.setTracks([trackWith(clip)]);
   const onState = vi.fn();
   engine.on('statechange', onState);
@@ -79,9 +78,9 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     const clip = {
       ...createClipFromSeconds({ start, duration: 10, sourceDuration: 10 }),
       id: 'far',
-      startTick: tickAt(start, 120),
+      startBeat: beatAt(start, 120),
     };
-    const engine = new EditorEngine({ bpm: 120, ppqn: PPQN });
+    const engine = new EditorEngine({ bpm: 120 });
     engine.setTracks([trackWith(clip)]);
     expect(() => engine.setTempo(60)).toThrow(
       /clip "far": the end \(start \+ duration\) must be less/
@@ -89,19 +88,19 @@ describe('setTempo refuses a tempo that moves a clip to the limit (#1066)', () =
     expect(engine.getState().tracks[0].clips[0].start).toBe(start);
   });
 
-  it('without an adapter a tempo at a tick is checked too', () => {
+  it('without an adapter a tempo at a beat is checked too', () => {
     const { engine, startOf, start } = engineWithFarClip();
     expect(() => engine.setTempo(59, 0)).toThrow(RangeError);
     expect(engine.getState().bpm).toBe(120);
     expect(startOf()).toBe(start);
   });
 
-  it('a tempo at a tick is checked too, and the adapter is not told of it', () => {
+  it('a tempo at a beat is checked too, and the adapter is not told of it', () => {
     const adapter = mapAdapter();
     const { engine, startOf, start } = engineWithFarClip(adapter);
     adapter.log.length = 0;
     // Six beats at 120, and what comes after at 1 bpm.
-    expect(() => engine.setTempo(1, 5760)).toThrow(RangeError);
+    expect(() => engine.setTempo(1, 6)).toThrow(RangeError);
     expect(adapter.log).toEqual([]);
     expect(startOf()).toBe(start);
     expect(engine.getState().bpm).toBe(120);

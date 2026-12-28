@@ -1,7 +1,9 @@
 import type { AnnotationData } from '../types/annotations';
 import { putEdge } from './edgeMove';
-import type { AnnotationEdge, AnnotationEdgeLimits, AnnotationTempo } from './edgeTypes';
-import { annotationListProblem, compareAnnotationOrder, isTickBasedAnnotation } from './listRules';
+import { beatUnits } from '../beatTime';
+import type { SongTempo } from '../tempoMap';
+import type { AnnotationEdge, AnnotationEdgeLimits } from './edgeTypes';
+import { annotationListProblem, compareAnnotationOrder, isBeatBasedAnnotation } from './listRules';
 
 type ById = ReadonlyMap<string, AnnotationData>;
 
@@ -14,8 +16,8 @@ export interface AnnotationEdgeDrag {
   /** The dragged annotation. */
   readonly id: string;
   readonly edge: AnnotationEdge;
-  /** The edge at the press: its seconds, and its tick in a tick-based list. */
-  readonly from: { readonly seconds: number; readonly tick: number | null };
+  /** The edge at the press: its seconds, and its beat in a beat-based list. */
+  readonly from: { readonly seconds: number; readonly beat: number | null };
   /**
    * Each annotation without the drag's moves: as it was at the press, or, for
    * any but the dragged one, as the app has left it since.
@@ -33,35 +35,35 @@ export interface AnnotationEdgeDrag {
 /** One move of the pointer. */
 export interface AnnotationEdgeDragMove extends AnnotationEdgeLimits {
   /**
-   * How far the pointer is from its press: in seconds, and in ticks where the
-   * view is even in ticks (else a tick-based edge goes by the seconds).
+   * How far the pointer is from its press: in seconds, and in beats where the
+   * view is even in beats (else a beat-based edge goes by the seconds).
    */
-  by: { seconds: number; ticks?: number };
-  /** The tempo for a tick-based list; null when there is none. */
-  tempo: AnnotationTempo | null;
+  by: { seconds: number; beats?: number };
+  /** The tempo for a beat-based list; null when there is none. */
+  tempo: SongTempo | null;
   /**
    * Where the edge snaps to. `seconds` is asked in a list in seconds, and in a
-   * tick-based one without `tick`: its answer becomes ticks through the tempo
+   * beat-based one without `beat`: its answer becomes beats through the tempo
    * (a line of a ruler drawn in time, or in beats of its own tempo).
    */
-  snap?: { seconds?(at: number): number; tick?(at: number): number };
+  snap?: { seconds?(at: number): number; beat?(at: number): number };
 }
 
 const byId = (list: Iterable<AnnotationData>): ById => new Map([...list].map((a) => [a.id, a]));
 
 /** Each edge as the fields that hold it, the one that counts first. */
-const TICK_EDGES = [
-  ['startTick', 'start'],
-  ['endTick', 'end'],
+const BEAT_EDGES = [
+  ['startBeat', 'start'],
+  ['endBeat', 'end'],
 ] as const;
 const SECONDS_EDGES = [['start'], ['end']] as const;
-const edgesOf = (a: AnnotationData) => (isTickBasedAnnotation(a) ? TICK_EDGES : SECONDS_EDGES);
+const edgesOf = (a: AnnotationData) => (isBeatBasedAnnotation(a) ? BEAT_EDGES : SECONDS_EDGES);
 
-/** True when `a` and `b` are at the same times: their ticks, or their seconds and a lone tick. */
+/** True when `a` and `b` are at the same times: their beats, or their seconds and a lone beat. */
 function atSameTimes(a: AnnotationData, b: AnnotationData): boolean {
-  const ticks =
-    (a.startTick ?? null) === (b.startTick ?? null) && (a.endTick ?? null) === (b.endTick ?? null);
-  if (!ticks || isTickBasedAnnotation(a)) return ticks;
+  const isSameBeats =
+    (a.startBeat ?? null) === (b.startBeat ?? null) && (a.endBeat ?? null) === (b.endBeat ?? null);
+  if (!isSameBeats || isBeatBasedAnnotation(a)) return isSameBeats;
   return a.start === b.start && a.end === b.end;
 }
 
@@ -77,7 +79,7 @@ function isOver(drag: AnnotationEdgeDrag, held: readonly AnnotationData[]): bool
 
 /**
  * `held` with the edges it has in `wanted`, but for those the app moved since
- * `seen`. An edge at its wanted tick keeps the seconds it has: they follow the
+ * `seen`. An edge at its wanted beat keeps the seconds it has: they follow the
  * tempo, which may be another one since.
  */
 function withEdgesOf(
@@ -113,11 +115,11 @@ export function startAnnotationEdgeDrag(
 ): AnnotationEdgeDrag | null {
   const annotation = current.find((a) => a.id === id);
   if (!annotation) return null;
-  const tick = (edge === 'start' ? annotation.startTick : annotation.endTick) as number;
+  const beat = (edge === 'start' ? annotation.startBeat : annotation.endBeat) as number;
   return {
     id,
     edge,
-    from: { seconds: annotation[edge], tick: isTickBasedAnnotation(annotation) ? tick : null },
+    from: { seconds: annotation[edge], beat: isBeatBasedAnnotation(annotation) ? beat : null },
     before: byId(current),
     touched: new Map(),
     seen: new Map(),
@@ -131,8 +133,8 @@ export function startAnnotationEdgeDrag(
  * nothing differs.
  *
  * Null when the drag is over: the dragged annotation is gone, or the app has
- * changed its times (`start`, `end`, `startTick` or `endTick`; in a tick-based
- * list the ticks alone, whose seconds follow them). What is written then is
+ * changed its times (`start`, `end`, `startBeat` or `endBeat`; in a beat-based
+ * list the beats alone, whose seconds follow them). What is written then is
  * `annotationsBeforeEdgeDrag`. A change to a neighbour or to any other annotation does not
  * end the drag.
  */
@@ -165,25 +167,25 @@ export function annotationsBeforeEdgeDrag(
   return isOver(drag, held) && !isValid(back) ? held : back;
 }
 
-/** Where the pointer puts the edge, in the unit of the list. */
+/** Where the pointer puts the edge: in seconds, or in beats with a tempo. */
 function pointerEdge(
   { from }: AnnotationEdgeDrag,
   { by, snap }: AnnotationEdgeDragMove,
-  tempo: AnnotationTempo | null
+  tempo: SongTempo | null
 ): number {
   if (!tempo) {
     const at = from.seconds + by.seconds;
     return snap?.seconds ? snap.seconds(at) : at;
   }
-  const tick = from.tick as number;
-  if (by.ticks === undefined) {
-    const seconds = tempo.ticksToSeconds(tick) + by.seconds;
-    if (snap?.tick) return snap.tick(tempo.secondsToTicks(seconds));
-    return tempo.secondsToTicks(snap?.seconds ? snap.seconds(seconds) : seconds);
+  const beat = from.beat as number;
+  if (by.beats === undefined) {
+    const seconds = tempo.beatToSeconds(beat) + by.seconds;
+    if (snap?.beat) return snap.beat(tempo.secondsToBeat(seconds));
+    return tempo.secondsToBeat(snap?.seconds ? snap.seconds(seconds) : seconds);
   }
-  const at = tick + by.ticks;
-  if (snap?.tick) return snap.tick(at);
-  return snap?.seconds ? tempo.secondsToTicks(snap.seconds(tempo.ticksToSeconds(at))) : at;
+  const at = beat + by.beats;
+  if (snap?.beat) return snap.beat(at);
+  return snap?.seconds ? tempo.secondsToBeat(snap.seconds(tempo.beatToSeconds(at))) : at;
 }
 
 /**
@@ -196,7 +198,7 @@ function pointerEdge(
  * press puts back what the drag has moved.
  *
  * Null when the drag is over (`annotationsDuringEdgeDrag`), and for a
- * tick-based list without a tempo.
+ * beat-based list without a tempo.
  *
  * Whoever stores the list gives the drag to `storedAnnotationEdgeDrag`; whoever
  * only shows it (a preview) keeps the drag as it is returned.
@@ -209,12 +211,13 @@ export function moveAnnotationEdgeDrag(
   const current = annotationsDuringEdgeDrag(drag, held);
   if (!current) return null;
   const index = current.findIndex((a) => a.id === drag.id);
-  const isTicks = isTickBasedAnnotation(current[index]);
-  if (isTicks && !move.tempo) return null;
+  const isBeats = isBeatBasedAnnotation(current[index]);
+  if (isBeats && !move.tempo) return null;
 
   const origin = annotationsBeforeEdgeDrag(drag, held);
   const { by, linkEndpoints, duration } = move;
-  const tempo = isTicks ? move.tempo : null;
+  const tempo = isBeats ? move.tempo : null;
+  const to = pointerEdge(drag, move, tempo);
   const list =
     by.seconds === 0
       ? origin
@@ -222,7 +225,7 @@ export function moveAnnotationEdgeDrag(
           current,
           index,
           edge: drag.edge,
-          to: pointerEdge(drag, move, tempo),
+          to: tempo ? beatUnits(to) : to,
           tempo,
           origin,
           linkEndpoints,

@@ -345,13 +345,13 @@ describe('addRecordedClip peak scale (audit wave 5)', () => {
       start: 1,
       duration: 2,
       offset: 0,
-      startTick: undefined,
+      startBeat: undefined,
     });
     const [clipId] = [...host._clipSources.keys()];
     expect(host._clipOffsets.get(clipId)).toEqual({
       offsetSamples: 0,
       durationSamples: 96000,
-      timeline: { start: 1, duration: 2, offset: 0, startTick: undefined },
+      timeline: { start: 1, duration: 2, offset: 0, startBeat: undefined },
     });
     await new Promise((r) => setTimeout(r, 0));
   });

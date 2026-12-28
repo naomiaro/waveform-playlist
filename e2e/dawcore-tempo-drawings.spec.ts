@@ -4,7 +4,7 @@
  * and in a glide.
  *
  * The clip has a short note, or a burst of noise, every half second. Where each
- * was drawn is read back from the canvases and compared with its tick.
+ * was drawn is read back from the canvases and compared with its beat.
  */
 import { test, expect, type Page } from '@playwright/test';
 
@@ -14,27 +14,27 @@ const SRC = '/@fs' + process.cwd() + '/packages';
 const RATE = 48000;
 const SECONDS = 7;
 const TIMES = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5];
+/** The ticks of a beat in `ticks-per-pixel`, and of the native transport. */
+const TICKS_PER_BEAT = 960;
 /** The clip fills more than one canvas of 1000 px. */
 const TICKS_PER_PIXEL = 5;
-const START_TICK = 1920;
+const START_BEAT = 2;
 /** Half the tempo 1.5 s into the clip, then a glide to twice the first one. */
 const TEMPOS = [
-  { tick: 0, bpm: 120 },
-  { tick: START_TICK + 2880, bpm: 60 },
-  { tick: START_TICK + 4800, bpm: 60 },
-  { tick: START_TICK + 9600, bpm: 240, interpolation: 'linear' },
+  { beat: 0, bpm: 120 },
+  { beat: START_BEAT + 3, bpm: 60 },
+  { beat: START_BEAT + 5, bpm: 60 },
+  { beat: START_BEAT + 10, bpm: 240, interpolation: 'linear' },
 ];
 
 type Kind = 'midi' | 'spectrogram';
-/** Where the view gets the tempo from: the song itself, or the page's tick callbacks. */
-type Tempo = 'the song' | 'tick callbacks';
 
 /** Puts one track with the clip on a page of its own, and gives the pixels its sounds play at. */
-async function openClip(page: Page, kind: Kind, from: Tempo): Promise<number[]> {
+async function openClip(page: Page, kind: Kind): Promise<number[]> {
   await page.goto(`${BASE}/spectrogram.html`);
   await page.waitForFunction(() => customElements.get('daw-editor') !== undefined);
   return page.evaluate(
-    async ({ src, kind, hasCallbacks, rate, seconds, times, ticksPerPixel, startTick, tempos }) => {
+    async ({ src, kind, rate, seconds, times, ticksPerPixel, ticksPerBeat, startBeat, tempos }) => {
       const { NativePlayoutAdapter } = await import(
         /* @vite-ignore */ `${src}/transport/src/index.ts`
       );
@@ -46,12 +46,6 @@ async function openClip(page: Page, kind: Kind, from: Tempo): Promise<number[]> 
         ticksPerPixel,
         adapter,
       });
-      if (hasCallbacks) {
-        Object.assign(editor, {
-          secondsToTicks: (s: number) => transport.timeToTick(s),
-          ticksToSeconds: (tick: number) => transport.tickToTime(tick),
-        });
-      }
       document.body.replaceChildren(editor);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const api = editor as any;
@@ -67,17 +61,20 @@ async function openClip(page: Page, kind: Kind, from: Tempo): Promise<number[]> 
       for (const time of times) {
         for (let i = 0; i < rate / 20; i++) data[time * rate + i] = Math.random() * 1.6 - 0.8;
       }
-      const clipStart = transport.tickToTime(startTick);
+      const clipStart = transport.tickToTime(startBeat * ticksPerBeat);
+      /** Beats from the clip's start to `time` seconds into it, by the transport that plays it. */
+      const beatsAt = (time: number) =>
+        transport.timeToTick(clipStart + time) / ticksPerBeat - startBeat;
       const midiNotes = times.map((time) => ({
         midi: 60,
         name: 'C4',
-        startBeat: (transport.timeToTick(clipStart + time) - startTick) / adapter.ppqn,
+        startBeat: beatsAt(time),
         durationBeats: 0.05,
         velocity: 1,
       }));
       const times_ = {
         start: clipStart,
-        startTick,
+        startBeat,
         offset: 0,
         duration: seconds,
         sourceDuration: seconds,
@@ -98,17 +95,17 @@ async function openClip(page: Page, kind: Kind, from: Tempo): Promise<number[]> 
         const spectrogramConfig = { fftSize: 64, hopSize: 16 };
         await api.updateTrack('t', { renderMode: 'spectrogram', spectrogramConfig });
       }
-      return times.map((s) => (transport.timeToTick(clipStart + s) - startTick) / ticksPerPixel);
+      return times.map((s) => (beatsAt(s) * ticksPerBeat) / ticksPerPixel);
     },
     {
       src: SRC,
       kind,
-      hasCallbacks: from === 'tick callbacks',
       rate: RATE,
       seconds: SECONDS,
       times: TIMES,
       ticksPerPixel: TICKS_PER_PIXEL,
-      startTick: START_TICK,
+      ticksPerBeat: TICKS_PER_BEAT,
+      startBeat: START_BEAT,
       tempos: TEMPOS,
     }
   );
@@ -157,54 +154,52 @@ const box = (page: Page) =>
     return { left, width };
   });
 
-for (const from of ['the song', 'tick callbacks'] as const) {
-  test.describe(`a tempo that changes inside a clip, by ${from}`, () => {
-    test(
-      'notes are drawn at the time they play',
-      { tag: ['@webcomponents', '@midi'] },
-      async ({ page }) => {
-        const pixels = await openClip(page, 'midi', from);
-        expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
-        await expectAt(page, ['daw-piano-roll', 60, 1], pixels);
-      }
-    );
+test.describe('a tempo that changes inside a clip', () => {
+  test(
+    'notes are drawn at the time they play',
+    { tag: ['@webcomponents', '@midi'] },
+    async ({ page }) => {
+      const pixels = await openClip(page, 'midi');
+      expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
+      await expectAt(page, ['daw-piano-roll', 60, 1], pixels);
+    }
+  );
 
-    test(
-      'a spectrogram shows each sound at the time it plays',
-      { tag: ['@webcomponents', '@spectrogram'] },
-      async ({ page }) => {
-        const pixels = await openClip(page, 'spectrogram', from);
-        expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
-        await expectAt(page, ['daw-spectrogram', 250, 40], pixels);
-      }
-    );
+  test(
+    'a spectrogram shows each sound at the time it plays',
+    { tag: ['@webcomponents', '@spectrogram'] },
+    async ({ page }) => {
+      const pixels = await openClip(page, 'spectrogram');
+      expect(pixels[pixels.length - 1]).toBeGreaterThan(1000);
+      await expectAt(page, ['daw-spectrogram', 250, 40], pixels);
+    }
+  );
 
-    test(
-      'an audio clip dragged off the change is dropped where and as wide as it was held',
-      { tag: ['@webcomponents', '@spectrogram'] },
-      async ({ page }) => {
-        await openClip(page, 'spectrogram', from);
-        await page.evaluate(() => {
-          const editor = document.getElementById('tempo')!;
-          Object.assign(editor, { clipHeaders: true, interactiveClips: true, ticksPerPixel: 40 });
-        });
-        const header = page.locator('#tempo .clip-header');
-        await expect(header).toBeVisible();
-        const first = await box(page);
-        const at = (await header.boundingBox())!;
-        await page.mouse.move(at.x + 20, at.y + 5);
-        await page.mouse.down();
-        await page.mouse.move(at.x + 320, at.y + 5, { steps: 5 });
-        await expect.poll(async () => (await box(page)).left).toBeCloseTo(first.left + 300, 0);
-        const held = await box(page);
-        // 7 s that all play in the fast part, or in it and before it.
-        expect(Math.abs(held.width - first.width)).toBeGreaterThan(20);
-        await page.mouse.up();
-        await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
-        const dropped = await box(page);
-        expect(Math.abs(dropped.left - held.left)).toBeLessThanOrEqual(1);
-        expect(Math.abs(dropped.width - held.width)).toBeLessThanOrEqual(1);
-      }
-    );
-  });
-}
+  test(
+    'an audio clip dragged off the change is dropped where and as wide as it was held',
+    { tag: ['@webcomponents', '@spectrogram'] },
+    async ({ page }) => {
+      await openClip(page, 'spectrogram');
+      await page.evaluate(() => {
+        const editor = document.getElementById('tempo')!;
+        Object.assign(editor, { clipHeaders: true, interactiveClips: true, ticksPerPixel: 40 });
+      });
+      const header = page.locator('#tempo .clip-header');
+      await expect(header).toBeVisible();
+      const first = await box(page);
+      const at = (await header.boundingBox())!;
+      await page.mouse.move(at.x + 20, at.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 320, at.y + 5, { steps: 5 });
+      await expect.poll(async () => (await box(page)).left).toBeCloseTo(first.left + 300, 0);
+      const held = await box(page);
+      // 7 s that all play in the fast part, or in it and before it.
+      expect(Math.abs(held.width - first.width)).toBeGreaterThan(20);
+      await page.mouse.up();
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+      const dropped = await box(page);
+      expect(Math.abs(dropped.left - held.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(dropped.width - held.width)).toBeLessThanOrEqual(1);
+    }
+  );
+});

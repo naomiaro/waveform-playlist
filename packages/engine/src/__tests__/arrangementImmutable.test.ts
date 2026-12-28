@@ -19,9 +19,7 @@ import { sampleClip, toSamples } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {
@@ -177,7 +175,7 @@ describe('a change replaces only what changed', () => {
     '%s copies the track and its clips on the way in: writing to what was given changes nothing',
     (_, run) => {
       const arrangement = new Arrangement({ timeBase: timeBase() });
-      const ticked = { ...clip('t1', 48000), startTick: 1920 };
+      const ticked = { ...clip('t1', 48000), startBeat: 2 };
       const given = track('A', [ticked]);
 
       run(arrangement, given);

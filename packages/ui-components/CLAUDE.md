@@ -227,7 +227,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 **Two modes in SmartScale, both from core:**
 
 - **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, labels from `formatRulerTime`).
-- **Beats & bars:** `computeMusicalTicks` with PPQN 192 (the transport's) and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
+- **Beats & bars:** `computeMusicalTicks` with core's `PPQN` (192), a resolution of the view alone, and one meter entry, and a `pixelOf` that puts a tick at the pixel a clip starting at it is drawn at (`Math.floor(ticksToSamples(tick) / samplesPerPixel)`).
 
 **Label spacing:** core thins the labels by their width, a character width times the label's length; `SmartScale` passes 0.625 × the label font (0.75rem) at the root font size, followed by `useRootFontSize` (core's `observeRootFontSize` in `useSyncExternalStore`; 16 px on the server and in the hydrating render), or its `labelCharWidth` prop. Labels sit 2 px right of their tick at the top, a major label bold, minor labels in `timeMinorLabelColor`, else `timeColor` at 75 % opacity.
 

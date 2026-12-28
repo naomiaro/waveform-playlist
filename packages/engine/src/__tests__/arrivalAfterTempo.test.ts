@@ -8,7 +8,7 @@ import {
   type LoadingClip,
 } from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { mapAdapter, playAt } from './helpers/mapAdapter';
 
 const context = async () => ({ sampleRate: 48000 }) as BaseAudioContext;
@@ -114,10 +114,10 @@ const CHANGES: Change[] = [
     },
   ],
   [
-    'an engine that counts otherwise, and another tempo',
+    'another engine, and another tempo',
     (engine, arrangement) => {
       engine.dispose();
-      new EditorEngine({ adapter: mapAdapter(192), arrangement, bpm: 150 });
+      new EditorEngine({ adapter: mapAdapter(), arrangement, bpm: 150 });
     },
   ],
 ];
@@ -214,14 +214,14 @@ describe('a clip whose audio arrives after a tempo change', () => {
     expect(units(arrangement).map((clip) => clip.duration)).toEqual([9, 2, 2]);
   });
 
-  it('is on the beat it was put on, also when it arrives in a coarser count', async () => {
-    const start = 187 / 1920; // tick 187 of 960, 37.4 of 192
+  it('is on the beat it was put on, also when it arrives at another engine', async () => {
+    const start = 187 / 1920; // beat 187 / 960
     const { arrangement, engine, land } = setUp([loading('u', start), loading('v', 2)]);
     engine.dispose();
-    const coarse = playAt(arrangement, 120, 192);
+    const next = playAt(arrangement, 120);
     await land();
     expect(units(arrangement)[0].duration).toBeCloseTo(2 - start, 6); // cut: a clip of its own
-    coarse.dispose();
+    next.dispose();
     playAt(arrangement, 100);
     expect(units(arrangement)[0].start).toBeCloseTo((187 * 60) / 96000, 6);
   });

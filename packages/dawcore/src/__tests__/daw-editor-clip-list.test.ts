@@ -368,6 +368,19 @@ describe('the keys that move and trim', () => {
     const [before] = times(mounted, 'b');
     await press(mounted, 'ArrowRight', { shiftKey: true });
     expect(times(mounted, 'b')[0] - before).toBeCloseTo(60 / 110 / 960, 7);
+    // Of the tempo where the clip is, not of the first one.
+    mounted.arrangement.setMusicalTime({
+      tempos: [
+        { beat: 0, bpm: 120 },
+        { beat: 2, bpm: 40 },
+      ],
+      meters: [],
+    });
+    await mounted.editor.updateComplete;
+    const [slow] = times(mounted, 'b');
+    expect(slow).toBeGreaterThan(1);
+    await press(mounted, 'ArrowRight', { shiftKey: true });
+    expect(times(mounted, 'b')[0] - slow).toBeCloseTo(60 / 40 / 960, 7);
   });
 
   it('make one undo step of a held key, drawn while it is held', async () => {
@@ -432,7 +445,7 @@ describe('the keys that move and trim', () => {
     arrangement.setTracks(
       arrangement.getTracks().map((t) => ({
         ...t,
-        clips: t.clips.map((c) => (c.name === 'a' ? { ...c, startTick: 1920 } : c)),
+        clips: t.clips.map((c) => (c.name === 'a' ? { ...c, startBeat: 2 } : c)),
       }))
     );
     await editor.updateComplete;
@@ -1225,36 +1238,35 @@ describe('a MIDI clip', () => {
       return [left, expect.closeTo(left + roll().pixelAtBeat!(0), 6)];
     };
     const from = (left: number) => [left, 0];
-    // The edges are on ticks, 1920 a second at 120 bpm: 0.01 s is 19 of them.
-    const step = 19 / 1920;
+    const step = 0.01;
     const [start, duration] = times(mounted, name);
     await focus(mounted, name);
     down(mounted, ']');
     await editor.updateComplete;
-    expect(from(0)).toEqual(drawn());
+    expect(from(1)).toEqual(drawn());
     up(mounted, ']');
     expect(times(mounted, name)).toEqual([
-      expect.closeTo(start + step, 8),
-      expect.closeTo(duration - step, 8),
+      expect.closeTo(start + step, 5),
+      expect.closeTo(duration - step, 5),
     ]);
     await editor.updateComplete;
     const handle = option(mounted, name).querySelector('[data-boundary-edge=left]')!;
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
-    expect(from(20)).toEqual(drawn());
+    expect(from(21)).toEqual(drawn());
     expect(roll().length).toBe(parseFloat(option(mounted, name).style.width));
     timeline(mounted).dispatchEvent(pointer('pointercancel', 120));
-    expect(from(0)).toEqual(drawn());
+    expect(from(1)).toEqual(drawn());
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
     timeline(mounted).dispatchEvent(pointer('pointerup', 120));
-    expect(times(mounted, name)[0]).toBeCloseTo(start + step + 0.2, 8);
+    expect(times(mounted, name)[0]).toBeCloseTo(start + step + 0.2, 5);
     await editor.updateComplete;
     const { length } = roll();
     const end = option(mounted, name).querySelector('[data-boundary-edge=right]')!;
     end.dispatchEvent(pointer('pointerdown', 200));
     timeline(mounted).dispatchEvent(pointer('pointermove', 180));
-    expect(from(20)).toEqual(drawn());
+    expect(from(21)).toEqual(drawn());
     expect(roll().length).toBe(length - 20);
     timeline(mounted).dispatchEvent(pointer('pointercancel', 180));
   });
@@ -1263,8 +1275,8 @@ describe('a MIDI clip', () => {
     const mounted = await setup({ html: '' });
     const { editor } = mounted;
     const tempos = [
-      { tick: 0, bpm: 120 },
-      { tick: 1920, bpm: 60 },
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
     ];
     mounted.arrangement.setMusicalTime({ tempos, meters: [] });
     await editor.addTrack({

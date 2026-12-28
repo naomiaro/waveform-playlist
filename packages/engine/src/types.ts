@@ -15,9 +15,6 @@ import type { Arrangement } from './arrangement';
  */
 export interface PlayoutAdapter {
   readonly audioContext: AudioContext;
-  readonly ppqn: number;
-  /** Set the adapter's tick resolution. Optional — adapters with fixed PPQN ignore this. */
-  setPpqn?(ppqn: number): void;
   init(): Promise<void>;
   /**
    * Copies of the engine's tracks without their view fields (core's
@@ -91,9 +88,9 @@ export interface PlayoutAdapter {
   /**
    * Play at these tempos and time signatures from now on: the engine tells the
    * adapter when it is built, before the tracks, and before every change. The
-   * arrangement owns them; the ticks are counted in the ppqn the engine read
-   * from the adapter. An empty list is 120 bpm or 4/4 (core's `tempoOf`
-   * converts with it). Throw for a list that cannot be played: the change is
+   * arrangement owns them. They are placed in beats (quarter notes); an adapter
+   * that counts ticks works out its own. An empty list is 120 bpm or 4/4 (core's
+   * `tempoOf` converts with it). Throw for a list that cannot be played: the change is
    * then not made anywhere. `null`: the engine has let go of the adapter, which
    * keeps what it plays.
    *
@@ -210,8 +207,6 @@ export interface EngineState {
   isLoopEnabled: boolean;
   /** Tempo at the start of the timeline, in BPM (`arrangement.musicalTime` has all of them). */
   bpm: number;
-  /** Pulses per quarter note. */
-  ppqn: number;
   /** Whether undo is available. */
   canUndo: boolean;
   /** Whether redo is available. */
@@ -261,20 +256,13 @@ export interface EditorEngineOptions {
   /**
    * A tempo to set on the arrangement, in BPM. Default: the arrangement's own (`musicalTime`),
    * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips placed
-   * by ticks move to their beats at it, and it does not replace several tempos (a warning says so). Throws for a value
+   * by beats move to their beats at it, and it does not replace several tempos (a warning says so). Throws for a value
    * that is not a positive finite number; `undefined` or `null` takes the default.
    */
   bpm?: number;
   /**
-   * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
-   * number from 1 to 2^53 - 1. A valid `adapter.ppqn` is used before it. Either one that is given
-   * but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid
-   * one is used, else 960. `undefined` or `null` is passed over without a warning.
-   */
-  ppqn?: number;
-  /**
    * What places the clips of an audio track that has no `timebase` of its own: at a tempo change
-   * they stay where they are in time (`'seconds'`, the default) or on their beats (`'ticks'`).
+   * they stay where they are in time (`'seconds'`, the default) or on their beats (`'beats'`).
    * Between two engines the last one's holds. `setAudioTimebase()` changes it. Throws a
    * `TypeError` for anything else; `undefined` or `null` takes the default.
    */

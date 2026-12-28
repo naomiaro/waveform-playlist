@@ -12,7 +12,6 @@ function createClock() {
 function adapterOn(clock: ReturnType<typeof createClock>): PlayoutAdapter {
   return {
     audioContext: { currentTime: 0, outputLatency: 0 } as unknown as AudioContext,
-    ppqn: 960,
     init: async () => {},
     setTracks: () => {},
     play: (from) => {

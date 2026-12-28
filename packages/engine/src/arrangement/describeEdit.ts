@@ -22,6 +22,7 @@ import type { SavedState } from './history';
 import type { ArrangementEdit } from './types';
 import { decidePanLaws } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
+import { isSameBeat } from './midiClips';
 
 type AnyClip = TrackClip | LoadingClip;
 type EditFacts = Omit<ArrangementEdit, 'step'>;
@@ -108,22 +109,22 @@ function isPartOf(part: AnyClip, whole: AnyClip, isRetimed: IsRetimed): boolean 
   );
 }
 
-type WindowTicks = 'durationTicks' | 'offsetTicks';
+type WindowBeats = 'durationBeats' | 'offsetBeats';
 
-/** Whether a MIDI clip has the same ticks in `field`; null for audio, and while nobody counted them. */
-function sameTicks(field: WindowTicks, was: AnyClip, is: AnyClip): boolean | null {
-  if (!isMidiClip(was) || !isMidiClip(is) || was[field] == null) return null;
-  return was[field] === is[field];
+/** Whether a MIDI clip has the same beats in `field`; null for audio. */
+function sameBeats(field: WindowBeats, was: AnyClip, is: AnyClip): boolean | null {
+  if (!isMidiClip(was) || !isMidiClip(is)) return null;
+  return isSameBeat(was[field], is[field]);
 }
 
 function changeOfClip(was: AnyClip, is: AnyClip): ArrangementEditKind {
-  // A MIDI clip keeps its length in ticks where a move takes it to another tempo.
+  // A MIDI clip keeps its length in beats where a move takes it to another tempo.
   // In units also the length of a clip that is loading changes with its start.
   const isSameLength =
-    sameTicks('durationTicks', was, is) ??
+    sameBeats('durationBeats', was, is) ??
     (was.duration === is.duration || lengthUnits(was) === lengthUnits(is));
   const isSameStart = startUnits(was) === startUnits(is);
-  const isSameOffset = sameTicks('offsetTicks', was, is) ?? sourceStart(was) === sourceStart(is);
+  const isSameOffset = sameBeats('offsetBeats', was, is) ?? sourceStart(was) === sourceStart(is);
   if (!isSameLength || !isSameOffset) return 'clipTrim';
   return isSameStart ? 'clipChange' : 'clipMove';
 }

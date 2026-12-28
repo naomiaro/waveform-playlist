@@ -38,7 +38,7 @@ import {
   useShortcutsEditor,
   useZoomOptional,
 } from '../contexts/providerContexts';
-import { warnNoTempo } from '../utils/annotationTickBased';
+import { warnNoTempo } from '../utils/annotationBeatBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 

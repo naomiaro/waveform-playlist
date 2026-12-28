@@ -41,7 +41,6 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     setMusicalTime: vi.fn(),
@@ -113,7 +112,7 @@ describe('a MIDI clip without a duration (#1065)', () => {
     expect(await settled(editor, track.trackId)).toBe('ready');
     expect(clipErrors).toEqual([]);
     // The note ends at beat 4, two seconds in.
-    expect(clipsOf(editor)[0]).toMatchObject({ duration: 1.75, durationTicks: 3360 });
+    expect(clipsOf(editor)[0]).toMatchObject({ duration: 1.75, durationBeats: 3.5 });
   });
 
   it('a clip that has entered keeps its length when duration 0 is asked for with new notes', async () => {
@@ -146,7 +145,7 @@ describe('a MIDI clip without a duration (#1065)', () => {
 
   it('is measured at the tempo of the song for a clip that would overlap it', async () => {
     const { editor, clipErrors } = makeEditor();
-    editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+    editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
     const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     const next = midiClipEl(0.5);
@@ -159,7 +158,7 @@ describe('a MIDI clip without a duration (#1065)', () => {
   });
 });
 
-describe('a time set on a MIDI clip counts before the ticks it had', () => {
+describe('a time set on a MIDI clip counts before the beats it had', () => {
   it('its offset, its duration and its start', async () => {
     const { editor, clipErrors } = makeEditor();
     const clip = midiClipEl(0, 4); // the notes end at 0.5 s
@@ -167,15 +166,15 @@ describe('a time set on a MIDI clip counts before the ticks it had', () => {
     editor.appendChild(track);
     await settled(editor, track.trackId);
     clip.offset = 0.25;
-    expect(clipsOf(editor)[0]).toMatchObject({ offset: 0.25, offsetTicks: 480, duration: 4 });
+    expect(clipsOf(editor)[0]).toMatchObject({ offset: 0.25, offsetBeats: 0.5, duration: 4 });
     clip.duration = 3;
     expect(clipsOf(editor)[0]).toMatchObject({
-      offsetTicks: 480,
+      offsetBeats: 0.5,
       duration: 3,
-      durationTicks: 5760,
+      durationBeats: 6,
     });
     clip.start = 1;
-    expect(clipsOf(editor)[0]).toMatchObject({ start: 1, startTick: 1920, durationTicks: 5760 });
+    expect(clipsOf(editor)[0]).toMatchObject({ start: 1, startBeat: 2, durationBeats: 6 });
     expect(clipErrors).toEqual([]);
   });
 });

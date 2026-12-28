@@ -18,10 +18,9 @@ import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import type { IdsChange } from '../annotations/track-flush';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
-
-/** Given ticks only: the element's `end` is then 0, which no tempo gives an end after beat zero. */
-const hasNoSeconds = (a: AnnotationData) => a.end === 0;
+import { isBeatBasedAnnotation } from '@waveform-playlist/core';
+import type { SongTempo } from '@waveform-playlist/core';
+import { pixelAtBeat } from '../utils/beat-view';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
@@ -35,10 +34,8 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   readonly isPaused: boolean;
   readonly currentTime: number;
   effectiveSampleRate: number;
-  /** The seconds of an annotation's tick, by the tempos that place the clips. */
-  _ticksToSeconds(ticks: number): number;
-  /** False between two engines: the seconds an annotation has stay. */
-  readonly _hasAnnotationTempo: boolean;
+  /** The tempo that places the clips, and the annotations placed in beats. */
+  _songTempo(): SongTempo;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
   /** From the press on an edge of an annotation to its release or its cancel. */
@@ -77,7 +74,7 @@ export interface AnnotationLanePointer {
 /**
  * Registers <daw-annotation-track> light-DOM children, subscribes to each
  * track's store (#983) and renders their timeline lanes inside the editor's
- * shadow DOM. It owns the tempo sweep that derives the seconds of tick-based
+ * shadow DOM. It owns the tempo sweep that derives the seconds of beat-based
  * annotations. Drag interactions live in interactions/annotation-drag.ts.
  */
 export class AnnotationController implements ReactiveController {
@@ -253,7 +250,7 @@ export class AnnotationController implements ReactiveController {
 
   /**
    * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
-   * seconds set on a live tick-based annotation is refused), its store is
+   * seconds set on a live beat-based annotation is refused), its store is
    * subscribed to (each change sweeps and redraws), and the sweep runs once.
    * The lanes are in the page's order of the elements.
    */
@@ -307,13 +304,10 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
-   * The tempo sweep: the seconds of every tick-based annotation, derived from
-   * its ticks with the host's tempo, written to the track's store in one
+   * The tempo sweep: the seconds of every beat-based annotation, derived from
+   * its beats with the host's tempo, written to the track's store in one
    * write when any differ (core's `createAnnotationSecondsSweep`). Runs on every
-   * store change, on registration, and when the editor's bpm, ppqn or tempo
-   * callbacks change. While there is no tempo (between two engines) only the
-   * annotations that have no seconds yet get them, at the editor's bpm; the
-   * others keep theirs until the next engine.
+   * store change, on registration, and when the tempo changes.
    */
   deriveSecondsCaches(): void {
     for (const track of this._tracks) this._sweep(track);
@@ -324,19 +318,18 @@ export class AnnotationController implements ReactiveController {
     if (held) return held();
     const owner = trackOwner(track);
     const sweep = createAnnotationSecondsSweep({
-      annotations: () =>
-        this._host._hasAnnotationTempo ? owner.list() : owner.list().filter(hasNoSeconds),
+      annotations: () => owner.list(),
       // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
       update: (fn) => void owner.write(fn, undefined, { userEdit: false }),
-      tempo: () => (ticks) => this._host._ticksToSeconds(ticks),
+      tempo: () => this._host._songTempo().beatToSeconds,
       warn: (message) => console.warn('[dawcore] daw-' + message),
     });
     this._sweeps.set(track, sweep);
     sweep();
   }
 
-  /** Pixel geometry for one annotation box. Tick-based annotations in beats
-   * mode use CLIP-IDENTICAL tick math (round(tick / ticksPerPixel)) so they
+  /** Pixel geometry for one annotation box. Beat-based annotations in beats
+   * mode use the clips' own math (the rounded pixel of the beat) so they
    * align pixel-exactly with <daw-grid>; everything else uses the floor-based
    * seconds math (temporal mode reads the always-fresh seconds cache). */
   boxGeometry(
@@ -345,9 +338,9 @@ export class AnnotationController implements ReactiveController {
     sampleRate: number,
     ticksPerPixel: number | null = null
   ): { left: number; width: number } {
-    if (ticksPerPixel !== null && ticksPerPixel > 0 && isTickBased(a)) {
-      const left = Math.round((a.startTick as number) / ticksPerPixel);
-      const width = Math.round((a.endTick as number) / ticksPerPixel) - left;
+    if (ticksPerPixel !== null && ticksPerPixel > 0 && isBeatBasedAnnotation(a)) {
+      const left = Math.round(pixelAtBeat(a.startBeat as number, { ticksPerPixel }));
+      const width = Math.round(pixelAtBeat(a.endBeat as number, { ticksPerPixel })) - left;
       return { left, width };
     }
     const left = Math.floor((a.start * sampleRate) / spp);

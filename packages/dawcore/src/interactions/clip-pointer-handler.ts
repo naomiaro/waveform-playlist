@@ -12,13 +12,12 @@ import type {
   ClipSegment,
   PixelAtBeat,
   SnapTo,
-  MeterEntry,
+  MeterChange,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
 import {
   constrainClipDrag,
-  songTempoOf,
   timesAfterMove,
   timesAfterTrim,
   trackClipSpans,
@@ -27,6 +26,7 @@ import type { Arrangement, ClipSpan, ClipTimes } from '@waveform-playlist/engine
 import { watchClipBox, type ClipBoxHost } from './drag-watch';
 import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
+import { beatAtPixel } from '../utils/beat-view';
 import { snapSecondsAt } from './snap-position';
 import { waitsForHold } from './touch-hold';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
@@ -70,11 +70,8 @@ export interface ClipPointerHost extends ClipBoxHost {
    */
   readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe' | 'musicalTime'>;
   readonly shadowRoot: ShadowRoot | null;
-  readonly bpm: number;
-  readonly ppqn: number;
-  readonly _meterEntries: readonly MeterEntry[];
+  readonly _meters: readonly MeterChange[];
   readonly snapTo: SnapTo;
-  readonly _secondsToTicks: (seconds: number) => number;
   dispatchEvent(event: Event): boolean;
   readonly touchOptimized: boolean;
   /** Focuses and selects the clip whose header or trim handle is pressed (#1113). */
@@ -89,17 +86,15 @@ export interface ClipPointerHost extends ClipBoxHost {
   /**
    * Re-extract peaks for a clip at new times (seconds) from cached
    * WaveformData: its end in the source is counted from all three (#1064).
-   * With the clip's `startTick` where its start has not moved: the editor draws
-   * a clip from there, which can be half a tick from its seconds.
    */
   _reextractClipPeaks(
     clipId: ClipId,
-    times: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'offset' | 'duration'>
   ): ClipPeakSlice | null;
   /** The stretches of even tempo of a clip at these times, for its spectrogram;
    *  undefined where it has one tempo. */
   _secondsSegments(
-    times: Pick<TrackClip, 'start' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'duration'>
   ): readonly ClipSegment[] | undefined;
   /** Whether the pixels of one clip can be of different lengths. */
   readonly _hasTempoSegments: boolean;
@@ -107,12 +102,7 @@ export interface ClipPointerHost extends ClipBoxHost {
   _pixelAtBeat(times: ClipTimes): PixelAtBeat;
   /** The box of a clip at these times, in pixels of the timeline. */
   _drawnBox(times: ClipTimes): { readonly clipLeft: number; readonly width: number };
-  /** Where a clip at these times is drawn to start, in seconds: its fades are measured from there. */
-  _drawnStart(times: ClipTimes): number;
 }
-
-/** Where a drag shows the clip: as `ClipTimes`, with the tick an audio clip keeps. */
-type TrimmedTimes = ClipTimes;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
 
@@ -170,7 +160,7 @@ export class ClipPointerHandler {
    * The anchor is the absolute time being moved (e.g., clip start for
    * move/left-trim, clip end for right-trim). Snapping the absolute
    * position — not just the delta — ensures clips land exactly on grid lines
-   * even if they started off-grid. In beats mode the pointer moves in ticks;
+   * even if they started off-grid. In beats mode the pointer moves in beats;
    * in temporal mode the delta is a whole number of samples at the editor's
    * rate, as a pixel is. With no snap the delta is the pointer's. A pointer
    * at its press moves nothing, also a clip or an edge that is off the grid.
@@ -179,8 +169,9 @@ export class ClipPointerHandler {
     if (totalDeltaPx === 0) return 0;
     const h = this._host;
     if (h.scaleMode === 'beats') {
-      const targetTick = h._secondsToTicks(anchor) + totalDeltaPx * h.ticksPerPixel;
-      const snapped = snapSecondsAt(h, h._ticksToSeconds(targetTick), targetTick);
+      const tempo = h._songTempo();
+      const beat = tempo.secondsToBeat(anchor) + beatAtPixel(totalDeltaPx, h);
+      const snapped = snapSecondsAt(h, tempo.beatToSeconds(beat), beat);
       return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
     }
     // A whole sample is a whole grid unit at every common rate (core's
@@ -220,10 +211,10 @@ export class ClipPointerHandler {
   private _committing = false;
 
   /** Where a drag shows the clip of that id now; null when it is drawn where it is. */
-  trimmedTimes(clipId: ClipId): TrimmedTimes | null {
+  trimmedTimes(clipId: ClipId): ClipTimes | null {
     return clipId === this._clipId ? this._heldTimes : null;
   }
-  private _heldTimes: TrimmedTimes | null = null;
+  private _heldTimes: ClipTimes | null = null;
 
   /** True when a clip is dragged and is drawn at another place or width than when the
    *  drag measured its box: the tempo under it changed, or the zoom. */
@@ -355,7 +346,7 @@ export class ClipPointerHandler {
   /** The fade drawings of the trimmed clip, at the bounds the drag draws (`fades`). */
   private _previewFades(times: ClipTimes): void {
     if (this._clipContainer && this._clip) {
-      const start = this._host._drawnStart(times);
+      const { start } = times;
       previewClipFades(this._clipContainer, this._host, this._clip, start, times.duration);
     }
   }
@@ -425,10 +416,16 @@ export class ClipPointerHandler {
       const index = clip ? this._moveSorted.indexOf(clip) : -1;
       const delta =
         clip && index !== -1
-          ? constrainClipDrag(clip, totalSnappedDelta, this._moveSorted, index, this._tempo)
+          ? constrainClipDrag(
+              clip,
+              totalSnappedDelta,
+              this._moveSorted,
+              index,
+              this._host._songTempo()
+            )
           : totalSnappedDelta;
       this._cumulativeDelta = delta;
-      if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo));
+      if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._host._songTempo()));
     } else {
       // Trim: constrain delta using engine's full collision/bounds logic,
       // then track for visual feedback. Engine called once at pointerup.
@@ -586,23 +583,14 @@ export class ClipPointerHandler {
       start: this._originalStart,
       offset: this._originalOffset,
       duration: this._originalDuration,
-      startTick: this._clip?.startTick,
-      durationTicks: this._clip?.durationTicks,
-      offsetTicks: this._clip?.offsetTicks,
     };
   }
 
-  private get _tempo() {
-    return songTempoOf(this._host.arrangement);
-  }
-
   /** The times the release will give the trimmed clip. */
-  private _trimTimes(edge: 'left' | 'right', delta: number): TrimmedTimes {
+  private _trimTimes(edge: 'left' | 'right', delta: number): ClipTimes {
     const clip = this._clip;
     if (!clip) return this._originalTimes;
-    const times = timesAfterTrim(clip, edge, delta, this._tempo);
-    // An audio clip whose start stays is drawn from the tick it has.
-    return isMidiClip(clip) || edge === 'left' ? times : { ...times, startTick: clip.startTick };
+    return timesAfterTrim(clip, edge, delta, this._host._songTempo());
   }
 
   /**
@@ -653,7 +641,7 @@ export class ClipPointerHandler {
 
   /** Give the spectrograms in the clip's box the part the trim shows: each draws it
    *  anew, and keeps the picture it has in its place until then. */
-  private _showSpectrograms(times: TrimmedTimes, left: number, width: number): void {
+  private _showSpectrograms(times: ClipTimes, left: number, width: number): void {
     this._heldTimes = times;
     const segments = this._host._secondsSegments(times);
     for (const el of this._clipContainer?.querySelectorAll('daw-spectrogram') ?? []) {

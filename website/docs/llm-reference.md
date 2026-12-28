@@ -46,10 +46,11 @@ interface UseToneAdapterOptions {
    *  adapter is made (keeps an existing context's rate; Tone.js 15.1.22 ignores
    *  it, warning when the rates differ). Read when an adapter is made. */
   sampleRate?: number;
-  /** Ticks per quarter note: a whole number from 1, 192 when not given. A given one is also
-   *  Tone.getTransport().PPQ, so "480i" in your own Tone.js parts counts the ticks of a clip's
-   *  startTick (make the parts once the provider is ready: with some on the Transport already
-   *  its PPQ stays, with a warning). Read when an adapter is made. */
+  /** Ticks per quarter note, a whole number from 1; 192 when not given, as in Tone.js. A given
+   *  one is also the PPQ of Tone.getTransport(), so that "480i" in your own Tone.js parts is the
+   *  beat at ppqn: 480. Tone.js does not convert parts it has: make them once the provider is
+   *  ready. With some on its Transport already its PPQ stays, with a warning. The song is in
+   *  beats and does not depend on it. Read when an adapter is made. */
   ppqn?: number | undefined;
   /** Output latency in seconds, when you know it better than the browser: the playhead waits
    *  for it, and a take skips it when roundTripLatency is not given. A change reaches the
@@ -99,7 +100,7 @@ interface WebAudioProviderProps {
   /** The owner of the annotations (#867): make it with `useCreateAnnotationStore`
    *  (see "Annotation Store") and change the annotations with its methods. The
    *  provider publishes what it holds and keeps no copy; it writes one thing,
-   *  the seconds of tick-based annotations at the engine's tempo (#1099).
+   *  the seconds of beat-based annotations at the arrangement's tempo (#1099).
    *  Without it there are no annotations. The same prop on both providers. */
   annotationStore?: AnnotationStore;
   /** The three annotation options; the annotations are `annotationStore`'s. */
@@ -225,7 +226,7 @@ function clipFadeLengths(
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
 // The drawn widths in whole pixels of a clip's fades: each clipFadeLengths length in samples over
 // the zoom, rounded down (0 when that is not a finite number). Both editors draw a fade this wide in
-// time mode (dawcore's beats mode measures a fade from the ticks of its two ends).
+// time mode (dawcore's beats mode measures a fade from the beats of its two ends).
 function clipFadePixelWidths(
   clipDuration: number,
   fadeIn: Fade | null | undefined,
@@ -1034,7 +1035,7 @@ interface TrackReorderPreviewContextValue {
 
 ```typescript
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by beats. */
 interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -1139,7 +1140,7 @@ type ClipId = string & { readonly __idOf?: 'clip' };
 // page served over plain HTTP, where crypto.randomUUID() does not exist.
 
 type TrackKind = 'audio' | 'midi';
-type Timebase = 'seconds' | 'ticks'; // isTimebase(value); timebaseOf(track, audioDefault): what places the clips of a track
+type Timebase = 'seconds' | 'beats'; // isTimebase(value); timebaseOf(track, audioDefault): what places the clips of a track
 
 interface ClipTrack {
   readonly id: TrackId;
@@ -1151,8 +1152,8 @@ interface ClipTrack {
   readonly volume: number;         // 0.0 to 1.0+
   readonly pan: number;            // -1.0 to 1.0
   readonly panLaw?: PanLaw;        // The law the track ENTERS with (default 'auto'); the arrangement's mixer holds the live value
-  readonly timebase?: Timebase;    // What places its clips at a tempo change: 'seconds' (they stay) or 'ticks' (they stay on their beats).
-                                   // Default: 'ticks' for a MIDI track (which refuses 'seconds'), the engine's audioTimebase for an audio track
+  readonly timebase?: Timebase;    // What places its clips at a tempo change: 'seconds' (they stay) or 'beats' (they stay on their beats).
+                                   // Default: 'beats' for a MIDI track (which refuses 'seconds'), the engine's audioTimebase for an audio track
   readonly color?: string;
   readonly height?: number;
   readonly renderMode?: RenderMode;  // Audio tracks only. A MIDI track is always drawn as a piano roll
@@ -1166,11 +1167,11 @@ type TrackClip = AudioClip | MidiClip;   // Told apart by the notes: clip.midiNo
                                          // The fields of the other kind are typed `undefined` on each
 type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip;   // A new clip of the kind of T; TrackClip for either
 
-interface AudioClip {                // Make one with createClipFromSeconds / createClipFromTicks
+interface AudioClip {                // Make one with createClipFromSeconds / createClipFromBeats
   readonly id: ClipId;
   readonly audioBuffer?: AudioBuffer;
-  readonly start: number;            // Where it starts on the timeline (on a track placed by ticks, worked out from startTick)
-  readonly startTick?: number;       // The same in ticks. Decides the place on a track placed by ticks; else worked out from start
+  readonly start: number;            // Where it starts on the timeline (on a track placed by beats, worked out from startBeat)
+  readonly startBeat?: number;       // The same in quarter notes from 0. Decides the place on a track placed by beats; else worked out from start
   readonly duration: number;         // How much of its audio plays
   readonly offset: number;           // Where in its audio playing starts
   readonly sourceDuration: number;   // Length of the whole source (the bound of a right trim): the buffer's duration when there is one
@@ -1185,22 +1186,22 @@ interface AudioClip {                // Make one with createClipFromSeconds / cr
 interface MidiNoteData {
   readonly midi: number;             // 0-127
   readonly name: string;             // 'C4'
-  readonly startBeat: number;        // Quarter notes from where the clip's notes begin, 0 or more. 1 is one quarter note at every ppqn and in every time signature
+  readonly startBeat: number;        // Quarter notes from where the clip's notes begin, 0 or more. 1 is one quarter note in every time signature
   readonly durationBeats: number;    // Quarter notes, above 0
   readonly velocity: number;         // 0-1
   readonly channel?: number;         // 0-indexed; 9 = GM percussion
 }
 
 // A MIDI clip's source is its notes. It has no gain and no fades: its loudness is the track's volume
-// and each note's velocity. It keeps its beats: its ticks count, and its seconds are worked out from them at the
-// song's tempos (once an engine has counted them), again after a tempo change and after a move to another tempo.
+// and each note's velocity. Its beats count, and its seconds are worked out from them at the song's tempos,
+// again after a tempo change and after a move to another tempo.
 interface MidiClip {                 // What an arrangement holds. Make one with createMidiClip
   readonly id: ClipId;
   readonly midiNotes: readonly MidiNoteData[];   // In beats from where the notes begin, not from the clip's window; may be empty
   readonly midiChannel?: number;     // 0-indexed; 9 = GM percussion
   readonly midiProgram?: number;     // 0-127
-  readonly startTick?: number; readonly durationTicks?: number; readonly offsetTicks?: number;   // Whole ticks. Missing until an engine has given the clip its ticks
-  readonly start: number; readonly duration: number; readonly offset: number;   // Seconds, worked out from the ticks
+  readonly startBeat?: number; readonly durationBeats?: number; readonly offsetBeats?: number;   // Quarter notes. An arrangement gives every clip it takes all three
+  readonly start: number; readonly duration: number; readonly offset: number;   // Seconds, worked out from the beats
   readonly sourceDuration: number;   // Seconds: to the end of the last note or of the clip's window, whichever is later
   readonly name?: string; readonly color?: string;
 }
@@ -1209,11 +1210,16 @@ createClipFromSeconds(options: {
   start: number; duration?: number /* default: the rest of the source after offset, on the grid */; offset?: number /* default 0 */;
   audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; src?: ClipSource;
   sourceDuration?: number;  // Required (else it throws) when there is neither an audioBuffer nor waveformData; ignored beside an audioBuffer
-  startTick?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
+  startBeat?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
 }): AudioClip;
-createClipFromTicks(options: /* the same without start, plus */ {
-  startTick: number; ticksToSeconds?: (tick: number) => number; bpm?: number; ppqn?: number;
-}): AudioClip;
+createClipFromBeats(options: /* CreateClipOptionsBeats: the same without start and startBeat, plus */ {
+  startBeat: number;  // Quarter notes from 0
+} & (
+  | { musicalTime: Pick<MusicalTime, 'tempos'>; bpm?: undefined }  // An arrangement's: arrangement.musicalTime
+  | { bpm: number; musicalTime?: undefined }  // A song of one tempo
+)): AudioClip;  // start is worked out from startBeat; duration and offset are in seconds
+// createClipFromBeats throws a TypeError without musicalTime and bpm, and a RangeError for a startBeat that is no
+// place in a song or for tempos that are no list of a song's.
 // Both throw a RangeError, beginning with their own name, for a start, an offset, an end or an end in
 // the source at or past CLIP_TIME_LIMIT_SECONDS; with no duration, for an offset at or past the end
 // of the source (no length left); and for a given duration whose end in the source (offset + duration)
@@ -1227,15 +1233,15 @@ type NewTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (TrackClip
 
 createMidiClip(options: {
   midiNotes: readonly MidiNoteData[];   // Required; [] for a clip with no notes yet
-  start?: number; startTick?: number;         // Default 0. Each time in seconds or in ticks; the ticks count when both are given
-  duration?: number; durationTicks?: number;  // Default: to the end of the last note, at least one quarter note
-  offset?: number; offsetTicks?: number;      // Default 0: where in the notes the clip starts playing
+  start?: number; startBeat?: number;         // Default 0. Each time in seconds or in beats; the beats count when both are given
+  duration?: number; durationBeats?: number;  // Default: to the end of the last note, at least one quarter note
+  offset?: number; offsetBeats?: number;      // Default 0: where in the notes the clip starts playing
   midiChannel?: number; midiProgram?: number; name?: string; color?: string;
 }): NewMidiClip;
 // The arrangement fills in what is missing when the clip enters (arrangement.addTrack / addClip / setTracks / updateTrack,
 // createArrangement): read the clip back from getTracks() for its seconds.
 // A TypeError with no midiNotes, or for an audioBuffer or a sourceDuration; a RangeError at the time limit and for
-// ticks that are not a whole number of 0 or more (of 1 or more for durationTicks).
+// beats that are no place in a song (a number of 0 or more, less than 2^32; more than 0 for durationBeats).
 validMidiNotes(notes): MidiNoteData[];   // Without the notes that cannot be played (startBeat below 0, no length, midi not
                                          // a whole number 0-127, velocity outside 0-1): a console.warn for each.
                                          // Notes in seconds (time, no startBeat) are left out with one warning for all
@@ -1353,7 +1359,7 @@ withTake(track: ArrangementTrack, take: TrackClip, tracks: readonly ArrangementT
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
-//                                       // and createClipFromTicks take `src` and carry it onto the clip.
+//                                       // and createClipFromBeats take `src` and carry it onto the clip.
 
 interface AudioTrackOptions {
   id?: TrackId; clipId?: ClipId; name?: string;   // id and clipId: '' counts as none; name defaults to the file name of src, else 'Untitled'; the clip gets the same name
@@ -1573,7 +1579,7 @@ Both providers take the store as their `annotationStore` prop (#867). It is the 
 
 ```typescript
 interface AnnotationStore {
-  /** The current annotations, in time order (by `startTick` in a tick-based
+  /** The current annotations, in time order (by `startBeat` in a beat-based
    *  list, else by `start`; among annotations that start together, by end,
    *  so a zero-length one comes first; equal ones keep the order they were
    *  given in: `compareAnnotationOrder`). The same array until a change. Never write to it:
@@ -1650,7 +1656,7 @@ type AnnotationProblem =
   | { rule: 'overlap'; annotation: AnnotationData; other: AnnotationData };
 
 /** Which time of an annotation is out of range. */
-type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
+type AnnotationTimeField = 'start' | 'end' | 'startBeat' | 'endBeat';
 
 /** One `update` of `store`, unless the list `fn` returns breaks a rule of a
  *  list (times in range, one kind, none ending before it starts, no overlap): then nothing
@@ -1663,14 +1669,14 @@ function updateAnnotationsIfValid(
   fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
 ): AnnotationProblem | null;
 
-/** Tick-based iff both ticks are set (`null` is unset). */
-function isTickBasedAnnotation(a: { startTick?: number | null; endTick?: number | null }): boolean;
+/** Beat-based iff both beats are set (`null` is unset): its beats count, and its seconds follow them. */
+function isBeatBasedAnnotation(a: { startBeat?: number | null; endBeat?: number | null }): boolean;
 /** The store's order: by start, then by end, in the unit the rules judge in
- *  (ticks when tick-based, the clip-time grid otherwise), so a zero-length
+ *  (the beat grid when beat-based, the clip-time grid otherwise), so a zero-length
  *  annotation comes before one that starts with it. */
 function compareAnnotationOrder(
-  a: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>,
-  b: Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>
+  a: Pick<AnnotationData, 'start' | 'end' | 'startBeat' | 'endBeat'>,
+  b: Pick<AnnotationData, 'start' | 'end' | 'startBeat' | 'endBeat'>
 ): number;
 /** The rule `candidate` would break if added to `held` (a list that follows
  *  the rules), or null. A time out of range is reported first (a value that
@@ -1713,30 +1719,21 @@ interface AnnotationBoundaryUpdate {
 }
 const LINK_THRESHOLD: number; // 0.01 s: edges this close are linked
 const MIN_ANNOTATION_DURATION: number; // 0.1 s: the length a boundary edit keeps, where 0 and endLimit allow
-const ANNOTATION_LINK_THRESHOLD_TICKS: number; // 0.5: half a tick is "equal"
-function annotationMinDurationTicks(ppqn: number): number; // a 128th note, max(1, round(ppqn / 32))
-/** Unit constants of a run; the defaults are seconds. In ticks pass
- *  { linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
- *    minDuration: annotationMinDurationTicks(ppqn), endLimit: Infinity }. */
+/** Unit constants of a run; the defaults are seconds. */
 interface AnnotationBoundaryOptions {
   linkThreshold?: number; // default LINK_THRESHOLD, 0.01 s
   minDuration?: number; // default MIN_ANNOTATION_DURATION, 0.1 s
   /** The latest an end may be in this unit. Default: the last time below
    *  2^22 s on the clip-time grid, the limit of an annotation's times
-   *  (#1141). Infinity in ticks (the store judges their seconds). */
+   *  (#1141). Pass `Infinity` in a unit with no limit of its own (beats: their
+   *  seconds depend on the tempo, and the store judges those). */
   endLimit?: number;
 }
 type AnnotationEdge = 'start' | 'end';
-/** The tempo a tick-based annotation is moved with. */
-interface AnnotationTempo {
-  readonly ppqn: number; // for the shortest length, a 128th note
-  secondsToTicks(seconds: number): number;
-  ticksToSeconds(ticks: number): number;
-}
 /** One edge moved by an amount of time: what the boundary keys of both
- *  editors do, by the rules of updateAnnotationBoundaries. In a tick-based
- *  list the edge lands on a whole tick, one tick away at the least. Returns
- *  `current` itself when nothing moved, null for a tick-based annotation
+ *  editors do, by the rules of updateAnnotationBoundaries. In a beat-based
+ *  list the edge lands on the beat grid (`beatUnits`) and an annotation keeps a
+ *  128th note. Returns `current` itself when nothing moved, null for a beat-based annotation
  *  without a tempo. */
 function moveAnnotationEdge(
   current: readonly AnnotationData[],
@@ -1746,7 +1743,7 @@ interface AnnotationEdgeMove {
   id: string;
   edge: AnnotationEdge;
   by: number; // seconds; negative for earlier
-  tempo: AnnotationTempo | null; // null when there is none
+  tempo: SongTempo | null; // for a beat-based list; null when there is none
   linkEndpoints: boolean;
   duration?: number; // the latest an end may be, in seconds; default none
 }
@@ -1754,7 +1751,7 @@ interface AnnotationEdgeMove {
 interface AnnotationEdgeDrag {
   readonly id: string; // the dragged annotation
   readonly edge: AnnotationEdge;
-  readonly from: { readonly seconds: number; readonly tick: number | null }; // the edge at the press
+  readonly from: { readonly seconds: number; readonly beat: number | null }; // the edge at the press; its beat in a beat-based list
   readonly before: ReadonlyMap<string, AnnotationData>; // each annotation without the drag's moves
   readonly touched: ReadonlyMap<string, AnnotationData>; // those the drag has moved, as it wants them
   readonly seen: ReadonlyMap<string, AnnotationData>; // those, as the list held them last
@@ -1767,18 +1764,18 @@ function startAnnotationEdgeDrag(
 ): AnnotationEdgeDrag | null;
 /** One move of the pointer over `held`, the list as it is stored now: the list
  *  with the edge there, and the next record. Null when the drag is over, and
- *  for a tick-based list without a tempo. */
+ *  for a beat-based list without a tempo. */
 function moveAnnotationEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[],
   move: AnnotationEdgeDragMove
 ): { list: readonly AnnotationData[]; drag: AnnotationEdgeDrag } | null;
 interface AnnotationEdgeDragMove {
-  by: { seconds: number; ticks?: number }; // the pointer from its press; ticks where the view is even in ticks
-  tempo: AnnotationTempo | null;
-  // `seconds` is asked in a list in seconds, and through the tempo in a tick-based
-  // one without `tick`; `tick` in a tick-based one.
-  snap?: { seconds?(at: number): number; tick?(at: number): number };
+  by: { seconds: number; beats?: number }; // the pointer from its press; beats where the view is even in beats
+  tempo: SongTempo | null;
+  // `seconds` is asked in a list in seconds, and through the tempo in a beat-based
+  // one without `beat`; `beat` in a beat-based one.
+  snap?: { seconds?(at: number): number; beat?(at: number): number };
   linkEndpoints: boolean;
   duration?: number;
 }
@@ -1808,26 +1805,26 @@ function annotationsBeforeEdgeDrag(
   drag: AnnotationEdgeDrag,
   held: readonly AnnotationData[]
 ): readonly AnnotationData[];
-/** The id of an annotation whose times (start, end, startTick, endTick)
- *  differ between the lists while it is tick-based in either, matched by id
+/** The id of an annotation whose times (start, end, startBeat, endBeat)
+ *  differ between the lists while it is beat-based in either, matched by id
  *  (an addition or removal is not a change), or null. The React annotation
  *  list refuses an action button that makes such a change without a tempo. */
-function changedTickBasedAnnotation(
+function changedBeatBasedAnnotation(
   current: readonly AnnotationData[],
   next: readonly AnnotationData[]
 ): string | null;
-/** The id of a tick-based annotation whose seconds differ between the lists
- *  while its ticks do not, or null. With a tempo the seconds follow the ticks,
- *  so such a change would not last: an editor refuses it and names the ticks. */
+/** The id of a beat-based annotation whose seconds differ between the lists
+ *  while its beats do not, or null. With a tempo the seconds follow the beats,
+ *  so such a change would not last: an editor refuses it and names the beats. */
 function changedDerivedSeconds(
   current: readonly AnnotationData[],
   next: readonly AnnotationData[]
 ): string | null;
 /** Makes the sweep of one list of annotations: a function that derives the
- *  seconds of every tick-based annotation from its ticks and writes the ones
+ *  seconds of every beat-based annotation from its beats and writes the ones
  *  that differ, in one change. Call it after every change of the annotations
  *  and of the tempo, and when there is a tempo for the first time. An
- *  annotation whose ticks give a time it may not have (`isAnnotationTime`)
+ *  annotation whose beats give a time it may not have (`isAnnotationTime`)
  *  keeps its seconds, with one warning. What the owner stores instead (its rule
  *  rounds or refuses) stands until the next call, which asks again; a rule that
  *  answers each write with another change is stopped after 10, with one
@@ -1837,7 +1834,7 @@ function createAnnotationSecondsSweep(options: AnnotationSecondsSweepOptions): (
 interface AnnotationSecondsSweepOptions {
   annotations: () => readonly AnnotationData[]; // as they are now; the same function for every sweep of one list, another for another list
   update: (fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]) => void; // one change
-  tempo: () => ((ticks: number) => number) | null; // ticks to seconds; null while there is no tempo
+  tempo: () => ((beat: number) => number) | null; // a beat to seconds; null while there is no tempo
   warn: (message: string) => void;
 }
 
@@ -2230,13 +2227,13 @@ function useCreateAnnotationStore(
 function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[];
 ```
 
-- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite ticks, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given tick 0 or more; ids are unique; the list is all tick-based (both ticks) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A tick-based list is judged on its ticks, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startTick or endTick that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A tick-based list is edited in ticks under `WebAudioProvider`: the drag and the boundary keys move `startTick`/`endTick` at the arrangement's tempos, and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a tick-based annotation is refused with `[waveform-playlist] annotation "<id>" is tick-based: its start and end follow its startTick and endTick; change those. The change is refused.` Without a tempo (no engine yet, or `MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their ticks are put back under `WebAudioProvider`, with one warning per annotation.
+- Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite beats, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given beat 0 or more and less than 2^32; ids are unique; the list is all beat-based (both beats) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A beat-based list is judged on the beat grid, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startBeat or endBeat that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A beat-based list is edited in beats under `WebAudioProvider`: the drag and the boundary keys move `startBeat`/`endBeat` at the arrangement's tempos, and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a beat-based annotation is refused with `[waveform-playlist] annotation "<id>" is beat-based: its start and end follow its startBeat and endBeat; change those. The change is refused.` Without a tempo (`MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their beats are put back under `WebAudioProvider`, with one warning per annotation.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
-- What the library writes: an edge drag keeps the bounds (`start` and `end`; in a tick-based list `startTick` and `endTick`, and the seconds follow) of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound the app gave a neighbour the drag had moved; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, clearing its preview, when the dragged annotation is removed (also "clear all"), when the app changes its times (those stay; a change to another annotation, and what `beforeChange` answers to a move, do not end it), when the provider is given another store, or on unmount. Without the preview what it had written goes back, in one more write just after; when an old place is covered now, the edges stay where the drag had them. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
-- Tick-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the ticks (in the adapter's `ppqn`) by the arrangement's tempos and written to the store in one `update`, when the tempo changes, when the store changes and when an engine is ready. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. No engine, no change. Ticks that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
+- What the library writes: an edge drag keeps the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound the app gave a neighbour the drag had moved; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, clearing its preview, when the dragged annotation is removed (also "clear all"), when the app changes its times (those stay; a change to another annotation, and what `beforeChange` answers to a move, do not end it), when the provider is given another store, or on unmount. Without the preview what it had written goes back, in one more write just after; when an old place is covered now, the edges stay where the drag had them. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
+- Beat-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the beats by the arrangement's tempos and written to the store in one `update`, when the provider mounts, when the tempo changes and when the store changes, with an engine or without. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. Beats that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
@@ -2314,7 +2311,7 @@ interface AnnotationTextProps {
   takesKeyFirst?: TakesKeyFirst;
   /**
    * Whether there is a tempo, asked when an action button is pressed. While
-   * there is one, a button may change the ticks of a tick-based annotation,
+   * there is one, a button may change the beats of a beat-based annotation,
    * not its seconds alone. Without one, or without this function, it may not
    * change its times. `AnnotationList` passes it.
    */
@@ -2763,7 +2760,9 @@ interface ToneAdapterOptions {
   soundFontCache?: SoundFontCache; // MIDI through SoundFont samples
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1 (default 192,
    *  Tone.js native; null is read as not given). Any other value throws, with
-   *  the rule and the error text of the native Transport constructor (core's ppqnProblem). */
+   *  the rule and the error text of the native Transport constructor (core's ppqnProblem). It is
+   *  the PPQ of Tone.getTransport(), for your own Tone.js parts: with 480, "480i" is a beat. The
+   *  song is in beats and does not depend on it. Not given, Tone's PPQ is left as it is. */
   ppqn?: number;
 }
 function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter;
@@ -2962,7 +2961,7 @@ function useAnnotationKeyboardControls(options: {
 // (replaced by `getScrollContainers`).
 ```
 
-Each move is worked out over the store's current list with the bounds (`start` and `end`; in a tick-based list `startTick` and `endTick`, and the seconds follow) of every annotation the drag has touched on top (kept also for one moved back to where it was). With `preview`, each move is published to it (the built-in annotation boxes and list follow it, so a change made elsewhere during the drag shows at once) and the store is written once, on release: the touched bounds, by id, onto the store's list as it is then. Without it, every move writes all the touched bounds. A cancelled drag (Escape) writes nothing with `preview`; without it the touched annotations' drag-start bounds are written back by id. The drag ends, writing nothing more and clearing the preview, when the dragged annotation leaves the store or gets other times from the app, when `store` becomes another store, or on unmount. Another zoom, `editable` switched off, a release while the page hides the box, and under `WebAudioProvider` a tempo change and an engine that leaves cancel it. `WaveformAnnotationBoxes` calls this hook itself, with the preview, inside its own `DragDropProvider`: call it only for a row of boxes you draw yourself.
+Each move is worked out over the store's current list with the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation the drag has touched on top (kept also for one moved back to where it was). With `preview`, each move is published to it (the built-in annotation boxes and list follow it, so a change made elsewhere during the drag shows at once) and the store is written once, on release: the touched bounds, by id, onto the store's list as it is then. Without it, every move writes all the touched bounds. A cancelled drag (Escape) writes nothing with `preview`; without it the touched annotations' drag-start bounds are written back by id. The drag ends, writing nothing more and clearing the preview, when the dragged annotation leaves the store or gets other times from the app, when `store` becomes another store, or on unmount. Another zoom, `editable` switched off, a release while the page hides the box, and under `WebAudioProvider` a tempo change and an engine that leaves cancel it. `WaveformAnnotationBoxes` calls this hook itself, with the preview, inside its own `DragDropProvider`: call it only for a row of boxes you draw yourself.
 
 ### useClipDragHandlers
 
@@ -3024,7 +3023,7 @@ class ClipCollisionModifier extends Modifier {
 }
 ```
 
-Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `constrainClipDrag`, as `moveClip` does on the drop. It reads the arrangement's tracks and tempo at every move: a clip still loading is a neighbour where its length is known and at its start where it is not, and a MIDI clip is judged in ticks. Without an `arrangement` or a `sampleRate` the drag is not constrained, with a console warning. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`; the arrangement keeps its identity, so a memoised `modifiers` array is not rebuilt on every edit.
+Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `constrainClipDrag`, as `moveClip` does on the drop. It reads the arrangement's tracks and tempo at every move: a clip still loading is a neighbour where its length is known and at its start where it is not, and a MIDI clip is judged in beats. Without an `arrangement` or a `sampleRate` the drag is not constrained, with a console warning. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`; the arrangement keeps its identity, so a memoised `modifiers` array is not rebuilt on every edit.
 
 ### SnapToGridModifier
 
@@ -3112,7 +3111,7 @@ interface LoadedMidi {
 
 interface LoadMidiTracksOptions {
   flatten?: boolean; // Merge all MIDI tracks of the file into one (default false)
-  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given). On the nearest tick of the file
+  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given)
   duration?: number; // Clip duration in seconds, above 0 (default: to the end of the track's last note, at the song's tempo; null is not given)
   // A start or duration that is not a finite number rejects with a TypeError (a numeric
   // string included), one out of range with a RangeError, before anything is fetched or read
@@ -3144,7 +3143,7 @@ interface AddMidiTracksOptions {
   musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'. Another value throws a RangeError
 }
 
-// 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own, and so does one with several tempos or time signatures that name no ppqn, before the first engine
+// 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own
 // 'replace': any song takes both, in place of its own: 120 bpm or 4/4 where the file has none
 // 'keep': no song does
 type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'keep';
@@ -3184,7 +3183,7 @@ interface ParsedMidi {
   tracks: ParsedMidiTrack[];
   durationBeats: number; // Where the last note of the file ends, in quarter notes (0 with no notes)
   name: string; // Song name from MIDI header ('' when not set)
-  musicalTime: MusicalTime & { readonly ppqn: number }; // Every tempo and time signature, in the file's own ticks, as
+  musicalTime: MusicalTime; // Every tempo and time signature of the file, in quarter notes, as
   // arrangement.setMusicalTime() takes them. An empty list: the file has none (120 bpm, 4/4). Time signatures that
   // are off the bar lines are left out, all of them, with a warning
 }
@@ -3209,7 +3208,7 @@ Imperative MIDI loading on `<daw-editor>`. Requires the optional `@dawcore/midi`
 loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResult>;
 
 interface MidiLoadOptions {
-  startTime?: number;                          // Timeline position in seconds applied to every created clip, on the nearest tick of the file (default 0). Throws RangeError on NaN/negative.
+  startTime?: number;                          // Timeline position in seconds applied to every created clip (default 0). Throws RangeError on NaN/negative.
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
   stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
   undoable?: boolean;                          // Left out: one undo step for all the call's tracks and, before it, one for the tempos when the song takes them (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
@@ -3263,7 +3262,7 @@ class SoundFontCache {
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startTick` (finite, 0 or more), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startBeat` (finite, 0 or more; a `startBeat` also less than 2^32), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startBeat`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
@@ -3317,18 +3316,17 @@ interface EditorEngineOptions {
   undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number; // Set as setTempo(bpm) sets it: the clips a passed arrangement places by ticks move to their beats at it; refused when
+  bpm?: number; // Set as setTempo(bpm) sets it: the clips a passed arrangement places by beats move to their beats at it; refused when
   // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
   // asked for one (PlayoutAdapter.setMusicalTime).
   // Throws unless a positive finite number; null takes the default
   audioTimebase?: Timebase; // Default: 'seconds'. What places the clips of an audio track without a timebase at a tempo change; setAudioTimebase()
-  ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
 function createArrangement(options?: CreateArrangementOptions): Arrangement;
 
 interface CreateArrangementOptions {
-  tracks?: readonly ArrangementTrack[]; // The first tracks. Not an undo step
+  tracks?: readonly NewTrack[]; // The first tracks. Not an undo step
   musicalTime?: MusicalTime; // The first tempos and time signatures. Default: none set (120 bpm, 4/4)
   undoLimit?: number; // Maximum number of undo steps (default 100)
   loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
@@ -3502,7 +3500,7 @@ interface Arrangement {
   // clips. A clip that is still loading cannot be edited: moveClip/trimClip/splitClip warn and change nothing,
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
-  // delta and at are seconds. A MIDI clip moves, is trimmed and is split on whole ticks, and keeps its beats
+  // delta and at are seconds. A MIDI clip moves, is trimmed and is split on the beat grid, and keeps its beats
   // (its length in seconds changes where the tempo does)
   moveClip(clipId: ClipId, delta: number): number; // Returns the delta actually applied
   trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
@@ -3584,18 +3582,16 @@ interface Arrangement {
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
   /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
-   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of its ppqn: that of the engine that
-   *  plays, or of the last one; before the first engine the one the lists were given in, or undefined when they named
-   *  none, and then they are taken as that engine's. */
+   *  bpm ask it, the adapter is told. Same object until it changes. Placed in beats:
+   *  quarter notes from 0 in every time signature. */
   readonly musicalTime: MusicalTime;
-  /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
-   *  { ...arrangement.musicalTime, meters }. An empty list
-   *  is 120 bpm or 4/4. Not an undo step unless { undoable: true }; announced as 'recompute'. With an engine the clips placed by ticks, the loop, the selection,
-   *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
+  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
+   *  is 120 bpm or 4/4. Not an undo step unless { undoable: true }; announced as 'recompute'. The clips placed by beats, the loop, the selection,
+   *  the cursor and the place Stop returns to move with their beats at once; the clips without an engine too.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
-   *  setMusicalTime(); RangeError for a ppqn that is not a whole number from 1, a list that cannot be played (a time signature off a
-   *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
+   *  setMusicalTime(); RangeError for a list that cannot be played (a list starts at beat 0 and its beats increase, a time signature
+   *  begins on a bar line) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void; // { undoable?: boolean }: true, an undo step ('tempoChange').
   // In an open transaction it comes before the step of the tracks. A tempo set as no step takes the tempo steps out of the history (only the last one when it is the tempo that step replaced)
@@ -3608,12 +3604,12 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v15'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v16'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
 // arrangement held the running takes, v7 until a take's latency became one number, v8 until takeTrackIds,
-// v9 until a take told when its capture began, v10 until a change said which tracks it took away, v14 until MIDI clips were held in ticks:
+// v9 until a take told when its capture began, v10 until a change said which tracks it took away, v14 until MIDI clips were held in ticks, v15 until the song was counted in beats:
 // copies of different key versions refuse each other).
 
 /** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
@@ -3645,11 +3641,10 @@ interface EngineState {
   selectionStart: number; // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
   masterVolume: number; // linear gain, 0 or more (default 1.0)
-  loopStart: number; // Seconds; setTempo() moves both, as clips placed by ticks. Guaranteed: loopStart <= loopEnd
+  loopStart: number; // Seconds; setTempo() moves both, as clips placed by beats. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
-  bpm: number; // The tempo at the start of the timeline; one set at a later tick does not change it
-  ppqn: number; // Pulses per quarter note
+  bpm: number; // The tempo at the start of the timeline; one set at a later beat does not change it
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -3687,11 +3682,11 @@ interface RecordingTake {
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setAudioTimebase(timebase), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip placed by ticks, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
-//   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
+//   before anything changes, when the tempo would move a clip placed by beats, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
+//   A request to the arrangement, which owns the tempos. setTempo(bpm, atBeat?): atBeat is in quarter notes from 0; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   Another tempo throws an Error while something plays or waits to, and during a take: pause or stop first.
-//   setTempo() moves the clips placed by ticks, the loop region, the selection, the position at rest and where
+//   setTempo() moves the clips placed by beats, the loop region, the selection, the position at rest and where
 //   stop() returns: all stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
@@ -3737,7 +3732,7 @@ interface RecordingTake {
 //   announcer?() }; follow: keep the clip in view (core's holdClipInView), called before what a held key did is drawn.
 //   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
 //   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds, and a MIDI
-//   clip's startTick?, durationTicks?, offsetTicks?.
+//   clip's startBeat?, durationBeats?, offsetBeats?.
 //   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
 //   core's clip list reads them, and one clip: { trackId; clipId; name; start; duration: number | null; editable }.
 //   isClipInPlace(tracks: readonly ArrangementTrack[], held: { trackId; clipId; start; duration; offset }): boolean —
@@ -3768,8 +3763,8 @@ import {
   canSplitAt,
   splitClip,
   calculateSplitPoint,
-  songTempoOf, // (arrangement: { musicalTime }) => SnapTempo: how the song's ticks convert
-  midiClipAt, // (clip: NewMidiClip, tempo: SnapTempo) => MidiClip: the times a new MIDI clip gets in that song
+  songTempoOf, // (arrangement: { musicalTime }) => SongTempo: how the song's beats convert
+  midiClipAt, // (clip: NewMidiClip, tempo: SongTempo) => MidiClip: the times a new MIDI clip gets in that song
   timesAfterMove, // (clip: TrackClip, delta, tempo) => ClipTimes: where the clip is after a move constrainClipDrag allows
   timesAfterTrim, // (clip: TrackClip, boundary, delta, tempo) => ClipTimes: after a trim constrainBoundaryTrim allows
   playStateChanged, // (arrangement) => void: for who plays an arrangement itself; call it when a play begins or ends
@@ -3779,15 +3774,15 @@ import {
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
 //   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
-// tempo: SnapTempo is the song's, songTempoOf(arrangement). A MIDI clip is judged in ticks and lands on one
-// interface ClipTimes { start; duration; offset; startTick?; durationTicks?; offsetTicks? } — the tick fields are a MIDI
+// tempo: SongTempo is the song's, songTempoOf(arrangement). A MIDI clip is judged on the beat grid and lands on it
+// interface ClipTimes { start; duration; offset; startBeat?; durationBeats?; offsetBeats? } — the beat fields are a MIDI
 //   clip's; its length in seconds can change with a move
 // canSplitAt(clip, at, minDuration, tempo): boolean
 // splitClip<T extends TrackClip>(clip: T, at: number, tempo): { left: ClipOfKind<T>; right: ClipOfKind<T> }
 //   two new clips of the clip's kind; the left one keeps the clip's id
 // trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
-//   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration; startTick?; durationTicks? }
+//   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration; startBeat?; durationBeats? }
 // findClipOverlap(clips): { first: ClipId; second: ClipId } | null — the first two clips that overlap;
 //   createArrangement / setTracks / addTrack throw for a track that has one
 // findAddedClipOverlap(clips, before): { first; second } | null — the first overlap that `before`, the track's
@@ -6078,15 +6073,15 @@ function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => n
 /** The pixel of the clip, from its left edge, for a beat counted from where its notes begin. */
 type PixelAtBeat = (beat: number) => number;
 /** What of a clip says where its notes are. */
-type NotesPlace = Pick<MidiClip, 'start' | 'offset' | 'startTick' | 'offsetTicks'>;
+type NotesPlace = Pick<MidiClip, 'start' | 'offset' | 'startBeat' | 'offsetBeats'>;
 /** What a view draws evenly: bars or time. */
-type NotesAxis = { readonly ticksPerPixel: number } | { readonly pixelsPerSecond: number };
+type NotesAxis = { readonly pixelsPerBeat: number } | { readonly pixelsPerSecond: number };
 /** Where the beats of a clip are drawn, at the song's tempo (engine's songTempoOf(arrangement)). `clipLeft`: the pixel
  *  of the timeline the clip's box is drawn from. */
 function beatPixels(
   clip: NotesPlace,
   axis: NotesAxis,
-  tempo: SnapTempo,
+  tempo: SongTempo,
   clipLeft: number
 ): PixelAtBeat;
 /** The notes on the pixels `from` to `to` of the clip. `x` counts from `from`; `width` is at least 2. */
@@ -6098,21 +6093,21 @@ function placeNotes(
   to: number
 ) => { readonly note: MidiNoteData; readonly x: number; readonly width: number }[];
 /** Every note with its seconds, counted from the start of the clip (below 0 for one that begins before it), not cut to the clip. */
-function timedNotes(clip: MidiClip, tempo: SnapTempo): readonly TimedNote[];
+function timedNotes(clip: MidiClip, tempo: SongTempo): readonly TimedNote[];
 interface TimedNote {
   readonly note: MidiNoteData;
   readonly start: number;
   readonly duration: number;
 }
-/** The ticks a clip and its notes begin on (the notes' can be below 0); read from its seconds while it has no ticks. */
-function clipAndNotesTick(clip: NotesPlace, tempo: SnapTempo): [number, number];
-/** The seconds of a tick, on the clip-time grid. */
-function secondsAtTick(tempo: SnapTempo, tick: number): number;
+/** The beats a clip and its notes begin on (the notes' can be below 0); read from its seconds while it has no beats. */
+function clipAndNotesBeat(clip: NotesPlace, tempo: SongTempo): [number, number];
+/** The seconds of a beat, on the clip-time grid. */
+function secondsAtBeat(tempo: Pick<SongTempo, 'beatToSeconds'>, beat: number): number;
 /** Where the last note ends, in quarter notes; at least 1. */
 function midiNotesEndBeat(notes: readonly MidiNoteData[]): number;
-/** Throws a RangeError for a tick field that is not a whole number in its range; `caller` begins the message. */
-function assertMidiClipTicks(
-  clip: Pick<NewMidiClip, 'startTick' | 'offsetTicks' | 'durationTicks'>,
+/** Throws a RangeError for a field in beats that is no place in a song, and for a length of nothing; `caller` begins the message. */
+function assertMidiClipBeats(
+  clip: Pick<NewMidiClip, 'startBeat' | 'offsetBeats' | 'durationBeats'>,
   caller: string
 ): void;
 
@@ -6779,33 +6774,89 @@ function computeMusicalTicks(params: MusicalTickParams): MusicalTickData;
  *  { type: 'curve', slope } = Möbius-Ease curve (slope 0-1 exclusive). */
 type TempoInterpolation = 'step' | 'linear' | { readonly type: 'curve'; readonly slope: number };
 
-/** A tempo from `tick` on. */
+/** A tempo from `beat` on. */
 interface TempoChange {
-  /** Where it is reached: a whole number of 0 or more. */
-  readonly tick: number;
-  /** Beats per minute. */
+  /** Where it is reached, in quarter notes from 0. */
+  readonly beat: number;
+  /** Quarter notes per minute. */
   readonly bpm: number;
   /** How it is reached from the tempo before it. Default: `'step'`. */
   readonly interpolation?: TempoInterpolation;
 }
 
-/** Every tempo and time signature that was set, in tick order, each list from
- *  tick 0 on. An empty list: nothing was set, which is 120 bpm and 4/4.
+/** A time signature from `beat` on. */
+interface MeterChange {
+  /** Where it begins, in quarter notes: a bar line of the time signature before it. */
+  readonly beat: number;
+  readonly numerator: number;
+  readonly denominator: number;
+}
+
+/** Every tempo and time signature that was set, in order, each list from beat 0
+ *  on. An empty list: nothing was set, which is 120 bpm and 4/4.
  *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
  *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
-  /** The ticks of a quarter note in both lists: a whole number from 1. Left out:
-   *  those of whoever reads them (for an arrangement, of the engine that plays it). */
-  readonly ppqn?: number;
   readonly tempos: readonly TempoChange[];
-  readonly meters: readonly Readonly<MeterEntry>[];
+  readonly meters: readonly MeterChange[];
+}
+/** Why a song cannot have these tempos and time signatures, or `null`. An empty list is allowed. */
+function musicalTimeProblem(time: MusicalTime): string | null;
+/** Why `changes` is not a list of a song's time signatures, or `null` when it is one: at least one, the
+ *  first at beat 0, each later one on a bar line of the one before it. Nothing is sorted or moved. */
+function meterChangesProblem(changes: unknown): string | null;
+
+/** How a song converts between beats and seconds. */
+interface SongTempo {
+  /** Not rounded. The same beat gives the same number, so give it a place's own beat, not a sum. */
+  beatToSeconds(beat: number): number;
+  /** Not rounded: `beatUnits` puts it on the grid. */
+  secondsToBeat(seconds: number): number;
+  /** The tempo at a beat; where one jumps, the new one. */
+  bpmAt(beat: number): number;
+}
+/** The tempo of a song. An empty list is 120 bpm. A `RangeError` for tempos that are no list of a song's. */
+function tempoOf(musicalTime: Pick<MusicalTime, 'tempos'>): SongTempo;
+
+/** A beat is a quarter note, counted from 0, in every time signature. Beats are compared in whole units of one
+ *  grid, which holds the thirds, fifths, sevenths and ninths of a beat. Another place goes to the nearest unit. */
+const BEAT_UNITS_PER_QUARTER: 322_560;
+const BEAT_LIMIT: number; // 2 ** 32: a place in a song is less than this many quarter notes
+function beatUnits(beat: number): number; // whole units; beats less than a unit apart are the same place
+function beatOfUnits(units: number): number; // what an edit stores after computing in units
+function tickOfBeatUnits(units: number, ppqn: number): number; // the whole tick, for an adapter that counts ticks
+function beatProblem(beat: unknown): string | null; // why it is no place in a song, or null
+
+/** The length of a note as Tone.js writes it, in quarter notes: '4n' is 1, '8n' 0.5, '8n.' 0.75, '8t' 1/3.
+ *  A `RangeError` for anything else; '1n' is refused (Tone.js reads it as a bar): write 4. */
+function notationToBeats(notation: string): number;
+/** The beat of 'bars:quarters:sixteenths', each from 0: '2:1:0' is one quarter note into the third bar. Bars are
+ *  counted through every time signature; the other two may be fractions and may run past the bar. A `RangeError`
+ *  for text that is no such place. */
+function positionToBeat(
+  position: string,
+  musicalTime: { readonly meters: readonly MeterChange[] } // arrangement.musicalTime
+): number;
+
+/** The time signatures of a list of beats, `beat` counted from 1 in each bar. `firstBeat`: where beats[0] is on the
+ *  timeline, in quarter notes from 0. Always one at beat 0. */
+function detectMeterChanges(
+  beats: { time: number; beat: number }[],
+  firstBeat: number
+): MeterChange[];
+
+/** One console warning per page and kind for a clip or an annotation that still has a time in ticks
+ *  (startTick, endTick, durationTicks, offsetTicks): it is placed by its seconds. */
+function warnOfOldTicks(item: object, kind: 'clip' | 'annotation'): void;
+
+/** A time signature placed in ticks: what the ruler, grid and snap functions below take. */
+interface MeterEntry {
+  tick: number;
+  numerator: number;
+  denominator: number;
 }
 
-/** Converts with `time` between seconds and ticks of `ppqn`, not rounded, and gives the meters in those ticks. The
- *  lists are counted in their own `ppqn`, or in this one when they name none. An empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
-function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
-
-/** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */
+/** The tempos of a timeline in ticks, immutable: an edit returns a new map. What @dawcore/transport plays by. */
 class TempoMap {
   constructor(ppqn?: number, bpm?: number); // defaults 960 and 120
   static fromTempos(ppqn: number, tempos: readonly TempoChange[]): TempoMap; // throws for a list that is not one
@@ -6950,7 +7001,7 @@ function needsResume(context: { readonly state: string }): boolean;
 function isValidTempo(bpm: unknown): boolean;
 
 /** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
- *  The one ppqn rule of both editors, the engine, `@dawcore/transport` and the Tone.js adapter. */
+ *  The one ppqn rule: of `@dawcore/transport`, the Tone.js adapter and the ruler, grid and snap functions. */
 function isValidPpqn(ppqn: unknown): boolean;
 
 /** Why `ppqn` is not a ppqn ("ppqn must be a whole number from 1 to 2^53 - 1, got …"),
@@ -7041,8 +7092,7 @@ function snapSampleToBeats(
 
 /**
  * The tempo a musical snap value converts through: between seconds and ticks,
- * and the meters of the ticks. Both editors pass their own (dawcore's tempo
- * map, React's one bpm through `constantTempo`).
+ * and the meters of the ticks. `constantTempo` makes one for a single bpm.
  */
 interface SnapTempo {
   ppqn: number;

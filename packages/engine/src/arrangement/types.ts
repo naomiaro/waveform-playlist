@@ -141,7 +141,7 @@ export interface MixerChangeOptions {
  * - `'recording'`: a take was added or removed (`takes`), or it began to
  *   record or is stopping.
  * - `'recompute'`: `musicalTime` is another, and clips moved with their
- *   beats after a tempo change; or an engine gave clips their ticks. Also by
+ *   beats after a tempo change; also by
  *   an undo, a redo or an abort: one change, with any tracks and mix it
  *   brings back.
  * - `'history'`: only what can be undone or redone changed.
@@ -480,11 +480,7 @@ export interface Arrangement {
    * never written to. A list is empty while none was set, which is 120 bpm or
    * 4/4 (core's `tempoOf` converts with it).
    *
-   * The ticks are counted in its `ppqn`: that of the engine that plays the
-   * arrangement, or of the last one that did, as the `startTick` of its clips is.
-   * Before the first engine it is the one the lists were given in, and `undefined`
-   * when they named none: their ticks are then taken as that engine's. A clip's
-   * `startTick` names no ppqn, so before the first engine it is always that engine's.
+   * Each entry is placed in beats, quarter notes from 0 in every time signature.
    */
   readonly musicalTime: MusicalTime;
   /**
@@ -492,24 +488,19 @@ export interface Arrangement {
    * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
    * An empty list is 120 bpm or 4/4. Not an undo step, unless `undoable` says so.
    *
-   * `ppqn` says what the ticks of both lists are counted in, a MIDI file's for
-   * example; the engine reads them in its own. Left out, they are the engine's.
-   *
    * The tempos change only at rest (for now: #1384). While something plays, a
    * play waits to start or a take is not saved yet, other tempos throw an
    * `Error`: pause or stop first. The tempos there are, and other time
    * signatures, are accepted.
    *
-   * With an engine on the arrangement, its clips placed by ticks, its loop, its selection, the
-   * cursor and the place Stop returns to move with their beats at once, so a
-   * play that was paused goes on from its beat. Without one they move when the
-   * next engine is there. Announced as `'recompute'` when something is played
+   * The clips placed by beats, the loop, the selection, the cursor and the place
+   * Stop returns to move with their beats at once, so a play that was paused goes
+   * on from its beat. Announced as `'recompute'` when something is played
    * differently.
    *
    * Also throws, and changes nothing: a list that cannot be played (`RangeError`;
-   * a list starts at tick 0 and its ticks increase, a time signature begins on
-   * a bar line, at the engine's ppqn too), a `ppqn` that is not a whole number
-   * from 1 (`RangeError`), a tempo that would move a clip or the loop to 2^22 s or
+   * a list starts at beat 0 and its beats increase, a time signature begins on
+   * a bar line), a tempo that would move a clip or the loop to 2^22 s or
    * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an
    * adapter, and whatever that method throws. When the adapter throws later, on a
    * track or a loop it is sent at its new time, the change stands, as with any

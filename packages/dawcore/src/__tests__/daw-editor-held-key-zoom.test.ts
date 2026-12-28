@@ -9,6 +9,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { temposOf } from './helpers/song-tempo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -27,11 +28,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** 1920 ticks a second, and `later` a second from `from` seconds on. */
+/** 120 bpm, and `later` from `from` seconds on. */
 function setTempo(editor: Editor, later: number, from = 0.5) {
-  const tickOf = from * 1920;
-  editor.secondsToTicks = (s: number) => (s < from ? s * 1920 : tickOf + (s - from) * later);
-  editor.ticksToSeconds = (t: number) => (t < tickOf ? t / 1920 : from + (t - tickOf) / later);
+  editor.arrangement.setMusicalTime({ tempos: temposOf(120, [from * 2, later]), meters: [] });
 }
 
 /** A clip of 2 s from 0 s, at 4 ticks a pixel: 960 px wide at 120 bpm. */
@@ -103,7 +102,7 @@ const CHANGES: ReadonlyArray<readonly [string, Change, Change, string]> = [
     '480px',
   ],
   ['another bpm', () => {}, (e) => (e.bpm = 60), '480px'],
-  ['another tempo from the callbacks', (e) => setTempo(e, 1920), (e) => setTempo(e, 960), '600px'],
+  ['another second tempo', (e) => setTempo(e, 120), (e) => setTempo(e, 60), '600px'],
 ];
 
 describe('<daw-editor>: a key holds a clip', () => {
@@ -170,9 +169,9 @@ describe('<daw-editor>: a key holds a clip', () => {
   });
 
   it('a tempo change after the clip, and another meter, leave the key', async () => {
-    const { editor, settled, edits, down, up } = await mounted((e) => setTempo(e, 1920));
+    const { editor, settled, edits, down, up } = await mounted((e) => setTempo(e, 120));
     await down(']');
-    setTempo(editor, 960, 2);
+    setTempo(editor, 60, 2);
     await settled();
     editor.timeSignature = [3, 4];
     await settled();
@@ -183,11 +182,11 @@ describe('<daw-editor>: a key holds a clip', () => {
 
   it('in time mode, where the tempo moves nothing of the clip, the key goes on', async () => {
     const { editor, settled, down } = await mounted((e) => {
-      setTempo(e, 1920);
+      setTempo(e, 120);
       e.scaleMode = 'temporal';
     });
     await down('ArrowRight');
-    setTempo(editor, 960);
+    setTempo(editor, 60);
     await settled();
     expect(editor._clips.isHeld).toBe(true);
   });

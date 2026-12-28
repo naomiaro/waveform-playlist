@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
+  BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
   computeTimeTicks,
@@ -12,7 +13,8 @@ import {
   RULER_MINOR_TICK_ALPHA,
   rulerTickHeight,
 } from '@waveform-playlist/core';
-import type { MeterEntry, TickType } from '@waveform-playlist/core';
+import type { MeterChange, TickType } from '@waveform-playlist/core';
+import { meterUnits, unitsPerPixel } from '../utils/beat-view';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
@@ -47,10 +49,9 @@ export class DawRulerElement extends LitElement {
   @property({ type: Number, attribute: false }) rulerHeight = DEFAULT_TIMESCALE_HEIGHT;
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
   @property({ type: Number, attribute: false }) ticksPerPixel = 4;
-  @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [
-    { tick: 0, numerator: 4, denominator: 4 },
+  @property({ attribute: false }) meterEntries: readonly MeterChange[] = [
+    { beat: 0, numerator: 4, denominator: 4 },
   ];
-  @property({ type: Number, attribute: false }) ppqn = 960;
   @property({ type: Number, attribute: false }) totalWidth = 0;
   /** First visible pixel: only the chunks in the visible range are drawn. */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
@@ -142,11 +143,11 @@ export class DawRulerElement extends LitElement {
     const charWidth = labelCharWidth();
     if (this.scaleMode === 'beats') {
       return getCachedMusicalTicks({
-        meterEntries: this.meterEntries,
-        ticksPerPixel: this.ticksPerPixel,
+        meterEntries: meterUnits(this.meterEntries),
+        ticksPerPixel: unitsPerPixel(this),
         startPixel,
         endPixel,
-        ppqn: this.ppqn,
+        ppqn: BEAT_UNITS_PER_QUARTER,
         labelCharWidth: charWidth,
       }).ticks;
     }

@@ -1,5 +1,5 @@
 import { MIN_CLIP_DURATION_SECONDS, isMidiClip } from '@waveform-playlist/core';
-import type { SnapTempo, TrackClip } from '@waveform-playlist/core';
+import type { SongTempo, TrackClip } from '@waveform-playlist/core';
 import { constrainBoundaryTrim, timesAfterTrim } from '@waveform-playlist/engine';
 import type { ClipSpan, ClipTimes } from '@waveform-playlist/engine';
 
@@ -20,8 +20,8 @@ export interface CalculateBoundaryTrimParams {
   sortedClips: readonly ClipSpan[];
   /** Index of the clip being trimmed within sortedClips */
   sortedIndex: number;
-  /** The tempo of the arrangement (`songTempoOf`): a MIDI clip is trimmed in ticks */
-  tempo: SnapTempo;
+  /** The tempo of the arrangement (`songTempoOf`): a MIDI clip is trimmed in beats */
+  tempo: SongTempo;
 }
 
 /** The clip as it is now, with the times it had at the start of the drag. */

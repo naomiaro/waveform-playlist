@@ -541,7 +541,7 @@ describe('Phase 1 regression fixes', () => {
     expect(editor._clipOffsets.get('c1')).toEqual({
       offsetSamples: 22050,
       durationSamples: 44100,
-      timeline: { start: 0, offset: 0.5, duration: 1, startTick: 0 },
+      timeline: { start: 0, offset: 0.5, duration: 1 },
     });
     // Cached before the clip is replaced, so the peak sync finds the range
     // current and does not generate the same peaks again.
@@ -559,7 +559,7 @@ describe('Phase 1 regression fixes', () => {
     const kept = {
       offsetSamples: 0,
       durationSamples: 44100,
-      timeline: { start: 0, duration: 1, startTick: 0 },
+      timeline: { start: 0, duration: 1, startBeat: 0 },
     };
     editor._clipOffsets.set('c1', kept);
     const keptPeaks = new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]);
@@ -1262,21 +1262,20 @@ describe('seekTo error surfacing (audit wave 4)', () => {
 });
 
 describe('recording preview position parity (audit wave 5)', () => {
-  it('beats mode positions the preview with the same tick math as finalized clips', async () => {
+  it('beats mode positions the preview with the same beats as finalized clips', async () => {
     const editor = setupEditor();
     editor.scaleMode = 'beats';
     editor.ticksPerPixel = 10;
     editor.bpm = 127;
-    editor.ppqn = 960;
     await editor.updateComplete;
 
-    // bpm 127 / tpp 10 / ppqn 960 / sr 48000: exact spp = 236.22, ceil'd
+    // bpm 127 / tpp 10 / sr 48000: exact spp = 236.22, ceil'd
     // renderSpp = 237. sample-path left = floor(2646000/237) = 11164 px;
-    // tick-path left = round(secondsToTicks(55.125)/10) = 11201 px — the
+    // beat-path left = round(55.125 s in beats * 960 / 10) = 11201 px — the
     // preview take would jump ~37px sideways the moment recording stops.
     const { left } = editor._previewPosition(2646000 / 48000, 480000);
-    const startTick = editor._secondsToTicks(2646000 / 48000);
-    expect(left).toBe(Math.round(startTick / 10));
+    const beat = (2646000 / 48000) * (127 / 60);
+    expect(left).toBe(Math.round((beat * 960) / 10));
     expect(left).not.toBe(Math.floor(2646000 / editor._renderSpp));
     editor.remove();
   });

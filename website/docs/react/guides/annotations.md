@@ -67,7 +67,7 @@ The store still holds the annotations and `useAnnotations()` still returns them.
 
 `start` and `end` must be finite numbers (seconds), no two annotations may have the same `id`, and the list follows the rules in [What a List Must Be](#what-a-list-must-be) (times from 0 to less than 2^22 seconds, no overlaps, none ending before it starts, one kind). The store checks every list it is given, in every build, and throws a `TypeError` for one that breaks a rule (see [What the store refuses](#what-the-store-refuses)). Convert Aeneas fragments with [`parseAeneas`](#aeneas-format) first.
 
-The store keeps the list in time order: `getAnnotations()` returns it sorted by start (by `startTick` in a tick-based list), whatever order it was given in.
+The store keeps the list in time order: `getAnnotations()` returns it sorted by start (by `startBeat` in a beat-based list), whatever order it was given in.
 
 ## Annotation Structure
 
@@ -78,67 +78,65 @@ interface AnnotationData {
   end: number; // End time in seconds
   lines: string[]; // Text content as array of lines
   language?: string; // Optional language code (e.g., 'en', 'es')
-  startTick?: number; // Optional musical position (ticks)
-  endTick?: number;
+  startBeat?: number; // Optional musical position, in quarter notes from 0
+  endBeat?: number;
 }
 ```
 
 ### What a List Must Be
 
-| Rule                                                                                                                                                                                                                                                                                                                             | Checked by the store                                                       |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Every `start` and `end` is a finite number (seconds); a `startTick` or `endTick` that is given is a finite number.                                                                                                                                                                                                               | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
-| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startTick` or `endTick` that is given is 0 or more. | Yes: a `TypeError`                                                         |
-| No two annotations have the same `id`.                                                                                                                                                                                                                                                                                           | Yes: a `TypeError`                                                         |
-| The annotations are all tick-based (both `startTick` and `endTick` set) or all seconds-based. One tick alone is seconds-based.                                                                                                                                                                                                   | Yes: a `TypeError`                                                         |
-| No annotation ends before it starts (a start equal to its end is allowed).                                                                                                                                                                                                                                                       | Yes: a `TypeError`                                                         |
-| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`.                                                                                                                                                                                                                                         | Yes: a `TypeError`                                                         |
+| Rule                                                                                                                                                                                                                                                                                                                                                | Checked by the store                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Every `start` and `end` is a finite number (seconds); a `startBeat` or `endBeat` that is given is a finite number.                                                                                                                                                                                                                                  | Yes: a `TypeError` (see [What the Store Refuses](#what-the-store-refuses)) |
+| Every `start` and `end` is from 0 to less than 2^22 seconds (4,194,304 s, about 48 days; core's `CLIP_TIME_LIMIT_SECONDS`, the limit of a clip's times), judged on the clip-time grid as a clip's times are (a time a hair below the limit that rounds to it is refused); a `startBeat` or `endBeat` that is given is 0 or more and less than 2^32. | Yes: a `TypeError`                                                         |
+| No two annotations have the same `id`.                                                                                                                                                                                                                                                                                                              | Yes: a `TypeError`                                                         |
+| The annotations are all beat-based (both `startBeat` and `endBeat` set) or all seconds-based. One beat alone is seconds-based.                                                                                                                                                                                                                      | Yes: a `TypeError`                                                         |
+| No annotation ends before it starts (a start equal to its end is allowed).                                                                                                                                                                                                                                                                          | Yes: a `TypeError`                                                         |
+| No two annotations overlap. They may touch: one's `end` equal to the next one's `start`.                                                                                                                                                                                                                                                            | Yes: a `TypeError`                                                         |
 
-A tick-based list is judged on its ticks (the React editor draws and plays an annotation by its `start` and `end`, which follow the ticks: see [Tick-Based Annotations and the Tempo](#tick-based-annotations-and-the-tempo)); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startTick` in a tick-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
+A beat-based list is judged by its beats, on a grid of 322,560 places to the beat (the React editor draws and plays an annotation by its `start` and `end`, which follow the beats: see [Beat-Based Annotations and the Tempo](#beat-based-annotations-and-the-tempo)); a seconds-based list is judged on the clip-time grid, so annotations laid end to end in decimal seconds (an end of `0.1 + 0.2`, the next start `0.3`) touch. Order is not a rule: the store sorts each list it is given by start (by `startBeat` in a beat-based list), and annotations that start together by their end, so a zero-length annotation comes before the one that starts where it is (the boundary math takes an annotation's neighbours from its place in the list); annotations equal in both keep the given order. An annotation may be shorter than the 0.1 s minimum of an edge drag (loaded that way).
 
-A tick-based list is edited in ticks, a seconds-based one in seconds: an edge drag and a boundary key keep the kind of the list. An action button may change it, for the whole list at once. Editing ticks needs a tempo: see [Editing a Tick-Based List](#editing-a-tick-based-list).
+A beat-based list is edited in beats, a seconds-based one in seconds: an edge drag and a boundary key keep the kind of the list. An action button may change it, for the whole list at once. Editing beats needs a tempo: see [Editing a Beat-Based List](#editing-a-beat-based-list).
 
-### Tick-Based Annotations and the Tempo
+### Beat-Based Annotations and the Tempo
 
-An annotation with both `startTick` and `endTick` stays on its beats. Under `WebAudioProvider` its `start` and `end` are worked out from the ticks at the engine's tempo, tempos set at a tick included, and written to your store: when the tempo changes, when the store changes and when an engine is ready. `<daw-editor>` does the same.
+An annotation with both `startBeat` and `endBeat` stays on its beats. A beat is a quarter note, counted from 0, in every time signature. Under `WebAudioProvider` its `start` and `end` are worked out from the beats at the tempos of the arrangement (`arrangement.musicalTime`), with or without an engine, and written to your store: when the provider mounts, when the tempo changes and when the store changes. `<daw-editor>` does the same.
 
 ```tsx
-// Ticks count in the adapter's `ppqn`: 192 for the Tone.js adapter, unless you give it another.
 const annotationStore = useCreateAnnotationStore(() => [
-  // Quarter notes 4 to 5: 2 to 2.5 s at 120 bpm
-  { id: 'verse', start: 2, end: 2.5, startTick: 768, endTick: 960, lines: ['Verse'] },
+  // Beats 4 to 5: 2 to 2.5 s at 120 bpm
+  { id: 'verse', start: 2, end: 2.5, startBeat: 4, endBeat: 5, lines: ['Verse'] },
 ]);
 
-// Later, below the provider, with `playoutRef` from useEngineRefs(). Not while it plays: that throws
-playoutRef.current?.setTempo(140);
+// Later. Not while it plays: that throws
+arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm: 140 }] });
 annotationStore.getAnnotations()[0].start; // about 1.71
 ```
 
-- It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds, and is asked again at the next change of the store or the tempo. A lock against the user's edits should let it through: the ids, the ticks and the text are the same, as in the [upgrade guide's sample](/docs/react/upgrading#tick-based-annotations-stay-on-their-beats-when-the-tempo-changes).
-- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, by each provider the store is given to; your subscribers are told only if the seconds differ. One that also changes the ticks on every call is stopped after 10 writes, with one warning.
+- It is one change of the store for all of them, and none when nothing differs. Your subscribers are told, and `beforeChange` is asked, as for every change. A rule that returns `current` for it leaves the old seconds, and is asked again at the next change of the store or the tempo. A lock against the user's edits should let it through: the ids, the beats and the text are the same, as in the [upgrade guide's sample](/docs/react/upgrading#beat-based-annotations-stay-on-their-beats-when-the-tempo-changes).
+- A rule that adjusts the seconds (rounds them, say) is asked once more after each change, by each provider the store is given to; your subscribers are told only if the seconds differ. One that also changes the beats on every call is stopped after 10 writes, with one warning.
 - Give every provider that shares a store the same store object, not a copy or a wrapper of it. The providers know by the object that they share one: with two wrappers at different tempos, each corrects the other's seconds until the stop after 10 writes.
-- While there is no engine, the seconds are the ones you gave.
-- An annotation whose ticks give a time the store refuses keeps its seconds, with one warning.
+- An annotation whose beats give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
 - A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
-- When your app changes only the seconds of a tick-based annotation, they are put back, with one warning per annotation. Set `startTick` and `endTick`. The warning also comes when an app puts back an older list after a tempo change (its seconds are those of the old tempo), and when a `beforeChange` rounds the ticks of a change and leaves its seconds: the list is right in both cases.
+- When your app changes only the seconds of a beat-based annotation, they are put back, with one warning per annotation. Set `startBeat` and `endBeat`. The warning also comes when an app puts back an older list after a tempo change (its seconds are those of the old tempo), and when a `beforeChange` rounds the beats of a change and leaves its seconds: the list is right in both cases.
 
-### Editing a Tick-Based List
+### Editing a Beat-Based List
 
-Under `WebAudioProvider`, dragging an edge and the boundary keys move `startTick` and `endTick`, as in `<daw-editor>`. An edge lands on a whole tick, and the seconds follow.
+Under `WebAudioProvider`, dragging an edge and the boundary keys move `startBeat` and `endBeat`, as in `<daw-editor>`, also before the engine is ready. An edge lands where you put it, and the seconds follow.
 
-- **The tempo is the arrangement's** (`arrangement.musicalTime`), with every tempo set at a tick, on both adapters.
-- **A boundary key** moves an edge by 10 ms at the tempo there, and by one tick at the least.
+- **The tempo is the arrangement's** (`arrangement.musicalTime`), with every tempo in it.
+- **A boundary key** moves an edge by 10 ms at the tempo there.
 - **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
-- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. The ruler, the clips, the selection and a seek go by that provider's one `bpm`: where it is not the engine's tempo (the engine has several, or another one), a snapped edge can lie beside the ruler's lines and beside a clip snapped to the same value. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands on the tick nearest to that time.
+- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. The ruler, the clips, the selection and a seek go by that provider's one `bpm`: where it is not the song's tempo (the song has several, or another one), a snapped edge can lie beside the ruler's lines and beside a clip snapped to the same value. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands at that time.
 
-Without a tempo the change is refused: before the engine is ready, between two engines, and always under `MediaElementProvider`. Nothing changes, and the console says:
+`MediaElementProvider` has no tempo, so the change is refused there. Nothing changes, and the console says:
 
 ```text
-[waveform-playlist] annotation "verse" is tick-based, and there is no tempo to move its ticks by: that needs a WebAudioProvider whose engine is ready. The change is refused.
+[waveform-playlist] annotation "verse" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. The change is refused.
 ```
 
-Text and id edits, and adding or removing an annotation, work without a tempo. For buttons that change ticks, see [Action Buttons](#action-buttons).
+Text and id edits, and adding or removing an annotation, work without a tempo. For buttons that change beats, see [Action Buttons](#action-buttons).
 
 The library's own edits stop at a neighbour, or carry it with linked endpoints: an edge drag and the boundary keys. An edit of the library whose list would still break a rule (Escape putting an edge back where your app added an annotation during the drag, an action button whose action makes two annotations overlap) changes nothing and writes a console warning that names the rule, in every build, once per drag:
 
@@ -285,7 +283,7 @@ A subscriber that throws is reported with a console warning; the other subscribe
 
 ### Your Rules for Every Change: `beforeChange`
 
-`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, its id edit, which is a `rename`, and the seconds of [tick-based annotations](#tick-based-annotations-and-the-tempo) after a tempo change). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old is not reported as a rename: the selection is cleared if the list no longer holds the old id, and stays if it does. It gets the proposed list and the current one, and returns the list to store:
+`beforeChange(next, current)` is called for every `set`, `update` and `rename`, the library's included (an edge release, a boundary key, a text or action-button edit in the list, its id edit, which is a `rename`, and the seconds of [beat-based annotations](#beat-based-annotations-and-the-tempo) after a tempo change). A rule that refuses a rename refuses it whole; one that returns a list without the new id in place of the old is not reported as a rename: the selection is cleared if the list no longer holds the old id, and stays if it does. It gets the proposed list and the current one, and returns the list to store:
 
 - `next` stores the change;
 - `current` refuses it: nothing changes and no subscriber is told;
@@ -329,10 +327,10 @@ Every list the store is given (the initial list, `set`, what `update`'s function
 
 ```text
 [waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
-[waveform-playlist] Invalid annotations: annotation "f001" has a startTick or endTick that is not a number.
+[waveform-playlist] Invalid annotations: annotation "f001" has a startBeat or endBeat that is not a number.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
 [waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
-[waveform-playlist] Invalid annotations: annotation "b" is seconds-based and "a" is tick-based; the annotations of a list are all tick-based (startTick and endTick) or all seconds-based.
+[waveform-playlist] Invalid annotations: annotation "b" is seconds-based and "a" is beat-based; the annotations of a list are all beat-based (startBeat and endBeat) or all seconds-based.
 [waveform-playlist] Invalid annotations: annotation "b" ends before it starts (2–1.5).
 [waveform-playlist] Invalid annotations: annotations "a" (0–1.5) and "b" (1–2) overlap; annotations may touch but not overlap.
 ```
@@ -343,11 +341,11 @@ The id field of the annotation list writes nothing for a duplicate id and shows 
 
 While an edge is dragged, the boxes and the list show the store's current list with the drag's moves on top. A change made elsewhere during the drag (a live feed that adds annotations, a text edit, a `set`) is drawn at once, and each move of the pointer is worked out over that current list: a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now (Escape and the release leave it where your app put it), and with `linkEndpoints` on an edge dragged into a neighbour still carries it along (see [Linked Endpoints](#linked-endpoints)).
 
-The drag keeps the bounds (`start` and `end`; in a tick-based list `startTick` and `endTick`, and the seconds follow) of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere.
+The drag keeps the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation it has touched, the dragged one and each neighbour it moved, also one moved back to where it was. On release it writes those bounds, found by id in the store's list as it is then; nothing else is written, so an annotation added during the drag stays, and so does any other edit made elsewhere.
 
 A write of the drag whose list would break a rule changes nothing and warns (see [What a List Must Be](#what-a-list-must-be)): Escape without `preview`, when your app added an annotation where an edge was, and a release with `preview`, when your app added an annotation under the drag's bounds after the last move. A move is worked out over the current list, so it keeps the rules; a neighbour the drag carried and your app then moved is left where your app put it. A drag warns once, however many of its writes are refused.
 
-**The drag ends when your app changes the times of the dragged annotation** (`start`, `end`, `startTick` or `endTick`), and what your app wrote stays: no release or Escape writes over it. The other edges the drag had moved go back to where they were (without `preview`, in one more write of the store just after your app's). During a drag without `preview` the moves are in the store, so your app's times may cover the neighbour's old place; the neighbour then stays where the drag had it. With `preview` the store still has the neighbour at that place, and a write over it throws the store's `TypeError`. What `beforeChange` makes of a move is not such a change, and neither is one to another annotation or to a text. Another annotation that your app renames with the store's `rename` stays in the drag under its new id; one it removes is let go, and no release or Escape brings it back. A rename made with `set` or `update` is a removal and an add.
+**The drag ends when your app changes the times of the dragged annotation** (`start`, `end`, `startBeat` or `endBeat`), and what your app wrote stays: no release or Escape writes over it. The other edges the drag had moved go back to where they were (without `preview`, in one more write of the store just after your app's). During a drag without `preview` the moves are in the store, so your app's times may cover the neighbour's old place; the neighbour then stays where the drag had it. With `preview` the store still has the neighbour at that place, and a write over it throws the store's `TypeError`. What `beforeChange` makes of a move is not such a change, and neither is one to another annotation or to a text. Another annotation that your app renames with the store's `rename` stays in the drag under its new id; one it removes is let go, and no release or Escape brings it back. A rename made with `set` or `update` is a removal and an add.
 
 The drag also ends, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included). A neighbour it had moved goes back to where it was, also without `preview`: there it is one more write of the store, just after your app's removal and before the next paint. An edge of the neighbour that your app has moved since stays where your app put it.
 
@@ -359,7 +357,7 @@ The drag also ends, its preview cleared, when the provider is given another stor
 
 ### `annotationStore` Prop
 
-Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; `WebAudioProvider` writes the seconds of [tick-based annotations](#tick-based-annotations-and-the-tempo) to it when the tempo changes. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
+Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; `WebAudioProvider` writes the seconds of [beat-based annotations](#beat-based-annotations-and-the-tempo) to it when the tempo changes. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
 
 ### `annotationList` Prop
 
@@ -544,10 +542,10 @@ const annotationActions: AnnotationAction[] = [
 <AnnotationList actions={annotationActions} />;
 ```
 
-In a [tick-based list](#editing-a-tick-based-list), change the ticks. The seconds follow them, so an action that changes only `start` or `end` is refused, with a warning. The `+` for such a list:
+In a [beat-based list](#editing-a-beat-based-list), change the beats. The seconds follow them, so an action that changes only `start` or `end` is refused, with a warning. The `+` for such a list:
 
 ```tsx
-const STEP = 48; // a 16th note at 192 ticks to a beat, the Tone.js adapter's `ppqn`
+const STEP = 0.25; // a 16th note, in quarter notes
 
 const longer: AnnotationAction = {
   text: '+',
@@ -558,11 +556,11 @@ const longer: AnnotationAction = {
     const room = !next
       ? Infinity
       : opts.linkEndpoints
-        ? next.endTick! - next.startTick!
-        : next.startTick! - annotation.endTick!;
+        ? next.endBeat! - next.startBeat!
+        : next.startBeat! - annotation.endBeat!;
     const delta = Math.min(STEP, room);
-    annotation.endTick! += delta;
-    if (opts.linkEndpoints && next) next.startTick! += delta;
+    annotation.endBeat! += delta;
+    if (opts.linkEndpoints && next) next.startBeat! += delta;
   },
 };
 ```
@@ -634,15 +632,15 @@ The download button writes the provider's annotations as Aeneas JSON. Its props:
 
 With `linkEndpoints` on:
 
-- An edge that is within 10 ms of its neighbour's edge (in a tick-based list: on the same tick) moves that edge with it, so the two annotations stay joined. It stops where the neighbour reaches 0.1 s (a 128th note); the neighbour is never covered, and the annotations after it do not move.
+- An edge that is within 10 ms of its neighbour's edge (in a beat-based list: on the same beat, to 1/322,560 of one) moves that edge with it, so the two annotations stay joined. It stops where the neighbour reaches 0.1 s (a 128th note); the neighbour is never covered, and the annotations after it do not move.
 - An edge that is further from its neighbour stops when it reaches the neighbour. From there the two edges touch, and a drag that goes on carries the neighbour's edge along.
 
 With `linkEndpoints` off:
 
 - An edge stops at its neighbour's edge; the neighbour does not move. Between two annotations that touch, the shared edge can only move away from the neighbour: turn `linkEndpoints` on to move both.
-- A gap under 10 ms, or of a tick, is not closed for you; an edge can be dragged up to its neighbour.
+- A gap under 10 ms, or however small in a beat-based list, is not closed for you; an edge can be dragged up to its neighbour.
 
-In both cases an annotation cannot be made shorter than 0.1 s (a 128th note in a tick-based list) by dragging one of its own edges.
+In both cases an annotation cannot be made shorter than 0.1 s (a 128th note in a beat-based list) by dragging one of its own edges.
 
 ## Keyboard
 

@@ -48,13 +48,13 @@ interface PeaksJob extends PeakSlice {
 
 /** Keep the box's times with the slice. A new adapter can change the view rate. */
 export function peakSlice(
-  clip: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+  clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
   sourceRate: number
 ): PeakSlice {
-  const { start, offset, duration, startTick } = clip;
+  const { start, offset, duration } = clip;
   return {
     ...clipSourceSamples(clip, sourceRate),
-    timeline: { start, offset, duration, startTick },
+    timeline: { start, offset, duration },
   };
 }
 
@@ -136,7 +136,6 @@ function samePlace(a: PeakSlice, b: PeakSlice): boolean {
   return (
     a.timeline !== undefined &&
     b.timeline !== undefined &&
-    a.timeline.startTick === b.timeline.startTick &&
     clipTimeUnits(a.timeline.start) === clipTimeUnits(b.timeline.start) &&
     clipEndUnits(a.timeline) === clipEndUnits(b.timeline)
   );

@@ -82,7 +82,7 @@ Waveform-playlist is a multitrack Web Audio editor and player with HTML canvas w
 
 **Do not write a PR's number into a file before the PR exists.** Issues and PRs share one counter, so an issue filed in between takes the number. Refer to the issue the work closes, or add the PR number after `gh pr create` has printed it.
 
-**A new refusal makes older sentences about reaching the refused state half true.** When a rule starts refusing a state (a list of two kinds), search the docs for the transitions into it, not only its name ("setting `startTick` and then `endTick` makes it tick-based" holds only for an annotation alone on its track), and run the transition before rewriting the sentence.
+**A new refusal makes older sentences about reaching the refused state half true.** When a rule starts refusing a state (a list of two kinds), search the docs for the transitions into it, not only its name ("setting `startBeat` and then `endBeat` makes it beat-based" holds only for an annotation alone on its track), and run the transition before rewriting the sentence.
 
 **Check where an error lands before documenting how to catch it.** Trace the throw to where it stops, in each library, before writing the advice. In the React provider the engine calls are inside `try`/`catch` in an async function: React never sees the throw (an error boundary is the wrong advice), and the provider reports it through `onError` and stays in its loading state.
 
@@ -124,8 +124,8 @@ Task-specific notes live in project skills (`.claude/skills/<name>/SKILL.md`), l
 | `accessibility`        | building, changing or reviewing anything a user operates or perceives; WCAG questions; accessibility tests or issues |
 | `design-proposals`     | proposing a design, a fix or an option; removing or moving anything public                                           |
 | `react-patterns`       | writing or reviewing effects, contexts, stores, provider values                                                      |
-| `tempo-and-clocks`     | tempo maps, ticks and beats, time signatures, MIDI timing, sync with an outside clock                                |
-| `ppqn`                 | a ppqn or a tick: read, set, stored, rescaled; 960 against 192; triplets and tuplets on a tick grid                  |
+| `tempo-and-clocks`     | tempo maps, beats and seconds, time signatures, MIDI timing, sync with an outside clock                              |
+| `ppqn`                 | a ppqn or a tick: read, set, made from a beat; 960 against 192; triplets and tuplets on a tick grid                  |
 | `beat-detection`       | beat maps, a tempo map from a recording, hits, cutting a take at its hits                                            |
 | `warp-markers`         | time stretch, warp markers, audio that follows the tempo (not built yet)                                             |
 | `dnd-kit`              | any code that uses @dnd-kit; a drag that misbehaves                                                                  |
@@ -436,15 +436,15 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ### Clip Times Are Seconds, Compared on One Grid
 
-**Decision:** A clip holds seconds and no sample rate: `start`, `duration`, `offset`, `sourceDuration`. `startTick` holds the position in integer ticks beside `start`. The track's `timebase` says which of the two places the clip: in seconds `start` does and `startTick` is worked out from it, in ticks the reverse (skill `tempo-and-clocks`).
+**Decision:** A clip holds seconds and no sample rate: `start`, `duration`, `offset`, `sourceDuration`. `startBeat` holds the position in beats beside `start`: quarter notes from 0, in every time signature. The track's `timebase` says which of the two places the clip: in seconds `start` does and `startBeat` is worked out from it, in beats the reverse (skill `tempo-and-clocks`).
 
-**Why:** Seconds mean the same on every machine; a sample count means something only next to the rate it was counted at. Ticks provide tempo-independent positioning for variable-tempo sessions.
+**Why:** Seconds mean the same on every machine; a sample count means something only next to the rate it was counted at. A beat is a place in the song that no tempo changes, and it means the same with every audio engine and without one: the song, the engine and the editors have no ppqn (maintainer, 2026-12-28), and an adapter that counts ticks makes its own.
 
 **Types:**
 
 ```typescript
 interface AudioClip {
-  readonly startTick?: number; // Position on timeline (ticks); places the clip on a track in ticks
+  readonly startBeat?: number; // Position on timeline (quarter notes); places the clip on a track in beats
   readonly start: number; // Position on timeline (seconds); places the clip on a track in seconds
   readonly duration: number; // How much of the audio plays (seconds)
   readonly offset: number; // Where in the audio playing starts (seconds)
@@ -453,9 +453,9 @@ interface AudioClip {
 }
 ```
 
-**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo); `createMidiClip()` for a MIDI clip. `AudioClip` and `MidiClip` are two types with the same time fields in seconds, `TrackClip` is either (`isMidiClip` narrows): only an audio clip has a gain, fades and a `src`. The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
+**Helpers:** `createClipFromSeconds()`, and `createClipFromBeats()` for a clip at a beat of a song; `createMidiClip()` for a MIDI clip. `AudioClip` and `MidiClip` are two types with the same time fields in seconds, `TrackClip` is either (`isMidiClip` narrows): only an audio clip has a gain, fades and a `src`. The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
 
-**A MIDI clip follows the tempo in all its times.** Its notes are in quarter notes from where they begin (`startBeat`, `durationBeats`), its start, length and offset in ticks (`startTick`, `durationTicks`, `offsetTicks`), and the arrangement works the seconds out from them (`packages/engine/CLAUDE.md`, "A MIDI clip follows the tempo in all its times"). An audio clip keeps `duration` and `offset` in seconds, also on a track in ticks (maintainer, 2026-12-28).
+**A MIDI clip follows the tempo in all its times.** Its notes are in quarter notes from where they begin (`startBeat`, `durationBeats`), its start, length and offset in beats (`startBeat`, `durationBeats`, `offsetBeats`), and the arrangement works the seconds out from them (`packages/engine/CLAUDE.md`, "A MIDI clip follows the tempo in all its times"). An audio clip keeps `duration` and `offset` in seconds, also on a track in beats (maintainer, 2026-12-28).
 
 ### Hybrid Canvas + DOM
 
@@ -492,7 +492,7 @@ interface AudioClip {
 
 **Why:** Consumers choose their audio backend — `NativePlayoutAdapter` (native Web Audio, multi-tempo) or `TonePlayoutAdapter` (Tone.js, effects/MIDI). AudioContext owned by the adapter, not the editor.
 
-**Interface:** `PlayoutAdapter` has required `readonly audioContext: AudioContext` and required `readonly ppqn: number`. Engine reads `adapter.ppqn` on construction to align tick resolution; one that is not a whole number from 1 to 2^53 - 1 is ignored with a warning, and the engine uses its `ppqn` option, else 960. `setPpqn?(ppqn)` is optional — allows the editor to request a PPQN before reading.
+**Interface:** `PlayoutAdapter` has required `readonly audioContext: AudioContext`. `setMusicalTime()` hands it the tempos and time signatures in beats; it has no `ppqn`, and one that counts ticks works them out itself (`ppqn` is an option of both adapters' constructors).
 
 **What the editor does not have:** a `transport` getter, an `audioContext` setter, a `sample-rate` attribute. `@dawcore/transport` is an optional peer dep.
 

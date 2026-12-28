@@ -14,7 +14,7 @@ import type {
   ClipId,
   LoadingClip,
   MidiClip,
-  SnapTempo,
+  SongTempo,
   TrackClip,
 } from '@waveform-playlist/core';
 import {
@@ -41,28 +41,28 @@ import {
 
 /**
  * What a move or a trim collides with: a clip's place on the timeline, in
- * seconds, and a MIDI clip's in ticks too.
+ * seconds, and a MIDI clip's in beats too.
  */
 export interface ClipSpan {
   readonly id: ClipId;
   readonly start: number;
   readonly duration: number;
-  readonly startTick?: number;
-  readonly durationTicks?: number;
+  readonly startBeat?: number;
+  readonly durationBeats?: number;
 }
 
 /**
  * Where a clip is after an edit: what a preview draws and what the release
  * stores. The length of a MIDI clip in seconds depends on where it is, so it
- * can change with a move. The tick fields are a MIDI clip's.
+ * can change with a move. The beat fields are a MIDI clip's.
  */
 export interface ClipTimes {
   readonly start: number;
   readonly duration: number;
   readonly offset: number;
-  readonly startTick?: number;
-  readonly durationTicks?: number;
-  readonly offsetTicks?: number;
+  readonly startBeat?: number;
+  readonly durationBeats?: number;
+  readonly offsetBeats?: number;
 }
 
 const spansMemo = new WeakMap<readonly (TrackClip | LoadingClip)[], ClipSpan[]>();
@@ -138,8 +138,8 @@ function endOfEarlierClips(sortedClips: readonly ClipSpan[], clipIndex: number):
  * @param sortedClips - Everything on the track it collides with, sorted by start
  *   (`trackClipSpans`: loaded clips and the spans of loading ones)
  * @param clipIndex - Index of the dragged clip in sortedClips
- * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime, ppqn)`): a MIDI clip is judged in
- *   ticks and lands on one, since its length in seconds depends on where it is
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is judged
+ *   in beats, since its length in seconds depends on where it is
  * @returns Constrained delta in seconds that prevents overlaps
  */
 export function constrainClipDrag(
@@ -147,7 +147,7 @@ export function constrainClipDrag(
   delta: number,
   sortedClips: readonly ClipSpan[],
   clipIndex: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): number {
   if (isMidiClip(clip)) return constrainMidiDrag(clip, delta, sortedClips, clipIndex, tempo);
   const start = clipTimeUnits(clip.start);
@@ -188,7 +188,7 @@ export function constrainClipDrag(
  *   (`trackClipSpans`)
  * @param clipIndex - Index of the trimmed clip in sortedClips
  * @param minDuration - Minimum allowed clip duration in seconds
- * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime, ppqn)`): a MIDI clip is judged in ticks
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is judged in beats
  * @returns Constrained delta in seconds
  */
 export function constrainBoundaryTrim(
@@ -198,7 +198,7 @@ export function constrainBoundaryTrim(
   sortedClips: readonly ClipSpan[],
   clipIndex: number,
   minDuration: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): number {
   if (isMidiClip(clip)) {
     return constrainMidiTrim(clip, delta, boundary, sortedClips, clipIndex, minDuration, tempo);
@@ -238,7 +238,7 @@ export function constrainBoundaryTrim(
 }
 
 /** Where `clip` is once it has moved by `delta` seconds, a delta `constrainClipDrag` allows. */
-export function timesAfterMove(clip: TrackClip, delta: number, tempo: SnapTempo): ClipTimes {
+export function timesAfterMove(clip: TrackClip, delta: number, tempo: SongTempo): ClipTimes {
   if (isMidiClip(clip)) return midiTimesAfterMove(clip, delta, tempo);
   return {
     start: clipTimeSeconds(clipTimeUnits(clip.start) + clipTimeUnits(delta)),
@@ -253,7 +253,7 @@ export function timesAfterTrim(
   clip: TrackClip,
   boundary: 'left' | 'right',
   delta: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): ClipTimes {
   if (isMidiClip(clip)) return midiTimesAfterTrim(clip, boundary, delta, tempo);
   const change = clipTimeUnits(delta);
@@ -300,17 +300,17 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * The left clip keeps the original's `id`; the right clip gets a new one.
  * If the clip has a name, suffixes " (1)" and " (2)" are appended.
  * The halves touch on the clip-time grid, and together they are as long as
- * the clip was. A MIDI clip is split on the tick nearest to `at`.
+ * the clip was. A MIDI clip is split on the beat of `at`, to the nearest unit of the beat grid.
  *
  * @param clip - The clip to split
  * @param at - The time on the timeline where the split occurs, in seconds
- * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime, ppqn)`)
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`)
  * @returns Object with `left` and `right`, clips of the clip's kind
  */
 export function splitClip<T extends TrackClip>(
   clip: T,
   at: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): { left: ClipOfKind<T>; right: ClipOfKind<T> } {
   // Each half is a clip of the kind its splitter takes.
   const halves = isMidiClip(clip)
@@ -346,13 +346,13 @@ function halvesOf(clip: AudioClip, at: number) {
 
 // The left half keeps the clip's id (#848): whatever names the clip (an
 // element, a selection) follows it; the right half is the new clip. The halves
-// of an audio clip have no `startTick`: the arrangement gives each its own.
+// of an audio clip have no `startBeat`: the arrangement gives each its own.
 
 /** Not through `createMidiClip`: both halves keep the clip's own notes and its source's length. */
 function splitMidiClip(
   clip: MidiClip,
   at: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): { left: MidiClip; right: MidiClip } {
   const { left, right } = midiHalves(clip, at, tempo);
   return {
@@ -399,14 +399,14 @@ function splitAudioClip(clip: AudioClip, at: number): { left: AudioClip; right: 
  * @param clip - The clip to check
  * @param at - The time on the timeline to test, in seconds
  * @param minDuration - Minimum allowed clip duration in seconds
- * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime, ppqn)`): a MIDI clip is split on a tick
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is split on the beat of `at`
  * @returns true if the split is valid
  */
 export function canSplitAt(
   clip: TrackClip,
   at: number,
   minDuration: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): boolean {
   if (isMidiClip(clip)) return canSplitMidiAt(clip, at, minDuration, tempo);
   const split = clipTimeUnits(at);

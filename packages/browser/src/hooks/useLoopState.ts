@@ -1,7 +1,6 @@
 import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
 import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
-import { engineTempo } from '../providerInternals/engineTempo';
+import { songTempoOf, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 
 export interface UseLoopStateProps {
   engineRef: RefObject<EditorEngine | null>;
@@ -24,18 +23,9 @@ export interface LoopControls {
 /** An end of the loop in quarter notes, which a tempo change leaves where it is. */
 type Beat = number;
 
-/** The tempo there is now, in quarter notes. */
-function beatsOf(engine: EditorEngine, arrangement: Arrangement) {
-  const { ppqn, secondsToTicks, ticksToSeconds } = engineTempo(engine, arrangement);
-  return {
-    toBeat: (seconds: number): Beat => secondsToTicks(seconds) / ppqn,
-    toSeconds: (beat: Beat): number => ticksToSeconds(beat * ppqn),
-  };
-}
-
 /** Where `beat` is now: `seconds` itself when that is the same clip time. */
-function secondsAt(beat: Beat, seconds: number, toSeconds: (beat: Beat) => number): number {
-  const units = clipTimeUnits(toSeconds(beat));
+function secondsAt(beat: Beat, seconds: number, beatToSeconds: (beat: Beat) => number): number {
+  const units = clipTimeUnits(beatToSeconds(beat));
   return units === clipTimeUnits(seconds) ? seconds : clipTimeSeconds(units);
 }
 
@@ -46,9 +36,7 @@ function secondsAt(beat: Beat, seconds: number, toSeconds: (beat: Beat) => numbe
  * value (`seedLoop`). Nothing is read back from an engine.
  *
  * The region stays on its beats: when the tempo changes, its seconds are
- * derived again from the beats it was set at, by the tempo there is. The beats
- * outlive the engine, as the ticks of the clips do, and a new engine puts both
- * at the tempo it starts with.
+ * derived again from the beats it was set at, engine or not, as the clips'.
  */
 export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): LoopControls {
   const [isLoopEnabled, setIsLoopEnabledState] = useState(false);
@@ -59,8 +47,7 @@ export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): Loo
   const isLoopEnabledRef = useRef(false);
   const loopStartRef = useRef(0);
   const loopEndRef = useRef(0);
-  // `null` until there is an engine, whose tempo says which beats they are.
-  const loopBeatsRef = useRef<{ start: Beat; end: Beat } | null>(null);
+  const loopBeatsRef = useRef<{ start: Beat; end: Beat }>({ start: 0, end: 0 });
 
   const writeRegion = useCallback((start: number, end: number) => {
     loopStartRef.current = start;
@@ -69,28 +56,15 @@ export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): Loo
     setLoopEndState(end);
   }, []);
 
-  const findBeats = useCallback(
-    (engine: EditorEngine) => {
-      const { toBeat } = beatsOf(engine, arrangement);
-      loopBeatsRef.current = {
-        start: toBeat(loopStartRef.current),
-        end: toBeat(loopEndRef.current),
-      };
-    },
-    [arrangement]
-  );
-
-  /** Put the region where `beats` are at the tempo of `engine`. */
-  const moveToBeats = useCallback(
-    (engine: EditorEngine, beats: { start: Beat; end: Beat }) => {
-      const { toSeconds } = beatsOf(engine, arrangement);
-      writeRegion(
-        secondsAt(beats.start, loopStartRef.current, toSeconds),
-        secondsAt(beats.end, loopEndRef.current, toSeconds)
-      );
-    },
-    [arrangement, writeRegion]
-  );
+  /** Put the region where its beats are at the tempo there is. */
+  const moveToBeats = useCallback(() => {
+    const { beatToSeconds } = songTempoOf(arrangement);
+    const { start, end } = loopBeatsRef.current;
+    writeRegion(
+      secondsAt(start, loopStartRef.current, beatToSeconds),
+      secondsAt(end, loopEndRef.current, beatToSeconds)
+    );
+  }, [arrangement, writeRegion]);
 
   const setLoopEnabled = useCallback(
     (value: boolean) => {
@@ -105,40 +79,32 @@ export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): Loo
     (start: number, end: number) => {
       const from = Math.min(start, end);
       const to = Math.max(start, end);
-      const engine = engineRef.current;
-      loopBeatsRef.current = null;
+      const { secondsToBeat } = songTempoOf(arrangement);
+      loopBeatsRef.current = { start: secondsToBeat(from), end: secondsToBeat(to) };
       writeRegion(from, to);
-      if (!engine) return;
-      findBeats(engine);
-      engine.setLoopRegion(from, to);
+      engineRef.current?.setLoopRegion(from, to);
     },
-    [engineRef, findBeats, writeRegion]
+    [arrangement, engineRef, writeRegion]
   );
 
-  const seedLoop = useCallback(
-    (engine: EditorEngine) => {
-      if (loopBeatsRef.current === null) findBeats(engine);
-      else moveToBeats(engine, loopBeatsRef.current);
-      engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
-      if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
-    },
-    [findBeats, moveToBeats]
-  );
+  const seedLoop = useCallback((engine: EditorEngine) => {
+    engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
+    if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
+  }, []);
 
-  useEffect(
-    () =>
-      arrangement.subscribe((change) => {
-        if (change?.type !== 'recompute') return;
-        const engine = engineRef.current;
-        const beats = loopBeatsRef.current;
-        if (!engine || !beats || beats.end === 0) return;
-        moveToBeats(engine, beats);
-        // The engine has moved the loop it has, which is another one when a loop
-        // was set on the engine object.
-        engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
-      }),
-    [arrangement, engineRef, moveToBeats]
-  );
+  // Not a layout effect: React ends those while a child suspends and the `<Suspense>` is above
+  // the provider, and an engine whose build ends then would get the region of the tempo before.
+  useEffect(() => {
+    // The tempo can have changed in an effect of a child, or while the provider was hidden.
+    moveToBeats();
+    return arrangement.subscribe((change) => {
+      if (change?.type !== 'recompute' || loopBeatsRef.current.end === 0) return;
+      moveToBeats();
+      // The engine has moved the loop it has, which is another one when a loop
+      // was set on the engine object.
+      engineRef.current?.setLoopRegion(loopStartRef.current, loopEndRef.current);
+    });
+  }, [arrangement, engineRef, moveToBeats]);
 
   const clearLoopRegion = useCallback(() => setLoopRegion(0, 0), [setLoopRegion]);
 

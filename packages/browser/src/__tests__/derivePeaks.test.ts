@@ -11,7 +11,7 @@ import {
   createMidiClip,
   type AudioClip,
   type ClipTrack,
-  type SnapTempo,
+  type SongTempo,
   type TrackClip,
 } from '@waveform-playlist/core';
 import { midiClipAt, songTempoOf } from '@waveform-playlist/engine';
@@ -611,16 +611,16 @@ describe('derivePeaks', () => {
 
   describe('where the notes of a MIDI clip are drawn', () => {
     const tempoOf = (bpm: number) =>
-      songTempoOf({ musicalTime: { ppqn: 960, tempos: [{ tick: 0, bpm }], meters: [] } });
+      songTempoOf({ musicalTime: { tempos: [{ beat: 0, bpm }], meters: [] } });
     // From beat 2, with the first beat of its notes hidden.
-    const midi = (tempo: SnapTempo) =>
+    const midi = (tempo: SongTempo) =>
       midiClipAt(
         {
           id: 'm',
           midiNotes: [{ midi: 60, name: 'C4', startBeat: 1, durationBeats: 1, velocity: 1 }],
-          startTick: 1920,
-          offsetTicks: 960,
-          durationTicks: 1920,
+          startBeat: 2,
+          offsetBeats: 1,
+          durationBeats: 2,
         },
         tempo
       );
@@ -634,7 +634,7 @@ describe('derivePeaks', () => {
 
     it("counts from the whole pixel the clip's box begins on, at the tempo there", () => {
       const [slow, fast] = [tempoOf(60), tempoOf(120)];
-      const at = (tempo: SnapTempo) => {
+      const at = (tempo: SongTempo) => {
         const clip = midi(tempo);
         const { pixelAtBeat, startSample } = derived(clip, { tempo }).result[0][0];
         const left = Math.floor(startSample / 1024);

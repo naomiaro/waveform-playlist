@@ -32,7 +32,6 @@ function makeMockAdapter() {
       decodeAudioData: vi.fn(),
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as AudioContext,
-    ppqn: 960,
     transport: {
       connectTrackEffects: vi.fn(),
       disconnectTrackEffects: vi.fn(),

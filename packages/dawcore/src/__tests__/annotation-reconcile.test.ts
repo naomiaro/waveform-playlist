@@ -408,8 +408,8 @@ describe('reconcile', () => {
   it('a tick list is ordered by its start ticks, whatever its seconds hold (#960)', () => {
     const [n1, n2] = [node('N1'), node('N2')];
     // Seconds in the opposite order to the ticks: a cache from another tempo.
-    const late = { ...ann('late', 1, 2), startTick: 960, endTick: 1920 };
-    const early = { ...ann('early', 5, 6), startTick: 0, endTick: 960 };
+    const late = { ...ann('late', 1, 2), startBeat: 1, endBeat: 2 };
+    const early = { ...ann('early', 5, 6), startBeat: 0, endBeat: 1 };
     const result = reconcile(
       input({
         current: [late],
@@ -434,10 +434,10 @@ describe('reconcile', () => {
 
   it('an entry that breaks a rule of the list waits in read mode and is refused in judge mode (#960)', () => {
     const [n1, n2, n3, n4] = [node('N1'), node('N2'), node('N3'), node('N4')];
-    const tick = (id: string, startTick: number, endTick: number) => ({
+    const tick = (id: string, startBeat: number, endBeat: number) => ({
       ...ann(id, 0, 0),
-      startTick,
-      endTick,
+      startBeat,
+      endBeat,
     });
     const base = {
       current: [ann('a', 0, 2)],

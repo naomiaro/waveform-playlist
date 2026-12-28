@@ -34,7 +34,7 @@ const selected = ({ selection, engine }: DawEditorElement) => {
     [selectionStart, selectionEnd],
   ];
 };
-const single = (bpm: number) => ({ tempos: [{ tick: 0, bpm }], meters: [] });
+const single = (bpm: number) => ({ tempos: [{ beat: 0, bpm }], meters: [] });
 
 describe('daw-editor: a tempo change at rest', () => {
   it('the stopped cursor stays on its beat, and sends no daw-seek', async () => {
@@ -109,8 +109,8 @@ describe('daw-editor: a tempo change at rest', () => {
     editor.arrangement.setTracks([]);
     editor.setSelection(4, 5);
     await editor.updateComplete;
-    const later = { tick: 1920, bpm: 60 };
-    editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }, later], meters: [] });
+    const later = { beat: 2, bpm: 60 };
+    editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 120 }, later], meters: [] });
     expect(selected(editor)[0]).toEqual([7, 9]);
     expect(editor.isUpdatePending).toBe(true);
   });

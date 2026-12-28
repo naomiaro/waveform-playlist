@@ -5,12 +5,11 @@ import { createSongMap } from '../songMap';
 const map = createSongMap(
   {
     tempos: [
-      { tick: 0, bpm: 60 },
-      { tick: 960 * 4, bpm: 180, interpolation: 'linear' },
+      { beat: 0, bpm: 60 },
+      { beat: 4, bpm: 180, interpolation: 'linear' },
     ],
     meters: [],
   },
-  960,
   192
 );
 const top = map.secondsAt(192 * 4);
@@ -30,19 +29,18 @@ describe('a step of a glide', () => {
   });
 });
 
-it('lists that name another ppqn give the same steps', () => {
-  const listsAt = (ppqn: number) => ({
-    ppqn,
-    tempos: [
-      { tick: 0, bpm: 120 },
-      { tick: 2 * ppqn, bpm: 60 },
-    ],
-    meters: [],
-  });
-  const named = createSongMap(listsAt(480), 192, 192);
-  expect(named.stepFrom(0, Infinity)).toEqual({ bpm: 120, until: 1 });
-  expect(named.stepFrom(2, Infinity)).toEqual({ bpm: 60, until: Infinity });
-  expect(named.tickAt(2)).toBe(createSongMap(listsAt(192), 192, 192).tickAt(2));
+it('is in the ticks Tone counts, whatever they are', () => {
+  const tempos = [
+    { beat: 0, bpm: 120 },
+    { beat: 2, bpm: 60 },
+  ];
+  for (const tonePpq of [24, 192, 1000]) {
+    const stepped = createSongMap({ tempos, meters: [] }, tonePpq);
+    expect(stepped.stepFrom(0, Infinity)).toEqual({ bpm: 120, until: 1 });
+    expect(stepped.stepFrom(2, Infinity)).toEqual({ bpm: 60, until: Infinity });
+    expect(stepped.tickAt(2)).toBeCloseTo(3 * tonePpq, 9);
+    expect(stepped.secondsAt(3 * tonePpq)).toBeCloseTo(2, 12);
+  }
 });
 
 describe('a step of a Tone that is a few ticks off', () => {

@@ -28,7 +28,7 @@ interface Setup {
   /** The events of the editor since the last clear. */
   events: string[];
 }
-type AnnotationElement = HTMLElement & { start: number; end: number; startTick: number };
+type AnnotationElement = HTMLElement & { start: number; end: number; startBeat: number };
 
 const plays = (adapter: Adapter) => (adapter.play as ReturnType<typeof vi.fn>).mock.calls;
 const setTime = (adapter: Adapter, time: number) => (adapter.seek as (t: number) => void)(time);
@@ -264,10 +264,10 @@ describe('daw-editor: the end of an annotation edited while it plays (#1295)', (
     expect(s.editor.currentTime).toBe(2);
   });
 
-  it('a tempo change at a pause moves the end of a tick-based annotation', async () => {
+  it('a tempo change at a pause moves the end of a beat-based annotation', async () => {
     // 120 BPM, 960 ticks a beat: 1 s is 1920 ticks.
     const s = await setup(
-      '<daw-annotation-track id="s"><daw-annotation id="a" start-tick="3840" end-tick="11520">A</daw-annotation></daw-annotation-track>'
+      '<daw-annotation-track id="s"><daw-annotation id="a" start-beat="4" end-beat="12">A</daw-annotation></daw-annotation-track>'
     );
     s.track.activeAnnotationId = 'a';
     s.track.playActive();

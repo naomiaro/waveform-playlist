@@ -1,6 +1,6 @@
 /**
  * `reorderTrack` takes an integer index, and `setTempo` a `bpm` it can play
- * (core's `isValidTempo`, #1027) and an `atTick` that is a tick (#934, after
+ * (core's `isValidTempo`, #1027) and an `atBeat` that is a beat (#934, after
  * the number rule of #985): anything else throws before anything changes.
  * An out-of-range INTEGER index is clamped, on purpose.
  */
@@ -92,7 +92,7 @@ describe('reorderTrack takes an integer index', () => {
   );
 });
 
-describe('setTempo takes an atTick that is a tick', () => {
+describe('setTempo takes an atBeat that is a beat', () => {
   const setup = () => {
     const adapter = recordingAdapter({ timed: true });
     const engine = new EditorEngine({ adapter });
@@ -103,7 +103,7 @@ describe('setTempo takes an atTick that is a tick', () => {
     const tempoCalls = () =>
       adapter.rawCalls
         .filter((c) => c.method === 'setMusicalTime' && c.args[0])
-        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ tick, bpm }) => [tick, bpm]));
+        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ beat, bpm }) => [beat, bpm]));
     return { engine, onState, tempoCalls };
   };
 
@@ -111,15 +111,15 @@ describe('setTempo takes an atTick that is a tick', () => {
     ['NaN', NaN, TypeError],
     ['Infinity', Infinity, TypeError],
     ['a numeric string', '960', TypeError],
-    ['a negative tick', -1, RangeError],
-    ['half a tick', 480.5, RangeError],
+    ['a negative beat', -1, RangeError],
+    ['a beat past the limit', 2 ** 32, RangeError],
   ] as Array<[string, unknown, ErrorConstructor]>)(
     '%s throws before the adapter is called',
     (_label, value, errorClass) => {
       const { engine, onState, tempoCalls } = setup();
       expect(() => engine.setTempo(100, value as number)).toThrow(errorClass);
       expect(() => engine.setTempo(100, value as number)).toThrow(
-        /^\[waveform-playlist\] setTempo: atTick must be /
+        /^\[waveform-playlist\] setTempo: atBeat/
       );
       expect(tempoCalls()).toEqual([]);
       expect(engine.getState().bpm).toBe(120);
@@ -128,32 +128,32 @@ describe('setTempo takes an atTick that is a tick', () => {
     }
   );
 
-  it('null is an atTick that was not given', () => {
+  it('null is an atBeat that was not given', () => {
     const { engine, tempoCalls } = setup();
     engine.setTempo(100, null as unknown as number);
     expect(tempoCalls()).toEqual([[[0, 100]]]);
     expect(engine.getState().bpm).toBe(100);
-    // The same bpm with no tick does nothing, also when the tick is null.
+    // The same bpm with no beat does nothing, also when the beat is null.
     engine.setTempo(100, null as unknown as number);
     expect(tempoCalls()).toHaveLength(1);
     engine.dispose();
   });
 
-  it('a whole tick of 0 or more is where the tempo starts', () => {
+  it('a beat of 0 or more is where the tempo starts', () => {
     const { engine, tempoCalls } = setup();
     engine.setTempo(100, 0);
-    engine.setTempo(90, 960);
+    engine.setTempo(90, 1.5);
     expect(tempoCalls()).toEqual([
       [[0, 100]],
       [
         [0, 100],
-        [960, 90],
+        [1.5, 90],
       ],
     ]);
     engine.dispose();
   });
 
-  it('on a disposed engine a bad atTick still throws, as a bad volume does; a good one does nothing', () => {
+  it('on a disposed engine a bad atBeat still throws, as a bad volume does; a good one does nothing', () => {
     const { engine, onState, tempoCalls } = setup();
     engine.setTracks([track('A')] as never);
     onState.mockClear();
@@ -163,13 +163,13 @@ describe('setTempo takes an atTick that is a tick', () => {
     expect(() => engine.setTrackVolume('A', NaN)).toThrow(TypeError);
     expect(() => engine.setTempo(100, NaN)).toThrow(TypeError);
     expect(() => engine.setTempo(100, -1)).toThrow(RangeError);
-    engine.setTempo(100, 960);
+    engine.setTempo(100, 1);
     engine.setTempo(100);
     expect(tempoCalls()).toEqual([]);
     expect(engine.getState().bpm).toBe(120);
   });
 
-  it('the bpm is checked before the tick: a bad pair names the bpm', () => {
+  it('the bpm is checked before the beat: a bad pair names the bpm', () => {
     const { engine, tempoCalls } = setup();
     expect(() => engine.setTempo(NaN, NaN)).toThrow(/^\[waveform-playlist\] setTempo: bpm /);
     expect(tempoCalls()).toEqual([]);
@@ -187,15 +187,6 @@ describe('a refused value is named as what it is (#1156)', () => {
       'setTempo: bpm must be a finite number above 0, got the string "120"'
     );
     engine.dispose();
-  });
-
-  it("EditorEngine's ppqn warnings name a refused string as a string", () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    new EditorEngine({ ppqn: '960' as never, sampleRate: 48000 });
-    expect(warn).toHaveBeenCalledWith(
-      '[waveform-playlist/engine] EditorEngine: ppqn the string "960" is not a whole number from 1 to 2^53 - 1; ignoring it, using 960'
-    );
-    warn.mockRestore();
   });
 
   it('setTrackPanLaw names a refused law as a string', () => {
@@ -223,7 +214,7 @@ describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
     const tempoCalls = () =>
       adapter.rawCalls
         .filter((c) => c.method === 'setMusicalTime' && c.args[0])
-        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ tick, bpm }) => [tick, bpm]));
+        .map((c) => (c.args[0] as MusicalTime).tempos.map(({ beat, bpm }) => [beat, bpm]));
     return { engine, adapter, onState, tempoCalls };
   };
 

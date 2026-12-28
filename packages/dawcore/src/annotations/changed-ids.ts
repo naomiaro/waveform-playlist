@@ -8,8 +8,8 @@ function sameValues(a: AnnotationData, b: AnnotationData): boolean {
   return (
     a.start === b.start &&
     a.end === b.end &&
-    a.startTick === b.startTick &&
-    a.endTick === b.endTick &&
+    a.startBeat === b.startBeat &&
+    a.endBeat === b.endBeat &&
     sameLines(a.lines, b.lines)
   );
 }

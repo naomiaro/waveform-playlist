@@ -21,10 +21,10 @@ export class StubAnnotation extends HTMLElement implements AnnotationChild {
       end: Number(this.getAttribute('end') ?? 0),
       lines: text.length > 0 ? text.split('\n') : [''],
     };
-    const startTick = this.getAttribute('start-tick');
-    const endTick = this.getAttribute('end-tick');
-    if (startTick !== null) data.startTick = Number(startTick);
-    if (endTick !== null) data.endTick = Number(endTick);
+    const startBeat = this.getAttribute('start-beat');
+    const endBeat = this.getAttribute('end-beat');
+    if (startBeat !== null) data.startBeat = Number(startBeat);
+    if (endBeat !== null) data.endBeat = Number(endBeat);
     return data;
   }
 

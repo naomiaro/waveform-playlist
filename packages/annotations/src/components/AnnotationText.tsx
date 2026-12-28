@@ -14,7 +14,7 @@ import {
   annotationProblemMessage,
   annotationRowKey,
   changedDerivedSeconds,
-  changedTickBasedAnnotation,
+  changedBeatBasedAnnotation,
   formatAnnotationTime,
   ignoreHeldEnter,
   isComposingKey,
@@ -267,11 +267,11 @@ export interface AnnotationTextProps {
    */
   takesKeyFirst?: TakesKeyFirst;
   /**
-   * Whether there is a tempo that says where a tick is, asked when an action
-   * button is pressed. While there is one, a button may change `startTick` and
-   * `endTick`, and a change of only the seconds of a tick-based annotation is
-   * refused, since they follow the ticks. Without one, or without this
-   * function, any change of a tick-based annotation's times is refused.
+   * Whether there is a tempo that says where a beat is, asked when an action
+   * button is pressed. While there is one, a button may change `startBeat` and
+   * `endBeat`, and a change of only the seconds of a beat-based annotation is
+   * refused, since they follow the beats. Without one, or without this
+   * function, any change of a beat-based annotation's times is refused.
    */
   hasTempo?: () => boolean;
 }
@@ -309,9 +309,9 @@ const backToRowOnEnter = (e: React.KeyboardEvent<HTMLElement>) => {
 const ROW_FIELDS =
   ':is([contenteditable="true"], button:enabled, input:enabled, select:enabled, textarea:enabled, a[href])';
 
-/** Ticks too: the seconds of a tick-based list can all be the same. */
+/** Beats too: the seconds of a beat-based list can all be the same. */
 const isAtTimesOf = (a: AnnotationData, b: AnnotationData) =>
-  a.start === b.start && a.end === b.end && a.startTick === b.startTick && a.endTick === b.endTick;
+  a.start === b.start && a.end === b.end && a.startBeat === b.startBeat && a.endBeat === b.endBeat;
 
 /**
  * The id `edited` has after an edit of its id: the typed one, else the new id
@@ -647,12 +647,12 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
       if (store) {
         // An action whose list breaks a rule of a list (#960: an overlap, an
         // end before its start) changes nothing, with a warning. So does one
-        // that changes the seconds of a tick-based annotation without its
-        // ticks, which the seconds follow, and, where no tempo says where a
-        // tick is, any change of its times (#1099).
+        // that changes the seconds of a beat-based annotation without its
+        // beats, which the seconds follow, and, where no tempo says where a
+        // beat is, any change of its times (#1099).
         const isTempoThere = hasTempo?.() ?? false;
-        const changed = isTempoThere ? changedDerivedSeconds : changedTickBasedAnnotation;
-        const refused = { tickBased: null as string | null };
+        const changed = isTempoThere ? changedDerivedSeconds : changedBeatBasedAnnotation;
+        const refused = { beatBased: null as string | null };
         const problem = updateAnnotationsIfValid(store, (current) => {
           const next = runAnnotationAction(
             current,
@@ -660,20 +660,20 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
             control,
             annotationListConfigRef.current || {}
           );
-          const tickBased = changed(current, next);
-          if (tickBased === null) return next;
-          refused.tickBased = tickBased;
+          const beatBased = changed(current, next);
+          if (beatBased === null) return next;
+          refused.beatBased = beatBased;
           return current;
         });
-        if (refused.tickBased !== null) {
+        if (refused.beatBased !== null) {
           console.warn(
             '[waveform-playlist] annotation "' +
-              refused.tickBased +
+              refused.beatBased +
               (isTempoThere
-                ? '" is tick-based: its start and end follow its startTick and endTick; ' +
+                ? '" is beat-based: its start and end follow its startBeat and endBeat; ' +
                   'change those. '
-                : '" is tick-based, and there is no tempo to move its ticks by: that needs a ' +
-                  'WebAudioProvider whose engine is ready. ') +
+                : '" is beat-based, and there is no tempo to move its beats by: that needs a ' +
+                  'WebAudioProvider. ') +
               'The change is refused.'
           );
         } else if (problem) {
