@@ -3,7 +3,9 @@ export * from './ids';
 export * from './types';
 export * from './utils';
 export * from './musicalTime';
-export * from './tempoMap';
+// Named: `interpolationProblem` is core's own.
+export { TempoMap, tempoOf } from './tempoMap';
+export type { SetTempoOptions, TempoEntry } from './tempoMap';
 export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './timebase';
@@ -12,6 +14,7 @@ export * from './beatTime';
 export { meterChangesProblem } from './meterChanges';
 export type { MeterChange } from './meterChanges';
 export * from './beatNotation';
+export * from './songTime';
 export * from './midiClip';
 export * from './midiClipTime';
 export * from './spectrogramCanvasId';

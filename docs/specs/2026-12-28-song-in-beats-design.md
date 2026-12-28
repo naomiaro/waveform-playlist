@@ -111,6 +111,10 @@ window. To settle with a run: a time signature an adapter cannot count, given at
 
 ## Commits
 
+Until the last step the new types have names of their own beside the old: `SongTime` becomes
+`MusicalTime`, and `SongTempoChange` becomes `TempoChange`. `beatTempoOf(time)` takes the place of
+`tempoOf(time, ppqn)` for everything but the view: `beatToSeconds`, `secondsToBeat`, `bpmAt`.
+
 1. core: beat grid, limit, random sequences. 2. core: tempo and time signature rules in beats, beside
    the old. 3. core: the new fields beside the old. 4. engine, playout, transport, dawcore-midi together.
 2. dawcore. 6. browser, annotations, ui-components. 7. the old names go; docs, examples, e2e, skills,

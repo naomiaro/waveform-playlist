@@ -129,22 +129,21 @@ function sealEntries(entries: readonly TempoEntry[]): readonly TempoEntry[] {
   );
 }
 
-/** Throws for a slope a curve cannot have, and for no interpolation at all (plain JavaScript). */
+/** Why a tempo cannot be reached this way, or `null`: a slope a curve cannot have, or no interpolation at all. */
+export function interpolationProblem(interpolation: unknown): string | null {
+  if (interpolation === 'step' || interpolation === 'linear') return null;
+  const { type, slope } = (interpolation ?? {}) as { type?: unknown; slope?: unknown };
+  if (type !== 'curve') {
+    return `interpolation must be 'step', 'linear' or a curve, got ${shownValue(interpolation)}`;
+  }
+  return typeof slope === 'number' && slope > 0 && slope < 1
+    ? null
+    : `curve slope must be between 0 and 1 (exclusive), got ${shownValue(slope)}`;
+}
+
 function validateInterpolation(interpolation: TempoInterpolation): void {
-  if (interpolation === 'step' || interpolation === 'linear') return;
-  if (interpolation?.type !== 'curve') {
-    throw new Error(
-      "[waveform-playlist] TempoMap: interpolation must be 'step', 'linear' or a curve, got " +
-        shownValue(interpolation)
-    );
-  }
-  const s = interpolation.slope;
-  if (!Number.isFinite(s) || s <= 0 || s >= 1) {
-    throw new Error(
-      '[waveform-playlist] TempoMap: curve slope must be between 0 and 1 (exclusive), got ' +
-        shownValue(s)
-    );
-  }
+  const problem = interpolationProblem(interpolation);
+  if (problem !== null) throw new Error(`[waveform-playlist] TempoMap: ${problem}`);
 }
 
 function validateTick(what: string, tick: number): void {
