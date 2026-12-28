@@ -587,26 +587,28 @@ describe('tempos in the undo history', () => {
     expect([arrangement.getMixer().get('A')?.volume, arrangement.canUndo]).toEqual([1, false]);
   });
 
-  it('a step stays through an engine that shows both its tempos on one tick', () => {
-    const at = (tick: number) => ({
-      ppqn: 960,
-      tempos: [
-        { tick: 0, bpm: 120 },
-        { tick, bpm: 60 },
-      ],
-      meters: [],
-    });
-    const arrangement = createArrangement({ musicalTime: at(1003) });
-    const tick = () => arrangement.musicalTime.tempos[1].tick;
-    const first = new EditorEngine({ arrangement, ppqn: 960 });
-    arrangement.setMusicalTime(at(1005), { undoable: true });
-    first.dispose();
-    new EditorEngine({ arrangement, ppqn: 192 }).dispose();
-    new EditorEngine({ arrangement, ppqn: 960 });
-    expect([tick(), arrangement.canUndo]).toEqual([1005, true]);
-    arrangement.undo();
-    expect(tick()).toBe(1003);
-  });
+  it.each([false, true])(
+    'a step stays through an engine that shows both its tempos on one tick (made before any: %s)',
+    (isEarly) => {
+      const at = (tick: number) => ({
+        ppqn: 960,
+        tempos: [
+          { tick: 0, bpm: 120 },
+          { tick, bpm: 60 },
+        ],
+        meters: [],
+      });
+      const arrangement = createArrangement({ musicalTime: at(1003) });
+      const tick = () => arrangement.musicalTime.tempos[1].tick;
+      if (!isEarly) new EditorEngine({ arrangement, ppqn: 960 }).dispose();
+      arrangement.setMusicalTime(at(1005), { undoable: true });
+      new EditorEngine({ arrangement, ppqn: 192 }).dispose();
+      new EditorEngine({ arrangement, ppqn: 960 });
+      expect([tick(), arrangement.canUndo]).toEqual([1005, true]);
+      arrangement.undo();
+      expect(tick()).toBe(1003);
+    }
+  );
 
   it('given before any engine, it is counted by the first one from then on', () => {
     const arrangement = createArrangement();

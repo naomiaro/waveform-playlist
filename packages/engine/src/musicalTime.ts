@@ -90,7 +90,7 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
   };
 }
 
-const countedBy = (list: readonly { readonly tick: number }[], factor: number) =>
+const countedBy = <T extends { readonly tick: number }>(list: readonly T[], factor: number): T[] =>
   list.map((entry) => ({ ...entry, tick: entry.tick * factor }));
 
 /**
@@ -219,6 +219,16 @@ export const isSameTempo = (a: MusicalTime, b: MusicalTime): boolean =>
 /** Whether nothing is heard, drawn or counted elsewhere: an empty list is 120 bpm or 4/4. */
 export const playsSame = (a: MusicalTime, b: MusicalTime): boolean =>
   isSameTempo(a, b) && isSame(playedMeters(a), playedMeters(b));
+
+/** Whether the two are the same at every ppqn; each is counted in one it names (`countedIn`). */
+export function isSameEverywhere(a: KeptTime, b: KeptTime): boolean {
+  // Whole numbers, exactly: each list times the ppqn of the other.
+  const against = ({ tempos, meters }: KeptTime, other: KeptTime): MusicalTime => ({
+    tempos: countedBy(tempos.list, other.tempos.ppqn ?? 1),
+    meters: countedBy(meters.list, other.meters.ppqn ?? 1),
+  });
+  return playsSame(against(a, b), against(b, a));
+}
 
 /** A tick says its ppqn: the same beat read in other ticks is a change to announce. */
 const placeOf = (tick: number, ppqn: number | undefined) => (tick === 0 ? 0 : [tick, ppqn]);

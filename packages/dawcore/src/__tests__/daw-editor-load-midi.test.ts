@@ -823,6 +823,44 @@ describe('<daw-editor>.loadMidi', () => {
       expect([bpms(), editor.canUndo]).toEqual([[], false]);
     });
 
+    it.each([
+      ['abort', [90, 60]],
+      ['commit', [75, 90, 60]],
+    ] as [string, number[]][])(
+      'of a load that failed in a transaction leave its own tempo to its %s',
+      async (end, expected) => {
+        const arrangement = editor.arrangement!;
+        const step = (bpm: number) =>
+          arrangement.setMusicalTime(
+            { tempos: [{ tick: 0, bpm }], meters: [] },
+            { undoable: true }
+          );
+        step(60);
+        step(90);
+        arrangement.beginTransaction();
+        step(75);
+        const original = editor._addTrack.bind(editor);
+        let calls = 0;
+        editor._addTrack = vi.fn(async (config, options, group) => {
+          calls += 1;
+          if (calls === 2) throw new Error('track 2 failed');
+          return original(config, options, group);
+        });
+        mockLoad.mockResolvedValueOnce(makeLoaded({ bpm: 50 }));
+        const failing = editor.loadMidi('/midi/x.mid', { musicalTime: 'replace' });
+        await expect(failing).rejects.toThrow('track 2 failed');
+        if (end === 'abort') arrangement.abortTransaction();
+        else arrangement.commitTransaction();
+        const heard = expected.map((_, i) => {
+          if (i > 0) editor.undo();
+          return editor.bpm;
+        });
+        expect(heard).toEqual(expected);
+        editor.undo();
+        expect([bpms(), editor.canUndo]).toEqual([[], false]);
+      }
+    );
+
     it('of a file with no notes come after the tracks of the page that wait for an adapter', async () => {
       const waiting = document.createElement('daw-editor') as typeof editor;
       waiting.appendChild(document.createElement('daw-track'));

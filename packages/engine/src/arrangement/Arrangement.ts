@@ -134,6 +134,7 @@ import {
   isSameTempo,
   keptWith,
   metersLeftOut,
+  isSameEverywhere,
   playsSame,
   timeIn,
   type KeptTime,
@@ -662,12 +663,12 @@ export class ArrangementImpl implements Arrangement {
     );
     const tracks = prepare(this._tracks);
     // A ppqn that moved clips while nothing said what a tick is moves none from now on.
-    // A later engine that shows two tempos on one tick leaves their step to the next one.
+    // Not one whose tempos this engine alone shows on one tick: the next can tell them apart.
     const counted = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
     const history =
       this._tickPpqn === null
         ? withoutUnheard(counted, { ...this._currentState(), tracks }, ({ from, to }) =>
-            playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
+            isSameEverywhere(from, to)
           )
         : counted;
     const gesture = this._gesture && {

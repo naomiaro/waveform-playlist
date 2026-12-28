@@ -128,7 +128,7 @@ export async function loadMidiImpl(
         })
       ) {
         const held = new Set(arrangement.getTracks().map(({ id }) => id));
-        taken = { before, after: arrangement.musicalTime, held };
+        taken = { before, after: arrangement.musicalTime, held, undoable };
       }
     },
   };
@@ -230,17 +230,22 @@ interface TakenTempos {
   readonly before: MusicalTime;
   readonly after: MusicalTime;
   readonly held: ReadonlySet<TrackId>;
+  /** They were set as a step, or as a part of the page's open transaction. */
+  readonly undoable: boolean;
 }
 
 /**
  * The tempos from before a load that failed, unless others were set since, or a
- * track has come in at these (another load's). No undo step stays.
+ * track has come in at these (another load's). No undo step stays. In a transaction of
+ * the page they go back as a part of it, so its own tempos are still its to take back.
  */
 function putBackTempos(arrangement: Arrangement, taken: TakenTempos | null): void {
   if (!taken || arrangement.musicalTime !== taken.after) return;
   if (arrangement.getTracks().some(({ id }) => !taken.held.has(id))) return;
   try {
-    arrangement.setMusicalTime(taken.before);
+    arrangement.setMusicalTime(taken.before, {
+      undoable: taken.undoable && arrangement.inTransaction,
+    });
   } catch (error) {
     console.warn('[dawcore] loadMidi: the tempos of the file stay: ' + String(error));
   }
