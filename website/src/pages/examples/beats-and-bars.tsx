@@ -27,7 +27,9 @@ export default function BeatsAndBarsPage(): React.ReactElement {
       <main className="container margin-vert--lg">
         <h1>Beats &amp; Bars Example</h1>
         <p>
-          Timescale displays bar and beat markers based on BPM and time signature.
+          Timescale displays the bars and beats of the song, from its tempos and
+          time signature: let the tempo halve at bar 5 and the bars after it are
+          twice as wide. The tempo can be changed while nothing plays.
           One Snap value decides whether a dragged clip, a drawn selection and a
           click that seeks snap and to what, in either scale: Smart follows the ruler on screen, a musical value (a bar,
           a beat, a subdivision or a triplet) snaps to the tempo's grid, and a time
