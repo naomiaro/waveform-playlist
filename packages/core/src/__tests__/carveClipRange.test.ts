@@ -1,7 +1,6 @@
 import { describe, it, expect, expectTypeOf } from 'vitest';
 import { carveClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
-import { createMidiClip } from '../midiClip';
 import type { AudioClip, MidiClip, TrackClip } from '../types/clip';
 
 function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
@@ -15,10 +14,24 @@ function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
   } as AudioClip;
 }
 
+const midiClip: MidiClip = {
+  id: 'midi',
+  start: 0,
+  startTick: 0,
+  duration: 4,
+  durationTicks: 7680,
+  offset: 0,
+  offsetTicks: 0,
+  sourceDuration: 4,
+  midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 7, velocity: 0.8 }],
+  midiChannel: 9,
+  midiProgram: 4,
+};
+
 describe('carveClipRange', () => {
   it('gives clips of the kind it is given', () => {
     const audio = carveClipRange([makeClip({ id: 'a' })], 2, 3);
-    const midi = carveClipRange([createMidiClip({ midiNotes: [] })], 2, 3);
+    const midi = carveClipRange([midiClip], 2, 3);
     expectTypeOf(audio).toEqualTypeOf<AudioClip[]>();
     expectTypeOf(midi).toEqualTypeOf<MidiClip[]>();
     expectTypeOf(carveClipRange([...audio, ...midi], 2, 3)).toEqualTypeOf<TrackClip[]>();
@@ -51,17 +64,18 @@ describe('carveClipRange', () => {
     expect(result[1]).toBe(right);
   });
 
-  it('cuts a MIDI clip into two windows on the same notes', () => {
-    const midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 3.5, velocity: 0.8 }];
-    const clip = createMidiClip({ midiNotes, duration: 4, midiChannel: 9, midiProgram: 4 });
+  it('cuts a MIDI clip into two windows on the same notes, without the ticks it changed', () => {
+    const { startTick, durationTicks, offsetTicks, ...inSeconds } = midiClip;
 
-    const result = carveClipRange([clip], 1, 2);
+    const result = carveClipRange([midiClip], 1, 2);
 
-    expect(result).toEqual([
-      { ...clip, duration: 1 },
-      { ...clip, id: result[1].id, start: 2, offset: 2, duration: 2 },
+    // The ticks of the cut need the tempo: the arrangement works them out from the seconds.
+    expect(result).toStrictEqual([
+      { ...inSeconds, startTick, offsetTicks, duration: 1 },
+      { ...inSeconds, id: result[1].id, start: 2, offset: 2, duration: 2 },
     ]);
-    expect(result[1].id).not.toBe(clip.id);
+    expect(durationTicks).toBe(7680);
+    expect(result[1].id).not.toBe(midiClip.id);
   });
 
   it('a boundary that is shared on the grid is shared, whatever the doubles say', () => {

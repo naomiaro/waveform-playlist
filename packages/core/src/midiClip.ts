@@ -1,33 +1,42 @@
 /**
- * MIDI clips: how one is made, which notes it takes and how long its source is.
+ * MIDI clips: how one is made, and which notes it takes.
  */
-import { clipSourceEndUnits, clipTimeSeconds } from './clipTime';
 import { createClipId } from './ids';
 import { isPositiveFinite } from './positiveFinite';
 import { shownValue } from './shownValue';
-import { assertClipTimesBelowLimit, restOfSource } from './clipFactoryChecks';
-import type { MidiClip, MidiNoteData } from './types/clip';
-
-/** The least length of a MIDI clip's source: one with no notes yet still has a place for them. */
-const MIN_MIDI_SOURCE_SECONDS = 1;
+import { assertClipTimesBelowLimit } from './clipFactoryChecks';
+import type { MidiNoteData, NewMidiClip } from './types/clip';
 
 const isInRange = (value: number, max: number): boolean => value >= 0 && value <= max;
 
 /** The rule of each checked field of a note; NaN and other types fail every one. */
 const NOTE_RULES: readonly (readonly [keyof MidiNoteData, (note: MidiNoteData) => boolean])[] = [
-  ['time', ({ time }) => Number.isFinite(time) && time >= 0],
-  ['duration', ({ duration }) => isPositiveFinite(duration)],
+  ['startBeat', ({ startBeat }) => Number.isFinite(startBeat) && startBeat >= 0],
+  ['durationBeats', ({ durationBeats }) => isPositiveFinite(durationBeats)],
   ['midi', ({ midi }) => Number.isInteger(midi) && isInRange(midi, 127)],
   ['velocity', ({ velocity }) => Number.isFinite(velocity) && isInRange(velocity, 1)],
 ];
 
+/** A note as it was before notes were in beats: in seconds. */
+const isInSeconds = (note: MidiNoteData): boolean => note.startBeat == null && 'time' in note;
+
 /**
- * The notes a clip can hold, in a new array: a note with a time below 0, no
+ * The notes a clip can hold, in a new array: a note with a start below 0, no
  * length, a note number that is not a whole number from 0 to 127, or a
- * velocity outside 0 to 1 is left out with a warning.
+ * velocity outside 0 to 1 is left out with a warning. Notes in seconds (`time`,
+ * no `startBeat`) are left out with one warning for all of them.
  */
 export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
+  const inSeconds = notes.filter(isInSeconds).length;
+  if (inSeconds > 0) {
+    console.warn(
+      `[waveform-playlist] ${inSeconds} MIDI note${inSeconds === 1 ? ' is' : 's are'} left out: ` +
+        'a note is in quarter notes now. Give startBeat and durationBeats in place of time and ' +
+        'duration (beats = seconds * bpm / 60 at one tempo)'
+    );
+  }
   return notes.filter((note, index) => {
+    if (isInSeconds(note)) return false;
     const broken = NOTE_RULES.find(([, holds]) => !holds(note));
     if (!broken) return true;
     const [field] = broken;
@@ -39,28 +48,25 @@ export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
 }
 
 /**
- * The length of a MIDI clip's source, in seconds. It spans the notes and at
- * least 1 s, and it covers the clip's window up to its end in the source,
- * counted from the parts as the edits count it (`clipSourceEndUnits`), so a
- * clip may run past its last note. `window` is null for a clip with no
- * duration yet. The one rule for a clip that is made and one that changes.
+ * Options for creating a MIDI clip. Each time can be given in seconds or in
+ * ticks. The arrangement works the other one out, at the song's tempo, and
+ * the ticks count when both are given.
  */
-export function midiSourceSeconds(
-  notes: readonly MidiNoteData[],
-  window: { start: number; offset: number; duration: number } | null
-): number {
-  const notesEnd = notes.reduce((max, note) => Math.max(max, note.time + note.duration), 0);
-  const windowEnd = window ? clipTimeSeconds(clipSourceEndUnits(window)) : 0;
-  return Math.max(notesEnd, windowEnd, MIN_MIDI_SOURCE_SECONDS);
-}
-
-interface MidiClipFields {
-  /** The notes, timed from the start of the source. May be empty. */
+export interface CreateMidiClipOptions {
+  /** The notes, in beats from where they begin. May be empty. */
   midiNotes: readonly MidiNoteData[];
-  /** Default: the rest of the notes after `offset` (at least 1 s from the start of the source). */
+  /** Position on the timeline, in seconds. Default 0. */
+  start?: number;
+  /** Position on the timeline, in ticks. */
+  startTick?: number;
+  /** Default: to the end of the last note, at least one quarter note. */
   duration?: number;
-  /** Where in the notes the clip starts playing. Default 0. */
+  /** The length in ticks. */
+  durationTicks?: number;
+  /** Where in the notes the clip starts playing, in seconds. Default 0. */
   offset?: number;
+  /** Where in the notes the clip starts playing, in ticks. */
+  offsetTicks?: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   midiChannel?: number;
   /** MIDI program number (0-127). GM instrument for SoundFont playback. */
@@ -69,30 +75,37 @@ interface MidiClipFields {
   color?: string;
 }
 
-/** Where the clip is: in seconds, or in ticks together with their place in seconds. */
-type MidiClipPlace =
-  | {
-      /** Position on the timeline. Default 0. */
-      start?: number;
-      startTick?: undefined;
-    }
-  | {
-      /** The place of `startTick` in seconds, at the song's tempo. */
-      start: number;
-      /** Timeline position in ticks. */
-      startTick: number;
-    };
-
-/** Options for creating a MIDI clip. Times are in seconds. */
-export type CreateMidiClipOptions = MidiClipFields & MidiClipPlace;
-
 const CALLER = 'createMidiClip';
+
+/** The tick fields of a MIDI clip, each with the least it can be. */
+const TICK_FIELDS = [
+  ['startTick', 0],
+  ['offsetTicks', 0],
+  ['durationTicks', 1],
+] as const;
+
+/**
+ * Throws a `RangeError` for a tick field that is given and is no whole number
+ * from 0 (from 1 for the length). `caller` begins the message.
+ */
+export function assertMidiClipTicks(
+  clip: Pick<NewMidiClip, 'startTick' | 'offsetTicks' | 'durationTicks'>,
+  caller: string
+): void {
+  for (const [field, least] of TICK_FIELDS) {
+    const value = clip[field];
+    if (value != null && !(Number.isSafeInteger(value) && value >= least)) {
+      throw new RangeError(
+        `${caller}: ${field} must be a whole number of ${least} or more, got ${shownValue(value)}`
+      );
+    }
+  }
+}
 
 /**
  * Throws with no `midiNotes`, and for an `audioBuffer` or a `sourceDuration`:
  * only plain JavaScript can do either. Any other field of an audio clip is
- * ignored. Throws too for a `startTick` with no `start`: nothing here knows the
- * tempo, and a start of 0 would disagree with the tick.
+ * ignored.
  */
 function assertMidiOptions(options: CreateMidiClipOptions): void {
   const given = options as CreateMidiClipOptions & {
@@ -111,46 +124,42 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
         'give duration for the length of the clip'
     );
   }
-  if (given.startTick != null && given.start == null) {
-    throw new TypeError(
-      `${CALLER}: startTick needs start, its place in seconds at the tempo of the song`
-    );
-  }
 }
 
 /**
- * Creates a MIDI clip. Notes that cannot be played are left out with a
- * warning (`validMidiNotes`), and the length of the source follows from the
- * notes and the clip's window (`midiSourceSeconds`).
+ * Creates a MIDI clip for an arrangement, which fills in the times that are
+ * not given (`NewMidiClip`): nothing here knows the tempo of the song. Notes
+ * that cannot be played are left out with a warning (`validMidiNotes`).
  *
  * @throws RangeError when a time is at or past `CLIP_TIME_LIMIT_SECONDS`
- * (2^22 s), or when no `duration` is given and the `offset` is at or past the
- * end of the notes.
- * @throws TypeError with no `midiNotes`, for an `audioBuffer` or a
- * `sourceDuration`, and for a `startTick` without a `start` (plain JavaScript).
+ * (2^22 s), and for ticks that are no whole number of 0 or more (1 for the
+ * length).
+ * @throws TypeError with no `midiNotes`, and for an `audioBuffer` or a
+ * `sourceDuration` (plain JavaScript).
  */
-export function createMidiClip(options: CreateMidiClipOptions): MidiClip {
+export function createMidiClip(options: CreateMidiClipOptions): NewMidiClip {
   assertMidiOptions(options);
+  assertMidiClipTicks(options, CALLER);
   const { midiChannel, midiProgram, name, color } = options;
   // null, from plain JavaScript, is not given.
-  const start = options.start ?? 0;
-  const startTick = options.startTick ?? undefined;
-  const offset = options.offset ?? 0;
-  const midiNotes = validMidiNotes(options.midiNotes);
-  const window = options.duration != null ? { start, offset, duration: options.duration } : null;
-  const sourceDuration = midiSourceSeconds(midiNotes, window);
-  const duration = window?.duration ?? restOfSource(offset, sourceDuration, CALLER);
-  assertClipTimesBelowLimit({ start, offset, duration }, CALLER);
+  const start = options.start ?? undefined;
+  const duration = options.duration ?? undefined;
+  const offset = options.offset ?? undefined;
+  assertClipTimesBelowLimit(
+    { start: start ?? 0, offset: offset ?? 0, duration: duration ?? 0 },
+    CALLER
+  );
   return {
     id: createClipId(),
     start,
-    startTick,
+    startTick: options.startTick ?? undefined,
     duration,
+    durationTicks: options.durationTicks ?? undefined,
     offset,
-    sourceDuration,
+    offsetTicks: options.offsetTicks ?? undefined,
     name,
     color,
-    midiNotes,
+    midiNotes: validMidiNotes(options.midiNotes),
     midiChannel,
     midiProgram,
   };
