@@ -99,7 +99,8 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     page,
   }) => {
     const before = await page.evaluate(
-      (name) => document.querySelector(`daw-track[name="${name}"] daw-audio-clip`)!.getAttribute('start'),
+      (name) =>
+        document.querySelector(`daw-track[name="${name}"] daw-audio-clip`)!.getAttribute('start'),
       TRACK
     );
     const start = await startPx(page);
@@ -108,7 +109,9 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     await page.mouse.up();
     await expect.poll(() => startPx(page)).toBe(start + 40);
     const after = await page.evaluate((name) => {
-      const clip = document.querySelector(`daw-track[name="${name}"] daw-audio-clip`) as HTMLElement & {
+      const clip = document.querySelector(
+        `daw-track[name="${name}"] daw-audio-clip`
+      ) as HTMLElement & {
         start: number;
       };
       return { start: clip.start, attribute: clip.getAttribute('start') };
@@ -425,6 +428,54 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
       back: true,
       undone: true,
     });
+  });
+
+  test('a clip moved into a new track, 2 s after a clip of the same loaded file with no duration: that one is cut to 2 s, both are drawn', async ({
+    page,
+  }) => {
+    const placed = await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement;
+      const clip = hihat.querySelector('daw-audio-clip') as HTMLElement & {
+        clipId: string;
+        start: number;
+      };
+      const errors: string[] = [];
+      (window as unknown as { entryErrors: string[] }).entryErrors = errors;
+      for (const type of ['daw-clip-error', 'daw-track-error']) {
+        editor.addEventListener(type, () => errors.push(type));
+      }
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      const earlier = document.createElement('daw-audio-clip') as HTMLElement & { clipId: string };
+      earlier.setAttribute('src', clip.getAttribute('src')!);
+      earlier.setAttribute('start', String(clip.start - 2));
+      late.appendChild(earlier);
+      const start = clip.start;
+      editor.appendChild(late);
+      late.appendChild(clip);
+      return { start, moved: clip.clipId, earlier: earlier.clipId };
+    });
+    const clipsOf = (name: string) =>
+      page.evaluate((trackName) => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        const track = editor.arrangement!.getTracks().find((t) => t.name === trackName);
+        return track?.clips.map((c) => ({ id: c.id, start: c.start })) ?? null;
+      }, name);
+    await expect
+      .poll(() => clipsOf('Late'))
+      .toEqual([
+        { id: placed.earlier, start: placed.start - 2 },
+        { id: placed.moved, start: placed.start },
+      ]);
+    expect(await clipsOf(TRACK)).toEqual([]);
+    expect((await arrangementClip(page, 'Late'))!.duration).toBe(2);
+    expect(
+      await page.evaluate(() => (window as unknown as { entryErrors: string[] }).entryErrors)
+    ).toEqual([]);
+    for (const id of [placed.earlier, placed.moved]) {
+      await expect(page.locator(`daw-editor .clip-header[data-clip-id="${id}"]`)).toBeVisible();
+    }
   });
 
   test('moveBefore() of a <daw-audio-clip> into a track where it would overlap is refused (#859)', async ({

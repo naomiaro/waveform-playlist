@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import {
+  makeAudioBuffer,
   makeFakeAdapter,
   mountEditor,
   settle,
@@ -372,6 +373,366 @@ describe('<daw-editor>: a <daw-audio-clip> moved to another <daw-track>', () => 
       expect(ids(ed, a.trackId)).toContain(clip.clipId);
       expect(ids(ed, late.trackId)).toEqual([]);
       expect(ed._clipLinkState(late.trackId, clip.clipId)).toBe('live');
+    });
+  });
+
+  describe('into a new track, after a clip there with no length of its own', () => {
+    /**
+     * A holds a loaded 1 s clip of /b.wav (5 s) at 14. The new track declares
+     * `earlier` and then that clip's element. `onEntry` runs in the page's
+     * `daw-track-ready` listener of the new track: it is in, the clip is not.
+     */
+    async function moveBehind(
+      earlier: Record<string, string>[],
+      onEntry?: (at: { ed: Editor; a: El; late: El; clip: El; before: El[] }) => void
+    ) {
+      stubFetch({ '/b.wav': 'ok', '/c.wav': 'ok' });
+      const fake = makeFakeAdapter();
+      fake.setDecoded('/b.wav', makeAudioBuffer(5));
+      fake.setDecoded('/c.wav', makeAudioBuffer(5));
+      const ed: Editor = await mountEditor({
+        adapter: fake.adapter,
+        before: (e) => stubPeakPipeline(e),
+        html:
+          '<daw-track name="A">' +
+          '<daw-audio-clip src="/b.wav" start="14" duration="1"></daw-audio-clip></daw-track>',
+      });
+      editors.push(ed);
+      await settle(ed);
+      await tick(3);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const errors: { trackId: string; clipId: string }[] = [];
+      for (const type of ['daw-clip-error', 'daw-track-error']) {
+        ed.addEventListener(type, (e: CustomEvent) => errors.push(e.detail));
+      }
+      const a: El = ed.querySelector('daw-track');
+      const clip: El = a.querySelector('daw-audio-clip');
+      const late: El = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      const before = earlier.map((attributes) => {
+        const el = document.createElement('daw-audio-clip') as El;
+        for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+        late.appendChild(el);
+        return el;
+      });
+      ed.addEventListener('daw-track-ready', (e: CustomEvent) => {
+        if (e.detail.trackId === late.trackId) onEntry?.({ ed, a, late, clip, before });
+      });
+      ed.appendChild(late);
+      late.appendChild(clip);
+      await tick(4);
+      await settle(ed);
+      await tick(3);
+      const spans = (trackId: string) =>
+        clipsOf(ed, trackId).map((c: { start: number; duration: number }) => [c.start, c.duration]);
+      const both = () => ({ a: spans(a.trackId), late: spans(late.trackId) });
+      return { ed, a, late, clip, before, errors, warn, both };
+    }
+
+    it.each([
+      ['loaded already', '/b.wav'],
+      ['not loaded yet', '/c.wav'],
+    ])(
+      'its file %s: it is cut where the moved clip starts, and the move is one undo step',
+      async (_name, src) => {
+        const { ed, late, clip, errors, warn, both } = await moveBehind([{ src, start: '11' }]);
+        const moved = {
+          a: [],
+          late: [
+            [11, 3],
+            [14, 1],
+          ],
+        };
+        expect(both()).toEqual(moved);
+        expect(errors).toEqual([]);
+        expect(ed._clipLinkState(late.trackId, clip.clipId)).toBe('live');
+        expect(
+          warn.mock.calls.filter(([m]) => /was cut where it starts/.test(String(m)))
+        ).toHaveLength(1);
+        ed.undo(); // the clip goes back, and nothing cuts the earlier one any more
+        expect(both()).toEqual({ a: [[14, 1]], late: [[11, 5]] });
+        expect(ed.canUndo).toBe(false); // the arrival is no step (#994)
+        ed.redo();
+        expect(both()).toEqual(moved);
+      }
+    );
+
+    it('two earlier clips of the loaded file: each is cut where the next one starts', async () => {
+      const { errors, both } = await moveBehind([
+        { src: '/b.wav', start: '8' },
+        { src: '/b.wav', start: '11' },
+      ]);
+      expect(both()).toEqual({
+        a: [],
+        late: [
+          [8, 3],
+          [11, 3],
+          [14, 1],
+        ],
+      });
+      expect(errors).toEqual([]);
+    });
+
+    it('one that says a length reaching the moved clip is not cut: the moved clip is refused and stays', async () => {
+      const { clip, errors, both } = await moveBehind([
+        { src: '/b.wav', start: '11', duration: '5' },
+      ]);
+      expect(both()).toEqual({ a: [[14, 1]], late: [[11, 5]] });
+      expect(errors.map((e) => e.clipId)).toEqual([clip.clipId]);
+    });
+
+    it('one that ends before the moved clip is the clip it was: nothing is replaced', async () => {
+      const { ed, late, before, both } = await moveBehind([{ src: '/b.wav', start: '2' }]);
+      expect(both()).toEqual({
+        a: [],
+        late: [
+          [2, 5],
+          [14, 1],
+        ],
+      });
+      const held = clipsOf(ed, late.trackId)[0];
+      expect(held.id).toBe(before[0].clipId);
+      ed.undo();
+      expect(clipsOf(ed, late.trackId)[0]).toBe(held);
+    });
+
+    describe('the page changes something as the new track enters', () => {
+      const one = [{ src: '/b.wav', start: '11' }];
+
+      it('what it set on the earlier clip is kept', async () => {
+        const { ed, late, both } = await moveBehind(one, ({ before: [earlier] }) => {
+          earlier.gain = 0.25;
+          earlier.fadeOut = 1;
+          earlier.start = 10;
+        });
+        expect(both()).toEqual({
+          a: [],
+          late: [
+            [10, 4],
+            [14, 1],
+          ],
+        });
+        expect(clipsOf(ed, late.trackId)[0]).toMatchObject({
+          gain: 0.25,
+          fadeOut: { duration: 1 },
+        });
+      });
+
+      it('a clip it adds to the new track stays, and one it moves on the old track arrives where it is', async () => {
+        const { both, errors } = await moveBehind(one, ({ ed, late, clip }) => {
+          ed.arrangement.addClip(late.trackId, { id: 'x', src: '/b.wav', start: 25, duration: 1 });
+          clip.start = 13;
+        });
+        expect(both()).toEqual({
+          a: [],
+          late: [
+            [11, 2],
+            [13, 1],
+            [25, 1],
+          ],
+        });
+        expect(errors).toEqual([]);
+      });
+
+      it('a clip it removes from the old track does not come back', async () => {
+        const { both } = await moveBehind(one, ({ ed, clip }) => {
+          ed.arrangement.removeClip(clip.clipId);
+        });
+        expect(both()).toEqual({ a: [], late: [[11, 5]] });
+      });
+
+      it.each([
+        ['', false],
+        [' inside a transaction of the app', true],
+      ])(
+        'an earlier clip it lengthens over the moved one: that one is refused and stays%s',
+        async (_name, inTransaction) => {
+          const { ed, clip, errors, both } = await moveBehind(
+            [{ src: '/b.wav', start: '11', duration: '1' }],
+            (at) => {
+              if (inTransaction) at.ed.arrangement.beginTransaction();
+              at.before[0].duration = 5;
+            }
+          );
+          if (inTransaction) ed.arrangement.commitTransaction();
+          expect(both()).toEqual({ a: [[14, 1]], late: [[11, 5]] });
+          expect(errors.map((e) => e.clipId)).toEqual([clip.clipId]);
+        }
+      );
+
+      it('the new track is removed again: the clip stays on its track', async () => {
+        const { ed, a, clip, errors } = await moveBehind(one, ({ ed: editor, late }) => {
+          editor.arrangement.removeTrack(late.trackId);
+        });
+        expect(clipsOf(ed, a.trackId).map((c: { id: string }) => c.id)).toEqual([clip.clipId]);
+        expect(errors.map((e) => e.clipId)).toEqual([clip.clipId]);
+      });
+
+      describe.each([
+        ['a step of its own', false],
+        ['a transaction of the app', true],
+      ])('a subscriber stops the move half-way, in %s', (_name, inTransaction) => {
+        const stops: [string, (ed: Editor, late: El) => void][] = [
+          [
+            'puts a clip in the way',
+            (ed, late) =>
+              ed.arrangement.addClip(late.trackId, {
+                id: 'x',
+                src: '/b.wav',
+                start: 14,
+                duration: 1,
+              }),
+          ],
+          ['removes the new track', (ed, late) => ed.arrangement.removeTrack(late.trackId)],
+        ];
+        it.each(stops)('%s: the clip is on its old track', async (_what, stop) => {
+          const { ed, a, clip, errors } = await moveBehind(
+            [{ src: '/b.wav', start: '2' }],
+            ({ ed: editor, a: old, late }) => {
+              if (inTransaction) editor.arrangement.beginTransaction();
+              const off = editor.arrangement.subscribe(() => {
+                if (clipsOf(editor, old.trackId).length > 0) return;
+                off();
+                stop(editor, late);
+              });
+            }
+          );
+          expect(ed.arrangement.inTransaction).toBe(inTransaction);
+          if (inTransaction) ed.arrangement.commitTransaction();
+          expect(ids(ed, a.trackId)).toEqual([clip.clipId]);
+          expect(errors.map((e) => e.clipId)).toEqual([clip.clipId]);
+        });
+      });
+
+      it('everything it set on the earlier clip is kept when that one is cut', async () => {
+        const { ed, late } = await moveBehind(
+          [{ src: '/b.wav', start: '11', offset: '0.5', name: 'Take', 'fade-in': '0.25' }],
+          ({ ed: editor, late: track }) =>
+            editor.arrangement.updateTrack(track.trackId, (t: { clips: object[] }) => ({
+              ...t,
+              clips: t.clips.map((c) => ({ ...c, color: '#123456' })),
+            }))
+        );
+        expect(clipsOf(ed, late.trackId)[0]).toMatchObject({
+          start: 11,
+          duration: 3,
+          offset: 0.5,
+          name: 'Take',
+          color: '#123456',
+          fadeIn: { duration: 0.25 },
+        });
+      });
+
+      it('another arrangement handed in: the move is made in the one the track entered', async () => {
+        let isSwapped = false; // the track is announced again when the own arrangement is back
+        const { ed, a, late, clip } = await moveBehind(one, ({ ed: editor }) => {
+          if (isSwapped) return;
+          isSwapped = true;
+          editor.arrangement = createArrangement();
+        });
+        expect(ed.arrangement.getTracks()).toEqual([]);
+        ed.arrangement = null;
+        await settle(ed);
+        await tick(3);
+        expect(ids(ed, a.trackId)).toEqual([]);
+        expect(ids(ed, late.trackId)).toContain(clip.clipId);
+      });
+
+      it('a clip refused once can be moved again by way of its old track', async () => {
+        const { ed, a, late, clip, before, errors, both } = await moveBehind([
+          { src: '/b.wav', start: '11', duration: '5' },
+        ]);
+        expect(errors.map((e) => e.clipId)).toEqual([clip.clipId]);
+        before[0].remove();
+        await tick(3);
+        a.appendChild(clip);
+        await tick(3);
+        late.appendChild(clip);
+        await tick(3);
+        expect(both()).toEqual({ a: [], late: [[14, 1]] });
+        expect(ed._extras.get(a.trackId).peaksSrc.has(clip.clipId)).toBe(false);
+        expect(ed._extras.get(late.trackId).peaksSrc.has(clip.clipId)).toBe(true);
+      });
+
+      it('a refused clip is still known on its old track, a moved one only on the new', async () => {
+        const known = ({ ed, a, clip }: { ed: Editor; a: El; clip: El }) =>
+          ed._extras.get(a.trackId).peaksSrc.has(clip.clipId);
+        expect(known(await moveBehind(one))).toBe(false);
+        const refused = await moveBehind([{ src: '/b.wav', start: '11', duration: '1' }], (at) => {
+          at.before[0].duration = 5;
+        });
+        expect(known(refused)).toBe(true);
+      });
+    });
+
+    it('two clips from two tracks that overlap by the time they move: the second stays', async () => {
+      const { ed, a, late, clip } = await moveBehind([]);
+      const add = (start: string) => {
+        const el = document.createElement('daw-audio-clip') as El;
+        el.setAttribute('src', '/b.wav');
+        el.setAttribute('start', start);
+        el.setAttribute('duration', '1');
+        return el;
+      };
+      const other = add('24');
+      a.appendChild(other);
+      await settle(ed);
+      await tick(3);
+      const target = document.createElement('daw-track') as El;
+      ed.addEventListener('daw-track-ready', (e: CustomEvent) => {
+        if (e.detail.trackId === target.trackId) other.start = 14.5;
+      });
+      target.append(add('2'));
+      ed.appendChild(target);
+      target.append(clip, other);
+      await tick(4);
+      await settle(ed);
+      await tick(3);
+      const all = [a, late, target].flatMap((t) => ids(ed, t.trackId));
+      expect(all).toHaveLength(3);
+      expect(ids(ed, target.trackId)).toHaveLength(2);
+    });
+
+    it('two moved clips, one declared first: each earlier clip is cut at its own, in the declared order', async () => {
+      const { ed, a, late, both } = await moveBehind([]);
+      const second = document.createElement('daw-track') as El;
+      const add = (start: string) => {
+        const el = document.createElement('daw-audio-clip') as El;
+        el.setAttribute('src', '/b.wav');
+        el.setAttribute('start', start);
+        return el;
+      };
+      const other = add('24');
+      other.setAttribute('duration', '1');
+      a.appendChild(other);
+      await settle(ed);
+      await tick(3);
+      const moved = late.querySelector('daw-audio-clip');
+      ed.appendChild(second);
+      second.append(moved, add('11'), add('21'), other);
+      await tick(4);
+      await settle(ed);
+      await tick(3);
+      expect(both()).toEqual({ a: [], late: [] });
+      expect(
+        clipsOf(ed, second.trackId).map((c: { start: number; duration: number }) => [
+          c.start,
+          c.duration,
+        ])
+      ).toEqual([
+        [14, 1],
+        [11, 3],
+        [21, 3],
+        [24, 1],
+      ]);
+    });
+
+    it('one with nothing of its loaded audio left is removed and reported once', async () => {
+      const { before, errors, both } = await moveBehind([
+        { src: '/b.wav', start: '11', offset: '6' },
+      ]);
+      expect(both()).toEqual({ a: [], late: [[14, 1]] });
+      expect(errors.map((e) => e.clipId)).toEqual([before[0].clipId]);
     });
   });
 
