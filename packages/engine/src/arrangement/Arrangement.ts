@@ -320,6 +320,16 @@ function timesOnTick(
   return { start, duration: span.end - span.start, offset: 0 };
 }
 
+/** Whether a new clip is a copy of a held one that kept its tick: the same content, the same tick. */
+const isCopyOf = (clip: TrackClip, held: TrackClip | LoadingClip): boolean =>
+  !isLoadingClip(held) &&
+  isOnSameTick(held, clip) &&
+  held.audioBuffer === clip.audioBuffer &&
+  held.waveformData === clip.waveformData &&
+  held.midiNotes === clip.midiNotes &&
+  held.offset === clip.offset &&
+  held.duration === clip.duration;
+
 // The `try` at the site is for a page with no `process` (./devFreeze.ts).
 declare const process: { env: { NODE_ENV?: string } };
 
@@ -341,7 +351,7 @@ export class ArrangementImpl implements Arrangement {
   private readonly _places = new ClipPlaces();
   /** What the audio of the engine that left went by. */
   private _lastAudioTimebase: Timebase = 'seconds';
-  /** The clips `warnOfIgnoredStart` has named. */
+  /** The clips `_warnOfIgnoredStarts` has named. */
   private readonly _warnedOfStart = new Set<ClipId>();
   /** How many times a tempo moved clips: whether an edit was made at the tempo of now. */
   private _tempoMoves = 0;
@@ -560,8 +570,9 @@ export class ArrangementImpl implements Arrangement {
    * afterwards clips are given no ticks until the next engine attaches.
    *
    * Ticks a clip came with before any engine attached are read in the first
-   * engine's ppqn. A tick is the musical position: at another tempo than the
-   * one a clip was placed at, its `start` follows its tick here.
+   * engine's ppqn. A tempo set while there was no engine is a change here, by
+   * the timebase a track has now: in ticks a clip goes to its tick, in seconds
+   * it gets the tick of its `start`.
    *
    * `detach(true)` is for an engine that could not be built: everything is as
    * before the attach, unless a listener has changed the arrangement since.
@@ -1449,7 +1460,6 @@ export class ArrangementImpl implements Arrangement {
     given.forEach(assertValidTrackNumbers);
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
-    const heldTicks = new Set(held.map((clip) => this._places.tickOf(clip)));
     const ignored: TrackClip[] = [];
     const tracks = given.map((track) => {
       const isInSeconds = timebaseOf(track, this._audioTimebase) === 'seconds';
@@ -1458,9 +1468,12 @@ export class ArrangementImpl implements Arrangement {
         const was = byId.get(clip.id);
         if (isInSeconds) return this._placeBySeconds(clip, was);
         const next = this._placeByTick(clip, was);
-        // Of a new clip only its tick tells a copy from one that was made of ticks.
-        const isStartChanged = was ? isOnSameTick(was, clip) : heldTicks.has(clip.startTick);
-        if (next !== clip && isStartChanged) ignored.push(clip);
+        if (next !== clip) {
+          const isStartChanged = was
+            ? isOnSameTick(was, clip)
+            : held.some((h) => isCopyOf(clip, h));
+          if (isStartChanged) ignored.push(clip);
+        }
         return next;
       });
       if (placed !== track) assertValidTrackNumbers(placed);
@@ -1501,7 +1514,8 @@ export class ArrangementImpl implements Arrangement {
             `[waveform-playlist] Clip "${id}": its track is in ticks, so its startTick ${startTick} ` +
               `places it and the start of ${start} s is ignored. Set startTick, or leave it out to ` +
               'place the clip by its start' +
-              (isMidiClip(clip) ? '' : ". Or set the track's timebase to 'seconds'")
+              (isMidiClip(clip) ? '' : ". Or set the track's timebase to 'seconds'") +
+              '. A clip object from before a tempo change has an old start'
           );
         }
       }

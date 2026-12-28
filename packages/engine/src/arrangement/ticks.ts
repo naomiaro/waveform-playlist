@@ -5,8 +5,9 @@
  * engine's ppqn (ticks per quarter note). The arrangement outlives an engine,
  * so when an engine with another ppqn takes over, every stored tick is
  * converted to the new unit, in the current tracks and in every state the
- * arrangement can return to. The tick is the musical position: a clip whose
- * seconds are not on it at the new engine's tempo gets them from it.
+ * arrangement can return to. On a track in ticks a clip whose seconds are
+ * not on its tick at the new engine's tempo gets them from it; on one in
+ * seconds the clip gets the tick of its seconds.
  *
  * A clip that is still loading has a tick too, kept beside it (`ClipPlaces`).
  */

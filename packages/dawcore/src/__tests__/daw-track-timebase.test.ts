@@ -217,4 +217,29 @@ describe('addTrack() and updateTrack() take a timebase', () => {
       expect.stringMatching(/editor\.addTrack: a MIDI track's timebase is 'ticks'/),
     ]);
   });
+
+  it('on a track that still waits: the same rules, and the call is named', async () => {
+    const warn = warnings();
+    const { editor, el } = await mount({ track: 'timebase="ticks"', adapter: false });
+    editor.updateTrack(el.trackId, { name: 'New' });
+    editor.updateTrack(el.trackId, { timebase: 'beats' });
+    expect(el.timebase).toBe('ticks');
+    void editor.addTrack({ name: 'M', midi: { notes: NOTES } }).catch(() => {});
+    const m = editor.tracks.find((t: any) => t.name === 'M');
+    editor.updateTrack(m.trackId, { timebase: 'seconds' });
+    expect(editor.tracks.find((t: any) => t.name === 'M').timebase).toBeNull();
+    el.kind = 'midi';
+    editor.updateTrack(el.trackId, { timebase: 'seconds' });
+    expect(el.timebase).toBe('ticks');
+    expect(warn.mock.calls.map(([text]) => text)).toEqual([
+      expect.stringMatching(/editor\.updateTrack: timebase must be/),
+      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'ticks'/),
+      expect.stringMatching(/editor\.updateTrack: a MIDI track's timebase is 'ticks'/),
+    ]);
+  });
+
+  it("a MIDI element declared in 'seconds' is not listed with it while it waits", async () => {
+    const { editor } = await mount({ track: 'kind="midi" timebase="seconds"', adapter: false });
+    expect(editor.tracks[0]).toMatchObject({ kind: 'midi', timebase: null });
+  });
 });

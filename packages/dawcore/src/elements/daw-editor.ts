@@ -953,7 +953,8 @@ export class DawEditorElement
    * What the timeline draws evenly: time (`'temporal'`) or bars (`'beats'`).
    * Audio tracks without a `timebase` go by it at a tempo change: in even time
    * they stay where they are, in even bars they stay on their beats. Changing it
-   * moves nothing.
+   * moves nothing. While the editor has no engine a change counts from the next
+   * engine on, and a tempo set in between goes by the value before it.
    */
   @property({ attribute: 'scale-mode', noAccessor: true })
   get scaleMode(): 'temporal' | 'beats' {
@@ -2932,7 +2933,10 @@ export class DawEditorElement
                 fadeOutType: clip.fadeOutType ?? DEFAULT_FADE_TYPE,
               }
       );
-      return [{ trackId, ...listedFields, clips, ...this._mixOf(trackId) }];
+      // Not taken when the track enters, with a warning then.
+      const isRefused = descriptor.kind === 'midi' && descriptor.timebase === 'seconds';
+      const timebase = isRefused ? null : descriptor.timebase;
+      return [{ trackId, ...listedFields, timebase, clips, ...this._mixOf(trackId) }];
     });
     return [...listed, ...waiting];
   }
@@ -6481,7 +6485,8 @@ export class DawEditorElement
       // Before entry an element's properties are its declaration (P9).
       const el = pending.element;
       if (partial.name !== undefined) el.name = storedTrackName(partial.name);
-      if (partial.timebase !== undefined) el.timebase = partial.timebase;
+      const timebase = declaredTimebase(partial.timebase, 'editor.updateTrack', el.kind);
+      if (partial.timebase !== undefined && timebase !== undefined) el.timebase = timebase;
       if (partial.volume !== undefined) el.volume = partial.volume;
       if (partial.pan !== undefined) el.pan = partial.pan;
       if (partial.panLaw !== undefined) el.panLaw = partial.panLaw;

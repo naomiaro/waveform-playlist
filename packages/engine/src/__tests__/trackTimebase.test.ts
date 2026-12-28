@@ -108,6 +108,30 @@ describe('a tempo change', () => {
     expect(clipsOf(arrangement)[0].start).toBe(8);
   });
 
+  it('so it does when the next engine brings the tempo', () => {
+    const { arrangement, engine } = setup('ticks', [{ id: 'c', src: 'x.mp3', start: 4 }]);
+    arrangement.updateTrack('A', (t) => ({ ...t, timebase: 'seconds' }));
+    engine.dispose();
+    arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+    new EditorEngine({ arrangement });
+    expect(clipsOf(arrangement)[0].start).toBe(4);
+    arrangement.undo();
+    expect(clipsOf(arrangement)[0].start).toBe(8);
+  });
+
+  it('one that is still loading keeps the tick it was placed on through an engine with a coarser ppqn', () => {
+    // Tick 7 of 960; an engine at 100 has it on tick 1, which is 9.6 of 960.
+    const start = (7 / 960) * 0.5;
+    const { arrangement, engine } = setup('seconds', [{ id: 'c', src: 'x.mp3', start }]);
+    arrangement.updateTrack('A', (t) => ({ ...t, timebase: 'ticks' }));
+    engine.dispose();
+    const coarse = new EditorEngine({ arrangement, ppqn: 100 });
+    coarse.setTempo(60);
+    coarse.dispose();
+    new EditorEngine({ arrangement });
+    expect(clipsOf(arrangement)[0].start).toBeCloseTo(7 / 960, 6);
+  });
+
   it('after a clip leaves it as it is, the same object', () => {
     for (const timebase of TIMEBASES) {
       const { arrangement, engine } = setup(timebase);
@@ -244,6 +268,29 @@ describe('a clip given with another place', () => {
     }
   });
 
+  it('a new clip on the tick of another is a copy only with the same content', () => {
+    const { arrangement } = setup('ticks');
+    const [held] = clipsOf(arrangement) as AudioClip[];
+    // Made of ticks at another tempo: nobody gave its start.
+    arrangement.addTrack(track('B', [{ ...clip('n', 5, 2), startTick: 7680 }], 'ticks'));
+    expect(warn).not.toHaveBeenCalled();
+    arrangement.addTrack(track('C', [{ ...held, id: 'copy', start: 9 }], 'ticks'));
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a call that is refused does not use up the warning', () => {
+    const { arrangement } = setup('ticks');
+    const moved = { ...(clipsOf(arrangement)[0] as AudioClip), start: 9 };
+    const overlaps = [moved, clip('n', 4)];
+    expect(() => arrangement.updateTrack('A', (t) => ({ ...t, clips: overlaps }))).toThrow();
+    const copy = { ...moved, id: 'copy' };
+    expect(() => arrangement.addTrack(track('A', [copy], 'ticks'))).toThrow();
+    expect(warn).not.toHaveBeenCalled();
+    arrangement.updateTrack('A', (t) => ({ ...t, clips: [moved] }));
+    arrangement.addTrack(track('B', [copy], 'ticks'));
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it('the warning offers seconds only to a track that takes them', () => {
     const { arrangement } = setup('ticks');
     const notes = [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }];
@@ -258,7 +305,7 @@ describe('a clip given with another place', () => {
         clips: t.clips.map((c) => ({ ...c, start: 9 }) as TrackClip),
       }));
     }
-    const said = warn.mock.calls.map(([text]) => String(text));
+    const said = warn.mock.calls.map((call: unknown[]) => String(call[0]));
     expect(said).toHaveLength(2);
     expect(said[0]).toContain("timebase to 'seconds'");
     expect(said[1]).toContain('leave it out');
@@ -347,6 +394,21 @@ describe('another timebase', () => {
     arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
     new EditorEngine({ arrangement });
     expect(placeOf(arrangement)).toEqual([8, 7680]);
+  });
+
+  it('a tempo set without an engine is a change when the next one comes, by the timebase then', () => {
+    for (const [first, second, place] of [
+      ['seconds', 'ticks', [8, 7680]],
+      ['ticks', 'seconds', [4, 3840]],
+    ] as const) {
+      const { arrangement, engine } = setup(first);
+      engine.dispose();
+      arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+      arrangement.updateTrack('A', (t) => ({ ...t, timebase: second }));
+      expect(clipsOf(arrangement)[0].start).toBe(4);
+      new EditorEngine({ arrangement });
+      expect(placeOf(arrangement)).toEqual(place);
+    }
   });
 
   it('that no engine came with leaves the one before', () => {

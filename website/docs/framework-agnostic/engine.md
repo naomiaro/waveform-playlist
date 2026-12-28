@@ -883,7 +883,7 @@ arrangement.updateTrack(loop.id, (track) => ({ ...track, timebase: 'seconds' }))
 - **A MIDI track is always placed by ticks.** The arrangement refuses one with `timebase: 'seconds'` (a `TypeError`).
 - **An audio track without a `timebase` goes by the engine's `audioTimebase`,** which is `'seconds'`. `engine.setAudioTimebase('ticks')` changes it. `<daw-editor>` sets it from its `scale-mode`: seconds where it draws time evenly, ticks where it draws bars evenly. The React editor draws time evenly, so its audio tracks stay where they are.
 - So the same song can move in one app and stay in another. Set the `timebase` of a track that has to do the same everywhere.
-- **Setting either moves nothing.** The next tempo change goes by it. A track's `timebase` is part of an undo step; the engine's `audioTimebase` is not. Without an engine, the last engine's still holds.
+- **Setting either moves nothing.** The next tempo change goes by it. A track's `timebase` is part of an undo step; the engine's `audioTimebase` is not. Without an engine, the last engine's `audioTimebase` still holds, and a tempo you set is a change when the next engine attaches: it goes by the `timebase` each track has then.
 - On a track placed by ticks only the ticks count: a clip offered with another `start` and the `startTick` it had stays where it was, with a warning in development. Change its `startTick`, leave it out, or call `moveClip(clipId, delta)`, which moves it by `delta` seconds on either.
 - The sound inside a clip keeps its speed: only its start moves.
 
