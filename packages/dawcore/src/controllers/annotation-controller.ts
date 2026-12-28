@@ -244,12 +244,13 @@ export class AnnotationController implements ReactiveController {
    * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
    * seconds set on a live tick-based annotation is refused), its store is
    * subscribed to (each change sweeps and redraws), and the sweep runs once.
-   * The track is placed by DOM position so a move (disconnect + reconnect)
-   * keeps lanes in DOM order (#979).
+   * The lanes are in the page's order of the elements.
    */
   handleTrackConnected(el: DawAnnotationTrackElement): void {
     if (this._tracks.includes(el)) return;
-    this._tracks = this._insertByDomOrder(el);
+    // All of them, not `el` alone: a move of another one can still be on its way here.
+    const inPage = Array.from(this._host.querySelectorAll('daw-annotation-track'));
+    this._tracks = [...this._tracks, el].sort((a, b) => inPage.indexOf(a) - inPage.indexOf(b));
     el._isDrawnByEditor = true;
     const owner = trackOwner(el);
     const stopStore = owner.subscribe(() => {
@@ -274,18 +275,6 @@ export class AnnotationController implements ReactiveController {
     // Edits made while no editor drew the track were not heard.
     this._host._annotationsChanged(el);
     this._host.requestUpdate();
-  }
-
-  /** Insert `el` before the first registered track it precedes in DOM order. */
-  private _insertByDomOrder(el: DawAnnotationTrackElement): DawAnnotationTrackElement[] {
-    const index = this._tracks.findIndex((other) => {
-      if (other === el || !other.isConnected || !el.isConnected) return false;
-      const pos = el.compareDocumentPosition(other);
-      if (pos & Node.DOCUMENT_POSITION_DISCONNECTED) return false;
-      return (pos & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    });
-    if (index === -1) return [...this._tracks, el];
-    return [...this._tracks.slice(0, index), el, ...this._tracks.slice(index)];
   }
 
   /** A registered track left the editor. */
