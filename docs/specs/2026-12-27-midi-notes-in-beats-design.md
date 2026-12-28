@@ -57,8 +57,24 @@ With `T(tick)` the song's seconds at a tick, on the clip-time grid:
 - One check of the notes in core, for both editors: finite `startBeat` of 0 or more, `durationBeats` above 0, and the pitch and velocity rules dawcore has today (`validMidiNotes`). Today React has none (read), and `NaN` reaches the scheduler. A note of the old shape (`time`, no `startBeat`) gets a message that names the change, once per clip and not once per note.
 - Tick fields are whole numbers of 0 or more; `durationTicks` is at least 1.
 - A clip without `midiNotes` stores none of the three window fields: `<daw-clip>` and `updateTrack` can turn a MIDI clip into an audio clip by copying it. An audio clip's `startTick` stays as it is today.
-- A writer that sets seconds leaves the matching tick field out, as dawcore's `_applyClipUpdate` does for `startTick`: it rebuilds the clip from `...oldClip`, so the new fields would ride along stale. What the arrangement does with a clip whose seconds and ticks disagree is question 1.
+- A writer that sets seconds leaves the matching tick field out, as dawcore's `_applyClipUpdate` does for `startTick`: it rebuilds the clip from `...oldClip`, so the new fields would ride along stale. One that does not is covered by the next section.
 - A saved song is given back with its tempos before its tracks. `createArrangement` applies them in that order (read).
+
+## Seconds and ticks that disagree
+
+Maintainer, 2026-12-27: "if someone updates that start in seconds, we should then update the start ticks in the background". So for a clip the arrangement already holds (same id), each pair (`start` and `startTick`, and a MIDI clip's three others) is compared with the held clip, seconds on the clip-time grid:
+
+- only the seconds changed: the seconds win and the tick is worked out from them;
+- the tick changed, with or without the seconds: the tick wins;
+- neither changed: nothing to do.
+
+A clip the arrangement does not hold (a new one, a saved song) follows its ticks: its seconds may be those of another tempo. The rule for `start` holds for audio clips too. Today the old tick stays and wins at the next tempo change (run: `start: 5` given with the old tick is stored as 5 s, and is at 4 s after a change to 60 bpm).
+
+Known limit: a copy an app took before a tempo change and gives back after it has old seconds and the same tick, which reads as a change of the seconds, so the clip goes to its old time. Today it goes there too. `updateTrack(id, (track) => ...)` hands over the current track and does not have this; the docs say so.
+
+## Timebases (later, #1062)
+
+1c adds no timebase field: a MIDI clip is in ticks throughout, an audio clip has its place in ticks and its length in seconds. That is the default a timebase setting would start from, and its owner would be the same record: a clip held to seconds keeps its places in seconds and projects its ticks, as the clip of this part does the other way round.
 
 ## Drawing and playing
 
@@ -93,7 +109,7 @@ Answered: the conversion goes on below tick 0. `@tonejs/midi` gives `header.ppq`
 
 ## Questions for the maintainer
 
-1. A clip that enters with seconds and ticks that disagree. Today the tick wins, but only at the next tempo change (run: `start: 5` given with the old tick is stored as 5 s, and is at 4 s after a change to 60 bpm).
+1. Answered, "Seconds and ticks that disagree" above.
 2. How a tempo list says which ppqn its ticks are in. `setMusicalTime` takes them in the ppqn of the engine that plays, and the public arrangement does not show it.
 3. Loading a file into an empty song: (a) a list the song refuses (run: two tempos on one tick, a time signature off the bar line, a first tempo after tick 0, a denominator of 64); (b) `startTime` above 0; (c) undo of the load, which takes the tracks out and leaves the tempos, so the next file follows those.
 4. A MIDI clip whose length is left out: its length from the notes, the minimum (dawcore has 1 s today; React has none), an empty clip, and whether the source's length is stored or always worked out from the notes and the window.
