@@ -107,10 +107,10 @@ test.describe('a moved <daw-annotation-track> and the focus of the lanes', TAGS,
     const end = () =>
       page.evaluate(
         () =>
-          (document.getElementById('A') as unknown as { annotations: { end: number }[] })
+          (document.getElementById('B') as unknown as { annotations: { end: number }[] })
             .annotations[0].end
       );
-    const edge = page.locator('[data-annotation-id="a1"] [data-edge="end"]');
+    const edge = page.locator('[data-annotation-id="b1"] [data-edge="end"]');
     await edge.scrollIntoViewIfNeeded();
     const box = (await edge.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -119,7 +119,8 @@ test.describe('a moved <daw-annotation-track> and the focus of the lanes', TAGS,
     await expect.poll(end).toBeGreaterThan(4);
     await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as Mover;
-      editor.moveBefore(document.getElementById('A')!, null);
+      // Lit draws this order by moving A's lane: nothing else ends the drag.
+      editor.moveBefore(document.getElementById('B')!, document.getElementById('A'));
     });
     await expect.poll(end).toBe(4);
     await page.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 4 });
