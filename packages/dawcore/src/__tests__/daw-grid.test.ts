@@ -295,6 +295,19 @@ describe('<daw-grid> rebuilds a chunk only when its lines change', () => {
     expect(build).not.toHaveBeenCalled();
   });
 
+  it('a time signature that begins at another beat rebuilds the chunk', async () => {
+    const entries = (beat: number) => [
+      { beat: 0, numerator: 4, denominator: 4 },
+      { beat, numerator: 3, denominator: 4 },
+    ];
+    const el = await mountGrid({ ...AT_100_PX, meterEntries: entries(4) });
+    const isMajor = (x: number) => lines(el).some(([p, kind]) => p === x && kind === 'major');
+    expect(isMajor(700)).toBe(true);
+    el.meterEntries = entries(8);
+    await el.updateComplete;
+    expect(isMajor(700)).toBe(false);
+  });
+
   it('a scroll that brings a chunk in builds that chunk only', async () => {
     const el = await mountGrid({ ...AT_100_PX, length: 3000 });
     const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
