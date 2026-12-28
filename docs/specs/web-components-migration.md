@@ -441,7 +441,7 @@ editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
-editor.bpm = 140                                       // Tempo: the clips move to their beats at it.
+editor.bpm = 140                                       // Tempo: the clips placed by ticks move to their beats at it.
                                                        // Sets the tempo of the arrangement played,
                                                        // unless both tick callbacks are set:
                                                        // with consumer tick callbacks the external tempo

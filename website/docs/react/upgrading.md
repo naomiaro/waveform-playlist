@@ -887,7 +887,7 @@ On a track placed by ticks only the ticks count: `updateTrack` with a clip whose
 **Find:** tempo changes, clips placed in ticks, and tracks given back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick|updateTrack\(|setTracks\(" src
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick|updateTrack\(|\.setTracks\(" src
 ```
 
 **Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromTicks`, which keep their tick only on a track placed by ticks:

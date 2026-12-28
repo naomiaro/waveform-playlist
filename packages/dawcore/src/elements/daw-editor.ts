@@ -953,8 +953,9 @@ export class DawEditorElement
    * What the timeline draws evenly: time (`'temporal'`) or bars (`'beats'`).
    * Audio tracks without a `timebase` go by it at a tempo change: in even time
    * they stay where they are, in even bars they stay on their beats. Changing it
-   * moves nothing. While the editor has no engine a change counts from the next
-   * engine on, and a tempo set in between goes by the value before it.
+   * moves nothing. Between two engines a change counts from the next one on,
+   * and a tempo set in between goes by the value before it. Before the first
+   * engine a tempo moves no clip.
    */
   @property({ attribute: 'scale-mode', noAccessor: true })
   get scaleMode(): 'temporal' | 'beats' {

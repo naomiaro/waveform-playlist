@@ -2297,10 +2297,12 @@ Code that seeks after a tempo change to put the cursor back on its beat goes. A 
 
 A new `bpm` moved every clip, so that it stayed on its beat. In `scale-mode="temporal"`, the default, audio clips now keep their place in seconds; in `scale-mode="beats"` they stay on their beats as before, and MIDI clips do in both. The new `timebase` attribute of `<daw-track>` (`'seconds'` or `'ticks'`; also in `addTrack()` and `updateTrack()`, and the `timebase` property) decides for one track, whatever the `scale-mode`. Changing either moves nothing: the next tempo change goes by it. The entries of `editor.tracks` have a `timebase` field, `null` when the track does not say; it is required in the types `TrackDescriptor` and `TrackWithId`.
 
-**Find:** pages that change the tempo:
+On a track placed by ticks (every MIDI track) only the ticks count: a clip given to `editor.arrangement.updateTrack()` or `setTracks()` with another `start` and the `startTick` it had stays where it was, with a warning in development. Leave its `startTick` out, or call `editor.arrangement.moveClip(clipId, delta)`. `editor.updateClip(id, { start })` and a clip element's `start` move it as before.
+
+**Find:** pages that change the tempo, or give tracks back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm|\.setTempo\(|setMusicalTime\(" .
+grep -rnE --exclude-dir=node_modules "\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm|\.setTempo\(|setMusicalTime\(|arrangement\.(updateTrack|setTracks)\(" .
 ```
 
 **Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo:
