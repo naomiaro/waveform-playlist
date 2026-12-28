@@ -3882,8 +3882,7 @@ export class DawEditorElement
       (changedProperties.has('samplesPerPixel') ||
         changedProperties.has('ticksPerPixel') ||
         changedProperties.has('bpm') ||
-        changedProperties.has('secondsToTicks') ||
-        changedProperties.has('_songTempos')) &&
+        changedProperties.has('secondsToTicks')) &&
       this._playback.getSnapshot().kind === 'playing'
     ) {
       this._startPlayhead();
@@ -7808,8 +7807,8 @@ export class DawEditorElement
     return this._clipBox(clip, this.effectiveSampleRate, spp).width;
   }
 
-  /** Whether the pixels of one clip can be of different lengths. */
-  private get _hasTempoSegments(): boolean {
+  /** @internal Whether the pixels of one clip can be of different lengths. */
+  get _hasTempoSegments(): boolean {
     const isSteady = this._songTempos.length < 2 && !this.secondsToTicks;
     return this.scaleMode === 'beats' && !isSteady;
   }
@@ -7821,7 +7820,7 @@ export class DawEditorElement
     if (!this._hasTempoSegments) return;
     const { ticksPerPixel, secondsToTicks, ticksToSeconds } = this;
     this._tempoSteps.refresh({
-      callbacks: [secondsToTicks, ticksToSeconds, this._songTempo],
+      callbacks: [secondsToTicks, ticksToSeconds],
       ticksPerPixel,
       from: this._viewport.visibleStart * ticksPerPixel,
       to: this._viewport.visibleEnd * ticksPerPixel,

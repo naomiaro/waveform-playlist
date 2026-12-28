@@ -186,9 +186,8 @@ export interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferO
  *
  * The signal goes in the options: a signal passed in the options' place,
  * `parseMidiUrl(url, signal)`, rejects with a `TypeError`. A third argument
- * is ignored (the old `parseMidiUrl(url, options, signal)`, which
- * `@dawcore/components` 0.0.39 still makes: its MIDI URLs load, without the
- * abort). `null` options are options not given.
+ * is ignored (the old `parseMidiUrl(url, options, signal)`: the file loads,
+ * without the abort). `null` options are options not given.
  */
 export async function parseMidiUrl(
   url: string,

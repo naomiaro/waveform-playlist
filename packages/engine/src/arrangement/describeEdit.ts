@@ -49,9 +49,9 @@ interface Pair {
 
 /**
  * Whether a tempo set after the edit has moved its clips. It moved each start
- * with its beat and left every length in seconds, so the clips no longer lie
- * where the edit put them: only the order of two starts still holds, and what
- * was cut is measured in the clip's source.
+ * with its beat and left the lengths of audio in seconds, so the clips no longer
+ * lie where the edit put them: only the order of two starts still holds, and
+ * what was cut is measured in the clip's source.
  */
 type IsRetimed = boolean;
 

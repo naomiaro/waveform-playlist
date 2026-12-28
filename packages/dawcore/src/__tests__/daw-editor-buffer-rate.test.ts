@@ -200,4 +200,26 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(wave.length).toBe(1600);
     expect(wave.peaks.length / 2).toBe(1600);
   });
+
+  it('refits mixed-rate peaks in beats mode when only a later tempo changes', async () => {
+    const { editor, clip } = await mountMixedRate();
+    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 12 });
+    const setLater = async (bpm: number) => {
+      const tempos = [
+        { tick: 0, bpm: 120 },
+        { tick: 19200, bpm },
+      ];
+      editor.arrangement.setMusicalTime({ tempos, meters: [] });
+      await editor.updateComplete;
+    };
+    // Ten seconds of the clip are at 120 bpm, 1600 pixels, and ten at the later tempo.
+    for (const [bpm, width] of [
+      [60, 2400],
+      [90, 2800],
+    ]) {
+      await setLater(bpm);
+      expect(boxWidth(editor)).toBe(`${width}px`);
+      expect(editor._peaksData.get(clip.id).length).toBe(width);
+    }
+  });
 });

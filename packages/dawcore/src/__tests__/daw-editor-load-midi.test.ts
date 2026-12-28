@@ -758,7 +758,10 @@ describe('<daw-editor>.loadMidi', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       await editor.play();
       expect(editor.isPlaying).toBe(true);
-      await expect(load()).rejects.toThrow(/tempo/i);
+      const error = await load().catch((reason: unknown) => reason);
+      // The arrangement's own words, and not that "2 of 2 tracks failed".
+      expect(String(error)).toMatch(/tempo/i);
+      expect(String(error)).not.toMatch(/tracks failed/);
       expect([bpms(), names()]).toEqual([[], []]);
       expect(warn.mock.calls.flat().filter((m) => /additional track/.test(String(m)))).toEqual([]);
       warn.mockRestore();

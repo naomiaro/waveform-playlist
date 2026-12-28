@@ -2,6 +2,7 @@
 // edited on ticks, and are where they were after any engine and any undo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CLIP_TIME_LIMIT_SECONDS,
   clipEndUnits,
   clipTimeUnits,
   createClipFromSeconds,
@@ -11,7 +12,8 @@ import {
 } from '@waveform-playlist/core';
 import type { MidiClip, MusicalTime, NewMidiClip, NewTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
-import { createArrangement } from '../arrangement';
+import { createArrangement, songTempoOf } from '../arrangement';
+import { canSplitAt } from '../operations';
 import { createClipEditing } from '../arrangement/clipEditing';
 import type { ClipEdit } from '../arrangement/clipEditing';
 import type { Arrangement } from '../arrangement';
@@ -172,6 +174,23 @@ describe('another engine', () => {
     ]);
   });
 
+  it('keeps a place between two ticks also for a copy that says it in seconds', () => {
+    const { arrangement, engine } = setup([
+      clip('a', { startTick: 1003, durationTicks: 777, offsetTicks: 501 }),
+    ]);
+    const first = ticks(arrangement);
+    engine.dispose();
+    const coarse = new EditorEngine({ arrangement, ppqn: 192 });
+    const inSeconds = { startTick: undefined, durationTicks: undefined, offsetTicks: undefined };
+    arrangement.updateTrack('M', (held) => ({
+      ...held,
+      clips: held.clips.map((c) => ({ ...c, ...inSeconds, name: 'renamed' }) as NewMidiClip),
+    }));
+    coarse.dispose();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(ticks(arrangement)).toEqual(first);
+  });
+
   it('a clip object from before the first one is counted when it is handed in', () => {
     const arrangement = createArrangement({
       tracks: [track([clip('a', { startTick: 384, durationTicks: 192 })])],
@@ -229,6 +248,25 @@ describe('an edit', () => {
     // b starts at 6 s; a is 2 s long there.
     expect(arrangement.moveClip('a', 100)).toBe(4);
     expect(ticks(arrangement)[0]).toEqual([5760, 1920, 0]);
+  });
+
+  it('a move and a right trim stop below the limit of clip times', () => {
+    const { arrangement } = setup([clip('a', { startTick: 0, durationTicks: 960 })]);
+    const end = () => clipEndUnits(clipsOf(arrangement)[0]);
+    arrangement.moveClip('a', 2 * CLIP_TIME_LIMIT_SECONDS);
+    const moved = end();
+    expect(moved).toBeLessThan(clipTimeUnits(CLIP_TIME_LIMIT_SECONDS));
+    expect(moved).toBeGreaterThan(clipTimeUnits(CLIP_TIME_LIMIT_SECONDS - 0.001));
+    arrangement.moveClip('a', -10);
+    arrangement.trimClip('a', 'right', 2 * CLIP_TIME_LIMIT_SECONDS);
+    expect(end()).toBe(moved);
+  });
+
+  it('a split at an edge leaves no half, whatever the least length is', () => {
+    const { arrangement } = setup([clip('a', { startTick: 960, durationTicks: 960 })]);
+    const [held] = clipsOf(arrangement);
+    const at = (seconds: number) => canSplitAt(held, seconds, 0, songTempoOf(arrangement));
+    expect([0.5, 0.75, 1].map(at)).toEqual([false, true, false]);
   });
 
   it('lands on ticks, and one that reaches none is no undo step', () => {
@@ -316,6 +354,27 @@ describe('an edit', () => {
       expect(told).toEqual([kind, kind, kind]);
     }
   );
+
+  it('is told as a move where its window has another offset in seconds, and as a trim before any engine', () => {
+    const kinds = (arrangement: Arrangement) => {
+      const told: unknown[] = [];
+      arrangement.subscribe((change) => change.edit && told.push(change.edit.kind));
+      return told;
+    };
+    const { arrangement } = twoTempos([
+      clip('a', { startTick: 480, durationTicks: 480, offsetTicks: 480 }),
+    ]);
+    const moved = kinds(arrangement);
+    const offset = clipsOf(arrangement)[0].offset;
+    arrangement.moveClip('a', 2);
+    expect(clipsOf(arrangement)[0].offset).not.toBe(offset);
+    expect(moved).toEqual(['clipMove']);
+
+    const alone = createArrangement({ tracks: [track([clip('a', { start: 0, duration: 1 })])] });
+    const trimmed = kinds(alone);
+    alone.trimClip('a', 'right', -0.5);
+    expect(trimmed).toEqual(['clipTrim']);
+  });
 
   /** The edits of a host whose view has pixels of `pixel` seconds, each with the clip it left. */
   function keys(arrangement: Arrangement, pixel: number) {

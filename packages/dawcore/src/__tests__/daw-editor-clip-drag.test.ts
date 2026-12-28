@@ -30,6 +30,7 @@ type Editor = HTMLElement & {
   _pointer: { onPointerDown(e: PointerEvent): void };
   _clipPointer: { isDragging: boolean };
   _arrangement: Arrangement;
+  _reextractClipPeaks(...args: unknown[]): unknown;
   updateComplete: Promise<boolean>;
 };
 
@@ -237,6 +238,21 @@ describe('a clip moved over a tempo change in beats mode', () => {
     await tick();
     await editor.updateComplete;
     expect(drawn(editor, b)).toEqual(held);
+  });
+
+  it('keeps its peaks where a pixel is a time, and is cut anew over the tempos of even bars', async () => {
+    const { editor, b } = await setupBeats();
+    const cut = vi.spyOn(editor, '_reextractClipPeaks');
+    drag(editor, b, [10, 20]);
+    expect(cut).toHaveBeenCalled();
+    release(editor, 'pointercancel', 120);
+
+    editor.setAttribute('scale-mode', 'temporal');
+    await editor.updateComplete;
+    cut.mockClear();
+    drag(editor, b, [10, 20]);
+    expect(editor._clipPointer.isDragging).toBe(true);
+    expect(cut).not.toHaveBeenCalled();
   });
 
   it('is drawn as before when the drag comes back or is cancelled', async () => {

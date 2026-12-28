@@ -5,12 +5,15 @@ import { meterEntriesProblem, shownValue, type MusicalTime } from '@waveform-pla
 const DEFAULT_BPM = 120;
 const DEFAULT_METER = { numerator: 4, denominator: 4 };
 
-/** One entry per tick, the later of two that share one, with `first` where the file has none at 0. */
+/**
+ * One entry per tick, the later of two that share one, with `first` where the
+ * file has none at 0. `@tonejs/midi` gives them in the order of their ticks.
+ */
 function perTick<T extends { readonly tick: number }>(entries: readonly T[], first: T): T[] {
   if (entries.length === 0) return [];
   const byTick = new Map<number, T>([[first.tick, first]]);
   for (const entry of entries) byTick.set(entry.tick, entry);
-  return [...byTick.values()].sort((a, b) => a.tick - b.tick);
+  return [...byTick.values()];
 }
 
 /** `time`, without its time signatures when a song cannot count in them (one warning). */

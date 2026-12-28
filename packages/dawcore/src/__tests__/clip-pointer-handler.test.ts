@@ -90,6 +90,7 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _hasTempoSegments: false,
     _secondsSegments: () => undefined,
     _pixelAtBeat: () => Number,
     _clipWidth: ({ duration }, spp) => Math.round((duration * 48000) / spp),
