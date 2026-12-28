@@ -36,6 +36,7 @@
     "annotation-end-while-playing",
     "annotation-handles-annotations",
     "annotation-id-edit-focus",
+    "annotation-lane-focus-on-move",
     "annotation-lanes-dom-order",
     "annotation-over-selection-media-element",
     "annotation-play-resume",
