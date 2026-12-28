@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { carveClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
+import { createMidiClip } from '../midiClip';
 import type { AudioClip } from '../types/clip';
 
 function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
@@ -35,6 +36,19 @@ describe('carveClipRange', () => {
 
     expect(result[0]).toBe(left);
     expect(result[1]).toBe(right);
+  });
+
+  it('cuts a MIDI clip into two windows on the same notes', () => {
+    const midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 3.5, velocity: 0.8 }];
+    const clip = createMidiClip({ midiNotes, duration: 4, midiChannel: 9, midiProgram: 4 });
+
+    const result = carveClipRange([clip], 1, 2);
+
+    expect(result).toEqual([
+      { ...clip, duration: 1 },
+      { ...clip, id: result[1].id, start: 2, offset: 2, duration: 2 },
+    ]);
+    expect(result[1].id).not.toBe(clip.id);
   });
 
   it('a boundary that is shared on the grid is shared, whatever the doubles say', () => {
