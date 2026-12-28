@@ -4,7 +4,7 @@
 
 **Goal:** The notes, the place and the length of a MIDI clip follow the song's tempo, in both editors, and a MIDI file can bring its tempos.
 
-**Architecture:** Core holds the shapes and the conversions, the arrangement owns one record of three places per MIDI clip and projects ticks and seconds from it, and players and views get notes already timed. Two small finished parts go first, each in a PR of its own (tasks 1 and 2); the rest is one PR, because no part of it is a finished state.
+**Architecture:** Core holds the shapes and the conversions, the arrangement owns one record of three places per MIDI clip and projects ticks and seconds from it, and players get notes already timed, and views draw them in beats. Two small finished parts go first, each in a PR of its own (tasks 1 and 2); the rest is one PR, because no part of it is a finished state.
 
 **Tech Stack:** TypeScript, vitest, Playwright, React 19, Lit, Tone.js 15.1.22, @tonejs/midi.
 
@@ -74,7 +74,7 @@
 
 ### Task 3: core shapes and conversions (R1, R2, R6, R7)
 
-**Files:** `packages/core/src/types/clip.ts`, `midiClip.ts`, `noteBoxes.ts`, new `midiClipTime.ts`; tests `midiClip.test.ts`, `midiClipTime.test.ts`, `noteBoxes.test.ts`.
+**Files:** `packages/core/src/types/clip.ts`, `midiClip.ts`, new `midiClipTime.ts`; tests `midiClip.test.ts`, `midiClipTime.test.ts`.
 
 **Produces:**
 
@@ -116,7 +116,6 @@ function secondsAtTick(tempo: SnapTempo, tick: number): number;
   - `startTick: 0, offsetTicks: 960`: the notes begin at -0.5 s on the timeline, also with a ramp as the second tempo;
   - `midiNotesEndBeat([])` is 1, of a note 0.25 long is 1, of one from 3 lasting 2 is 5;
   - `validMidiNotes`: `startBeat` of -1, `NaN` and `'0'`, `durationBeats` of 0 and `Infinity` are left out with a warning each; three notes with `time` and no `startBeat` give ONE warning that names `startBeat` and `durationBeats`;
-  - `placeNotes(timed, view)` draws what it drew: the old tests with their seconds passed as `TimedNote`s.
 - [ ] See them fail, implement, core suite and typecheck pass, commit.
 
 ### Task 4: the arrangement's record (R2, R5, R7)
@@ -184,11 +183,15 @@ function timesAfterTrim(
 
 ### Task 7: drawing
 
-**Files:** `packages/browser/src/utils/derivePeaks.ts`, `WebAudioProvider.tsx` (`ClipPeaks`), `components/ChannelWithProgress.tsx`, `TrackRows.tsx`; `packages/ui-components/src/components/PianoRollChannel.tsx`, `SmartChannel.tsx`; `packages/dawcore/src/elements/daw-piano-roll.ts`, `daw-editor.ts`; their tests.
+**Files:** `packages/core/src/noteBoxes.ts` and its test, `packages/browser/src/utils/derivePeaks.ts`, `WebAudioProvider.tsx` (`ClipPeaks`), `components/ChannelWithProgress.tsx`, `TrackRows.tsx`; `packages/ui-components/src/components/PianoRollChannel.tsx`, `SmartChannel.tsx`; `packages/dawcore/src/elements/daw-piano-roll.ts`, `daw-editor.ts`; their tests.
 
-**Produces:** `PianoRollChannel` and `<daw-piano-roll>` take `notes: readonly TimedNote[]` in place of `midiNotes` and `clipOffsetSeconds`; `ClipPeaks.notes` in place of `ClipPeaks.midiNotes`. `DerivePeaksOptions.tempo: SnapTempo`.
+**Ruling (maintainer, 2026-12-27):** the notes are drawn in ppqn, not through seconds. Built so that parts 2 to 4 of #1234 only swap the mapping:
 
-- [ ] Tests: a tempo change at rest redraws the piano roll with the notes at their new pixels (both editors); a clip with a left trim draws the note that begins before it; the same tracks and tempo give the same `ClipPeaks` object.
+**Produces:** in core, `placeNotes(notes: readonly MidiNoteData[], view: { pixelAtBeat(beat: number): number; clipWidth: number })`, where `pixelAtBeat` gives pixels from the clip's left edge for a beat counted from where the notes begin. With bars of even width it is a straight line and no tempo is read; with time of even width it goes through `secondsAtTick`. One core function makes it for a clip, `beatPixels(clip, axis)`, and returns the same function until the clip or the axis changes, so it is the key a drawing is cached by.
+
+`PianoRollChannel` and `<daw-piano-roll>` keep `midiNotes` (now in beats) and take `pixelAtBeat` in place of `clipOffsetSeconds`, `samplesPerPixel`, `sampleRate` and (dawcore) `segments`. `ClipPeaks` keeps `midiNotes`; the row makes the mapping. The exact prop names go to the maintainer before this task is built.
+
+- [ ] Tests: in `<daw-editor>`'s beats mode a note on beat n is at exactly `n * ppqn / ticksPerPixel` pixels under any tempo list, and `ticksToSeconds` is not called to draw it; a tempo change at rest, on a time axis, redraws the piano roll with the notes at their new pixels (both editors); a clip with a left trim draws the note that begins before it; the same tracks and tempo give the same `ClipPeaks` object.
 - [ ] See them fail, implement, the three suites pass, commit.
 
 ### Task 8: previews, keys and elements in both editors

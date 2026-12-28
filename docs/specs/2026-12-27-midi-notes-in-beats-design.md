@@ -18,6 +18,9 @@ Working document: removed from the branch before the merge. "Read" is read in th
 12. The loaders return `musicalTime` (`{ ppqn, tempos, meters }`) and `durationBeats`; `bpm`, `timeSignature` and `duration` in seconds go from `ParsedMidi`, `ParsedMidiTrack` and `MidiLoadResult`.
 13. `loadMidiTracks()` returns `{ tracks, musicalTime }`, and `addMidiTracks(arrangement, loaded)` applies rule 4 and adds the tracks as one undo step. `<daw-editor>` uses the same function.
 
+14. What `createMidiClip` and the loaders make is a type of its own, `NewMidiClip`, whose times may be missing.
+15. The notes are drawn in ppqn: a drawing part takes beats and the view's mapping of beats to pixels, not seconds.
+
 ## Owners
 
 | State                                  | Stored where                                    | Who writes it                                               | Owner                  | How others change it                                                                                                             |
@@ -143,4 +146,4 @@ Reading clip files is not part of 1c.
 
 ## A clip with no length
 
-A loader knows no tempo of the song, so it cannot fill `duration` in seconds; the file's own tempos are wrong in a song with others, and `durationTicks` needs the engine's ppqn. #1390 has given MIDI clips a type of their own. Proposed: what `createMidiClip` and the loaders make is a `NewMidiClip`, a `MidiClip` whose times may be missing, as a `LoadingClip`'s may. The arrangement takes one wherever it takes a clip and fills the times in; `getTracks()` always gives a full `MidiClip`. To be confirmed by the maintainer before it is built.
+A loader knows no tempo of the song, so it cannot fill `duration` in seconds; the file's own tempos are wrong in a song with others, and `durationTicks` needs the engine's ppqn. #1390 has given MIDI clips a type of their own. Proposed: what `createMidiClip` and the loaders make is a `NewMidiClip`, a `MidiClip` whose times may be missing, as a `LoadingClip`'s may. The arrangement takes one wherever it takes a clip and fills the times in; `getTracks()` always gives a full `MidiClip`. Confirmed (maintainer, 2026-12-27).
