@@ -2,8 +2,8 @@ export * from './constants';
 export * from './ids';
 export * from './types';
 export * from './utils';
-// Named: `interpolationProblem` is core's own.
-export { musicalTimeProblem, tempoChangesProblem } from './musicalTime';
+// Named: `interpolationProblem` and `tempoChangesProblem` are core's own.
+export { musicalTimeProblem } from './musicalTime';
 export type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
 export * from './tempoMap';
 export * from './clipTimeHelpers';

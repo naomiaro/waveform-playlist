@@ -5,7 +5,7 @@
 '@waveform-playlist/ui-components': patch
 ---
 
-`<daw-editor>`: the notes of a MIDI clip, and a spectrogram, follow a tempo that changes inside the clip. In beats mode with `secondsToTicks` and `ticksToSeconds` they were drawn at one tempo, `editor.bpm`, so after a change they were away from the playhead that plays them, and where the tempo falls the last ones were outside the clip's box. They are placed with the same stretches of even tempo as the waveform now, also in a glide.
+`<daw-editor>`: the notes of a MIDI clip, and a spectrogram, follow a tempo that changes inside the clip. In beats mode they were drawn at one tempo, `editor.bpm`, so after a change they were away from the playhead that plays them, and where the tempo falls the last ones were outside the clip's box. They are placed with the same stretches of even tempo as the waveform now, also in a glide.
 
 New in core: the type `ClipSegment` (a stretch of a clip and the pixels it fills), and `segmentPosition(segments)`, which gives the position in the clip of any of its pixels. `placeNotes(notes, { pixelAtBeat, clipWidth })(from, to)` gives the notes of a MIDI clip on a stretch of its pixels, the one rule of both editors' piano rolls. The peer range of `@dawcore/components` on `@waveform-playlist/core` is now `>=15.0.0-next.41 <16.0.0-0`.
 

@@ -299,7 +299,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`mixer.html`](examples/dawcore-native/mixer.html) — `<daw-track-name>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` placed anywhere on the page (linked by `for`), and the strip's words translated with `trackControlStrings`
 - [`controls-slot.html`](examples/dawcore-native/controls-slot.html) — `slot="controls"` content inside a `<daw-track>` replaces that track's controls row (a row of its own with a popover menu, an app element with a shadow root, the strip plus a button); control elements nested in it link to the track
 - [`programmatic.html`](examples/dawcore-native/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, side-by-side
-- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, plus bar-aligned tick-based annotation regions (`start-tick`/`end-tick`)
+- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, plus bar-aligned beat-based annotation regions (`start-beat`/`end-beat`)
 - [`beat-map-grid.html`](examples/dawcore-native/beat-map-grid.html) — Variable tempo from beat maps with metronome
 - [`record.html`](examples/dawcore-native/record.html) — Recording with overdub
 - [`metronome.html`](examples/dawcore-native/metronome.html) — Metronome with mixed meters, tempo presets, and looping sequences

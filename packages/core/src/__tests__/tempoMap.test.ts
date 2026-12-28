@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TempoMap, snapTempoOf } from '../tempoMap';
+import { TempoMap } from '../tempoMap';
 
 describe('TempoMap', () => {
   it('single tempo: ticksToSeconds at 120 BPM, 960 PPQN', () => {
@@ -815,29 +815,5 @@ describe('TempoMap.fromTempos', () => {
   it('is 120 bpm for an empty list, and refuses a list that is none', () => {
     expect(TempoMap.fromTempos(192, []).ticksToSeconds(192)).toBe(0.5);
     expect(() => TempoMap.fromTempos(192, [{ beat: 5, bpm: 120 }])).toThrow(RangeError);
-  });
-});
-
-describe('snapTempoOf', () => {
-  it('counts in the units of the beat grid', () => {
-    const tempo = snapTempoOf({
-      tempos: [{ beat: 0, bpm: 60 }],
-      meters: [
-        { beat: 0, numerator: 3, denominator: 4 },
-        { beat: 3, numerator: 6, denominator: 8 },
-      ],
-    });
-    expect(tempo.ppqn).toBe(322_560);
-    expect(tempo.meterEntries).toEqual([
-      { tick: 0, numerator: 3, denominator: 4 },
-      { tick: 967_680, numerator: 6, denominator: 8 },
-    ]);
-    expect([tempo.ticksToSeconds(161_280), tempo.secondsToTicks(2)]).toEqual([0.5, 645_120]);
-  });
-
-  it('is 120 bpm and 4/4 when nothing was set', () => {
-    const tempo = snapTempoOf({ tempos: [], meters: [] });
-    expect(tempo.ticksToSeconds(322_560)).toBe(0.5);
-    expect(tempo.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
   });
 });

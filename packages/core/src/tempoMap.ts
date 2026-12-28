@@ -1,8 +1,6 @@
 import { BEAT_UNITS_PER_QUARTER, beatOfUnits, beatUnits } from './beatTime';
-import type { MeterChange } from './meterChanges';
 import { interpolationProblem, tempoChangesProblem } from './musicalTime';
 import type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
-import type { SnapTempo } from './utils/snap';
 import { isValidPpqn, isValidTempo } from './utils/tempoMeterRules';
 import { shownValue } from './shownValue';
 
@@ -633,25 +631,5 @@ export function tempoOf({ tempos }: Pick<MusicalTime, 'tempos'>): SongTempo {
     secondsToBeat: (seconds) => beatOfUnits(map.secondsToTicksExact(seconds)),
     // On the grid: a hair before a jump is the tempo before it.
     bpmAt: (beat) => map.getTempo(beatUnits(beat)),
-  };
-}
-
-const FOUR_FOUR: readonly MeterChange[] = [{ beat: 0, numerator: 4, denominator: 4 }];
-
-/**
- * The tempo of a song for what counts a view in ticks (`snapSample`,
- * `computeMusicalTicks`): the ticks are the units of the beat grid,
- * `BEAT_UNITS_PER_QUARTER` to a beat. Not rounded. Throws as `tempoOf` does;
- * the time signatures are not checked.
- */
-export function snapTempoOf({ tempos, meters }: MusicalTime): SnapTempo {
-  const map = TempoMap.fromTempos(BEAT_UNITS_PER_QUARTER, tempos);
-  return {
-    ppqn: BEAT_UNITS_PER_QUARTER,
-    meterEntries: (meters.length > 0 ? meters : FOUR_FOUR).map(
-      ({ beat, numerator, denominator }) => ({ tick: beatUnits(beat), numerator, denominator })
-    ),
-    secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
-    ticksToSeconds: (tick) => map.ticksToSeconds(tick),
   };
 }

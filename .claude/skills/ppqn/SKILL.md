@@ -1,6 +1,6 @@
 ---
 name: ppqn
-description: Use when code reads, sets, stores or converts a ppqn (PPQ, ticks per quarter note, pulses per quarter note) or a tick - an adapter's or engine's ppqn, the numbers 960, 192, 480 or 24, core's PPQN constant, startTick, rescaling ticks between resolutions, a tick grid for triplets, tuplets or a time signature's beat, a MIDI file's division, clock pulses - and when a clip, note or grid line is a tick off, or everything is too fast or too slow by the ratio of two resolutions (5, 2.5, 2).
+description: Use when code reads, sets, stores or converts a ppqn (PPQ, ticks per quarter note, pulses per quarter note) or a tick - an adapter's or engine's ppqn, the numbers 960, 192, 480 or 24, core's PPQN constant, a tick made from a beat, rescaling ticks between resolutions, a tick grid for triplets, tuplets or a time signature's beat, a MIDI file's division, clock pulses - and when a clip, note or grid line is a tick off, or everything is too fast or too slow by the ratio of two resolutions (5, 2.5, 2).
 ---
 
 # PPQN: ticks per quarter note
@@ -42,24 +42,23 @@ So quintuplets are exact at 960 and not at 192, and septuplets at neither. Place
 - **Up by a whole factor is exact, down is not.** From 960 to 192 and back changes 4 ticks out of 5, by up to 2. From 192 to 960 and back changes none.
 - **Rescale from the value first given, each time,** and not from the last rescaled one.
 - **Two different ticks can become one.** What must stay apart (two tempos, two notes) needs a rule for that.
-- **What outlives one resolution is better kept in quarter notes,** which can be a fraction and need no ppqn beside them. That is the rule for the notes of a MIDI clip (maintainer, 2026-12-27): `startBeat` and `durationBeats`. The arrangement keeps the place of the clip itself in quarter notes too, not rounded, and shows it in the engine's ticks (`packages/engine/src/arrangement/midiPlaces.ts`).
+- **What outlives one resolution is kept in quarter notes,** which can be a fraction and need no ppqn beside them. So a song here holds beats and no ticks (maintainer, 2026-12-27 and 2026-12-28; skill `tempo-and-clocks`, "The song is counted in beats").
 
 ## Here
 
-- **Two resolutions are in use:** `NativePlayoutAdapter` counts 960 and `createToneAdapter()` 192, each unless the app gives it a `ppqn`. Never write either number in code that has an engine: read the engine's (`getState().ppqn`).
-- **Who decides:** a valid `adapter.ppqn`, then the engine's `ppqn` option, then 960. `<daw-editor>` offers its own through the optional `setPpqn()`, which neither shipped adapter has (give the ppqn to the adapter), and then takes what the adapter says (`packages/dawcore/CLAUDE.md`, "`adapter.ppqn` drives engine").
+- **A ppqn belongs to whoever counts ticks: an adapter's clock, a MIDI file, a view.** The song, the engine and the two editors have none: `startBeat`, `TempoChange.beat` and `MeterChange.beat` are quarter notes. Before adding a `ppqn` parameter or field, ask who counts there; for a place in the song the answer is a beat.
+- **The adapters count their own ticks:** `NativePlayoutAdapter` 960 and `createToneAdapter()` 192, each unless the app gives it the option `ppqn`. They are handed beats, make their ticks from them, and have no `ppqn` property.
+- **A beat becomes a tick once, from the beat:** core's `tickOfBeatUnits(units, ppqn)`. The beat grid has 322,560 units to a quarter note (`BEAT_UNITS_PER_QUARTER`), which holds every tick at 24, 192, 480 and 960, their triplets and a 32nd note as whole numbers, so two places are compared there and never in ticks.
 - **A `ppqn` given to `createToneAdapter()` is Tone's `Transport.PPQ` too,** while nothing is on that Transport: Tone converts none of the parts it has. Refused, the clips are on their beats all the same.
 - **One rule for a valid one:** core's `isValidPpqn` and `ppqnProblem` (`packages/core/src/utils/tempoMeterRules.ts`), a whole number from 1 to 2^53 - 1. A number that 24 does not divide is valid, and then MIDI clock pulses would fall between ticks (added).
-- **A time signature's beat has to be whole ticks:** `ppqn * 4 / denominator`, core's `meterProblem`. A smaller ppqn can refuse a meter the larger one took.
-- **Defaults hide mistakes.** The helpers of `packages/core/src/utils/beatsAndBars.ts` (`ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`) take 192 when no ppqn is passed. A call with a native engine's ticks and no ppqn is wrong by 5. `snapToTicks`, `snapTickToGrid` and `TempoMap` take 960 instead, so there it is a Tone.js engine's ticks that are wrong. Always pass the ppqn.
-- **React's snap of clips and its beats ruler count in core's `PPQN`, 192,** whatever the engine counts (`useSnapFunction.ts`, `useRulerChunkTicks.ts`). Their ticks stay inside the view; do not hand them to the engine. The edges of tick-based annotations are snapped in the engine's ticks.
-- **The arrangement remembers which ppqn its ticks are in** and converts its clips, tempos and time signatures when an engine with another attaches (`rescaleTick` in `packages/engine/src/arrangement/ticks.ts`; `packages/engine/CLAUDE.md`, "Attach prepares every state").
-- **Before an arrangement's first engine nothing is rescaled:** its ticks, of clips, tempos and time signatures alike, are taken as that engine's, except tempos and time signatures given with their own (`setMusicalTime({ ppqn, tempos, meters })`). Tick 3840 is bar 2 at 960 and bar 3 at 480 (4/4), with no error. Time signatures that do not fit the engine's ppqn are all left out, with a warning, and the song is in 4/4. `<daw-editor>` warns when its `meterEntries` were written for another ppqn (maintainer, 2026-12-27: a warning and no conversion, since converting that list alone would part it from the clips placed by tick).
-- **Ticks can be fractions on the way:** `secondsToTicksExact`. Round once, where a whole one is stored.
-- **A MIDI file has a division of its own.** `@dawcore/midi` gives the notes in quarter notes, and the file's tempos and time signatures with their `ppqn` (`musicalTime`), which `setMusicalTime()` converts. The clips start in seconds, so they name no ppqn.
+- **A time signature's beat has to be whole ticks for whoever counts them:** `ppqn * 4 / denominator`, core's `meterProblem`. The song takes a meter that an adapter's ppqn cannot count; the native transport then plays on with a metronome in 4/4 and a warning.
+- **Defaults hide mistakes.** The helpers of `packages/core/src/utils/beatsAndBars.ts` (`ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`) take 192 when no ppqn is passed; `snapToTicks`, `snapTickToGrid` and `TempoMap` take 960. Always pass the ppqn.
+- **The views count ticks of their own, and hand none of them on.** React's snap of clips and its beats ruler count in core's `PPQN`, 192 (`useSnapFunction.ts`, `useRulerChunkTicks.ts`). `<daw-editor>` counts 960 to a beat, which is what `ticks-per-pixel` means with every adapter (`packages/dawcore/src/utils/beat-view.ts`).
+- **Ticks can be fractions on the way:** `secondsToTicksExact` in the transport. Round once, where a whole one is stored.
+- **A MIDI file has a division of its own.** `@dawcore/midi` divides by it, once, and gives beats: the notes, the tempos and the time signatures.
 
 ## Tests
 
 - Run the case at 960 and at 192, and at one ppqn that is neither. At one resolution a missing argument is invisible.
-- Move an arrangement from an engine at 960 to one at 192 and back, and compare the places of the clips with the first ones.
+- Give the same song to an adapter at 960 and to one at 192, and compare what each plays with the places of the clips.
 - A triplet grid and 6/8, a few hundred bars in: a step that was rounded shows as drift.

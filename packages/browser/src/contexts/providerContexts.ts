@@ -616,8 +616,8 @@ export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI; an annotation
- * edit reads its tempo, and an edge drag listens for its leaving. Never changes for a mount.
+ * makes it. The WAV export asks the adapter for the MIDI; an annotation edit
+ * reads the song's tempo here, and an edge drag listens for the adapter's leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
