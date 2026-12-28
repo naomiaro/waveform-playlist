@@ -130,6 +130,17 @@ Answered: the conversion goes on below tick 0. `@tonejs/midi` gives `header.ppq`
 - An undo or redo that would change the tempos while something plays changes nothing and warns; the step stays on the stack. Others work while playing, as today.
 - `<daw-editor>` adds its tracks one by one and takes them out when one fails (`midi-loader.ts`, read). The lists go with them, also on an abort, and with `undoable: false`.
 
-## Still open: a public shape
+## MIDI 2.0
 
-A loader knows no tempo of the song, so it cannot fill `duration`, which `AudioClip` requires. Filling it from the file's own tempos is wrong in a song with others, and `durationTicks` needs the engine's ppqn. Proposed: core gets a type for a MIDI clip that enters, with the notes and every time optional, as `LoadingClip` is for audio. `createArrangement`, `setTracks`, `addTrack` and `updateTrack` take it, and `getTracks()` never returns it: the arrangement stores a full clip at once.
+Checked against M2-116-U 1.0 (MIDI Clip File) and M2-104-UM 1.1.2, read. What a note and a clip can hold is in the design of #1126 (docs/specs/2026-12-27-clip-kinds-design.md on feat/clip-kinds). For time:
+
+- A clip file has one count of ticks per quarter note for the whole file and any number of tempos and time signatures: `{ ppqn, tempos, meters }` holds that. The resolution always comes from the file, never from a constant.
+- A pickup bar is a short time signature followed by the real one at the next bar line, which the song takes as it is.
+- A clip file states its length (End of Clip), which can be after the last note. A reader of such a file gives that length, so rule 7 does not apply to it.
+- A tempo or time signature in a clip file's header, before Start of Clip, is not at a place in the music: a reader puts tick 0 at Start of Clip.
+
+Reading clip files is not part of 1c.
+
+## A clip with no length
+
+#1126 comes first and gives MIDI clips a type of their own, `MidiClip`. A loader knows no tempo of the song, so it cannot fill `duration` in seconds; the file's own tempos are wrong in a song with others, and `durationTicks` needs the engine's ppqn. With `MidiClip` its times can be left out where a clip enters without touching `AudioClip`, and `getTracks()` always returns a full clip. Whether that is a second type or `createMidiClip`'s options is settled when #1126 is merged.
