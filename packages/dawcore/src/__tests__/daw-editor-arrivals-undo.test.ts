@@ -823,15 +823,17 @@ describe('review of #995, round 4: the move order and its errors', () => {
     expect(trackErrors.map((e) => e.detail.error)).toEqual([refused]);
   });
 
-  it('a take-over the arrangement refuses is still a failed entry (daw-track-error)', async () => {
+  it('a take-over the arrangement refuses leaves the clip on its track, and the new track in (daw-clip-error)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const a = editor._arrangement;
     const [firstClip] = editor.querySelector('daw-track').querySelectorAll('daw-audio-clip');
-    const trackErrors: CustomEvent[] = [];
-    editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
+    const errors: CustomEvent[] = [];
+    for (const type of ['daw-track-error', 'daw-clip-error']) {
+      editor.addEventListener(type, (e: Event) => errors.push(e as CustomEvent));
+    }
     const refused = new Error('refused');
     vi.spyOn(a, 'updateTrack').mockImplementationOnce(() => {
       throw refused;
@@ -843,7 +845,13 @@ describe('review of #995, round 4: the move order and its errors', () => {
     editor.appendChild(late);
     await tick(3);
 
-    expect(trackErrors.map((e) => e.detail.error)).toEqual([refused]);
+    expect(errors.map((e) => [e.type, e.detail.clipId, e.detail.error])).toEqual([
+      ['daw-clip-error', firstClip.clipId, refused],
+    ]);
+    const [old, entered] = a.getTracks();
+    expect(old.clips.map((c: { id: string }) => c.id)).toContain(firstClip.clipId);
+    expect(entered).toMatchObject({ name: 'Late', clips: [] });
+    expect(a.canUndo).toBe(false);
   });
 
   it('a clip removeClip() removed while the editor was detached leaves no mark', async () => {
