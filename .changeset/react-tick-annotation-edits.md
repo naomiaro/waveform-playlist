@@ -12,7 +12,7 @@ An action button of the annotation list may change `startBeat` and `endBeat`, or
 
 Seconds that an app writes to the store without their beats are put back under `WebAudioProvider`, now with one warning for each annotation, also for several in one change.
 
-A snapped annotation edge in React is exactly on the grid line, as in `<daw-editor>`. It was on the nearest sample. With a musical `snap`, an edge in a beat-based list goes to the beats of the song. Clips, the selection and a seek still go to those of the `BeatsAndBarsProvider`'s `bpm`, so the two differ where the song has another tempo or several.
+A snapped annotation edge in React is exactly on the grid line, as in `<daw-editor>`. It was on the nearest sample. With a musical `snap`, an edge in a beat-based list goes to the beats of the song.
 
 `useAnnotationDragHandlers` reads the store and the preview that are on the screen. A drag begun while a render with another store was unfinished (in a transition) changed that store, and one that ran was cancelled.
 

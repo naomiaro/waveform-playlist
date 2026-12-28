@@ -268,6 +268,7 @@ interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
+  musicalTime?: MusicalTime; // the tempos and time signatures of the audio, by beat ({ tempos, meters }), for the beats ruler, the grid and a musical snap; changes nothing about what plays. Default (and for an empty list): 120 bpm in 4/4. Followed, compared by content (an inline object is fine). One that cannot be a song's draws the default with a development warning
   samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
@@ -3059,19 +3060,17 @@ import type { SnapTo } from '@waveform-playlist/core';
  * The snap a drag uses for a snap value, as `ClipInteractionProvider` builds
  * it: give it to `SnapToGridModifier` and `useClipDragHandlers` in a drag
  * setup of your own. A `SnapTo` value is resolved from the zoom, the sample
- * rate and, when there is one, the `BeatsAndBarsProvider` (its tempo for the
- * musical values, its scale mode for `'smart'`); a function is returned as it
- * is. `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not
- * a `SnapTo` (with a development warning), a musical value without a
- * `BeatsAndBarsProvider` above the caller (with a development warning), a
- * musical value or `'smart'` in beats mode under a provider with no tempo
- * (`hasTempo` false), and `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
+ * rate, the ruler that is drawn (`'smart'` follows it) and the tempos and time
+ * signatures of the song (the musical values); a function is returned as it is.
+ * `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not a
+ * `SnapTo` (with a development warning), and `'smart'` where the time ruler
+ * draws no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value converts through the `BeatsAndBarsProvider`'s one bpm and meter at 192 PPQN, in either `scaleMode`, without rounding to a whole tick first. Each warning is given once per value for the page, whichever component reads it, in development builds only.
+The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value goes to the beats of the song, through all its tempos and time signatures, in either `scaleMode`. The warning is given once per value for the page, whichever component reads it, in development builds only.
 
 ### useClipSplitting
 
@@ -4887,9 +4886,7 @@ interface ClipControlsProps {
 // WaveformGrid: the timeline grid under the rows (no ready-made composition has it; <daw-editor grid>
 // is the same grid). A 1 px line at every tick of the ruler the view draws: the time ruler, or under a
 // BeatsAndBarsProvider in beats mode the beats ruler, with a stripe on every other beat where a beat is
-// 12 px or more and under 512 px. Drawn when core's isGridDrawn({ requested, scaleMode, hasTempo }) holds
-// (the part is there; time mode always, beats mode with a tempo); nothing under MediaElementProvider
-// (development warning).
+// 12 px or more and under 512 px. Nothing under MediaElementProvider (development warning).
 // While drawn: rows transparent, clips solid (each keeps its row's colour without the grid), a selected
 // row in theme.gridSelectedTrackBackground. As wide as the timeline, as tall as the rows (no track:
 // emptyTracksHeight). Its box carries data-waveform-grid (the first child of the tracks area,
@@ -5303,7 +5300,7 @@ interface ClipInteractionProviderProps {
 }
 ```
 
-Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats grid of the `BeatsAndBarsProvider` above, in either of its scale modes; without one it does not snap, with a development warning, and under one with no tempo (`hasTempo` false) it does not snap either. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for all of these: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
+Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats of the song, through all its tempos and time signatures, whichever ruler is drawn. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for all of these: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
 
 ```typescript
 import type { SnapFunction } from '@waveform-playlist/browser';
@@ -5402,30 +5399,30 @@ function Editor() {
 type ScaleMode = 'beats' | 'temporal';
 
 interface BeatsAndBarsProviderProps {
-  bpm: number; // A finite number above 0 (core's isValidTempo)
-  timeSignature: [number, number]; // [numerator, denominator] (core's meterProblem at PPQN 192)
   /** Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
-   *  minutes:seconds; the tempo stays available, so a musical snap value
-   *  (`ClipInteractionProvider`'s `snap`) still snaps to beats. */
+   *  minutes:seconds, as without this provider. */
   scaleMode?: ScaleMode;
   children: React.ReactNode;
 }
 
 interface BeatsAndBarsContextValue {
-  bpm: number;
-  timeSignature: [number, number];
+  /** `'temporal'` without a BeatsAndBarsProvider. */
   scaleMode: ScaleMode;
-  ticksPerBeat: number; // Derived from timeSignature + PPQN
-  ticksPerBar: number; // Derived from timeSignature + PPQN
-  /** Whether `bpm` and `timeSignature` pass core's rules. False is no tempo:
-   *  the beats ruler draws no ticks, a musical snap value (and `'smart'` in
-   *  beats mode) does not snap, and the provider warns in development. `bpm`
-   *  and `timeSignature` are still the values passed. */
-  hasTempo: boolean;
+  /** The song's, by beat (core's `MusicalTime`: `{ tempos, meters }`). An empty
+   *  list is 120 bpm or 4/4. Read only. */
+  musicalTime: MusicalTime;
 }
+function useBeatsAndBars(): BeatsAndBarsContextValue; // always an object
+
+/** The song's tempos and time signatures, for the timescale, the grid and the snap below.
+ *  WebAudioProvider gives its arrangement's, MediaElementProvider its `musicalTime` prop.
+ *  A view with neither gives its own, and keeps the object while nothing changes.
+ *  Without one, and for a value that core's `musicalTimeProblem` refuses (development
+ *  warning): 120 bpm in 4/4. */
+const MusicalTimeContext: React.Context<MusicalTime>;
 ```
 
-Optional context — `useBeatsAndBars()` returns `null` when no provider is present. When present, `SmartScale` renders beats & bars ticks instead of temporal ticks (only when `scaleMode` is `'beats'`, and none when `hasTempo` is false). The provider holds the tempo and the meter, not the snap: the snap value is `ClipInteractionProvider`'s `snap`, and a musical value snaps through this tempo in either `scaleMode`.
+`BeatsAndBarsProvider` says which timescale `SmartScale` and `SmartGrid` draw, and holds no tempo: change that with `arrangement.setMusicalTime()`. The snap value is `ClipInteractionProvider`'s `snap`; a musical value snaps to the beats of `musicalTime` in either `scaleMode`, also without a `BeatsAndBarsProvider`.
 
 ### Timescale (`SmartScale`, `TimeScale`)
 
@@ -6741,8 +6738,10 @@ interface MusicalTickData {
 /** Parameters for computeMusicalTicks(). */
 interface MusicalTickParams {
   meterEntries: readonly MeterEntry[];
-  /** Ticks per pixel (zoom level — lower value = more zoomed in). */
+  /** Ticks per pixel (zoom level — lower value = more zoomed in). With an `axis`, that of the song's typical tempo: it decides the steps drawn. */
   ticksPerPixel: number;
+  /** Where the ticks are, when they are not evenly spaced in pixels (`songGrid` gives it). Lines closer than 12 px are left out. */
+  axis?: TickAxis;
   /** First visible pixel (inclusive). */
   startPixel: number;
   /** End of the visible range (exclusive). */
@@ -6751,7 +6750,7 @@ interface MusicalTickParams {
   ppqn?: number;
   /**
    * The pixel a tick is drawn at. Default `(tick) => Math.round(tick / ticksPerPixel)`.
-   * It must stay within one pixel of `tick / ticksPerPixel` and never decrease.
+   * It must stay within one pixel of that place (of `axis.pixelAt(tick)` with an `axis`) and never decrease.
    */
   pixelOf?: (tick: number) => number;
   /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
@@ -6915,7 +6914,9 @@ function meterSegmentsInRange(
 
 interface BeatStripeRangeParams {
   meterEntries: readonly MeterEntry[];
+  /** The zoom; with an `axis`, the typical one. */
   ticksPerPixel: number;
+  axis?: TickAxis;
   ppqn: number;
   /** First visible pixel (inclusive). */
   startPixel: number;
@@ -6938,14 +6939,32 @@ interface BeatStripeRange {
  * 0, `ppqn` is one `isValidPpqn` refuses, or a bound is not a finite number.
  */
 function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange[];
-/** Whether the grid is drawn: it is asked for (`requested`, the editor's grid option) and the
- *  ruler has ticks to follow (`'temporal'` always, `'beats'` with a tempo). Rows are transparent
- *  and a selected row tinted only while true. */
-function isGridDrawn(state: {
-  requested: boolean;
-  scaleMode: 'temporal' | 'beats';
-  hasTempo: boolean;
-}): boolean;
+
+/** Where ticks are drawn when they are not evenly spaced. Neither ever decreases. */
+interface TickAxis {
+  pixelAt(tick: number): number; // not rounded
+  tickAt(pixel: number): number; // not rounded
+}
+/** What computeMusicalTicks, beatStripeRanges and snapSample take for a song. Its ticks are
+ *  units of the beat grid (BEAT_UNITS_PER_QUARTER to a quarter note). */
+interface SongGrid {
+  readonly meterEntries: readonly MeterEntry[];
+  readonly ppqn: number;
+  readonly ticksPerPixel: number; // at the typical tempo: the middle one by size, the faster of two
+  readonly axis?: TickAxis; // for a song of several tempos
+  readonly pixelOf: (tick: number) => number; // that of a clip that starts there
+  readonly tempo: SnapTempo;
+}
+/** The musical grid of a song on a timeline that spaces time evenly. A RangeError for tempos
+ *  that are no song's:
+ *  computeMusicalTicks({ ...grid, startPixel, endPixel }),
+ *  snapSample(sample, snapTo, { ...grid, scaleMode, sampleRate, samplesPerPixel }). */
+function songGrid(
+  musicalTime: MusicalTime,
+  view: { sampleRate: number; samplesPerPixel: number }
+): SongGrid;
+/** Time signatures by beat as the MeterEntry[] those functions take, in units of the beat grid. */
+function meterUnits(meters: readonly MeterChange[]): readonly MeterEntry[];
 
 // Snaps (both editors snap with these: the React editor's clip moves and trims,
 // selections, seek clicks and annotation edges through useSnapFunction, every dawcore snap site through snapTickLine, snapTick and snapSample)
@@ -7110,6 +7129,8 @@ interface SampleSnapGrid {
   samplesPerPixel: number;
   /** The beats ruler's zoom, for `'smart'` in beats mode. */
   ticksPerPixel?: number;
+  /** Where the ticks are drawn, for `'smart'` in a song of several tempos: it goes to the drawn lines. */
+  axis?: TickAxis;
   /** Present when a tempo exists; without it a musical value does not snap. */
   tempo?: SnapTempo;
 }
@@ -7130,6 +7151,8 @@ interface TickSnapGrid {
   ppqn: number;
   /** The beats ruler's zoom, for `'smart'`. */
   ticksPerPixel: number;
+  /** Where the ticks are drawn, for `'smart'` in a song of several tempos. */
+  axis?: TickAxis;
 }
 
 /**

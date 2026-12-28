@@ -112,6 +112,25 @@ On a change the view keeps one point in place, as far as the scroll range allows
 
 The time ruler is not a provider prop. It is a part of the view: `<MediaElementWaveform />` draws it, and a composition has it when it renders `<WaveformTimescale />` inside `<MediaElementWaveformRoot>`. There is no controls column for this player. See [Composing the View](/docs/react/guides/composing-the-view).
 
+#### `musicalTime`
+
+**Type:** `MusicalTime` (from `@waveform-playlist/core`)
+**Default:** 120 bpm in 4/4
+
+The tempos and time signatures of the audio, by beat (a quarter note from 0): where the beats ruler ([`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars)) has its bars, and what a musical `snap` value of `ClipInteractionOptions` snaps to. It changes nothing about what plays.
+
+```tsx
+<MediaElementProvider
+  track={track}
+  musicalTime={{
+    tempos: [{ beat: 0, bpm: 98 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+  }}
+>
+```
+
+An empty list is 120 bpm or 4/4. The provider follows the prop and compares it by content, so an object written in the JSX is fine. A value that cannot be a song's (a `bpm` of 0, a time signature of 4/6) draws the default, with a development warning that says what is wrong.
+
 ### Web Audio
 
 #### `audioContext`
@@ -296,6 +315,7 @@ interface MediaElementProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  musicalTime?: MusicalTime; // { tempos, meters }, for the beats ruler and a musical snap
 
   // Web Audio
   audioContext?: AudioContext;

@@ -204,8 +204,9 @@ const FIRST_SONG = songOf(126, [4, 4], false);
 /** The tempo and the time signature are the arrangement's: read from it, and changed there. */
 function SongControls({ arrangement }: { arrangement: Arrangement }) {
   const { tempos, meters } = useMusicalTime(arrangement);
-  // A tempo changes only while nothing plays.
-  const isPlaying = useIsPlaying();
+  // A tempo changes only while nothing plays or waits to.
+  const { isPlaying, isStarting } = useIsPlaying();
+  const isLocked = isPlaying || isStarting;
   const bpm = tempos[0].bpm;
   const slowsDown = tempos.length > 1;
   const signature: [number, number] = [meters[0].numerator, meters[0].denominator];
@@ -221,7 +222,7 @@ function SongControls({ arrangement }: { arrangement: Arrangement }) {
             min={20}
             max={300}
             value={bpmText}
-            disabled={isPlaying}
+            disabled={isLocked}
             onChange={(e) => {
               setBpmText(e.target.value);
               const next = Number(e.target.value);
@@ -237,7 +238,7 @@ function SongControls({ arrangement }: { arrangement: Arrangement }) {
           <input
             type="checkbox"
             checked={slowsDown}
-            disabled={isPlaying}
+            disabled={isLocked}
             onChange={(e) => arrangement.setMusicalTime(songOf(bpm, signature, e.target.checked))}
           />{' '}
           Half tempo from bar 5
@@ -248,7 +249,7 @@ function SongControls({ arrangement }: { arrangement: Arrangement }) {
           Time Sig{' '}
           <BaseSelectSmall
             value={signature.join('/')}
-            disabled={isPlaying}
+            disabled={isLocked}
             onChange={(e) => {
               const [num, den] = e.target.value.split('/').map(Number);
               arrangement.setMusicalTime(songOf(bpm, [num, den], slowsDown));

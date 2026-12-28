@@ -1678,13 +1678,13 @@ function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 
 ### useSnapFunction
 
-The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`) and, when there is one, the `BeatsAndBarsProvider` above (its tempo for the musical values, its scale mode for `'smart'`); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
+The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`), the ruler that is drawn (`'smart'` follows it) and the tempos and time signatures of the song (the musical values); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
 
 ```typescript
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the time ruler draws no step, and a value that is not a `SnapTo`, which warns once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 

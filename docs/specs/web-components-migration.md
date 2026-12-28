@@ -129,7 +129,7 @@ React packages without a Web Components equivalent yet: the recording arming sur
 
 `<daw-grid>` draws a grid behind the track rows when `<daw-editor>` has the `grid` attribute (default off), in either scale mode. It helps users visually align clips to the ruler and makes snapping intuitive. It is decorative (no role, no text): the ruler carries the same positions as text.
 
-**Layer order:** `--daw-background` (editor base) → the grid → clips (opaque `--daw-track-background`) → waveforms → playhead. While the grid is drawn (`grid`, and core's `isGridDrawn`: time mode always, beats mode with a tempo, which dawcore always has) the track rows are transparent layout containers, a selected row (or one being dragged to a new place) is tinted with `--daw-grid-selected-row-background`, and the grid shows through the gaps between clips. The rules follow the class `.timeline.grid-drawn`, not the `scale-mode` attribute, so a `scaleMode` set from code is followed too. Without the grid the rows have their own background.
+**Layer order:** `--daw-background` (editor base) → the grid → clips (opaque `--daw-track-background`) → waveforms → playhead. While the grid is drawn (`grid`) the track rows are transparent layout containers, a selected row (or one being dragged to a new place) is tinted with `--daw-grid-selected-row-background`, and the grid shows through the gaps between clips. The rules follow the class `.timeline.grid-drawn`, not the `scale-mode` attribute, so a `scaleMode` set from code is followed too. Without the grid the rows have their own background.
 
 **What it draws** (following `<daw-ruler>` in its mode, `scaleMode`):
 

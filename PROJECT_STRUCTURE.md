@@ -153,7 +153,8 @@ waveform-playlist/
   - `selectedTrackAbsence.ts` — the selected track id when an editor is shown again after it could not hear its arrangement; browser's `useSelectedTrack` and `<daw-editor>`.
   - `toggleInput.ts` — whether an event's target is a checkbox or a radio button; both editors select a track after such a click, not during it.
   - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`.
-  - `gridStripes.ts`, `gridDrawn.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`), `isGridDrawn({ requested, scaleMode, hasTempo })` (what "the grid is drawn" means: asked for, and time mode or beats mode with a tempo; rows are transparent and a selected row tinted only while it holds)
+  - `gridStripes.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`)
+  - `songGrid.ts` — `songGrid` (a song's tempos and time signatures as what the beats ruler, the stripes and a musical snap take, on a timeline that spaces time evenly: React's one source for all three) and `meterUnits` (time signatures in units of the beat grid, both editors). `utils/beatLines.ts`, internal: which lines are drawn where a song of several tempos has its beats too close
   - `trackControlText.ts` — `DEFAULT_TRACK_CONTROL_TEXT` (the English texts of a track's controls, both editors), `trackControlName` (`Mute, Vocals`), `callTextFunction` (an app's text function, with a fallback on a throw or a non-string), `readableText` (the text trimmed; a blank one is no text) and `shownTrackName` (the untitled word for an empty or blank track name)
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/rulerTickStyle.ts` — how both rulers draw a tick: `rulerTickHeight(type, height)` (major full, minor half, minorMinor a quarter) and `RULER_MINOR_TICK_ALPHA` (0.6)
@@ -383,7 +384,7 @@ interface AudioClip {
   - `AutomaticScrollCheckbox` - Auto-scroll toggle
   - `TrackMenu` - Per-track dropdown menu
   - `TrackControls/` - Mute, solo, volume, pan controls
-  - `BeatsAndBarsProvider` - Context for BPM, time signature and scale mode (no snap value: that is `ClipInteractionProvider`'s `snap`). Drives `SmartScale` beats/bars mode, and gives browser's `useSnapFunction` the tempo of a musical snap value. `useBeatsAndBars()` hook for consumers.
+  - `BeatsAndBarsProvider` - Which ruler is drawn (`scaleMode`), and nothing else. `MusicalTimeContext` - the song's tempos and time signatures, which browser's two providers fill. `useBeatsAndBars()` gives both, for `SmartScale`, `SmartGrid` and browser's `useSnapFunction`.
 - **Virtual Scrolling:**
   - `ScrollViewportProvider` wraps the scrollable container (as its parent: it measures the container on mount), tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
@@ -1314,7 +1315,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useArrangementTracks` / `useArrangementSources` / `useMusicalTime` - An arrangement's tracks (loading clips included) / where each audio source is / its tempos and time signatures
 - `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim and the move of a MIDI clip are previewed in the view while dragged)
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(clipId, splitTime)` finds the clip by its id (arrangement.splitClip)
-- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
+- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate, the ruler drawn and the tempos of the song; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
 - `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it)
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system

@@ -128,7 +128,7 @@ Under `WebAudioProvider`, dragging an edge and the boundary keys move `startBeat
 - **The tempo is the arrangement's** (`arrangement.musicalTime`), with every tempo in it.
 - **A boundary key** moves an edge by 10 ms at the tempo there.
 - **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
-- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the list, also where the tempo changes. The meter is the `BeatsAndBarsProvider`'s. The ruler, the clips, the selection and a seek go by that provider's one `bpm`: where it is not the song's tempo (the song has several, or another one), a snapped edge can lie beside the ruler's lines and beside a clip snapped to the same value. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands at that time.
+- **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the song, as the ruler draws them and as a clip snaps, also where the tempo changes. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands at that time.
 
 `MediaElementProvider` has no tempo, so the change is refused there. Nothing changes, and the console says:
 

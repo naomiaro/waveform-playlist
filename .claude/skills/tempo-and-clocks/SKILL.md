@@ -165,7 +165,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - A song start other than 0 s, or a bar number other than 1 at beat 0.
 - Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
 - Time stretch and warp points (`warp-markers`) (#1062), and a tempo change while audio plays (#1384).
-- Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them, from the arrangement.
+- A timeline that spaces beats evenly in React. `<daw-editor scale-mode="beats">` has one; React's spaces time evenly, with the bars of every tempo where they play (core's `songGrid`).
 
 ## Tests that find timing bugs
 
