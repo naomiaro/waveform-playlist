@@ -7,6 +7,7 @@
 import type { MusicalTick, TickType } from './musicalTicks';
 import { estimateLabelWidth, labelStride } from './rulerLabels';
 import { isPositiveFinite } from '../positiveFinite';
+import { MIN_TICK_GAP_PX, drawnLines, hasRoom, type BeatLines, type TickAxis } from './beatLines';
 
 /** The tick tiers of one zoom in one meter. */
 export interface BeatRulerSteps {
@@ -19,9 +20,6 @@ export interface BeatRulerSteps {
   /** Beat ticks carry `bar.beat` labels (48 px a beat or more). */
   labelBeats: boolean;
 }
-
-/** Smallest gap between two ticks of one segment, in pixels. */
-const MIN_TICK_GAP_PX = 12;
 
 /** Smallest gap between two drawn bar labels, in pixels (the 4/4 bar at 12 px a beat). */
 const MIN_BAR_LABEL_GAP_PX = 48;
@@ -160,6 +158,8 @@ export interface BeatRange {
   startTick: number;
   endTick: number;
   pixelOf: (tick: number) => number;
+  /** Where the ticks are when they are not evenly spaced. */
+  axis?: TickAxis;
   labelCharWidth: number;
 }
 
@@ -174,12 +174,52 @@ interface SegmentLayout {
   strideOf: (text: string) => number;
 }
 
+/** The lines of a segment on an uneven axis. `steps` are those of the segment. */
+export function beatLinesOf(
+  segment: Pick<BeatSegment, 'start' | 'numerator' | 'ticksPerBeat'>,
+  steps: BeatRulerSteps,
+  axis: TickAxis
+): BeatLines {
+  return {
+    axis,
+    start: segment.start,
+    stepTicks: steps.stepBeats * segment.ticksPerBeat,
+    linesPerBar: Math.max(1, segment.numerator / steps.stepBeats),
+  };
+}
+
 function labelWidth(layout: SegmentLayout, text: string): number {
   return estimateLabelWidth(text, layout.range.labelCharWidth);
 }
 
-function fitsBeatGap(layout: SegmentLayout, text: string): boolean {
-  return labelWidth(layout, text) <= layout.pixelsPerBeat;
+/** True when a label fits the beat it stands on, line `n`; without `n`, a beat at the zoom. */
+function fitsBeatGap(layout: SegmentLayout, text: string, n?: number): boolean {
+  const { axis } = layout.range;
+  const width = labelWidth(layout, text);
+  if (!axis || n === undefined) return width <= layout.pixelsPerBeat;
+  const tick = tickOf(layout, n);
+  return width <= axis.pixelAt(tick + layout.segment.ticksPerBeat) - axis.pixelAt(tick);
+}
+
+/** The least distance from a bar label to the next one, in pixels. */
+function barLabelGap(layout: SegmentLayout, text: string): number {
+  return Math.max(MIN_BAR_LABEL_GAP_PX, labelWidth(layout, text));
+}
+
+/** True when the label of line `n` reaches the first bar of the next segment: an uneven axis asks each label. */
+function reachesNextSegment(layout: SegmentLayout, n: number, text: string): boolean {
+  const { segment, range } = layout;
+  if (!range.axis || !segment.hasNext) return false;
+  const gap = range.axis.pixelAt(segment.end) - range.axis.pixelAt(tickOf(layout, n));
+  return gap < barLabelGap(layout, text);
+}
+
+/** True when bar label `index`, counted in drawn labels, has room on an uneven axis. */
+function hasLabelRoom(layout: SegmentLayout, index: number, stride: number, text: string): boolean {
+  const { axis } = layout.range;
+  if (!axis) return true;
+  const spacing = stride * layout.steps.majorEvery * layout.stepTicks;
+  return hasRoom(axis, layout.segment.start, spacing, index, barLabelGap(layout, text));
 }
 
 function tickOf(layout: SegmentLayout, n: number): number {
@@ -322,7 +362,12 @@ function describeTick(layout: SegmentLayout, n: number, pixel: number, droppedN:
   if (n % majorEvery === 0) {
     const text = barText(layout, bar);
     const stride = layout.strideOf(text);
-    const drawn = stride > 0 && (n / majorEvery) % stride === 0 && n !== droppedN;
+    const drawn =
+      stride > 0 &&
+      (n / majorEvery) % stride === 0 &&
+      n !== droppedN &&
+      hasLabelRoom(layout, n / majorEvery / stride, stride, text) &&
+      !reachesNextSegment(layout, n, text);
     return { ...base, type: 'major' as TickType, ...(drawn ? { label: text } : {}) };
   }
   const type: TickType = minorEvery > 0 && n % minorEvery === 0 ? 'minor' : 'minorMinor';
@@ -330,7 +375,12 @@ function describeTick(layout: SegmentLayout, n: number, pixel: number, droppedN:
   if (labelBeats && onBeat && n !== droppedN) {
     const text = beatText(layout, bar, beatInBar);
     const before = beatInBar === 1 ? barText(layout, bar) : beatText(layout, bar, beatInBar - 1);
-    if (fitsBeatGap(layout, text) && fitsBeatGap(layout, before)) {
+    const beatLines = 1 / layout.steps.stepBeats;
+    if (
+      fitsBeatGap(layout, text, n) &&
+      fitsBeatGap(layout, before, n - beatLines) &&
+      !reachesNextSegment(layout, n, text)
+    ) {
       return { ...base, type, label: text };
     }
   }
@@ -354,12 +404,22 @@ export function segmentTicks(segment: BeatSegment, range: BeatRange): MusicalTic
   const { stepTicks } = layout;
 
   const lastN = Math.max(0, Math.ceil(segmentLength / stepTicks) - 1);
-  const droppedN = segment.hasNext ? droppedLabelN(layout, lastN) : -1;
+  const { axis } = range;
+  const droppedN = segment.hasNext && !axis ? droppedLabelN(layout, lastN) : -1;
   // The first and last tick inside the padded range: the padding is what keeps a
   // tick the pixel rule moves across `startPixel` or `endPixel`.
   const nFirst = Math.max(0, Math.ceil((range.startTick - segment.start) / stepTicks));
   const nLast = Math.min(lastN, Math.floor((range.endTick - segment.start) / stepTicks));
   const ticks: MusicalTick[] = [];
+  if (axis) {
+    for (const n of drawnLines(beatLinesOf(segment, steps, axis), nFirst, nLast)) {
+      const pixel = range.pixelOf(tickOf(layout, n));
+      if (range.startPixel <= pixel && pixel < range.endPixel) {
+        ticks.push(describeTick(layout, n, pixel, droppedN));
+      }
+    }
+    return ticks;
+  }
   let previous = -1;
   // Counted loop: past 2^53, `nFirst + i` can repeat a value, which is skipped.
   for (let i = 0; i <= nLast - nFirst; i++) {

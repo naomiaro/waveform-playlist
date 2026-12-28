@@ -10,6 +10,7 @@ export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './timebase';
 export * from './beatTime';
+export { meterUnits, songGrid, type SongGrid } from './songGrid';
 // Named: `barStartUnits` is core's own.
 export { meterChangesProblem } from './meterChanges';
 export type { MeterChange } from './meterChanges';

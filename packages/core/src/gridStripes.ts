@@ -3,6 +3,7 @@ import { isValidPpqn } from './utils/tempoMeterRules';
 import { meterSegmentsInRange } from './utils/musicalTicks';
 import { ticksPerBeat } from './utils/beatsAndBars';
 import type { MeterEntry } from './utils/meterDetection';
+import type { TickAxis } from './utils/beatLines';
 
 /** Stripes are drawn from this many pixels a beat (inclusive). */
 const MIN_STRIPE_PIXELS_PER_BEAT = 12;
@@ -11,7 +12,10 @@ const MAX_STRIPE_PIXELS_PER_BEAT = 512;
 
 export interface BeatStripeRangeParams {
   meterEntries: readonly MeterEntry[];
+  /** The zoom; with an `axis`, the typical one. */
   ticksPerPixel: number;
+  /** Where the ticks are when they are not evenly spaced: a stripe under 12 px is left out then. */
+  axis?: TickAxis;
   ppqn: number;
   /** First visible pixel (inclusive). */
   startPixel: number;
@@ -41,6 +45,7 @@ interface StripeWindow {
   startTick: number;
   endTick: number;
   pixelOf: (tick: number) => number;
+  axis?: TickAxis;
 }
 
 /**
@@ -65,9 +70,19 @@ function segmentStripes(
   // Counted loop: past 2^53, `firstEven + 2 * i` can repeat a value, and a
   // walk by `+= 2` would never end.
   const count = Math.floor((lastBeat - firstEven) / 2) + 1;
+  const { axis } = window;
   for (let i = 0; i < count; i++) {
     const startTick = segment.start + (firstEven + 2 * i) * segment.ticksPerBeat;
     if (!(startTick < segment.end)) break;
+    if (axis) {
+      const pixel = axis.pixelAt(startTick);
+      if (axis.pixelAt(startTick + segment.ticksPerBeat) - pixel < MIN_STRIPE_PIXELS_PER_BEAT) {
+        // On to the next pixel: a very fast stretch has many beats in one.
+        const beats = (axis.tickAt(pixel + 1) - startTick) / segment.ticksPerBeat;
+        i += Math.max(0, Math.floor(beats / 2) - 1);
+        continue;
+      }
+    }
     const start = window.pixelOf(startTick);
     const end = window.pixelOf(Math.min(startTick + segment.ticksPerBeat, segment.end));
     if (end > startPixel && start < endPixel) out.push({ start, end });
@@ -87,7 +102,7 @@ function segmentStripes(
  * a finite number.
  */
 export function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange[] {
-  const { ticksPerPixel, ppqn, startPixel, endPixel } = params;
+  const { ticksPerPixel, ppqn, startPixel, endPixel, axis } = params;
   if (
     !isPositiveFinite(ticksPerPixel) ||
     !isValidPpqn(ppqn) ||
@@ -98,12 +113,15 @@ export function beatStripeRanges(params: BeatStripeRangeParams): BeatStripeRange
   }
   // Padded by a pixel's worth of ticks on each side: the pixel rule can move a
   // beat across either end.
+  const tickAt = (pixel: number) => (axis ? axis.tickAt(pixel) : pixel * ticksPerPixel);
   const window: StripeWindow = {
     startPixel,
     endPixel,
-    startTick: (startPixel - 1) * ticksPerPixel,
-    endTick: (endPixel + 1) * ticksPerPixel,
-    pixelOf: params.pixelOf ?? ((tick) => Math.round(tick / ticksPerPixel)),
+    startTick: tickAt(startPixel - 1),
+    endTick: tickAt(endPixel + 1),
+    pixelOf:
+      params.pixelOf ?? ((tick) => Math.round(axis ? axis.pixelAt(tick) : tick / ticksPerPixel)),
+    ...(axis ? { axis } : {}),
   };
   const out: BeatStripeRange[] = [];
   // One turn per meter entry in view (core's segments, as the ruler reads them).

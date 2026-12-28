@@ -1,6 +1,7 @@
 import { ticksPerBeat, ticksPerBar } from './beatsAndBars';
 import { segmentTicks, type BeatRange, type BeatSegment } from './beatRuler';
 import type { MeterEntry } from './meterDetection';
+import type { TickAxis } from './beatLines';
 import { resolveLabelCharWidth } from './rulerLabels';
 import { isValidPpqn } from './tempoMeterRules';
 import { isPositiveFinite } from '../positiveFinite';
@@ -120,8 +121,18 @@ export interface MusicalTickData {
 /** Parameters for computeMusicalTicks(). */
 export interface MusicalTickParams {
   meterEntries: readonly MeterEntry[];
-  /** Ticks per pixel (zoom level — lower value = more zoomed in). */
+  /**
+   * Ticks per pixel (zoom level — lower value = more zoomed in). With an `axis`,
+   * the typical one: it chooses the step for the whole timeline.
+   */
   ticksPerPixel: number;
+  /**
+   * Where the ticks are when they are not evenly spaced (`songGrid` makes one for
+   * a song of several tempos). A line closer than 12 px to those beside it is
+   * left out: where the beats are too close that leaves the bar lines, and of
+   * those every second, fourth … where they are too close as well.
+   */
+  axis?: TickAxis;
   /** First visible pixel (inclusive). */
   startPixel: number;
   /** End of the visible range (exclusive). */
@@ -130,7 +141,7 @@ export interface MusicalTickParams {
   ppqn?: number;
   /**
    * The pixel a tick is drawn at. Default `(tick) => Math.round(tick / ticksPerPixel)`.
-   * It must stay within one pixel of `tick / ticksPerPixel` and never decrease.
+   * It must stay within one pixel of that place (of `axis.pixelAt(tick)` with an `axis`) and never decrease.
    */
   pixelOf?: (tick: number) => number;
   /** Width of one label character in pixels. Default 7; a value that is not a finite number above 0 means 7. */
@@ -284,7 +295,7 @@ export function meterSegmentsInRange(
  * refuses, or a bound is not a finite number. Empty `meterEntries` mean 4/4 from tick 0.
  */
 export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData {
-  const { ticksPerPixel, startPixel, endPixel, ppqn = 960 } = params;
+  const { ticksPerPixel, startPixel, endPixel, ppqn = 960, axis } = params;
   if (
     !isPositiveFinite(ticksPerPixel) ||
     !isValidPpqn(ppqn) ||
@@ -294,13 +305,16 @@ export function computeMusicalTicks(params: MusicalTickParams): MusicalTickData 
     return { ticks: [], pixelsPerQuarterNote: 0 };
   }
   const entries = params.meterEntries.length > 0 ? params.meterEntries : DEFAULT_METER_ENTRIES;
+  const tickAt = (pixel: number) => (axis ? axis.tickAt(pixel) : pixel * ticksPerPixel);
   const range: BeatRange = {
     ticksPerPixel,
     startPixel,
     endPixel,
-    startTick: (startPixel - 1) * ticksPerPixel,
-    endTick: (endPixel + 1) * ticksPerPixel,
-    pixelOf: params.pixelOf ?? ((tick) => Math.round(tick / ticksPerPixel)),
+    startTick: tickAt(startPixel - 1),
+    endTick: tickAt(endPixel + 1),
+    pixelOf:
+      params.pixelOf ?? ((tick) => Math.round(axis ? axis.pixelAt(tick) : tick / ticksPerPixel)),
+    ...(axis ? { axis } : {}),
     labelCharWidth: resolveLabelCharWidth(params.labelCharWidth),
   };
   const barsBefore = barsBeforeEachSegment(entries, ppqn);

@@ -1,5 +1,6 @@
 import { PPQN, ticksPerBar, ticksPerBeat } from './beatsAndBars';
-import { beatRulerSteps } from './beatRuler';
+import { beatLinesOf, beatRulerSteps } from './beatRuler';
+import { drawnLineAfter, drawnLineBefore, type TickAxis } from './beatLines';
 import { meterSegmentsInRange, snapTickToGrid, type MeterEntry, type SnapTo } from './musicalTicks';
 import { isMusicalSnap, isSnapTo } from './snapValues';
 import { timeRulerSteps, type RulerStep } from './timeRuler';
@@ -93,6 +94,8 @@ export interface SampleSnapGrid {
   samplesPerPixel: number;
   /** The beats ruler's zoom, for `'smart'` in beats mode. */
   ticksPerPixel?: number;
+  /** Where that ruler's ticks are when they are not evenly spaced. */
+  axis?: TickAxis;
   /** Present when a tempo exists; without it a musical value does not snap. */
   tempo?: SnapTempo;
 }
@@ -128,6 +131,8 @@ export interface TickSnapGrid {
   ppqn: number;
   /** The beats ruler's zoom, for `'smart'`. */
   ticksPerPixel: number;
+  /** Where that ruler's ticks are when they are not evenly spaced. */
+  axis?: TickAxis;
 }
 
 /** The nearer of two grid lines; an exact tie goes to the later one. */
@@ -152,6 +157,17 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
   const beatTicks = ticksPerBeat(meter, ppqn);
   const steps = beatRulerSteps(beatTicks / ticksPerPixel, segment.meter.numerator);
   if (!steps) return null;
+  if (grid.axis) {
+    const { start, end } = segment;
+    const lines = beatLinesOf(
+      { start, numerator: meter[0], ticksPerBeat: beatTicks },
+      steps,
+      grid.axis
+    );
+    const at = Math.floor((tick - start) / lines.stepTicks);
+    const previous = start + drawnLineBefore(lines, at) * lines.stepTicks;
+    return nearer(tick, previous, drawnLineAfter(lines, at + 1, end));
+  }
   const step = steps.stepBeats * beatTicks;
   const bar = ticksPerBar(meter, ppqn);
   if (step <= bar) {
@@ -230,6 +246,7 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
     meterEntries: tempo.meterEntries,
     ppqn: tempo.ppqn,
     ticksPerPixel: grid.ticksPerPixel ?? NaN,
+    axis: grid.axis,
   });
   // No grid: the position itself, not a round trip through ticks (an ulp off,
   // or a whole tick off under a tempo that rounds).

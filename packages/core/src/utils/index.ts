@@ -3,6 +3,7 @@ export * from './beatsAndBars';
 export * from './dBUtils';
 export * from './musicalTicks';
 export { beatRulerSteps, type BeatRulerSteps } from './beatRuler';
+export type { TickAxis } from './beatLines';
 export * from './timeRuler';
 export { rulerTickHeight, RULER_MINOR_TICK_ALPHA } from './rulerTickStyle';
 export * from './meterDetection';
