@@ -8,7 +8,7 @@ Working document: removed from the branch before the merge. "Read" is read in th
 2. A MIDI clip's window is ticks, whole numbers beside `startTick`: `durationTicks` and `offsetTicks`. Its `duration` and `offset` in seconds stay readable and are worked out from the tempo. One given in seconds alone gets its ticks when it enters the song. (`sourceDurationTicks` was in this ruling and went with number 6.)
 3. Audio clips stay in seconds.
 4. A MIDI file gives the song all its tempos and time signatures only when the song has no tracks and no tempo set. Otherwise the file follows the song. `<daw-editor>`'s `loadMidi()` does it itself; in React the list is returned beside the tracks and a shared helper applies the same rule.
-5. A clip the song holds that is given back with only its seconds changed gets new ticks from them.
+5. Replaced by the timebase of a track (rulings 16 to 18, below).
 6. The right edge of a MIDI clip is free up to the next clip, in both editors. The notes are no source that ends: `sourceDuration` is worked out from the notes and the window, and limits nothing.
 7. A MIDI clip that enters without a length ends where its last note ends, and is at least one quarter note long.
 8. A tempo list says its resolution: `setMusicalTime({ ppqn, tempos, meters })`. Left out, it is the engine's, as now. `arrangement.musicalTime` gives it once it is known.
@@ -17,9 +17,11 @@ Working document: removed from the branch before the merge. "Read" is read in th
 11. Undo of a load that set the tempos puts back the tempos and time signatures from before it, and redo sets them again. Such an undo or redo needs the song at rest.
 12. The loaders return `musicalTime` (`{ ppqn, tempos, meters }`) and `durationBeats`; `bpm`, `timeSignature` and `duration` in seconds go from `ParsedMidi`, `ParsedMidiTrack` and `MidiLoadResult`.
 13. `loadMidiTracks()` returns `{ tracks, musicalTime }`, and `addMidiTracks(arrangement, loaded)` applies rule 4 and adds the tracks as one undo step. `<daw-editor>` uses the same function.
-
 14. What `createMidiClip` and the loaders make is a type of its own, `NewMidiClip`, whose times may be missing.
 15. The notes are drawn in ppqn: a drawing part takes beats and the view's mapping of beats to pixels, not seconds.
+16. A track has a timebase, `track.timebase: 'seconds' | 'ticks'`. Only that one places its clips. A clip moved to a track with the other timebase keeps its place at that moment and follows the new track from then on.
+17. A track with no timebase of its own: MIDI is in ticks. Audio follows what the editor draws evenly: even time gives seconds, even bars give ticks.
+18. In ticks only ticks count, for held clips, new clips and copies alike: a `start` changed alone is ignored, with a development warning that says to set `startTick`. `moveClip(id, seconds)` still works.
 
 ## Owners
 
@@ -71,25 +73,29 @@ With `T(tick)` the song's seconds at a tick, on the clip-time grid:
 
 - One check of the notes in core, for both editors: finite `startBeat` of 0 or more, `durationBeats` above 0, and the pitch and velocity rules dawcore has today (`validMidiNotes`). Today React has none (read), and `NaN` reaches the scheduler. A note of the old shape (`time`, no `startBeat`) gets a message that names the change, once per clip and not once per note.
 - Tick fields are whole numbers of 0 or more; `durationTicks` is at least 1.
-- An audio clip stores neither window field: `AudioClip` has none (#1390), and one given from plain JavaScript is left out, as a MIDI clip's `gain` is. An audio clip's `startTick` stays as it is today.
-- A writer that sets seconds leaves the matching tick field out, as dawcore's `_applyClipUpdate` does for `startTick`: it rebuilds the clip from `...oldClip`, so the new fields would ride along stale. One that does not is covered by the next section.
+- An audio clip stores neither window field: `AudioClip` has none (#1390), and one given from plain JavaScript is left out, as a MIDI clip's `gain` is. An audio clip's `startTick` is described under "The timebase of a track".
+- A writer that sets seconds on a track in ticks leaves the matching tick field out, as dawcore's `_applyClipUpdate` does for `startTick`: it rebuilds the clip from `...oldClip`, so the old ticks would decide.
 - A saved song is given back with its tempos before its tracks. `createArrangement` applies them in that order (read).
 
-## Seconds and ticks that disagree
+## The timebase of a track
 
-Maintainer, 2026-12-27: "if someone updates that start in seconds, we should then update the start ticks in the background". So for a clip the arrangement already holds (same id), each pair (`start` and `startTick`, and a MIDI clip's length and offset) is compared with the held clip, seconds on the clip-time grid:
+The object of a clip carries two places, `start` and `startTick`. For a copy (`{ ...clip, id, start: 5 }`) or a clip built from ticks for another tempo, nothing on it says which is meant. Tried on the engine's tests: "the tick decides" puts a copy on top of its original, where it is refused as an overlap. The timebase says it once, for the whole track.
 
-- only the seconds changed: the seconds win and the tick is worked out from them;
-- the tick changed, with or without the seconds: the tick wins;
-- neither changed: nothing to do.
+| Track in | Places a clip                                       | Worked out  | At a tempo change                                            |
+| -------- | --------------------------------------------------- | ----------- | ------------------------------------------------------------ |
+| seconds  | `start`                                             | `startTick` | the clip stays; its tick is worked out again                 |
+| ticks    | `startTick`, or `start` for a clip that has no tick | `start`     | the clip stays on its beat; its seconds are worked out again |
 
-A clip the arrangement does not hold (a new one, a saved song) follows its ticks: its seconds may be those of another tempo. The rule for `start` holds for audio clips too. Today the old tick stays and wins at the next tempo change (run: `start: 5` given with the old tick is stored as 5 s, and is at 4 s after a change to 60 bpm).
+- **Owner:** the arrangement. `timebase` is a field of the track, changed with `updateTrack`, one undo step. The default for audio is an option of the engine, since an arrangement is played by one engine at a time and the axis is one setting per provider or editor, however many views it has. Between two engines the last default holds.
+- **Setting the timebase, or drawing the other axis, moves nothing.** Both places are true at that moment; the next tempo change goes by the new one.
+- **Until parts 3 and 4 of #1234** React always draws even time, so its audio is in seconds; `<daw-editor>` draws even bars in `scale-mode="beats"`, so there it is in ticks. Those parts then only change what is handed over.
+- **Consequence of ruling 17 for the docs:** the same song can end up different after the same tempo change in two apps that draw differently. An app that wants one answer sets `timebase` on its tracks.
+- **A start that already rounds to its tick is kept** as it is: a clip placed by seconds lies up to half a tick from its tick, and moving it there would open a gap to its neighbour.
+- **Clips are placed before the overlap rule judges them.** A tick past the limit of clip times is refused.
+- **In seconds, a tick that disagrees is no mistake** and gives no warning: it is what a copy or a changed `start` carries.
+- **What it does for #1062:** audio in seconds cannot come to overlap by a tempo change. In ticks it still can.
 
-Known limit: a copy an app took before a tempo change and gives back after it has old seconds and the same tick, which reads as a change of the seconds, so the clip goes to its old time. Today it goes there too. `updateTrack(id, (track) => ...)` hands over the current track and does not have this; the docs say so.
-
-## Timebases (later, #1062)
-
-1c adds no timebase field: a MIDI clip is in ticks throughout, an audio clip has its place in ticks and its length in seconds. That is the default a timebase setting would start from, and its owner would be the same record: a clip held to seconds keeps its places in seconds and projects its ticks, as the clip of this part does the other way round.
+Proposed, to be confirmed before it is built: a MIDI track takes no `timebase: 'seconds'` (a `TypeError`). Its notes are in beats, so its window would stay while the notes in it moved.
 
 ## Drawing and playing
 

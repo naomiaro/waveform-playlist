@@ -8,13 +8,13 @@
 
 **Tech Stack:** TypeScript, vitest, Playwright, React 19, Lit, Tone.js 15.1.22, @tonejs/midi.
 
-**Spec:** `docs/specs/2026-12-27-midi-notes-in-beats-design.md` (rulings 1 to 13 are cited below as R1 to R13).
+**Spec:** `docs/specs/2026-12-27-midi-notes-in-beats-design.md` (its rulings are cited below as R1 to R18).
 
 ## Global Constraints
 
 - Clip times are compared in grid units (`clipTimeUnits`, `clipEndUnits`), never as doubles. Ticks are whole numbers; the record is never rounded.
 - One rule for both editors, in core or engine. No copy in browser or dawcore.
-- Audio clips stay in seconds (R3): their tests stay as they are, except where task 1 says so.
+- The length of an audio clip stays in seconds (R3); its place follows the track's timebase (task 1).
 - `@dawcore/*` changesets are `patch`; a changed required field or public shape elsewhere is `major`.
 - Every new regression test is seen failing on the old line before the PR is opened.
 - Reviews start when a PR is open. Spec and plan are `git rm`ed before the last PR merges.
@@ -30,25 +30,36 @@
 
 ---
 
-## PR 1: seconds given alone win
+## PR 1: the timebase of a track
 
-### Task 1: a held clip given back with only its seconds changed gets a new tick (R5)
+### Task 1: `track.timebase` (R16 to R18)
 
-**Files:** `packages/engine/src/arrangement/places.ts`, `Arrangement.ts` (`_ingest`), test `packages/engine/src/__tests__/secondsGivenAlone.test.ts`, `packages/dawcore/src/elements/daw-editor.ts` (`placeFrom`, which drops the tick by hand), changeset, `packages/engine/README.md`.
+**Files:** `packages/core/src/types/clip.ts`, new `packages/core/src/timebase.ts`, `packages/engine/src/arrangement/Arrangement.ts` (`_place` before the overlap rule, `_recomputeStarts`, attach), `ticks.ts`, `EditorEngine.ts`, `packages/browser` (the engine's option), `packages/dawcore` (`<daw-track timebase>`, `addTrack` / `updateTrack`, the option from `scale-mode`; `placeFrom` stays), docs, changeset (`major` for core, engine, browser: audio in React no longer moves at a tempo change).
 
-**Produces:** `tickGiven(held: TrackClip | undefined, given: TrackClip): number | undefined` in `places.ts`: the tick `given` is placed on, or `undefined` when its seconds decide.
+**Produces:**
 
-- [ ] Tests, at 960 ppqn and 120 bpm, a clip at 4 s (tick 7680) held by the arrangement:
-  - `updateTrack` with `{ ...clip, start: 5 }` stores `startTick` 9600, and after 60 bpm `start` is 10;
-  - with `{ ...clip, startTick: 9600 }` stores `start` 5;
-  - with both changed, `{ ...clip, start: 1, startTick: 9600 }`, the tick wins: `start` 5;
-  - with `{ ...clip, name: 'x' }` keeps tick, seconds and `placedOn`;
-  - a clip the song does not hold follows its tick;
-  - `setTracks` with the held id follows the same rule;
-  - a loading clip: its tick is not on the clip, so a new `start` alone places it.
-- [ ] Run `(cd packages/engine && npx vitest run src/__tests__/secondsGivenAlone.test.ts)`: the first test fails with 7680.
-- [ ] Implement: compare on the grid, `clipTimeUnits(held.start) !== clipTimeUnits(given.start)`, and the tick with `===`.
-- [ ] Engine and dawcore suites pass; remove `placeFrom` if the rule makes it redundant (dawcore's tests decide).
+```ts
+type Timebase = 'seconds' | 'ticks';
+// core: a track's own, else ticks for MIDI, else what audio follows
+function timebaseOf(track: Pick<ClipTrack, 'kind' | 'timebase'>, audio: Timebase): Timebase;
+// engine
+interface EditorEngineOptions {
+  audioTimebase?: Timebase;
+} // default 'seconds'
+```
+
+The name `audioTimebase`, and that a MIDI track refuses `'seconds'`, go to the maintainer before this is built.
+
+- [ ] Tests, at 960 ppqn and 120 bpm, a clip at 4 s (tick 7680), each through `updateTrack`, its function form and `setTracks`:
+  - in seconds: `{ ...clip, start: 5 }` is at 5 s with tick 9600 and still at 5 s after 60 bpm; `{ ...clip, startTick: 9600 }` stays at 4 s;
+  - in ticks: `{ ...clip, startTick: 9600 }` is at 5 s; `{ ...clip, start: 5 }` stays at 4 s with one development warning that names `startTick`;
+  - a new clip and a copy with another id: the same two rules, through `addClip` and `addTrack`;
+  - two touching clips in seconds still touch and do not overlap after 150 bpm; in ticks they overlap, as today;
+  - the timebase set, or the engine replaced by one with the other default: no clip moves until the next tempo change;
+  - undo and redo states follow the timebase their track has in that state;
+  - a clip moved to a track with the other timebase keeps its place;
+  - a loading clip, and one whose audio arrives after the tempo change, follow the track.
+- [ ] See them fail, implement, run the engine, browser, playout and dawcore suites. The local branch `fix/seconds-given-alone` has a `_place` step that can be reused.
 - [ ] Commit, PR.
 
 ## PR 2: a tempo list says its resolution
