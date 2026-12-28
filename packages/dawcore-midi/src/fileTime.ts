@@ -76,7 +76,6 @@ export function startingAt(
 ): { readonly start: number; readonly musicalTime: MusicalTime } {
   const beatsPerSecond = (time.tempos[0]?.bpm ?? DEFAULT_BPM) / 60;
   const beats = beatOfUnits(Math.round(start * beatsPerSecond * BEAT_UNITS_PER_QUARTER));
-  if (beats === 0) return { start: 0, musicalTime: time };
   return {
     start: beats / beatsPerSecond,
     musicalTime: withUsableMeters({

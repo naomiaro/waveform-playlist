@@ -192,6 +192,13 @@ describe('moveAnnotationEdge in a beat-based list (#1099)', () => {
     expect(beats(moveAnnotationEnd(long, 0, 1, { tempo: fast }))).toEqual([[0, 2 ** 23 + 4]]);
   });
 
+  it('stops at the last unit at or before the duration it is given', () => {
+    const list = [B('a', 0, 1)];
+    // Beat 2 and a tenth of a unit.
+    const duration = 1 + 0.05 / 322_560;
+    expect(beats(moveAnnotationEnd(list, 0, 10, { tempo, duration }))).toEqual([[0, 2]]);
+  });
+
   it('links edges on one unit of the grid: a beat the app gave need not be on it', () => {
     const next = (startBeat: number) =>
       beats(

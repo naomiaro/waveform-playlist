@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createClipId, midiNotesEndBeat, secondsAtBeat, tempoOf, timedNotes } from '../index';
+import {
+  clipAndNotesBeat,
+  createClipId,
+  midiNotesEndBeat,
+  secondsAtBeat,
+  tempoOf,
+  timedNotes,
+} from '../index';
 import type { MidiClip, MidiNoteData, MusicalTime, SongTempo } from '../index';
 
 const note = (startBeat: number, durationBeats: number): MidiNoteData => ({
@@ -50,6 +57,12 @@ describe('timedNotes', () => {
   it('gives a note before the window a start below 0, not cut', () => {
     const clip = clipOf([note(0, 2)], { startBeat: 1, offsetBeats: 1 });
     expect(timedNotes(clip, SLOWER)).toMatchObject([{ start: -0.5, duration: 1 }]);
+  });
+
+  it('has the notes of clips cut from one on one beat', () => {
+    const clip = clipOf([note(0, 1)], { startBeat: 0.3, offsetBeats: 0.1 });
+    // 0.3 - 0.1 in doubles is below 0.2.
+    expect(clipAndNotesBeat(clip, SLOWER)).toEqual([0.3, 0.2]);
   });
 
   it('goes on at the first tempo for notes that begin before the song', () => {

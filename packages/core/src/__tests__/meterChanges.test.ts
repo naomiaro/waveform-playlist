@@ -13,6 +13,8 @@ describe('meterChangesProblem', () => {
     expect(meterChangesProblem([at(0, 4, 4)])).toBeNull();
     expect(meterChangesProblem([at(0, 7, 8), at(7, 3, 4), at(13, 5, 32)])).toBeNull();
     expect(meterChangesProblem([at(0, 5, 32), at(0.625, 4, 4)])).toBeNull();
+    // On the unit of beat 0.
+    expect(meterChangesProblem([at(1e-7, 4, 4)])).toBeNull();
   });
 
   it.each([

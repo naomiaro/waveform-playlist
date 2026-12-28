@@ -6,7 +6,7 @@ import {
   isLoadingClip,
 } from '../types/clip';
 import type { AudioClip, MidiClip, ArrangementTrack, WaveformDataObject } from '../types/clip';
-import { clipDurationUnits, clipTimeUnits } from '../clipTime';
+import { clipDurationUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
 
 function fakeBuffer(duration: number, sampleRate = 48000): AudioBuffer {
   return {
@@ -167,10 +167,19 @@ describe('createClipFromBeats', () => {
     expect(createClipFromBeats(none).start).toBe(1);
   });
 
+  it('starts on the grid of clip times', () => {
+    const { start } = createClipFromBeats({ startBeat: 1, bpm: 11, sourceDuration: 1 });
+    expect(start).not.toBe(60 / 11);
+    expect(start).toBe(clipTimeSeconds(clipTimeUnits(60 / 11)));
+  });
+
   it('needs a tempo', () => {
-    expect(() => createClipFromBeats({ startBeat: 0, sourceDuration: 1 } as never)).toThrow(
-      new TypeError('createClipFromBeats: give the musicalTime of the song, or a bpm')
-    );
+    const given = { startBeat: 0, sourceDuration: 1 };
+    for (const without of [given, { ...given, musicalTime: null, bpm: null }]) {
+      expect(() => createClipFromBeats(without as never)).toThrow(
+        new TypeError('createClipFromBeats: give the musicalTime of the song, or a bpm')
+      );
+    }
   });
 
   it.each([-1, NaN, 2 ** 32, '4', undefined])('refuses a startBeat of %s', (startBeat) => {

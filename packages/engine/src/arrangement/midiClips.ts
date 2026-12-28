@@ -136,7 +136,7 @@ export class MidiClips {
     const clips = track.clips.map((clip) => {
       const was = held.get(clip.id);
       if (!isMidiClip(clip) || was === clip) return clip as TrackClip | LoadingClip;
-      const next = this._enterClip(clip, was && isMidiClip(was) ? was : undefined, tempo);
+      const next = this._enterClip(clip, tempo);
       if (ignore && !this._own.has(clip)) {
         const source = was && isMidiClip(was) ? was : copiedFrom(clip, held);
         if (source) ignoredTimes(clip, source, next).forEach(ignore);
@@ -146,13 +146,10 @@ export class MidiClips {
     return { ...track, clips };
   }
 
-  private _enterClip(given: NewMidiClip, was: MidiClip | undefined, tempo: SongTempo): MidiClip {
+  private _enterClip(given: NewMidiClip, tempo: SongTempo): MidiClip {
     // A gain or a fade given from plain JavaScript is not kept: nothing plays it.
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
-    return this.at(
-      { ...withHeldBeats(clip, was), midiNotes: this._checked(given.midiNotes) },
-      tempo
-    );
+    return this.at({ ...clip, midiNotes: this._checked(given.midiNotes) }, tempo);
   }
 
   private _checked(notes: readonly MidiNoteData[]): readonly MidiNoteData[] {
@@ -166,18 +163,6 @@ export class MidiClips {
   }
 }
 
-/**
- * A clip in seconds alone that starts where the held one of its id does, to the
- * unit of the clip times, is on that one's beat: at a very fast tempo several
- * beats of the grid are the same time.
- */
-function withHeldBeats(clip: NewMidiClip, was: MidiClip | undefined): NewMidiClip {
-  if (!was || clip.startBeat != null || clip.start == null) return clip;
-  return clipTimeUnits(clip.start) === clipTimeUnits(was.start)
-    ? { ...clip, startBeat: was.startBeat }
-    : clip;
-}
-
 const hasBeatsOf = (given: NewMidiClip, clip: MidiClip): boolean =>
   isSameBeat(clip.startBeat, given.startBeat) &&
   isSameBeat(clip.durationBeats, given.durationBeats) &&
@@ -185,7 +170,6 @@ const hasBeatsOf = (given: NewMidiClip, clip: MidiClip): boolean =>
 
 /** The held clip that `given`, which has an id of its own, is a copy of with its beats. */
 function copiedFrom(given: NewMidiClip, held: HeldClips): MidiClip | undefined {
-  if (given.startBeat == null) return undefined;
   for (const clip of held.values()) {
     if (isMidiClip(clip) && clip.midiNotes === given.midiNotes && hasBeatsOf(given, clip)) {
       return clip;

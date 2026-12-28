@@ -812,6 +812,11 @@ describe('TempoMap.fromTempos', () => {
     expect(map.ticksToSeconds(960)).toBeCloseTo(0.5 / 7 + 6 / 7, 12);
   });
 
+  it('has nothing to ramp from at the first tempo', () => {
+    const map = TempoMap.fromTempos(960, [{ beat: 0, bpm: 90, interpolation: 'linear' }]);
+    expect(map.entries[0].interpolation).toBe('step');
+  });
+
   it('is 120 bpm for an empty list, and refuses a list that is none', () => {
     expect(TempoMap.fromTempos(192, []).ticksToSeconds(192)).toBe(0.5);
     expect(() => TempoMap.fromTempos(192, [{ beat: 5, bpm: 120 }])).toThrow(RangeError);

@@ -2,6 +2,7 @@
 // edited on the beat grid, and are where they were after any engine and any undo.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BEAT_LIMIT,
   CLIP_TIME_LIMIT_SECONDS,
   clipEndUnits,
   clipTimeUnits,
@@ -275,6 +276,14 @@ describe('an edit', () => {
     expect(end()).toBe(moved);
   });
 
+  it('a move at a very fast tempo stops below the last beat', () => {
+    const { arrangement } = setup([clip('a', { startBeat: 0, durationBeats: 1 })]);
+    setTempos(arrangement, [{ beat: 0, bpm: 1e6 }]);
+    arrangement.moveClip('a', CLIP_TIME_LIMIT_SECONDS);
+    expect(clipsOf(arrangement)[0].startBeat).toBeLessThan(BEAT_LIMIT);
+    expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
+  });
+
   it('a split at an edge leaves no half, whatever the least length is', () => {
     const { arrangement } = setup([clip('a', { startBeat: 1, durationBeats: 1 })]);
     const [held] = clipsOf(arrangement);
@@ -479,6 +488,21 @@ describe('a clip that comes in', () => {
     expect(warn.mock.calls[0][0]).toContain('durationBeats 2 is its length');
     change({ duration: 3, durationBeats: undefined });
     expect(seconds(arrangement)).toEqual([[0.5, 3, 0]]);
+  });
+
+  it('another start in beats beside the seconds it had does not warn', () => {
+    const { arrangement } = setup([clip('a', { startBeat: 1, durationBeats: 1 })]);
+    arrangement.updateTrack('M', (t) => ({
+      ...t,
+      clips: t.clips.map((c) => ({ ...c, startBeat: 4 }) as MidiClip),
+    }));
+    expect(seconds(arrangement)).toEqual([[2, 0.5, 0]]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is one unit of the beat grid long at least', () => {
+    const { arrangement } = setup([clip('a', { startBeat: 1, duration: 1e-7 })]);
+    expect(units(clipsOf(arrangement)[0].durationBeats)).toBe(1);
   });
 
   it('a copy with an id of its own and another start warns too', () => {
