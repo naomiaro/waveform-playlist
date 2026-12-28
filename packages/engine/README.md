@@ -154,7 +154,7 @@ slider.addEventListener('input', () => {
 
 ### Loading audio
 
-A track of an arrangement is an `ArrangementTrack` (from `@waveform-playlist/core`): its clips are loaded clips (`AudioClip`) or clips whose audio is not loaded yet (`LoadingClip`: a `src` and no audio yet; its `start`, `duration` and `offset` are optional seconds). `isLoadingClip(clip)` tells them apart (a `src`, no `audioBuffer`, no `midiNotes`); narrow with it before reading `sourceDuration` or `audioBuffer` of a clip from `arrangement.getTracks()`, or relying on its `start`, `duration` or `offset` being a number. All clip times are seconds; a view or an engine derives sample counts at its own rate with core's `clipTimelineSamples(clip, rate)` and `clipSourceSamples(clip, rate)`. `createArrangement({ tracks })`, `getTracks`, `setTracks`, `addTrack` and `updateTrack` of the arrangement use that type. The engine's own `setTracks`, `addTrack` and `updateTrack` still take `ClipTrack` (loaded clips only).
+A track of an arrangement is an `ArrangementTrack` (from `@waveform-playlist/core`): its clips are loaded clips (`TrackClip`: an `AudioClip`, or a `MidiClip` with `midiNotes`) or clips whose audio is not loaded yet (`LoadingClip`: a `src` and no audio yet; its `start`, `duration` and `offset` are optional seconds). `isLoadingClip(clip)` tells them apart (a `src`, no `audioBuffer`, no `midiNotes`); narrow with it before reading `sourceDuration` or `audioBuffer` of a clip from `arrangement.getTracks()`, or relying on its `start`, `duration` or `offset` being a number. All clip times are seconds; a view or an engine derives sample counts at its own rate with core's `clipTimelineSamples(clip, rate)` and `clipSourceSamples(clip, rate)`. `createArrangement({ tracks })`, `getTracks`, `setTracks`, `addTrack` and `updateTrack` of the arrangement use that type. The engine's own `setTracks`, `addTrack` and `updateTrack` still take `ClipTrack` (loaded clips only).
 
 ```typescript
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
@@ -187,7 +187,7 @@ arrangement.subscribe(() => {
   for (const track of arrangement.getTracks()) {
     for (const clip of track.clips) {
       if (isLoadingClip(clip)) continue; // clip.start, clip.duration, clip.offset: seconds, all optional
-      clip.duration; // an AudioClip
+      clip.duration; // a TrackClip: an AudioClip or a MidiClip
     }
   }
 });
@@ -377,7 +377,7 @@ interface Arrangement {
   // tracks
   setTracks(tracks: readonly ArrangementTrack[]): void;
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // { index }: where it enters (default: the end); not an undo step unless { undoable: true }
-  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // at the end of the track's clips; not an undo step unless { undoable: true }
+  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void; // at the end of the track's clips; not an undo step unless { undoable: true }
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   removeClip(clipId: ClipId, options?: RemoveClipOptions): void; // an undo step; undoable: false takes it out of every state
   updateTrack(

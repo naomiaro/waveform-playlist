@@ -13,6 +13,7 @@ import {
   isDecidedPanLaw,
   isMidiClip,
   createClipId,
+  sourceLabel,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -53,12 +54,10 @@ export function isMidiDescriptor(
   return clipDesc.midiNotes != null;
 }
 
-/** How a clip is named in a message: its name, else its source, else its id. */
+/** How a clip is named in a message: its name, else its source (with no query string), else its id. */
 function clipLabel(clipDesc: DeclaredClipDescriptor): string {
   const source = isMidiDescriptor(clipDesc) ? '' : clipSourceOf(clipDesc);
-  const sourceName =
-    typeof source === 'string' ? source : source instanceof File ? source.name : '';
-  return clipDesc.name || sourceName || clipDesc.clipId || '';
+  return clipDesc.name || (source && sourceLabel(source)) || clipDesc.clipId || '';
 }
 
 type AudioOnlyField = Exclude<keyof AudioClipConfig, 'start' | 'duration' | 'offset' | 'name'>;

@@ -11,7 +11,59 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+
+## A MIDI clip is a `MidiClip`, made with `createMidiClip`
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`; `@dawcore/midi`.
+
+`AudioClip` was the type of every clip. Now an `AudioClip` is an audio clip, a `MidiClip` a MIDI clip, and the clips of a track (`ClipTrack.clips`, `ArrangementTrack.clips`) are `TrackClip`: either of the two.
+
+| In v18                                                                  | Now                                                                                   |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `createClipFromSeconds({ midiNotes, … })`, `createClipFromTicks({ … })` | `createMidiClip({ midiNotes, … })`; the other two throw a `TypeError` for `midiNotes` |
+| `sourceDuration`, required for a MIDI clip                              | not an option of `createMidiClip` (a `TypeError`): it follows from the notes          |
+| `AudioClip`, for any clip of a track                                    | `TrackClip`                                                                           |
+| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                           | none: use the track's volume, or the velocity of the notes                            |
+
+- `clip.midiNotes != null`, or core's `isMidiClip(clip)`, tells the two apart, and TypeScript narrows on it. The fields of the other kind are typed `undefined`.
+- A gain or a fade on a MIDI clip was never heard. The arrangement does not keep one given from plain JavaScript.
+- `createMidiClip` and `loadMidiTracks` leave out a note that cannot be played, with a warning: a time below 0, no length, a `midi` that is not a whole number from 0 to 127, a `velocity` outside 0 to 1.
+- The source of a clip from `loadMidiTracks` spans its notes, the clip and at least 1 s. One loaded with a `duration` shorter than its notes can be trimmed out again to its last note; its `sourceDuration` was the `duration`.
+
+**Find:** the clips you make with notes, and the code that takes the clips of a track as audio clips:
+
+```bash
+grep -rnE "midiNotes|\bAudioClip\b" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+import { createClipFromSeconds, type AudioClip } from '@waveform-playlist/core';
+
+const clip = createClipFromSeconds({ start: 0, duration: 4, sourceDuration: 4, midiNotes: notes });
+
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((c) => ({ ...c, gain: 0.5 })),
+}));
+
+const endOf = (c: AudioClip) => c.start + c.duration;
+
+// After
+import { createMidiClip, isMidiClip, type TrackClip } from '@waveform-playlist/core';
+
+const clip = createMidiClip({ start: 0, duration: 4, midiNotes: notes });
+
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((c) => (isMidiClip(c) ? c : { ...c, gain: 0.5 })),
+}));
+
+const endOf = (c: TrackClip) => c.start + c.duration;
+```
 
 ## Pre-computed peaks shorter than their clip fill only their own part
 

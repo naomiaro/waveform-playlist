@@ -241,6 +241,17 @@ describe('a field of the other kind', () => {
     expect(editor.tracks[0]).not.toHaveProperty('refusedClips');
   });
 
+  it('the message calls a clip with no name by its URL, without the query string', async () => {
+    silence();
+    const { editor, errors } = await mounted();
+    editor.insertAdjacentHTML(
+      'beforeend',
+      '<daw-track kind="midi"><daw-audio-clip src="https://a.test/x.wav?token=secret"></daw-audio-clip></daw-track>'
+    );
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0].error.message).toContain('clip "https://a.test/x.wav" is an audio clip');
+  });
+
   it('a waiting track does not list its refused clips', async () => {
     const { editor } = await mounted({ adapter: null });
     void editor.addTrack({ kind: 'midi', clips: [{ src: '/a.wav' }, NO_SOUND] });

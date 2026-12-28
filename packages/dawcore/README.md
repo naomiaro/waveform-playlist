@@ -5,11 +5,11 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 ## Features
 
 - **Pure Web Components** — Works with vanilla HTML, React, Vue, Svelte, or any framework
-- **Declarative tracks** — `<daw-track>` and `<daw-clip>` elements define your timeline in HTML
+- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>` and `<daw-midi-clip>` elements define your timeline in HTML
 - **Canvas waveforms** — Chunked rendering with virtual scrolling for large timelines
 - **Drag interactions** — Move clips, trim boundaries, split at playhead
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
-- **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`)
+- **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`)
 - **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute; not while the editor is inside another `<daw-editor>`)
 - **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), cancelable clip creation; takes start at rest, land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
 - **Pre-computed peaks** — Instant waveform rendering from `.dat` files before audio decodes
@@ -134,12 +134,18 @@ For multiple clips per track with independent positioning:
   <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
   <daw-track name="Drums">
-    <daw-clip src="/audio/drums.opus" start="0" duration="8"></daw-clip>
-    <daw-clip src="/audio/drums.opus" start="12" duration="8" offset="8" fade-out="2"></daw-clip>
+    <daw-audio-clip src="/audio/drums.opus" start="0" duration="8"></daw-audio-clip>
+    <daw-audio-clip
+      src="/audio/drums.opus"
+      start="12"
+      duration="8"
+      offset="8"
+      fade-out="2"
+    ></daw-audio-clip>
   </daw-track>
 
   <daw-track name="Bass">
-    <daw-clip src="/audio/bass.opus" start="0" duration="20"></daw-clip>
+    <daw-audio-clip src="/audio/bass.opus" start="0" duration="20"></daw-audio-clip>
   </daw-track>
 </daw-editor>
 ```
@@ -168,21 +174,21 @@ await editor.addTrack({
 });
 ```
 
-This adds a MIDI track with one clip that holds the notes, and creates no element. It is the same track that a `<daw-track kind="midi">` declares with a `<daw-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
+This adds a MIDI track with one clip that holds the notes, and creates no element. It is the same track that a `<daw-track kind="midi">` declares with a `<daw-midi-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
 
 ```html
 <daw-track kind="midi" name="Lead">
-  <daw-clip midi-channel="0" midi-program="24"></daw-clip>
+  <daw-midi-clip midi-channel="0" midi-program="24"></daw-midi-clip>
 </daw-track>
 <script>
-  document.querySelector('daw-clip').midiNotes = [
+  document.querySelector('daw-midi-clip').midiNotes = [
     { midi: 60, name: 'C4', time: 0.0, duration: 0.5, velocity: 0.8 },
     // ...
   ];
 </script>
 ```
 
-A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); a trim keeps the notes too, and draws and plays those inside the clip.
+To add a MIDI clip to a track that is there, call `editor.addClip(trackId, { midiNotes, start, duration })`: the track decides which kind of clip the call takes (`MidiClipConfig`, or `AudioClipConfig` with a `src`). A MIDI clip has no gain and no fades: its loudness is the track's volume and the velocity of each note. In `editor.tracks`, a clip with `midiNotes` is a MIDI clip. Nothing is fetched or decoded for it. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); a trim keeps the notes too, and draws and plays those inside the clip.
 
 **Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-background` (default `#1a1a2e`), and `--daw-piano-roll-selected-background` (default `#202832`), the background on the selected track; the notes keep their colour.
 
@@ -194,7 +200,12 @@ For instant waveform rendering before audio finishes decoding:
 
 ```html
 <daw-track name="Drums">
-  <daw-clip src="/audio/drums.opus" peaks-src="/audio/drums.dat" start="0" duration="8"></daw-clip>
+  <daw-audio-clip
+    src="/audio/drums.opus"
+    peaks-src="/audio/drums.dat"
+    start="0"
+    duration="8"
+  ></daw-audio-clip>
 </daw-track>
 ```
 
@@ -346,7 +357,7 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 
 ### Offline Export
 
-`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips: `<daw-clip>`'s `fade-in` / `fade-out` and `fade-in-type` / `fade-out-type` attributes (and `fadeIn` / `fadeOut` / `fadeInType` / `fadeOutType` in configs or `updateClip()`) are carried into the arrangement as each clip's `fadeIn` / `fadeOut` `Fade` objects.
+`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips: a `<daw-audio-clip>`'s `fade-in` / `fade-out` and `fade-in-type` / `fade-out-type` attributes (and `fadeIn` / `fadeOut` / `fadeInType` / `fadeOutType` in configs or `updateClip()`) are carried into the arrangement as each clip's `fadeIn` / `fadeOut` `Fade` objects.
 
 ```javascript
 const buffer = await editor.exportAudio();
@@ -404,7 +415,7 @@ const result = await editor.loadFiles(fileList);
 </script>
 ```
 
-A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
+A recorded take has no clip element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
 
 `daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when the take cannot be saved on its track (`daw-recording-error`, with the audio: an Undo took the track away while the peaks were made, or the arrangement refused the take), and while the editor is out of the page (a disconnected editor sends no `daw-recording-clip-add`, also none for that take once it is back). A take whose peaks cannot be made is kept, with no waveform and a console warning, as any clip whose peaks fail.
 
@@ -611,9 +622,14 @@ Methods:
 
 Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll; `'both'` reads back as set and is drawn as `'spectrogram'` until #491 (waveform and spectrogram together), with one warning when an audio track enters with it or is set to it). JS property: `spectrogramConfig` (per-track spectrogram override). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted` and `soloed` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
 
-### `<daw-clip>`
+### `<daw-audio-clip>` and `<daw-midi-clip>`
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-in-type`, `fade-out-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+The clip elements: declarative clip data, one element per kind of clip. Both have the attributes `start`, `duration`, `offset`, `name` and `color`.
+
+- `<daw-audio-clip>`, in an audio track: also `src` (required), `peaks-src`, `gain`, `fade-in`, `fade-out`, `fade-in-type` and `fade-out-type`.
+- `<daw-midi-clip>`, in a `<daw-track kind="midi">`: also `midi-channel` and `midi-program`, and the JS-only property `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). It loads no file: use `editor.loadMidi()`.
+
+The properties of these attributes and `midiNotes`, except `src`, `peaksSrc` and `color`, read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a clip element is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
 ### `<daw-piano-roll>`
 
@@ -689,7 +705,7 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
       <button popovertarget="fx">FX</button>
       <div popover id="fx">…</div>
     </div>
-    <daw-clip src="/synth1.opus"></daw-clip>
+    <daw-audio-clip src="/synth1.opus"></daw-audio-clip>
   </daw-track>
 </daw-editor>
 ```
@@ -798,14 +814,80 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 ### From 0.0.40 to 0.0.41
 
-The changes since 0.0.40. Do the rename of the first entry before the others (the rest of this part uses the new names).
+The changes since 0.0.40. Do the renames of the first two entries before the others (the rest of this part uses the new names).
 
-### Rename first: `fade-type` is `fade-in-type` and `fade-out-type`, one per fade
+### Rename first: `<daw-clip>` is `<daw-audio-clip>` or `<daw-midi-clip>`
 
-| In 0.0.40                                                                                       | Now                                                                                              |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `<daw-clip fade-type>`, `clipEl.fadeType`: one curve type for both fades                        | `<daw-clip fade-in-type fade-out-type>`, `clipEl.fadeInType`, `clipEl.fadeOutType`: one per fade |
-| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'logarithmic'` when that fade has no type, or there is no fade)    |
+| In 0.0.40                                                     | Now                                                                   |
+| ------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `<daw-clip src>`, in an audio track                           | `<daw-audio-clip>`                                                    |
+| `<daw-clip>` with `midiNotes`, in a `<daw-track kind="midi">` | `<daw-midi-clip>`                                                     |
+| `DawClipElement`                                              | `DawAudioClipElement`, `DawMidiClipElement`                           |
+| `ClipConfig`, one type with every field                       | `AudioClipConfig` or `MidiClipConfig`; `ClipConfig` is either of them |
+
+There is no `<daw-clip>` any more. One left in a page is a plain element: its clip is not in the editor, and the editor warns once, in production builds too. Names that begin with `daw-clip-` (events such as `daw-clip-ready`, `<daw-clip-controls>`) and the `--daw-clip-…` custom properties stay.
+
+Each element has the fields of its kind only:
+
+| Field                                                                                            | `<daw-audio-clip>`, `AudioClipConfig` | `<daw-midi-clip>`, `MidiClipConfig` |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------- | ----------------------------------- |
+| `start`, `duration`, `offset`, `name`                                                            | yes                                   | yes                                 |
+| `src`, `peaksSrc`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType` and their attributes | yes (`src` is required)               | no                                  |
+| `midiNotes`, `midiChannel`, `midiProgram` and their attributes                                   | no                                    | yes                                 |
+
+- **A MIDI clip has no gain and no fades.** In 0.0.40 a gain below 1 or a fade on one was kept and changed nothing you could hear. Set the track's `volume`, or the `velocity` of the notes.
+- **A field of the other kind is refused**, with a message that names it (`null` counts as not given). `addClip()` rejects. `addTrack()` adds the track without that clip and sends `daw-clip-error`. `updateClip()` changes nothing, not even the other fields of the call, and warns. In 0.0.40 `addTrack()` took a config with both `src` and `midiNotes` as an audio clip.
+- **`addClip()` takes MIDI clips.** On a MIDI track, give it `midiNotes`; the promise resolves once the clip is in the arrangement, with no `daw-clip-ready` (nothing is loaded).
+- **A `<daw-audio-clip>` with no `src` is refused** with `daw-clip-error`. A `<daw-midi-clip>` with no notes is an empty MIDI clip; its `src`, if it has one, is ignored with a warning (use `editor.loadMidi()`).
+- **`editor.tracks` lists clips in two shapes.** A MIDI clip has `midiNotes` (an empty array when it has none, no longer `null`), `midiChannel` and `midiProgram`; an audio clip has `src`, `peaksSrc`, `gain` and the fades. The fields of the other kind are absent. `clip.midiNotes != null` tells them apart. `DomClipDescriptor` and `DropClipDescriptor` are type aliases now, so an interface of yours can no longer `extend` them.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-clip([^-a-zA-Z]|$)|DawClipElement|(DomClip|DropClip|Clip)(Config|Descriptor)" .
+grep -rnE --exclude-dir=node_modules "midiNotes|addClip\(|updateClip\(" .
+```
+
+The first finds the tag in markup, in CSS and in `createElement`, `querySelector` and `whenDefined` calls. The second finds the code to check for a field of the other kind.
+
+**Replace with:**
+
+```html
+<!-- Before -->
+<daw-track name="Drums">
+  <daw-clip src="/drums.opus" gain="0.8"></daw-clip>
+</daw-track>
+<daw-track name="Keys" kind="midi">
+  <daw-clip midi-program="4" gain="0.8"></daw-clip>
+</daw-track>
+
+<!-- After -->
+<daw-track name="Drums">
+  <daw-audio-clip src="/drums.opus" gain="0.8"></daw-audio-clip>
+</daw-track>
+<daw-track name="Keys" kind="midi" volume="0.8">
+  <daw-midi-clip midi-program="4"></daw-midi-clip>
+</daw-track>
+```
+
+```js
+// Before
+const clip = document.createElement('daw-clip');
+clip.midiNotes = notes;
+midiTrackEl.append(clip);
+
+// After
+const clip = document.createElement('daw-midi-clip');
+clip.midiNotes = notes;
+midiTrackEl.append(clip);
+```
+
+### Rename second: `fade-type` is `fade-in-type` and `fade-out-type`, one per fade
+
+| In 0.0.40                                                                                       | Now                                                                                                    |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `<daw-audio-clip fade-type>`, `clipEl.fadeType`: one curve type for both fades                  | `<daw-audio-clip fade-in-type fade-out-type>`, `clipEl.fadeInType`, `clipEl.fadeOutType`: one per fade |
+| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'logarithmic'` when that fade has no type, or there is no fade)          |
 
 Give each fade the type it had, and give a type only to a fade that has a length: a type attribute where that fade has none waits for one, with a warning, and a type set from code is ignored with a warning (the next entry). In 0.0.40 these values were a declaration only and played nothing (the next entry says what they do now).
 
@@ -819,18 +901,18 @@ grep -rnwE --exclude-dir=node_modules "fade-type|fadeType" .
 
 ```html
 <!-- Before -->
-<daw-clip src="/a.mp3" fade-in="0.5" fade-out="1" fade-type="sCurve"></daw-clip>
-<daw-clip src="/b.mp3" fade-in="0.5" fade-type="exponential"></daw-clip>
+<daw-audio-clip src="/a.mp3" fade-in="0.5" fade-out="1" fade-type="sCurve"></daw-audio-clip>
+<daw-audio-clip src="/b.mp3" fade-in="0.5" fade-type="exponential"></daw-audio-clip>
 
 <!-- After -->
-<daw-clip
+<daw-audio-clip
   src="/a.mp3"
   fade-in="0.5"
   fade-out="1"
   fade-in-type="sCurve"
   fade-out-type="sCurve"
-></daw-clip>
-<daw-clip src="/b.mp3" fade-in="0.5" fade-in-type="exponential"></daw-clip>
+></daw-audio-clip>
+<daw-audio-clip src="/b.mp3" fade-in="0.5" fade-in-type="exponential"></daw-audio-clip>
 ```
 
 ```js
@@ -846,10 +928,10 @@ clipEl.fadeOutType = 'linear';
 
 ### Clip fades play and export, and change through the arrangement
 
-In 0.0.40 a clip's fades were a declaration only: `<daw-clip>`'s `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:
+In 0.0.40 a clip's fades were a declaration only: a clip element's `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:
 
-- The declared and configured fades become the clip's `fadeIn` / `fadeOut` in the arrangement (on its loading clip, then its loaded clip): playback and `exportAudio()` apply them. 0 is no fade. A MIDI clip's fades are stored with it and changed the same way, but neither playback nor the export applies them to its notes.
-- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live `<daw-clip>`'s `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays the default curve, logarithmic: the next entry); any other type is stored as asked, `'linear'` on an untyped fade included (`type: 'linear'`).
+- The declared and configured fades become the clip's `fadeIn` / `fadeOut` in the arrangement (on its loading clip, then its loaded clip): playback and `exportAudio()` apply them. 0 is no fade. A MIDI clip has no fades (the first entry).
+- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live clip element's `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays the default curve, logarithmic: the next entry); any other type is stored as asked, `'linear'` on an untyped fade included (`type: 'linear'`).
 - `clipEl.fadeIn`, `fadeOut`, `fadeInType` and `fadeOutType` of a live clip, and the same fields of `editor.tracks`, read the arrangement (a fade changed through `editor.arrangement`, an Undo or a split shows there); the attributes keep what the page wrote. A type reads `'logarithmic'` (core's `DEFAULT_FADE_TYPE`) when the fade has none or there is no such fade, as a missing enumerated attribute reads its default, and setting from code the type a property already reads changes nothing and warns nothing, while a type attribute is stored as written (`fade-in-type="logarithmic"` on an untyped fade writes `type: 'logarithmic'`, one undo step).
 - A type needs its fade. A `fade-in-type` / `fade-out-type` attribute other than `logarithmic` (what such a clip reads) on a clip with no such fade waits, with a warning: when the fade gets a length from a request that names no type (a length above 0 from the `fade-in` attribute or `fadeIn` property, `updateClip({ fadeIn })`, or the clip entering again; a length of 0 hands nothing over), the attribute's type applies. A type other than `'logarithmic'` set from code (a property, `updateClip`, a config) where that fade has no length, with none given in the same call, is ignored with a warning and kept nowhere (a type property set before the clip enters, on a clip whose fade is declared, is kept and applies at entry): give the length and the type together.
 - A type that is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's `FADE_TYPES`; `'Linear'` and `''` too) is ignored with a warning and the previous value is kept, as a number the rules refuse is; `addTrack`, `addClip` and `updateClip` leave such a field out and apply the rest. These warnings print in production builds too, as the number refusals do. The arrangement refuses a `Fade` whose `type` is another value, also one given through `editor.arrangement` (engine 16).
@@ -878,10 +960,10 @@ grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
 
 ```html
 <!-- Before: played linear -->
-<daw-clip src="/a.mp3" fade-in="0.5"></daw-clip>
+<daw-audio-clip src="/a.mp3" fade-in="0.5"></daw-audio-clip>
 
 <!-- After: keeps the linear sound -->
-<daw-clip src="/a.mp3" fade-in="0.5" fade-in-type="linear"></daw-clip>
+<daw-audio-clip src="/a.mp3" fade-in="0.5" fade-in-type="linear"></daw-audio-clip>
 ```
 
 ```js
@@ -900,7 +982,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.49 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from 15.0.0-next.12; and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, all of which core has from 15.0.0-next.13; and the track controls take their sizes from `MIN_TARGET_SIZE`, the place of their focus rings from `INSET_FOCUS_RING_OFFSET` and the heights at which they hide a slider from `trackSliderMinHeights`, and the clip header its height from `DEFAULT_CLIP_HEADER_HEIGHT`, all of which core has from 15.0.0-next.14; and `<daw-annotation-list>` tells the keys of an input method with `isComposingKey`, which core has from 15.0.0-next.15; and the peaks of a clip drawn with one channel, and a take's preview under `mono`, are mixed with `mixPeaksToMono`, which core has from 15.0.0-next.17. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not; with 15.0.0-next.12 the editor's modules cannot import the mark's widths and `isToggleInput`; with 15.0.0-next.13 the track controls cannot import `MIN_TARGET_SIZE`; with 15.0.0-next.14 the annotation list cannot import `isComposingKey`; with 15.0.0-next.15 or 15.0.0-next.16 the editor's modules cannot import `mixPeaksToMono`. The editor also needs `fitPeaksToWidth` for mixed-rate waveforms, available from core 15.0.0-next.18. The track sliders import `followSliderTouch` and `SLIDER_TOUCH_ACTION`, and the editor keeps the focus of a moved row with `holdFocus`, all of which core has from 15.0.0-next.19. `exportAudio()` finds the end of an effect's tail with `exportTracksWithTail`, `exportRenderFrames`, `exportEndFrame` and `cutExport`, and checks its `duration` with `exportDuration`, which core has from 15.0.0-next.20: with 15.0.0-next.19 the editor cannot import them. The start of a drag is core's `isPastDragThreshold`, `leavesTouchHold` and `timelinePointerPosition`, and the widths of the trim handles its `CLIP_BOUNDARY_HANDLE_WIDTH` and `CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH`, all of which core has from 15.0.0-next.21: with 15.0.0-next.20 the editor cannot import them. Where a running play of an annotation ends is `annotationPlayEnd`, which core has from 15.0.0-next.22. The live preview of a take is fitted to its box with `fitTakePeaks`, which core has from 15.0.0-next.23: with 15.0.0-next.22 the editor cannot import it. The samples a take skips are counted with `latencySamples`, which core has from 15.0.0-next.24: with 15.0.0-next.23 the editor cannot import it. What plays, waits or is paused is kept by `createPlayback` and read with `shownPhase` and `isPlayingOrStarting`, which core has from 15.0.0-next.25: with 15.0.0-next.24 the editor cannot import them. The ids of tracks, clips and annotations come from `createTrackId`, `createClipId` and `createAnnotationId`, which core has from 15.0.0-next.26: with 15.0.0-next.25 the editor cannot import them. The edge of the playhead and its place on the screen's pixels are `playheadEdgeCss`, `playheadEdgeColor`, `snapToDevicePixel` and `snapWidthToDevicePixel`, which core has from 15.0.0-next.27: with 15.0.0-next.26 the editor cannot import them. The focus after a track is removed is kept by `createRowFocus`, and the remove button ignores a held Enter with `ignoreHeldEnter`, which core has from 15.0.0-next.28: with 15.0.0-next.27 the editor cannot import them. The editor's name is `DEFAULT_EDITOR_LABEL` and the width of an annotation's edge handles `annotationHandleWidth`, which core has from 15.0.0-next.29: with 15.0.0-next.28 the editor cannot import them. What the editor says to a screen reader goes through `createAnnouncer`, and a take on a microphone that has ended is refused with `microphoneRefusal`, which core has from 15.0.0-next.31: with 15.0.0-next.30 the editor cannot import them. What a clip with peaks of its own is drawn from is decided by `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw`, and its lanes by `drawnRows`, which core has from 15.0.0-next.32: with 15.0.0-next.31 the editor cannot import them. A press that began on an unavailable button is stopped by `stopUnavailablePresses`, which core has from 15.0.0-next.33: with 15.0.0-next.32 the editor cannot import it. The seconds of tick-based annotations are kept at the tempo by `createAnnotationSecondsSweep`, which core has from 15.0.0-next.36: with 15.0.0-next.35 the editor cannot import it. The bars of a clip's audio, and the line through its samples, are cut with `cutAudioPeaks` and drawn with `addSampleLineToPath`, which core has from 15.0.0-next.38: with 15.0.0-next.37 the editor cannot import them. Whether the selected track is still selected when the editor is back in the page is decided by `selectedTrackAfterAbsence`, which core has from 15.0.0-next.39: with 15.0.0-next.38 the editor cannot import it. The notes of a MIDI clip are placed with `placeNotes`, and the pixels of a clip under a changing tempo with `segmentPosition`, which core has from 15.0.0-next.41: with 15.0.0-next.40 the editor cannot import them. An annotation's edge is moved with `moveAnnotationEdge` and `moveAnnotationEdgeDrag`, which core has from 15.0.0-next.43: with 15.0.0-next.42 the editor cannot import them. The keys of a focused clip and the words of `<daw-clip-controls>` are core's (`clipWidgetAction`, `clipControlsText`), and `takenBeforeAnnotationKeys` is `takenByShortcutsFirst`, all from 15.0.0-next.45: with 15.0.0-next.44 the editor cannot import them. Which pictures of a trimmed spectrogram clip are on the screen is decided by `SpectrogramLayers`, which core has from 15.0.0-next.46: with 15.0.0-next.45 the editor cannot import it. In time mode, and with a time value of `snap-to`, the edge of a tick-based annotation snaps by its seconds, which core asks for in such a list from 15.0.0-next.47: with 15.0.0-next.46 that edge does not snap. The tempos and time signatures of the arrangement are read with `tempoOf`, which core has from 15.0.0-next.48: with 15.0.0-next.47 the editor cannot import it. The paused cursor goes with a tempo change by the event `tempoChanged` of core's playback, from 15.0.0-next.49.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.50 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `clipFadePixelWidths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from 15.0.0-next.12; and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, all of which core has from 15.0.0-next.13; and the track controls take their sizes from `MIN_TARGET_SIZE`, the place of their focus rings from `INSET_FOCUS_RING_OFFSET` and the heights at which they hide a slider from `trackSliderMinHeights`, and the clip header its height from `DEFAULT_CLIP_HEADER_HEIGHT`, all of which core has from 15.0.0-next.14; and `<daw-annotation-list>` tells the keys of an input method with `isComposingKey`, which core has from 15.0.0-next.15; and the peaks of a clip drawn with one channel, and a take's preview under `mono`, are mixed with `mixPeaksToMono`, which core has from 15.0.0-next.17. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not; with 15.0.0-next.12 the editor's modules cannot import the mark's widths and `isToggleInput`; with 15.0.0-next.13 the track controls cannot import `MIN_TARGET_SIZE`; with 15.0.0-next.14 the annotation list cannot import `isComposingKey`; with 15.0.0-next.15 or 15.0.0-next.16 the editor's modules cannot import `mixPeaksToMono`. The editor also needs `fitPeaksToWidth` for mixed-rate waveforms, available from core 15.0.0-next.18. The track sliders import `followSliderTouch` and `SLIDER_TOUCH_ACTION`, and the editor keeps the focus of a moved row with `holdFocus`, all of which core has from 15.0.0-next.19. `exportAudio()` finds the end of an effect's tail with `exportTracksWithTail`, `exportRenderFrames`, `exportEndFrame` and `cutExport`, and checks its `duration` with `exportDuration`, which core has from 15.0.0-next.20: with 15.0.0-next.19 the editor cannot import them. The start of a drag is core's `isPastDragThreshold`, `leavesTouchHold` and `timelinePointerPosition`, and the widths of the trim handles its `CLIP_BOUNDARY_HANDLE_WIDTH` and `CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH`, all of which core has from 15.0.0-next.21: with 15.0.0-next.20 the editor cannot import them. Where a running play of an annotation ends is `annotationPlayEnd`, which core has from 15.0.0-next.22. The live preview of a take is fitted to its box with `fitTakePeaks`, which core has from 15.0.0-next.23: with 15.0.0-next.22 the editor cannot import it. The samples a take skips are counted with `latencySamples`, which core has from 15.0.0-next.24: with 15.0.0-next.23 the editor cannot import it. What plays, waits or is paused is kept by `createPlayback` and read with `shownPhase` and `isPlayingOrStarting`, which core has from 15.0.0-next.25: with 15.0.0-next.24 the editor cannot import them. The ids of tracks, clips and annotations come from `createTrackId`, `createClipId` and `createAnnotationId`, which core has from 15.0.0-next.26: with 15.0.0-next.25 the editor cannot import them. The edge of the playhead and its place on the screen's pixels are `playheadEdgeCss`, `playheadEdgeColor`, `snapToDevicePixel` and `snapWidthToDevicePixel`, which core has from 15.0.0-next.27: with 15.0.0-next.26 the editor cannot import them. The focus after a track is removed is kept by `createRowFocus`, and the remove button ignores a held Enter with `ignoreHeldEnter`, which core has from 15.0.0-next.28: with 15.0.0-next.27 the editor cannot import them. The editor's name is `DEFAULT_EDITOR_LABEL` and the width of an annotation's edge handles `annotationHandleWidth`, which core has from 15.0.0-next.29: with 15.0.0-next.28 the editor cannot import them. What the editor says to a screen reader goes through `createAnnouncer`, and a take on a microphone that has ended is refused with `microphoneRefusal`, which core has from 15.0.0-next.31: with 15.0.0-next.30 the editor cannot import them. What a clip with peaks of its own is drawn from is decided by `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw`, and its lanes by `drawnRows`, which core has from 15.0.0-next.32: with 15.0.0-next.31 the editor cannot import them. A press that began on an unavailable button is stopped by `stopUnavailablePresses`, which core has from 15.0.0-next.33: with 15.0.0-next.32 the editor cannot import it. The seconds of tick-based annotations are kept at the tempo by `createAnnotationSecondsSweep`, which core has from 15.0.0-next.36: with 15.0.0-next.35 the editor cannot import it. The bars of a clip's audio, and the line through its samples, are cut with `cutAudioPeaks` and drawn with `addSampleLineToPath`, which core has from 15.0.0-next.38: with 15.0.0-next.37 the editor cannot import them. Whether the selected track is still selected when the editor is back in the page is decided by `selectedTrackAfterAbsence`, which core has from 15.0.0-next.39: with 15.0.0-next.38 the editor cannot import it. The notes of a MIDI clip are placed with `placeNotes`, and the pixels of a clip under a changing tempo with `segmentPosition`, which core has from 15.0.0-next.41: with 15.0.0-next.40 the editor cannot import them. An annotation's edge is moved with `moveAnnotationEdge` and `moveAnnotationEdgeDrag`, which core has from 15.0.0-next.43: with 15.0.0-next.42 the editor cannot import them. The keys of a focused clip and the words of `<daw-clip-controls>` are core's (`clipWidgetAction`, `clipControlsText`), and `takenBeforeAnnotationKeys` is `takenByShortcutsFirst`, all from 15.0.0-next.45: with 15.0.0-next.44 the editor cannot import them. Which pictures of a trimmed spectrogram clip are on the screen is decided by `SpectrogramLayers`, which core has from 15.0.0-next.46: with 15.0.0-next.45 the editor cannot import it. In time mode, and with a time value of `snap-to`, the edge of a tick-based annotation snaps by its seconds, which core asks for in such a list from 15.0.0-next.47: with 15.0.0-next.46 that edge does not snap. The tempos and time signatures of the arrangement are read with `tempoOf`, which core has from 15.0.0-next.48: with 15.0.0-next.47 the editor cannot import it. The paused cursor goes with a tempo change by the event `tempoChanged` of core's playback, from 15.0.0-next.49.
 
 **Find:**
 
@@ -916,7 +998,7 @@ npm install @dawcore/components @waveform-playlist/core@^15.0.0
 
 ### Generated ids are `track_…`, `clip_…` and `annotation_…`, and work on a page served over plain HTTP
 
-The id of a `<daw-track>` or a `<daw-clip>`, of a track or clip added with `addTrack()`, `addClip()`, `loadFiles()`, `loadMidi()` or a dropped file, of a recorded take, of the right half of a split, and of a `<daw-annotation>` without an `id` now comes from core: a prefix and a UUIDv7, `track_01a2a920-…`. Before, the ids of a take and of a split's right half were the time and a random part, the other track and clip ids a bare `crypto.randomUUID()`, and annotation ids `annotation-` and one. That function exists only on HTTPS and `localhost`: on a page opened over plain HTTP from another machine, `<daw-track>` threw `crypto.randomUUID is not a function` and none of the page's tracks loaded.
+The id of a `<daw-track>` or a clip element, of a track or clip added with `addTrack()`, `addClip()`, `loadFiles()`, `loadMidi()` or a dropped file, of a recorded take, of the right half of a split, and of a `<daw-annotation>` without an `id` now comes from core: a prefix and a UUIDv7, `track_01a2a920-…`. Before, the ids of a take and of a split's right half were the time and a random part, the other track and clip ids a bare `crypto.randomUUID()`, and annotation ids `annotation-` and one. That function exists only on HTTPS and `localhost`: on a page opened over plain HTTP from another machine, `<daw-track>` threw `crypto.randomUUID is not a function` and none of the page's tracks loaded.
 
 Ids you saved keep working, and so do ids of your own, which can be any string. `box-label="id"` still treats a saved `annotation-<uuid>` as generated and shows the position in its place.
 
@@ -972,7 +1054,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.23 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that tells the editor how its cursor and its selection move with a tempo (`followTempo`). That engine's arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. It refuses an arrangement made by 16.0.0-next.22 or an earlier 16.0.0 prerelease. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.24 <17.0.0-0`, and engine 15 is outside it. The range starts at the first engine that tells the editor how its cursor and its selection move with a tempo (`followTempo`). That engine's arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. It refuses an arrangement made by 16.0.0-next.22 or an earlier 16.0.0 prerelease. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1450,7 +1532,7 @@ grep -rnE --exclude-dir=node_modules "moveStartBoundary|moveEndBoundary|ppqn" .
 
 ### A new `start` of a loaded clip moves its place in the music too
 
-`editor.updateClip(id, { start })` and a `start` set on a live `<daw-clip>` (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.
+`editor.updateClip(id, { start })` and a `start` set on a live clip element (the property or the attribute) now write the clip's `startTick` with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old tick: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.
 
 **Find:** code that moved a clip another way because of it (a `moveClip()` after the set, a set repeated after a tempo change):
 
@@ -1466,7 +1548,7 @@ editor.updateClip(clipId, { start: 2 });
 
 ### A playout adapter that throws after the arrangement made a change is reported with `daw-error`
 
-When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error`; for a track whose audio loaded after it entered, the track's `daw-clip-ready` and `daw-track-ready` followed, and for one whose audio was loaded already, nothing more; `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A `<daw-clip>` the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A `<daw-clip>` the page moved between tracks that had entered logged the adapter's error and sent nothing. A split by `editor.splitAtPlayhead()` (or the S shortcut of `<daw-keyboard-shortcuts splitting>`) was made, but the editor warned `splitAtPlayhead failed`, sent no `daw-clip-split` and returned `false`. A clip move or trim the user dropped was made, but its `daw-clip-move` or `daw-clip-trim` was not sent and the error left the pointer listener. `editor.updateTrack()` (and a `<daw-track>` mix property set, and the track controls) threw at the first field the adapter threw on, so the fields after it were not applied. `editor.addClip()` of a clip whose audio was loaded already sent `daw-clip-error` and rejected, while the clip stayed in the arrangement. `editor.updateClip()` and a `<daw-clip>` property set sent `daw-clip-error` for a change that stood. `editor.removeTrack()`, `editor.removeClip()` and the page removing a `<daw-track>` or a `<daw-clip>` made the removal, but the adapter's error was thrown, with nothing sent (no `daw-track-removed`): for a track or clip with an element, from the editor's observer of its children, uncaught; for one with no element, from the `removeTrack()` or `removeClip()` call. `editor.undo()` and `editor.redo()` threw with nothing sent; the Undo and Redo keys of `<daw-keyboard-shortcuts undo>` did the Undo or Redo and sent `daw-error` with `operation: 'keyboard-shortcut'`. A take the adapter threw on was saved, but the editor sent `daw-recording-error` and dropped its peaks; an adapter that threw on a take's mute ended the take with `daw-recording-error` as it started, and lost the take, with `daw-recording-error`, as it stopped.
+When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error`; for a track whose audio loaded after it entered, the track's `daw-clip-ready` and `daw-track-ready` followed, and for one whose audio was loaded already, nothing more; `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A clip element the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A clip element the page moved between tracks that had entered logged the adapter's error and sent nothing. A split by `editor.splitAtPlayhead()` (or the S shortcut of `<daw-keyboard-shortcuts splitting>`) was made, but the editor warned `splitAtPlayhead failed`, sent no `daw-clip-split` and returned `false`. A clip move or trim the user dropped was made, but its `daw-clip-move` or `daw-clip-trim` was not sent and the error left the pointer listener. `editor.updateTrack()` (and a `<daw-track>` mix property set, and the track controls) threw at the first field the adapter threw on, so the fields after it were not applied. `editor.addClip()` of a clip whose audio was loaded already sent `daw-clip-error` and rejected, while the clip stayed in the arrangement. `editor.updateClip()` and a clip element property set sent `daw-clip-error` for a change that stood. `editor.removeTrack()`, `editor.removeClip()` and the page removing a `<daw-track>` or a clip element made the removal, but the adapter's error was thrown, with nothing sent (no `daw-track-removed`): for a track or clip with an element, from the editor's observer of its children, uncaught; for one with no element, from the `removeTrack()` or `removeClip()` call. `editor.undo()` and `editor.redo()` threw with nothing sent; the Undo and Redo keys of `<daw-keyboard-shortcuts undo>` did the Undo or Redo and sent `daw-error` with `operation: 'keyboard-shortcut'`. A take the adapter threw on was saved, but the editor sent `daw-recording-error` and dropped its peaks; an adapter that threw on a take's mute ended the take with `daw-recording-error` as it started, and lost the take, with `daw-recording-error`, as it stopped.
 
 Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`, `daw-clip-error` or `daw-recording-error`: the track entered or left, the clip moved, was split, trimmed, changed, added or removed, the mix changed, the Undo or Redo ran, the take was saved and its track muted and unmuted. A split sends `daw-error`, then `daw-clip-split`, playback goes on if it was playing, and `splitAtPlayhead()` returns `true`; a split the arrangement refuses still warns, sends nothing and returns `false`. A dropped move or trim sends `daw-error`, then `daw-clip-move` or `daw-clip-trim`. A track's removal sends `daw-error`, then `daw-track-removed` (not when a listener of that `daw-error` brought the track back with an Undo, or swapped out the arrangement the track was taken from). Every editor method that is not a load returns normally after `daw-error` (`updateTrack()` applies every field given first, then sends one for each field the adapter threw on), as `splitAtPlayhead()` does, so a keyboard Undo sends one `daw-error` (`operation: 'adapter'`). A take goes on past its mute and is saved, with `daw-recording-clip-add`. A change the arrangement refuses is still thrown, or sent as `daw-clip-error` for a clip, with no `daw-error`. There is one `daw-error` for each change the adapter threw on, in the order it threw, and an editor method sends its own before it returns (called from inside a listener of the arrangement, its change reaches the adapter later, and so does the report). The adapter throwing when audio arrives after a load, on a call your page makes on the arrangement itself (which still throws), or on a change made from inside a listener sends `daw-error` too, in a microtask (it was only logged, only thrown, or, after an earlier failure of the same delivery, lost). A tempo change (`editor.bpm = x`) stands and sends `daw-error` when the adapter throws on a track it is sent again (one it throws on in `setMusicalTime()` is ignored, with a warning); the editor went back to its old tempo, with a warning, while the engine and the clips were at the new one. Of two editors on one arrangement, only the one whose adapter threw sends `daw-error`, and its loads alone reject. `editor.addClip()` rejects with the adapter's error and the clip stays, as `editor.addTrack()` does; the clip is announced with `daw-clip-ready`, as any clip whose audio is loaded, before `daw-error`. In the same way a track `editor.addTrack()` adds with its audio loaded already is announced with `daw-track-ready` (and its clips with `daw-clip-ready`) before `daw-error`, and the call still rejects. The editor draws the change that stands: its track rows, the clips, the timeline's length and the waveforms follow the arrangement, as the React editor's do. Before, a change the adapter threw on was not drawn until the engine's next `statechange` (any change that worked, a track selection included): a moved clip stayed where it was, an added track had no row and a removed track kept its row, a clip moved past the end left the timeline at its old length, and a track added with its audio drew no waveform. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
 
@@ -1552,9 +1634,9 @@ grep -rnE "state\(unavailable\)|aria-disabled|annotation-text-color" --exclude-d
 
 ### `removeClip()` and `updateClip()` take a clip id only
 
-`editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's `<daw-clip>` when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
+`editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's clip element when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
 
-A `<daw-clip>` the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to. An `editor.removeClip()` of such a clip after an Undo of the move is one undo step also on an editor that is not in the document; before, such a call with the track of the `<daw-clip>` removed only the element, and the editor's return to the document then removed the clip for good, with no undo step. `editor.removeClip()` of a clip that a `<daw-clip>` declared, after the page has taken that element out of the editor (on an editor that is not in the document, or before the editor saw the element go), is the page's removal: the clip is gone for good, with no undo step, as when the editor sees the element go first. Before, it was an undo step, and an Undo brought the clip back with no element. While an arrangement handed in through `editor.arrangement` is played, the call acts on that arrangement alone, as one undo step, and the page's removal from the editor's own arrangement is made when the editor sees the element go, as before.
+A clip element the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to. An `editor.removeClip()` of such a clip after an Undo of the move is one undo step also on an editor that is not in the document; before, such a call with the track of the clip element removed only the element, and the editor's return to the document then removed the clip for good, with no undo step. `editor.removeClip()` of a clip that a clip element declared, after the page has taken that element out of the editor (on an editor that is not in the document, or before the editor saw the element go), is the page's removal: the clip is gone for good, with no undo step, as when the editor sees the element go first. Before, it was an undo step, and an Undo brought the clip back with no element. While an arrangement handed in through `editor.arrangement` is played, the call acts on that arrangement alone, as one undo step, and the page's removal from the editor's own arrangement is made when the editor sees the element go, as before.
 
 **Find:**
 
@@ -1807,7 +1889,7 @@ A `<daw-track>` the page moved to another place among its siblings while the `<d
 
 While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>`, in the page or out of it, reorders the editor's own arrangement and never the app's. Before, a move in the page reordered the app's arrangement when it held a track with the same id; any other move did nothing.
 
-A `<daw-clip>` that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: removing it later is no undo step.
+A clip element that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: removing it later is no undo step.
 
 **Find:** a page that moves `<daw-track>` elements, and one that corrects the order afterwards with `editor.reorderTrack()`:
 
@@ -1981,12 +2063,12 @@ grep -rnE "peaks-src|peaksSrc|samples-per-pixel|samplesPerPixel|ticks-per-pixel|
 ```html
 <!-- Before: the editor stopped at 512 -->
 <daw-editor samples-per-pixel="256">
-  <daw-track><daw-clip src="/a.opus" peaks-src="/a-512.dat"></daw-clip></daw-track>
+  <daw-track><daw-audio-clip src="/a.opus" peaks-src="/a-512.dat"></daw-audio-clip></daw-track>
 </daw-editor>
 
 <!-- After: 256 is drawn, from the audio -->
 <daw-editor samples-per-pixel="256" regenerate-peaks>
-  <daw-track><daw-clip src="/a.opus" peaks-src="/a-512.dat"></daw-clip></daw-track>
+  <daw-track><daw-audio-clip src="/a.opus" peaks-src="/a-512.dat"></daw-audio-clip></daw-track>
 </daw-editor>
 ```
 
@@ -2035,7 +2117,7 @@ grep -rnE 'peaks-src|peaksSrc|waveformData' src
 
 ### `editor.arrangement` refuses an arrangement that shares a track id or a clip id with the editor's own
 
-Setting `editor.arrangement` to an arrangement that holds a track id or a clip id the editor's own arrangement holds, or one of its `<daw-track>` and `<daw-clip>` elements declares (a `<daw-track>` still waiting for an adapter, or one the own arrangement let go of while it is still in the page, included) throws an `Error` that names the id: `[dawcore] editor.arrangement was not changed: the arrangement holds track id "…", which the editor's own arrangement or its <daw-track> and <daw-clip> elements hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").`, or `clip id "…" (in track "…")` in place of `track id "…"`. Nothing changes: the editor keeps playing the arrangement it had, and no `daw-arrangement-change` fires. A copy made straight from the editor's tracks, `createArrangement({ tracks: editor.arrangement.getTracks() })`, is such an arrangement. Before, it was accepted (the docs advised against it), and a page removal, `removeTrack()` and `removeClip()` each had rules for which of the two arrangements they acted on.
+Setting `editor.arrangement` to an arrangement that holds a track id or a clip id the editor's own arrangement holds, or one of its `<daw-track>` and clip elements declares (a `<daw-track>` still waiting for an adapter, or one the own arrangement let go of while it is still in the page, included) throws an `Error` that names the id: `[dawcore] editor.arrangement was not changed: the arrangement holds track id "…", which the editor's own arrangement or its <daw-track> and clip elements hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").`, or `clip id "…" (in track "…")` in place of `track id "…"`. Nothing changes: the editor keeps playing the arrangement it had, and no `daw-arrangement-change` fires. A copy made straight from the editor's tracks, `createArrangement({ tracks: editor.arrangement.getTracks() })`, is such an arrangement. Before, it was accepted (the docs advised against it), and a page removal, `removeTrack()` and `removeClip()` each had rules for which of the two arrangements they acted on.
 
 **Find:** a page that hands in an arrangement built from the editor's tracks:
 
@@ -2070,15 +2152,15 @@ What the editor keeps by a track's id (its render mode, its spectrogram config, 
 
 ### A clip removed after its arrangement let it go leaves no loading preview
 
-A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a `<daw-clip>` removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
+A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a clip element removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
 
 **Find:** nothing to search for; the preview is drawn by the editor.
 
 **Replace with:** nothing to change.
 
-### A `<daw-track>` removed while the editor is out of the page takes its `<daw-clip>` children's clips with it (#1314)
+### A `<daw-track>` removed while the editor is out of the page takes its clip children's clips with it (#1314)
 
-A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its `<daw-clip>` children declared go with it, also a clip that sits in another track (an Undo of a page move of the `<daw-clip>` put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
+A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its clip children declared go with it, also a clip that sits in another track (an Undo of a page move of the clip element put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
 
 Before, such a clip stayed in the arrangement: after a removal by the page, in the document or out of it, and after `editor.removeTrack()` on an editor out of the document.
 
@@ -2537,7 +2619,7 @@ range.addEventListener('pointerdown', (event) => followSliderTouch(range, event)
 
 A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It draws its empty shell: no track rows and no annotation lanes. It keeps its arrangement, which `editor.tracks` lists, as an editor out of the page does. It builds no engine, also when an `adapter` is set, and its `ready()` rejects. Its `<daw-track>` and `<daw-annotation-track>` children enter neither editor. The controls linked to its tracks are unlinked (`:state(unlinked)`, drawn unavailable), the presets of a `<daw-keyboard-shortcuts>` inside it do nothing (its `customShortcuts` still run), `eager-resume` listens for no gesture, `loadFiles()` fails at once (`<daw-editor> is inside another <daw-editor>`), a click on its shell does nothing (no seek, no event), a file dragged onto it with `file-drop` set is refused: it cancels the drag with `dropEffect` `none`, so the browser does not take the file, and nothing loads and no event is sent, and `removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`. Moved out of the other editor, it works again. An editor that had built an engine (an `adapter` set while it was in the page) let go of that adapter when it left its place, as at any removal from the page: set a new `adapter` after moving it out.
 
-Before: an editor nested in another editor's light DOM had its `<daw-track>` and `<daw-annotation-track>` children taken by both editors, which listed and played the same tracks, and a `<daw-track>` or `<daw-clip>` the page moved from the outer editor into the nested one stayed in the outer editor's arrangement. An editor in a shadow root inside another editor worked, and the outer editor refused each of its tracks with the warning of the entry "A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored".
+Before: an editor nested in another editor's light DOM had its `<daw-track>` and `<daw-annotation-track>` children taken by both editors, which listed and played the same tracks, and a `<daw-track>` or clip element the page moved from the outer editor into the nested one stayed in the outer editor's arrangement. An editor in a shadow root inside another editor worked, and the outer editor refused each of its tracks with the warning of the entry "A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored".
 
 **Find:** run the page and look for the warning above in the console. In the markup, a `<daw-editor>` written inside another:
 

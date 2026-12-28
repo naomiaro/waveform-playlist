@@ -42,7 +42,7 @@ export interface RemoveClipOptions {
   /**
    * `false`: the removal is not an undo step, and the clip is also taken out
    * of every undo and redo state, so no undo or redo brings it back (a
-   * `<daw-clip>` the page removed while its track was detached, #848).
+   * clip element the page removed while its track was detached, #848).
    */
   undoable?: boolean;
 }

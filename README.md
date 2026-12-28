@@ -134,7 +134,7 @@ function App() {
 | [Mobile Multi-Clip](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-multi-clip)                 | Clip editing with touch: hold to drag                                                                                                                   |
 | [Mobile Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-annotations)               | Annotations with touch: tap to play, hold to resize                                                                                                     |
 | [Web Components — Basic](https://naomiaro.github.io/waveform-playlist/next/examples/wc-basic)                     | Minimal `<daw-editor>` on the native Web Audio backend, no React in the audio path                                                                      |
-| [Web Components — Multiclip](https://naomiaro.github.io/waveform-playlist/next/examples/wc-multiclip)             | Multiple clips per track with drag, trim, split and pre-computed peaks via `<daw-clip>`                                                                 |
+| [Web Components — Multiclip](https://naomiaro.github.io/waveform-playlist/next/examples/wc-multiclip)             | Multiple clips per track with drag, trim, split and pre-computed peaks via `<daw-audio-clip>`                                                           |
 | [Web Components — Player](https://naomiaro.github.io/waveform-playlist/next/examples/wc-player)                   | Lightweight `<daw-player>` single-track player: HTMLMediaElement streaming, pre-computed peaks, no Tone.js                                              |
 
 ## Packages
@@ -233,7 +233,7 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 <daw-editor id="editor" clip-headers interactive-clips timescale>
   <daw-track name="Vocals">
-    <daw-clip src="/audio/vocals.mp3" start="0" duration="10"></daw-clip>
+    <daw-audio-clip src="/audio/vocals.mp3" start="0" duration="10"></daw-audio-clip>
   </daw-track>
   <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 </daw-editor>
@@ -247,7 +247,7 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 **Features:**
 
-- Declarative `<daw-track>` and `<daw-clip>` elements with auto-loading
+- Declarative `<daw-track>` and clip elements with auto-loading
 - Imperative API for programmatic mutation — `editor.addTrack/removeTrack/updateTrack/addClip/removeClip/updateClip` and `editor.ready()` for engine bootstrap before any track loads
 - Adapter-pluggable — choose Native Web Audio or Tone.js backend
 - Clip move, trim, and split with collision detection

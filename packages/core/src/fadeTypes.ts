@@ -3,7 +3,7 @@ import type { FadeType } from './types';
 
 /**
  * Every fade curve type a `Fade` can name. Frozen. A fade with any other
- * `type` is refused: by the arrangement (engine), by `<daw-clip>`'s
+ * `type` is refused: by the arrangement (engine), by `<daw-audio-clip>`'s
  * `fade-in-type` / `fade-out-type` and `<daw-editor>`'s clip methods, and by
  * the media element player (`fadeProblem`).
  */

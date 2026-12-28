@@ -29,14 +29,14 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
                                           arrangement.addTrack(track)
 ```
 
-**`loadMidiTracks` makes core a runtime import of this package.** dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) keeps `loadMidiTracks` and its imports of core's `createClipFromSeconds` and `createTrack`, about 1 kB, although dawcore calls only the parser (esbuild with splitting). When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
+**`loadMidiTracks` makes core a runtime import of this package.** dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) keeps `loadMidiTracks` and its imports of core's `createMidiClip` and `createTrack`, about 1 kB, although dawcore calls only the parser (esbuild with splitting). When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
 
 ### `loadMidiTracks`
 
 - **Tracks are MIDI tracks:** every track is built with `createTrack({ kind: 'midi', … })`. A track without it is read as an audio track and the engine rejects its MIDI clip.
 - **Multi-track expansion:** a `.mid` file with N MIDI tracks gives N `ClipTrack`s; `flatten: true` merges them into one.
 - **`name`** renames the track and its clip only when the file yields exactly one track; several tracks keep their own MIDI names (e.g. "Piano", "Drums"), not prefixed, which keeps clip headers short in narrow controls.
-- **No sample rate:** a clip's times are seconds (`createClipFromSeconds`), so `LoadMidiTracksOptions` has no `sampleRate` and the options argument is optional. The tracks play at whatever rate the `AudioContext` runs.
+- **No sample rate:** a clip's times are seconds (`createMidiClip`), so `LoadMidiTracksOptions` has no `sampleRate` and the options argument is optional. The tracks play at whatever rate the `AudioContext` runs.
 - **Numbers:** `assertPlacement` runs first, before the abort check, the fetch and the read, so a bad number REJECTS (the function is async) and nothing is fetched: `start` finite and 0 or more, `duration` finite and above 0 (as `audioTrack()` requires); a `TypeError` for a value `Number.isFinite` refuses (a numeric string included), a `RangeError` out of range; a `start` or `duration` of `undefined` or `null` was not given. `name: ''` is a name (as in `audioTrack()`).
 - **Abort and stall:** `parseMidiUrl(url, { flatten, signal, stallTimeout })` fetches with core's `fetchArrayBuffer`: a fetch that receives no data for `stallTimeout` (30 s by default) rejects with an `Error` named `TimeoutError`, a response that is not ok with `Failed to fetch <label>: <status>`. `loadMidiTracks` passes its `stallTimeout` on and checks it first for every source (`assertPlacement`, core's `assertTimeLimit`); a `File` or `Blob` is not timed. A signal passed where the options go rejects with a `TypeError` (core's `refuseSignalAsOptions`, first in `parseMidiUrl` and in `loadMidiTracks`; a duck test, so a signal of another realm is caught too): it would otherwise be read as empty options. A third argument is ignored, never refused or read: every published `@dawcore/components` up to 0.0.39 calls `parseMidiUrl(source, undefined, signal)`, and its peer range admits this package, so a refusal would break each `editor.loadMidi(url)` there (maintainer's ruling on #1074). `null` options are options not given. `signal` is checked before the fetch or the read, passed to `parseMidiUrl`, checked after a Blob's bytes are read and before they are parsed (`parseSource`: bytes that are not MIDI then reject with the signal's reason, not the parser's error), and checked after the parse; an abort rejects with the signal's reason and returns no tracks.
 
@@ -96,7 +96,7 @@ midi.header.timeSignatures.push({ ticks: 0, timeSignature: [3, 4], measures: 0 }
 
 ## Dependencies
 
-- `@waveform-playlist/core` — `MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`.
+- `@waveform-playlist/core` — `MidiNoteData`, `ClipTrack`, `createMidiClip`, `createTrack`.
 - `@tonejs/midi` — the underlying parser.
 - `@waveform-playlist/engine` — devDependency, for `loadMidiTracks.test.ts`.
 

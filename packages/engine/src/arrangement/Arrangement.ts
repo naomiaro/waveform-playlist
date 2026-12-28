@@ -887,7 +887,7 @@ export class ArrangementImpl implements Arrangement {
   /**
    * Remove a clip from a track: an undo step. With `undoable: false` there is
    * no step, and the clip is also taken out of every undo and redo state, so
-   * that no undo or redo brings it back (#848: a `<daw-clip>` the page removed
+   * that no undo or redo brings it back (#848: a clip element the page removed
    * while its track was detached).
    */
   removeClip(clipId: ClipId, options?: RemoveClipOptions): void {

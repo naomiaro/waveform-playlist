@@ -256,7 +256,7 @@ export class DawTrackElement extends LitElement {
 
   readonly trackId = createTrackId();
 
-  // The children stay light-DOM children, so clip element is queryable; the
+  // The children stay light-DOM children, so the clip elements are queryable; the
   // shadow root draws only `slot="controls"` content (#484).
   render() {
     return html`<slot name="controls" @slotchange=${this._onControlsSlotChange}></slot>`;

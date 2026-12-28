@@ -519,7 +519,7 @@ const engine = new EditorEngine({ adapter, arrangement });
 
 ```typescript
 // The tracks and their clips. The same array until they change.
-arrangement.getTracks(); // readonly ArrangementTrack[]: clips are AudioClip | LoadingClip
+arrangement.getTracks(); // readonly ArrangementTrack[]: clips are TrackClip | LoadingClip
 
 // The current mix by track ID. The same Map until a value changes, an entry is added or entries are dropped.
 arrangement.getMixer(); // ReadonlyMap<TrackId, TrackMixerValues>
@@ -570,7 +570,7 @@ arrangement.updateTrack(trackId, (track) => ({ ...track, name: 'Bass' }));
 
 `removeTrack(trackId, { undoable: false })` is for a track that should never have been there, such as a dropped file that could not be decoded. The track is taken out of the current tracks and out of every undo and redo state, and an undo step that no longer changes anything is dropped. Its mixer values go with it.
 
-`removeClip(clipId, { undoable: false })` does the same for one clip: it is taken out of every state, on whichever track the state holds it, so a clip moved to another track does not come back through an undo or a redo on the track it came from or went to. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a `<daw-clip>` the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
+`removeClip(clipId, { undoable: false })` does the same for one clip: it is taken out of every state, on whichever track the state holds it, so a clip moved to another track does not come back through an undo or a redo on the track it came from or went to. A track that, without the clip, is the track as an earlier state holds it becomes that object, so the step that only added the clip is dropped too and no undo or redo is left that changes nothing. `<daw-editor>` uses it for a clip element the page removes: what the page removes is gone for good. Without the option, `removeClip` is an undo step; nothing happens when the current tracks do not hold the clip.
 
 The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; that one is the engine's.
 
@@ -578,7 +578,7 @@ The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; 
 
 A clip of an arrangement may name its audio instead of carrying it. The arrangement fetches and decodes each source once, reports where each one is, and replaces the clip with a loaded one when the audio arrives.
 
-An arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`): each clip is an `AudioClip` (loaded) or a `LoadingClip` (a `src` and times in seconds; the audio is not loaded yet). `isLoadingClip(clip)` tells them apart. `createArrangement({ tracks })`, `getTracks()`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement use that type. The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`, whose clips are all loaded.
+An arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`): each clip is a `TrackClip` (loaded: an `AudioClip`, or a `MidiClip` with `midiNotes`) or a `LoadingClip` (a `src` and times in seconds; the audio is not loaded yet). `isLoadingClip(clip)` tells them apart. `createArrangement({ tracks })`, `getTracks()`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement use that type. The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`, whose clips are all loaded.
 
 `audioTrack()` from core builds a track with one clip. With `src` and no `audioBuffer` that clip is a `LoadingClip`:
 
@@ -1289,7 +1289,7 @@ Data model types come from `@waveform-playlist/core`:
 
 ```typescript
 import type {
-  AudioClip,
+  TrackClip,
   ClipTrack,
   ArrangementTrack,
   LoadingClip,
@@ -1466,7 +1466,7 @@ interface ArrangementEdit {
   readonly kind: ArrangementEditKind; // core's: 'clipMove', 'trackRemove', 'volume', … or 'several'
   readonly step: 'made' | 'undone' | 'redone';
   readonly track?: ArrangementTrack; // the track, or the clip's track; absent for 'several'
-  readonly clip?: AudioClip | LoadingClip;
+  readonly clip?: TrackClip | LoadingClip;
   readonly trackIds?: readonly TrackId[]; // 'trackAdd' and 'trackRemove': the ids of all of them
   readonly count: number; // how many tracks or clips; track and clip are the first
 }
@@ -1511,7 +1511,7 @@ interface Arrangement {
 
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
-  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
+  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void;
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   removeClip(clipId: ClipId, options?: RemoveClipOptions): void;
   updateTrack(
