@@ -370,7 +370,9 @@ export interface CreateClipOptionsSeconds {
 
 /**
  * Options for creating a new audio clip from a tick position.
- * `startTick` is authoritative; `start` is derived from it.
+ * `start` is worked out from `startTick`. In an arrangement the tick places the
+ * clip only on a track placed by ticks (`ClipTrack.timebase`); on one in seconds
+ * the `start` made here does.
  *
  * Provide either:
  * - ticksToSeconds callback (for variable-tempo / multi-tempo), or

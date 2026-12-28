@@ -1246,10 +1246,11 @@ clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number 
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
-createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
+createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
+assertTimebase(track): void;            // Throws a TypeError for a timebase that is none, and for 'seconds' on a MIDI track
 splitTrackByKind(track, midiTrackId?): ClipTrack[];  // One track with its kind set, or two for a track holding both
                                                      // (audio keeps the id; MIDI gets id + '-midi' or midiTrackId)
 ```
@@ -3503,7 +3504,7 @@ interface Arrangement {
   readonly musicalTime: MusicalTime;
   /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
    *  { ...arrangement.musicalTime, meters }. An empty list
-   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips, the loop, the selection,
+   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips placed by ticks, the loop, the selection,
    *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
@@ -3597,7 +3598,7 @@ interface RecordingTake {
 //   where the next play() begins, wherever the adapter's transport is), getAudibleTime() (what is heard: while
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
 //   outputLatency, which the app gave, else what the browser reports, else 0)
-// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
+// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setAudioTimebase(timebase), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
 //   before anything changes, when the tempo would move a clip placed by ticks, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline

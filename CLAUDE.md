@@ -435,7 +435,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ### Clip Times Are Seconds, Compared on One Grid
 
-**Decision:** A clip holds seconds and no sample rate: `start`, `duration`, `offset`, `sourceDuration`. `startTick` (integer ticks) is authoritative for the position when present, and `start` is then its cached projection.
+**Decision:** A clip holds seconds and no sample rate: `start`, `duration`, `offset`, `sourceDuration`. `startTick` holds the position in integer ticks beside `start`. The track's `timebase` says which of the two places the clip: in seconds `start` does and `startTick` is worked out from it, in ticks the reverse (skill `tempo-and-clocks`).
 
 **Why:** Seconds mean the same on every machine; a sample count means something only next to the rate it was counted at. Ticks provide tempo-independent positioning for variable-tempo sessions.
 
@@ -443,8 +443,8 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 ```typescript
 interface AudioClip {
-  readonly startTick?: number; // Position on timeline (ticks, authoritative when present)
-  readonly start: number; // Position on timeline (seconds), a derived cache when startTick is present
+  readonly startTick?: number; // Position on timeline (ticks); places the clip on a track in ticks
+  readonly start: number; // Position on timeline (seconds); places the clip on a track in seconds
   readonly duration: number; // How much of the audio plays (seconds)
   readonly offset: number; // Where in the audio playing starts (seconds)
   readonly sourceDuration: number; // Length of the whole source (seconds)

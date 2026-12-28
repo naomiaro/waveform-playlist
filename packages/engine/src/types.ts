@@ -260,8 +260,8 @@ export interface EditorEngineOptions {
   attachDecodeContext?: boolean;
   /**
    * A tempo to set on the arrangement, in BPM. Default: the arrangement's own (`musicalTime`),
-   * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips move to their
-   * beats at it, and it does not replace several tempos (a warning says so). Throws for a value
+   * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips placed
+   * by ticks move to their beats at it, and it does not replace several tempos (a warning says so). Throws for a value
    * that is not a positive finite number; `undefined` or `null` takes the default.
    */
   bpm?: number;

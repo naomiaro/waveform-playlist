@@ -370,8 +370,8 @@ function midiClipValues(clip: MidiClip) {
 const sameTime = (a: number, b: number): boolean => clipTimeUnits(a) === clipTimeUnits(b);
 
 /**
- * Where a clip given a `start` is. `startTick` decides the place when there is
- * one: a clip given a new start leaves its old tick, and the arrangement gives
+ * Where a clip given a `start` is. On a track placed by ticks `startTick`
+ * decides: a clip given a new start leaves its old tick, and the arrangement gives
  * it the tick of the new start, as `moveClip()` does. A start that is the same
  * keeps both.
  */

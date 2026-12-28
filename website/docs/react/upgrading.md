@@ -854,7 +854,7 @@ arrangement.setMusicalTime({
 
 `arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved (`await stopRecording()` of `useIntegratedRecording`). Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
 
-At rest everything keeps its beat: the paused or stopped cursor, the place Stop returns to and the selection now move with the clips and the loop. In v18 they kept their seconds, so Play after a pause went on from another beat.
+At rest the paused or stopped cursor, the place Stop returns to and the selection now keep their beats, as the loop and the clips placed by ticks do. In v18 they kept their seconds, so Play after a pause went on from another beat.
 
 **Find:**
 
@@ -880,17 +880,17 @@ A paused play of a tick-based annotation still ends on the annotation's beat; an
 
 **Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core`.
 
-`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'ticks'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'ticks'`, and one with `'seconds'` throws a `TypeError`.
+`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'ticks'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'ticks'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
 
-On a track placed by ticks only the ticks count: `updateTrack` with a clip whose `start` changed and whose `startTick` did not leaves the clip where it was, with a warning in development. On a track placed by seconds, `start` places the clip and the `startTick` beside it is worked out, also when you give another. `moveClip(clipId, seconds)` works on both.
+On a track placed by ticks only the ticks count: `updateTrack` with a clip whose `start` changed and whose `startTick` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its tick at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startTick` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
 
-**Find:** tempo changes, and clips placed in ticks:
+**Find:** tempo changes, clips placed in ticks, and tracks given back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick" src
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick|updateTrack\(|setTracks\(" src
 ```
 
-**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo:
+**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromTicks`, which keep their tick only on a track placed by ticks:
 
 ```tsx
 // Before
@@ -901,6 +901,24 @@ const track = createTrack({ name: 'Drum loop', timebase: 'ticks', clips });
 ```
 
 With an engine of your own, `new EditorEngine({ adapter, audioTimebase: 'ticks' })` keeps all audio on its beats, as before.
+
+For a clip placed by ticks that gets another `start`, leave its tick out:
+
+```tsx
+// Before
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, start: 9 } : clip)),
+}));
+
+// After
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((clip) =>
+    clip.id === clipId ? { ...clip, start: 9, startTick: undefined } : clip
+  ),
+}));
+```
 
 ## Tone.js's Transport runs at the tempos of the arrangement
 

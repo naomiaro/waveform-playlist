@@ -471,7 +471,7 @@ export interface Arrangement {
    * `Error`: pause or stop first. The tempos there are, and other time
    * signatures, are accepted.
    *
-   * With an engine on the arrangement, its clips, its loop, its selection, the
+   * With an engine on the arrangement, its clips placed by ticks, its loop, its selection, the
    * cursor and the place Stop returns to move with their beats at once, so a
    * play that was paused goes on from its beat. Without one they move when the
    * next engine is there. Announced as `'recompute'` when something is played

@@ -1493,13 +1493,15 @@ export class ArrangementImpl implements Arrangement {
   private _warnOfIgnoredStarts(clips: readonly TrackClip[]): void {
     try {
       if (process.env.NODE_ENV !== 'production') {
-        for (const { id, start, startTick } of clips) {
+        for (const clip of clips) {
+          const { id, start, startTick } = clip;
           if (this._warnedOfStart.has(id)) continue;
           this._warnedOfStart.add(id);
           console.warn(
             `[waveform-playlist] Clip "${id}": its track is in ticks, so its startTick ${startTick} ` +
-              `places it and the start of ${start} s is ignored. Set startTick, leave it out to ` +
-              "place the clip by its start, or set the track's timebase to 'seconds'"
+              `places it and the start of ${start} s is ignored. Set startTick, or leave it out to ` +
+              'place the clip by its start' +
+              (isMidiClip(clip) ? '' : ". Or set the track's timebase to 'seconds'")
           );
         }
       }

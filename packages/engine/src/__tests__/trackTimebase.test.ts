@@ -244,6 +244,27 @@ describe('a clip given with another place', () => {
     }
   });
 
+  it('the warning offers seconds only to a track that takes them', () => {
+    const { arrangement } = setup('ticks');
+    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }];
+    arrangement.addTrack({
+      ...createTrack({ name: 'M', kind: 'midi' }),
+      id: 'M',
+      clips: [createMidiClip({ midiNotes: notes, start: 4 })],
+    });
+    for (const id of ['A', 'M']) {
+      arrangement.updateTrack(id, (t) => ({
+        ...t,
+        clips: t.clips.map((c) => ({ ...c, start: 9 }) as TrackClip),
+      }));
+    }
+    const said = warn.mock.calls.map(([text]) => String(text));
+    expect(said).toHaveLength(2);
+    expect(said[0]).toContain("timebase to 'seconds'");
+    expect(said[1]).toContain('leave it out');
+    expect(said[1]).not.toContain('timebase');
+  });
+
   it('a new clip in ticks keeps a start that is on its tick, between two', () => {
     const { arrangement } = setup('ticks');
     const between = clip('n', 6.0001);

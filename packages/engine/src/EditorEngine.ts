@@ -845,7 +845,7 @@ export class EditorEngine {
 
   /**
    * Set the loop, in seconds. It stays on its beats: a tempo change
-   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips.
+   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips placed by ticks.
    */
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
