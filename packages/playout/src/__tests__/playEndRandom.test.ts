@@ -128,7 +128,7 @@ async function run(seed: number) {
   return steps.length;
 }
 
-it('an end that moves at any moment, in each of 150 seeds', { timeout: 60_000 }, async () => {
+it('an end that moves at any moment, in each of 150 seeds', async () => {
   let moves = 0;
   for (let seed = 1; seed <= SEEDS; seed++) moves += (await run(seed * 7919)) - 1;
   expect(moves).toBeGreaterThan(SEEDS * 3);

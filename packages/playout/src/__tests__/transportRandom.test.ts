@@ -156,7 +156,7 @@ async function run(seed: number) {
   return { pairs, worst };
 }
 
-it('any order of steps, 60 of them for each of 25 seeds', { timeout: 60_000 }, async () => {
+it('any order of steps, 60 of them for each of 25 seeds', async () => {
   let pairs = 0;
   let worst = 0;
   for (let seed = 1; seed <= SEEDS; seed++) {

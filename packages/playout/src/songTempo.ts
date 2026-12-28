@@ -607,8 +607,9 @@ export class SongTempo {
     this.write({ time: from, seconds: seconds - early });
     this.applyLoop();
     this.atOneTempo(() => transport.start(from, `${tick}i`));
-    // A `Tone.Loop` and a synced source go by the events. Of two states at one
-    // time Tone 15.1 tells the last alone and 15.5 both: the clock keeps the start.
+    // A `Tone.Loop` and a synced source go by the events. Of two states at
+    // the time its update begins Tone 15.1 tells the last alone and 15.5 both: the
+    // clock keeps the start.
     if (stopsFrom !== from) return;
     const states = this.clock._state;
     states.forEachAtTime(from, (state) => {
