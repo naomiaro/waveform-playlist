@@ -1630,6 +1630,7 @@ describe('EditorEngine', () => {
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
       expect(adapter.setMusicalTime).toHaveBeenLastCalledWith({
+        ppqn: 960,
         tempos: [{ tick: 0, bpm: 140, interpolation: 'step' }],
         meters: [],
       });
@@ -1660,7 +1661,7 @@ describe('EditorEngine', () => {
     });
 
     it('setTracks preserves existing startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1676,7 +1677,7 @@ describe('EditorEngine', () => {
     });
 
     it('setTempo recomputes start from startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120, ppqn: 960, audioTimebase: 'ticks' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({

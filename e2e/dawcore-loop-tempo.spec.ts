@@ -49,6 +49,7 @@ test(
         {
           id: 'ramp',
           kind: 'audio',
+          timebase: 'ticks', // the clip follows its beats, as the loop does
           name: 'ramp',
           muted: false,
           soloed: false,

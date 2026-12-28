@@ -3,9 +3,9 @@
 // `@dawcore/transport`'s musical-time-owner.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
-import { createArrangement, EditorEngine, type Arrangement } from '../index';
+import { createArrangement, type Arrangement } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, throwsAt } from './helpers/mapAdapter';
-import { musicalTimePpqn } from '../arrangement/attach';
 
 const step = (tick: number, bpm: number) => ({ tick, bpm, interpolation: 'step' as const });
 const THREE_FOUR = { tick: 0, numerator: 3, denominator: 4 };
@@ -94,7 +94,7 @@ describe('the first engine', () => {
     const arrangement = createArrangement({ tracks: tracks(1), musicalTime: TIME });
     const adapter = mapAdapter();
     const engine = new EditorEngine({ arrangement, adapter });
-    expect(adapter.time).toEqual(TIME);
+    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
     expect(engine.getState().bpm).toBe(120);
   });
 
@@ -105,10 +105,10 @@ describe('the first engine', () => {
       throw new Error('no');
     };
     expect(() => new EditorEngine({ arrangement, adapter: broken })).toThrow('no');
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
     const adapter = mapAdapter();
     new EditorEngine({ arrangement, adapter });
-    expect(adapter.time).toEqual(TIME);
+    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
   });
 });
 
@@ -299,17 +299,17 @@ describe('a bpm given to an engine', () => {
     expect(warn).not.toHaveBeenCalled();
     new EditorEngine({ arrangement, adapter: mapAdapter(), bpm: 90 });
     expect(warn.mock.calls.flat().join(' ')).toContain('bpm 90 is not set');
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
   });
 });
 
-it('musicalTimePpqn: the ticks of the engine there is, or of the last one', () => {
+it('musicalTime.ppqn: of the engine there is, or of the last one', () => {
   const arrangement = createArrangement();
-  expect(musicalTimePpqn(arrangement)).toBeNull();
+  expect(arrangement.musicalTime.ppqn).toBeUndefined();
   const engine = new EditorEngine({ arrangement, ppqn: 480 });
-  expect(musicalTimePpqn(arrangement)).toBe(480);
+  expect(arrangement.musicalTime.ppqn).toBe(480);
   engine.dispose();
-  expect(musicalTimePpqn(arrangement)).toBe(480);
+  expect(arrangement.musicalTime.ppqn).toBe(480);
 });
 
 describe('two engines on one adapter', () => {

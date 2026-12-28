@@ -347,7 +347,7 @@ new NativePlayoutAdapter(audioContext: AudioContext, options?: NativePlayoutAdap
 - `adapter.roundTripLatency` — Output and input latency together, in seconds, as the app measured it: a recorded take skips it in the place of the output latency. Also an option of the constructor; a change is for the takes whose playback begins after it
 - `adapter.masterOutputNode` — Master gain node for parallel taps (analyzers, recorders)
 - `adapter.init()` — Resumes an AudioContext that does not run (`suspended`, or `interrupted` in WebKit) and waits for the hardware pipeline to warm up (Safari needs this before clips scheduled at time 0 play on time)
-- `adapter.setMusicalTime(time | null)` — How an engine tells the transport what to play: the tempos and time signatures of its arrangement (`MusicalTime` from `@waveform-playlist/core`), and `null` when it lets go. Your app sets them with `arrangement.setMusicalTime()`
+- `adapter.setMusicalTime(time | null)` — How an engine tells the transport what to play: the tempos and time signatures of its arrangement (`MusicalTime` from `@waveform-playlist/core`), and `null` when it lets go. Your app sets them with `arrangement.setMusicalTime()`. Lists that name another `ppqn` than the adapter's throw a `RangeError`
 
 ### Advanced (Low-Level Building Blocks)
 

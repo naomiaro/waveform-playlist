@@ -143,7 +143,9 @@ describe('a listener of tempochange', () => {
   /** An engine with a clip on beat 4. */
   function playing() {
     const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 9 });
-    const arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [clip] })] });
+    const arrangement = createArrangement({
+      tracks: [createTrack({ name: 't', timebase: 'ticks', clips: [clip] })],
+    });
     const adapter = make();
     const engine = new EditorEngine({ arrangement, adapter });
     return { arrangement, engine, transport: adapter.transport };
@@ -162,7 +164,7 @@ describe('a listener of tempochange', () => {
     );
     arrangement.setMusicalTime(TIME);
     await Promise.resolve();
-    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, TIME]);
+    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, { ...TIME, ppqn: 960 }]);
   });
 
   it('may set another tempo: the clip is drawn where the transport plays it', async () => {
@@ -232,7 +234,7 @@ describe('a change on the transport itself', () => {
     expect(heard).not.toHaveBeenCalled();
     engine.dispose({ keepAdapter: true });
     expect(() => change(adapter.transport)).not.toThrow();
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
   });
 
   it('is refused also at the defaults, and by an engine that made its own arrangement', () => {
@@ -338,7 +340,7 @@ function playedClips(starts: readonly number[]) {
     }),
     id: `c${i}`,
   }));
-  arrangement.setTracks([{ ...createTrack({ name: 't', clips }), id: 't' }]);
+  arrangement.setTracks([{ ...createTrack({ name: 't', timebase: 'ticks', clips }), id: 't' }]);
   return { arrangement, adapter, engine };
 }
 

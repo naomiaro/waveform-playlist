@@ -12,7 +12,8 @@ import type {
   LoadingClip,
   MidiClip,
 } from '@waveform-playlist/core';
-import { EditorEngine, createArrangement } from '../index';
+import { createArrangement } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
@@ -554,7 +555,7 @@ describe('a change to loading clips only is not sent to the adapter', () => {
     const a = arrangement.getTracks()[0];
     arrangement.updateTrack('A', {
       ...a,
-      clips: [{ ...ofB, id: 'x', start: ofB.start + 2 }, ofB],
+      clips: [{ ...ofB, id: 'x', startTick: undefined, start: ofB.start + 2 }, ofB],
     });
     const stored = arrangement.getTracks()[0].clips;
     expect(stored[1]).toEqual(ofB);

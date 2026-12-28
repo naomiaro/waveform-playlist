@@ -70,7 +70,7 @@ clip.start = 2      // starts at 2.0 seconds (sample 96000 at 48kHz)
 clip.duration = 1   // plays for 1.0 second
 ```
 
-A place in seconds does not change when tempo changes — a clip at 2 s stays at 2 s regardless of BPM, unless it has a `startTick`, which then moves it. This is the "absolute" timeline; the loop region and the playhead can also be read in integer samples at the timeline's rate.
+A place in seconds does not change when tempo changes — a clip at 2 s stays at 2 s regardless of BPM, unless its track is placed by ticks: its `startTick` then moves it. This is the "absolute" timeline; the loop region and the playhead can also be read in integer samples at the timeline's rate.
 
 ### Ticks (PPQN)
 

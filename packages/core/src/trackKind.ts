@@ -70,6 +70,7 @@ export function assertTrackKind(track: ClipTrack): void {
  * that kind (an empty track keeps the kind it has). A track holding both comes
  * back as two: the audio track keeps the id, the MIDI track gets `midiTrackId`
  * (default: the id + '-midi') and copies of the name, volume, pan, mute and solo.
+ * A `timebase` stays on the audio track: a MIDI track is always in ticks.
  */
 export function splitTrackByKind(
   // `kind` optional: data saved before tracks had a kind does not have one.
@@ -82,11 +83,12 @@ export function splitTrackByKind(
   if (midiClips.length === 0) {
     return [{ ...track, kind: track.clips.length === 0 ? (track.kind ?? 'audio') : 'audio' }];
   }
+  const { timebase: _timebase, ...rest } = track;
   if (audioClips.length === 0) {
-    return [{ ...track, kind: 'midi' }];
+    return [{ ...rest, kind: 'midi' }];
   }
   return [
     { ...track, kind: 'audio', clips: audioClips },
-    { ...track, id: midiTrackId, kind: 'midi', clips: midiClips },
+    { ...rest, id: midiTrackId, kind: 'midi', clips: midiClips },
   ];
 }

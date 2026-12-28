@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { EngineState, PlayoutAdapter } from '../types';
 
 function setUp({

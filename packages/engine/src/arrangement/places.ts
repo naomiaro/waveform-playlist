@@ -8,7 +8,7 @@
  *   ppqn of another engine since: a conversion rounds, and the next one
  *   starts from the tick that was not rounded.
  * - Where the clip started before each tempo change since it was placed. A
- *   tempo change moves starts and leaves lengths (#1062); audio that arrives
+ *   tempo change moves starts on a track in ticks and leaves lengths (#1062); audio that arrives
  *   after it is cut as if it had been there before, where the next clip
  *   started when the later of the two was placed (`gap`).
  *
@@ -41,6 +41,13 @@ function startUnits(clip: AnyClip): number | undefined {
   const start = isLoadingClip(clip) ? loadingClipSpan(clip)?.start : clip.start;
   return start === undefined ? undefined : clipTimeUnits(start);
 }
+
+/** Whether `given` has the tick of the clip that was there. */
+export const isOnSameTick = (was: AnyClip, given: TrackClip): boolean =>
+  !isLoadingClip(was) && was.startTick === given.startTick;
+
+export const isSameStart = (was: AnyClip, given: TrackClip): boolean =>
+  startUnits(was) === startUnits(given);
 
 export class ClipPlaces {
   private readonly _ticks = new WeakMap<LoadingClip, number>();
@@ -111,9 +118,8 @@ export class ClipPlaces {
     return startUnits(clip);
   }
 
-  /** The tempo changed: each of `moves` is a clip before and after it. */
-  tempoChanged(moves: ReadonlyMap<AnyClip, AnyClip>): void {
-    const clips = [...moves];
+  /** The tempo changed: each of `clips` is a clip before and after it. */
+  tempoChanged(clips: ReadonlyArray<readonly [AnyClip, AnyClip]>): void {
     // Only audio that is still to come asks where a clip was.
     if (!clips.some(([clip]) => isLoadingClip(clip))) return;
     const isAnyNew = clips.some(([clip]) => !this._past.has(clip));

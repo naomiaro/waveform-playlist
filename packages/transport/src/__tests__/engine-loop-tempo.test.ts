@@ -97,7 +97,9 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     const times = { start: 2, duration: 1, offset: 0, sourceDuration: 9, gain: 1 };
     const clip = { id: 'c', audioBuffer: audioBuffer as unknown as AudioBuffer, ...times };
     const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
-    arrangement.setTracks([{ id: 't', kind: 'audio', name: 't', ...mix, clips: [clip] }]);
+    arrangement.setTracks([
+      { id: 't', kind: 'audio', timebase: 'ticks', name: 't', ...mix, clips: [clip] },
+    ]);
     const drawnAndPlayed = () => {
       const { start, startTick } = engine.getState().tracks[0].clips[0];
       return [start, adapter.transport.tickToTime(startTick as Tick)];

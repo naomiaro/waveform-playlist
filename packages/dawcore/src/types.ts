@@ -4,6 +4,7 @@ import type {
   PanLaw,
   RenderMode,
   SpectrogramConfig,
+  Timebase,
   TrackKind,
   ClipId,
   TrackId,
@@ -23,6 +24,8 @@ export interface TrackDescriptor {
   soloed: boolean;
   /** What the track holds: audio clips or MIDI clips, never both (#756). */
   kind: TrackKind;
+  /** What places its clips, `'seconds'` or `'ticks'`; `null` when the track does not say. */
+  timebase: Timebase | null;
   /** How an audio track is drawn. A MIDI track is drawn as a piano roll from
    *  its `kind`; its `renderMode` is always `'waveform'` and means nothing. */
   renderMode: TrackRenderMode;
@@ -307,6 +310,14 @@ export interface TrackConfig {
    * is not added and is reported through `daw-clip-error`. Creation-only: ignored by `updateTrack`.
    */
   kind?: TrackKind;
+  /**
+   * What places its clips: in `'seconds'` they stay where they are when the
+   * tempo changes, in `'ticks'` they stay on their beats. `null`, or left out
+   * in `addTrack`: ticks for a MIDI track, and for an audio track ticks in
+   * `scale-mode="beats"`, else seconds. A MIDI track takes no `'seconds'`:
+   * that, and any other value, is ignored with a warning.
+   */
+  timebase?: Timebase | null;
   /** How an audio track is drawn. Ignored for a MIDI track (a piano roll). */
   renderMode?: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;

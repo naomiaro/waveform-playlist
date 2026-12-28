@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createTrack, withTake } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
-import { EditorEngine, createArrangement } from '../index';
+import { createArrangement } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { ArrangementChangeInfo, ArrangementEdit } from '../index';
 import { attachTimeBase } from '../arrangement/attach';
 import { single, throwsAt } from './helpers/mapAdapter';
@@ -527,7 +528,7 @@ describe('the edit a subscriber is told of', () => {
       arrangement.splitClip('a2', 5);
       engine.dispose();
       arrangement.setMusicalTime(single(60));
-      attachTimeBase(arrangement, { ppqn: 960 });
+      attachTimeBase(arrangement, { ppqn: 960, audioTimebase: () => 'ticks' });
       expect(arrangement.getTracks()[0].clips[1].start).toBe(8);
       arrangement.undo();
       expect(edits().filter(Boolean)[1]).toEqual(['undone', 'clipSplit', 'A', 'a2', 1]);
@@ -567,7 +568,7 @@ describe('the edit a subscriber is told of', () => {
         'a middle cut out, and a longer clip added after it',
         (a2) => [
           { ...a2, duration: 0.5 },
-          { ...a2, id: 'tail', start: 5, duration: 1, offset: 2 },
+          { ...a2, id: 'tail', startTick: undefined, start: 5, duration: 1, offset: 2 },
           clip('new', 8, 1),
         ],
       ],
@@ -575,13 +576,16 @@ describe('the edit a subscriber is told of', () => {
         'an end cut off, and a short copy of what is left added after it',
         (a2) => [
           { ...a2, duration: 1 },
-          { ...a2, id: 'r', start: 7, duration: 0.5, offset: 1.2 },
+          { ...a2, id: 'r', startTick: undefined, start: 7, duration: 0.5, offset: 1.2 },
         ],
       ],
       ['a clip removed, and a longer one added after it', () => [clip('new', 7, 3)]],
       [
         'a start cut off, and a longer clip added after it',
-        (a2) => [{ ...a2, start: 5, duration: 1, offset: 2 }, clip('new', 7, 2)],
+        (a2) => [
+          { ...a2, startTick: undefined, start: 5, duration: 1, offset: 2 },
+          clip('new', 7, 2),
+        ],
       ],
       [
         'an end cut off, and a clip added over a part of it',
@@ -591,14 +595,14 @@ describe('the edit a subscriber is told of', () => {
         'an end cut off, and audio from before the clip added after it',
         (a2) => [
           { ...a2, duration: 1 },
-          { ...a2, id: 'r', start: 7, duration: 0.5, offset: 0 },
+          { ...a2, id: 'r', startTick: undefined, start: 7, duration: 0.5, offset: 0 },
         ],
       ],
       [
         'an end cut off, and audio from past the clip added after it',
         (a2) => [
           { ...a2, duration: 1 },
-          { ...a2, id: 'r', start: 7, duration: 0.8, offset: 2.5 },
+          { ...a2, id: 'r', startTick: undefined, start: 7, duration: 0.8, offset: 2.5 },
         ],
       ],
     ];

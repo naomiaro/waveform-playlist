@@ -1032,7 +1032,7 @@ interface TrackReorderPreviewContextValue {
 
 ```typescript
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
 interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -1136,6 +1136,7 @@ type ClipId = string & { readonly __idOf?: 'clip' };
 // page served over plain HTTP, where crypto.randomUUID() does not exist.
 
 type TrackKind = 'audio' | 'midi';
+type Timebase = 'seconds' | 'ticks'; // isTimebase(value); timebaseOf(track, audioDefault): what places the clips of a track
 
 interface ClipTrack {
   readonly id: TrackId;
@@ -1147,6 +1148,8 @@ interface ClipTrack {
   readonly volume: number;         // 0.0 to 1.0+
   readonly pan: number;            // -1.0 to 1.0
   readonly panLaw?: PanLaw;        // The law the track ENTERS with (default 'auto'); the arrangement's mixer holds the live value
+  readonly timebase?: Timebase;    // What places its clips at a tempo change: 'seconds' (they stay) or 'ticks' (they stay on their beats).
+                                   // Default: 'ticks' for a MIDI track (which refuses 'seconds'), the engine's audioTimebase for an audio track
   readonly color?: string;
   readonly height?: number;
   readonly renderMode?: RenderMode;  // Audio tracks only. A MIDI track is always drawn as a piano roll
@@ -1163,8 +1166,8 @@ type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip
 interface AudioClip {                // Make one with createClipFromSeconds / createClipFromTicks
   readonly id: ClipId;
   readonly audioBuffer?: AudioBuffer;
-  readonly start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
-  readonly startTick?: number;       // Timeline position in ticks; authoritative when present
+  readonly start: number;            // Where it starts on the timeline (on a track placed by ticks, worked out from startTick)
+  readonly startTick?: number;       // The same in ticks. Decides the place on a track placed by ticks; else worked out from start
   readonly duration: number;         // How much of its audio plays
   readonly offset: number;           // Where in its audio playing starts
   readonly sourceDuration: number;   // Length of the whole source (the bound of a right trim): the buffer's duration when there is one
@@ -1243,10 +1246,11 @@ clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number 
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
-createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
+createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
+assertTimebase(track): void;            // Throws a TypeError for a timebase that is none, and for 'seconds' on a MIDI track
 splitTrackByKind(track, midiTrackId?): ClipTrack[];  // One track with its kind set, or two for a track holding both
                                                      // (audio keeps the id; MIDI gets id + '-midi' or midiTrackId)
 ```
@@ -1336,6 +1340,7 @@ interface AudioTrackOptions {
   color?: string;                       // On the track and on the clip
   muted?: boolean; soloed?: boolean; volume?: number; pan?: number;
   panLaw?: PanLaw;                      // The law the track enters with. Default: decided by its first decoded audio
+  timebase?: Timebase;                  // As ClipTrack's
   renderMode?: RenderMode; spectrogramConfig?: SpectrogramConfig; spectrogramColorMap?: ColorMapValue;
 }
 
@@ -3232,10 +3237,11 @@ interface EditorEngineOptions {
   undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
+  bpm?: number; // Set as setTempo(bpm) sets it: the clips a passed arrangement places by ticks move to their beats at it; refused when
   // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
   // asked for one (PlayoutAdapter.setMusicalTime).
   // Throws unless a positive finite number; null takes the default
+  audioTimebase?: Timebase; // Default: 'seconds'. What places the clips of an audio track without a timebase at a tempo change; setAudioTimebase()
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
@@ -3492,15 +3498,18 @@ interface Arrangement {
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
   /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
-   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of the engine that plays, or of the last one;
-   *  before the first engine they are taken as that engine's. */
+   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of its ppqn: that of the engine that
+   *  plays, or of the last one; before the first engine the one the lists were given in, or undefined when they named
+   *  none, and then they are taken as that engine's. */
   readonly musicalTime: MusicalTime;
-  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
-   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips, the loop, the selection,
+  /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
+   *  { ...arrangement.musicalTime, meters }. An empty list
+   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips placed by ticks, the loop, the selection,
    *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
-   *  setMusicalTime(); RangeError for a list that cannot be played or a clip or the loop moved to 2^22 s or past it;
+   *  setMusicalTime(); RangeError for a ppqn that is not a whole number from 1, a list that cannot be played (a time signature off a
+   *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
@@ -3512,7 +3521,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v13'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v14'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3549,7 +3558,7 @@ interface EngineState {
   selectionStart: number; // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
   masterVolume: number; // linear gain, 0 or more (default 1.0)
-  loopStart: number; // Seconds; setTempo() moves both, as the clips. Guaranteed: loopStart <= loopEnd
+  loopStart: number; // Seconds; setTempo() moves both, as clips placed by ticks. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
   bpm: number; // The tempo at the start of the timeline; one set at a later tick does not change it
@@ -3589,13 +3598,13 @@ interface RecordingTake {
 //   where the next play() begins, wherever the adapter's transport is), getAudibleTime() (what is heard: while
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
 //   outputLatency, which the app gave, else what the browser reports, else 0)
-// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
+// State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setAudioTimebase(timebase), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip with a startTick, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
+//   before anything changes, when the tempo would move a clip placed by ticks, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   Another tempo throws an Error while something plays or waits to, and during a take: pause or stop first.
-//   setTempo() moves the clips that have a startTick, the loop region, the selection, the position at rest and where
+//   setTempo() moves the clips placed by ticks, the loop region, the selection, the position at rest and where
 //   stop() returns: all stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()
@@ -3629,8 +3638,6 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
-//   musicalTimePpqn(arrangement): number | null — the ppqn the ticks of `arrangement.musicalTime` are counted in: that
-//   of the engine that plays it, or of the last one; null before the first.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
@@ -6660,12 +6667,15 @@ interface TempoChange {
  *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
  *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
+  /** The ticks of a quarter note in both lists: a whole number from 1. Left out:
+   *  those of whoever reads them (for an arrangement, of the engine that plays it). */
+  readonly ppqn?: number;
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
 }
 
-/** Converts with `time`, whose ticks are counted in `ppqn`: seconds and ticks, not rounded, and the meters. An
- *  empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
+/** Converts with `time` between seconds and ticks of `ppqn`, not rounded, and gives the meters in those ticks. The
+ *  lists are counted in their own `ppqn`, or in this one when they name none. An empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
 function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
 
 /** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */

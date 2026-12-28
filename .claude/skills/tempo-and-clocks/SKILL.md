@@ -121,7 +121,7 @@ What else follows (added):
 - **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
 - **A tick needs its ppqn,** and two are in use here: the skill `ppqn`.
 - **Round once, at the edge.** `secondsToTicksExact` for a position between ticks, `secondsToTicks` for a whole one (`packages/transport/CLAUDE.md`, "Dual Coordinate System"). Clip times are compared on the grid of `packages/core/src/clipTime.ts` (root `CLAUDE.md`, "Clip-Time Math").
-- **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`). On an arrangement without an engine yet, the bar lines cannot be checked: the first engine does that, and leaves out a list that does not fit (skill `ppqn`).
+- **A time signature starts on a bar line of the one before it, or is refused:** core's `meterEntriesProblem` (`packages/core/src/utils/tempoMeterRules.ts`). On an arrangement without an engine yet, the bar lines of lists that name no ppqn cannot be checked: the first engine does that, and leaves out a list that does not fit (skill `ppqn`).
 - **The native transport's clock is the audio context's frame count** (`packages/transport/src/core/clock.ts`). The timer only wakes the scheduler, and a sound starts at a time worked out from the clock's anchor. An event time goes through `Clock.toAudioTime()`.
 - **Tone.js calls back on whole ticks,** so our events sit on a whole tick and are given their exact time. Its Transport runs at the arrangement's tempos, for what an app schedules on it in beats; the place of a clip is computed from the audio clock and never from Tone's ticks. `SongTempo`, `packages/playout/src/songTempo.ts` (`packages/playout/CLAUDE.md`, "Tempos and Time Signatures").
 - **The tempos change only at rest:** another tempo throws while something plays or waits to, and during a take (`packages/engine/src/arrangement/tempoRefusal.ts`; #1384 for live changes). Time signatures can change at any time.
@@ -129,12 +129,13 @@ What else follows (added):
 
 ## Here: what stays put when the tempo changes
 
-An audio clip with a `startTick` is on the ticks timebase without a stretch. There is no samples timebase to choose while an engine plays: the engine gives every clip a tick (`packages/engine/CLAUDE.md`). An editor for fitting a grid to a recording needs one first (#1062).
+The track says what places its clips: `timebase: 'seconds' | 'ticks'` (`packages/engine/CLAUDE.md`, "What places a clip"). A MIDI track is always `'ticks'`. An audio track without one goes by the engine's `audioTimebase`: seconds, or ticks in `<daw-editor scale-mode="beats">`. In ticks nothing is stretched. Fitting a grid to a recording is done with the recording in seconds.
 
 | Thing                                                   | Keeps                     | Consequence                                                                                                                                                                                        |
 | ------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The start of a clip (`startTick`)                       | its beat                  | `start` in seconds is worked out again                                                                                                                                                             |
-| `duration` and `offset` of a clip                       | seconds                   | clips that touch overlap at a faster tempo and leave a gap at a slower one                                                                                                                         |
+| The start of a clip on a track in ticks                 | its beat                  | `start` in seconds is worked out again                                                                                                                                                             |
+| The start of a clip on a track in seconds               | its place in time         | `startTick` is worked out again, and the bar lines move past it                                                                                                                                    |
+| `duration` and `offset` of a clip                       | seconds                   | on a track in ticks, clips that touch overlap at a faster tempo and leave a gap at a slower one                                                                                                    |
 | The sound in an audio clip                              | its own speed             | nothing is stretched                                                                                                                                                                               |
 | Notes in a MIDI clip (`MidiNoteData`)                   | seconds from the clip     | the clip starts on its beat, its later notes do not stay on theirs (decided 2026-12-27, not on `dev` when this was written: notes are kept in beats and the clip's length follows, #1234, part 1c) |
 | The loop                                                | its beats                 | `packages/engine/src/loopRegion.ts`                                                                                                                                                                |
@@ -158,7 +159,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - Any correction between two audio clocks.
 - A song start other than 0 s, or a bar number other than 1 at tick 0.
 - Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
-- Time stretch and warp points (`warp-markers`), or a clip that says whether it follows beats or seconds (#1062, and #1384 for a tempo change while audio plays).
+- Time stretch and warp points (`warp-markers`) (#1062), and a tempo change while audio plays (#1384).
 - Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
 
 ## Tests that find timing bugs

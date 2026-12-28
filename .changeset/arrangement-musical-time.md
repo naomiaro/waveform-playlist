@@ -7,7 +7,7 @@
 '@dawcore/components': patch
 ---
 
-The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime({ tempos, meters })` replaces them; the clips, the loop, the selection and the cursor move with their beats, only while nothing plays or records. `createArrangement` and `useCreateArrangement` take them as the option `musicalTime`. It is no undo step. `engine.setTempo()` and the `bpm`, `timeSignature` and `meterEntries` of `<daw-editor>` ask the arrangement.
+The arrangement owns the tempos and time signatures, and nothing else keeps them. `arrangement.musicalTime` reads them, before the first engine, while one plays and between two, and `arrangement.setMusicalTime({ tempos, meters })` replaces them; the clips that are placed by ticks, the loop, the selection and the cursor move with their beats, only while nothing plays or records. `createArrangement` and `useCreateArrangement` take them as the option `musicalTime`. It is no undo step. `engine.setTempo()` and the `bpm`, `timeSignature` and `meterEntries` of `<daw-editor>` ask the arrangement.
 
 **The Tone.js adapter plays several tempos and ramps:** clips, MIDI notes, the loop, bounded plays and the exported file, as the native transport does. It threw for a tempo at a tick.
 
@@ -19,6 +19,6 @@ The arrangement owns the tempos and time signatures, and nothing else keeps them
 
 In `<daw-editor>`, `timeSignature` and `meterEntries` reach the adapter, so the metronome counts in the meter the ruler shows, and the time signatures of the arrangement are drawn. The editor keeps no tempo and no time signature of its own: `bpm`, `timeSignature` and `meterEntries` read and set those of the arrangement it plays now, with or without an adapter. An arrangement handed in keeps its own, or is at 120 bpm and 4/4 when it has none, also with a `bpm` attribute on the editor: set `editor.bpm` after handing it in. Each new engine went back to the page's `bpm`. `timeSignature` is refused with a warning while there are several time signatures, as `bpm` is for several tempos: clear `meterEntries` first, which leaves the first one. Before the first engine, a `meterEntries` list set at another `ppqn` than the adapter's keeps its ticks when they are bar lines there too, now with a warning. With both `secondsToTicks` and `ticksToSeconds` set, `bpm` reaches no adapter. An annotation edge that is held while the time signature changes goes back, in both editors.
 
-New in core: `tempoOf(musicalTime, ppqn)`, which converts between seconds and ticks. New in engine, for an editor: `musicalTimePpqn(arrangement)`, the ppqn those ticks are counted in.
+New in core: `tempoOf(musicalTime, ppqn)`, which converts between seconds and ticks.
 
 **Breaking:** `TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved from `@dawcore/transport` to `@waveform-playlist/core`, where ticks are plain numbers. `@dawcore/transport` does not export them any more.

@@ -46,8 +46,8 @@ The user says "this point in the audio is bar 5, beat 1". The editor keeps that 
 
 - **A beat map:** core's `detectMeterChanges(beats, firstBeatTick, ppqn)` turns numbered beats into time signatures. It counts every beat as a quarter, so 6/8 tracked in eighths comes out as 6/4, a missed beat as a bar of 3/4, and a missed downbeat as one of 7/4. The worked example, with the bar before the first downbeat, is `examples/dawcore-native/beat-map-grid.html`; the formula is in `packages/dawcore/notes/tempo-and-midi.md`, "Variable Tempo".
 - **One tempo per beat interval, unrounded:** `bpm = 60 / (next - this)`. The errors of the detected beats then stay in place. Rounding the tempos to whole numbers makes the beats drift from the audio.
-- **Give all the tempos in one `arrangement.setMusicalTime()`.** One `setTempo()` per beat moves every clip each time.
-- **The clip moves with the tempos** when it has a `startTick`: set its place from the finished map, not before it.
+- **Give all the tempos in one `arrangement.setMusicalTime()`.** One `setTempo()` per beat works out every clip each time.
+- **The clip moves with the tempos** when its track is in ticks (`timebase`): keep a recording in seconds while its grid is fitted, or set its place from the finished map, not before it.
 - **Where the grid and the audio part tells the fault:** a constant offset is the tempo or the place of the lead-in before the first beat; an offset that grows is the tempos of the beats.
 
 ## When detection is wrong (added)

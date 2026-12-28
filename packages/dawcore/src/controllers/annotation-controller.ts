@@ -244,10 +244,13 @@ export class AnnotationController implements ReactiveController {
    * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
    * seconds set on a live tick-based annotation is refused), its store is
    * subscribed to (each change sweeps and redraws), and the sweep runs once.
+   * The lanes are in the page's order of the elements.
    */
   handleTrackConnected(el: DawAnnotationTrackElement): void {
     if (this._tracks.includes(el)) return;
-    this._tracks = [...this._tracks, el];
+    // All of them, not `el` alone: a move of another one can still be on its way here.
+    const inPage = Array.from(this._host.querySelectorAll('daw-annotation-track'));
+    this._tracks = [...this._tracks, el].sort((a, b) => inPage.indexOf(a) - inPage.indexOf(b));
     el._isDrawnByEditor = true;
     const owner = trackOwner(el);
     const stopStore = owner.subscribe(() => {

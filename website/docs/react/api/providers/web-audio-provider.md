@@ -415,7 +415,7 @@ interface AnnotationOptionsContextValue {
 ```typescript
 interface LoopContextValue {
   isLoopEnabled: boolean;
-  loopStart: number; // seconds; a tempo change moves both, as the clips
+  loopStart: number; // seconds; a tempo change moves both, to stay on their beats
   loopEnd: number;
 }
 ```

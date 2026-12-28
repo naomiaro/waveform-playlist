@@ -30,6 +30,21 @@ describe('a step of a glide', () => {
   });
 });
 
+it('lists that name another ppqn give the same steps', () => {
+  const listsAt = (ppqn: number) => ({
+    ppqn,
+    tempos: [
+      { tick: 0, bpm: 120 },
+      { tick: 2 * ppqn, bpm: 60 },
+    ],
+    meters: [],
+  });
+  const named = createSongMap(listsAt(480), 192, 192);
+  expect(named.stepFrom(0, Infinity)).toEqual({ bpm: 120, until: 1 });
+  expect(named.stepFrom(2, Infinity)).toEqual({ bpm: 60, until: Infinity });
+  expect(named.tickAt(2)).toBe(createSongMap(listsAt(192), 192, 192).tickAt(2));
+});
+
 describe('a step of a Tone that is a few ticks off', () => {
   it('ends at the limit', () => {
     expect(map.stepFromTick(1, map.tickAt(1) + 1, 1.02).until).toBeCloseTo(1.02, 9);

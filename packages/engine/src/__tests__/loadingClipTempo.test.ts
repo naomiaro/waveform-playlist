@@ -8,7 +8,7 @@ import {
   type LoadingClip,
 } from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, playAt } from './helpers/mapAdapter';
 
 const buffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
