@@ -73,16 +73,16 @@
     editor.addEventListener('daw-track-ready', (e) => addLog('track-ready: ' + e.detail.trackId));
     editor.addEventListener('daw-error', (e) => addLog('error: ' + e.detail.operation + ' — ' + String(e.detail.error)));
 
-    // C major scale, quarter notes (~120 BPM = 0.5s per beat)
+    // C major scale, quarter notes
     const notes = [
-      { midi: 60, name: 'C4', time: 0.0, duration: 0.5, velocity: 0.8 },
-      { midi: 62, name: 'D4', time: 0.5, duration: 0.5, velocity: 0.7 },
-      { midi: 64, name: 'E4', time: 1.0, duration: 0.5, velocity: 0.7 },
-      { midi: 65, name: 'F4', time: 1.5, duration: 0.5, velocity: 0.7 },
-      { midi: 67, name: 'G4', time: 2.0, duration: 0.5, velocity: 0.8 },
-      { midi: 69, name: 'A4', time: 2.5, duration: 0.5, velocity: 0.7 },
-      { midi: 71, name: 'B4', time: 3.0, duration: 0.5, velocity: 0.7 },
-      { midi: 72, name: 'C5', time: 3.5, duration: 0.5, velocity: 0.9 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 62, name: 'D4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
+      { midi: 64, name: 'E4', startBeat: 2, durationBeats: 1, velocity: 0.7 },
+      { midi: 65, name: 'F4', startBeat: 3, durationBeats: 1, velocity: 0.7 },
+      { midi: 67, name: 'G4', startBeat: 4, durationBeats: 1, velocity: 0.8 },
+      { midi: 69, name: 'A4', startBeat: 5, durationBeats: 1, velocity: 0.7 },
+      { midi: 71, name: 'B4', startBeat: 6, durationBeats: 1, velocity: 0.7 },
+      { midi: 72, name: 'C5', startBeat: 7, durationBeats: 1, velocity: 0.9 },
     ];
 
     await editor.addTrack({

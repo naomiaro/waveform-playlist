@@ -10,8 +10,8 @@ import { test, expect } from '@playwright/test';
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 const NOTES = [
-  { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-  { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
+  { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+  { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
 ];
 
 test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () => {

@@ -83,6 +83,9 @@ export default [
       ...tsPlugin.configs.recommended.rules,
       'no-undef': 'off',
       'no-unused-vars': 'off',
+      // The TypeScript rule knows function overloads.
+      'no-redeclare': 'off',
+      '@typescript-eslint/no-redeclare': 'error',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
       '@typescript-eslint/no-unused-vars': [

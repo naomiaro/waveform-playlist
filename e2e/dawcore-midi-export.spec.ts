@@ -33,8 +33,10 @@ const PROBE = `
       })
     };
   };
-  const note = (midi, time, duration) =>
-    ({ midi, name: 'C4', time, duration, velocity: 0.8, channel: 0 });
+  /** Times in seconds: a beat is half a second. */
+  const note = (midi, time, duration) => ({
+    midi, name: 'C4', startBeat: time * 2, durationBeats: duration * 2, velocity: 0.8, channel: 0
+  });
   const NOTES = [note(60, 0, 1.5), note(64, 1, 0.4), note(67, 2, 0.5)];
 
   /** An editor with one MIDI track: notes from 1 s on, the last one to the end of its clip. */

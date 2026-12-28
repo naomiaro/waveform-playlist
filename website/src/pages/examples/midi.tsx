@@ -91,8 +91,8 @@ export default function MidiExamplePage(): React.ReactElement {
             <li>Per-track close buttons and Clear All</li>
           </ul>
           <p>
-            The <code>@dawcore/midi</code> package parses the file and builds the tracks; it plays nothing. It outputs{' '}
-            <code>ClipTrack[]</code> with <code>midiNotes</code> on each clip. The playout layer
+            The <code>@dawcore/midi</code> package parses the file and builds the tracks; it plays nothing. The notes are in beats, and{' '}
+            <code>addMidiTracks()</code> gives an empty timeline the tempos of the file. The playout layer
             automatically routes these to <code>SoundFontToneTrack</code> (realistic instrument
             samples) or <code>MidiToneTrack</code> (Tone.js PolySynth fallback) for synthesis.
           </p>

@@ -39,7 +39,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
           });
           const ring = (midi, channel) => adapter.prepareMidiRender({ id: 'R', clips: [{
             start: 0, duration: 1, offset: 0,
-            midiNotes: [{ midi, name: 'C4', time: 0, duration: 1, velocity: 1, channel }]
+            midiNotes: [{ midi, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 1, channel }]
           }] }).endTime - 1;
           const release = (synth) => Number(synth.get().envelope.release);
           const found = {
@@ -63,7 +63,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
             })
           } : undefined;
           adapter.setSoundFontCache(soundFontCache);
-          const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 1, channel: 0 }];
+          const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1, channel: 0 }];
           const track = {
             id: 'M', name: 'M', kind: 'midi', volume: 0.5, pan: 0, muted: false, soloed: false,
             clips: [{ id: 'c', start: 0, duration: 1, offset: 0, midiNotes: notes }]
@@ -104,7 +104,7 @@ test('MIDI WAV levels match the live track chain', TAGS, async ({ page, baseURL 
         };
         // A note through a delay of its track: it is heard half a second later.
         window.measureDelay = async () => {
-          const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.2, velocity: 1, channel: 0 }];
+          const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 0.4, velocity: 1, channel: 0 }];
           const track = {
             id: 'M', name: 'M', kind: 'midi', volume: 0.5, pan: 0, muted: false, soloed: false,
             clips: [{ id: 'c', start: 0, duration: 1, offset: 0, midiNotes: notes }]
@@ -212,7 +212,7 @@ for (const voice of ['synth', 'SoundFont']) {
             decayVolEnv: 0.01, sustainVolEnv: 1, releaseVolEnv: 0.5
           })
         };
-        const note = (time) => ({ midi: 60, name: 'C4', time, duration: 0.2, velocity: 1 });
+        const note = (time) => ({ midi: 60, name: 'C4', startBeat: time * 2, durationBeats: 0.4, velocity: 1 });
         const track = {
           id: 'M', name: 'M', kind: 'midi', volume: 1, pan: 0, muted: false, soloed: false,
           clips: [{
@@ -305,7 +305,7 @@ test(
       id: 'M', name: 'M', kind: 'midi', volume: 1, pan: 0, muted: false, soloed: false,
       clips: [{
         id: 'c', start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1,
-        midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.2, velocity: 1 }]
+        midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 0.4, velocity: 1 }]
       }]
     };
     function App() {

@@ -61,15 +61,21 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
       for (const time of times) {
         for (let i = 0; i < rate / 20; i++) data[time * rate + i] = Math.random() * 1.6 - 0.8;
       }
+      const clipStart = transport.tickToTime(startTick);
       const midiNotes = times.map((time) => ({
         midi: 60,
         name: 'C4',
-        time,
-        duration: 0.05,
+        startBeat: (transport.timeToTick(clipStart + time) - startTick) / adapter.ppqn,
+        durationBeats: 0.05,
         velocity: 1,
       }));
-      const start = transport.tickToTime(startTick);
-      const times_ = { start, startTick, offset: 0, duration: seconds, sourceDuration: seconds };
+      const times_ = {
+        start: clipStart,
+        startTick,
+        offset: 0,
+        duration: seconds,
+        sourceDuration: seconds,
+      };
       const content = kind === 'midi' ? { midiNotes } : { audioBuffer, gain: 1 };
       api.arrangement.addTrack({
         id: 't',
@@ -86,7 +92,7 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
         const spectrogramConfig = { fftSize: 64, hopSize: 16 };
         await api.updateTrack('t', { renderMode: 'spectrogram', spectrogramConfig });
       }
-      return times.map((s) => (transport.timeToTick(start + s) - startTick) / ticksPerPixel);
+      return times.map((s) => (transport.timeToTick(clipStart + s) - startTick) / ticksPerPixel);
     },
     {
       src: SRC,

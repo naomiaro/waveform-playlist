@@ -1,5 +1,5 @@
 import { sitePath } from '../../utils/sitePath';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
 import { Accessibility } from '@dnd-kit/dom';
@@ -140,16 +140,14 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
     handleDragStart(event);
   };
 
-  // The collision modifier takes a function for `tracks`, so the modifiers
-  // array is not rebuilt when the tracks change (a move or a trim, once each
-  // on release).
-  const getTracks = useCallback(() => arrangement.getTracks(), [arrangement]);
+  // The collision modifier reads the tracks and the tempo of the arrangement at
+  // each move, so the modifiers array is not rebuilt when they change.
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }),
+      ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
     ],
-    [getTracks, samplesPerPixel, sampleRate]
+    [arrangement, samplesPerPixel, sampleRate]
   );
 
   return (
