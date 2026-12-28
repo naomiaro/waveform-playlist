@@ -140,7 +140,9 @@ AudioBufferSourceNode (native, one-shot, created per play/loop)
 
 **PolySynth calling convention:** Wrapping a monophonic synth changes the API — `MetalSynth.triggerAttackRelease(duration, time, velocity)` becomes `PolySynth<MetalSynth>.triggerAttackRelease(note, duration, time, velocity)`. Missing the note arg passes duration as frequency (e.g., 0.06 Hz = inaudible).
 
-**A MIDI clip is a window on its notes.** `MidiClipInfo.offset` / `duration` select the part of `notes` the clip plays; a split gives both halves the whole list. Both paths that start notes keep to the window: the Transport events (filter + clamp in the constructor) and `startMidClipSources` (playback starting inside a clip, a loop wrap, `resumeTrackMidPlayback`) read the one list `scheduleClipNotes` makes (`src/midiPart.ts`, with `noteInWindow`). Same in `SoundFontToneTrack`.
+**The notes of a clip are in beats, and playout gives them their seconds** with core's `timedNotes(clip, tempo)`, at the tempos the adapter was told (`_noteTempo`, set in `setMusicalTime` once nothing can throw any more, and kept when an engine lets go, so that an export after it still has them). A tempo change needs nothing here: the engine sends the MIDI tracks again.
+
+**A MIDI clip is a window on its notes.** `MidiClipInfo.notes` are `TimedNote`s, in seconds from the start of the clip, and `duration` says how much of them it plays; a split gives both halves the whole list. `noteInWindow` leaves out a part no longer than a microsecond (`SHORTEST_SECONDS`): a note that ends where the clip starts can reach into it by a rounding error. Both paths that start notes keep to the window: the Transport events (filter + clamp in the constructor) and `startMidClipSources` (playback starting inside a clip, a loop wrap, `resumeTrackMidPlayback`) read the one list `scheduleClipNotes` makes (`src/midiPart.ts`, with `noteInWindow`). Same in `SoundFontToneTrack`.
 
 **Test mocking:** `src/__tests__/MidiToneTrack.test.ts` uses a `polySynthCallCount` counter in the PolySynth mock to differentiate melodic (first call) from percussion synths (subsequent calls). Reset in `beforeEach`.
 

@@ -85,7 +85,7 @@ The prop is required: without it (or with a value that is not an object) the pro
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
-A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. The new engine plays every tempo and time signature of the arrangement (`arrangement.musicalTime`). `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
+A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. The new engine plays every tempo and time signature of the arrangement (`arrangement.musicalTime`; `useMusicalTime(arrangement)` in a component). `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
 
 Audio starts loading when the provider has its first adapter: nothing is fetched before. See [Loading Audio](/docs/react/guides/loading-audio).
 
@@ -440,7 +440,7 @@ interface SelectedClipIdContextValue {
 
 ```typescript
 interface UndoRedoContextValue {
-  canUndo: boolean;
+  canUndo: boolean; // whether undo() does something now: a step that brings back another tempo waits until nothing plays
   canRedo: boolean;
 }
 ```

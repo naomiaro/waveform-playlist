@@ -42,7 +42,7 @@ So quintuplets are exact at 960 and not at 192, and septuplets at neither. Place
 - **Up by a whole factor is exact, down is not.** From 960 to 192 and back changes 4 ticks out of 5, by up to 2. From 192 to 960 and back changes none.
 - **Rescale from the value first given, each time,** and not from the last rescaled one.
 - **Two different ticks can become one.** What must stay apart (two tempos, two notes) needs a rule for that.
-- **What outlives one resolution is better kept in quarter notes,** which can be a fraction and need no ppqn beside them. That is the ruling for the notes of a MIDI clip (maintainer, 2026-12-27, #1234; not built when this was written).
+- **What outlives one resolution is better kept in quarter notes,** which can be a fraction and need no ppqn beside them. That is the rule for the notes of a MIDI clip (maintainer, 2026-12-27): `startBeat` and `durationBeats`. The arrangement keeps the place of the clip itself in quarter notes too, not rounded, and shows it in the engine's ticks (`packages/engine/src/arrangement/midiPlaces.ts`).
 
 ## Here
 
@@ -56,7 +56,7 @@ So quintuplets are exact at 960 and not at 192, and septuplets at neither. Place
 - **The arrangement remembers which ppqn its ticks are in** and converts its clips, tempos and time signatures when an engine with another attaches (`rescaleTick` in `packages/engine/src/arrangement/ticks.ts`; `packages/engine/CLAUDE.md`, "Attach prepares every state").
 - **Before an arrangement's first engine nothing is rescaled:** its ticks, of clips, tempos and time signatures alike, are taken as that engine's, except tempos and time signatures given with their own (`setMusicalTime({ ppqn, tempos, meters })`). Tick 3840 is bar 2 at 960 and bar 3 at 480 (4/4), with no error. Time signatures that do not fit the engine's ppqn are all left out, with a warning, and the song is in 4/4. `<daw-editor>` warns when its `meterEntries` were written for another ppqn (maintainer, 2026-12-27: a warning and no conversion, since converting that list alone would part it from the clips placed by tick).
 - **Ticks can be fractions on the way:** `secondsToTicksExact`. Round once, where a whole one is stored.
-- **A MIDI file has a division of its own.** `@dawcore/midi` hands out seconds, so it never reaches the app.
+- **A MIDI file has a division of its own.** `@dawcore/midi` gives the notes in quarter notes, and the file's tempos and time signatures with their `ppqn` (`musicalTime`), which `setMusicalTime()` converts. The clips start in seconds, so they name no ppqn.
 
 ## Tests
 

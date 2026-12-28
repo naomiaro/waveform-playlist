@@ -116,7 +116,7 @@ What else follows (added):
 
 ## Here: who owns what
 
-- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. An editor keeps no tempo beside it (maintainer, 2026-12-27): `<daw-editor bpm>` sets the arrangement there is, and one handed in plays at its own tempo, or at 120. With both tick callbacks set, the editor's `bpm` is only a number to show, and with several tempos it is ignored with a warning. The engine tells the adapter; neither the engine nor an editor reads a tempo from one (the WAM bridge asks the native transport). `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
+- **The arrangement is the one owner of tempos and time signatures (maintainer, 2026-12-26).** Read `arrangement.musicalTime`, change it with `arrangement.setMusicalTime()`. `engine.setTempo()` and the properties of `<daw-editor>` are requests to it. An editor keeps no tempo beside it (maintainer, 2026-12-27): `<daw-editor bpm>` sets the arrangement there is, and one handed in plays at its own tempo, or at 120. With both tick callbacks set, the editor's `bpm` is only a number to show, and with several tempos it is ignored with a warning. A tempo change is an undo step only when asked (`{ undoable: true }`), and such a step is undone only at rest. A React component reads the tempos with `useMusicalTime(arrangement)`. The engine tells the adapter; neither the engine nor an editor reads a tempo from one (the WAM bridge asks the native transport). `packages/engine/src/musicalTime.ts`, `packages/engine/CLAUDE.md`.
 - **Convert with core's `tempoOf(musicalTime, ppqn)`,** or `TempoMap` for more (`packages/core/src/tempoMap.ts`). `60 / bpm` in a new place is a bug as soon as there are two tempos. The map does steps, linear ramps and curves exactly in both directions, and is immutable: whoever keeps one gets the next one from its owner.
 - **`bpm` counts quarter notes, in every time signature.** A tick is `1 / ppqn` of a quarter; the beat of 6/8 is an eighth, `ppqn / 2` ticks.
 - **A tick needs its ppqn,** and two are in use here: the skill `ppqn`.
@@ -131,16 +131,17 @@ What else follows (added):
 
 The track says what places its clips: `timebase: 'seconds' | 'ticks'` (`packages/engine/CLAUDE.md`, "What places a clip"). A MIDI track is always `'ticks'`. An audio track without one goes by the engine's `audioTimebase`: seconds, or ticks in `<daw-editor scale-mode="beats">`. In ticks nothing is stretched. Fitting a grid to a recording is done with the recording in seconds.
 
-| Thing                                                   | Keeps                     | Consequence                                                                                                                                                                                        |
-| ------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The start of a clip on a track in ticks                 | its beat                  | `start` in seconds is worked out again                                                                                                                                                             |
-| The start of a clip on a track in seconds               | its place in time         | `startTick` is worked out again, and the bar lines move past it                                                                                                                                    |
-| `duration` and `offset` of a clip                       | seconds                   | on a track in ticks, clips that touch overlap at a faster tempo and leave a gap at a slower one                                                                                                    |
-| The sound in an audio clip                              | its own speed             | nothing is stretched                                                                                                                                                                               |
-| Notes in a MIDI clip (`MidiNoteData`)                   | seconds from the clip     | the clip starts on its beat, its later notes do not stay on theirs (decided 2026-12-27, not on `dev` when this was written: notes are kept in beats and the clip's length follows, #1234, part 1c) |
-| The loop                                                | its beats                 | `packages/engine/src/loopRegion.ts`                                                                                                                                                                |
-| An annotation                                           | beats if it is tick-based | one with seconds alone keeps its seconds                                                                                                                                                           |
-| The selection, the cursor and the place Stop returns to | their beats               | `tempoMove` in `packages/engine/src/musicalTime.ts` keeps the exact beat of each, so many changes do not drift                                                                                     |
+| Thing                                                   | Keeps                                           | Consequence                                                                                                                          |
+| ------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| The start of a clip on a track in ticks                 | its beat                                        | `start` in seconds is worked out again                                                                                               |
+| The start of a clip on a track in seconds               | its place in time                               | `startTick` is worked out again, and the bar lines move past it                                                                      |
+| `duration` and `offset` of an audio clip                | seconds                                         | on a track in ticks, clips that touch overlap at a faster tempo and leave a gap at a slower one                                      |
+| The sound in an audio clip                              | its own speed                                   | nothing is stretched                                                                                                                 |
+| The length and offset of a MIDI clip                    | ticks                                           | the seconds are worked out again, also when a move takes the clip to another tempo (`packages/engine/src/arrangement/midiPlaces.ts`) |
+| Notes in a MIDI clip (`MidiNoteData`)                   | quarter notes from where the clip's notes begin | their seconds are stored nowhere: `timedNotes` to play them, `beatPixels` to draw them (core)                                        |
+| The loop                                                | its beats                                       | `packages/engine/src/loopRegion.ts`                                                                                                  |
+| An annotation                                           | beats if it is tick-based                       | one with seconds alone keeps its seconds                                                                                             |
+| The selection, the cursor and the place Stop returns to | their beats                                     | `tempoMove` in `packages/engine/src/musicalTime.ts` keeps the exact beat of each, so many changes do not drift                       |
 
 A new kind of thing on the timeline gets a row in this table in its design. When a value has seconds and ticks, one is the source and the other is computed from it.
 
@@ -148,8 +149,8 @@ A new kind of thing on the timeline gets a row in this table in its design. When
 
 - **A beat map:** the skill `beat-detection`.
 - **No song start:** tick 0 is 0 s and bar 1, with no offset and no renumbering. So the beat map example (`examples/dawcore-native/beat-map-grid.html`) does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
-- **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in seconds, with all the file's tempos worked in, but reports only its first tempo and first time signature. The song's grid therefore does not fit a file with several.
-- **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform, notes and spectrogram take the same ones.
+- **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes in quarter notes, and every tempo and time signature of the file in its own ticks. A song with no tracks and no tempo set takes them (`takeMidiTempos`, for both editors); any other keeps its own, and the notes follow it.
+- **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform and spectrogram take the same ones. Its notes go through `beatPixels`, which reads the tempo itself.
 
 ## Not here
 
@@ -160,7 +161,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - A song start other than 0 s, or a bar number other than 1 at tick 0.
 - Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
 - Time stretch and warp points (`warp-markers`) (#1062), and a tempo change while audio plays (#1384).
-- Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them only when the page sets `secondsToTicks` and `ticksToSeconds`.
+- Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them, from the arrangement or from the page's `secondsToTicks` and `ticksToSeconds`.
 
 ## Tests that find timing bugs
 

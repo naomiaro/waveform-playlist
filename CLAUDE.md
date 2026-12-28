@@ -453,7 +453,9 @@ interface AudioClip {
 }
 ```
 
-**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo); `createMidiClip()` for a MIDI clip. `AudioClip` and `MidiClip` are two types with the same time fields, `TrackClip` is either (`isMidiClip` narrows): only an audio clip has a gain, fades and a `src`. The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
+**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo); `createMidiClip()` for a MIDI clip. `AudioClip` and `MidiClip` are two types with the same time fields in seconds, `TrackClip` is either (`isMidiClip` narrows): only an audio clip has a gain, fades and a `src`. The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
+
+**A MIDI clip follows the tempo in all its times.** Its notes are in quarter notes from where they begin (`startBeat`, `durationBeats`), its start, length and offset in ticks (`startTick`, `durationTicks`, `offsetTicks`), and the arrangement works the seconds out from them (`packages/engine/CLAUDE.md`, "A MIDI clip follows the tempo in all its times"). An audio clip keeps `duration` and `offset` in seconds, also on a track in ticks (maintainer, 2026-12-28).
 
 ### Hybrid Canvas + DOM
 

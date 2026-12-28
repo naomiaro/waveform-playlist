@@ -397,7 +397,7 @@ editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires da
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
 editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning). It is the arrangement's (musicalTime), undefined when that has fewer than two; the ruler and grid then draw timeSignature
 editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
-editor.canUndo: boolean              // Has undo history
+editor.canUndo: boolean              // Whether undo() does something now (a step with another tempo waits for rest)
 editor.canRedo: boolean              // Has redo history
 editor.arrangement.undoLimit: number // Read-only max undo steps (default 100)
 editor.engine: EditorEngine | null // Direct engine access; null until the editor is connected with an adapter
@@ -1396,27 +1396,22 @@ interface MidiLoadOptions {
   signal?: AbortSignal;
   /** A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with a TimeoutError */
   stallTimeout?: number;
-  /** Left out: the call is one undo step for all its tracks. false: no step, for content the page loads itself (#994) */
+  /** Left out: one undo step for all the call's tracks, and one before it for tempos the song takes. false: no step, for content the page loads itself (#994) */
   undoable?: boolean;
 }
 
 interface MidiLoadResult {
   trackIds: TrackId[];                  // IDs of the tracks added (no <daw-track> element is created, #848)
-  bpm: number;                          // Tempo from MIDI header (or 120)
-  timeSignature: [number, number];      // e.g., [4, 4]
-  duration: number;                     // Total duration in seconds
+  musicalTime: MusicalTime;             // Every tempo and time signature of the file, whether the song took them or not
+  durationBeats: number;                // Where the last note ends, in quarter notes from the beginning of the file
   name: string;                         // Song name from header (empty if absent)
 }
 ```
 
 ```javascript
 // Load multi-track MIDI: one track per MIDI track, with no <daw-track> element (#848)
-const { trackIds, bpm, timeSignature } = await editor.loadMidi('/midi/song.mid');
+const { trackIds } = await editor.loadMidi('/midi/song.mid');
 console.log('Created tracks:', trackIds);
-
-// Apply tempo from MIDI file (caller decides — loadMidi never mutates editor state implicitly)
-editor.bpm = bpm;
-editor.timeSignature = timeSignature;
 
 // Position on timeline
 await editor.loadMidi('/midi/bridge.mid', { startTime: 30.0 });
@@ -1424,13 +1419,14 @@ await editor.loadMidi('/midi/bridge.mid', { startTime: 30.0 });
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls. Each track's clip carries `midiNotes` data for the piano-roll renderer. Track names are derived from the MIDI file (instrument name, channel, or GM program name).
 
+**Tempos:** a song with no tracks and no tempo set takes the tempos and time signatures of the file. Any other song keeps its own, and the notes follow it, since they are in quarter notes. The tempos are an undo step of their own, before the one of the tracks.
+
 **Cleanup-on-failure:** if any of the N track creations fails, `loadMidi` removes all successfully-created tracks, with no undo step, before rejecting — the editor returns to its pre-call state. An abort of `options.signal` (or a swap of `editor.arrangement`) in any phase does the same and rejects with the signal's reason (#848).
 
 **Deferred to future versions:**
 
 - `flatten` option (needs a "hidden audio-only track" primitive in dawcore)
 - `name` override (ambiguous semantics with multi-track files)
-- Auto-applied tempo / time signature (currently caller does `editor.bpm = result.bpm`)
 
 For programmatic MIDI (no file), give the notes to `addTrack`, and change them with `updateClip`:
 
@@ -1439,8 +1435,8 @@ const trackId = await editor.addTrack({
   name: 'Synth Lead',
   midi: {
     notes: [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
     ],
   },
 }); // a MIDI track (kind: 'midi'), with no element

@@ -199,15 +199,35 @@ const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
 </BeatsAndBarsProvider>;
 ```
 
+## The Tempo of the Song
+
+`bpm` and `timeSignature` say what the timescale and the snap draw. What plays goes by the tempos of the arrangement, which MIDI clips follow. `useMusicalTime(arrangement)` reads those, so that the two agree whoever set them (your app, or a MIDI file that brought its own):
+
+```tsx
+import { useMusicalTime } from '@waveform-playlist/browser/web-audio';
+
+const { tempos, meters } = useMusicalTime(arrangement);
+const meter = meters[0];
+
+<BeatsAndBarsProvider
+  bpm={tempos[0]?.bpm ?? 120}
+  timeSignature={meter ? [meter.numerator, meter.denominator] : [4, 4]}
+>
+  <WaveformEditor />
+</BeatsAndBarsProvider>;
+```
+
+The provider takes one tempo and one time signature, so its bars are those of the song up to the first change.
+
 ## Audio That Follows the Tempo
 
-A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats. Audio clips stay where they are, and the bar lines move past them. For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
+A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats with their notes and their length. Audio clips stay where they are, and the bar lines move past them. For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
 
 ```tsx
 audioTrack({ src: '/audio/loop.wav', start: 2, timebase: 'ticks' });
 ```
 
-The audio itself is not stretched: only its start moves. [What Places a Clip](/docs/framework-agnostic/engine#what-places-a-clip) has the rules.
+The audio itself is not stretched: only its start moves, and the clip keeps its length in seconds. [What Places a Clip](/docs/framework-agnostic/engine#what-places-a-clip) has the rules.
 
 ## Temporal Mode Fallback
 

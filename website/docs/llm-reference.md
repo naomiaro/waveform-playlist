@@ -301,6 +301,7 @@ _From `@waveform-playlist/core`; the props are `announcementText` on both provid
  *
  * - `'trackChange'`: a field of a track (its name, how it is drawn).
  * - `'clipChange'`: a clip's fields other than its times (name, gain, fades).
+ * - `'tempoChange'`: the song's tempos or time signatures.
  * - `'several'`: changes of more than one kind.
  */
 type ArrangementEditKind =
@@ -319,6 +320,7 @@ type ArrangementEditKind =
   | 'solo'
   | 'pan'
   | 'panLaw'
+  | 'tempoChange'
   | 'several';
 
 /** A clip as it is after the edit (one that was removed: as it was). */
@@ -357,7 +359,7 @@ interface TrackMoveAnnouncement {
 /** The edit an undo took back, or a redo made again. */
 interface UndoAnnouncement {
   readonly edit: ArrangementEditKind;
-  /** The track, or the clip's track; `''` for `'several'`. */
+  /** The track, or the clip's track; `''` for `'several'` and `'tempoChange'`. */
   readonly track: string;
   /** The clip; `''` for an edit of tracks or of the mix. */
   readonly clip: string;
@@ -1178,15 +1180,27 @@ interface AudioClip {                // Make one with createClipFromSeconds / cr
   readonly src?: ClipSource;                    // The source the clip was loaded from
 }
 
+// A note is in quarter notes ("beats"), so how long it sounds follows from the song's tempos.
+interface MidiNoteData {
+  readonly midi: number;             // 0-127
+  readonly name: string;             // 'C4'
+  readonly startBeat: number;        // Quarter notes from where the clip's notes begin, 0 or more. 1 is one quarter note at every ppqn and in every time signature
+  readonly durationBeats: number;    // Quarter notes, above 0
+  readonly velocity: number;         // 0-1
+  readonly channel?: number;         // 0-indexed; 9 = GM percussion
+}
+
 // A MIDI clip's source is its notes. It has no gain and no fades: its loudness is the track's volume
-// and each note's velocity.
-interface MidiClip {                 // Make one with createMidiClip
+// and each note's velocity. It keeps its beats: its ticks count, and its seconds are worked out from them at the
+// song's tempos (once an engine has counted them), again after a tempo change and after a move to another tempo.
+interface MidiClip {                 // What an arrangement holds. Make one with createMidiClip
   readonly id: ClipId;
-  readonly midiNotes: readonly MidiNoteData[];   // Timed from the start of the source, not of the clip's window; may be empty
+  readonly midiNotes: readonly MidiNoteData[];   // In beats from where the notes begin, not from the clip's window; may be empty
   readonly midiChannel?: number;     // 0-indexed; 9 = GM percussion
   readonly midiProgram?: number;     // 0-127
-  readonly start: number; readonly startTick?: number; readonly duration: number; readonly offset: number;  // As AudioClip's
-  readonly sourceDuration: number;   // Spans the notes, the clip's window (offset + duration) and at least 1 s
+  readonly startTick?: number; readonly durationTicks?: number; readonly offsetTicks?: number;   // Whole ticks. Missing until an engine has given the clip its ticks
+  readonly start: number; readonly duration: number; readonly offset: number;   // Seconds, worked out from the ticks
+  readonly sourceDuration: number;   // Seconds: to the end of the last note or of the clip's window, whichever is later
   readonly name?: string; readonly color?: string;
 }
 
@@ -1205,18 +1219,26 @@ createClipFromTicks(options: /* the same without start, plus */ {
 // runs past the end of the source by more than a sample at 44100 Hz (#1093). Both throw a TypeError for
 // midiNotes: use createMidiClip.
 
+// A MIDI clip on its way into an arrangement: its times may be missing, since only the song knows its tempo.
+type NewMidiClip = Omit<MidiClip, 'start' | 'duration' | 'offset' | 'sourceDuration'> &
+  Partial<Pick<MidiClip, 'start' | 'duration' | 'offset'>>;
+type NewTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (TrackClip | LoadingClip | NewMidiClip)[] };
+
 createMidiClip(options: {
   midiNotes: readonly MidiNoteData[];   // Required; [] for a clip with no notes yet
-  start?: number /* default 0 */; startTick?: number /* needs start, its place in seconds: else a TypeError */;
-  duration?: number /* default: the rest of the source after offset */; offset?: number /* default 0 */;
+  start?: number; startTick?: number;         // Default 0. Each time in seconds or in ticks; the ticks count when both are given
+  duration?: number; durationTicks?: number;  // Default: to the end of the last note, at least one quarter note
+  offset?: number; offsetTicks?: number;      // Default 0: where in the notes the clip starts playing
   midiChannel?: number; midiProgram?: number; name?: string; color?: string;
-}): MidiClip;
-// A TypeError with no midiNotes, or for an audioBuffer or a sourceDuration; the RangeErrors for the time limit
-// and for an offset past the end of the source, as above.
-validMidiNotes(notes): MidiNoteData[];   // Without the notes that cannot be played (time below 0, no length, midi not
-                                         // a whole number 0-127, velocity outside 0-1): a console.warn for each
-midiSourceSeconds(notes, window: { start, offset, duration } | null): number;   // The sourceDuration rule above
-isMidiClip(clip): clip is MidiClip;
+}): NewMidiClip;
+// The arrangement fills in what is missing when the clip enters (arrangement.addTrack / addClip / setTracks / updateTrack,
+// createArrangement): read the clip back from getTracks() for its seconds.
+// A TypeError with no midiNotes, or for an audioBuffer or a sourceDuration; a RangeError at the time limit and for
+// ticks that are not a whole number of 0 or more (of 1 or more for durationTicks).
+validMidiNotes(notes): MidiNoteData[];   // Without the notes that cannot be played (startBeat below 0, no length, midi not
+                                         // a whole number 0-127, velocity outside 0-1): a console.warn for each.
+                                         // Notes in seconds (time, no startBeat) are left out with one warning for all
+isMidiClip(clip): clip is MidiClip;      // For a clip of a NewTrack: MidiClip | NewMidiClip
 
 // Clip times are compared on one grid: whole units, 282,240,000 per second (every common sample rate
 // divides it). Doubles in seconds cannot be compared exactly; units can. An edit computes in units and
@@ -1246,7 +1268,7 @@ clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number 
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
-createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
+createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;   // With NewMidiClips in clips: a NewTrack
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
@@ -1295,7 +1317,7 @@ interface LoadingClip {                 // Times in seconds
 
 type ArrangementTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (TrackClip | LoadingClip)[] };
 
-isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
+isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
 
 // Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
 // from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
@@ -1386,6 +1408,10 @@ interface ClipPeaks {
   fadeOut?: Fade;
   /** MIDI note data — present for clips rendered as piano roll. */
   midiNotes?: readonly MidiNoteData[];
+  /** Where the beats of a MIDI clip are drawn: the pixel, from the clip's left edge, of a beat counted
+   *  from where its notes begin. Give it to SmartChannel with midiNotes. The same function until the
+   *  clip, the zoom or the tempo changes. */
+  pixelAtBeat?: PixelAtBeat;
   /** The rate of the clip's source: its AudioBuffer's, else its own pre-computed peaks',
    *  else the provider's. offsetSamples and sourceSamples are counted at it. */
   sampleRate?: number;
@@ -1499,12 +1525,16 @@ function useArrangement(): Arrangement;
 
 function useArrangementTracks(arrangement: Arrangement): readonly ArrangementTrack[];
 
+// arrangement.musicalTime: every tempo and time signature of the song, with or without tracks.
+// The same object until one of them changes; an edit of the tracks does not re-render
+function useMusicalTime(arrangement: Arrangement): MusicalTime;
+
 function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValue;
 // { sources: ReadonlyMap<ClipSource, { status: 'pending' | 'loaded' | 'failed'; error?: Error }>,
 //   pendingCount, failedCount, isLoading }
 ```
 
-`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. Both take a REQUIRED argument, so they work above the provider.
+`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. All three take a REQUIRED argument, so they work above the provider.
 
 ```tsx
 import {
@@ -2948,7 +2978,7 @@ interface UseClipDragHandlersOptions {
 }
 ```
 
-Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement's tracks, `() => arrangement.getTracks()`, so a move stops at a clip still loading as the drop does). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
+Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement, so a move stops where the drop does). The move of a MIDI clip is drawn through the same preview: it keeps its beats, so over another tempo it has another length (`<Clip drawsOwnMove>` leaves dnd-kit's own movement off). Pass `onDragMove` to DragDropProvider as it is, or hand on both of its arguments: without the second the preview is one pointer move behind (the drop is not). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
 
 ### useDragSensors
 
@@ -2986,14 +3016,14 @@ Hands a draggable's elements to dnd-kit only once a `DragDropProvider` is above 
 ```typescript
 class ClipCollisionModifier extends Modifier {
   static configure(options: {
-    tracks: readonly ArrangementTrack[] | (() => readonly ArrangementTrack[]);
+    arrangement: Pick<Arrangement, 'getTracks' | 'musicalTime'>; // Required: useArrangement()
     samplesPerPixel: number;
     sampleRate: number; // Required: the provider's (useAudioSettings().sampleRate). A pixel is samplesPerPixel / sampleRate seconds
   }): PluginDescriptor;
 }
 ```
 
-Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `trackClipSpans`, as `moveClip` does on the drop. Pass the arrangement's tracks (`() => arrangement.getTracks()`, from `useArrangement()`): a clip still loading is a neighbour where its length is known and at its start where it is not; `useTimeline().tracks` (loaded clips only) is accepted too. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`. `tracks` may be a function that returns the current tracks (reading a ref, for example): the configured modifier then keeps its identity while tracks change, so a memoised `modifiers` array is not rebuilt on every edit.
+Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `constrainClipDrag`, as `moveClip` does on the drop. It reads the arrangement's tracks and tempo at every move: a clip still loading is a neighbour where its length is known and at its start where it is not, and a MIDI clip is judged in ticks. Without an `arrangement` or a `sampleRate` the drag is not constrained, with a console warning. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`; the arrangement keeps its identity, so a memoised `modifiers` array is not rebuilt on every edit.
 
 ### SnapToGridModifier
 
@@ -3060,7 +3090,7 @@ Each split is one `arrangement.splitClip()` on the provider's arrangement (`useA
 
 ## MIDI (`@dawcore/midi`)
 
-Load and parse MIDI files into `ClipTrack[]` with `midiNotes` for piano roll visualization and SoundFont/PolySynth playback. `@dawcore/midi` is framework-agnostic: it has the parser and the plain function `loadMidiTracks`, no React hook and no peer dependency. It replaces `@waveform-playlist/midi`, which is no longer published (upgrade guide: "`@waveform-playlist/midi` is replaced by `@dawcore/midi`"; `useMidiTracks` was removed: "`useMidiTracks` is removed: load with `loadMidiTracks`").
+Load and parse MIDI files into tracks with `midiNotes` (in quarter notes) and the file's tempos and time signatures, for piano roll visualization and SoundFont/PolySynth playback. `@dawcore/midi` is framework-agnostic: it has the parser and the plain functions `loadMidiTracks` and `addMidiTracks`, no React hook and no peer dependency. It replaces `@waveform-playlist/midi`, which is no longer published (upgrade guide: "`@waveform-playlist/midi` is replaced by `@dawcore/midi`"; `useMidiTracks` was removed: "`useMidiTracks` is removed: load with `loadMidiTracks`").
 
 ### loadMidiTracks
 
@@ -3070,12 +3100,19 @@ A function, not a hook: no React state, no loading flags.
 function loadMidiTracks(
   src: string | File | Blob, // a URL, or the file itself
   options?: LoadMidiTracksOptions
-): Promise<ClipTrack[]>;
+): Promise<LoadedMidi>;
+
+interface LoadedMidi {
+  readonly tracks: readonly NewTrack[]; // One per MIDI track that has notes, in file order
+  readonly musicalTime: MusicalTime; // The file's tempos and time signatures; with a start, moved along with the clips
+  readonly durationBeats: number; // Where the last note of the file ends, in quarter notes from its beginning
+  readonly name: string; // From the file's header, or ''
+}
 
 interface LoadMidiTracksOptions {
   flatten?: boolean; // Merge all MIDI tracks of the file into one (default false)
-  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given)
-  duration?: number; // Clip duration in seconds, above 0 (default: end of the track's last note; null is not given)
+  start?: number; // Clip position in seconds, 0 or more (default 0; null is not given). On the nearest tick of the file
+  duration?: number; // Clip duration in seconds, above 0 (default: to the end of the track's last note, at the song's tempo; null is not given)
   // A start or duration that is not a finite number rejects with a TypeError (a numeric
   // string included), one out of range with a RangeError, before anything is fetched or read
   name?: string; // Names the track and its clip when the file yields exactly one track; several tracks keep their own MIDI names
@@ -3084,7 +3121,29 @@ interface LoadMidiTracksOptions {
 }
 ```
 
-Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, add each to the arrangement (`arrangement.addTrack(track)`: not an undo step, so no Undo takes the loaded file out; pass `{ undoable: true }` for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, call `addMidiTracks(arrangement, loaded, { undoable: false })` for the page's own content (no Undo takes it out; leave the option out for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+
+### addMidiTracks / takeMidiTempos
+
+```typescript
+function addMidiTracks(
+  arrangement: MidiArrangement, // createArrangement(), useCreateArrangement(), useArrangement()
+  loaded: Pick<LoadedMidi, 'tracks' | 'musicalTime'>,
+  options?: AddMidiTracksOptions
+): void;
+
+function takeMidiTempos(
+  arrangement: Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>,
+  musicalTime: MusicalTime,
+  options?: AddMidiTracksOptions
+): boolean; // Whether the song took them
+
+interface AddMidiTracksOptions {
+  undoable?: boolean; // Default: undo steps, one for the tracks and, before it, one for the tempos when the song takes them. false: none
+}
+```
+
+`addMidiTracks` adds the tracks. A song with no tracks and no tempo set also takes the file's tempos and time signatures; any other song keeps its own, and the notes follow it. An undo takes back the tracks, which it can while the song plays, and the next one the tempos (at rest only). All or nothing: when a track or the tempos are refused (another tempo needs the song at rest), or the adapter throws, the arrangement is as before and the error is thrown. In a transaction the app has open, the call joins it. `takeMidiTempos` is the tempo half alone, for an app that adds the tracks itself.
 
 ### parseMidiFile / parseMidiUrl
 
@@ -3103,23 +3162,24 @@ interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferOptions 
 
 interface ParsedMidi {
   tracks: ParsedMidiTrack[];
-  duration: number; // Total duration in seconds (0 if no note-bearing tracks)
-  name: string; // Song name from MIDI header
-  bpm: number; // First tempo (default 120). Multi-tempo files have N tempo events but this field reports only the first; note timings are tempo-adjusted by @tonejs/midi.
-  timeSignature: [number, number]; // Default [4, 4]
+  durationBeats: number; // Where the last note of the file ends, in quarter notes (0 with no notes)
+  name: string; // Song name from MIDI header ('' when not set)
+  musicalTime: MusicalTime & { readonly ppqn: number }; // Every tempo and time signature, in the file's own ticks, as
+  // arrangement.setMusicalTime() takes them. An empty list: the file has none (120 bpm, 4/4). Time signatures that
+  // are off the bar lines are left out, all of them, with a warning
 }
 
 interface ParsedMidiTrack {
   name: string; // Track name
-  notes: MidiNoteData[]; // Notes in MidiNoteData format
-  duration: number; // Duration in seconds
+  notes: MidiNoteData[]; // Notes in quarter notes
+  durationBeats: number; // Where its last note ends, in quarter notes
   channel: number; // MIDI channel (9 = percussion)
   instrument: string; // GM instrument name
   programNumber: number; // GM program number (0-127)
 }
 ```
 
-Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError`; a third argument is ignored. Notes are in seconds (tempo-adjusted by `@tonejs/midi`).
+Pure functions — no React, no DOM. `parseMidiFile` takes an `ArrayBuffer`, `parseMidiUrl` fetches with core's `fetchArrayBuffer` (its stall limit, abort and messages; see Utilities) then parses. A signal passed where the options go, `parseMidiUrl(url, signal)`, rejects with a `TypeError`; a third argument is ignored. Notes are in quarter notes: their seconds follow from the tempos of the song they are added to.
 
 ### editor.loadMidi (Web Components, from `@dawcore/components`)
 
@@ -3129,17 +3189,16 @@ Imperative MIDI loading on `<daw-editor>`. Requires the optional `@dawcore/midi`
 loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResult>;
 
 interface MidiLoadOptions {
-  startTime?: number;                          // Timeline position in seconds applied to every created clip (default 0). Throws RangeError on NaN/negative.
+  startTime?: number;                          // Timeline position in seconds applied to every created clip, on the nearest tick of the file (default 0). Throws RangeError on NaN/negative.
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
   stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
-  undoable?: boolean;                          // Left out: the call is one undo step for all its tracks (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
+  undoable?: boolean;                          // Left out: one undo step for all the call's tracks and, before it, one for the tempos when the song takes them (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
 }
 
 interface MidiLoadResult {
   readonly trackIds: readonly TrackId[];        // IDs of the tracks added (no <daw-track> element, #848), in MIDI track order
-  readonly bpm: number;                        // Tempo from MIDI header (defaults 120)
-  readonly timeSignature: readonly [number, number]; // Defaults [4, 4]
-  readonly duration: number;                   // Max across tracks; 0 for empty files
+  readonly musicalTime: MusicalTime;           // The file's tempos and time signatures. A song with no tracks and no tempo set has taken them
+  readonly durationBeats: number;              // Where the last note of the file ends, in quarter notes; 0 for a file with none
   readonly name: string;                       // Song name; empty string when not set
 }
 
@@ -3154,7 +3213,7 @@ interface EditorCallOptions {
 // null options are options not given: addTrack(config, null) is addTrack(config)
 ```
 
-Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step, or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id); a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
+Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step (after one for the tempos, when the song takes the file's), or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id) and puts the tempos back; a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
 
 ### SoundFontCache (from `@waveform-playlist/playout`)
 
@@ -3399,18 +3458,22 @@ interface Arrangement {
   readonly mixerVersion: number; // Counts the changes of the current mix: the four mixer setters, an undo/redo/abort that brings back other values, the start or end of a take's mute on a current track (not entries added or dropped)
 
   // whole set
-  setTracks(tracks: readonly ArrangementTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
+  setTracks(tracks: readonly NewTrack[]): void; // Replace every track. Clears the undo history. An id that is in the tracks being replaced keeps its mix; any other id is seeded from the new track's fields
 
   // tracks
-  addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
-  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
+  addTrack(track: NewTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
+  addClip(
+    trackId: TrackId,
+    clip: TrackClip | LoadingClip | NewMidiClip,
+    options?: AddClipOptions
+  ): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
   // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   removeClip(clipId: ClipId, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
   updateTrack( // Changes nothing for an id no track has (the track object is still checked and may throw; a function is not called; removedClips is still checked and may throw). The mix stays; a track given a new id takes its mix with it.
     // In both forms a clip object the track already holds is kept as it is; every other clip is copied
     trackId: TrackId,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    next: NewTrack | ((track: ArrangementTrack) => NewTrack),
     options?: ArrangementUpdateTrackOptions // removedClips: clips the update removed, listed in the change (see above)
   ): void;
   reorderTrack(trackId: TrackId, toIndex: number): void;
@@ -3418,7 +3481,8 @@ interface Arrangement {
   // clips. A clip that is still loading cannot be edited: moveClip/trimClip/splitClip warn and change nothing,
   // getClipBounds is null, constrainTrimDelta is 0; a move or trim of a loaded clip stops at it
   // (its span, or its start when its length is unknown; #859)
-  // delta and at are seconds
+  // delta and at are seconds. A MIDI clip moves, is trimmed and is split on whole ticks, and keeps its beats
+  // (its length in seconds changes where the tempo does)
   moveClip(clipId: ClipId, delta: number): number; // Returns the delta actually applied
   trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void;
   splitClip(clipId: ClipId, at: number): void; // the left half keeps clipId, the right half gets a new id; throws, changing nothing, should a clip already have it
@@ -3480,8 +3544,9 @@ interface Arrangement {
 
   // history
   readonly undoLimit: number; // The undoLimit it was made with (default 100); does not change
-  readonly canUndo: boolean;
-  readonly canRedo: boolean;
+  readonly canUndo: boolean; // Whether undo() does something now. A step that brings back another tempo is made only at rest:
+  // false while the song plays or records, and true again after (subscribe() tells of it)
+  readonly canRedo: boolean; // The same for redo()
   undo(): void; // With a transaction open: aborts it first
   redo(): void; // With a transaction open: aborts it first
   clearHistory(): void;
@@ -3489,7 +3554,7 @@ interface Arrangement {
   commitTransaction(): void; // No step when the tracks and the mix are back where the transaction began
   abortTransaction(): void; // Put the tracks and the mix back as they were when the transaction began
   readonly inTransaction: boolean; // A transaction is open: code that groups its own changes joins it instead
-  // of opening one, which would replace it (<daw-editor> does)
+  // of opening one, which would replace it (<daw-editor> and addMidiTracks do)
 
   // loading
   readonly sources: ValueSource<ArrangementSourcesValue>; // Where each source is. Read with getSnapshot() or subscribe(); published after the tracks notification,
@@ -3504,14 +3569,15 @@ interface Arrangement {
   readonly musicalTime: MusicalTime;
   /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
    *  { ...arrangement.musicalTime, meters }. An empty list
-   *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips placed by ticks, the loop, the selection,
+   *  is 120 bpm or 4/4. Not an undo step unless { undoable: true }; announced as 'recompute'. With an engine the clips placed by ticks, the loop, the selection,
    *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
    *  setMusicalTime(); RangeError for a ppqn that is not a whole number from 1, a list that cannot be played (a time signature off a
    *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
-  setMusicalTime(time: MusicalTime): void;
+  setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void; // { undoable?: boolean }: true, an undo step ('tempoChange').
+  // In an open transaction it comes before the step of the tracks. A tempo set as no step takes the tempo steps out of the history
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
   // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing
@@ -3521,12 +3587,12 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v14'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v15'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
 // arrangement held the running takes, v7 until a take's latency became one number, v8 until takeTrackIds,
-// v9 until a take told when its capture began, v10 until a change said which tracks it took away:
+// v9 until a take told when its capture began, v10 until a change said which tracks it took away, v14 until MIDI clips were held in ticks:
 // copies of different key versions refuse each other).
 
 /** The MIDI of an export: PlayoutAdapter.prepareMidiRender?(track: PlayoutTrack): MidiRender | null, called once
@@ -3649,7 +3715,8 @@ interface RecordingTake {
 //   preview(edit: ClipEdit | null), follow?(edit: ClipEdit), commit(edit: ClipEdit, run), begin?(): () => void,
 //   announcer?() }; follow: keep the clip in view (core's holdClipInView), called before what a held key did is drawn.
 //   ClipStepView = { pixel: number; snap?: (seconds: number) => number }, in seconds.
-//   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds.
+//   ClipEdit = { trackId; clipId; part: 'move' | 'left' | 'right'; delta; start; duration; offset }, in seconds, and a MIDI
+//   clip's startTick?, durationTicks?, offsetTicks?.
 //   clipRows(tracks): readonly ClipListRow[] and clipFacts(tracks, clipId, untitled): ClipFacts | null — the tracks as
 //   core's clip list reads them, and one clip: { trackId; clipId; name; start; duration: number | null; editable }.
 //   isClipInPlace(tracks: readonly ArrangementTrack[], held: { trackId; clipId; start; duration; offset }): boolean —
@@ -3680,16 +3747,21 @@ import {
   canSplitAt,
   splitClip,
   calculateSplitPoint,
+  songTempoOf, // (arrangement: { musicalTime }) => SnapTempo: how the song's ticks convert
+  midiClipAt, // (clip: NewMidiClip, tempo: SnapTempo) => MidiClip: the times a new MIDI clip gets in that song
 } from '@waveform-playlist/engine';
-// constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index) and constrainBoundaryTrim(…):
+// constrainClipDrag(clip, delta, sortedClips: readonly ClipSpan[], index, tempo) and
+//   constrainBoundaryTrim(clip, delta, boundary, sortedClips, index, minDuration, tempo):
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
 //   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
-// splitClip<T extends TrackClip>(clip: T, at: number): { left: ClipOfKind<T>; right: ClipOfKind<T> }
+// tempo: SnapTempo is the song's, songTempoOf(arrangement). A MIDI clip is judged in ticks and lands on one
+// canSplitAt(clip, at, minDuration, tempo): boolean
+// splitClip<T extends TrackClip>(clip: T, at: number, tempo): { left: ClipOfKind<T>; right: ClipOfKind<T> }
 //   two new clips of the clip's kind; the left one keeps the clip's id
 // trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
-//   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }
+//   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration; startTick?; durationTicks? }
 // findClipOverlap(clips): { first: ClipId; second: ClipId } | null — the first two clips that overlap;
 //   createArrangement / setTracks / addTrack throw for a track that has one
 // findAddedClipOverlap(clips, before): { first; second } | null — the first overlap that `before`, the track's
@@ -5962,7 +6034,7 @@ interface SampleLine {
 
 // A clip whose pixels are of different lengths (clipSegments.ts): <daw-editor> under a tempo that
 // changes inside it. `segments` of <daw-waveform> (positions counted in its peaks, in min/max pairs),
-// of <daw-piano-roll> and <daw-spectrogram> (seconds from the clip's start), and of
+// of <daw-spectrogram> (seconds from the clip's start), and of
 // @dawcore/spectrogram's CanvasRegistration and PaddedFftRangeParams (seconds).
 
 /** In order, each starting where the one before it ends. */
@@ -5975,19 +6047,33 @@ interface ClipSegment {
 /** The position a pixel starts at. Outside the segments the nearest end; at a segment of no pixels
  *  the start of the next one; 0 for an empty list. */
 function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number;
-/** The notes of a MIDI clip on the pixels `from` to `to` of it (noteBoxes.ts), in both editors'
- *  piano rolls. `x` counts from `from`; `width` is at least 2. `segments` are in seconds. */
+// Where the notes of a MIDI clip are drawn and heard (noteBoxes.ts, midiClipTime.ts), in both editors.
+
+/** The pixel of the clip, from its left edge, for a beat counted from where its notes begin. */
+type PixelAtBeat = (beat: number) => number;
+/** What a view draws evenly: bars or time. */
+type NotesAxis = { readonly ticksPerPixel: number } | { readonly pixelsPerSecond: number };
+/** Where the beats of a clip are drawn, at the song's tempo (engine's songTempoOf(arrangement)). `clipLeft`: the pixel
+ *  of the timeline the clip's box is drawn from. */
+function beatPixels(
+  clip: Pick<MidiClip, 'start' | 'offset' | 'startTick' | 'offsetTicks'>,
+  axis: NotesAxis,
+  tempo: SnapTempo,
+  clipLeft: number
+): PixelAtBeat;
+/** The notes on the pixels `from` to `to` of the clip. `x` counts from `from`; `width` is at least 2. */
 function placeNotes(
   notes: readonly MidiNoteData[],
-  view: {
-    readonly clipOffsetSeconds: number;
-    readonly pixelsPerSecond: number; // where there are no `segments`
-    readonly segments?: readonly ClipSegment[];
-  }
+  view: { readonly pixelAtBeat: PixelAtBeat; readonly clipWidth: number }
 ): (
   from: number,
   to: number
 ) => { readonly note: MidiNoteData; readonly x: number; readonly width: number }[];
+/** Every note with its seconds, counted from the start of the clip (below 0 for one that begins before it), not cut to the clip. */
+function timedNotes(
+  clip: MidiClip,
+  tempo: SnapTempo
+): readonly { readonly note: MidiNoteData; readonly start: number; readonly duration: number }[];
 
 // The peaks to draw of a clip's audio (audioPeaks.ts), in both editors. Generated once per
 // AudioBuffer, a peak for each 128 samples; the cut reads the audio's own samples as well.

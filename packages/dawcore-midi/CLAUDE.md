@@ -2,16 +2,16 @@
 
 ## Purpose
 
-Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loadMidiTracks` (a `.mid` file as `kind: 'midi'` `ClipTrack[]` for an arrangement), and the `MidiLoadOptions`/`MidiLoadResult` types used by `editor.loadMidi()` on `@dawcore/components`. No React, no DOM, no Lit, so the web-components layer can use the parser without React in its transitive deps.
+Framework-agnostic MIDI: the pure `parseMidiFile`/`parseMidiUrl` functions, `loadMidiTracks` (a `.mid` file as `kind: 'midi'` tracks with its tempos), `addMidiTracks` (adds them to an arrangement), and the `MidiLoadOptions`/`MidiLoadResult` types used by `editor.loadMidi()` on `@dawcore/components`. No React, no DOM, no Lit, so the web-components layer can use the parser without React in its transitive deps.
 
 **Consumers:**
 
-- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package and builds its tracks from `parseMidiFile`/`parseMidiUrl` itself (descriptors through `host._addTrack`, one undo step per call, or none with `MidiLoadOptions.undoable: false`), not through `loadMidiTracks`.
-- React apps — `loadMidiTracks`, then `arrangement.addTrack(track)` for each track (the website's MIDI example, `debug/standalone-midi`).
+- `@dawcore/components` — optional peer dep; `editor.loadMidi()` dynamic-imports this package, loads with `loadMidiTracks` and gives the song the tempos with `takeMidiTempos`. It adds the tracks itself, as descriptors through `host._addTrack`, not with `addMidiTracks`: they enter in the editor's queue.
+- React apps — `addMidiTracks(arrangement, await loadMidiTracks(src))` (the website's MIDI example, `debug/standalone-midi`).
 
 **`@waveform-playlist/midi` is gone from the workspace;** its parser re-export and `loadMidiTracks` are this package's. Its last versions stay on npm (`13.0.4` on `latest`, `14.0.0-next.8` on `next`), every one deprecated with a pointer to this package.
 
-This package does the data pipeline only: `.mid` file → parser → `ClipTrack[]` with `midiNotes`. Synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` (`MidiToneTrack`, `SoundFontToneTrack`).
+This package does the data pipeline only: `.mid` file → parser → tracks with `midiNotes` in quarter notes, and the file's tempos. Synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` (`MidiToneTrack`, `SoundFontToneTrack`).
 
 ## Architecture
 
@@ -19,26 +19,39 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
 .mid file (URL, File or Blob)
        │
        ├── parseMidiUrl(url, opts) ──────────┐
-       └── parseMidiFile(buffer, opts) ──────┴── ParsedMidi { tracks, bpm, timeSignature, duration, name }
+       └── parseMidiFile(buffer, opts) ──────┴── ParsedMidi { tracks, musicalTime, durationBeats, name }
                                                        │
                                      loadMidiTracks    │  buildMidiTracks → createMidiTrack (not exported)
                                                        ▼
-                                          ClipTrack[] (kind: 'midi', clip.midiNotes)
+                                          LoadedMidi { tracks (kind: 'midi'), musicalTime, durationBeats, name }
                                                        │
                                                        ▼
-                                          arrangement.addTrack(track)
+                                          addMidiTracks(arrangement, loaded)
 ```
 
-**`loadMidiTracks` makes core a runtime import of this package.** dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) keeps `loadMidiTracks` and its imports of core's `createMidiClip` and `createTrack`, about 1 kB, although dawcore calls only the parser (esbuild with splitting). When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
+**`loadMidiTracks` makes core a runtime import of this package.** dawcore's lazy `loadMidi()` chunk (`await import('@dawcore/midi')`) holds its imports of core's `createMidiClip` and `createTrack`. When the app's core and this package's exact-pinned core differ, that chunk evaluates the second copy's clip helpers.
 
 ### `loadMidiTracks`
 
 - **Tracks are MIDI tracks:** every track is built with `createTrack({ kind: 'midi', … })`. A track without it is read as an audio track and the engine rejects its MIDI clip.
-- **Multi-track expansion:** a `.mid` file with N MIDI tracks gives N `ClipTrack`s; `flatten: true` merges them into one.
+- **Multi-track expansion:** a `.mid` file with N MIDI tracks gives N tracks; `flatten: true` merges them into one.
 - **`name`** renames the track and its clip only when the file yields exactly one track; several tracks keep their own MIDI names (e.g. "Piano", "Drums"), not prefixed, which keeps clip headers short in narrow controls.
-- **No sample rate:** a clip's times are seconds (`createMidiClip`), so `LoadMidiTracksOptions` has no `sampleRate` and the options argument is optional. The tracks play at whatever rate the `AudioContext` runs.
+- **The tracks are `NewTrack`s:** their clips have no length until an arrangement gives them one (`NewMidiClip`), since how long the notes last depends on the song's tempo. `duration` left out stays left out: the clip then ends with its last note at whatever tempo the song has.
+- **`start` is the nearest tick of the file** (`startingAt` in `fileTime.ts`), and the file's later tempos and time signatures move along by as many ticks: rounded apart, a tempo change would be off the notes it is for. The first tempo and time signature also cover the time before the clips.
+- **No sample rate:** notes are in quarter notes and a clip's times are seconds or ticks, so `LoadMidiTracksOptions` has no `sampleRate` and the options argument is optional. The tracks play at whatever rate the `AudioContext` runs.
 - **Numbers:** `assertPlacement` runs first, before the abort check, the fetch and the read, so a bad number REJECTS (the function is async) and nothing is fetched: `start` finite and 0 or more, `duration` finite and above 0 (as `audioTrack()` requires); a `TypeError` for a value `Number.isFinite` refuses (a numeric string included), a `RangeError` out of range; a `start` or `duration` of `undefined` or `null` was not given. `name: ''` is a name (as in `audioTrack()`).
 - **Abort and stall:** `parseMidiUrl(url, { flatten, signal, stallTimeout })` fetches with core's `fetchArrayBuffer`: a fetch that receives no data for `stallTimeout` (30 s by default) rejects with an `Error` named `TimeoutError`, a response that is not ok with `Failed to fetch <label>: <status>`. `loadMidiTracks` passes its `stallTimeout` on and checks it first for every source (`assertPlacement`, core's `assertTimeLimit`); a `File` or `Blob` is not timed. A signal passed where the options go rejects with a `TypeError` (core's `refuseSignalAsOptions`, first in `parseMidiUrl` and in `loadMidiTracks`; a duck test, so a signal of another realm is caught too): it would otherwise be read as empty options. A third argument is ignored, never refused or read: every published `@dawcore/components` up to 0.0.39 calls `parseMidiUrl(source, undefined, signal)`, and its peer range admits this package, so a refusal would break each `editor.loadMidi(url)` there (maintainer's ruling on #1074). `null` options are options not given. `signal` is checked before the fetch or the read, passed to `parseMidiUrl`, checked after a Blob's bytes are read and before they are parsed (`parseSource`: bytes that are not MIDI then reject with the signal's reason, not the parser's error), and checked after the parse; an abort rejects with the signal's reason and returns no tracks.
+
+### `addMidiTracks` and `takeMidiTempos`
+
+- **`takeMidiTempos` is the one rule for when a song takes a file's tempos:** no tracks and no tempo set (`musicalTime.tempos` is empty). `addMidiTracks` and dawcore's `loadMidi()` both ask it.
+- **Two undo steps, the tempos before the tracks** (one transaction; the engine makes two steps of it): an undo that brings back another tempo needs the song at rest, and the tracks can be taken out while it plays. `{ undoable: false }` makes none.
+- **All or nothing:** its own transaction is aborted. In one the app has begun, or without steps, the tracks added so far are removed and the tempos put back by hand. The error thrown is the one that stopped the load; one from putting things back is a console warning (`cleanUp`).
+- **`MidiArrangement` is structural,** so this package does not depend on the engine; `inTransaction` is optional there.
+
+### `musicalTimeOf` (`fileTime.ts`)
+
+Every tempo and time signature of the file in its own ticks, one per tick (the later of two that share one), with 120 bpm or 4/4 at tick 0 when the file has some but none there. A file with none gives an empty list, so that a song it is added to is not told a tempo nobody wrote. Meters the engine would refuse (core's `meterEntriesProblem`) are left out with one warning, also when it is a `start` that takes them off their bar lines.
 
 ### Per-note channel
 
@@ -58,7 +71,7 @@ This package does the data pipeline only: `.mid` file → parser → `ClipTrack[
 
 ### `flatten`
 
-`flatten: true` (`ParseMidiOptions`, `LoadMidiTracksOptions`) merges the notes of every parsed track into one track, sorted by time, so `loadMidiTracks` returns one `ClipTrack` and one track plays all the notes. Each note keeps its own `channel`; the merged track's `channel`, `instrument` and `programNumber` are the first parsed track's and are labels only. A file with no note-bearing track gives zero tracks, with or without `flatten`.
+`flatten: true` (`ParseMidiOptions`, `LoadMidiTracksOptions`) merges the notes of every parsed track into one track, in the order they start, so `loadMidiTracks` returns one track, which plays all the notes. Each note keeps its own `channel`; the merged track's `channel`, `instrument` and `programNumber` are the first parsed track's and are labels only. A file with no note-bearing track gives zero tracks, with or without `flatten`.
 
 ## Testing
 
@@ -90,13 +103,13 @@ midi.header.timeSignatures.push({ ticks: 0, timeSignature: [3, 4], measures: 0 }
 
 ## Parser Facts (verified against @tonejs/midi 2.0.28 source)
 
-- `header.tempos[0]` / `timeSignatures[0]` ARE the earliest events — upstream sorts both by tick during parse (`Header.update()`).
+- `header.tempos[0]` / `timeSignatures[0]` ARE the earliest events — upstream sorts both by tick during parse (`Header.update()`). The first is not always at tick 0 (`perTick` in `fileTime.ts` puts the default there).
 - The `channel === 9` → "Drums" heuristic is sound: upstream `splitTracks()` guarantees ≤1 [program, channel] pair per parsed track, even for multi-channel format-0 files.
-- **Dense-file paths can't be tested through `parseMidiFile`** — `new Midi()` reparse of a 150k-note file takes ~10s. `getTrackDuration` is exported from `parseMidiFile.ts` (NOT from index.ts) for direct large-array tests; never spread unbounded arrays into `Math.max` (RangeError at ~130k args).
+- **Dense-file paths can't be tested through `parseMidiFile`** — `new Midi()` reparse of a 150k-note file takes ~10s. `getEndBeat` is exported from `parseMidiFile.ts` (NOT from index.ts) for direct large-array tests; never spread unbounded arrays into `Math.max` (RangeError at ~130k args).
 
 ## Dependencies
 
-- `@waveform-playlist/core` — `MidiNoteData`, `ClipTrack`, `createMidiClip`, `createTrack`.
+- `@waveform-playlist/core` — `MidiNoteData`, `NewTrack`, `MusicalTime`, `createMidiClip`, `createTrack`, `meterEntriesProblem`.
 - `@tonejs/midi` — the underlying parser.
 - `@waveform-playlist/engine` — devDependency, for `loadMidiTracks.test.ts`.
 
