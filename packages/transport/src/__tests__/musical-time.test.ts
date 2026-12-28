@@ -143,7 +143,9 @@ describe('a listener of tempochange', () => {
   /** An engine with a clip on beat 4. */
   function playing() {
     const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 9 });
-    const arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [clip] })] });
+    const arrangement = createArrangement({
+      tracks: [createTrack({ name: 't', timebase: 'ticks', clips: [clip] })],
+    });
     const adapter = make();
     const engine = new EditorEngine({ arrangement, adapter });
     return { arrangement, engine, transport: adapter.transport };
@@ -338,7 +340,7 @@ function playedClips(starts: readonly number[]) {
     }),
     id: `c${i}`,
   }));
-  arrangement.setTracks([{ ...createTrack({ name: 't', clips }), id: 't' }]);
+  arrangement.setTracks([{ ...createTrack({ name: 't', timebase: 'ticks', clips }), id: 't' }]);
   return { arrangement, adapter, engine };
 }
 

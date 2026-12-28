@@ -22,7 +22,7 @@ import { sampleClip, toSamples } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 
-const timeBase = (): ArrangementTimeBase => ({ ppqn: 960 });
+const timeBase = (): ArrangementTimeBase => ({ ppqn: 960, audioTimebase: () => 'ticks' });
 
 /** The arrangement at one tempo. */
 const setBpm = (arrangement: Arrangement, bpm: number) =>
@@ -658,12 +658,21 @@ describe('Arrangement: a tempo change', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
     // The start as an edit stores it: the grid value of the tick's time.
     const stored = clipTimeSeconds(clipTimeUnits(secondsAt(tick)));
+    setBpm(arrangement, 97);
     arrangement.setTracks([
       { ...fixture()[0], clips: [{ ...clip('a1', 0), startTick: tick, start: stored }] },
     ]);
     const [track] = arrangement.getTracks();
+    expect(track.clips[0].start).toBe(stored);
 
-    setBpm(arrangement, 97);
+    // Another list of the same tempo, which works the places out again.
+    arrangement.setMusicalTime({
+      tempos: [
+        { tick: 0, bpm: 97 },
+        { tick: 960000, bpm: 120 },
+      ],
+      meters: [],
+    });
 
     expect(arrangement.getTracks()[0]).toBe(track);
     expect(arrangement.getTracks()[0].clips[0]).toBe(track.clips[0]);

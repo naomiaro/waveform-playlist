@@ -49,6 +49,7 @@ function stubAudioPipeline(editor: any) {
   // Mock the engine so _ensureEngine resolves without building one.
   editor._engine = {
     recordingTrackIds: new Set<string>(),
+    setAudioTimebase: vi.fn(),
     setTracks: vi.fn(),
     addTrack: vi.fn(),
     removeTrack: vi.fn(),

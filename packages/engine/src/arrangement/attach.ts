@@ -70,7 +70,7 @@
  * works with either copy.
  */
 
-import type { MusicalTime, TrackId } from '@waveform-playlist/core';
+import type { MusicalTime, Timebase, TrackId } from '@waveform-playlist/core';
 import type { PlaybackLatency } from './takeSkip';
 import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
@@ -139,6 +139,8 @@ export interface ArrangementFailurePoint {
 export interface ArrangementTimeBase {
   /** The unit its ticks are counted in: ticks per quarter note. */
   ppqn: number;
+  /** What audio tracks without a `timebase` go by. Read when it is needed: it can change. */
+  audioTimebase?(): Timebase;
   /** Play at `time` from now on. Called when the engine attaches and before
    *  `musicalTime` changes; when it throws, nothing has changed. */
   tellTime?(time: MusicalTime, caller?: string): void;

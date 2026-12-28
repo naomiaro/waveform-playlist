@@ -96,10 +96,11 @@ describe('<daw-editor> bpm tempo forwarding (#407)', () => {
   it('an undo after a change of bpm brings a clip back to its beat', async () => {
     const { editor } = await makeEditor();
     const buffer = { duration: 9, sampleRate: 48000, length: 432000, numberOfChannels: 1 };
-    const track = { id: 't', kind: 'audio', name: 't', muted: false, soloed: false };
+    const track = { id: 't', kind: 'audio', timebase: 'ticks', name: 't' };
+    const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
     const times = { start: 2, duration: 1, offset: 0, sourceDuration: 9, gain: 1 };
     const clips = [{ id: 'c', audioBuffer: buffer, ...times }];
-    editor.arrangement.setTracks([{ ...track, volume: 1, pan: 0, clips }]);
+    editor.arrangement.setTracks([{ ...track, ...mix, clips }]);
     editor.engine.moveClip('c', 1);
     editor.bpm = 140;
     editor.undo();

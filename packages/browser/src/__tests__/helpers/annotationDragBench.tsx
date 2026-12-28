@@ -102,21 +102,24 @@ export async function mountDragBench({
   };
   const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
   const factory = (make: () => RecordingAdapter) => async () => make();
-  const view = renderWithArrangement([createTrack({ name: 't', clips: [clip] })], {
-    createAdapter: factory(recordingAdapter),
-    annotationStore: store,
-    annotationList: { editable: true, linkEndpoints },
-    samplesPerPixel: 480,
-    zoomLevels: [480, 960],
-    children: (
-      <BeatsAndBarsProvider bpm={rulerBpm} timeSignature={[4, 4]}>
-        <ClipInteractionOptions snap={snap}>
-          <Boxes />
-          {children}
-        </ClipInteractionOptions>
-      </BeatsAndBarsProvider>
-    ),
-  });
+  const view = renderWithArrangement(
+    [createTrack({ name: 't', timebase: 'ticks', clips: [clip] })],
+    {
+      createAdapter: factory(recordingAdapter),
+      annotationStore: store,
+      annotationList: { editable: true, linkEndpoints },
+      samplesPerPixel: 480,
+      zoomLevels: [480, 960],
+      children: (
+        <BeatsAndBarsProvider bpm={rulerBpm} timeSignature={[4, 4]}>
+          <ClipInteractionOptions snap={snap}>
+            <Boxes />
+            {children}
+          </ClipInteractionOptions>
+        </BeatsAndBarsProvider>
+      ),
+    }
+  );
   const arrived = async () => {
     await waitFor(() => expect(engineRef.current).not.toBeNull());
     await act(async () => {});

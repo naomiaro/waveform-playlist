@@ -67,13 +67,12 @@ const viewChanges: Array<[string, Partial<ArrangementTrack>]> = [
   ['renderMode', { renderMode: 'both' }],
   ['spectrogramConfig', { spectrogramConfig: { fftSize: 1024 } }],
   ['spectrogramColorMap', { spectrogramColorMap: 'inferno' }],
+  ['timebase', { timebase: 'ticks' }],
 ];
 
-describe('the fields that say how a track is drawn do not reach the adapter', () => {
-  it('lists exactly the six view fields', () => {
-    expect([...TRACK_VIEW_FIELDS].sort()).toEqual(
-      ['color', 'height', 'name', 'renderMode', 'spectrogramColorMap', 'spectrogramConfig'].sort()
-    );
+describe('the fields that say how a track is drawn or edited do not reach the adapter', () => {
+  it('lists exactly the seven of them', () => {
+    expect([...TRACK_VIEW_FIELDS].sort()).toEqual(viewChanges.map(([field]) => field).sort());
   });
 
   it('setTracks, addTrack and updateTrack give the adapter tracks without them', () => {

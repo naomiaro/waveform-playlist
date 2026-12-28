@@ -120,17 +120,18 @@ describe.each(['audio', 'midi'] as const)(
 
     it('a start equal to the one held keeps the start and the tick as they are', async () => {
       const { editor, clip } = await setup(kind);
-      // A tick that is not the one of its start: computed anew from 0.5 s it would be 960.
       const track = editor._arrangement.getTracks()[0];
       editor._arrangement.updateTrack(track.id, (t) => ({
         ...t,
-        clips: [{ ...clip(), start: 0.5, startTick: 961 }],
+        clips: [{ ...clip(), startTick: 961 }],
       }));
 
-      editor.updateClip(clip().id, { start: 0.5 + 1e-12, name: 'New' });
+      const held = placeOf(clip());
+      expect(held.startTick).toBe(961);
+      editor.updateClip(clip().id, { start: held.start + 1e-12, name: 'New' });
 
       expect(clip().name).toBe('New');
-      expect(placeOf(clip())).toEqual({ start: 0.5, startTick: 961 });
+      expect(placeOf(clip())).toEqual(held);
     });
 
     it('a tempo map with two tempos: the tick is the one of the map', async () => {

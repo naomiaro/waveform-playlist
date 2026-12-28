@@ -11,7 +11,7 @@ import {
   type LoadingClip,
 } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, playAt, single } from './helpers/mapAdapter';
 
 const loaded = (id: string, start: number, duration: number): AudioClip => ({

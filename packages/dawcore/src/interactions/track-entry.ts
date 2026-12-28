@@ -40,6 +40,7 @@ import type {
   StoredTrackDescriptor,
 } from '../types';
 import { isDomClip } from '../types';
+import { declaredTimebase } from '../utils/declared-timebase';
 import { requestedFade, warnTypeWaits, type FadeSide } from './clip-fades';
 
 /** What an audio clip's descriptor loads: its `File` (a dropped file) or its `src` URL; '' for none. */
@@ -305,10 +306,12 @@ export function buildArrangementTrack(
     return identified;
   });
   const { panLaw, ...fields } = mix;
+  const timebase = declaredTimebase(descriptor.timebase, '<daw-track>', descriptor.kind);
   const base = {
     ...createTrack({ name: descriptor.name, kind: descriptor.kind, clips: [], ...fields }),
     // The law the track enters with (#684); 'auto' is the arrangement's default.
     ...(isDecidedPanLaw(panLaw) && { panLaw }),
+    ...(timebase && { timebase }),
   };
   const track: ArrangementTrack = { ...base, id: trackId, clips };
   return { track, descriptor: changed ? { ...descriptor, clips: descClips } : descriptor, refused };

@@ -103,7 +103,7 @@ What a design takes from it:
 - **Whatever reads a clip's sound at a time** needs the way through the pins: fades, the start in the middle of a clip, a loop wrap, a take's place.
 - **A stretch has latency and a cost per clip.** Say in the design whether it runs live in a worklet or renders ahead, and what plays until a render is done.
 
-Open, for the maintainer (#1062): whether the timebase is chosen per clip, per track or by the editor's mode, and its default; which stretch, and where it runs.
+The timebase is chosen per track, with a default from what the editor draws evenly (`ClipTrack.timebase`, skill `tempo-and-clocks`). Open, for the maintainer (#1062): which stretch, and where it runs.
 
 ## Libraries (looked up 2026-12-27)
 

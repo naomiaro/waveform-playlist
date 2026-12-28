@@ -8,6 +8,7 @@ Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, 
 
 - **Clip & track types** — `AudioClip`, `MidiClip` and `TrackClip` (either of them), `ClipOfKind`, `ClipTrack`, `Fade`/`FadeType`, `Peaks`/`Bits`/`PeakData`, `WaveformDataObject`
 - **Clip times in seconds** — a clip's `start`, `duration`, `offset` and `sourceDuration` are seconds and do not depend on a sample rate. `createClipFromSeconds`/`createClipFromTicks` build audio clips, `createMidiClip` MIDI clips; `clipTimeUnits`/`clipEndUnits` compare clip times exactly on one grid; `clipTimelineSamples`/`clipSourceSamples` give the sample counts at a rate you name
+- **Timebase** — whether a track's clips keep their seconds or their beats at a tempo change: `Timebase`, `timebaseOf`, `isTimebase`, `assertTimebase`
 - **Fade curves** — linear, exponential, logarithmic, and S-curve generators for native Web Audio `AudioParam` (no Tone.js dependency)
 - **Decibel utilities** — gain ↔ dB ↔ normalized-0-1 conversions for meters and volume controls
 - **Peaks generation** — real-time min/max peak extraction during recording

@@ -62,6 +62,7 @@ interface AudioTrackOptions {
   soloed?: boolean; // Start soloed (default false)
   pan?: number; // Pan -1 to 1 (default 0)
   panLaw?: PanLaw; // 'mono' | 'stereo' (default 'auto': the track's first audio decides)
+  timebase?: Timebase; // 'seconds': stays where it is when the tempo changes; 'ticks': stays on its beat (default 'seconds')
   renderMode?: RenderMode; // 'waveform' | 'spectrogram' | 'both'
   spectrogramConfig?: SpectrogramConfig;
   spectrogramColorMap?: ColorMapValue;

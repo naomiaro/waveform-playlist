@@ -8,7 +8,7 @@ import {
   type MusicalTime,
 } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { mapAdapter, playAt, single, throwsAt } from './helpers/mapAdapter';
 
 const TIME: MusicalTime = {

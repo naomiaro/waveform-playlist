@@ -39,6 +39,7 @@ const LIMIT = 2 ** 22;
 const tracks = (starts: readonly number[]) => [
   createTrack({
     name: 't',
+    timebase: 'ticks',
     clips: starts.map((start) =>
       createClipFromSeconds({ start, duration: 0.05, sourceDuration: 10 })
     ),

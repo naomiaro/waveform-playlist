@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { clipEndUnits, clipTimeUnits, withTake } from '@waveform-playlist/core';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { EditorEngine, createArrangement, findAddedClipOverlap } from '../index';
+import { createArrangement, findAddedClipOverlap } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { Arrangement } from '../index';
 
 const audioBuffer = {
@@ -131,10 +132,16 @@ describe('a track whose clips a tempo change made overlap takes edits (#1343)', 
 
 describe('an overlap that an edit adds to such a track is refused (#1343)', () => {
   it.each<[string, (a: Arrangement) => void]>([
-    ['a clip moved over another', (a) => edit(a, 'c', { start: 1.25 })],
-    ['a left edge trimmed over another', (a) => edit(a, 'c', { start: 1.25, duration: 3.75 })],
+    ['a clip moved over another', (a) => edit(a, 'c', { startTick: undefined, start: 1.25 })],
+    [
+      'a left edge trimmed over another',
+      (a) => edit(a, 'c', { startTick: undefined, start: 1.25, duration: 3.75 }),
+    ],
     ['a clip made longer over the next', (a) => edit(a, 'b', { duration: 4 })],
-    ['an overlapping clip moved further in', (a) => edit(a, 'b', { start: 0.25 })],
+    [
+      'an overlapping clip moved further in',
+      (a) => edit(a, 'b', { startTick: undefined, start: 0.25 }),
+    ],
     ['a new clip over one clip', (a) => a.addClip('T', clip('n', 4.5))],
     ['a new clip where two overlap already', (a) => a.addClip('T', clip('n', 0.625, 0.125))],
     ['the same, as an undo step', (a) => a.addClip('T', clip('n', 4.5), { undoable: true })],

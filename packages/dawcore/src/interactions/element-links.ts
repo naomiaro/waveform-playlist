@@ -22,6 +22,7 @@ import type {
   PanLaw,
   TrackKind,
   ClipId,
+  Timebase,
   TrackId,
 } from '@waveform-playlist/core';
 
@@ -36,6 +37,8 @@ export interface TrackLinkValues {
   /** `'auto'` until the track's first decoded audio decides it (#684). */
   panLaw: PanLaw;
   name: string;
+  /** `null`: the track does not say. */
+  timebase: Timebase | null;
 }
 
 /** The properties of both clip elements read from the arrangement while live. */

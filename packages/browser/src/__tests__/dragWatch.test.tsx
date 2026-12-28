@@ -168,7 +168,7 @@ describe('an outside change cancels a React drag (#848)', () => {
       ...clip(id, startTick / 1920, 1),
       startTick,
     });
-    mount([track('A', [at('first', 0), at('later', 3840)])]);
+    mount([{ ...track('A', [at('first', 0), at('later', 3840)]), timebase: 'ticks' }]);
     await act(flush);
     for (const [id, goesOn] of [
       ['first', true],

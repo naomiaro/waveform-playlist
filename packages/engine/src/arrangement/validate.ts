@@ -4,6 +4,7 @@
  */
 
 import {
+  assertTimebase,
   assertTrackKind,
   clipDurationUnits,
   clipEndUnits,
@@ -16,6 +17,7 @@ import {
   fadeProblem,
   isLoadingClip,
   isMidiClip,
+  isTimebase,
   isValidTempo,
   shownValue,
 } from '@waveform-playlist/core';
@@ -24,6 +26,7 @@ import type {
   TrackClip,
   ClipTrack,
   LoadingClip,
+  Timebase,
   TrackId,
   ClipId,
 } from '@waveform-playlist/core';
@@ -40,6 +43,14 @@ export function assertClipsOfTrackKind(track: ArrangementTrack): void {
   // A loading clip has no `midiNotes` (`isLoadingClip`), so it is read as the
   // audio clip it will become.
   assertTrackKind(track as ClipTrack);
+  assertTimebase(track);
+}
+
+export function checkedTimebase(value: Timebase, caller: string): Timebase {
+  if (isTimebase(value)) return value;
+  throw new TypeError(
+    `[waveform-playlist] EditorEngine: ${caller} must be 'seconds' or 'ticks', got ${shownValue(value)}`
+  );
 }
 
 /** Two clips of one id on a track cannot be told apart (across tracks: `assertClipIdsNotHeldElsewhere`). */

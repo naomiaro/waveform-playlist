@@ -93,7 +93,9 @@ async function mount({
   };
   const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
   const onError = vi.fn();
-  const arrangement = testArrangement([createTrack({ name: 't', clips: [clip] })]);
+  const arrangement = testArrangement([
+    createTrack({ name: 't', timebase: 'ticks', clips: [clip] }),
+  ]);
   if (musicalTime) arrangement.setMusicalTime(musicalTime);
   const view = renderWithArrangement([], {
     arrangement,

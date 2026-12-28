@@ -198,6 +198,11 @@ describe('audioTrack follow-ups', () => {
     expect('panLaw' in audioTrack({ audioBuffer: buffer })).toBe(false);
   });
 
+  it('carries a timebase only when one is given', () => {
+    expect(audioTrack({ audioBuffer: buffer, timebase: 'ticks' }).timebase).toBe('ticks');
+    expect('timebase' in audioTrack({ audioBuffer: buffer })).toBe(false);
+  });
+
   it('a length of the audio that is not a usable number throws its own error', () => {
     // NaN, an infinity or a negative length (waveformData from plain JSON):
     // not an offset past the end.

@@ -441,7 +441,7 @@ editor.updateClip(clipId: ClipId, partial: Partial<ClipConfig>): void
 editor.splitAtPlayhead(): boolean                      // Split the clip under the playhead on the selected track; true when it split (fires daw-clip-split)
 editor.setTimeFormat(format: TimeDisplayFormat): void  // 'hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'; sugar over editor.timeFormat
 editor.setAutomaticScroll(enabled: boolean): void      // Toggle auto-scroll — not implemented (#468)
-editor.bpm = 140                                       // Tempo: the clips move to their beats at it.
+editor.bpm = 140                                       // Tempo: the clips placed by ticks move to their beats at it.
                                                        // Sets the tempo of the arrangement played,
                                                        // unless both tick callbacks are set:
                                                        // with consumer tick callbacks the external tempo
@@ -544,6 +544,7 @@ pan              Number    0        Stereo pan (-1 to 1)
 pan-law          String    —        'mono' | 'stereo': the law the track enters with (default: its first decoded audio decides, #684)
 muted            Boolean   false    Track is muted
 soloed           Boolean   false    Track is soloed
+timebase         String    —        'seconds' | 'ticks': what its clips hold on to at a tempo change (default: ticks for MIDI; for audio ticks in scale-mode="beats", else seconds)
 record-armed     Boolean   false    Track is armed for recording — not implemented (#469)
 input-device     String    —        MediaDeviceInfo.deviceId for mic input — not implemented (#469)
 kind             String    audio    'audio' | 'midi'. What the track holds; every clip must be of this kind (#756)
@@ -556,7 +557,7 @@ render-mode      String    waveform 'waveform' | 'spectrogram' | 'both'. Audio t
 track.recordArmed: boolean       // Reflects record-armed attribute — not implemented (#469)
 track.inputDevice: string|null   // Reflects input-device attribute — not implemented (#469)
 track.kind: 'audio' | 'midi'     // Reflects kind attribute (the default 'audio' is not written, #976); a change after the track has entered is ignored with a warning
-track.name / volume / pan / panLaw / muted / soloed  // Live (#848; panLaw is 'auto' until the track has audio, #684): the arrangement's values while it holds the track (muted: the stored mute); a set is one undo step and never writes the attribute; the declaration otherwise
+track.name / volume / pan / panLaw / muted / soloed / timebase  // Live (#848; panLaw is 'auto' until the track has audio, #684): the arrangement's values while it holds the track (muted: the stored mute); a set is one undo step and never writes the attribute; the declaration otherwise
 track.index: number              // Read-only: position in the arrangement the editor plays, -1 when not in it
 track.trackId: TrackId            // Read-only: the id the track has in the arrangement and in every id-keyed editor method
 track.src: string                // The src shorthand; a change after the track has entered replaces its clip with a new loading clip
@@ -1826,7 +1827,7 @@ editor.appendChild(t); // → daw-track-ready event fires when loaded
 
 Removal works via `element.remove()` — the editor's MutationObserver detects detached `<daw-track>` nodes and cleans up engine state, peaks, and clip buffers. The engine call is incremental (`adapter.removeTrack`) when the adapter supports it; otherwise it falls back to `setTracks()` and stops playback.
 
-**Changing an attribute or property** (`name`, `volume`, `pan`, `pan-law`, `muted`, `soloed`) of a live `<daw-track>` is a request to the arrangement, made by the element's setter: synchronous, one undo step, and mix changes in one synchronous run are one step (#843, #848). `daw-track-update` follows as a notification (`changed` lists the property names of that update); the editor acts on it only for what the arrangement has no field for: `render-mode`, `spectrogramConfig` and `src`. Changing `src` of the `<daw-track src>` shorthand replaces its clip with a new loading clip, one undo step.
+**Changing an attribute or property** (`name`, `volume`, `pan`, `pan-law`, `muted`, `soloed`, `timebase`) of a live `<daw-track>` is a request to the arrangement, made by the element's setter: synchronous, one undo step, and mix changes in one synchronous run are one step (#843, #848). `daw-track-update` follows as a notification (`changed` lists the property names of that update); the editor acts on it only for what the arrangement has no field for: `render-mode`, `spectrogramConfig` and `src`. Changing `src` of the `<daw-track src>` shorthand replaces its clip with a new loading clip, one undo step.
 
 #### Late clip element mutation
 
@@ -1857,6 +1858,7 @@ interface TrackConfig {
   volume?: number;     // 0..1, default 1
   pan?: number;        // -1..1, default 0
   panLaw?: PanLaw;     // 'mono' | 'stereo'; default: the first decoded audio decides (#684)
+  timebase?: Timebase | null; // 'seconds' | 'ticks'; default: ticks for MIDI, for audio by scale-mode
   muted?: boolean;
   soloed?: boolean;
   kind?: TrackKind;    // 'audio' (default) | 'midi' (default when midi is given). Creation-only (#756)
