@@ -6,7 +6,7 @@ import {
   isLoadingClip,
 } from '../types/clip';
 import type { AudioClip, MidiClip, ArrangementTrack, WaveformDataObject } from '../types/clip';
-import { clipDurationUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
+import { clipDurationUnits, clipEndUnits, clipTimeUnits } from '../clipTime';
 
 function fakeBuffer(duration: number, sampleRate = 48000): AudioBuffer {
   return {
@@ -167,10 +167,17 @@ describe('createClipFromBeats', () => {
     expect(createClipFromBeats(none).start).toBe(1);
   });
 
-  it('starts on the grid of clip times', () => {
-    const { start } = createClipFromBeats({ startBeat: 1, bpm: 11, sourceDuration: 1 });
-    expect(start).not.toBe(60 / 11);
-    expect(start).toBe(clipTimeSeconds(clipTimeUnits(60 / 11)));
+  it.each([110, 130, 88, 115, 174, 133.3])('bars at %s bpm touch and never overlap', (bpm) => {
+    const bar = (index: number) =>
+      createClipFromBeats({
+        startBeat: 4 * index,
+        bpm,
+        duration: (4 * 60) / bpm,
+        sourceDuration: 60,
+      });
+    for (let index = 0; index < 400; index++) {
+      expect(clipEndUnits(bar(index))).toBe(clipTimeUnits(bar(index + 1).start));
+    }
   });
 
   it('needs a tempo', () => {
@@ -189,9 +196,15 @@ describe('createClipFromBeats', () => {
   });
 
   it('refuses a tempo that is none', () => {
-    expect(() => createClipFromBeats({ startBeat: 0, bpm: 0, sourceDuration: 1 })).toThrow(
-      RangeError
+    const from = (tempo: object) => () =>
+      createClipFromBeats({ startBeat: 0, sourceDuration: 1, ...tempo } as never);
+    expect(from({ bpm: 0 })).toThrow(
+      new RangeError('createClipFromBeats: bpm must be a finite number above 0, got 0')
     );
+    for (const musicalTime of [{}, { tempos: null }, { tempos: [{ beat: 1, bpm: 90 }] }]) {
+      expect(from({ musicalTime })).toThrow(/^createClipFromBeats: tempos: /);
+      expect(from({ musicalTime })).toThrow(RangeError);
+    }
   });
 });
 

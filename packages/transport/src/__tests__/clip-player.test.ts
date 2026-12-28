@@ -461,6 +461,31 @@ describe('ClipPlayer', () => {
     expect(events[0].tick).toBe(960);
   });
 
+  it('a clip between two ticks is found at the nearest whole one, as a loop end there is', () => {
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+    const idsFrom = (startBeat: number, from: number, to: number) => {
+      const clip = makeClip({ start: startBeat / 2, startBeat });
+      player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+      return player.generate(from as Tick, to as Tick).map(({ tick }) => tick);
+    };
+    // 960.6: a loop that ends where it begins ends at 961, and does not hold it.
+    expect(idsFrom(960.6 / 960, 0, 961)).toEqual([]);
+    expect(idsFrom(960.6 / 960, 961, 1200)[0]).toBeCloseTo(960.6, 2);
+    expect(idsFrom(960.4 / 960, 0, 960)).toEqual([]);
+    expect(idsFrom(960.4 / 960, 960, 1200)).toHaveLength(1);
+  });
+
+  it('a jump to the tick a clip begins at leaves the clip to `generate`', () => {
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+    const startBeat = 960.6 / 960;
+    const clip = makeClip({ start: startBeat / 2, startBeat });
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+    player.onPositionJump(961 as Tick);
+    expect(ctx.createBufferSource).not.toHaveBeenCalled();
+    player.onPositionJump(962 as Tick);
+    expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
+  });
+
   it('onPositionJump detects mid-clip using startBeat', () => {
     const clip = makeClip({
       startSample: 0,

@@ -135,7 +135,7 @@ waveform-playlist/
   - `musicalTime.ts`, `meterChanges.ts` — `MusicalTime`, `TempoChange`, `MeterChange` and their rules: `musicalTimeProblem`, `meterChangesProblem`
   - `beatNotation.ts` — `notationToBeats('8n.')`, `positionToBeat('2:1:0', musicalTime)`
   - `oldTicks.ts` — `warnOfOldTicks`: one warning for a clip or an annotation that still has its place in ticks
-  - `midiClip.ts` — `createMidiClip` (a `NewMidiClip`, whose times may be missing), `validMidiNotes`, `assertMidiClipTicks`
+  - `midiClip.ts` — `createMidiClip` (a `NewMidiClip`, whose times may be missing), `validMidiNotes`, `assertMidiClipBeats`
   - `midiClipTime.ts` — where the notes of a MIDI clip are in time: `timedNotes` (their seconds at the song's tempos), `secondsAtBeat`, `clipAndNotesBeat`, `midiNotesEndBeat`
   - `noteBoxes.ts` — `beatPixels`: the pixel of a clip for a beat of its notes (`PixelAtBeat`); `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
   - `audioPeaks.ts` — `cutAudioPeaks`: the exact bars (or, at the closest zooms, the samples) of a clip drawn from its audio, from generated peaks of 128 samples each and the audio's samples at the edges of a pixel; `audioBars` and `audioSamples` are its two halves

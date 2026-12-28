@@ -6,12 +6,13 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, waitFor } from '@testing-library/react';
-import React from 'react';
+import React, { Activity, useEffect, useLayoutEffect, useState } from 'react';
 import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import {
   recordingAdapter,
   renderWithArrangement,
+  testArrangement,
   type RecordingAdapter,
 } from './helpers/arrangementProvider';
 import { useEditorControls, useEngineRefs, useLoop } from '../contexts/providerContexts';
@@ -166,7 +167,7 @@ describe('useLoop() after a tempo change', () => {
   it('comes back to times between two units of the grid, and keeps them where nothing moves', async () => {
     await mount();
     act(() => controls.setLoopRegion(Math.PI / 2, Math.E));
-    act(() => engine().setTempo(120, 0));
+    act(() => engine().setTempo(60, 100));
     expect(region()).toEqual([Math.PI / 2, Math.E]);
     act(() => engine().setTempo(97.3));
     act(() => engine().setTempo(120));
@@ -182,6 +183,55 @@ describe('useLoop() after a tempo change', () => {
     await finish();
     expectRegion(region(), AT_140);
     expect(engineRegion()).toEqual(region());
+  });
+
+  it.each([
+    ['an effect', useEffect],
+    ['a layout effect', useLayoutEffect],
+  ])('a tempo set in %s of a child at the mount, before any engine', async (_name, useIt) => {
+    const arrangement = testArrangement([clipAt(2)]);
+    const Child: React.FC = () => {
+      const { setLoopRegion } = useEditorControls();
+      useIt(() => {
+        setLoopRegion(2, 2.6);
+        arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
+      }, []);
+      return <Probe />;
+    };
+    renderWithArrangement([], {
+      arrangement,
+      createAdapter: () => new Promise(() => {}),
+      children: <Child />,
+    });
+    await act(async () => {});
+    expect(playoutRef.current).toBeNull();
+    expectRegion(region(), [4, 5.2]);
+    expect(arrangement.getTracks()[0].clips[0].start).toBe(4);
+  });
+
+  it('a tempo set while the provider is hidden', async () => {
+    const arrangement = testArrangement([clipAt(2)]);
+    let setMode!: (mode: 'visible' | 'hidden') => void;
+    const Hideable: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+      const [mode, set] = useState<'visible' | 'hidden'>('visible');
+      setMode = set;
+      return <Activity mode={mode}>{children}</Activity>;
+    };
+    let starts = 0;
+    renderWithArrangement([], {
+      arrangement,
+      // The second engine never comes: the loop does not wait for one.
+      createAdapter: () =>
+        starts++ === 0 ? Promise.resolve(recordingAdapter()) : new Promise(() => {}),
+      wrapper: Hideable,
+      children: <Probe />,
+    });
+    await waitFor(() => expect(playoutRef.current).not.toBeNull());
+    act(() => controls.setLoopRegion(2, 2.6));
+    act(() => setMode('hidden'));
+    act(() => arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] }));
+    act(() => setMode('visible'));
+    expectRegion(region(), [4, 5.2]);
   });
 
   it('an empty region, where a click put it, moves as the one of the engine does', async () => {

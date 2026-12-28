@@ -18,8 +18,9 @@ import type { ClipId, TrackId } from '../ids';
 import { clipPastSourceMessage, clipRunsPastSource, clipSourceDuration } from '../clipTime';
 import { assertClipTimesBelowLimit, restOfSource } from '../clipFactoryChecks';
 import { beatProblem } from '../beatTime';
-import { secondsAtBeat } from '../midiClipTime';
-import type { MusicalTime } from '../musicalTime';
+import { tempoChangesProblem, type MusicalTime } from '../musicalTime';
+import { shownValue } from '../shownValue';
+import { isValidTempo } from '../utils/tempoMeterRules';
 import { warnOfOldTicks } from '../oldTicks';
 import { tempoOf } from '../tempoMap';
 
@@ -432,8 +433,16 @@ export function createClipFromBeats(options: CreateClipOptionsBeats): AudioClip 
   }
   const problem = beatProblem(startBeat);
   if (problem !== null) throw new RangeError(`${caller}: startBeat: ${problem}`);
-  const tempo = tempoOf(musicalTime ?? { tempos: [{ beat: 0, bpm: bpm as number }] });
-  return buildClip({ ...rest, startBeat, start: secondsAtBeat(tempo, startBeat) }, caller);
+  if (musicalTime == null && !isValidTempo(bpm)) {
+    throw new RangeError(`${caller}: bpm must be a finite number above 0, got ${shownValue(bpm)}`);
+  }
+  const tempos = musicalTime == null ? [{ beat: 0, bpm: bpm as number }] : musicalTime.tempos;
+  const temposProblem = tempos?.length === 0 ? null : tempoChangesProblem(tempos);
+  if (temposProblem !== null) throw new RangeError(`${caller}: tempos: ${temposProblem}`);
+  const tempo = tempoOf({ tempos });
+  // Not put on the clip-time grid by itself: with a `duration` from the same
+  // tempo the end could then be a unit past the start of the clip that follows.
+  return buildClip({ ...rest, startBeat, start: tempo.beatToSeconds(startBeat) }, caller);
 }
 
 /**

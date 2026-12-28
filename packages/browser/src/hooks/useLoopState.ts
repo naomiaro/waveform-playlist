@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
+import { useState, useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import { songTempoOf, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 
@@ -87,27 +87,23 @@ export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): Loo
     [arrangement, engineRef, writeRegion]
   );
 
-  const seedLoop = useCallback(
-    (engine: EditorEngine) => {
-      // The tempo can have changed while the provider was hidden.
-      moveToBeats();
-      engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
-      if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
-    },
-    [moveToBeats]
-  );
+  const seedLoop = useCallback((engine: EditorEngine) => {
+    engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
+    if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
+  }, []);
 
-  useEffect(
-    () =>
-      arrangement.subscribe((change) => {
-        if (change?.type !== 'recompute' || loopBeatsRef.current.end === 0) return;
-        moveToBeats();
-        // The engine has moved the loop it has, which is another one when a loop
-        // was set on the engine object.
-        engineRef.current?.setLoopRegion(loopStartRef.current, loopEndRef.current);
-      }),
-    [arrangement, engineRef, moveToBeats]
-  );
+  // Before any passive effect of the tree, so that a tempo a child sets in one is heard.
+  useLayoutEffect(() => {
+    // The tempo can have changed in a child's layout effect, or while the provider was hidden.
+    moveToBeats();
+    return arrangement.subscribe((change) => {
+      if (change?.type !== 'recompute' || loopBeatsRef.current.end === 0) return;
+      moveToBeats();
+      // The engine has moved the loop it has, which is another one when a loop
+      // was set on the engine object.
+      engineRef.current?.setLoopRegion(loopStartRef.current, loopEndRef.current);
+    });
+  }, [arrangement, engineRef, moveToBeats]);
 
   const clearLoopRegion = useCallback(() => setLoopRegion(0, 0), [setLoopRegion]);
 

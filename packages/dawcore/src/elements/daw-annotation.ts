@@ -38,6 +38,12 @@ const SPECS: Readonly<Record<DataKey, DataNumberSpec>> = {
 };
 
 /** The data attributes, read by `attributeChangedCallback` itself. */
+/** The attributes and properties in ticks, which only warn. */
+const OLD_KEYS: Readonly<Record<string, 'startTick' | 'endTick'>> = {
+  'start-tick': 'startTick',
+  'end-tick': 'endTick',
+};
+
 const KEY_OF_ATTRIBUTE: Readonly<Record<string, DataKey | undefined>> = {
   start: 'start',
   end: 'end',
@@ -130,7 +136,11 @@ export class DawAnnotationElement extends LitElement {
   private _endBeat: number | null = null;
 
   static get observedAttributes(): string[] {
-    return [...super.observedAttributes, ...Object.keys(KEY_OF_ATTRIBUTE)];
+    return [
+      ...super.observedAttributes,
+      ...Object.keys(KEY_OF_ATTRIBUTE),
+      ...Object.keys(OLD_KEYS),
+    ];
   }
 
   constructor() {
@@ -150,6 +160,12 @@ export class DawAnnotationElement extends LitElement {
       this._setNumber(key, value, false);
       preset.add(key);
     }
+    for (const key of Object.values(OLD_KEYS)) {
+      const given = Object.getOwnPropertyDescriptor(this, key);
+      if (!given) continue;
+      delete (this as Record<string, unknown>)[key];
+      warnOfOldTicks({ [key]: given.value }, 'annotation');
+    }
     if (preset.size === 0) return;
     this._preset = preset;
     queueMicrotask(() => {
@@ -165,6 +181,7 @@ export class DawAnnotationElement extends LitElement {
   attributeChangedCallback(name: string, old: string | null, value: string | null): void {
     const key = KEY_OF_ATTRIBUTE[name];
     if (key === undefined) {
+      if (name in OLD_KEYS) warnOfOldTicks({ [OLD_KEYS[name]]: value }, 'annotation');
       super.attributeChangedCallback(name, old, value);
       return;
     }
@@ -263,7 +280,6 @@ export class DawAnnotationElement extends LitElement {
 
   /** @internal The declaration the track enters (`id`: the id it asks for). */
   declaredData(): AnnotationData {
-    this._warnOfOldTicks();
     const data: AnnotationData = {
       id: this._declaredId(),
       start: this._start,
@@ -275,16 +291,12 @@ export class DawAnnotationElement extends LitElement {
     return data;
   }
 
-  /** A page written for ticks: `start-tick`, or `startTick` set from code. */
-  private _warnOfOldTicks(): void {
-    const { startTick, endTick } = this as { startTick?: unknown; endTick?: unknown };
-    warnOfOldTicks(
-      {
-        startTick: startTick ?? this.getAttribute('start-tick'),
-        endTick: endTick ?? this.getAttribute('end-tick'),
-      },
-      'annotation'
-    );
+  // A page written for ticks. `protected`, so that TypeScript refuses it.
+  protected set startTick(value: unknown) {
+    warnOfOldTicks({ startTick: value }, 'annotation');
+  }
+  protected set endTick(value: unknown) {
+    warnOfOldTicks({ endTick: value }, 'annotation');
   }
 
   // Guarded: happy-dom and older browsers have no attachInternals.

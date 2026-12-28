@@ -89,5 +89,10 @@ describe('positionToBeat', () => {
     expect(() => positionToBeat('9999999999:0:0', { meters: [] })).toThrow(/less than 2\^32/);
     const meters = [{ beat: 2, numerator: 4, denominator: 4 }];
     expect(() => positionToBeat('1:0:0', { meters })).toThrow(/first entry must be at beat 0/);
+    for (const none of [undefined, null, {}, { meters: null }, { meters: 'x' }]) {
+      expect(() => positionToBeat('1:0:0', none as never)).toThrow(
+        /^positionToBeat: a list of time signatures needs/
+      );
+    }
   });
 });

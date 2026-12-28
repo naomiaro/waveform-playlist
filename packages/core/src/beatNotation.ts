@@ -54,9 +54,11 @@ export function positionToBeat(
       `positionToBeat: expected 'bars:quarters:sixteenths' such as '2:1:0', got ${shownValue(position)}`
     );
   }
-  const { meters } = musicalTime;
-  const metersProblem = meters.length === 0 ? null : meterChangesProblem(meters);
-  if (metersProblem !== null) throw new RangeError(`positionToBeat: ${metersProblem}`);
+  const meters = (musicalTime as typeof musicalTime | null | undefined)?.meters ?? null;
+  const metersProblem = meters?.length === 0 ? null : meterChangesProblem(meters);
+  if (meters === null || metersProblem !== null) {
+    throw new RangeError(`positionToBeat: ${metersProblem}`);
+  }
   const [, bars, quarters, sixteenths = '0'] = match;
   const within = beatUnits(Number(quarters) + Number(sixteenths) / 4);
   const beat = beatOfUnits(barStartUnits(Number(bars), meters) + within);

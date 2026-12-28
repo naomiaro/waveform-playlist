@@ -368,6 +368,19 @@ describe('the keys that move and trim', () => {
     const [before] = times(mounted, 'b');
     await press(mounted, 'ArrowRight', { shiftKey: true });
     expect(times(mounted, 'b')[0] - before).toBeCloseTo(60 / 110 / 960, 7);
+    // Of the tempo where the clip is, not of the first one.
+    mounted.arrangement.setMusicalTime({
+      tempos: [
+        { beat: 0, bpm: 120 },
+        { beat: 2, bpm: 40 },
+      ],
+      meters: [],
+    });
+    await mounted.editor.updateComplete;
+    const [slow] = times(mounted, 'b');
+    expect(slow).toBeGreaterThan(1);
+    await press(mounted, 'ArrowRight', { shiftKey: true });
+    expect(times(mounted, 'b')[0] - slow).toBeCloseTo(60 / 40 / 960, 7);
   });
 
   it('make one undo step of a held key, drawn while it is held', async () => {

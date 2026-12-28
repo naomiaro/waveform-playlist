@@ -12,16 +12,16 @@ export default function BeatsAndBarsPage(): React.ReactElement {
   return (
     <Layout
       title="Beats & Bars"
-      description="Musical timescale with bar and beat markers, BPM, time signatures, and PPQN-based snap-to-grid for multitrack audio editing in the browser."
+      description="Musical timescale with bar and beat markers, BPM, time signatures, and snap-to-grid for multitrack audio editing in the browser."
     >
       <Head>
         <meta property="og:title" content="Beats & Bars Example - Waveform Playlist" />
-        <meta property="og:description" content="Musical timescale with bar and beat markers, BPM, time signatures, and PPQN-based snap-to-grid for multitrack audio editing in the browser." />
+        <meta property="og:description" content="Musical timescale with bar and beat markers, BPM, time signatures, and snap-to-grid for multitrack audio editing in the browser." />
         <meta property="og:image" content="https://naomiaro.github.io/waveform-playlist/img/social/example-beats-and-bars.png" />
         <meta property="og:type" content="website" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Beats & Bars Example - Waveform Playlist" />
-        <meta name="twitter:description" content="Musical timescale with bar and beat markers, BPM, time signatures, and PPQN-based snap-to-grid for multitrack audio editing in the browser." />
+        <meta name="twitter:description" content="Musical timescale with bar and beat markers, BPM, time signatures, and snap-to-grid for multitrack audio editing in the browser." />
         <meta name="twitter:image" content="https://naomiaro.github.io/waveform-playlist/img/social/example-beats-and-bars.png" />
       </Head>
       <main className="container margin-vert--lg">

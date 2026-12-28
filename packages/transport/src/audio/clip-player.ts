@@ -155,13 +155,14 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         const clipTick = this._tickOf(clip);
+        const cursorTick = Math.round(clipTick);
 
         // Only schedule when the clip START falls within this window.
         // Clips that started in a previous window are already playing
         // (AudioBufferSourceNode runs for its full duration).
         // Mid-clip starts (seek, loop wrap) are handled by onPositionJump().
-        if (clipTick < (fromTick as number)) continue;
-        if (clipTick >= (toTick as number)) continue;
+        if (cursorTick < (fromTick as number)) continue;
+        if (cursorTick >= (toTick as number)) continue;
 
         // A clip's times are seconds: the same place on a timeline and in
         // a buffer of any sample rate, so nothing is converted here. A clip
@@ -303,8 +304,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
-  /** The tick that finds a clip, not rounded: of its beat, which is exact at a loop's end, else of
-   *  its `start`. When it sounds is its `start` either way. */
+  /** The tick a clip sounds at, with its fraction: of its beat; one without a beat has the nearest
+   *  tick to its `start`. The scheduler's windows, a loop's ends and a jump are whole ticks, so
+   *  what is found by them is the nearest tick: else a clip between two ticks begins part-way in
+   *  at the start of its loop, or is heard for a moment when it follows the loop. */
   private _tickOf({ start, startBeat }: TrackClip): number {
     if (startBeat == null) return this._tempoMap.secondsToTicks(start);
     return (beatUnits(startBeat) * this._tempoMap.ppqn) / BEAT_UNITS_PER_QUARTER;
@@ -324,9 +327,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
-        const clipTick = this._tickOf(clip);
-
-        if (clipTick >= (newTick as number)) continue; // hasn't started yet
+        if (Math.round(this._tickOf(clip)) >= (newTick as number)) continue; // hasn't started yet
 
         // End comparison on the clip-time grid, as every other comparison
         // of clip times is: a jump to a clip's end starts nothing.

@@ -16,13 +16,12 @@ it.each([
   ['start-tick', 'startTick'],
   ['end-tick', 'endTick'],
 ])('%s, and %s set from code', (attribute, field) => {
-  const written = document.createElement('daw-annotation') as DawAnnotationElement;
-  written.setAttribute(attribute, '3840');
-  written.toAnnotationData();
-  expect(warnOfOldTicks.mock.lastCall?.[0]).toMatchObject({ [field]: '3840' });
-
-  const set = document.createElement('daw-annotation') as DawAnnotationElement;
-  Object.assign(set, { [field]: 960 });
-  set.toAnnotationData();
-  expect(warnOfOldTicks.mock.lastCall?.[0]).toMatchObject({ [field]: 960 });
+  const el = document.createElement('daw-annotation') as DawAnnotationElement;
+  el.setAttribute(attribute, '3840');
+  expect(warnOfOldTicks.mock.calls).toEqual([[{ [field]: '3840' }, 'annotation']]);
+  el.removeAttribute(attribute);
+  expect(warnOfOldTicks).toHaveBeenLastCalledWith({ [field]: null }, 'annotation');
+  Object.assign(el, { [field]: 960 });
+  expect(warnOfOldTicks).toHaveBeenLastCalledWith({ [field]: 960 }, 'annotation');
+  expect('startTick' in el.toAnnotationData()).toBe(false);
 });

@@ -28,7 +28,8 @@ export function warnOfOldTicks(item: object, kind: Item): void {
   console.warn(
     `[waveform-playlist] ${field} of ${kind === 'clip' ? 'a clip' : 'an annotation'} is not read: ` +
       `it is placed by its seconds. Give ${OLD_FIELDS[field]}, in quarter notes ` +
-      '(ticks divided by the ppqn they were counted in). ' +
+      '(ticks divided by the ppqn they were counted in)' +
+      (kind === 'clip' ? '; a clip that is still loading has its start in seconds alone. ' : '. ') +
       'See "The song is counted in beats" in the upgrade guide.'
   );
 }
