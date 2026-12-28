@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { exportAudioImpl, type ExportAudioHost } from '../interactions/export-audio';
 import type { SerializedEffectEntry } from '../effects/types';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { ClipTrack, MidiClip } from '@waveform-playlist/core';
 import type { MidiRenderWindow, PlayoutAdapter } from '@waveform-playlist/engine';
 import { DEFAULT_FADE_TYPE, exportRenderFrames, registerEffect } from '@waveform-playlist/core';
 import { _resetEffectRegistryForTests } from '../effects/effect-registry';
@@ -953,17 +953,16 @@ describe('exportAudioImpl clip fades', () => {
 
 describe('exportAudioImpl with MIDI tracks (#759)', () => {
   const RATE = 1000;
-  const clip = (fields: Partial<AudioClip> = {}) =>
+  const clip = (fields: Partial<MidiClip> = {}) =>
     ({
       id: 'c',
       start: 0,
       duration: 2,
       offset: 0,
       sourceDuration: 2,
-      gain: 1,
       midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9 }],
       ...fields,
-    }) satisfies AudioClip;
+    }) satisfies MidiClip;
   const midiTrack = (fields: Partial<ClipTrack> = {}) =>
     ({
       id: 'midi-1',

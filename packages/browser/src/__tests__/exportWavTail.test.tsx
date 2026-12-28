@@ -89,7 +89,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 import { renderHook, act } from '@testing-library/react';
-import { exportFramesPast, exportRenderFrames } from '@waveform-playlist/core';
+import { createMidiClip, exportFramesPast, exportRenderFrames } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
 import { useDynamicEffects } from '../hooks/useDynamicEffects';
@@ -245,8 +245,7 @@ describe('an effect with nothing to play into it adds no tail (#1305)', () => {
 
   it('a MIDI track without notes', async () => {
     fake.tailEnds = { A: 4 };
-    const [clip] = track('A').clips;
-    const clips = [{ ...clip, audioBuffer: undefined, midiNotes: [] }];
+    const clips = [createMidiClip({ midiNotes: [], duration: 1 })];
     const options = { createOfflineTrackEffects: trackChains('A') };
     const midi = { ...track('A'), kind: 'midi' as const, clips };
     expect(await exported(options, [midi, track('B')])).toBe(1);

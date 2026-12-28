@@ -27,7 +27,8 @@ beforeAll(async () => {
   proto.attachInternals = () => ({ states: new Set<string>() });
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-annotation');
   await import('../elements/daw-annotation-track');
   await import('../elements/daw-player');
@@ -172,14 +173,17 @@ const DATA: Array<[string, string, string, number | null, string, number]> = [
   ['daw-annotation', 'end', 'end', 0, '2', 2],
   ['daw-annotation', 'start-tick', 'startTick', null, '480', 480],
   ['daw-annotation', 'end-tick', 'endTick', null, '960', 960],
-  ['daw-clip', 'start', 'start', 0, '1.5', 1.5],
-  ['daw-clip', 'duration', 'duration', 0, '2.25', 2.25],
-  ['daw-clip', 'offset', 'offset', 0, '.5', 0.5],
-  ['daw-clip', 'gain', 'gain', 1, '0.8', 0.8],
-  ['daw-clip', 'midi-channel', 'midiChannel', null, '9', 9],
-  ['daw-clip', 'midi-program', 'midiProgram', null, '40', 40],
-  ['daw-clip', 'fade-in', 'fadeIn', 0, '0.25', 0.25],
-  ['daw-clip', 'fade-out', 'fadeOut', 0, '1', 1],
+  ['daw-audio-clip', 'start', 'start', 0, '1.5', 1.5],
+  ['daw-audio-clip', 'duration', 'duration', 0, '2.25', 2.25],
+  ['daw-audio-clip', 'offset', 'offset', 0, '.5', 0.5],
+  ['daw-audio-clip', 'gain', 'gain', 1, '0.8', 0.8],
+  ['daw-midi-clip', 'start', 'start', 0, '1.5', 1.5],
+  ['daw-midi-clip', 'duration', 'duration', 0, '2.25', 2.25],
+  ['daw-midi-clip', 'offset', 'offset', 0, '.5', 0.5],
+  ['daw-midi-clip', 'midi-channel', 'midiChannel', null, '9', 9],
+  ['daw-midi-clip', 'midi-program', 'midiProgram', null, '40', 40],
+  ['daw-audio-clip', 'fade-in', 'fadeIn', 0, '0.25', 0.25],
+  ['daw-audio-clip', 'fade-out', 'fadeOut', 0, '1', 1],
   ['daw-track', 'volume', 'volume', 1, '0.5', 0.5],
   ['daw-track', 'pan', 'pan', 0, '-0.5', -0.5],
   ['daw-editor', 'bpm', 'bpm', 120, '96', 96],
@@ -252,9 +256,9 @@ describe('data ranges', () => {
   it.each([
     ['daw-track', 'pan', 'pan', '0.5', 0.5, '1.5'],
     ['daw-track', 'volume', 'volume', '2', 2, '-0.1'],
-    ['daw-clip', 'midi-channel', 'midiChannel', '9', 9, '16'],
-    ['daw-clip', 'midi-channel', 'midiChannel', '9', 9, '3.5'],
-    ['daw-clip', 'midi-program', 'midiProgram', '40', 40, '128'],
+    ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '16'],
+    ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '3.5'],
+    ['daw-midi-clip', 'midi-program', 'midiProgram', '40', 40, '128'],
     ['daw-annotation', 'start-tick', 'startTick', '480', 480, '480.5'],
     ['daw-annotation', 'start-tick', 'startTick', '480', 480, '99999999999999999999'],
     ['daw-editor', 'bpm', 'bpm', '90', 90, '0'],
@@ -329,7 +333,7 @@ describe('a live element: a refused value reaches nothing', () => {
     const editor = await mountEditor({
       adapter: makeFakeAdapter().adapter,
       before: (e) => stubPeakPipeline(e),
-      html: '<daw-track name="A" volume="0.8" pan="0.25"><daw-clip src="/a.wav" start="0.5" duration="1" gain="0.9"></daw-clip></daw-track>',
+      html: '<daw-track name="A" volume="0.8" pan="0.25"><daw-audio-clip src="/a.wav" start="0.5" duration="1" gain="0.9"></daw-audio-clip></daw-track>',
     });
     mounted.push(editor);
     await settle(editor);
@@ -354,9 +358,9 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(editor._arrangement.getMixer().get(track.trackId)?.volume).toBe(0.3);
   });
 
-  it('<daw-clip start="2,5"> and gain="NaN" change no clip and make no undo step', async () => {
+  it('<daw-audio-clip start="2,5"> and gain="NaN" change no clip and make no undo step', async () => {
     const editor = await mountLive();
-    const clip = editor.querySelector('daw-clip') as unknown as El;
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El;
     const warn = silence();
     const tracks = editor._arrangement.getTracks();
     const canUndo = editor._arrangement.canUndo;
@@ -467,7 +471,7 @@ describe('a live element: a refused value reaches nothing', () => {
       updateClip: (c: string, p: object) => void;
     };
     void api.addTrack({ kind: 'midi', midi: { notes: [], channel: 20 } }).catch(() => {});
-    const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El & { clipId: string };
     api.updateClip(clip.clipId, { fadeIn: 'abc' });
     expect(invalidWarnings(warn)).toEqual([
       '[dawcore] editor.addTrack midi channel 20 is invalid — ignored',
@@ -495,7 +499,7 @@ describe('a live element: a refused value reaches nothing', () => {
 
   it('editor.updateClip drops an invalid start with a warning, and applies the gain', async () => {
     const editor = await mountLive();
-    const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El & { clipId: string };
     const warn = silence();
     (editor as unknown as { updateClip: (c: string, p: object) => void }).updateClip(clip.clipId, {
       start: NaN,

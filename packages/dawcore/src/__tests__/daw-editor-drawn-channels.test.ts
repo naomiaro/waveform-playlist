@@ -253,7 +253,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
       adapter: fake.adapter,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat"></daw-audio-clip></daw-track>',
       before: (e) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (e as any)._fetchPeaks = vi.fn().mockResolvedValue(file);
@@ -261,7 +261,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     });
     await tick(2);
     await editor.updateComplete;
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     // Fixture guard: the clip is loading and drawn from its preview.
     expect(editor._peaksFiles.preview(clipId).data).toHaveLength(2);
     expect(editor.shadowRoot.querySelector('.clip-container:not(.placeholder)')).toBeNull();
@@ -376,7 +376,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
       adapter: fake.adapter,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
       before: (e) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const host = e as any;
@@ -386,7 +386,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     });
     await tick(2);
     await editor.updateComplete;
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     expect(editor._peaksFiles.hasPreview(clipId)).toBe(true);
     expect(trackHeight(editor)).toBe(editor.waveHeight + 'px');
 
@@ -409,7 +409,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
       adapter: fake.adapter,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
       before: (e) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (e as any)._fetchPeaks = vi.fn(
@@ -440,7 +440,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const editor: any = await mountEditor({
         adapter: fake.adapter,
-        html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+        html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
         before: (e) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const host = e as any;
@@ -451,7 +451,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
           host._peakPipeline._cache.set(audio, peaksFile(audio, 2));
         },
       });
-      const clipId = editor.querySelector('daw-clip').clipId;
+      const clipId = editor.querySelector('daw-audio-clip').clipId;
       const audioArrives = async () => {
         heldAudio.resolve();
         for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
@@ -482,7 +482,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const editor: any = await mountEditor({
         adapter: fake.adapter,
-        html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+        html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
         before: (e) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const host = e as any;
@@ -492,7 +492,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
           vi.spyOn(host._peakPipeline, 'generatePeaks').mockReturnValue(new Promise(() => {}));
         },
       });
-      const clipId = editor.querySelector('daw-clip').clipId;
+      const clipId = editor.querySelector('daw-audio-clip').clipId;
       heldAudio.resolve();
       for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
       await editor.updateComplete;
@@ -517,7 +517,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const editor: any = await mountEditor({
         adapter: fake.adapter,
-        html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+        html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
         before: (e) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const host = e as any;
@@ -532,7 +532,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
           );
         },
       });
-      const clipId = editor.querySelector('daw-clip').clipId;
+      const clipId = editor.querySelector('daw-audio-clip').clipId;
       heldAudio.resolve();
       for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
       // The file lands: the clip is re-cut as the mix.
@@ -599,7 +599,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
       adapter: first.adapter,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
       before: (e) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const host = e as any;
@@ -609,7 +609,7 @@ describe('<daw-editor>: the channels a clip is drawn with (#1281)', () => {
         host._peakPipeline._cache.set(audio, peaksFile(audio, 1));
       },
     });
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     editor.adapter = second.adapter;
     await tick(2);
     resolveFile(file);

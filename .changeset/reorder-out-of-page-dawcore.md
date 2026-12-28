@@ -6,4 +6,4 @@
 
 While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>` reorders the editor's own arrangement, never the app's, also when the two hold the same track ids. Before, a move in the page reordered the app's arrangement when it held a track with the same id; any other move did nothing.
 
-A `<daw-clip>` that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: a later removal of it by the page is no undo step.
+A clip element that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: a later removal of it by the page is no undo step.

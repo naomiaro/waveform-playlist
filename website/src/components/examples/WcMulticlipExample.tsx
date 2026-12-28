@@ -99,7 +99,7 @@ export default function WcMulticlipExample() {
         {TRACKS.map((track) => (
           <daw-track key={track.name} name={track.name}>
             {track.clips.map((clip, i) => (
-              <daw-clip
+              <daw-audio-clip
                 key={`${track.name}-${i}`}
                 src={audioPath(clip.src, 'opus')}
                 peaks-src={audioPath(clip.src, 'dat')}

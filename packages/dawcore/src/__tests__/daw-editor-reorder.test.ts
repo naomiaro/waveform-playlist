@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
-import type { DawClipElement } from '../elements/daw-clip';
+import type { DawAudioClipElement } from '../elements/daw-audio-clip';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
 import {
@@ -16,7 +16,8 @@ beforeAll(async () => {
   // cloned elements only if the class is defined first).
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -180,7 +181,7 @@ describe('<daw-editor> track reordering — redundant reconnect guard (#612)', (
     await settle(editor);
 
     const [elA, elB] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
-    const clipElB = elB.querySelector('daw-clip') as unknown as { clipId: string };
+    const clipElB = elB.querySelector('daw-audio-clip') as unknown as { clipId: string };
     const clipIdB = clipElB.clipId;
     const bufferBefore = editor._clipSources.get(clipIdB);
     expect(bufferBefore).toBeDefined();
@@ -220,7 +221,7 @@ describe('<daw-editor> track reordering — redundant reconnect guard (#612)', (
     const [elA, elB] = [...editor.querySelectorAll('daw-track')] as DawTrackElement[];
     type EngineTrack = { id: string; clips: { id: string }[] };
     // elB is the element being moved (insertBefore(elB, elA)) — its
-    // disconnectedCallback+connectedCallback (and its <daw-clip> child's)
+    // disconnectedCallback+connectedCallback (and its <daw-audio-clip> child's)
     // fire per custom-element spec, so it's the track whose clip list is at
     // risk of gaining a duplicate entry.
     const trackBBefore = editor
@@ -520,8 +521,8 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     editor.adapter = makeFakeAdapter().adapter;
     stubPeakPipeline(editor);
     editor.innerHTML =
-      '<div><daw-track name="B" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track></div>' +
-      '<daw-track name="A" kind="midi"><daw-clip start="5" duration="1"></daw-clip></daw-track>';
+      '<div><daw-track name="B" kind="midi"><daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track></div>' +
+      '<daw-track name="A" kind="midi"><daw-midi-clip start="5" duration="1"></daw-midi-clip></daw-track>';
     type ArrangementTrack = { name?: string; clips: readonly { id: string }[] };
     const tracksOf = (): readonly ArrangementTrack[] => editor._arrangement.getTracks();
     document.body.appendChild(editor);
@@ -530,7 +531,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       Object.fromEntries(tracksOf().map((t) => [t.name, t.clips.map((c) => c.id)]));
     const wrapper = editor.firstElementChild;
     const b = editor.querySelector('daw-track[name="B"]');
-    const aClip = editor.querySelector('daw-track[name="A"] daw-clip');
+    const aClip = editor.querySelector('daw-track[name="A"] daw-midi-clip');
     b.appendChild(aClip);
     await vi.waitFor(() => expect(clipsOf().B).toContain(aClip.clipId));
     // An Undo of the move gives A its clip back; the element stays in B.
@@ -576,16 +577,16 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('a <daw-clip> removed while the editor was detached is removed from its track at reconnect', async () => {
+  it('a <daw-audio-clip> removed while the editor was detached is removed from its track at reconnect', async () => {
     const editor = document.createElement('daw-editor') as any;
     editor.adapter = makeFakeAdapter().adapter;
     stubPeakPipeline(editor);
     editor.innerHTML =
-      '<daw-track name="M" kind="midi"><daw-clip duration="1"></daw-clip></daw-track>';
+      '<daw-track name="M" kind="midi"><daw-midi-clip duration="1"></daw-midi-clip></daw-track>';
     document.body.appendChild(editor);
     await vi.waitFor(() => expect(editor._arrangement.getTracks()[0]?.clips).toHaveLength(1));
     editor.remove();
-    editor.querySelector('daw-clip').remove();
+    editor.querySelector('daw-midi-clip').remove();
     document.body.appendChild(editor);
     expect(editor._arrangement.getTracks()[0].clips).toHaveLength(0);
   });
@@ -598,7 +599,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       stubPeakPipeline(editor);
       editor.innerHTML =
         '<daw-track name="S" src="/a.wav"></daw-track>' +
-        '<daw-track name="B"><daw-clip src="/b.wav" start="5"></daw-clip></daw-track>';
+        '<daw-track name="B"><daw-audio-clip src="/b.wav" start="5"></daw-audio-clip></daw-track>';
       document.body.appendChild(editor);
       await settle(editor);
       await vi.waitFor(() =>
@@ -644,10 +645,10 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       ]);
     });
 
-    it('a <daw-clip> the page removed while the editor was detached still goes, beside a shorthand track', async () => {
+    it('a <daw-audio-clip> the page removed while the editor was detached still goes, beside a shorthand track', async () => {
       const editor = await shorthandEditor();
       editor.remove();
-      editor.querySelector('daw-clip').remove();
+      editor.querySelector('daw-audio-clip').remove();
       document.body.appendChild(editor);
       await flush();
       expect(counts(editor)).toEqual([
@@ -656,10 +657,10 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       ]);
     });
 
-    it('a <daw-clip> appended after its track entered, removed while detached, goes at reconnect', async () => {
+    it('a <daw-audio-clip> appended after its track entered, removed while detached, goes at reconnect', async () => {
       const editor = await shorthandEditor();
       const b = editor.querySelectorAll('daw-track')[1];
-      const late = document.createElement('daw-clip') as any;
+      const late = document.createElement('daw-audio-clip') as any;
       late.setAttribute('src', '/a.wav');
       late.setAttribute('start', '9');
       b.appendChild(late);
@@ -682,7 +683,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       expect(editor._elementClipIds.has(late.clipId)).toBe(false);
     });
 
-    it('a <daw-clip> removed after an undone move, its clip brought back by Redo, still goes at reconnect', async () => {
+    it('a <daw-audio-clip> removed after an undone move, its clip brought back by Redo, still goes at reconnect', async () => {
       // No Redo brings the clip back (#1233, the tests below); the sweep at the
       // reconnect finds nothing of it either.
       stubFetch({ '/a.wav': 'ok' });
@@ -690,12 +691,12 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       editor.adapter = makeFakeAdapter().adapter;
       stubPeakPipeline(editor);
       editor.innerHTML =
-        '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+        '<daw-track name="X"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>' +
         '<daw-track name="Y"></daw-track>';
       document.body.appendChild(editor);
       await settle(editor);
       const [, y] = editor.querySelectorAll('daw-track');
-      const clip = editor.querySelector('daw-clip') as DawClipElement;
+      const clip = editor.querySelector('daw-audio-clip') as DawAudioClipElement;
       await vi.waitFor(() =>
         expect(counts(editor)).toEqual([
           ['X', 1],
@@ -720,9 +721,9 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       ]);
     });
 
-    it('a <daw-clip> the page removes while the editor is connected is no longer counted as declared', async () => {
+    it('a <daw-audio-clip> the page removes while the editor is connected is no longer counted as declared', async () => {
       const editor = await shorthandEditor();
-      const clip = editor.querySelector('daw-clip') as DawClipElement;
+      const clip = editor.querySelector('daw-audio-clip') as DawAudioClipElement;
       expect(editor._elementClipIds.has(clip.clipId)).toBe(true);
       clip.remove();
       await flush();
@@ -733,14 +734,14 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
       expect(editor._elementClipIds.has(clip.clipId)).toBe(false);
     });
 
-    it('a <daw-clip> appended to a detached track, removed while the editor was detached, goes at reconnect', async () => {
+    it('a <daw-audio-clip> appended to a detached track, removed while the editor was detached, goes at reconnect', async () => {
       const editor = await shorthandEditor();
       const b = editor.querySelectorAll('daw-track')[1];
       // The arrangement takes the track out: its element is detached.
       editor._arrangement.removeTrack(b.trackId);
       await settle(editor);
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const late = document.createElement('daw-clip') as DawClipElement;
+      const late = document.createElement('daw-audio-clip') as DawAudioClipElement;
       late.setAttribute('src', '/a.wav');
       b.appendChild(late);
       await settle(editor);
@@ -788,7 +789,7 @@ describe('<daw-editor> DOM order is a request (#848)', () => {
   });
 });
 
-describe('editor.removeClip of a <daw-clip> the page has already removed: the page removal wins (maintainer, 2026-12-14)', () => {
+describe('editor.removeClip of a <daw-audio-clip> the page has already removed: the page removal wins (maintainer, 2026-12-14)', () => {
   const clipsOf = (editor: DawEditorElement) =>
     editor.arrangement.getTracks().map((t) => t.clips.length);
 
@@ -797,12 +798,13 @@ describe('editor.removeClip of a <daw-clip> the page has already removed: the pa
     const editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
     stubPeakPipeline(editor);
-    editor.innerHTML = '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+    editor.innerHTML =
+      '<daw-track name="X"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>';
     document.body.appendChild(editor);
     await settle(editor);
     await vi.waitFor(() => expect(clipsOf(editor)).toEqual([1]));
     expect(editor.arrangement.canUndo).toBe(false);
-    return { editor, clip: editor.querySelector('daw-clip') as DawClipElement };
+    return { editor, clip: editor.querySelector('daw-audio-clip') as DawAudioClipElement };
   }
 
   it('on a detached editor: gone for good, with no undo step', async () => {
@@ -859,13 +861,13 @@ describe('editor.removeClip of a <daw-clip> the page has already removed: the pa
     expect(clipsOf(editor)).toEqual([0]);
     editor.arrangement.addClip(trackId, held, { undoable: true });
     expect(clipsOf(editor)).toEqual([1]);
-    editor.removeClip(clip.clipId); // no <daw-clip> declares it now: the user's edit
+    editor.removeClip(clip.clipId); // no <daw-audio-clip> declares it now: the user's edit
     expect(clipsOf(editor)).toEqual([0]);
     editor.arrangement.undo();
     expect(clipsOf(editor)).toEqual([1]);
   });
 
-  it('a <daw-clip> still in the editor: one undo step, its element removed', async () => {
+  it('a <daw-audio-clip> still in the editor: one undo step, its element removed', async () => {
     const { editor, clip } = await oneClip();
     editor.removeClip(clip.clipId);
     await settle(editor);
@@ -875,22 +877,22 @@ describe('editor.removeClip of a <daw-clip> the page has already removed: the pa
   });
 });
 
-describe('a <daw-clip> the page removes after a move to another track is gone for good (#1233)', () => {
+describe('a <daw-audio-clip> the page removes after a move to another track is gone for good (#1233)', () => {
   const counts = (editor: DawEditorElement) =>
     editor.arrangement.getTracks().map((t) => [t.name, t.clips.length]);
 
-  /** Tracks X (with one `<daw-clip>`) and Y, and the clip's element moved into Y. */
+  /** Tracks X (with one `<daw-audio-clip>`) and Y, and the clip's element moved into Y. */
   async function movedClip() {
     stubFetch({ '/a.wav': 'ok' });
     const editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeFakeAdapter().adapter as unknown as DawEditorElement['adapter'];
     stubPeakPipeline(editor);
     editor.innerHTML =
-      '<daw-track name="X"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+      '<daw-track name="X"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>' +
       '<daw-track name="Y"></daw-track>';
     document.body.appendChild(editor);
     await settle(editor);
-    const clip = editor.querySelector('daw-clip') as DawClipElement;
+    const clip = editor.querySelector('daw-audio-clip') as DawAudioClipElement;
     await vi.waitFor(() =>
       expect(counts(editor)).toEqual([
         ['X', 1],

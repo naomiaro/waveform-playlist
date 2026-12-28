@@ -24,7 +24,7 @@ import {
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   DecidedPanLaw,
   PanLaw,
   TrackId,
@@ -61,7 +61,7 @@ export function mixerValuesOf(track: ArrangementTrack): TrackMixerValues {
 function decidedByAudio(track: ArrangementTrack): DecidedPanLaw | null {
   if (trackKind(track) === 'midi') return null;
   return audioPanLaw({
-    clips: track.clips.filter((clip): clip is AudioClip => !isLoadingClip(clip)),
+    clips: track.clips.filter((clip): clip is TrackClip => !isLoadingClip(clip)),
   });
 }
 

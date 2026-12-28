@@ -70,12 +70,12 @@ async function openClip(page: Page, kind: Kind): Promise<number[]> {
       }));
       const start = transport.tickToTime(startTick);
       const times_ = { start, startTick, offset: 0, duration: seconds, sourceDuration: seconds };
-      const content = kind === 'midi' ? { midiNotes } : { audioBuffer };
+      const content = kind === 'midi' ? { midiNotes } : { audioBuffer, gain: 1 };
       api.arrangement.addTrack({
         id: 't',
         name: 't',
         kind: kind === 'midi' ? 'midi' : 'audio',
-        clips: [{ id: 'c', name: 'c', gain: 1, ...times_, ...content }],
+        clips: [{ id: 'c', name: 'c', ...times_, ...content }],
         muted: false,
         soloed: false,
         volume: 1,

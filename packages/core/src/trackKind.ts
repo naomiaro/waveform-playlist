@@ -1,12 +1,17 @@
 import type { TrackId } from './ids';
-import type { AudioClip, ClipTrack, TrackKind } from './types';
+import type { ClipTrack, LoadingClip, MidiClip, TrackClip, TrackKind } from './types';
 
 /**
  * What a clip is: MIDI when it carries `midiNotes` (an empty array included),
  * audio otherwise (decoded, or peaks-only before the decode finishes).
  */
-export function clipKind(clip: Pick<AudioClip, 'midiNotes'>): TrackKind {
+export function clipKind(clip: Pick<TrackClip, 'midiNotes'>): TrackKind {
   return clip.midiNotes != null ? 'midi' : 'audio';
+}
+
+/** `clipKind` as a type guard, also for a clip still loading (which is audio). */
+export function isMidiClip(clip: TrackClip | LoadingClip): clip is MidiClip {
+  return clipKind(clip as TrackClip) === 'midi';
 }
 
 /**

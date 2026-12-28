@@ -14,7 +14,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, useState } from 'react';
-import type { ClipTrack, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
 
 const captured = vi.hoisted(() => ({
   dnd: {} as Record<string, unknown>,
@@ -199,7 +199,9 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     initialTracks = () =>
       spectrogramTracks().map((track) => ({
         ...track,
-        clips: track.clips.map((clip) => (clip.id === 'a' ? { ...clip, audioBuffer } : clip)),
+        clips: track.clips.map((clip) =>
+          clip.id === 'a' ? { ...(clip as AudioClip), audioBuffer } : clip
+        ),
       }));
     try {
       await mount();

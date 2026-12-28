@@ -22,7 +22,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import '../elements/daw-track';
-import '../elements/daw-clip';
+import '../elements/daw-audio-clip';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import '../elements/daw-annotation-list';

@@ -148,8 +148,9 @@ describe('ClipPlayer', () => {
   });
 
   it("a MIDI clip's buffer is never played (#1096)", () => {
-    const clip = makeClip({ durationSamples: 96000, midiNotes: [] });
-    const track = makeTrack([clip], { kind: 'midi' });
+    // Only plain JavaScript can hand the transport such a clip.
+    const clip = { ...makeClip({ durationSamples: 96000 }), midiNotes: [] };
+    const track = makeTrack([clip as unknown as AudioClip], { kind: 'midi' });
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', createMockTrackNode('track-1')]]));
 

@@ -65,50 +65,59 @@ import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
 import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
 import { tempoOf } from '@waveform-playlist/core';
-import type { ClipTrack, AudioClip, MusicalTime, TrackKind } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  ClipTrack,
+  MidiClip,
+  MusicalTime,
+  TrackClip,
+  TrackKind,
+} from '@waveform-playlist/core';
 import { createArrangement, EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
 
 /** The cases count in samples at 44.1 kHz; a clip holds seconds. */
-type ClipCase = Partial<AudioClip> & {
+type ClipCase<T extends TrackClip = AudioClip> = Partial<T> & {
   id: string;
   startSample: number;
   durationSamples: number;
   offsetSamples?: number;
 };
 
-function clipTimes({ startSample, durationSamples, offsetSamples = 0, ...rest }: ClipCase) {
+const inSeconds = (samples: number) => samples / 44100;
+
+function makeClip(overrides: ClipCase): AudioClip {
+  const { startSample, durationSamples, offsetSamples = 0, ...rest } = overrides;
   return {
-    start: startSample / 44100,
-    duration: durationSamples / 44100,
-    offset: offsetSamples / 44100,
+    audioBuffer: {} as AudioBuffer, // Fake buffer so clip is "playable"
+    start: inSeconds(startSample),
+    duration: inSeconds(durationSamples),
+    offset: inSeconds(offsetSamples),
     sourceDuration: 10,
     gain: 1,
     ...rest,
   };
 }
 
-function makeClip(overrides: ClipCase): AudioClip {
-  return {
-    audioBuffer: {} as AudioBuffer, // Fake buffer so clip is "playable"
-    ...clipTimes(overrides),
-  };
-}
-
 function makeTrack(
   id: string,
-  clips: AudioClip[],
+  clips: TrackClip[],
   kind: TrackKind = clips[0]?.midiNotes ? 'midi' : 'audio'
 ): ClipTrack {
   return { id, kind, name: `Track ${id}`, clips, muted: false, soloed: false, volume: 1, pan: 0 };
 }
 
-function makeMidiClip(overrides: ClipCase): AudioClip {
+function makeMidiClip(overrides: ClipCase<MidiClip>): MidiClip {
+  const { startSample, durationSamples, offsetSamples = 0, ...rest } = overrides;
   return {
     midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
     midiChannel: 0,
     midiProgram: 5,
-    ...clipTimes(overrides),
+    start: inSeconds(startSample),
+    duration: inSeconds(durationSamples),
+    offset: inSeconds(offsetSamples),
+    sourceDuration: 10,
+    ...rest,
   };
 }
 

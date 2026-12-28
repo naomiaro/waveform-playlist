@@ -12,7 +12,8 @@ import { mountEditor, tick } from './helpers/editor-harness';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 
 afterEach(() => {
@@ -64,7 +65,7 @@ describe('<daw-editor> undo and redo without an engine (#1243)', () => {
 
   it('after a reparent with no new adapter, canUndo and undo() follow the arrangement', async () => {
     const editor = (await mountEditor({
-      html: '<daw-track name="Keys" kind="midi"><daw-clip duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="Keys" kind="midi"><daw-midi-clip duration="1"></daw-midi-clip></daw-track>',
     })) as unknown as Editor;
     const a = editor.arrangement!;
     editor.removeTrack(a.getTracks()[0].id);

@@ -147,7 +147,7 @@ vi.mock('../utils/wavEncoder', () => ({
   downloadBlob: () => {},
 }));
 import { renderHook, act } from '@testing-library/react';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, MidiClip } from '@waveform-playlist/core';
 import type { MidiRenderWindow, PlayoutAdapter } from '@waveform-playlist/engine';
 import type { ReactNode } from 'react';
 import {
@@ -212,34 +212,24 @@ async function run(
 
 const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
 
-function midiTrack(id: string, clipFields: Partial<AudioClip> = {}) {
-  const clip = {
-    id: id + '-clip',
-    start: 0,
-    duration: 1,
-    offset: 0,
-    sourceDuration: 1,
-    gain: 1,
-    midiNotes: [NOTE],
-    ...clipFields,
-  } satisfies AudioClip;
-  return {
-    id,
-    name: id,
-    kind: 'midi',
-    clips: [clip],
-    muted: false,
-    soloed: false,
-    volume: 1,
-    pan: 0,
-  } satisfies ClipTrack;
+const times = (id: string) => ({
+  id: id + '-clip',
+  start: 0,
+  duration: 1,
+  offset: 0,
+  sourceDuration: 1,
+});
+const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
+
+function midiTrack(id: string, clipFields: Partial<MidiClip> = {}) {
+  const clip = { ...times(id), midiNotes: [NOTE], ...clipFields } satisfies MidiClip;
+  return { id, name: id, kind: 'midi', clips: [clip], ...mix } satisfies ClipTrack;
 }
 
-const audioTrack = (id: string, clipFields: Partial<AudioClip> = {}) =>
-  ({
-    ...midiTrack(id, { midiNotes: undefined, ...clipFields }),
-    kind: 'audio',
-  }) satisfies ClipTrack;
+function audioTrack(id: string, clipFields: Partial<AudioClip> = {}) {
+  const clip = { ...times(id), gain: 1, ...clipFields } satisfies AudioClip;
+  return { id, name: id, kind: 'audio', clips: [clip], ...mix } satisfies ClipTrack;
+}
 
 /** Both sides of the start of a buffer that is played. */
 const levels = (player: (typeof tone.players)[number]) => {

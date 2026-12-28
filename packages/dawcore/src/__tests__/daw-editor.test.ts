@@ -10,7 +10,8 @@ import type { DawEditorElement } from '../elements/daw-editor';
 const specs = installSpecs('dawcore', ['@waveform-playlist/playout']);
 
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track');
   await import('../elements/daw-editor');
 });

@@ -13,7 +13,7 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import type { WaveformDataObject, ClipTrack, AudioClip, MidiClip } from '@waveform-playlist/core';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
@@ -114,9 +114,8 @@ function midiTrack(id: string): ClipTrack {
     duration: 1,
     offset: 0,
     sourceDuration: 1,
-    gain: 1,
     midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-  } as AudioClip;
+  } satisfies MidiClip;
   return {
     id,
     kind: 'midi',

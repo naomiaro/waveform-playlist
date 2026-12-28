@@ -38,7 +38,8 @@ describe('nested in a <daw-track> defined after it', () => {
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');
-    await import('../elements/daw-clip');
+    await import('../elements/daw-audio-clip');
+    await import('../elements/daw-midi-clip');
     editor.adapter = makeFakeAdapter().adapter;
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await tick(2);

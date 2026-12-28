@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { ClipTrack, MidiClip } from '@waveform-playlist/core';
 import type { SoundFontCache } from '../SoundFontCache';
 
 interface Built {
@@ -124,7 +124,7 @@ const TICKS_PER_SECOND = 384;
 const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
 const live = { id: 'live' };
 
-const midiTrack = (clipFields: Partial<AudioClip> = {}) =>
+const midiTrack = (clipFields: Partial<MidiClip> = {}) =>
   ({
     id: 'M',
     name: 'M',
@@ -140,7 +140,6 @@ const midiTrack = (clipFields: Partial<AudioClip> = {}) =>
         duration: 1,
         offset: 0,
         sourceDuration: 1,
-        gain: 1,
         midiNotes: [NOTE],
         ...clipFields,
       },

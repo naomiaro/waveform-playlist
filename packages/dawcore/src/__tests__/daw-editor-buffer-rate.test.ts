@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
 import type { ViewportState } from '@dawcore/spectrogram';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { makeAudioBuffer, makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
@@ -124,7 +124,7 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     const sent = vi.mocked(SpectrogramController.prototype.setViewport).mock.lastCall!;
     expect(sent[0].samplesPerPixel).toBeCloseTo(zoom, 9);
 
-    const midi = createClipFromSeconds({ start: 0, duration: 1, sourceDuration: 1, midiNotes: [] });
+    const midi = createMidiClip({ start: 0, duration: 1, midiNotes: [] });
     editor.arrangement = createArrangement({
       tracks: [createTrack({ name: 'm', kind: 'midi', clips: [midi] })],
     });

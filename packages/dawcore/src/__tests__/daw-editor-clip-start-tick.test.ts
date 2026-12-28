@@ -3,7 +3,7 @@
 // with the old tick the native transport played the clip at its old place, the
 // beats view drew it there, and the next tempo change put its start back.
 import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vitest';
-import { isLoadingClip, TempoMap, type AudioClip } from '@waveform-playlist/core';
+import { isLoadingClip, TempoMap, type TrackClip } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { ClipPlayer, type Tick } from '@dawcore/transport';
 import {
@@ -52,7 +52,7 @@ async function setup(kind: 'audio' | 'midi') {
     },
     html:
       kind === 'audio'
-        ? '<daw-track><daw-clip src="/a.wav" start="0" duration="1"></daw-clip></daw-track>'
+        ? '<daw-track><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip></daw-track>'
         : '',
   });
   const editor = mounted as unknown as Editor;
@@ -66,7 +66,7 @@ async function setup(kind: 'audio' | 'midi') {
   const clip = () => {
     const held = editor._arrangement.getTracks()[0].clips[0];
     if (isLoadingClip(held)) throw new Error('still loading');
-    return held as AudioClip;
+    return held as TrackClip;
   };
   const drawnLeft = async () => {
     await editor.updateComplete;
@@ -78,7 +78,7 @@ async function setup(kind: 'audio' | 'midi') {
   return { editor, clip, drawnLeft, adapter: fake.adapter };
 }
 
-const placeOf = ({ start, startTick }: AudioClip) => ({ start, startTick });
+const placeOf = ({ start, startTick }: TrackClip) => ({ start, startTick });
 
 describe.each(['audio', 'midi'] as const)(
   'a new start of a live %s clip moves its tick',
@@ -127,9 +127,9 @@ describe.each(['audio', 'midi'] as const)(
         clips: [{ ...clip(), start: 0.5, startTick: 961 }],
       }));
 
-      editor.updateClip(clip().id, { start: 0.5 + 1e-12, gain: 0.5 });
+      editor.updateClip(clip().id, { start: 0.5 + 1e-12, name: 'New' });
 
-      expect(clip().gain).toBe(0.5);
+      expect(clip().name).toBe('New');
       expect(placeOf(clip())).toEqual({ start: 0.5, startTick: 961 });
     });
 
@@ -151,9 +151,9 @@ describe.each(['audio', 'midi'] as const)(
   }
 );
 
-it('<daw-clip start> set on a live clip moves the tick too', async () => {
+it('<daw-audio-clip start> set on a live clip moves the tick too', async () => {
   const { editor, clip } = await setup('audio');
-  const el = editor.querySelector('daw-clip') as unknown as { start: number };
+  const el = editor.querySelector('daw-audio-clip') as unknown as { start: number };
 
   el.start = 0.5;
   await tick();

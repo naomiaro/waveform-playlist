@@ -7,7 +7,8 @@ beforeAll(async () => {
   // cloned elements only if the class is defined first).
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-ruler');
   await import('../elements/daw-grid');

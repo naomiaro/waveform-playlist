@@ -24,7 +24,7 @@ import {
   segmentPosition,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipSegment, PeakData, PeaksView } from '@waveform-playlist/core';
+import type { ClipSegment, PeakData, PeaksView, TrackClip } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
@@ -38,7 +38,7 @@ import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataU
 export interface PeakSlice {
   offsetSamples: number;
   durationSamples: number;
-  timeline?: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>;
+  timeline?: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>;
 }
 
 /** The slice in the data's own samples, which own peaks can count at another rate than the audio. */
@@ -314,7 +314,7 @@ export class PeakPipeline {
    * `id` (a drag's) are cut each time.
    */
   segmentPeaks(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration'> & Partial<Pick<AudioClip, 'id'>>,
+    clip: Pick<TrackClip, 'start' | 'offset' | 'duration'> & Partial<Pick<TrackClip, 'id'>>,
     source: PeaksSource,
     view: { samplesPerPixel: number; mono: boolean; width: number },
     { tempo, segments: segmentsOf }: { tempo: object; segments: () => ClipSegment[] }
@@ -344,7 +344,7 @@ export class PeakPipeline {
   }
 
   private _cutSegments(
-    clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+    clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
     source: PeaksSource,
     data: WaveformData,
     view: { zoom: number; viewRate: number; mono: boolean; width: number },

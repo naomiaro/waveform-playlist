@@ -18,7 +18,7 @@ import {
 import type {
   Announcer,
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipId,
   ClipListRow,
   ClipShortcutAction,
@@ -155,7 +155,7 @@ function editableClip(tracks: Tracks, clipId: ClipId) {
 /** How much of `delta` the clip can be moved or trimmed by, in units of the clip-time grid. */
 function allowedUnits(
   arrangement: Arrangement,
-  { track, clip }: { track: ArrangementTrack; clip: AudioClip },
+  { track, clip }: { track: ArrangementTrack; clip: TrackClip },
   part: ClipEdit['part'],
   delta: number
 ): number {
@@ -167,7 +167,7 @@ function allowedUnits(
 /** The edit that takes `clip` by `units`. */
 function editOf(
   trackId: TrackId,
-  clip: AudioClip,
+  clip: TrackClip,
   part: ClipEdit['part'],
   units: number
 ): ClipEdit {
@@ -318,7 +318,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
   };
 
   /** One edit at once: `delta` is what is asked for, and what is done is as much as can be. */
-  const editNow = (clipId: ClipId, part: ClipEdit['part'], asked: (clip: AudioClip) => number) => {
+  const editNow = (clipId: ClipId, part: ClipEdit['part'], asked: (clip: TrackClip) => number) => {
     release();
     const start = beginning(clipId, part);
     if (!start) return;

@@ -5,7 +5,14 @@
 // re-renders and row re-renders are each keyed on one of those identities.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
-import { clipKind, clipPixelWidth, type AudioClip, type ClipTrack } from '@waveform-playlist/core';
+import {
+  clipKind,
+  clipPixelWidth,
+  createMidiClip,
+  type AudioClip,
+  type ClipTrack,
+  type TrackClip,
+} from '@waveform-playlist/core';
 import { derivePeaks, EMPTY_PEAKS_CACHE, extractClipPeaks } from '../utils/derivePeaks';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
 
@@ -56,7 +63,7 @@ function makeClip(id: string, overrides: Partial<AudioClip> = {}): AudioClip {
   } as AudioClip;
 }
 
-function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
+function makeTrack(id: string, clips: TrackClip[]): ClipTrack {
   return {
     kind: clips[0] ? clipKind(clips[0]) : 'audio',
     id,
@@ -386,7 +393,7 @@ describe('derivePeaks', () => {
 
     it('a MIDI clip that carries such peaks is not called blank', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const midi = { ...clipOf(), midiNotes: [] };
+      const midi = { ...clipOf(), midiNotes: [] } as unknown as TrackClip;
       derivePeaks([makeTrack('t1', [midi])], at(256, false), EMPTY_PEAKS_CACHE);
       expect(warn.mock.calls.filter(([text]) => String(text).includes('is blank'))).toEqual([]);
     });
@@ -569,10 +576,10 @@ describe('derivePeaks', () => {
   });
 
   it('gives a MIDI clip empty peaks as wide as the clip', () => {
-    const clip = makeClip('m', {
+    const clip = createMidiClip({
       duration: 10240 / SAMPLE_RATE,
       midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.1, velocity: 1 }],
-    } as Partial<AudioClip>);
+    });
     const { result } = derivePeaks(
       [makeTrack('t1', [clip])],
       { ...OPTIONS, getGeneratedWaveformData: () => undefined },

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, MidiClip, TrackClip } from '@waveform-playlist/core';
 import { prepareExportMidi, warnMidiLeftOut } from '../exportMidi';
 import type { MidiRender, MidiRenderWindow } from '../types';
 
@@ -16,7 +16,18 @@ const clip = (fields: Partial<AudioClip> = {}) =>
     ...fields,
   }) satisfies AudioClip;
 
-const track = (id: string, kind: 'midi' | 'audio', clips: AudioClip[]) =>
+const midiClip = (fields: Partial<MidiClip> = {}) =>
+  ({
+    id: 'c',
+    start: 1,
+    duration: 2,
+    offset: 0,
+    sourceDuration: 2,
+    midiNotes: [NOTE],
+    ...fields,
+  }) satisfies MidiClip;
+
+const track = (id: string, kind: 'midi' | 'audio', clips: TrackClip[]) =>
   ({
     id,
     name: id,
@@ -28,8 +39,7 @@ const track = (id: string, kind: 'midi' | 'audio', clips: AudioClip[]) =>
     pan: 0,
   }) satisfies ClipTrack;
 
-const midi = (id: string, fields: Partial<AudioClip> = {}) =>
-  track(id, 'midi', [clip({ midiNotes: [NOTE], ...fields })]);
+const midi = (id: string, fields: Partial<MidiClip> = {}) => track(id, 'midi', [midiClip(fields)]);
 
 const render = (endTime: number): MidiRender => ({ endTime, render: vi.fn() });
 
@@ -99,7 +109,7 @@ describe('warnMidiLeftOut (#759)', () => {
   };
 
   it('names each track with notes once, however many clips it has', () => {
-    const two = track('A', 'midi', [clip({ midiNotes: [NOTE] }), clip({ midiNotes: [NOTE] })]);
+    const two = track('A', 'midi', [midiClip(), midiClip()]);
     const warnings = warningsFor([two, midi('B')], {});
     expect(warnings).toHaveLength(2);
     expect(warnings[0]).toContain('"A"');

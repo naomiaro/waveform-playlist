@@ -3,7 +3,7 @@
  * attribute: the browser's upgrade calls attributeChangedCallback for each
  * attribute right after the constructor, in the same task, and the element
  * skips those calls for the keys it replayed until a microtask (#983, fix
- * round 2; Lit's replay order, as <daw-clip>). happy-dom 21 runs no
+ * round 2; Lit's replay order, as <daw-audio-clip>). happy-dom 21 runs no
  * attributeChangedCallback at an upgrade (notes/testing.md), so the test
  * makes the browser's call by hand; Chromium was checked with a script.
  *

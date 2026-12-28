@@ -145,7 +145,7 @@ export function withValidFadeTypes<T extends object>(values: T, call: string): T
 }
 
 /**
- * A clip's fades as `<daw-clip>`'s properties and `editor.tracks` show them,
+ * A clip's fades as `<daw-audio-clip>`'s properties and `editor.tracks` show them,
  * read from the arrangement's clip: each length (0 for no fade) and each
  * type (`DEFAULT_FADE_TYPE` for none, or no fade).
  */

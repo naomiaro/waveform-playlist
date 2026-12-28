@@ -1,7 +1,7 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
+import type { ArrangementTrack, TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
 import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
@@ -37,7 +37,7 @@ interface ClipDragData {
 }
 
 /** A clip's times, in seconds. */
-type Geometry = Pick<AudioClip, 'start' | 'duration' | 'offset'>;
+type Geometry = Pick<TrackClip, 'start' | 'duration' | 'offset'>;
 
 /** A boundary trim in progress: which clip, and its bounds when the drag started. */
 interface TrimDrag {
@@ -58,7 +58,7 @@ interface MoveDrag {
  * the spans of loading ones, as `trimClip` sees them: #859), and where the
  * clip sits in it. `clips` is the array it was computed from.
  */
-function trimOrderFor(track: ArrangementTrack, clip: AudioClip) {
+function trimOrderFor(track: ArrangementTrack, clip: TrackClip) {
   const sortedClips = trackClipSpans(track.clips);
   return { clips: track.clips, sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
@@ -67,7 +67,7 @@ type TrimOrder = ReturnType<typeof trimOrderFor>;
 
 interface ProposedTrim {
   drag: TrimDrag;
-  clip: AudioClip;
+  clip: TrackClip;
   pixelDelta: number;
   samplesPerPixel: number;
   sampleRate: number;

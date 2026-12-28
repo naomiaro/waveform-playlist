@@ -132,7 +132,8 @@ describe('the pan law a track is exported with (#684)', () => {
   /** A track whose one clip has a decoded buffer of `channels` channels. */
   function audioTrackOf(id: string, channels: number, fields: Partial<ClipTrack> = {}): ClipTrack {
     const base = track(id, fields);
-    return { ...base, clips: [{ ...base.clips[0], audioBuffer: buffer(channels) }] };
+    const clip = base.clips[0] as AudioClip;
+    return { ...base, clips: [{ ...clip, audioBuffer: buffer(channels) }] };
   }
   const state = (panLaw?: 'auto' | 'mono' | 'stereo') => ({
     muted: false,
@@ -195,7 +196,8 @@ describe('the channels of the file (#942)', () => {
   const tracksOf = (numberOfChannels: number) => {
     const base = track('A', {});
     const audioBuffer = { numberOfChannels, sampleRate: 48000, length: 48000, duration: 1 };
-    return [{ ...base, clips: [{ ...base.clips[0], audioBuffer: audioBuffer as AudioBuffer }] }];
+    const clip = base.clips[0] as AudioClip;
+    return [{ ...base, clips: [{ ...clip, audioBuffer: audioBuffer as AudioBuffer }] }];
   };
   async function exportWith(tracks: ClipTrack[], options: ExportOptions) {
     const { result } = renderHook(() => useExportWav());

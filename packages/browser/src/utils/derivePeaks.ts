@@ -44,7 +44,7 @@ import {
   sampleLineZoom,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
+import type { TrackClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -130,7 +130,7 @@ interface CutView {
  *  from the ruler, so fit the cut to the view's pixels (#1279). At the closest
  *  zooms it keeps each sample, for the line drawn through them. */
 export function extractClipPeaks(
-  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
   view: CutView
 ): PeakData {
@@ -157,7 +157,7 @@ export function extractClipPeaks(
 
 /** The slice rule for a clip drawn from its own pre-computed peaks (path A). */
 export function extractFromOwnWaveformData(
-  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
   waveformData: WaveformData,
   view: CutView
 ): PeakData | undefined {
@@ -170,7 +170,7 @@ export function extractFromOwnWaveformData(
 }
 
 function extractFromGenerated(
-  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
   audio: AudioBuffer,
   generated: WaveformData,
   { samplesPerPixel, sampleRate: viewRate, mono, fitWidth: width }: CutView
@@ -246,7 +246,7 @@ function computePeaks(inputs: PeakInputs): { peaks: PeakData; usesGenerated: boo
 
 function sameClipPeaks(
   a: ClipPeaks,
-  clip: AudioClip,
+  clip: TrackClip,
   inputs: PeakInputs,
   trackName: string,
   peaks: PeakData
@@ -274,7 +274,7 @@ function sameClipPeaks(
  * trim preview's geometry is computed by the same code (#812).
  */
 export function clipPeaksFor(
-  clip: AudioClip,
+  clip: TrackClip,
   trackName: string,
   options: DerivePeaksOptions,
   previous?: ClipPeaksEntry

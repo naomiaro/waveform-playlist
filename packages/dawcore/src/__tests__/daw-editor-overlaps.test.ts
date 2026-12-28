@@ -10,7 +10,8 @@ import { toSamples } from './helpers/samples';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -85,7 +86,7 @@ function settled(editor: any, trackId: string): Promise<'ready' | 'error'> {
 }
 
 function midiClipEl(start: number, duration = 1) {
-  const clip = document.createElement('daw-clip') as any;
+  const clip = document.createElement('daw-midi-clip') as any;
   clip.midiNotes = NOTES;
   clip.setAttribute('start', String(start));
   clip.setAttribute('duration', String(duration));
@@ -137,7 +138,7 @@ describe('clips that would overlap are refused (#859)', () => {
     const { editor } = makeEditor();
     const track = document.createElement('daw-track') as any;
     track.setAttribute('name', 'Audio');
-    const a = document.createElement('daw-clip') as any;
+    const a = document.createElement('daw-audio-clip') as any;
     a.setAttribute('src', '/a.wav');
     a.setAttribute('duration', '2');
     track.append(a);
@@ -168,7 +169,7 @@ describe('clips that would overlap are refused (#859)', () => {
     expect(clipErrors[0].error.message).toMatch(/overlaps/);
   });
 
-  it("a <daw-clip>'s start set onto another clip changes nothing and reports it", async () => {
+  it("a <daw-audio-clip>'s start set onto another clip changes nothing and reports it", async () => {
     const { editor, clipErrors } = makeEditor();
     const a = midiClipEl(0);
     const b = midiClipEl(2);
@@ -185,10 +186,10 @@ describe('clips that would overlap are refused (#859)', () => {
     const { editor, clipErrors } = makeEditor();
     const track = document.createElement('daw-track') as any;
     track.setAttribute('name', 'Audio');
-    const a = document.createElement('daw-clip') as any;
+    const a = document.createElement('daw-audio-clip') as any;
     a.setAttribute('src', '/a.wav');
     a.setAttribute('duration', '1');
-    const b = document.createElement('daw-clip') as any;
+    const b = document.createElement('daw-audio-clip') as any;
     b.setAttribute('src', '/b.wav');
     b.setAttribute('start', '2');
     b.setAttribute('duration', '1');

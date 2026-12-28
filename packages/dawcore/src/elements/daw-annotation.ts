@@ -138,7 +138,7 @@ export class DawAnnotationElement extends LitElement {
     // A value set before the upgrade is an own property that hides the
     // accessors: take it off and set it through them. Nothing links an
     // element before its upgrade, so this changes the declaration. The page's
-    // property set wins over the attribute, as Lit's replay did (<daw-clip>):
+    // property set wins over the attribute, as Lit's replay did:
     // the upgrade's attributeChangedCallback calls for those keys come right
     // after the constructor, in the same task, and are skipped until a
     // microtask (also for customElements.upgrade out of the document).
@@ -331,7 +331,7 @@ export class DawAnnotationElement extends LitElement {
 
   private _announceConnected(): void {
     // Deferred so ancestor listeners (editor / annotation track) register first
-    // when parsed all-at-once — same pattern as <daw-clip>.
+    // when parsed all-at-once — same pattern as the clip elements.
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-annotation-connected', {

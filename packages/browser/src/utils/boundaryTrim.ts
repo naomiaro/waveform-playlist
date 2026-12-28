@@ -4,7 +4,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
 } from '@waveform-playlist/core';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { TrackClip } from '@waveform-playlist/core';
 import { constrainBoundaryTrim } from '@waveform-playlist/engine';
 import type { ClipSpan } from '@waveform-playlist/engine';
 
@@ -20,9 +20,9 @@ export interface BoundaryTrimResult {
 
 export interface CalculateBoundaryTrimParams {
   /** The original clip state captured at drag start */
-  originalClip: Pick<AudioClip, 'start' | 'duration' | 'offset'>;
-  /** The current clip with full AudioClip shape (used for constraint calculation) */
-  clip: AudioClip;
+  originalClip: Pick<TrackClip, 'start' | 'duration' | 'offset'>;
+  /** The current clip with full TrackClip shape (used for constraint calculation) */
+  clip: TrackClip;
   /** Raw pixel delta from drag start (positive = rightward) */
   pixelDelta: number;
   /** Samples per pixel (zoom level), in samples at `sampleRate` */
@@ -39,7 +39,7 @@ export interface CalculateBoundaryTrimParams {
 
 /** The times of a clip whose `boundary` has moved by `delta` seconds, as the arrangement's `trimClip` stores them. */
 export function trimmedTimes(
-  original: Pick<AudioClip, 'start' | 'duration' | 'offset'>,
+  original: Pick<TrackClip, 'start' | 'duration' | 'offset'>,
   boundary: 'left' | 'right',
   delta: number
 ): BoundaryTrimResult {
@@ -84,7 +84,7 @@ export function calculateBoundaryTrim({
   const delta = Math.floor(pixelDelta * samplesPerPixel) / sampleRate;
 
   // Build a temporary clip with original state for constraint calculation
-  const tempClip: AudioClip = {
+  const tempClip: TrackClip = {
     ...clip,
     start: originalClip.start,
     offset: originalClip.offset,

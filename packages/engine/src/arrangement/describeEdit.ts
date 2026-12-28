@@ -8,7 +8,7 @@ import { clipDurationUnits, clipTimeUnits, isLoadingClip } from '@waveform-playl
 import type {
   ArrangementEditKind,
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   LoadingClip,
   TrackId,
 } from '@waveform-playlist/core';
@@ -18,7 +18,7 @@ import type { ArrangementEdit } from './types';
 import { decidePanLaws } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 
-type AnyClip = AudioClip | LoadingClip;
+type AnyClip = TrackClip | LoadingClip;
 type EditFacts = Omit<ArrangementEdit, 'step'>;
 
 /** One thing that differs between the two states. */

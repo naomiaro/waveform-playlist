@@ -1,5 +1,5 @@
 /**
- * A `<daw-clip>` the page moves into another `<daw-track>` of the same
+ * A clip element the page moves into another `<daw-track>` of the same
  * editor (#848, the maintainer's choice a). Like a `<track>` moved to another
  * `<video>`, its clip leaves the old track and enters the new one, as it is
  * (its times, its audio), in one undo step. On `dev` the new track took the
@@ -7,6 +7,7 @@
  */
 import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
+import { isMidiClip } from '@waveform-playlist/core';
 import type { TrackKind, ClipId, TrackId } from '@waveform-playlist/core';
 import { clipKindError, clipOverlapError } from './track-entry';
 
@@ -56,8 +57,12 @@ export function moveClipToTrack(
   const clip = tracks.find((t) => t.id === fromTrackId)?.clips.find((c) => c.id === clipId);
   const to = tracks.find((t) => t.id === toTrackId);
   if (!clip || !to) return new Error('clip "' + clipId + '" or track "' + toTrackId + '" is gone');
-  const isMidi = 'midiNotes' in clip && clip.midiNotes != null;
-  const kindError = clipKindError(to.name || 'Untitled', toKind, isMidi, clip.name || clipId);
+  const kindError = clipKindError(
+    to.name || 'Untitled',
+    toKind,
+    isMidiClip(clip),
+    clip.name || clipId
+  );
   if (kindError) return kindError;
   // The clip leaves its track before it enters the other (a clip id is on one
   // track only, #1034), so what could refuse the entry is checked here, with

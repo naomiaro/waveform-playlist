@@ -11,7 +11,7 @@ import {
   exportEndFrame,
   cutExport,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, ExportChannels, TrackId } from '@waveform-playlist/core';
+import type { ClipTrack, ExportChannels, TrackClip, TrackId } from '@waveform-playlist/core';
 import {
   createEffectInstance,
   ensureEffectPrepared,
@@ -268,7 +268,7 @@ function hasActiveEffect(entries: readonly SerializedEffectEntry[]): boolean {
 /** Schedule one clip's source into the render window, clamping at both edges. */
 function scheduleClip(
   ctx: OfflineAudioContext,
-  clip: AudioClip,
+  clip: TrackClip,
   windowStart: number,
   windowDuration: number,
   destination: AudioNode

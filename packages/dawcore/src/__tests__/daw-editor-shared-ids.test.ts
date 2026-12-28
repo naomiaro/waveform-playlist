@@ -40,7 +40,8 @@ vi.mock('@dawcore/spectrogram', async (importActual) =>
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -106,7 +107,7 @@ describe('the documented copy with new ids (COMPONENTS.md, "The Arrangement")', 
     const copy = copyWithNewIds(own);
     editor.arrangement = copy;
     await tick(2);
-    const pageIds = new Set([kick.trackId, kick.querySelector('daw-clip').clipId]);
+    const pageIds = new Set([kick.trackId, kick.querySelector('daw-midi-clip').clipId]);
     const copyIds = copy.getTracks().flatMap((t: Any) => [t.id, ...t.clips.map((c: Any) => c.id)]);
     expect(copyIds.some((id: string) => pageIds.has(id))).toBe(false);
     expect(editor.arrangement).toBe(copy);
@@ -153,7 +154,7 @@ describe('an arrangement that shares an id with the own one is refused', () => {
   it('a clip id under a new track id: throws naming the clip id', async () => {
     const editor: Any = await mountEditor();
     const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
-    const clipId = kick.querySelector('daw-clip').clipId;
+    const clipId = kick.querySelector('daw-midi-clip').clipId;
     const own = editor.arrangement;
     const before = stateOf(editor);
     const sharing = createArrangement({
@@ -207,7 +208,7 @@ describe('the ids the page holds outside the own arrangement are refused too', (
   it('a page track the own arrangement let go of: its clip id', async () => {
     const editor: Any = await mountEditor();
     const kick = await appendTrackElement(editor, { name: 'Kick', midi: { notes: NOTES } });
-    const clipId = kick.querySelector('daw-clip').clipId;
+    const clipId = kick.querySelector('daw-midi-clip').clipId;
     const own = editor.arrangement;
     const saved = own.getTracks().map((t: Any) => ({ ...t, id: crypto.randomUUID() }));
     own.removeTrack(kick.trackId);
@@ -232,8 +233,8 @@ describe('the ids the page holds outside the own arrangement are refused too', (
     const saved = own.getTracks().map((t: Any) => ({ ...t, id: crypto.randomUUID() }));
     own.removeTrack(trackEl.trackId);
     await tick(2);
-    // Fixture guard: no <daw-clip> declared it; the editor's record of the take names it.
-    expect(editor.querySelector('daw-clip')).toBeNull();
+    // Fixture guard: no <daw-midi-clip> declared it; the editor's record of the take names it.
+    expect(editor.querySelector('daw-audio-clip, daw-midi-clip')).toBeNull();
     expect(editor._extras.get(trackEl.trackId).peaksSrc.has(clipId)).toBe(true);
 
     expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).toThrow(
@@ -260,12 +261,12 @@ describe('the ids the page holds outside the own arrangement are refused too', (
     expect(editor.arrangement).toBe(own);
   });
 
-  it('a <daw-clip> of a page track waiting for an adapter: its clip id', async () => {
+  it('a <daw-audio-clip> of a page track waiting for an adapter: its clip id', async () => {
     const editor: Any = await mountEditor({
       adapter: null,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>',
     });
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     const own = editor.arrangement;
     const handed = createArrangement({
       tracks: [
@@ -446,10 +447,10 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(ids(own)).not.toContain(id);
   });
 
-  it('a <daw-clip> put into the page track enters the own arrangement', async () => {
+  it('a <daw-midi-clip> put into the page track enters the own arrangement', async () => {
     const { own, copy, kick, id } = await sharedId();
     const played = copy.getTracks();
-    const el: Any = document.createElement('daw-clip');
+    const el: Any = document.createElement('daw-midi-clip');
     el.midiNotes = NOTES;
     el.start = 4;
     kick.append(el);
@@ -585,13 +586,13 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(ids(own)).not.toContain(kick.trackId);
   });
 
-  it('a <daw-clip> of a shared id: its element acts on the clip of the own arrangement', async () => {
+  it('a <daw-midi-clip> of a shared id: its element acts on the clip of the own arrangement', async () => {
     const { own, copy, kick } = await copyPlayed();
     const clipsOf = (a: Any) => a.getTracks().find((t: Any) => t.id === kick.trackId).clips;
     copy.addTrack(own.getTracks()[0]);
     await tick(2);
     const played = copy.getTracks();
-    const clipEl = kick.querySelector('daw-clip');
+    const clipEl = kick.querySelector('daw-midi-clip');
     clipEl.remove();
     await tick(3);
     expect(clipsOf(own)).toHaveLength(0);
@@ -645,7 +646,7 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     handed.addTrack({ ...createTrack({ name: 'App', kind: 'audio', clips: [] }), id: b.trackId });
     const refused = vi.fn();
     editor.addEventListener('daw-clip-error', refused);
-    const clipEl = a.querySelector('daw-clip');
+    const clipEl = a.querySelector('daw-midi-clip');
     own.updateTrack(a.trackId, (t: Any) => ({ ...t, clips: [{ ...t.clips[0], start: 8 }] }));
     // The clip announces itself before the element it is in.
     b.append(clipEl);
@@ -671,14 +672,14 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(editor.tracks[0].renderMode).toBe('spectrogram');
   });
 
-  it('a <daw-clip> taken out while the editor is out of the page goes from the own arrangement', async () => {
+  it('a <daw-midi-clip> taken out while the editor is out of the page goes from the own arrangement', async () => {
     const { editor, own, copy, kick } = await copyPlayed();
     copy.addTrack(own.getTracks()[0]);
     await tick(2);
     const played = copy.getTracks();
     editor.remove();
     await tick(2);
-    kick.querySelector('daw-clip').remove();
+    kick.querySelector('daw-midi-clip').remove();
     document.body.append(editor);
     await tick(3);
     expect(own.getTracks()[0].clips).toEqual([]);
@@ -751,10 +752,10 @@ describe('a copy with new ids played', () => {
     expect(editor._extras.has(id)).toBe(false);
   });
 
-  it('a page <daw-clip> removal takes the own clip out; the copy keeps its clips', async () => {
+  it('a page <daw-midi-clip> removal takes the own clip out; the copy keeps its clips', async () => {
     const { own, copy, kick } = await copyPlayed();
     const id = kick.trackId;
-    const clipEl = kick.querySelector('daw-clip');
+    const clipEl = kick.querySelector('daw-midi-clip');
     clipEl.remove();
     await vi.waitFor(() =>
       expect(own.getTracks().find((t: Any) => t.id === id).clips).toHaveLength(0)
@@ -765,7 +766,7 @@ describe('a copy with new ids played', () => {
   it('removeClip of a page clip the copy does not hold is refused, naming it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, own, kick } = await copyPlayed();
-    const clipEl = kick.querySelector('daw-clip');
+    const clipEl = kick.querySelector('daw-midi-clip');
     editor.removeClip(clipEl.clipId);
     await tick(2);
     expect(clipEl.isConnected).toBe(true);
@@ -982,7 +983,7 @@ describe('refuse: while handed in, the methods act only on the arrangement playe
   it('removeClip of a page clip the played arrangement does not hold warns and changes nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { editor, own, kick } = await freshHandedIn();
-    const clipEl = kick.querySelector('daw-clip');
+    const clipEl = kick.querySelector('daw-midi-clip');
     editor.removeClip(clipEl.clipId);
     await tick(2);
     expect(clipEl.isConnected).toBe(true);

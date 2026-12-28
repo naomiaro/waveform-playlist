@@ -1,7 +1,7 @@
 // #1224: a playout adapter that throws after the arrangement made a change.
 // The change stands (ruling on #1130), and the page hears of it with
 // `daw-error` (`operation: 'adapter'`), as for a track that enters, a
-// `<daw-clip>` the page moves or a split (#1130, #1227). A user's drag or
+// `<daw-audio-clip>` the page moves or a split (#1130, #1227). A user's drag or
 // trim then sends its own event, as for a change that worked. A call that is
 // not a load returns normally, as splitAtPlayhead() does (maintainer).
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
@@ -52,8 +52,8 @@ const SR = 48000;
 const SPP = 1024;
 
 const TWO_CLIPS =
-  '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-  '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="T"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
+  '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>';
 
 /** By default one track, clip A at 0-1 s and clip B at 2-3 s, loaded. */
 async function setup(html = TWO_CLIPS): Promise<{
@@ -83,7 +83,7 @@ async function setup(html = TWO_CLIPS): Promise<{
   await editor.updateComplete;
   const trackId = editor._arrangement.getTracks()[0].id;
   const a =
-    (editor.querySelector('daw-clip') as unknown as { clipId: string } | null)?.clipId ?? '';
+    (editor.querySelector('daw-audio-clip') as unknown as { clipId: string } | null)?.clipId ?? '';
   return { editor, fake, pipeline, trackId, a };
 }
 
@@ -501,11 +501,11 @@ describe('<daw-editor>: clip changes while the adapter throws (#1224)', () => {
     expect(events).toEqual([['daw-error', { operation: 'adapter', error: down }]]);
   });
 
-  it('a <daw-clip> property set: the same', async () => {
+  it('a <daw-audio-clip> property set: the same', async () => {
     const { editor, fake, a } = await setup();
     const events = record(editor);
     const down = adapterDown(fake);
-    const clipEl = editor.querySelector('daw-clip') as unknown as { start: number };
+    const clipEl = editor.querySelector('daw-audio-clip') as unknown as { start: number };
 
     clipEl.start = 0.5;
     await tick();
@@ -660,8 +660,8 @@ describe('<daw-editor>: undo() and redo() with an app transaction open (#1224)',
 describe('<daw-editor>: a reorder does not reach the adapter (#1224)', () => {
   it('reorderTrack() with the adapter down sends no daw-error', async () => {
     const { editor, fake } = await setup(
-      '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
-        '<daw-track name="B"><daw-clip src="/b.wav" duration="1"></daw-clip></daw-track>'
+      '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>' +
+        '<daw-track name="B"><daw-audio-clip src="/b.wav" duration="1"></daw-audio-clip></daw-track>'
     );
     const events = record(editor);
     adapterDown(fake);
@@ -690,8 +690,8 @@ describe('<daw-editor>: a track entry the page changes from inside (#1224)', () 
     track.setAttribute('name', 'D');
     // Two overlapping clips: the second is refused before the add, with daw-clip-error.
     track.innerHTML =
-      '<daw-clip src="/a.wav" start="0" duration="2"></daw-clip>' +
-      '<daw-clip src="/b.wav" start="1" duration="1"></daw-clip>';
+      '<daw-audio-clip src="/a.wav" start="0" duration="2"></daw-audio-clip>' +
+      '<daw-audio-clip src="/b.wav" start="1" duration="1"></daw-audio-clip>';
     let added = false;
     editor.addEventListener('daw-clip-error', () => {
       const id = (track as unknown as { trackId?: string }).trackId;
@@ -790,16 +790,16 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     expect(errors).toHaveLength(1);
   });
 
-  it('a <daw-clip> the page moves between tracks: the adapter throws on each half, two daw-error', async () => {
+  it('a <daw-audio-clip> the page moves between tracks: the adapter throws on each half, two daw-error', async () => {
     const { editor, fake } = await setup(
-      '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
-        '<daw-track name="B"><daw-clip src="/b.wav" start="3" duration="1"></daw-clip></daw-track>'
+      '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>' +
+        '<daw-track name="B"><daw-audio-clip src="/b.wav" start="3" duration="1"></daw-audio-clip></daw-track>'
     );
     const errors = adapterDownWithNewErrors(fake);
     const events = record(editor);
     const [, b] = Array.from(editor.querySelectorAll('daw-track'));
 
-    b.appendChild(editor.querySelector('daw-clip')!);
+    b.appendChild(editor.querySelector('daw-audio-clip')!);
     await tick(4);
 
     expect(editor._arrangement.getTracks().map((t) => t.clips.length)).toEqual([0, 2]);
@@ -807,7 +807,7 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
     expect(events).toEqual(details(errors));
   });
 
-  it('two <daw-clip> moved in one task: the errors of a move are reported before the next one', async () => {
+  it('two <daw-audio-clip> moved in one task: the errors of a move are reported before the next one', async () => {
     const { editor, fake } = await setup(TWO_CLIPS + '<daw-track name="B"></daw-track>');
     adapterDownWithNewErrors(fake);
     const held: number[] = [];
@@ -818,12 +818,12 @@ describe('<daw-editor>: an adapter error with no edit of the editor to report it
 
     const logged = vi.mocked(console.error);
     logged.mockClear();
-    b.append(...editor.querySelectorAll('daw-clip'));
+    b.append(...editor.querySelectorAll('daw-audio-clip'));
     await tick(4);
 
     expect(held).toEqual([1, 1, 2, 2]);
     for (const [text] of logged.mock.calls) {
-      expect(text).toContain('while a <daw-clip> moved to another track');
+      expect(text).toContain('while a <daw-audio-clip> moved to another track');
     }
   });
 

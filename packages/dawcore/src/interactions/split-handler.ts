@@ -1,5 +1,5 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, ClipId, TrackId } from '@waveform-playlist/core';
+import type { ClipTrack, ClipId, TrackClip, TrackId } from '@waveform-playlist/core';
 import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
@@ -146,7 +146,7 @@ function performSplit(host: SplitHost, time: number): boolean {
  * Finds a clip that strictly contains the given time (seconds), compared on
  * the clip-time grid: a time at a clip's start or end is not inside it.
  */
-function findClipAt(clips: readonly AudioClip[], time: number): AudioClip | undefined {
+function findClipAt(clips: readonly TrackClip[], time: number): TrackClip | undefined {
   const at = clipTimeUnits(time);
   return clips.find((c) => at > clipTimeUnits(c.start) && at < clipEndUnits(c));
 }

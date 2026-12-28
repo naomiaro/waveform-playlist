@@ -443,7 +443,7 @@ interface ElementClipConfig {
 }
 
 /**
- * Append a `<daw-track>` (with `<daw-clip>` children) built from a track
+ * Append a `<daw-track>` (with clip elements of its kind) built from a track
  * config and wait for it to enter the arrangement: the page markup that
  * `editor.addTrack()` made until #848 PR 3 (it makes no element since).
  * Resolves with the element. A page track that enters into an empty history
@@ -484,7 +484,9 @@ export async function appendTrackElement(
   }
   for (const c of clips) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement(
+      kind === 'midi' ? 'daw-midi-clip' : 'daw-audio-clip'
+    ) as any;
     const attrs: [string, unknown][] = [
       ['src', c.src],
       ['peaks-src', c.peaksSrc],

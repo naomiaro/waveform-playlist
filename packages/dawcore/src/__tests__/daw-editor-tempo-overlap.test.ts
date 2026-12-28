@@ -15,7 +15,7 @@ import {
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 const editors: HTMLElement[] = [];
@@ -27,10 +27,10 @@ afterEach(() => {
 
 const HTML =
   '<daw-track name="T">' +
-  '<daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-  '<daw-clip src="/a.wav" start="1" duration="1"></daw-clip>' +
-  '<daw-clip src="/a.wav" start="8" duration="1"></daw-clip>' +
-  '</daw-track><daw-track name="U"><daw-clip src="/a.wav" start="40" duration="1"></daw-clip></daw-track>';
+  '<daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
+  '<daw-audio-clip src="/a.wav" start="1" duration="1"></daw-audio-clip>' +
+  '<daw-audio-clip src="/a.wav" start="8" duration="1"></daw-audio-clip>' +
+  '</daw-track><daw-track name="U"><daw-audio-clip src="/a.wav" start="40" duration="1"></daw-audio-clip></daw-track>';
 
 /** At 240 bpm the first two clips of T overlap (0 to 1 s, 0.5 to 1.5 s); the third is at 4 s. */
 async function overlapped() {
@@ -104,10 +104,10 @@ describe('a track whose clips a tempo change made overlap (#1343)', () => {
     expect(track().clips[2].start).toBe(4);
   });
 
-  it('a <daw-clip> moved in from another track enters a free place', async () => {
+  it('a <daw-audio-clip> moved in from another track enters a free place', async () => {
     const { ed, refused, track } = await overlapped();
     const [t, u] = ed.querySelectorAll('daw-track');
-    const clipEl = u.querySelector('daw-clip');
+    const clipEl = u.querySelector('daw-audio-clip');
     t.appendChild(clipEl);
     await settle(ed);
     await vi.waitFor(() => expect(track().clips).toHaveLength(4));

@@ -15,12 +15,13 @@ import {
   clipTimeUnits,
   fadeProblem,
   isLoadingClip,
+  isMidiClip,
   isValidTempo,
   shownValue,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipTrack,
   LoadingClip,
   TrackId,
@@ -133,7 +134,7 @@ export interface ClipOverlap {
  * samples are counted at. The rule the arrangement refuses a track by, for a
  * host that refuses one clip instead.
  */
-export function findClipOverlap(clips: readonly (AudioClip | LoadingClip)[]): ClipOverlap | null {
+export function findClipOverlap(clips: readonly (TrackClip | LoadingClip)[]): ClipOverlap | null {
   const spans = trackClipSpans(clips);
   for (let i = 1; i < spans.length; i++) {
     const before = spans[i - 1];
@@ -152,7 +153,7 @@ interface UnitSpan {
   end: number;
 }
 
-const unitSpans = (clips: readonly (AudioClip | LoadingClip)[]): UnitSpan[] =>
+const unitSpans = (clips: readonly (TrackClip | LoadingClip)[]): UnitSpan[] =>
   trackClipSpans(clips).map((span) => ({
     id: span.id,
     start: clipTimeUnits(span.start),
@@ -195,8 +196,8 @@ function firstFullerUnit(now: readonly UnitSpan[], before: readonly UnitSpan[]):
  * another place.
  */
 export function findAddedClipOverlap(
-  clips: readonly (AudioClip | LoadingClip)[],
-  before: readonly (AudioClip | LoadingClip)[]
+  clips: readonly (TrackClip | LoadingClip)[],
+  before: readonly (TrackClip | LoadingClip)[]
 ): ClipOverlap | null {
   // The usual case, and nothing to compare.
   if (findClipOverlap(clips) === null) return null;
@@ -334,11 +335,11 @@ export function assertValidPan(pan: number, context: string): void {
  * `sourceDuration`, else the peaks; #1096). A MIDI clip that carries an
  * `audioBuffer` is refused with a `TypeError`: its notes are its source. An optional
  * field that is undefined or null is not given: the arrangement fills in gain
- * and startTick, and stores sourceDuration from its owner, when the clip
+ * (an audio clip's) and startTick, and stores sourceDuration from its owner, when the clip
  * enters, and a fade that is not given is no fade. A clip in the shape from before clip times were
  * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
-export function assertValidLoadedClipNumbers(trackId: TrackId, clip: AudioClip): void {
+export function assertValidLoadedClipNumbers(trackId: TrackId, clip: TrackClip): void {
   const prefix = `Track "${trackId}", clip "${clip.id}"`;
   assertNonNegative(clip.start, `${prefix}: start`);
   assertNonNegative(clip.offset, `${prefix}: offset`);
@@ -354,7 +355,6 @@ export function assertValidLoadedClipNumbers(trackId: TrackId, clip: AudioClip):
       `[waveform-playlist] ${prefix}: duration is too short, got ${shownValue(clip.duration)}`
     );
   }
-  if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
   }
@@ -373,8 +373,12 @@ export function assertValidLoadedClipNumbers(trackId: TrackId, clip: AudioClip):
     throw new RangeError(`[waveform-playlist] ${prefix}: ${clipPastSourceMessage(clip, source)}`);
   }
   if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
-  if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
-  if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
+  // A MIDI clip has none of these: one given from plain JavaScript is not kept.
+  if (!isMidiClip(clip)) {
+    if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
+    if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
+    if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
+  }
   // Last: a clip of the old shape alone is refused above, by its missing `start`.
   assertNoOldClipFields(trackId, clip);
 }
@@ -395,7 +399,7 @@ const OLD_CLIP_FIELDS = [
  * the sample counts beside them said. A field that is undefined or null is
  * not given.
  */
-export function assertNoOldClipFields(trackId: TrackId, clip: AudioClip | LoadingClip): void {
+export function assertNoOldClipFields(trackId: TrackId, clip: TrackClip | LoadingClip): void {
   const given: Record<string, unknown> = { ...clip };
   const old = OLD_CLIP_FIELDS.find((name) => given[name] != null);
   if (old === undefined) return;

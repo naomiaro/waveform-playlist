@@ -7,7 +7,7 @@ import {
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipSegment,
   SnapTo,
   MeterEntry,
@@ -86,16 +86,16 @@ export interface ClipPointerHost extends ClipBoxHost {
    */
   _reextractClipPeaks(
     clipId: ClipId,
-    times: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
   /** The stretches of even tempo of a clip at these times, for its notes and its
    *  spectrogram; undefined where it has one tempo. */
   _secondsSegments(
-    times: Pick<AudioClip, 'start' | 'duration' | 'startTick'>
+    times: Pick<TrackClip, 'start' | 'duration' | 'startTick'>
   ): readonly ClipSegment[] | undefined;
 }
 
-type TrimmedTimes = Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>;
+type TrimmedTimes = Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
 
@@ -134,9 +134,9 @@ export class ClipPointerHandler {
   private _originalStart = 0;
   private _originalStartTick: number | undefined = undefined;
   // Move: the dragged clip and what it collides with on its track, sorted
-  private _moveClip: AudioClip | null = null;
+  private _moveClip: TrackClip | null = null;
   /** The trimmed clip's fades, for the fade drawings of the trim preview. */
-  private _trimFades: Pick<AudioClip, 'fadeIn' | 'fadeOut'> | null = null;
+  private _trimFades: Pick<TrackClip, 'fadeIn' | 'fadeOut'> | null = null;
   private _moveSorted: readonly ClipSpan[] = [];
   /** Whether the dragged clip has another box than when the drag started. */
   private _isOutdated: () => boolean = () => false;
@@ -332,7 +332,7 @@ export class ClipPointerHandler {
       .getTracks()
       .find((t: ArrangementTrack) => t.id === this._trackId);
     const clip = track?.clips.find(
-      (c): c is AudioClip => c.id === this._clipId && !isLoadingClip(c)
+      (c): c is TrackClip => c.id === this._clipId && !isLoadingClip(c)
     );
     if (!track || !clip) return false;
     this._moveClip = clip;
@@ -341,12 +341,12 @@ export class ClipPointerHandler {
   }
 
   /** The dragged clip, read from the arrangement now; null when it is gone. */
-  private _readClip(): AudioClip | null {
+  private _readClip(): TrackClip | null {
     const track = this._host.arrangement
       .getTracks()
       .find((t: ArrangementTrack) => t.id === this._trackId);
     const clip = track?.clips.find(
-      (c): c is AudioClip => c.id === this._clipId && !isLoadingClip(c)
+      (c): c is TrackClip => c.id === this._clipId && !isLoadingClip(c)
     );
     return clip ?? null;
   }

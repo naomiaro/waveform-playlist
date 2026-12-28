@@ -4,7 +4,12 @@
 // clip with a source fetches its peaks file.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';
-import { createClipFromSeconds, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import {
+  createClipFromSeconds,
+  createTrack,
+  isLoadingClip,
+  isMidiClip,
+} from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import * as peaksWorker from '../workers/peaksWorker';
 import {
@@ -89,7 +94,7 @@ async function withPreview(html = '') {
     html:
       '<daw-track name="A">' +
       html +
-      '<daw-clip src="/a.wav" peaks-src="/a.dat" duration="2" start="3"></daw-clip></daw-track>',
+      '<daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2" start="3"></daw-audio-clip></daw-track>',
     before: (e) => {
       (e as unknown as { _fetchPeaks: unknown })._fetchPeaks = fetchPeaks;
     },
@@ -97,7 +102,7 @@ async function withPreview(html = '') {
   await tick(2);
   await editor.updateComplete;
   const trackEl = editor.querySelector('daw-track');
-  const clipEl = trackEl.querySelector('daw-clip[peaks-src]');
+  const clipEl = trackEl.querySelector('daw-audio-clip[peaks-src]');
   const clipId: string = clipEl.clipId;
   // Fixture guard: the clip is loading, drawn from its file.
   expect(editor._peaksFiles.preview(clipId).data).toHaveLength(2);
@@ -143,7 +148,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
       html: scales
         .map(
           (_, i) =>
-            `<daw-track><daw-clip src="/${i}.wav" peaks-src="/${i}.dat" duration="2"></daw-clip></daw-track>`
+            `<daw-track><daw-audio-clip src="/${i}.wav" peaks-src="/${i}.dat" duration="2"></daw-audio-clip></daw-track>`
         )
         .join(''),
       before: (e) => {
@@ -151,7 +156,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
         vi.spyOn(e, '_fetchPeaks').mockImplementation(async (url) => files.get(url)!);
       },
     });
-    const ids = Array.from(editor.querySelectorAll('daw-clip'), (clip) => clip.clipId);
+    const ids = Array.from(editor.querySelectorAll('daw-audio-clip'), (clip) => clip.clipId);
     await vi.waitFor(() =>
       expect(ids.filter((id) => editor._peaksFiles.hasPreview(id))).toHaveLength(scales.length)
     );
@@ -373,7 +378,7 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
       const arrangement = editor.arrangement;
       const track = arrangement.getTracks()[0];
       const clip = track.clips[0];
-      if (isLoadingClip(clip)) throw new Error('expected decoded audio');
+      if (isLoadingClip(clip) || isMidiClip(clip)) throw new Error('expected decoded audio');
       const signal = () =>
         editor
           .shadowRoot!.querySelector('.clip-container:not(.placeholder)')!
@@ -446,9 +451,9 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
     });
     const editor = await mountEditor({
       adapter: first.adapter,
-      html: '<daw-track><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      html: '<daw-track><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
     });
-    const id = editor.querySelector('daw-clip')!.clipId;
+    const id = editor.querySelector('daw-audio-clip')!.clipId;
     await vi.waitFor(() => expect(editor._peaksFiles.hasPreview(id)).toBe(true));
     await editor.updateComplete;
     expect(drawnSlice(editor)).toEqual([94, 100]);
@@ -524,7 +529,7 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
 
   it('a clip element removed from its track', async () => {
     const { editor, clipEl, clipId } = await withPreview(
-      '<daw-clip src="/b.wav" duration="1"></daw-clip>'
+      '<daw-audio-clip src="/b.wav" duration="1"></daw-audio-clip>'
     );
 
     clipEl.remove();
@@ -549,7 +554,7 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
     await reconnect(editor);
     editor.appendChild(trackEl);
     await tick(4);
-    expect(trackEl.querySelector('daw-clip').clipId).toBe(clipId);
+    expect(trackEl.querySelector('daw-audio-clip').clipId).toBe(clipId);
     expect(editor._peaksFiles.hasPreview(clipId)).toBe(false);
     const fetches = fetchPeaks.mock.calls.length;
     await reconnect(editor);
@@ -558,7 +563,7 @@ describe('<daw-editor>: a clip that leaves takes its peaks file and preview with
 
   it('a clip element removed after the arrangement let go of its clip', async () => {
     const { editor, trackEl, clipEl, clipId, fetchPeaks } = await withPreview(
-      '<daw-clip src="/b.wav" duration="1"></daw-clip>'
+      '<daw-audio-clip src="/b.wav" duration="1"></daw-audio-clip>'
     );
     editor._arrangement.removeClip(clipId);
     await tick(2);
@@ -588,7 +593,7 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const editor: any = await mountEditor({
       adapter: fake.adapter,
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>',
       before: (e) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const host = e as any;
@@ -597,7 +602,7 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
       },
     });
     await tick(2);
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     held.resolve();
     for (let i = 0; i < 50 && !editor._clipSources.has(clipId); i++) await tick();
     await editor.updateComplete;
@@ -653,7 +658,7 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
       },
     });
     const trackEl = await appendTrackElement(editor, { name: 'M', kind: 'midi' });
-    const clipEl = document.createElement('daw-clip');
+    const clipEl = document.createElement('daw-midi-clip');
     clipEl.setAttribute('peaks-src', '/m.dat');
     (clipEl as unknown as { midiNotes: unknown[] }).midiNotes = [
       { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
@@ -674,8 +679,8 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     const editor: any = await mountEditor({
       adapter: loadingAdapter(),
       html:
-        '<daw-track name="A"><daw-clip peaks-src="/none.dat" duration="1"></daw-clip>' +
-        '<daw-clip src="/a.wav" peaks-src="/a.dat" start="2" duration="1"></daw-clip></daw-track>',
+        '<daw-track name="A"><daw-audio-clip peaks-src="/none.dat" duration="1"></daw-audio-clip>' +
+        '<daw-audio-clip src="/a.wav" peaks-src="/a.dat" start="2" duration="1"></daw-audio-clip></daw-track>',
       before: (e) => {
         (e as unknown as { _fetchPeaks: unknown })._fetchPeaks = fetchPeaks;
       },
