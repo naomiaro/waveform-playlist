@@ -2,6 +2,7 @@ import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { ReactiveController } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
   AnnotationData,
@@ -7864,15 +7865,31 @@ export class DawEditorElement
     });
   }
 
-  /** From where to where a clip plays: in ticks, and the seconds of the first. */
+  /** From where to where a clip plays: in ticks of the editor, and the seconds of the first. */
   private _playedTicks(clip: DrawnTimes) {
-    const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
-    const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
+    const given = this._startTickOf(clip);
+    const startTick = given ?? this._secondsToTicks(clip.start);
+    const start = given === undefined ? clip.start : this._ticksToSeconds(given);
     const endTick =
       clip.startTick !== undefined && clip.durationTicks !== undefined
-        ? startTick + clip.durationTicks
+        ? startTick + this._inOwnTicks(clip.durationTicks)
         : this._secondsToTicks(start + clip.duration);
     return { startTick, start, endTick };
+  }
+
+  /** An audio clip that is held has no tick yet: the drop gives it the nearest. */
+  private _startTickOf({ start, startTick }: DrawnTimes): number | undefined {
+    if (startTick !== undefined) return this._inOwnTicks(startTick);
+    return this._engine ? Math.round(this._secondsToTicks(start)) : undefined;
+  }
+
+  /**
+   * A count of the arrangement's ticks in those of the editor: before an adapter
+   * says the ppqn they can be two.
+   */
+  private _inOwnTicks(ticks: number): number {
+    const { ppqn } = songTempoOf(this._arrangement);
+    return this._engine || ppqn === this._ppqn ? ticks : (ticks * this._ppqn) / ppqn;
   }
 
   /** @internal The times of the ticks under a clip (`ClipBoxHost`). */
@@ -8207,6 +8224,8 @@ export class DawEditorElement
                             isTrimmed && !trimmedPeaks && !tempoPeaks
                               ? this._clipBox(committed, sr, spp).clipLeft - clipLeft
                               : 0;
+                          // A drag writes them on the elements itself: `live` compares
+                          // with what is there, not with the last render's.
                           // One row per channel the clip is drawn with, also
                           // before its peaks are there (#1281).
                           const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
@@ -8285,9 +8304,11 @@ export class DawEditorElement
                                         html` <daw-waveform
                                           style="position:absolute;left:${waveShift}px;top:${hdrH +
                                           chIdx * chH}px;"
-                                          .peaks=${chPeaks}
-                                          .lineSamplesPerPixel=${drawnPeaks?.lineSamplesPerPixel}
-                                          .length=${drawnPeaks?.length ?? width}
+                                          .peaks=${live(chPeaks)}
+                                          .lineSamplesPerPixel=${live(
+                                            drawnPeaks?.lineSamplesPerPixel
+                                          )}
+                                          .length=${live(drawnPeaks?.length ?? width)}
                                           .waveHeight=${chH}
                                           .barWidth=${this.barWidth}
                                           .barGap=${this.barGap}
@@ -8296,14 +8317,14 @@ export class DawEditorElement
                                           .visibleStart=${this._viewport.visibleStart}
                                           .visibleEnd=${this._viewport.visibleEnd}
                                           .originX=${clipLeft}
-                                          .segments=${tempoPeaks?.segments}
+                                          .segments=${live(tempoPeaks?.segments)}
                                         ></daw-waveform>`
                                     )}
                             ${this._clipFades(
                               {
                                 start:
-                                  this.scaleMode === 'beats' && clip.startTick !== undefined
-                                    ? this._ticksToSeconds(clip.startTick)
+                                  this.scaleMode === 'beats'
+                                    ? this._playedTicks(clip).start
                                     : clip.start,
                                 duration: clip.duration,
                                 fadeIn: clip.fadeIn,

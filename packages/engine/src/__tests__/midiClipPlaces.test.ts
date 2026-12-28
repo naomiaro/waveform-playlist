@@ -259,6 +259,75 @@ describe('another engine', () => {
     expect(ticks(arrangement)).toEqual(now);
   });
 
+  it('an object from before two tempo changes, the first before any engine, is where that clip is', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { start: 2, duration: 1 })])],
+    });
+    const [old] = arrangement.getTracks();
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(seconds(arrangement)).toEqual([[4, 2, 0]]);
+    arrangement.updateTrack('M', { ...old, name: 'renamed' });
+    expect(seconds(arrangement)).toEqual([[4, 2, 0]]);
+  });
+
+  it.each([
+    [{ startTick: 0, durationTicks: 1920 }, { start: 1, duration: 1 }, 100, undefined, 192, 1.2],
+    [{ startTick: 4800, durationTicks: 960 }, { start: 2, duration: 0.5 }, 60, 480, 480, 1],
+    [{ startTick: 4800, durationTicks: 960 }, { start: 2, duration: 0.5 }, 60, 480, 3840, 1],
+  ])(
+    'a clip in ticks and one in seconds that touch by chance keep their lengths: %o, %o',
+    (inTicks, inSeconds, bpm, given, ppqn, length) => {
+      const arrangement = createArrangement({ tracks: [track([clip('a', inTicks)])] });
+      arrangement.updateTrack('M', (held) => ({
+        ...held,
+        clips: [...held.clips, clip('b', inSeconds)],
+      }));
+      arrangement.setMusicalTime({ ppqn: given, tempos: [{ tick: 0, bpm }], meters: [] });
+      new EditorEngine({ arrangement, ppqn });
+      const b = clipsOf(arrangement).find(({ id }) => id === 'b')!;
+      expect(b.duration).toBeCloseTo(length, 9);
+      expect(clipsOf(arrangement).every(({ duration }) => duration > 0)).toBe(true);
+    }
+  );
+
+  it('a clip without a length ends at its last note, or a quarter on, also at a ppqn said later', () => {
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 7, durationBeats: 0.75, velocity: 1 }];
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 472, offsetTicks: 892, midiNotes })])],
+    });
+    setTempos(arrangement, [{ tick: 0, bpm: 100 }]);
+    new EditorEngine({ arrangement, ppqn: 96 });
+    // Its notes end 7.75 beats after a place 892 ticks (9.3 beats) before it.
+    expect(ticks(arrangement)).toEqual([[472, 96, 892]]);
+  });
+
+  it('another ppqn alone is an undo step when it moves clips, before any engine', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 7680, durationTicks: 960 })])],
+    });
+    const time = (ppqn: number) => ({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    arrangement.setMusicalTime(time(960));
+    arrangement.setMusicalTime(time(480), { undoable: true });
+    expect(seconds(arrangement)).toEqual([[8, 1, 0]]);
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect(seconds(arrangement)).toEqual([[4, 0.5, 0]]);
+  });
+
+  it('another ppqn that moves nothing is no undo step, and is announced as none', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { start: 1, duration: 1 })])],
+    });
+    const time = (ppqn: number) => ({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    arrangement.setMusicalTime(time(960));
+    const edits: unknown[] = [];
+    arrangement.subscribe(({ edit }) => edits.push(edit));
+    arrangement.setMusicalTime(time(480), { undoable: true });
+    expect(arrangement.canUndo).toBe(false);
+    expect(edits.filter(Boolean)).toEqual([]);
+  });
+
   it('keeps a place between two ticks also for a copy that says it in seconds', () => {
     const { arrangement, engine } = setup([
       clip('a', { startTick: 1003, durationTicks: 777, offsetTicks: 501 }),

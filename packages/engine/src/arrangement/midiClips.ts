@@ -53,8 +53,9 @@ export class MidiClipPlaces {
   private readonly _validNotes = new WeakMap<readonly MidiNoteData[], readonly MidiNoteData[]>();
 
   /**
-   * The clip each one became as an engine counted it: an app can hand back the
-   * object from before the first engine, which is where that one is by now.
+   * The clip each one became, up to the first engine: at another tempo, and as the
+   * engine counted it. An app can hand back an object from before, which is where
+   * the last of them is by now.
    */
   private readonly _countedAs = new WeakMap<NewMidiClip, MidiClip>();
 
@@ -72,7 +73,15 @@ export class MidiClipPlaces {
 
   /** The clip at another tempo: on its beats, always a new object. */
   retimed(clip: MidiClip, at: CountingTempo): MidiClip {
-    return this._project(clip, atOtherTempo(this._recordOf(clip, at)), at);
+    const next = this._project(clip, atOtherTempo(clip, this._recordOf(clip, at), at), at);
+    if (!at.isCounted) this._countedAs.set(clip, next);
+    return next;
+  }
+
+  /** Its times are in ticks of no known ppqn, in part at least: another ppqn moves it. */
+  isUncounted(clip: MidiClip): boolean {
+    const record = this._records.get(clip);
+    return !!record && [record.notes, record.start, record.end].some(({ ticks }) => ticks !== 0);
   }
 
   /** The clip as an engine with another ppqn, or the first one, counts it. */
@@ -117,14 +126,21 @@ export class MidiClipPlaces {
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
     const checked = { ...clip, midiNotes: this._checked(given.midiNotes) };
     // An object of the arrangement's own, from before a tempo change or an edit: it is where it was.
-    const known = (at.isCounted && this._countedAs.get(given)) || given;
-    const own = this._records.get(known);
+    const own = this._records.get(at.isCounted ? this._latestOf(given) : given);
     const record = own
       ? at.isCounted
         ? countedPlaces(checked, own, at)
         : own
       : placesOf(checked, at, was && this._records.get(was));
     return this._project(checked, record, at);
+  }
+
+  /** What `clip` is by now (`_countedAs`). */
+  private _latestOf(clip: NewMidiClip): NewMidiClip {
+    let latest = clip;
+    for (let next = this._countedAs.get(clip); next; next = this._countedAs.get(next))
+      latest = next;
+    return latest;
   }
 
   private _checked(notes: readonly MidiNoteData[]): readonly MidiNoteData[] {

@@ -81,7 +81,7 @@ function MidiPlaylist() {
 
 A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo: a file made at 90 bpm plays at 120 in a song at 120. The option `musicalTime: 'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither; the default is `'ifUnset'`.
 
-Without `{ undoable: false }`, as for a file the user drops, `addMidiTracks` makes one undo step for the tracks and, before it, one for the tempos when the song takes them: the first undo takes the tracks out, also while the song plays, and the next one, at rest, brings back the tempos. When a track or the tempos are refused, the arrangement is as before and the error is thrown; another tempo is refused while something plays. In a transaction the app has begun, both go into its steps.
+Without `{ undoable: false }`, as for a file the user drops, `addMidiTracks` makes one undo step for the tracks and, before it, one for the tempos when the song takes them: the first undo takes the tracks out, also while the song plays, and the next one, at rest, brings back the tempos. When a track or the tempos are refused, the arrangement is as before and the error is thrown; a song that would take another tempo than it has refuses it while something plays. In a transaction the app has begun, both go into its steps.
 
 Notes are in quarter notes, so no sample rate is passed and the tracks play on any hardware. Playing the notes (piano roll, SoundFont or PolySynth) is `@waveform-playlist/browser` with `@waveform-playlist/playout`; see the MIDI guide.
 
@@ -91,7 +91,7 @@ Notes are in quarter notes, so no sample rate is passed and the tracks play on a
 - `parseMidiUrl(url: string, options?: ParseMidiUrlOptions)` — fetch and parse a `.mid` URL; the options are the parse's `flatten` and the fetch's `signal` and `stallTimeout` (core's `fetchArrayBuffer`)
 - Options: `{ flatten?: boolean }` — merge all MIDI tracks into a single track
 - `addMidiTracks(arrangement, loaded, options?: { undoable?: boolean; musicalTime?: 'ifUnset' | 'replace' | 'keep' })` — add what `loadMidiTracks` loaded, all or nothing
-- `takeMidiTempos(arrangement, musicalTime, options?)` — give the song the file's tempos and time signatures, as `options.musicalTime` says; returns whether it took any. The options are those of `addMidiTracks`. `addMidiTracks` and `editor.loadMidi()` both use it
+- `takeMidiTempos(arrangement, musicalTime, options?)` — give the song the file's tempos and time signatures, as `options.musicalTime` says; returns `false` when the song keeps its own; always `true` for `'replace'`. The options are those of `addMidiTracks`. `addMidiTracks` and `editor.loadMidi()` both use it
 - `loadMidiTracks(src: string | File | Blob, options?: LoadMidiTracksOptions): Promise<LoadedMidi>` — a file as `kind: 'midi'` tracks, with its tempos:
 
 ```typescript

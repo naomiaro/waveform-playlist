@@ -298,6 +298,18 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
         expect(drawn(id)).toEqual(whole);
       }
     }
+    // The stub of the pipeline has no peaks for a clip that was dropped.
+    if (!isCut) return;
+    // A drop after such a render: the element has the peaks of the clip there is.
+    const handle = `[data-clip-option="${wave.id}"] [data-boundary-edge=left]`;
+    editor.shadowRoot.querySelector(handle).dispatchEvent(pointer('pointerdown', 300));
+    timeline.dispatchEvent(pointer('pointermove', 324));
+    editor.requestUpdate();
+    await settled();
+    const held = drawn(wave.id);
+    timeline.dispatchEvent(pointer('pointerup', 324));
+    await settled();
+    expect(waveform().length).toBe(held.wave[0]);
   });
 
   describe('a held box is the one of the drop', () => {
@@ -334,6 +346,38 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
       document.body.innerHTML = '';
       return { held, dropped };
     }
+
+    it('to the pixel, of an audio clip that is moved over even bars', async () => {
+      const { editor, audio, settled } = await mounted({ start: 2 / 1920 });
+      Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
+      const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
+      Object.assign(editor, view);
+      editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+      await settled();
+      const left = () =>
+        editor.shadowRoot.querySelector(`[data-clip-option="${audio.id}"]`).style.left;
+      const timeline = editor.shadowRoot.querySelector('.timeline') as HTMLElement;
+      timeline.setPointerCapture ??= () => {};
+      const pointer = (type: string, clientX: number) =>
+        new PointerEvent(type, {
+          clientX,
+          pointerId: 1,
+          isPrimary: true,
+          bubbles: true,
+          composed: true,
+        });
+      for (let px = 5; px <= 16; px++) {
+        const header = `[data-clip-option="${audio.id}"] .clip-header`;
+        editor.shadowRoot.querySelector(header).dispatchEvent(pointer('pointerdown', 500));
+        timeline.dispatchEvent(pointer('pointermove', 500 + px));
+        const held = left();
+        timeline.dispatchEvent(pointer('pointerup', 500 + px));
+        await editor.updateComplete;
+        expect(left()).toBe(held);
+        editor.undo();
+        await editor.updateComplete;
+      }
+    });
 
     it('to the pixel, of a MIDI clip that is moved', async () => {
       for (let i = 1; i <= 12; i++) {
@@ -373,6 +417,30 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     // A second is two beats.
     expect([pixelAtBeat(0), pixelAtBeat(2)]).toEqual([0, length]);
   });
+
+  it.each([
+    [480, 960],
+    [undefined, 480],
+    [960, 480],
+  ])(
+    'given in ticks, are on their box before an adapter: song ppqn %s, editor %i',
+    async (ppqn, own) => {
+      const editor: Editor = await mountEditor({
+        adapter: null,
+        before: (e) => void stubPeakPipeline(e),
+      });
+      Object.assign(editor, { scaleMode: 'beats', ppqn: own, ticksPerPixel: 4 });
+      editor.arrangement.setMusicalTime({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+      const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }];
+      const beat = ppqn ?? 960;
+      const clip = createMidiClip({ startTick: 2 * beat, durationTicks: 2 * beat, midiNotes });
+      editor.arrangement.addTrack({ ...createTrack({ name: 'm', clips: [clip] }), kind: 'midi' });
+      await tick(3);
+      await editor.updateComplete;
+      const { pixelAtBeat, length } = editor.shadowRoot.querySelector('daw-piano-roll');
+      expect([pixelAtBeat(0), pixelAtBeat(2), length]).toEqual([0, own / 2, own / 2]);
+    }
+  );
 
   it("draw the beats by the song's tempo in time mode", async () => {
     const { editor, roll, settled } = await mounted();

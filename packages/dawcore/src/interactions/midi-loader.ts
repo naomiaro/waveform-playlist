@@ -127,6 +127,9 @@ export async function loadMidiImpl(
     },
   };
 
+  // A file with no notes adds no track, and gives the song its tempos all the same.
+  if (loaded.tracks.length === 0) group.beforeEntry?.(target);
+
   // (4) Concurrent addTrack with allSettled so we can wait for every settlement
   // before deciding. Promise.all would early-reject while other addTrack calls
   // keep running, leaving orphan tracks after cleanup.

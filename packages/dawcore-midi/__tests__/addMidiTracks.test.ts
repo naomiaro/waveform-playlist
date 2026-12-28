@@ -2,7 +2,7 @@ import { Midi } from '@tonejs/midi';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tempoOf, timedNotes, type MidiClip, type NewTrack } from '@waveform-playlist/core';
 import { attachPlayback, createArrangement, type Arrangement } from '@waveform-playlist/engine';
-import { addMidiTracks, loadMidiTracks, type LoadedMidi } from '../src';
+import { addMidiTracks, loadMidiTracks, takeMidiTempos, type LoadedMidi } from '../src';
 import { exampleFile, midiBytes } from './helpers';
 
 afterEach(() => vi.restoreAllMocks());
@@ -182,6 +182,36 @@ describe('addMidiTracks', () => {
       const { ppqn = 0, tempos, meters } = arrangement.musicalTime;
       expect(tempos.map(({ tick }) => tick / ppqn)).toEqual([0, 2]);
       expect(meters.map(({ tick }) => tick / ppqn)).toEqual([0, 3.5]);
+    });
+
+    describe('before the first engine', () => {
+      const TEMPO = [{ tick: 0, bpm: 90 }];
+      const METER = [{ tick: 0, numerator: 7, denominator: 8 }];
+
+      it('a song with changes in ticks of no known ppqn keeps its own', async () => {
+        const arrangement = createArrangement();
+        const tempos = [...TEMPO, { tick: 1920, bpm: 60 }];
+        arrangement.setMusicalTime({ tempos, meters: [] });
+        addMidiTracks(arrangement, await load());
+        expect(arrangement.musicalTime).toMatchObject({ tempos, meters: [] });
+        expect(arrangement.getTracks()).toHaveLength(1);
+      });
+
+      it('lists that both name no ppqn go on naming none', () => {
+        const arrangement = createArrangement();
+        arrangement.setMusicalTime({ tempos: TEMPO, meters: [] });
+        takeMidiTempos(arrangement, { tempos: [], meters: METER });
+        expect(arrangement.musicalTime).toMatchObject({ tempos: TEMPO, meters: METER });
+        expect(arrangement.musicalTime.ppqn).toBeUndefined();
+      });
+
+      it('one that names no ppqn is counted in that of the other', () => {
+        const arrangement = createArrangement();
+        arrangement.setMusicalTime({ ppqn: 480, tempos: [], meters: METER });
+        const tempos = [...TEMPO, { tick: 480, bpm: 60 }];
+        takeMidiTempos(arrangement, { tempos, meters: [] });
+        expect(arrangement.musicalTime).toMatchObject({ ppqn: 480, tempos, meters: METER });
+      });
     });
 
     it('any other value is refused, and nothing is added', async () => {

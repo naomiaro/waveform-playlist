@@ -864,7 +864,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **`src/fileTime.ts`:** the tempos and time signatures of a file, in its own ticks.
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
 - **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call, loads with `loadMidiTracks()` and adds the tracks itself) and React apps (`loadMidiTracks()`, `addMidiTracks()`).
-- **Dependencies:** `@waveform-playlist/core` (`createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
+- **Dependencies:** `@waveform-playlist/core` (`createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`, `assertTimeLimit`, `refuseSignalAsOptions`, `shownValue`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
 - **Location:** `packages/dawcore-midi/`
 
 #### `@dawcore/wam`

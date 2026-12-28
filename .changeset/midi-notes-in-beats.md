@@ -18,7 +18,7 @@ MIDI notes are in quarter notes, and a MIDI clip keeps its beats (#1234).
 
 **Breaking (`@dawcore/components`):** `editor.loadMidi()` gives an editor with no tracks the tempos and time signatures of the file that it has not set (`bpm` 120 and 4/4 count as set), takes the same option `musicalTime`, and resolves to `{ trackIds, musicalTime, durationBeats, name }`. `<daw-piano-roll>` takes `pixelAtBeat` in place of `samplesPerPixel`, `sampleRate` and `clipOffsetSeconds`.
 
-**A tempo change can be an undo step:** `arrangement.setMusicalTime(time, { undoable: true })`. `canUndo` and `canRedo` are `false` while the song plays or records and the next step would bring back another tempo. It is announced as `'tempoChange'`, a new `ArrangementEditKind` (**breaking** for a table of all of them). A MIDI file the user loads makes two steps, the tempos and then the tracks. An undo that brings back another tempo is one `'recompute'` for `subscribe()`, with the tracks and the mix.
+**A tempo change can be an undo step:** `arrangement.setMusicalTime(time, { undoable: true })`. `canUndo` and `canRedo` are `false` while the song plays or records and the next step would bring back another tempo. It is announced as `'tempoChange'`, a new `ArrangementEditKind` (**breaking** for a table of all of them). A MIDI file the user loads makes two steps, the tempos and then the tracks. An undo or an abort that brings back another tempo is one `'recompute'` for `subscribe()`; that of an abort also has the tracks and the mix.
 
 **Breaking (engine):** `constrainClipDrag`, `constrainBoundaryTrim`, `splitClip` and `canSplitAt` take the song's tempo last: `songTempoOf(arrangement)`, which is new.
 

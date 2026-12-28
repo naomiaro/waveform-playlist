@@ -526,13 +526,21 @@ describe('<daw-editor>.loadMidi', () => {
     expect(editor.querySelectorAll('daw-track')).toHaveLength(0);
   });
 
-  it('returns the tempos, the length and the name of an empty file, and takes no tempo from it', async () => {
+  it('returns the tempos, the length and the name of a file with no notes, and takes its tempos', async () => {
     const loaded = makeLoaded({ tracks: 0, bpm: 140, name: 'Empty' });
     mockLoad.mockResolvedValueOnce(loaded);
     const result = await editor.loadMidi('/midi/empty.mid');
     const { musicalTime, durationBeats } = loaded;
     expect(result).toEqual({ trackIds: [], musicalTime, durationBeats, name: 'Empty' });
     expect(editor.tracks).toHaveLength(0);
+    expect(editor.arrangement!.musicalTime.tempos.map(({ bpm }) => bpm)).toEqual([140]);
+    expect(editor.canUndo).toBe(true);
+  });
+
+  it('refuses a musicalTime it does not know, also for a file with no notes', async () => {
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 0, bpm: 140 }));
+    const options = { musicalTime: 'maybe' as 'keep' };
+    await expect(editor.loadMidi('/midi/empty.mid', options)).rejects.toThrow(RangeError);
     expect(editor.arrangement!.musicalTime.tempos).toEqual([]);
   });
 

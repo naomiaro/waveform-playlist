@@ -113,7 +113,7 @@ const endOf = (c: TrackClip) => c.start + c.duration;
 
 - `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`.
 - `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
-- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. Another tempo is refused while something plays.
+- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
 - A `start` is moved to the nearest tick of the file.
 - `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.
 

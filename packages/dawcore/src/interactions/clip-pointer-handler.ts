@@ -188,18 +188,6 @@ export class ClipPointerHandler {
     return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
   }
 
-  /** A delta in seconds from `anchor` in pixels: in tick space in beats mode,
-   *  so the drawn position does not drift from the seconds round-trip. */
-  private _secondsToPx(anchor: number, delta: number): number {
-    const h = this._host;
-    if (h.scaleMode === 'beats') {
-      const anchorTick = h._secondsToTicks(anchor);
-      const newTick = h._secondsToTicks(anchor + delta);
-      return Math.round((newTick - anchorTick) / h.ticksPerPixel);
-    }
-    return Math.round((delta * h.effectiveSampleRate) / h.renderSamplesPerPixel);
-  }
-
   /** Returns true if a drag interaction is currently in progress. */
   get isActive(): boolean {
     return this._mode !== null;
@@ -437,12 +425,7 @@ export class ClipPointerHandler {
           ? constrainClipDrag(clip, totalSnappedDelta, this._moveSorted, index, this._tempo)
           : totalSnappedDelta;
       this._cumulativeDelta = delta;
-      if (this._clipContainer) {
-        const deltaPx = this._secondsToPx(this._originalStart, delta);
-        const left = this._originalLeft + deltaPx;
-        this._clipContainer.style.left = left + 'px';
-        if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo));
-      }
+      if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo));
     } else {
       // Trim: constrain delta using engine's full collision/bounds logic,
       // then track for visual feedback. Engine called once at pointerup.
@@ -625,11 +608,12 @@ export class ClipPointerHandler {
    * another width. Elsewhere an audio clip needs no new peaks.
    */
   private _previewMoved(clip: TrackClip, moved: ClipTimes): void {
-    if (!this._clipContainer || !(isMidiClip(clip) || this._host._hasTempoSegments)) return;
+    if (!this._clipContainer) return;
     // The box of the drop, to the pixel.
     const { clipLeft: left, width } = this._host._drawnBox(moved);
     this._clipContainer.style.left = left + 'px';
     this._clipContainer.style.width = width + 'px';
+    if (!isMidiClip(clip) && !this._host._hasTempoSegments) return;
     this._previewFades(moved.start, moved.duration);
     this._previewNotes(moved, width);
     this._updateWaveformPeaks(moved);

@@ -43,6 +43,8 @@ export interface MidiPlaces {
   readonly notes: Place;
   readonly start: Place;
   readonly end: Place;
+  /** The end is worked out from the notes: nobody gave the clip a length. Until an engine says what a tick is. */
+  readonly isOpen?: boolean;
   /**
    * What the app gave before the first engine, while no tempo has moved the
    * clip: a song whose tempos are in ticks of no known ppqn has other seconds
@@ -92,6 +94,13 @@ function placeNear(seconds: number, from: Place, at: CountingTempo): Place {
   if (from.ticks === 0) return place;
   const known = placeOfSeconds(secondsOf(from, at), at);
   return { beat: from.beat + place.beat - known.beat, ticks: from.ticks };
+}
+
+/** Where a clip without a length ends: at its last note, a quarter note from its start at least. */
+function openEnd(clip: NewMidiClip, notes: Place, start: Place, at: CountingTempo): Place {
+  const lastNote = plus(notes, { beat: midiNotesEndBeat(clip.midiNotes), ticks: 0 });
+  const quarter = plus(start, { beat: 1, ticks: 0 });
+  return tickOf(lastNote, at) > tickOf(quarter, at) ? lastNote : quarter;
 }
 
 /** A clip starts on one tick and ends on a later one. */
@@ -152,9 +161,7 @@ export function placesOf(
       return fromTicks(plus(shownStart, placeOfTicks(durationTicks, at)), held?.end);
     }
     if (duration != null) return fromSeconds(startSeconds + duration, held?.end, asked);
-    const lastNote = plus(notes, { beat: midiNotesEndBeat(clip.midiNotes), ticks: 0 });
-    const quarter = plus(start, { beat: 1, ticks: 0 });
-    return tickOf(lastNote, at) > tickOf(quarter, at) ? lastNote : quarter;
+    return openEnd(clip, notes, start, at);
   };
   const end = endAfter(start, lengthOf(), at);
 
@@ -164,7 +171,8 @@ export function placesOf(
     isSamePlace(held.notes, notes) &&
     isSamePlace(held.start, start) &&
     isSamePlace(held.end, end);
-  return isAsHeld ? held : { notes, start, end, given: timesOf(clip) };
+  const isOpen = durationTicks == null && duration == null;
+  return isAsHeld ? held : { notes, start, end, isOpen, given: timesOf(clip) };
 }
 
 function timesOf(clip: GivenTimes): GivenTimes {
@@ -175,21 +183,33 @@ function timesOf(clip: GivenTimes): GivenTimes {
 /** The first engine says what a tick is: a record without counts of no known ppqn. */
 export function countedPlaces(
   clip: NewMidiClip,
-  { notes, start, end, given }: MidiPlaces,
+  { notes, start, end, isOpen, given }: MidiPlaces,
   at: CountingTempo
 ): MidiPlaces {
   if (given) return placesOf({ ...clip, ...given }, at, undefined);
   const counted = ({ beat, ticks }: Place): Place =>
     ticks === 0 ? { beat, ticks } : { beat: beat + ticks / at.tempo.ppqn, ticks: 0 };
-  return { notes: counted(notes), start: counted(start), end: counted(end) };
+  const [from, begin] = [counted(notes), counted(start)];
+  return {
+    notes: from,
+    start: begin,
+    end: isOpen ? openEnd(clip, from, begin, at) : counted(end),
+  };
 }
 
-/** The record after a tempo change: the clip keeps its beats, and not what it was given in seconds. */
-export const atOtherTempo = ({ notes, start, end }: MidiPlaces): MidiPlaces => ({
-  notes,
-  start,
-  end,
-});
+/**
+ * The record after a tempo change: the clip keeps its beats, and not what it was
+ * given in seconds. With another ppqn before the first engine the last note of a
+ * clip without a length can lie on the other side of a quarter note.
+ */
+export const atOtherTempo = (
+  clip: NewMidiClip,
+  { notes, start, end, isOpen }: MidiPlaces,
+  at: CountingTempo
+): MidiPlaces =>
+  isOpen && !at.isCounted
+    ? { notes, start, end: openEnd(clip, notes, start, at), isOpen }
+    : { notes, start, end };
 
 /**
  * The clip with the times of its record: the one place that writes a MIDI
@@ -244,7 +264,10 @@ function givenTicks(clip: NewMidiClip, { notes, start, end }: MidiPlaces) {
  * two places can look the same, and the clips would overlap at a finer one.
  * `isHeld` says which records are not to change (a clip that did not change);
  * a new clip next to one takes its place. In any order. Before the first engine
- * two edges touch at the same time on the grid of clip times.
+ * two edges touch at the same time on the grid of clip times. One counted in
+ * ticks of no known ppqn and one in seconds do so by chance, and stay apart: the
+ * ppqn can move them away from each other, and a clip that had one of each as its
+ * ends would lose its length.
  */
 export function shareEdges<Clip extends MidiClip>(
   records: Map<Clip, MidiPlaces>,
@@ -260,8 +283,8 @@ export function shareEdges<Clip extends MidiClip>(
     const before = inOrder[i - 1];
     if (!before || endOf(before) !== startOf(after)) return;
     const [left, right] = [shared.get(before)!, shared.get(after)!];
-    if (isSamePlace(left.end, right.start)) return;
-    if (!isHeld(before)) shared.set(before, { ...left, end: right.start });
+    if (isSamePlace(left.end, right.start) || left.end.ticks !== right.start.ticks) return;
+    if (!isHeld(before)) shared.set(before, { ...left, end: right.start, isOpen: false });
     else if (!isHeld(after)) {
       const start = left.end;
       const isAtNotes = isSamePlace(right.notes, right.start);

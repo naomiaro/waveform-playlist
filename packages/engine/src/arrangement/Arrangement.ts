@@ -205,6 +205,8 @@ function clipFits(track: ArrangementTrack, before: ArrangementTrack): boolean {
 /** Tempos that are set and not announced yet. `to`: where they put the clips, for what an engine holds in seconds. */
 interface TimeSet {
   readonly to: PlacedTempo | null;
+  /** An undo step holds it, or the open transaction's will. */
+  readonly isStep: boolean;
 }
 
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
@@ -1337,7 +1339,7 @@ export class ArrangementImpl implements Arrangement {
     if (refusal !== null) throw refusal;
     const by = options.undoable === true ? 'step' : 'app';
     const change = this._setTime(kept, time, caller, by);
-    const isOwnStep = by === 'step' && !this._transaction;
+    const isOwnStep = change?.isStep === true && !this._transaction;
     const edit = isOwnStep ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const }) : undefined;
     if (change) this._announceTime(change, { type: 'recompute' }, edit);
   }
@@ -1370,14 +1372,22 @@ export class ArrangementImpl implements Arrangement {
     if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
     const { _tracksVersion: version } = this;
+    const isStep = by === 'step' && (isHeard || !!this._transaction || this._isMovedBy(ppqn));
     this._tell(this._timeBase, time, caller);
-    if (by === 'step' && (isHeard || this._transaction))
-      this._recordTimeChange({ from: this._kept, to: kept });
+    if (isStep) this._recordTimeChange({ from: this._kept, to: kept });
     this._keep(kept, time);
     if (isTempoChange) this._recomputeTimes(isMoving);
     if (by === 'app') this._forgetSetTimes(isHeard);
     if (!isHeard && this._tracksVersion === version) return null;
-    return { to: isMoving ? placedTempo(time, this._tickPpqn) : null };
+    return { to: isMoving ? placedTempo(time, this._tickPpqn) : null, isStep };
+  }
+
+  /** Before the first engine another ppqn alone moves the clips whose times are in ticks. */
+  private _isMovedBy(ppqn: number): boolean {
+    if (ppqn === this._tempo.ppqn) return false;
+    return this._tracks.some(({ clips }) =>
+      clips.some((clip) => isMidiClip(clip) && this._midi.isUncounted(clip))
+    );
   }
 
   /** The one announcement of a change that set the tempos: all of it is made. */

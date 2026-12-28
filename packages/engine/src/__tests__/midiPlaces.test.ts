@@ -178,8 +178,8 @@ describe('before the first engine', () => {
 
   it('stretches with a tempo that is set', () => {
     const { clip, places } = enter(clipOf({ start: 1, duration: 2 }), noEngine());
-    const kept = atOtherTempo(places);
     const slow = noEngine([{ tick: 0, bpm: 60 }]);
+    const kept = atOtherTempo(clip, places, slow);
     expect(projectMidiClip(clip, kept, slow)).toMatchObject({ start: 2, duration: 4 });
     // The first engine finds the beats, not the seconds that were given.
     const at = engine(192, [{ tick: 0, bpm: 60 }]);
@@ -190,7 +190,8 @@ describe('before the first engine', () => {
   it('given in ticks, it is on them also when a tempo was set after it', () => {
     const { clip, places } = enter(clipOf({ startTick: 384, durationTicks: 192 }), noEngine());
     const at = engine(192, [{ tick: 0, bpm: 60 }]);
-    const counted = countedPlaces(clip, atOtherTempo(places), at);
+    const slow = noEngine([{ tick: 0, bpm: 60 }]);
+    const counted = countedPlaces(clip, atOtherTempo(clip, places, slow), at);
     expect(ticksOf(projectMidiClip(clip, counted, at))).toEqual([384, 192, 0]);
   });
 

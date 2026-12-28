@@ -2293,7 +2293,7 @@ editor.bpm = 140;
 await editor.play(); // from the same beat
 ```
 
-Code that seeks after a tempo change to put the cursor back on its beat goes. A page that loads a MIDI file into an editor with no tracks stops first, `editor.stop()`: another tempo is refused while the editor plays, and `loadMidi()` rejects then.
+Code that seeks after a tempo change to put the cursor back on its beat goes. A page that loads a MIDI file into an editor with no tracks stops first, `editor.stop()`: while the editor plays it cannot take another tempo, and `loadMidi()` rejects then.
 
 ### Audio clips stay where they are when the tempo changes in `scale-mode="temporal"`
 
@@ -2389,12 +2389,12 @@ clipEl.midiNotes = [{ midi: 60, name: 'C4', startBeat: 2, durationBeats: 1, velo
 
 ### `loadMidi()` gives the song the tempos of the file itself
 
-An editor with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4: with `bpm="90"` the song stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song: a file made at 90 bpm plays at 120 in a song at 120.
+An editor with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4: with `bpm="90"` the song stays at 90 and takes a 7/8. Removing a `bpm` that was another tempo sets 120 too. While both tempo callbacks are set, `bpm` is only a number to show and sets nothing. A file with no notes adds no track, and its tempos are taken all the same. A song with tracks keeps its own. The notes follow the song: a file made at 90 bpm plays at 120 in a song at 120.
 
 - The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
 - The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
 - `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default.
-- Another tempo than the song's (120 when none is set) is refused while the editor plays or records: the call then rejects and adds nothing. A load that fails or is aborted puts the tempos back.
+- When the song would take another tempo than it has (120 when none is set) while the editor plays or records, the call rejects and adds nothing. A load that fails or is aborted puts the tempos back.
 - `startTime` is moved to the nearest tick of the file.
 - It needs `@dawcore/midi` 0.0.8.
 

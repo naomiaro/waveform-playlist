@@ -141,9 +141,9 @@ export interface MixerChangeOptions {
  * - `'recording'`: a take was added or removed (`takes`), or it began to
  *   record or is stopping.
  * - `'recompute'`: `musicalTime` is another, and clips moved with their
- *   beats after a tempo change; or an engine gave clips their ticks. An undo,
- *   a redo or an abort of a tempo is this one change, with the tracks and
- *   the mix it brings back.
+ *   beats after a tempo change; or an engine gave clips their ticks. Also by
+ *   an undo, a redo or an abort: one change, with any tracks and mix it
+ *   brings back.
  * - `'history'`: only what can be undone or redone changed.
  */
 export type ArrangementChangeType =

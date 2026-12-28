@@ -22,7 +22,9 @@ export interface MidiArrangement {
  * Whether a song takes the tempos and time signatures of a MIDI file:
  *
  * - `'ifUnset'`: a song with no tracks takes those it has not set, the tempos and
- *   the time signatures each on their own. One with tracks keeps its own.
+ *   the time signatures each on their own. One with tracks keeps its own, and so
+ *   does one with several tempos or time signatures in ticks of no known ppqn
+ *   (`musicalTime.ppqn` left out, before the first engine).
  * - `'replace'`: any song takes both, in place of its own: 120 bpm or 4/4 where
  *   the file has none.
  * - `'keep'`: no song does.
@@ -43,7 +45,7 @@ type SongTime = Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalT
 
 const CHOICES: readonly unknown[] = ['ifUnset', 'replace', 'keep'];
 
-/** What the ticks of a list are counted in when nothing says it: as an arrangement reads it. */
+/** What ticks are counted in when neither list says it: both are then on one tick, or in the same. */
 const DEFAULT_PPQN = 960;
 
 const greatestDivisor = (a: number, b: number): number => (b === 0 ? a : greatestDivisor(b, a % b));
@@ -53,13 +55,13 @@ const countedBy =
   <T extends { readonly tick: number }>(entry: T): T => ({ ...entry, tick: entry.tick * factor });
 
 /** The tempos of one and the time signatures of another, in ticks that are whole in both. */
-function joined(
-  { tempos, ppqn: ofTempos = DEFAULT_PPQN }: MusicalTime,
-  { meters, ppqn: ofMeters = DEFAULT_PPQN }: MusicalTime
-): MusicalTime {
+function joined(withTempos: MusicalTime, withMeters: MusicalTime): MusicalTime {
+  const { tempos, ppqn: ofTempos = withMeters.ppqn ?? DEFAULT_PPQN } = withTempos;
+  const { meters, ppqn: ofMeters = ofTempos } = withMeters;
   const ppqn = (ofTempos / greatestDivisor(ofTempos, ofMeters)) * ofMeters;
+  const isCounted = withTempos.ppqn !== undefined || withMeters.ppqn !== undefined;
   return {
-    ppqn,
+    ...(isCounted && { ppqn }),
     tempos: tempos.map(countedBy(ppqn / ofTempos)),
     meters: meters.map(countedBy(ppqn / ofMeters)),
   };
@@ -75,6 +77,9 @@ function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoi
   const takesMeters = own.meters.length === 0 && file.meters.length > 0;
   if (!takesTempos && !takesMeters) return null;
   if (own.tempos.length === 0 && own.meters.length === 0) return file;
+  // Changes in ticks that only the first engine will count cannot be put beside others.
+  const isUncounted = own.ppqn === undefined && file.ppqn !== undefined;
+  if (isUncounted && [...own.tempos, ...own.meters].some(({ tick }) => tick > 0)) return null;
   return takesTempos ? joined(file, own) : joined(own, file);
 }
 
@@ -83,7 +88,7 @@ function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoi
  * `options.musicalTime` says. The notes of the file follow the song's tempo either
  * way. `addMidiTracks` and `<daw-editor>`'s `loadMidi()` both ask here.
  *
- * @returns whether the song took any of them.
+ * @returns `false` when the song keeps its own; always `true` for `'replace'`.
  * @throws what `setMusicalTime()` throws: another tempo needs the song at rest.
  * @throws RangeError for a `musicalTime` that is none of the three.
  */
@@ -111,7 +116,8 @@ export function takeMidiTempos(
  * the tracks, which it can while the song plays, and the next one the tempos.
  * All or nothing: when a track or the tempos are refused (another tempo needs the
  * song at rest), or the playout adapter throws, the arrangement is as before and
- * the error is thrown.
+ * the error is thrown. With `undoable: false`, a load that fails once it has set
+ * other tempos leaves no earlier undo step that would bring back a tempo.
  *
  * @example
  * addMidiTracks(arrangement, await loadMidiTracks('/song.mid'));

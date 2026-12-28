@@ -132,9 +132,12 @@ describe('<daw-editor> clip move previews and commits once (#848)', () => {
     const left = parseFloat(container(editor, a).style.left) || 0;
     // +100 px is 102400 samples; clip B starts 48000 samples after A ends.
     drag(editor, a, [50, 100]);
-    expect(parseFloat(container(editor, a).style.left)).toBe(left + Math.round(SR / SPP));
+    const held = container(editor, a).style.left;
+    expect(parseFloat(held)).toBe(left + Math.floor(SR / SPP));
     release(editor, 'pointerup', 200);
     expect(startOf(editor, a)).toBe(SR);
+    await editor.updateComplete;
+    expect(container(editor, a).style.left).toBe(held);
   });
 
   it('pointercancel during a move leaves the arrangement as it was and the clip where it was drawn', async () => {

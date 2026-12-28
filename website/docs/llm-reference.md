@@ -3137,7 +3137,7 @@ function takeMidiTempos(
   arrangement: Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>,
   musicalTime: MusicalTime,
   options?: AddMidiTracksOptions
-): boolean; // Whether the song took them
+): boolean; // false when the song keeps its own; always true for 'replace'
 
 interface AddMidiTracksOptions {
   undoable?: boolean; // Default: undo steps, one for the tracks and, before it, one for the tempos when the song takes them. false: none

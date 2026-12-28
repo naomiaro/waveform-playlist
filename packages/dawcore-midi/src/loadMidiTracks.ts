@@ -137,7 +137,7 @@ async function parseSource(
  * one per MIDI track of the file (one in all with `flatten`), with its tempos and
  * time signatures. Each clip holds its notes in `midiNotes`, in quarter notes, so
  * how long they sound follows from the tempos of the song they are added to.
- * `addMidiTracks` adds them, and gives an empty song the tempos of the file.
+ * `addMidiTracks` adds them, and gives a song with no tracks the tempos and time signatures of the file that it has not set.
  * Each call makes new track and clip ids, so two calls on one file never
  * share an id.
  *

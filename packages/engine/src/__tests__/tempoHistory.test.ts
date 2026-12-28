@@ -569,6 +569,26 @@ describe('tempos in the undo history', () => {
     expect(ticks()).toEqual([0, 1920]);
   });
 
+  it('tempos given back in another ppqn, beside new time signatures, keep the ticks they were given in', () => {
+    const arrangement = createArrangement();
+    const tempos = [
+      { tick: 0, bpm: 120 },
+      { tick: 1003, bpm: 60 },
+    ];
+    arrangement.setMusicalTime({ ppqn: 960, tempos, meters: [] });
+    new EditorEngine({ arrangement, ppqn: 192 }).dispose();
+    const shown = arrangement.musicalTime;
+    expect(shown.tempos[1].tick).toBe(201);
+    arrangement.setMusicalTime({
+      ppqn: 960,
+      tempos: shown.tempos.map((tempo) => ({ ...tempo, tick: tempo.tick * 5 })),
+      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+    });
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(arrangement.musicalTime.tempos).toMatchObject(tempos);
+    expect(arrangement.musicalTime.meters).toHaveLength(1);
+  });
+
   describe('the first engine counts the ticks of tempos given before it', () => {
     const list = {
       tempos: [

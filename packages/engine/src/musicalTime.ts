@@ -90,9 +90,30 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
   };
 }
 
+const countedBy = (list: readonly { readonly tick: number }[], factor: number) =>
+  list.map((entry) => ({ ...entry, tick: entry.tick * factor }));
+
+/**
+ * Whether two lists are the same, each counted in its own ppqn. In another ppqn
+ * only where an engine shows other ticks than the ones that are `kept`: elsewhere
+ * nothing is lost by taking the new ones, and without an engine both lists have to
+ * be in the same ticks.
+ */
+function isSameList(
+  asked: readonly { readonly tick: number }[],
+  askedPpqn: number | undefined,
+  had: readonly { readonly tick: number }[],
+  hadPpqn: number | undefined,
+  keptPpqn: number | null
+): boolean {
+  if (askedPpqn === hadPpqn) return isSame(asked, had);
+  if (askedPpqn === undefined || hadPpqn === undefined || keptPpqn === hadPpqn) return false;
+  return isSame(countedBy(asked, hadPpqn), countedBy(had, askedPpqn));
+}
+
 /**
  * `kept`, which reads as `had`, with what the app asks for. A list that is what it
- * was, in the same ppqn, keeps the ticks it was given in. Time signatures that the
+ * was keeps the ticks it was given in. Time signatures that the
  * engine's ppqn left out read as an empty list: `areMetersPassedOn` says that the
  * app gave that very list back, and did not ask for none. No ppqn changes that.
  */
@@ -106,12 +127,12 @@ export function keptWith(
   const isSamePpqn = asked.ppqn === had.ppqn;
   const areMetersKept = areMetersPassedOn
     ? isSamePpqn || had.meters.length === 0
-    : isSamePpqn &&
-      isSame(asked.meters, had.meters) &&
+    : isSameList(asked.meters, asked.ppqn, had.meters, had.ppqn, kept.meters.ppqn) &&
       had.meters.length === kept.meters.list.length;
   return {
-    tempos:
-      isSamePpqn && isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
+    tempos: isSameList(asked.tempos, asked.ppqn, had.tempos, had.ppqn, kept.tempos.ppqn)
+      ? kept.tempos
+      : { ppqn, list: asked.tempos },
     meters: areMetersKept ? kept.meters : { ppqn, list: asked.meters },
   };
 }

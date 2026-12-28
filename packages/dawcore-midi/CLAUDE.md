@@ -44,7 +44,7 @@ This package does the data pipeline only: `.mid` file → parser → tracks with
 
 ### `addMidiTracks` and `takeMidiTempos`
 
-- **`takeMidiTempos` is the one rule for what a song takes of a file's tempos and time signatures** (`musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`; maintainer, 2026-12-28). `addMidiTracks` and dawcore's `loadMidi()` both ask it. `'ifUnset'`, the default, fills in what a song with no tracks has not set, each list on its own (an empty list is "not set"; one tempo of 120 is set). Lists counted in different ppqn are joined at their least common multiple, so that no tick is rounded.
+- **`takeMidiTempos` is the one rule for what a song takes of a file's tempos and time signatures** (`musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`; maintainer, 2026-12-28). `addMidiTracks` and dawcore's `loadMidi()` both ask it. `'ifUnset'`, the default, fills in what a song with no tracks has not set, each list on its own (an empty list is "not set"; one tempo of 120 is set). Lists counted in different ppqn are joined at their least common multiple, so that no tick is rounded; a list that names no ppqn is counted in that of the other. A song whose own changes are in ticks of no known ppqn keeps its own: the file's cannot be put beside them.
 - **With a `start`, a file's later changes are moved by the file's own tempo.** In a song that keeps its tempo and takes the time signatures, those after the first can miss the bars of the notes: documented, not corrected.
 - **Two undo steps, the tempos before the tracks** (one transaction; the engine makes two steps of it): an undo that brings back another tempo needs the song at rest, and the tracks can be taken out while it plays. `{ undoable: false }` makes none.
 - **All or nothing:** its own transaction is aborted. In one the app has begun, or without steps, the tracks added so far are removed and the tempos put back by hand. The error thrown is the one that stopped the load; one from putting things back is a console warning (`cleanUp`).
@@ -110,7 +110,7 @@ midi.header.timeSignatures.push({ ticks: 0, timeSignature: [3, 4], measures: 0 }
 
 ## Dependencies
 
-- `@waveform-playlist/core` — `MidiNoteData`, `NewTrack`, `MusicalTime`, `createMidiClip`, `createTrack`, `meterEntriesProblem`.
+- `@waveform-playlist/core` — `MidiNoteData`, `NewTrack`, `MusicalTime`, `createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`, `assertTimeLimit`, `refuseSignalAsOptions`, `shownValue`.
 - `@tonejs/midi` — the underlying parser.
 - `@waveform-playlist/engine` — devDependency, for `loadMidiTracks.test.ts`.
 
