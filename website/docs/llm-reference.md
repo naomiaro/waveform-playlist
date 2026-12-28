@@ -3678,6 +3678,8 @@ import {
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
 //   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
+// splitClip<T extends TrackClip>(clip: T, at: number): { left: ClipOfKind<T>; right: ClipOfKind<T> }
+//   two new clips of the clip's kind; the left one keeps the clip's id
 // trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
 //   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }
