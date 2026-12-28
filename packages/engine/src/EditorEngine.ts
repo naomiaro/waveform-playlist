@@ -1113,7 +1113,7 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
-  /** The adapter calls of one change. After a throw the next track change sends every track. */
+  /** The adapter calls of one change. After a throw the next change sends every track. */
   private _applyToAdapter(change: ArrangementChange, at: ArrangementVersions): void {
     switch (change.type) {
       case 'mixer':

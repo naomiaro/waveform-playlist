@@ -302,6 +302,21 @@ describe('after an adapter call that threw, a time signature sends every track',
     setMeter();
     expect(adapter.log).toEqual(['time', 'tracks 1']);
   });
+
+  it('but not when sending one track has already sent them all', () => {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const engine = new EditorEngine({ adapter, arrangement });
+    vi.spyOn(adapter, 'setTracks').mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    expect(() => engine.moveClip('c', 0.5)).toThrow('gone');
+    adapter.log.length = 0;
+    engine.updateTrack(arrangement.getTracks()[0].id);
+    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    expect(adapter.log).toEqual(['tracks 1', 'time']);
+  });
 });
 
 describe('an adapter kept for the next engine', () => {

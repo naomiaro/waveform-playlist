@@ -119,6 +119,7 @@ export class AdapterSync {
     this._adapter?.setTracks(this._playoutTracks());
     // Only now: a send that threw has covered nothing.
     this._syncedTracksVersion = version;
+    this._needsAllTracks = false;
   }
 
   /** Send the arrangement's current track to the adapter. False when there is no such track. */
@@ -129,10 +130,10 @@ export class AdapterSync {
     this._needsAllTracks = true;
     if (this._adapter?.updateTrack) {
       this._adapter.updateTrack(trackId, this._playout(this._project(track)));
+      this._needsAllTracks = needsAllTracks;
     } else {
       this.sendAllTracks();
     }
-    this._needsAllTracks = needsAllTracks;
     return true;
   }
 

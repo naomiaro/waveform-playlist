@@ -974,7 +974,7 @@ describe('found by the review of part 4', () => {
     expect(warned).not.toHaveBeenCalled();
     expect(arrangement.sources.getSnapshot().sources.get('x.opus')).toEqual({ status: 'loaded' });
 
-    // What the adapter holds is not known now: the next track change sends every track.
+    // What the adapter holds is not known now: the next change sends every track.
     adapter.updateTrack = updateTrack;
     adapter.reset();
     arrangement.moveClip('b1', SECOND / RATE);
