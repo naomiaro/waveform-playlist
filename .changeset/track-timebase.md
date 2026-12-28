@@ -11,4 +11,6 @@ A track says what its clips hold on to when the tempo changes: `timebase: 'secon
 
 **Breaking: on a track placed by ticks only the ticks count.** A clip offered with a changed `start` and the `startTick` it had stays where it was, with a warning in development. On a track placed by seconds, `start` places the clip and its `startTick` is worked out, whatever tick is given beside it. `moveClip(clipId, seconds)` works on both.
 
+Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.52`, and `@dawcore/components` for that and `@waveform-playlist/engine` `>=16.0.0-next.26`.
+
 New in core: the type `Timebase`, `isTimebase` and `timebaseOf(track, audioDefault)`. The entries of `editor.tracks` have a required field `timebase` (`null` when the track does not say).
