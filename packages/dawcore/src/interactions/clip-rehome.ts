@@ -7,8 +7,15 @@
  */
 import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { isMidiClip } from '@waveform-playlist/core';
-import type { TrackKind, ClipId, TrackId } from '@waveform-playlist/core';
+import { isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  ClipId,
+  LoadingClip,
+  TrackClip,
+  TrackId,
+  TrackKind,
+} from '@waveform-playlist/core';
 import { clipKindError, clipOverlapError } from './track-entry';
 
 /**
@@ -96,4 +103,33 @@ export function moveClipToTrack(
   }
   if (own) arrangement.commitTransaction();
   return null;
+}
+
+/**
+ * The clips of a track that has just entered without the clips it takes over
+ * (`movedIds`), with those among them, in the order the page declared them.
+ *
+ * An earlier clip whose file was loaded already got its length at the entry,
+ * with the moved clip not there to cut it. One that reaches a moved clip goes
+ * back in as it was declared, still to be loaded: the arrangement gives it its
+ * length again and cuts it where the moved clip starts, as it does when the
+ * file arrives later. (One that declares a length reaching the moved clip
+ * never gets here: that clip was refused.) A clip the track no longer holds,
+ * one with nothing of its audio left, is not put back.
+ */
+export function withMovedClips(
+  declared: ArrangementTrack,
+  movedIds: ReadonlySet<ClipId>,
+  held: readonly (TrackClip | LoadingClip)[]
+): (TrackClip | LoadingClip)[] {
+  const movedClips = declared.clips.filter((c) => movedIds.has(c.id));
+  return declared.clips.flatMap((clip) => {
+    if (movedIds.has(clip.id)) return [clip];
+    const now = held.find((c) => c.id === clip.id);
+    if (!now) return [];
+    const reachesMoved =
+      isLoadingClip(clip) &&
+      clipOverlapError(declared.name || 'Untitled', movedClips, now, now.name || now.id) !== null;
+    return [reachesMoved ? clip : now];
+  });
 }

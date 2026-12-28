@@ -259,6 +259,7 @@ import {
   moveClipToTrack,
   trackHoldingClip,
   updateTrackPastAdapter,
+  withMovedClips,
 } from '../interactions/clip-rehome';
 import { abortError, PlaySignals, reasonOf } from '../interactions/abort';
 import {
@@ -5373,12 +5374,9 @@ export class DawEditorElement
               }));
               for (const clipId of clipIds) this._forgetClip(fromId, clipId);
             }
-            // In the order the page declared them.
             update(trackId, (t) => ({
               ...t,
-              clips: entering.clips.map((c) =>
-                moved.movedIds.has(c.id) ? c : (t.clips.find((held) => held.id === c.id) ?? c)
-              ),
+              clips: withMovedClips(entering, moved.movedIds, t.clips),
             }));
           });
         }
