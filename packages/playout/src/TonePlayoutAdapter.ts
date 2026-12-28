@@ -1,4 +1,5 @@
 import type {
+  AudioClip,
   LatencyOptions,
   MusicalTime,
   PanLaw,
@@ -6,7 +7,13 @@ import type {
   Track,
   TrackId,
 } from '@waveform-playlist/core';
-import { GivenLatencies, ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
+import {
+  GivenLatencies,
+  isMidiClip,
+  ppqnProblem,
+  trackPanLaw,
+  trackKind,
+} from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
@@ -142,7 +149,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // engine rejects a track whose clips do not match its kind, so the filters
   // below only drop what cannot play yet (an undecoded clip, an empty note list).
   function playableAudioClips(track: PlayoutTrack) {
-    return track.clips.filter((c) => c.audioBuffer && !c.midiNotes);
+    return track.clips.filter((c): c is AudioClip => Boolean(c.audioBuffer) && !isMidiClip(c));
   }
 
   function addAudioTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {

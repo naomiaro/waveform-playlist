@@ -6,7 +6,7 @@ import {
 } from '@dnd-kit/abstract';
 import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipId, TrackId } from '@waveform-playlist/core';
+import type { ArrangementTrack, TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { trackOfDragData } from '../utils/clipDragData';
 
 interface ClipCollisionOptions {
@@ -80,7 +80,7 @@ export class ClipCollisionModifier extends Modifier<
     const track = trackOfDragData(tracks, data);
     if (!track) return transform;
 
-    const clip = track.clips.find((c): c is AudioClip => c.id === clipId && !isLoadingClip(c));
+    const clip = track.clips.find((c): c is TrackClip => c.id === clipId && !isLoadingClip(c));
     if (!clip) return transform;
 
     // Convert pixel delta to seconds, constrain as moveClip will (loading

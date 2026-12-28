@@ -1,7 +1,7 @@
 // The drawing record of a clip whose audio is still loading (#812).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
-import { createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -67,7 +67,7 @@ async function loadedAtContextRate(clip: LoadingClip, wd: WaveformData): Promise
   attachDecodeContext(arrangement, async () => ({}) as BaseAudioContext);
   await flush();
   const loaded = arrangement.getTracks()[0].clips[0];
-  if (isLoadingClip(loaded)) throw new Error('the clip did not load');
+  if (isLoadingClip(loaded) || isMidiClip(loaded)) throw new Error('the clip did not load');
   return loaded;
 }
 

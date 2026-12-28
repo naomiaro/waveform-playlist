@@ -1,7 +1,7 @@
 import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
 import type {
   PlayoutTrack,
-  AudioClip,
+  TrackClip,
   FadeType,
   ClipId,
   TempoMap,
@@ -60,7 +60,7 @@ interface ActiveSource {
 
 interface TrackClipState {
   track: PlayoutTrack;
-  clips: readonly AudioClip[];
+  clips: readonly TrackClip[];
 }
 
 export class ClipPlayer implements SchedulerListener<ClipEvent> {

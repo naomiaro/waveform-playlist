@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { MidiClip } from '@waveform-playlist/core';
 
 // How a MIDI track is voiced, for playback and for the WAV export (#759), and
 // when its last note has faded out.
@@ -21,18 +21,17 @@ const note = (time: number, duration: number, midi = 60, channel = 0) => ({
   channel,
 });
 
-const clip = (fields: Partial<AudioClip>): AudioClip => ({
+const clip = (fields: Partial<MidiClip>): MidiClip => ({
   id: 'c',
   start: 0,
   duration: 1,
   offset: 0,
   sourceDuration: 4,
-  gain: 1,
   midiNotes: [note(0, 0.5)],
   ...fields,
 });
 
-const track = (...clips: AudioClip[]) => ({ id: 'T', clips });
+const track = (...clips: MidiClip[]) => ({ id: 'T', clips });
 
 const ringEnd = (...args: Parameters<typeof soundingNotes>) => midiRingEnd(soundingNotes(...args));
 

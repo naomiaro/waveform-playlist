@@ -17,7 +17,13 @@ import {
   createValueSource,
   isLoadingClip,
 } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  ClipTrack,
+  AudioClip,
+  LoadingClip,
+  TrackClip,
+} from '@waveform-playlist/core';
 import type {
   Arrangement,
   EditorEngine,
@@ -239,7 +245,7 @@ function spyOnWrites(target: Arrangement) {
   };
 }
 
-function clipOf(tracks: readonly ClipTrack[], clipId: string): AudioClip | undefined {
+function clipOf(tracks: readonly ClipTrack[], clipId: string): TrackClip | undefined {
   for (const track of tracks) {
     const found = track.clips.find((c) => c.id === clipId);
     if (found) return found;
@@ -481,7 +487,7 @@ describe('a trim previews in the view (#812)', () => {
     await act(async () => {
       arrangement.updateTrack('t1', (track) => ({
         ...track,
-        clips: track.clips.map((c) => (c.id === 'a' ? { ...c, waveformData } : c)),
+        clips: track.clips.map((c) => (c.id === 'a' ? { ...(c as AudioClip), waveformData } : c)),
       }));
     });
     expect(engine()).toBe(engineBefore);
