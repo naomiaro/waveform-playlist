@@ -1,4 +1,5 @@
 import { BeatsAndBarsProvider, useBeatsAndBars } from './BeatsAndBars';
+import { MusicalTimeContext } from './MusicalTime';
 import { useDevicePixelRatio, DevicePixelRatioProvider } from './DevicePixelRatio';
 import { useWaveformViewInfo, WaveformViewInfoContext } from './WaveformViewInfo';
 export type { WaveformViewInfo } from './WaveformViewInfo';
@@ -20,6 +21,7 @@ export type {
 export {
   BeatsAndBarsProvider,
   useBeatsAndBars,
+  MusicalTimeContext,
   useDevicePixelRatio,
   DevicePixelRatioProvider,
   useWaveformViewInfo,

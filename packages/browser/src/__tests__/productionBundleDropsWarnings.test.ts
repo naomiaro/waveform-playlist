@@ -72,7 +72,6 @@ const WARNINGS = [
   'setSelectedClipId: no track holds clip "',
   // useSnapFunction
   'is not a snap value',
-  'needs a BeatsAndBarsProvider',
 ];
 
 const BROWSER_ENTRIES = [
@@ -92,8 +91,8 @@ const SPECTROGRAM_ENTRIES = [join(pkgRoot, '../spectrogram/src/index.ts')];
 
 /** The ui-components package's warnings, from its own entry. */
 const UI_COMPONENTS_WARNINGS = [
-  // BeatsAndBarsProvider
-  'there is no tempo: the beats ruler draws no ticks',
+  // MusicalTimeContext
+  '120 bpm in 4/4 is drawn',
   // SegmentedVUMeter
   'does not match levels length',
   // SmartChannel

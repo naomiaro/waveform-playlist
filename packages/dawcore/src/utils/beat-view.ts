@@ -6,7 +6,7 @@
  * as the lines of the grid do, so a clip on a line is drawn on its pixel.
  */
 import { BEAT_UNITS_PER_QUARTER, beatUnits } from '@waveform-playlist/core';
-import type { MeterChange, MeterEntry, SongTempo } from '@waveform-playlist/core';
+import type { SongTempo } from '@waveform-playlist/core';
 
 /** The ticks in a beat of `ticks-per-pixel`. */
 export const TICKS_PER_BEAT = 960;
@@ -44,18 +44,3 @@ export const pixelAtSeconds = (seconds: number, view: BeatView): number =>
 /** The time at a pixel. */
 export const secondsAtPixel = (pixel: number, view: BeatView): number =>
   view._songTempo().beatToSeconds(beatAtPixel(pixel, view));
-
-const counted = new WeakMap<readonly MeterChange[], readonly MeterEntry[]>();
-
-/** Time signatures in units of the beat grid, for core's view functions: the same list for the same one. */
-export function meterUnits(meters: readonly MeterChange[]): readonly MeterEntry[] {
-  const known = counted.get(meters);
-  if (known) return known;
-  const entries = meters.map(({ beat, numerator, denominator }) => ({
-    tick: beatUnits(beat),
-    numerator,
-    denominator,
-  }));
-  counted.set(meters, entries);
-  return entries;
-}

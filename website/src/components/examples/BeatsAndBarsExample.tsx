@@ -1,7 +1,7 @@
 import { sitePath } from '../../utils/sitePath';
 import React, { useState } from 'react';
 import styled from 'styled-components';
-import { createTrack, type ArrangementTrack, type LoadingClip, type SnapTo } from '@waveform-playlist/core';
+import { createTrack, type ArrangementTrack, type LoadingClip, type MusicalTime, type SnapTo } from '@waveform-playlist/core';
 import {
   KeyboardShortcuts,
   PlayPauseButton,
@@ -16,6 +16,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+  useIsPlaying,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -29,6 +30,8 @@ import {
   WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
+  useMusicalTime,
+  type Arrangement,
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import {
@@ -186,19 +189,95 @@ const TIME_SNAPS: ReadonlyArray<[SnapTo, string]> = [
   ['sample', 'Sample'],
 ];
 
+/** The song: one tempo and one time signature, and half the tempo from bar 5 on when asked. */
+function songOf(bpm: number, [numerator, denominator]: [number, number], slowsDown: boolean): MusicalTime {
+  // Beats are quarter notes: a bar of 6/8 is three of them.
+  const fifthBar = (4 * numerator * 4) / denominator;
+  return {
+    tempos: [{ beat: 0, bpm }, ...(slowsDown ? [{ beat: fifthBar, bpm: bpm / 2 }] : [])],
+    meters: [{ beat: 0, numerator, denominator }],
+  };
+}
+
+const FIRST_SONG = songOf(126, [4, 4], false);
+
+/** The tempo and the time signature are the arrangement's: read from it, and changed there. */
+function SongControls({ arrangement }: { arrangement: Arrangement }) {
+  const { tempos, meters } = useMusicalTime(arrangement);
+  // A tempo changes only while nothing plays.
+  const isPlaying = useIsPlaying();
+  const bpm = tempos[0].bpm;
+  const slowsDown = tempos.length > 1;
+  const signature: [number, number] = [meters[0].numerator, meters[0].denominator];
+  const [bpmText, setBpmText] = useState(String(bpm));
+
+  return (
+    <>
+      <ControlGroup>
+        <InlineLabel>
+          BPM{' '}
+          <BaseInputSmall
+            type="number"
+            min={20}
+            max={300}
+            value={bpmText}
+            disabled={isPlaying}
+            onChange={(e) => {
+              setBpmText(e.target.value);
+              const next = Number(e.target.value);
+              if (next >= 20 && next <= 300) arrangement.setMusicalTime(songOf(next, signature, slowsDown));
+            }}
+            onBlur={() => setBpmText(String(bpm))}
+            style={{ width: 60 }}
+          />
+        </InlineLabel>
+      </ControlGroup>
+      <ControlGroup>
+        <InlineLabel>
+          <input
+            type="checkbox"
+            checked={slowsDown}
+            disabled={isPlaying}
+            onChange={(e) => arrangement.setMusicalTime(songOf(bpm, signature, e.target.checked))}
+          />{' '}
+          Half tempo from bar 5
+        </InlineLabel>
+      </ControlGroup>
+      <ControlGroup>
+        <InlineLabel>
+          Time Sig{' '}
+          <BaseSelectSmall
+            value={signature.join('/')}
+            disabled={isPlaying}
+            onChange={(e) => {
+              const [num, den] = e.target.value.split('/').map(Number);
+              arrangement.setMusicalTime(songOf(bpm, [num, den], slowsDown));
+            }}
+          >
+            <option value="4/4">4/4</option>
+            <option value="3/4">3/4</option>
+            <option value="6/8">6/8</option>
+            <option value="2/2">2/2</option>
+            <option value="5/4">5/4</option>
+            <option value="7/8">7/8</option>
+          </BaseSelectSmall>
+        </InlineLabel>
+      </ControlGroup>
+    </>
+  );
+}
+
 export function BeatsAndBarsExample() {
   const { theme } = useDocusaurusTheme();
 
   const [scaleMode, setScaleMode] = useState<ScaleMode>('beats');
-  const [bpm, setBpm] = useState(126);
-  const [timeSignature, setTimeSignature] = useState<[number, number]>([4, 4]);
   // One snap value decides whether clips snap and to what, in either scale.
   const [snap, setSnap] = useState<SnapTo>('smart');
   // The grid follows the scale: bars and beats, or seconds.
   const [showGrid, setShowGrid] = useState(true);
 
-  // The arrangement owns the tracks and loads their audio
-  const arrangement = useCreateArrangement(buildTracks);
+  // The arrangement owns the tracks, loads their audio and holds the tempos
+  const arrangement = useCreateArrangement(buildTracks, { musicalTime: FIRST_SONG });
   const createAdapter = useToneAdapter({ sampleRate: 48000 });
   const sources = useArrangementSources(arrangement);
   const settledCount = sources.sources.size - sources.pendingCount;
@@ -213,7 +292,7 @@ export function BeatsAndBarsExample() {
       automaticScroll
       theme={theme}
     >
-      <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature} scaleMode={scaleMode}>
+      <BeatsAndBarsProvider scaleMode={scaleMode}>
         <ClipInteractionProvider snap={snap}>
           <KeyboardShortcuts playback clipSplitting undo />
           <Controls>
@@ -250,41 +329,7 @@ export function BeatsAndBarsExample() {
                 </BaseSelectSmall>
               </InlineLabel>
             </ControlGroup>
-            <ControlGroup>
-              <InlineLabel>
-                BPM{' '}
-                <BaseInputSmall
-                  type="number"
-                  min={20}
-                  max={300}
-                  value={bpm}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    if (val >= 20 && val <= 300) setBpm(val);
-                  }}
-                  style={{ width: 60 }}
-                />
-              </InlineLabel>
-            </ControlGroup>
-            <ControlGroup>
-              <InlineLabel>
-                Time Sig{' '}
-                <BaseSelectSmall
-                  value={`${timeSignature[0]}/${timeSignature[1]}`}
-                  onChange={(e) => {
-                    const [num, den] = e.target.value.split('/').map(Number);
-                    setTimeSignature([num, den]);
-                  }}
-                >
-                  <option value="4/4">4/4</option>
-                  <option value="3/4">3/4</option>
-                  <option value="6/8">6/8</option>
-                  <option value="2/2">2/2</option>
-                  <option value="5/4">5/4</option>
-                  <option value="7/8">7/8</option>
-                </BaseSelectSmall>
-              </InlineLabel>
-            </ControlGroup>
+            <SongControls arrangement={arrangement} />
             <ControlGroup>
               <InlineLabel>
                 Snap{' '}

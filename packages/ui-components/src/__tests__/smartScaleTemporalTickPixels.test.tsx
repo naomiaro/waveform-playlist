@@ -12,7 +12,7 @@ import { ThemeProvider } from 'styled-components';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './helpers/songBeats';
 
 // The real hook unless a test names the visible chunks (a scroll position far
 // along the timeline, without a scroll container in jsdom).
@@ -222,9 +222,9 @@ describe('SmartScale with numbers out of range', () => {
       <ThemeProvider theme={defaultTheme}>
         <WaveformViewInfoContext value={{ ...baseInfo, ...info }}>
           {beats ? (
-            <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+            <SongBeats bpm={120} timeSignature={[4, 4]}>
               {scale}
-            </BeatsAndBarsProvider>
+            </SongBeats>
           ) : (
             scale
           )}

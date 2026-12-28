@@ -127,37 +127,29 @@ describe('the tempo and the snap of an edge drag', () => {
     expect(end).toBeCloseTo(at, 9);
   });
 
-  // As in <daw-editor> (`daw-editor-annotation-tempo-map.test.ts`): what snaps the clips, the
-  // selection and a seek counts the beats of the ruler's `bpm`. Here that is the app's to set:
-  // in <daw-editor> it follows the engine.
-  it.each([
-    ['a tempo set at a beat', 2, { edge: 5, clip: 3.5 }],
-    ["an engine at another bpm than the provider's", 0, { edge: 6, clip: 4.5 }],
-  ])(
-    '%s: an edge snaps to the beats of the engine, a clip to those of bpm',
-    async (_, beat, at) => {
-      let snap!: SnapFunction | undefined;
-      const Reader = () => {
-        snap = useSnapFunction('beat');
-        return null;
-      };
-      const [, end] = await dragged(
-        {
-          list: [inBeats('a', 4, 6)],
-          tempos: [
-            { bpm: 120, beat: 0 },
-            { bpm: 60, beat },
-          ],
-          rulerBpm: 120,
-          snap: 'beat',
-          children: <Reader />,
-        },
-        30
-      );
-      expect(end).toBeCloseTo(at.edge, 9);
-      expect(snap!((at.clip - 0.2) * 48000) / 48000).toBe(at.clip);
-    }
-  );
+  it('an edge and a clip snap to the same beats, those of the song', async () => {
+    let snap!: SnapFunction | undefined;
+    const Reader = () => {
+      snap = useSnapFunction('beat');
+      return null;
+    };
+    const [, end] = await dragged(
+      {
+        list: [inBeats('a', 4, 6)],
+        tempos: [
+          { bpm: 120, beat: 0 },
+          { bpm: 60, beat: 2 },
+        ],
+        snap: 'beat',
+        children: <Reader />,
+      },
+      30
+    );
+    expect(end).toBeCloseTo(5, 9);
+    // Beat 3 is at 2 s and beat 4 at 3 s: 120 bpm all along would give 2.5.
+    expect(snap!(2.6 * 48000) / 48000).toBe(3);
+    expect(snap!(2.4 * 48000) / 48000).toBe(2);
+  });
 
   it("'smart' snaps to the smallest step the beats ruler draws", async () => {
     // A beat is 100 px wide: a quarter of a beat.
@@ -175,7 +167,7 @@ it('a snapped edge in seconds is on the line itself, not on the nearest sample',
   const { store, start, move, end } = await mountDragBench({
     list: [{ id: 's', start: 0, end: 1, lines: [] }],
     snap: 'beat',
-    rulerBpm: 133,
+    bpm: 133,
   });
   start('s', 'end');
   move(40);

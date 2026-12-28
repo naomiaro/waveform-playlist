@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
+  meterUnits,
   BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
@@ -14,7 +15,7 @@ import {
   rulerTickHeight,
 } from '@waveform-playlist/core';
 import type { MeterChange, TickType } from '@waveform-playlist/core';
-import { meterUnits, unitsPerPixel } from '../utils/beat-view';
+import { unitsPerPixel } from '../utils/beat-view';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';

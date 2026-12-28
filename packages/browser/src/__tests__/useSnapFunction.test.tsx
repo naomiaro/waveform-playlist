@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // useSnapFunction: a SnapTo value (or a function) to the snap a drag uses,
-// from the zoom, the rate and the beats provider. Warnings once per value.
+// from the zoom, the rate, the ruler drawn and the song's tempos. Warnings once per value.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest';
@@ -9,8 +9,9 @@ import { renderHook, cleanup } from '@testing-library/react';
 import type { SnapTo } from '@waveform-playlist/core';
 
 let settings = { sampleRate: 48000, samplesPerPixel: 1024 };
-// What `useBeatsAndBars` answers; null is no provider.
-let beatsContext: Record<string, unknown> | null = null;
+const NO_BEATS = { scaleMode: 'temporal', musicalTime: { tempos: [], meters: [] } };
+// What `useBeatsAndBars` answers.
+let beatsContext: Record<string, unknown> = NO_BEATS;
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@waveform-playlist/ui-components')>()),
   useBeatsAndBars: () => beatsContext,
@@ -34,24 +35,20 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   warn.mockRestore();
-  beatsContext = null;
+  beatsContext = NO_BEATS;
   settings = { sampleRate: 48000, samplesPerPixel: 1024 };
 });
 
 const hook = (snap: Input) => renderHook(() => useSnapFunction(snap)).result.current;
 const beats = (scaleMode: 'beats' | 'temporal') => ({
-  bpm: 120,
-  timeSignature: [4, 4],
   scaleMode,
-  ticksPerBeat: 192,
-  ticksPerBar: 768,
-  hasTempo: true,
-});
-/** A provider whose bpm or meter breaks core's rules (#1144). */
-const noTempo = (scaleMode: 'beats' | 'temporal') => ({
-  ...beats(scaleMode),
-  bpm: 0,
-  hasTempo: false,
+  musicalTime: {
+    tempos: [
+      { beat: 0, bpm: 120 },
+      { beat: 4, bpm: 60 },
+    ],
+    meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+  },
 });
 const warnings = (): string[] => warn.mock.calls.map((call) => String(call[0]));
 
@@ -82,32 +79,27 @@ describe('useSnapFunction', () => {
     expect(hook('smart')).toBeUndefined();
   });
 
-  it('a musical value needs a BeatsAndBarsProvider: no snap and a warning', () => {
-    expect(hook('beat')).toBeUndefined();
-    expect(warnings().filter((w) => w.includes('needs a BeatsAndBarsProvider'))).toHaveLength(1);
-  });
-
-  it("a musical value snaps to beats under the provider's tempo, in temporal mode too", () => {
-    beatsContext = beats('temporal');
+  it('a musical value snaps to 120 bpm in 4/4 where nothing was set', () => {
     expect(hook('beat')!(30000)).toBe(24000);
-  });
-
-  it('a musical value is no snap under a provider without a tempo, with no warning of its own', () => {
-    beatsContext = noTempo('temporal');
-    expect(hook('beat')).toBeUndefined();
-    expect(hook('bar')).toBeUndefined();
+    expect(hook('bar')!(50000)).toBe(96000);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('smart is no snap in beats mode without a tempo (the beats ruler draws nothing)', () => {
-    beatsContext = { ...noTempo('beats'), bpm: 120, timeSignature: [4, 6] };
-    expect(hook('smart')).toBeUndefined();
-  });
+  it.each(['beats', 'temporal'] as const)(
+    'a musical value snaps to the beats of the song, in %s mode',
+    (scaleMode) => {
+      beatsContext = beats(scaleMode);
+      expect(hook('beat')!(30000)).toBe(24000);
+      // From 2 s on a beat lasts a second.
+      expect(hook('beat')!(2.6 * 48000)).toBe(3 * 48000);
+      expect(hook('beat')!(3.4 * 48000)).toBe(3 * 48000);
+      expect(hook('bar')!(4.1 * 48000)).toBe(6 * 48000);
+    }
+  );
 
-  it('time values and time-mode smart still snap under a provider without a tempo', () => {
-    beatsContext = noTempo('temporal');
-    expect(hook('decisecond')!(7000)).toBe(4800);
-    expect(hook('smart')!(30000)).toBe(48000);
+  it('smart in beats mode follows the real beats', () => {
+    beatsContext = beats('beats');
+    expect(hook('smart')!(2.6 * 48000)).toBe(3 * 48000);
   });
 
   it("smart in beats mode is the beats ruler's step (one beat at 23.4 px a beat)", () => {

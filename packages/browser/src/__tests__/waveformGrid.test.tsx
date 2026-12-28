@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // `<WaveformGrid />`: a marker of the tracks part that draws the timeline grid
-// under the rows. The grid is drawn in time mode always, in beats mode only
-// with a tempo, and never under `MediaElementProvider` (its one clip fills the
+// under the rows. The grid is drawn in time mode and in beats mode, and never
+// under `MediaElementProvider` (its one clip fills the
 // row). While it is drawn the rows are transparent so the lines show, and the
 // selected row takes `gridSelectedTrackBackground`. The empty tracks area is
 // `<WaveformViewOptions emptyTracksHeight>` tall, grid or not.
@@ -333,20 +333,6 @@ describe('<WaveformGrid />', () => {
     expect(last.durationMs).toBeGreaterThan(0);
   });
 
-  it('draws no grid in beats mode without a tempo, and rows keep their background', async () => {
-    await mountMultitrack(() => (
-      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]} scaleMode="beats">
-        <WaveformRoot>
-          <WaveformTracks>
-            <WaveformGrid />
-          </WaveformTracks>
-        </WaveformRoot>
-      </BeatsAndBarsProvider>
-    ));
-    expect(grid()).toBeNull();
-    expect(rowBackground('t1')).toBe(computed('#ffffff'));
-  });
-
   it('rows are transparent only while the grid is drawn', async () => {
     // An audio row, a spectrogram row and a MIDI row.
     const tracks = [
@@ -498,7 +484,7 @@ describe('<WaveformGrid />', () => {
   it('switching scaleMode redraws the grid and keeps the rows transparent', async () => {
     let scaleMode: 'beats' | 'temporal' = 'beats';
     const { rerender } = await mountMultitrack(() => (
-      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} scaleMode={scaleMode}>
+      <BeatsAndBarsProvider scaleMode={scaleMode}>
         <WaveformRoot>
           <WaveformTracks>
             <WaveformGrid />

@@ -1,13 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import {
-  PPQN,
-  beatRulerSteps,
-  constantTempo,
-  isMusicalSnap,
+  beatOfUnits,
+  beatUnits,
   isSnapTo,
   snapSample,
   snapTick,
   snapsInTicks,
+  songGrid,
   timeRulerSteps,
   type AnnotationEdgeDragMove,
   type SampleSnapGrid,
@@ -19,42 +18,35 @@ import { warnOnce } from '../components/partWarnings';
 import { useAudioSettings, useZoom } from '../contexts/providerContexts';
 import { useClipInteraction, type SnapFunction } from '../contexts/ClipInteractionContext';
 
-/** Why a value gives no snap, when the app should hear about it. */
-type Problem = 'unknown' | 'no-tempo';
-
 /** The snap of an annotation edge. */
 export type EdgeSnap = AnnotationEdgeDragMove['snap'];
 
 interface Resolved {
   snap: SnapFunction | undefined;
   edge?: EdgeSnap;
-  problem: Problem | null;
+  /** True for a value that is not a `SnapTo`: the app hears about it. */
+  isUnknown: boolean;
 }
 
-const NO_SNAP: Resolved = { snap: undefined, problem: null };
+const NO_SNAP: Resolved = { snap: undefined, isUnknown: false };
 
-/** The grid of the view: its rate, its zoom, and the beats provider's tempo. */
+/** The grid of the view: its rate, its zoom, and the beats of the song. */
 function viewGrid(
-  beats: BeatsAndBarsContextValue | null,
+  { scaleMode, musicalTime }: BeatsAndBarsContextValue,
   sampleRate: number,
   samplesPerPixel: number
 ): SampleSnapGrid {
-  if (beats == null) return { scaleMode: 'temporal', sampleRate, samplesPerPixel };
   return {
-    scaleMode: beats.scaleMode === 'beats' ? 'beats' : 'temporal',
+    ...songGrid(musicalTime, { sampleRate, samplesPerPixel }),
+    scaleMode: scaleMode === 'beats' ? 'beats' : 'temporal',
     sampleRate,
     samplesPerPixel,
-    ticksPerPixel: (samplesPerPixel * beats.bpm * PPQN) / (60 * sampleRate),
-    tempo: constantTempo(beats.bpm, beats.timeSignature),
   };
 }
 
-/** True when `'smart'` has a step to snap to: the ruler drawn draws one. */
-function smartHasStep(grid: SampleSnapGrid, beats: BeatsAndBarsContextValue | null): boolean {
-  if (grid.scaleMode === 'beats' && beats != null && grid.ticksPerPixel != null) {
-    return beatRulerSteps(beats.ticksPerBeat / grid.ticksPerPixel, beats.timeSignature[0]) != null;
-  }
-  return timeRulerSteps(grid.sampleRate / grid.samplesPerPixel, grid.sampleRate) != null;
+/** True when `'smart'` has a step to snap to: the beats ruler always draws one. */
+function smartHasStep({ scaleMode, sampleRate, samplesPerPixel }: SampleSnapGrid): boolean {
+  return scaleMode === 'beats' || timeRulerSteps(sampleRate / samplesPerPixel, sampleRate) != null;
 }
 
 /** An app's own function, which counts in samples and can answer anything. */
@@ -71,40 +63,33 @@ function functionEdgeSnap(snap: SnapFunction, sampleRate: number): EdgeSnap {
  * a musical value on the beats of a beat-based list, any other by the seconds.
  */
 function gridEdgeSnap(value: SnapTo, grid: SampleSnapGrid): EdgeSnap {
-  const { sampleRate, tempo, ticksPerPixel } = grid;
+  const { sampleRate, tempo, ticksPerPixel, axis } = grid;
   const seconds = (at: number) => snapSample(at * sampleRate, value, grid) / sampleRate;
   if (!tempo || ticksPerPixel === undefined || !snapsInTicks(value, grid.scaleMode)) {
     return { seconds };
   }
   const { meterEntries, ppqn } = tempo;
-  const ticks = { meterEntries, ppqn, ticksPerPixel };
-  return { seconds, beat: (at) => snapTick(at * ppqn, value, ticks) / ppqn };
+  const ticks = { meterEntries, ppqn, ticksPerPixel, axis };
+  return { seconds, beat: (at) => beatOfUnits(snapTick(beatUnits(at), value, ticks)) };
 }
 
 function resolve(
   value: SnapTo | SnapFunction | null | undefined,
-  beats: BeatsAndBarsContextValue | null,
+  beats: BeatsAndBarsContextValue,
   sampleRate: number,
   samplesPerPixel: number
 ): Resolved {
   if (typeof value === 'function') {
-    return { snap: value, edge: functionEdgeSnap(value, sampleRate), problem: null };
+    return { snap: value, edge: functionEdgeSnap(value, sampleRate), isUnknown: false };
   }
   if (value == null || value === 'off') return NO_SNAP;
-  if (!isSnapTo(value)) return { snap: undefined, problem: 'unknown' };
-  if (isMusicalSnap(value) && beats == null) return { snap: undefined, problem: 'no-tempo' };
-  // A provider without a tempo (its bpm or meter breaks core's rules) warns
-  // itself: a musical value has no grid, nor has 'smart' over the beats ruler.
-  if (beats != null && !beats.hasTempo) {
-    if (isMusicalSnap(value)) return NO_SNAP;
-    if (value === 'smart' && beats.scaleMode === 'beats') return NO_SNAP;
-  }
+  if (!isSnapTo(value)) return { snap: undefined, isUnknown: true };
   const grid = viewGrid(beats, sampleRate, samplesPerPixel);
-  if (value === 'smart' && !smartHasStep(grid, beats)) return NO_SNAP;
+  if (value === 'smart' && !smartHasStep(grid)) return NO_SNAP;
   return {
     snap: (position) => Math.round(snapSample(position, value, grid)),
     edge: gridEdgeSnap(value, grid),
-    problem: null,
+    isUnknown: false,
   };
 }
 
@@ -112,13 +97,11 @@ function resolve(
  * The snap a drag uses for a snap value, as `ClipInteractionProvider` builds
  * it: give it to `SnapToGridModifier` and `useClipDragHandlers` in a drag
  * setup of your own. A `SnapTo` value is resolved from the zoom, the sample
- * rate and, when there is one, the `BeatsAndBarsProvider` (its tempo for the
- * musical values, its scale mode for `'smart'`); a function is returned as it
- * is. `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not
- * a `SnapTo` (with a development warning), a musical value without a
- * `BeatsAndBarsProvider` above the caller (with a development warning) or
- * under one without a tempo (`hasTempo` false; the provider warns), and
- * `'smart'` where the ruler drawn has no step. The function changes only when one of its inputs
+ * rate, the ruler that is drawn (`'smart'` follows it) and the tempos and time
+ * signatures of the song (the musical values); a function is returned as it is.
+ * `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not a
+ * `SnapTo` (with a development warning), and `'smart'` where the time ruler
+ * draws no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 export function useSnapFunction(
@@ -154,26 +137,23 @@ function useResolvedSnap(
     [value, beats, sampleRate, samplesPerPixel]
   );
 
-  const { problem } = resolved;
+  const { isUnknown } = resolved;
 
-  // Every caller warns: only the one that reads a value can tell that it does
-  // not work there, and the clip drags, the selection and the annotation edges
+  // Every caller warns: the clip drags, the selection and the annotation edges
   // of one page can read different ones. `warnOnce` prints it once.
   const shown = typeof value === 'function' ? '' : shownValue(value);
   useEffect(() => {
-    if (problem == null) return;
+    if (!isUnknown) return;
     try {
       if (process.env.NODE_ENV !== 'production') {
         warnOnce(
-          problem === 'unknown'
-            ? `snap: ${shown} is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
-            : `snap: ${shown} is a musical snap value and needs a BeatsAndBarsProvider for its tempo, above the ClipInteractionProvider and the view (or the useSnapFunction caller); snapping is off.`
+          `snap: ${shown} is not a snap value (core's SnapTo); snapping is off. A boolean snap was replaced by a SnapTo value: see the upgrade guide.`
         );
       }
     } catch {
       /* no process: production */
     }
-  }, [problem, shown]);
+  }, [isUnknown, shown]);
 
   return resolved;
 }

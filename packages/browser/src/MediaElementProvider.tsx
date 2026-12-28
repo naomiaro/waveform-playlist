@@ -27,8 +27,12 @@ import {
   type AnnouncementText,
   type WaveformDataObject,
 } from '@waveform-playlist/core';
-import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
-import type { AnnotationStore } from '@waveform-playlist/core';
+import {
+  DevicePixelRatioProvider,
+  MusicalTimeContext,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
+import type { AnnotationStore, MusicalTime } from '@waveform-playlist/core';
 import { extractPeaksFromWaveformData } from './waveformDataLoader';
 import type WaveformData from 'waveform-data';
 import type { FadeConfig, PeakData } from '@waveform-playlist/core';
@@ -53,6 +57,7 @@ import { useNextPlayer } from './providerInternals/useNextPlayer';
 import { SelectionDragContext, useSelectionDragTarget } from './hooks/useSelectionDragTarget';
 import { useTimeFormat } from './hooks/useTimeFormat';
 import { useShallowStable } from './hooks/useShallowStable';
+import { useStableMusicalTime } from './hooks/useStableMusicalTime';
 import {
   BLOCKED,
   ActiveAnnotationContext,
@@ -159,6 +164,15 @@ export interface MediaElementProviderProps {
    *  (or the `AutomaticScrollCheckbox`) changes. A later change of this prop
    *  is not followed. */
   automaticScroll?: boolean;
+  /**
+   * The tempos and time signatures of the audio, by beat: where the beats ruler
+   * (`BeatsAndBarsProvider`) and the grid have their lines, and what a musical
+   * snap value snaps to. Default: 120 bpm in 4/4, as for an empty list. Followed,
+   * and compared by content, so a value written in the JSX is fine. One that
+   * cannot be a song's (core's `musicalTimeProblem`) draws the default, with a
+   * warning. It changes nothing about what plays.
+   */
+  musicalTime?: MusicalTime;
   /** Theme configuration */
   theme?: Partial<WaveformTheme>;
   /**
@@ -259,6 +273,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   playbackRate: playbackRateProp,
   preservesPitch = true,
   automaticScroll = false,
+  musicalTime: musicalTimeProp,
   theme: userThemeProp,
   annotationStore,
   annotationList,
@@ -271,6 +286,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   children,
 }) => {
   const mergedTheme = useMergedTheme(userThemeProp);
+  const musicalTime = useStableMusicalTime(musicalTimeProp);
   // The speed the prop asks for, or 1 for one that cannot be played (#954).
   const initialPlaybackRate = playableRate(playbackRateProp);
 
@@ -1049,105 +1065,109 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       {/* One device pixel ratio for the whole app under this provider: the view
           and SpectrogramProvider read it, and follow its changes (#998). */}
       <DevicePixelRatioProvider>
-        <ArrangementContext value={BLOCKED}>
-          <AnnouncerContext value={announcer}>
-            <EditorControlsContext value={BLOCKED}>
-              <EngineRefsContext value={BLOCKED}>
-                <PlayoutAdapterContext value={BLOCKED}>
-                  <AnnotationOptionsContext value={annotationOptionsValue}>
-                    <LoopContext value={BLOCKED}>
-                      <SelectedTrackIdContext value={BLOCKED}>
-                        <SelectedClipIdContext value={BLOCKED}>
-                          <ClipListContext value={BLOCKED}>
-                            <UndoRedoContext value={BLOCKED}>
-                              <TimelineContext value={BLOCKED}>
-                                <MixerContext value={BLOCKED}>
-                                  <TrackReorderPreviewContext value={BLOCKED}>
-                                    <TrimPreviewContext value={BLOCKED}>
-                                      <TrimPreviewPeaksContext value={BLOCKED}>
-                                        <PeaksOptionsContext value={BLOCKED}>
-                                          <PlaybackRefsContext value={refsValue}>
-                                            <PlaybackControlsContext value={controlsValue}>
-                                              <AudioSettingsContext value={viewValue}>
-                                                <ZoomContext value={zoomValue}>
-                                                  <DisplaySettingsContext value={settingsValue}>
-                                                    <MediaElementTrackContext value={trackValue}>
-                                                      <PlaybackRateContext
-                                                        value={playbackRateValue}
-                                                      >
-                                                        <AnnotationsContext
-                                                          value={annotationsValue}
+        <MusicalTimeContext value={musicalTime}>
+          <ArrangementContext value={BLOCKED}>
+            <AnnouncerContext value={announcer}>
+              <EditorControlsContext value={BLOCKED}>
+                <EngineRefsContext value={BLOCKED}>
+                  <PlayoutAdapterContext value={BLOCKED}>
+                    <AnnotationOptionsContext value={annotationOptionsValue}>
+                      <LoopContext value={BLOCKED}>
+                        <SelectedTrackIdContext value={BLOCKED}>
+                          <SelectedClipIdContext value={BLOCKED}>
+                            <ClipListContext value={BLOCKED}>
+                              <UndoRedoContext value={BLOCKED}>
+                                <TimelineContext value={BLOCKED}>
+                                  <MixerContext value={BLOCKED}>
+                                    <TrackReorderPreviewContext value={BLOCKED}>
+                                      <TrimPreviewContext value={BLOCKED}>
+                                        <TrimPreviewPeaksContext value={BLOCKED}>
+                                          <PeaksOptionsContext value={BLOCKED}>
+                                            <PlaybackRefsContext value={refsValue}>
+                                              <PlaybackControlsContext value={controlsValue}>
+                                                <AudioSettingsContext value={viewValue}>
+                                                  <ZoomContext value={zoomValue}>
+                                                    <DisplaySettingsContext value={settingsValue}>
+                                                      <MediaElementTrackContext value={trackValue}>
+                                                        <PlaybackRateContext
+                                                          value={playbackRateValue}
                                                         >
-                                                          <IsPlayingContext value={isPlayingValue}>
-                                                            <PlaybackPhaseContext
-                                                              value={playbackPhaseValue}
+                                                          <AnnotationsContext
+                                                            value={annotationsValue}
+                                                          >
+                                                            <IsPlayingContext
+                                                              value={isPlayingValue}
                                                             >
-                                                              <ActiveAnnotationContext
-                                                                value={activeAnnotationValue}
+                                                              <PlaybackPhaseContext
+                                                                value={playbackPhaseValue}
                                                               >
-                                                                <AnnotationTabStopContext
-                                                                  value={annotationTabStopValue}
+                                                                <ActiveAnnotationContext
+                                                                  value={activeAnnotationValue}
                                                                 >
-                                                                  <CurrentTimeContext
-                                                                    value={currentTimeValue}
+                                                                  <AnnotationTabStopContext
+                                                                    value={annotationTabStopValue}
                                                                   >
-                                                                    <SelectionContext
-                                                                      value={selection}
+                                                                    <CurrentTimeContext
+                                                                      value={currentTimeValue}
                                                                     >
-                                                                      <SelectedRowContext
-                                                                        value={ONLY_ROW_SELECTED}
+                                                                      <SelectionContext
+                                                                        value={selection}
                                                                       >
-                                                                        <RecordingTrackContext
-                                                                          value={BLOCKED}
+                                                                        <SelectedRowContext
+                                                                          value={ONLY_ROW_SELECTED}
                                                                         >
-                                                                          <DragGuardContext
+                                                                          <RecordingTrackContext
                                                                             value={BLOCKED}
                                                                           >
-                                                                            <SelectionDragContext
-                                                                              value={
-                                                                                selectionDragTarget
-                                                                              }
+                                                                            <DragGuardContext
+                                                                              value={BLOCKED}
                                                                             >
-                                                                              <TrackUseContext
-                                                                                value={BLOCKED}
+                                                                              <SelectionDragContext
+                                                                                value={
+                                                                                  selectionDragTarget
+                                                                                }
                                                                               >
-                                                                                {children}
-                                                                              </TrackUseContext>
-                                                                            </SelectionDragContext>
-                                                                          </DragGuardContext>
-                                                                        </RecordingTrackContext>
-                                                                      </SelectedRowContext>
-                                                                    </SelectionContext>
-                                                                  </CurrentTimeContext>
-                                                                </AnnotationTabStopContext>
-                                                              </ActiveAnnotationContext>
-                                                            </PlaybackPhaseContext>
-                                                          </IsPlayingContext>
-                                                        </AnnotationsContext>
-                                                      </PlaybackRateContext>
-                                                    </MediaElementTrackContext>
-                                                  </DisplaySettingsContext>
-                                                </ZoomContext>
-                                              </AudioSettingsContext>
-                                            </PlaybackControlsContext>
-                                          </PlaybackRefsContext>
-                                        </PeaksOptionsContext>
-                                      </TrimPreviewPeaksContext>
-                                    </TrimPreviewContext>
-                                  </TrackReorderPreviewContext>
-                                </MixerContext>
-                              </TimelineContext>
-                            </UndoRedoContext>
-                          </ClipListContext>
-                        </SelectedClipIdContext>
-                      </SelectedTrackIdContext>
-                    </LoopContext>
-                  </AnnotationOptionsContext>
-                </PlayoutAdapterContext>
-              </EngineRefsContext>
-            </EditorControlsContext>
-          </AnnouncerContext>
-        </ArrangementContext>
+                                                                                <TrackUseContext
+                                                                                  value={BLOCKED}
+                                                                                >
+                                                                                  {children}
+                                                                                </TrackUseContext>
+                                                                              </SelectionDragContext>
+                                                                            </DragGuardContext>
+                                                                          </RecordingTrackContext>
+                                                                        </SelectedRowContext>
+                                                                      </SelectionContext>
+                                                                    </CurrentTimeContext>
+                                                                  </AnnotationTabStopContext>
+                                                                </ActiveAnnotationContext>
+                                                              </PlaybackPhaseContext>
+                                                            </IsPlayingContext>
+                                                          </AnnotationsContext>
+                                                        </PlaybackRateContext>
+                                                      </MediaElementTrackContext>
+                                                    </DisplaySettingsContext>
+                                                  </ZoomContext>
+                                                </AudioSettingsContext>
+                                              </PlaybackControlsContext>
+                                            </PlaybackRefsContext>
+                                          </PeaksOptionsContext>
+                                        </TrimPreviewPeaksContext>
+                                      </TrimPreviewContext>
+                                    </TrackReorderPreviewContext>
+                                  </MixerContext>
+                                </TimelineContext>
+                              </UndoRedoContext>
+                            </ClipListContext>
+                          </SelectedClipIdContext>
+                        </SelectedTrackIdContext>
+                      </LoopContext>
+                    </AnnotationOptionsContext>
+                  </PlayoutAdapterContext>
+                </EngineRefsContext>
+              </EditorControlsContext>
+            </AnnouncerContext>
+          </ArrangementContext>
+        </MusicalTimeContext>
       </DevicePixelRatioProvider>
       <AnnouncementRegions announcer={announcer} />
     </ThemeProvider>

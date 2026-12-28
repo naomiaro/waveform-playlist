@@ -22,9 +22,13 @@ import { ownerForHost } from '../annotations/track-annotations';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
-import { BEAT_UNITS_PER_QUARTER, beatUnits, isBeatBasedAnnotation } from '@waveform-playlist/core';
+import {
+  BEAT_UNITS_PER_QUARTER,
+  beatUnits,
+  isBeatBasedAnnotation,
+  meterUnits,
+} from '@waveform-playlist/core';
 import type { MeterChange, SongTempo } from '@waveform-playlist/core';
-import { meterUnits } from '../utils/beat-view';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 

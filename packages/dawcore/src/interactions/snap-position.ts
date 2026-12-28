@@ -1,4 +1,5 @@
 import {
+  meterUnits,
   BEAT_UNITS_PER_QUARTER,
   beatOfUnits,
   beatUnits,
@@ -12,7 +13,7 @@ import {
   type SnapTo,
   type TickSnapGrid,
 } from '@waveform-playlist/core';
-import { meterUnits, unitsPerPixel, type BeatView } from '../utils/beat-view';
+import { unitsPerPixel, type BeatView } from '../utils/beat-view';
 
 /** What the snap of a drag reads from the editor. */
 export interface SnapHost extends BeatView {

@@ -106,7 +106,6 @@ import {
   type NumberRule,
   POSITIVE_RULE,
   WHOLE_PIXELS_RULE,
-  isGridDrawn,
   DEFAULT_CLIP_HEADER_HEIGHT,
   DEFAULT_CLIP_LIST_LABEL,
   DEFAULT_CLIP_SHORTCUTS,
@@ -2265,7 +2264,7 @@ export class DawEditorElement
     const v = new ViewportController(this);
     v.scrollSelector = '.scroll-area';
     // Only the empty grid is sized from the area's height (_emptyGridHeight).
-    v.rendersOnHeightChange = () => this._gridDrawn && this._getOrderedTracks().length === 0;
+    v.rendersOnHeightChange = () => this.grid && this._getOrderedTracks().length === 0;
     return v;
   })();
   private _scrollSync = (() => {
@@ -2565,10 +2564,6 @@ export class DawEditorElement
   private _followPlayheadReach(seconds: number): void {
     this._playheadReachSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
     if (this._endlessEnd() !== this._drawnEndlessEnd) this.requestUpdate();
-  }
-  /** The grid is requested and the scale mode draws one (dawcore's tempo is always valid). */
-  private get _gridDrawn(): boolean {
-    return isGridDrawn({ requested: this.grid, scaleMode: this.scaleMode, hasTempo: true });
   }
   private get _totalWidth(): number {
     const endlessEnd = this._endlessEnd();
@@ -7799,7 +7794,7 @@ export class DawEditorElement
             class=${classMap({
               timeline: true,
               'drag-over': this._dragOver,
-              'grid-drawn': this._gridDrawn,
+              'grid-drawn': this.grid,
             })}
             style="width: ${this._totalWidth > 0 ? this._totalWidth + 'px' : '100%'};"
             data-playing=${this.isPlaying}
@@ -7815,7 +7810,7 @@ export class DawEditorElement
               this.scaleMode === 'beats' ? this.ticksPerPixel : null,
               this.touchOptimized
             )}
-            ${this._gridDrawn
+            ${this.grid
               ? html`<daw-grid
                   style="top: ${this._annotations.totalLaneHeight}px;"
                   .scaleMode=${this.scaleMode}

@@ -105,7 +105,6 @@ export * from './rootFontSize';
 export * from './forcedColors';
 export * from './playheadLook';
 export * from './gridStripes';
-export * from './gridDrawn';
 export * from './peakBars';
 export * from './sampleLine';
 export { segmentPosition } from './clipSegments';
