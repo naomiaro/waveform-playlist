@@ -1,7 +1,7 @@
 /**
- * The tempos and time signatures of a timeline as plain data: what an engine
- * reads from one playout adapter and gives to the next
- * (`PlayoutAdapter.musicalTime`).
+ * The tempos and time signatures of a timeline as plain data: what an arrangement
+ * owns (`arrangement.musicalTime`) and an engine tells its playout adapter
+ * (`PlayoutAdapter.setMusicalTime()`).
  */
 import type { MeterEntry } from './utils/meterDetection';
 

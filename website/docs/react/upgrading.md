@@ -837,6 +837,7 @@ engine.setTempo(100, 0); // for the clips
 
 // After
 arrangement.setMusicalTime({
+  ppqn: 960, // the native transport's, which the ticks were counted in
   tempos: [
     { tick: 0, bpm: 100 },
     { tick: 7680, bpm: 80 },
@@ -845,7 +846,7 @@ arrangement.setMusicalTime({
 });
 ```
 
-To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
+`ppqn` says what the ticks are counted in, and the engine reads them in its own. Left out, they are the engine's. To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
 
 ## The tempo changes only while nothing plays
 

@@ -2222,7 +2222,7 @@ grep -rnE "daw-annotation|playActive" src
 
 ### The tempos and time signatures belong to the arrangement
 
-`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them. `bpm`, `timeSignature` and `meterEntries` of the editor read and set those of the arrangement it plays. The adapter is told what to play and is asked for nothing.
+`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them; with `ppqn` beside the lists, the ticks are counted in that, else in the engine's. `bpm`, `timeSignature` and `meterEntries` of the editor read and set those of the arrangement it plays. The adapter is told what to play and is asked for nothing.
 
 - **`adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw** while the editor plays the adapter. Before, the transport played the clips at their new places while the editor drew them at the old ones.
 - **What the page set on an adapter before the editor took it is replaced,** with a warning when it differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })` plays at the arrangement's tempo, 120 when it has none. Before, an editor without a `bpm` set 120 on the adapter, and one with it the `bpm`.
@@ -2258,6 +2258,7 @@ editor.timeSignature = [3, 4];
 
 // After
 editor.arrangement.setMusicalTime({
+  ppqn: 960, // the native transport's, which the ticks were counted in
   tempos: [
     { tick: 0, bpm: 100 },
     { tick: 7680, bpm: 80 },

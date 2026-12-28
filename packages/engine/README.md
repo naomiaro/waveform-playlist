@@ -114,6 +114,7 @@ The arrangement owns the tempos and time signatures (`musicalTime`, `setMusicalT
 
 - What an adapter was set to before its engine (`new NativePlayoutAdapter(audioContext, { tempo: 100 })`) is replaced, with a warning when it differs. While an engine plays a native transport, `transport.setTempo()`, `setMeter()` and the methods that remove one throw.
 - The tempos change only at rest: `setMusicalTime()` and `setTempo()` throw for another tempo while something plays or waits to, and during a take. Pause or stop first. The clips, the loop, the selection, the cursor and the place Stop returns to keep their beats.
+- `setMusicalTime({ ppqn: 480, tempos, meters })` says what the ticks are counted in; the engine reads them in its own. Name it for a song set before its first engine.
 - `setTempo(bpm)` without a tick is ignored with a warning when there are several tempos: use `arrangement.setMusicalTime()`.
 - Time signatures that cannot be counted in the new `ppqn` (a beat or a bar line between two ticks) are left out, with a warning, and are there again with the next engine that can count them.
 - A `bpm` that is given to the engine is set as `setTempo(bpm)` sets it. When the arrangement has several tempos, or when a clip would pass the limit of clip times, it is not set, with a warning.
@@ -426,8 +427,8 @@ interface Arrangement {
   readonly sources: ValueSource<ArrangementSourcesValue>;
   retry(src: ClipSource): void; // start a source whose load failed again
   readonly canPlay: boolean; // the first ready has happened (#1203)
-  readonly musicalTime: MusicalTime; // every tempo and time signature: the arrangement owns them; ticks of the engine that plays, or did last
-  setMusicalTime(time: MusicalTime): void; // replaces both lists; an empty one is 120 bpm or 4/4. No undo step. Throws for what cannot be played
+  readonly musicalTime: MusicalTime; // every tempo and time signature: the arrangement owns them; ticks of its ppqn, the engine's that plays, or did last
+  setMusicalTime(time: MusicalTime): void; // { ppqn?, tempos, meters }: replaces both lists; an empty one is 120 bpm or 4/4. ppqn left out: the engine's. No undo step. Throws for what cannot be played
   holdFirstReady(): () => void; // keep the first ready back; call the result to let it go
 }
 

@@ -454,7 +454,8 @@ export interface Arrangement {
    * The ticks are counted in its `ppqn`: that of the engine that plays the
    * arrangement, or of the last one that did, as the `startTick` of its clips is.
    * Before the first engine it is the one the lists were given in, and `undefined`
-   * when they named none: their ticks are then taken as that engine's.
+   * when they named none: their ticks are then taken as that engine's. A clip's
+   * `startTick` names no ppqn, so before the first engine it is always that engine's.
    */
   readonly musicalTime: MusicalTime;
   /**
@@ -478,7 +479,8 @@ export interface Arrangement {
    *
    * Also throws, and changes nothing: a list that cannot be played (`RangeError`;
    * a list starts at tick 0 and its ticks increase, a time signature begins on
-   * a bar line, at the engine's ppqn too), a `ppqn` that is not a whole number from 1 (`RangeError`), a tempo that would move a clip or the loop to 2^22 s or
+   * a bar line, at the engine's ppqn too), a `ppqn` that is not a whole number
+   * from 1 (`RangeError`), a tempo that would move a clip or the loop to 2^22 s or
    * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an
    * adapter, and whatever that method throws. When the adapter throws later, on a
    * track or a loop it is sent at its new time, the change stands, as with any

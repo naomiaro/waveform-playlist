@@ -94,7 +94,7 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
  * `kept`, which reads as `had`, with what the app asks for. A list that is what it
  * was, in the same ppqn, keeps the ticks it was given in. Time signatures that the
  * engine's ppqn left out read as an empty list: `areMetersPassedOn` says that the
- * app gave that very list back, and did not ask for none.
+ * app gave that very list back, and did not ask for none. No ppqn changes that.
  */
 export function keptWith(
   kept: KeptTime,
@@ -104,10 +104,11 @@ export function keptWith(
 ): KeptTime {
   const ppqn = asked.ppqn ?? null;
   const isSamePpqn = asked.ppqn === had.ppqn;
-  const areMetersKept =
-    isSamePpqn &&
-    (areMetersPassedOn ||
-      (isSame(asked.meters, had.meters) && had.meters.length === kept.meters.list.length));
+  const areMetersKept = areMetersPassedOn
+    ? isSamePpqn || had.meters.length === 0
+    : isSamePpqn &&
+      isSame(asked.meters, had.meters) &&
+      had.meters.length === kept.meters.list.length;
   return {
     tempos:
       isSamePpqn && isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
@@ -182,12 +183,14 @@ export const isSameTempo = (a: MusicalTime, b: MusicalTime): boolean =>
 export const playsSame = (a: MusicalTime, b: MusicalTime): boolean =>
   isSameTempo(a, b) && isSame(playedMeters(a), playedMeters(b));
 
-/** Tick 0 is the same place at every ppqn. */
+/** A tick as one place at every ppqn: its beat, or the tick while no ppqn is known. */
+const placeOf = (tick: number, ppqn: number | undefined): Beat | string =>
+  tick === 0 ? 0 : ppqn === undefined ? `tick ${tick}` : tick / ppqn;
+
 function playedTempos({ ppqn, tempos }: MusicalTime) {
   const list = tempos.length > 0 ? tempos : [{ tick: 0, bpm: DEFAULT_BPM }];
   return list.map(({ tick, bpm, interpolation }) => [
-    tick,
-    tick > 0 && ppqn,
+    placeOf(tick, ppqn),
     bpm,
     (tick > 0 && interpolation) || 'step',
   ]);
@@ -196,9 +199,8 @@ function playedTempos({ ppqn, tempos }: MusicalTime) {
 const playedMeters = ({ ppqn, meters }: MusicalTime) =>
   meters.length > 0
     ? meters.map(({ tick, numerator, denominator }) => [
-        tick,
-        tick > 0 && ppqn,
+        placeOf(tick, ppqn),
         numerator,
         denominator,
       ])
-    : [[0, false, 4, 4]];
+    : [[0, 4, 4]];

@@ -3492,15 +3492,18 @@ interface Arrangement {
   // (it stays a LoadingClip; error.message is 'clip "<id>": <reason>'; other clips of the source are still loaded; a clip only an undo or redo state holds does not count)
   retry(src: ClipSource): void; // Start a source whose LOAD failed again. Does nothing for any other source, also one shown as failed because a clip could not be made
   /** Every tempo and time signature that was set. The arrangement owns them: engine.setTempo() and <daw-editor>'s
-   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of the engine that plays, or of the last one;
-   *  before the first engine they are taken as that engine's. */
+   *  bpm ask it, the adapter is told. Same object until it changes. Ticks of its ppqn: that of the engine that
+   *  plays, or of the last one; before the first engine the one the lists were given in, or undefined when they named
+   *  none, and then they are taken as that engine's. */
   readonly musicalTime: MusicalTime;
-  /** Replaces both lists; one passed as it was read stays: { ...arrangement.musicalTime, meters }. An empty list
+  /** Replaces both lists, counted in ticks of ppqn, or of the engine when left out; one passed as it was read stays:
+   *  { ...arrangement.musicalTime, meters }. An empty list
    *  is 120 bpm or 4/4. Not an undo step; announced as 'recompute'. With an engine the clips, the loop, the selection,
    *  the cursor and the place Stop returns to move with their beats at once, without one when the next engine is there.
    *  Throws and changes nothing: Error for other tempos while something plays or waits to, or a take is not saved yet
    *  (pause or stop first; other time signatures are accepted), and for a call from inside an adapter's own
-   *  setMusicalTime(); RangeError for a list that cannot be played or a clip or the loop moved to 2^22 s or past it;
+   *  setMusicalTime(); RangeError for a ppqn that is not a whole number from 1, a list that cannot be played (a time signature off a
+   *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime): void;
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it

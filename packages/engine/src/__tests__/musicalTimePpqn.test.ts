@@ -111,7 +111,7 @@ describe('setMusicalTime({ ppqn, … })', () => {
     expect(arrangement.musicalTime.ppqn).toBe(480);
   });
 
-  // 2 s: a second at 120 bpm and one at 60, so beat 3. Without the ppqn the
+  // 2 s: a second at 120 bpm and one at 60, so three quarter notes in. Without the ppqn the
   // tempo change is two beats in at 960 and ten beats in at 192.
   it.each([960, 192])('a clip given in seconds is on the same beat at ppqn %i', (ppqn) => {
     const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
@@ -131,6 +131,72 @@ describe('setMusicalTime({ ppqn, … })', () => {
       arrangement.setMusicalTime({ ppqn, tempos: [], meters: [] } as unknown as MusicalTime)
     ).toThrow(/setMusicalTime: ppqn must be/);
     expect(arrangement.musicalTime).toBe(before);
+  });
+
+  it("left out while an engine plays, it is that engine's for the next one too", () => {
+    const arrangement = createArrangement();
+    const engine = engineAt(arrangement, 960);
+    arrangement.setMusicalTime({
+      tempos: [tempos[0], { tick: 1920, bpm: 60 }],
+      meters: [meters[0], { ...meters[1], tick: 3840 }],
+    });
+    engine.dispose();
+    engineAt(arrangement, 192).dispose();
+    expect(ticksOf(arrangement.musicalTime)).toEqual([
+      [0, 384],
+      [0, 768],
+    ]);
+  });
+
+  it('left-out time signatures that are passed on come back, with a ppqn named too', () => {
+    const eighths = [{ tick: 0, numerator: 7, denominator: 8 }];
+    const arrangement = createArrangement({
+      musicalTime: { ppqn: 480, tempos: [], meters: eighths },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    engineAt(arrangement, 7).dispose();
+    vi.restoreAllMocks();
+    expect(arrangement.musicalTime.meters).toEqual([]);
+    arrangement.setMusicalTime({ ...arrangement.musicalTime, ppqn: 480, tempos });
+    engineAt(arrangement, 960).dispose();
+    expect(arrangement.musicalTime.meters).toEqual(eighths);
+    expect(arrangement.musicalTime.tempos[1].tick).toBe(1920);
+  });
+
+  it('a tick past the whole numbers in the ppqn of the last engine changes nothing', () => {
+    const arrangement = createArrangement();
+    engineAt(arrangement, 960).dispose();
+    const before = arrangement.musicalTime;
+    const far = [tempos[0], { tick: 2 ** 50, bpm: 60 }];
+    expect(() => arrangement.setMusicalTime({ ppqn: 1, tempos: far, meters: [] })).toThrow(
+      RangeError
+    );
+    expect(arrangement.musicalTime).toBe(before);
+  });
+
+  it.each([
+    ['the same beats in another ppqn', GIVEN, { ppqn: 960, scale: 2 }, 0],
+    ['the same ticks in another ppqn', GIVEN, { ppqn: 240, scale: 1 }, 1],
+  ])('time signatures and tempos: %s', (_, given, { ppqn, scale }, calls) => {
+    for (const list of ['tempos', 'meters'] as const) {
+      const only = { ppqn: given.ppqn, tempos: [], meters: [], [list]: given[list] };
+      const arrangement = createArrangement({ musicalTime: only });
+      const told = vi.fn();
+      arrangement.subscribe(told);
+      const next = given[list].map((entry) => ({ ...entry, tick: entry.tick * scale }));
+      arrangement.setMusicalTime({ ...only, ppqn, [list]: next });
+      expect(told).toHaveBeenCalledTimes(calls);
+      expect(arrangement.musicalTime.ppqn).toBe(ppqn);
+    }
+  });
+
+  it('4/4 over no time signature, and its ppqn, are nothing to announce', () => {
+    const arrangement = createArrangement();
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    arrangement.setMusicalTime({ tempos: [], meters: [meters[0]] });
+    arrangement.setMusicalTime({ ppqn: 480, tempos: [], meters: [meters[0]] });
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('refuses time signatures the engine that plays cannot count', () => {

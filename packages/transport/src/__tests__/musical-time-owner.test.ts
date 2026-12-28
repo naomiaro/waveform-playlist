@@ -56,6 +56,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('the adapter refuses lists that name another ppqn than its own', () => {
+  const adapter = make(960);
+  const tempos = [{ tick: 0, bpm: 90 }];
+  expect(() => adapter.setMusicalTime({ ppqn: 480, tempos, meters: [] })).toThrow(
+    /counted in ppqn 480 and this transport counts in 960/
+  );
+  expect(adapter.transport.getTempo()).toBe(120);
+  adapter.setMusicalTime({ ppqn: 960, tempos, meters: [] });
+  expect(adapter.transport.getTempo()).toBe(90);
+  adapter.setMusicalTime({ tempos: [], meters: [] });
+  expect(adapter.transport.getTempo()).toBe(120);
+  adapter.dispose();
+});
+
 /** Deterministic, so a failure names its seed. */
 function random(seed: number) {
   let state = seed * 7919 + 1;

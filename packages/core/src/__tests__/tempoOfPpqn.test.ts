@@ -22,6 +22,15 @@ describe('tempoOf: lists that say their ppqn', () => {
     expect(tempo.meterEntries.map(({ tick }) => tick)).toEqual([0, 3840]);
   });
 
+  it('puts a time signature on the nearest tick', () => {
+    const third = [
+      { tick: 0, numerator: 4, denominator: 4 },
+      { ...lists.meters[1], tick: 1001 },
+    ];
+    const { meterEntries } = tempoOf({ ...lists, meters: third, ppqn: 480 }, 192);
+    expect(meterEntries.map(({ tick }) => tick)).toEqual([0, 400]);
+  });
+
   it('left out or the same, the ticks are those asked for', () => {
     for (const time of [lists, { ...lists, ppqn: 960 }]) {
       const tempo = tempoOf(time, 960);

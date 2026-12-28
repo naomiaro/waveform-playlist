@@ -1193,6 +1193,7 @@ export class ArrangementImpl implements Arrangement {
       this._kept = kept;
       return;
     }
+    const tempo = this._countableTempo(time, caller);
     const isTempoChange = !isSameTempo(time, this._time);
     if (isTempoChange && isEngineBuilt) {
       const refusal = tempoRefusal(this, caller);
@@ -1200,7 +1201,7 @@ export class ArrangementImpl implements Arrangement {
     }
     const isMoving = this._timeBase !== null && isTempoChange;
     if (isMoving) {
-      const overLimit = this.startOverLimitWith(conversionsOf(time, ppqn).ticksToSeconds);
+      const overLimit = this.startOverLimitWith(tempo.ticksToSeconds);
       if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
     }
     const isHeard = !playsSame(time, this._time);
@@ -1254,6 +1255,15 @@ export class ArrangementImpl implements Arrangement {
       `[waveform-playlist] ${caller}: the adapter is being told the tempos and time signatures. ` +
         'Set others once its setMusicalTime() has returned'
     );
+  }
+
+  /** How `time` converts; throws for a tick past the whole numbers in the engine's ppqn. */
+  private _countableTempo(time: MusicalTime, caller: string): SnapTempo {
+    try {
+      return conversionsOf(time, this._tickPpqn);
+    } catch (error) {
+      throw new RangeError(`[waveform-playlist] ${caller}: ${(error as Error).message}`);
+    }
   }
 
   private _keep(kept: KeptTime, time = timeIn(kept, this._tickPpqn)): void {

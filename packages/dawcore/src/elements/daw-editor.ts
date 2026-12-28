@@ -1164,7 +1164,8 @@ export class DawEditorElement
    *  is ignored with a warning: clear `meterEntries` first, or set it to a list
    *  of one. A whole numerator from 1 to 32 over a power of 2 up to 32 whose
    *  beat is a whole number of ticks at `ppqn` (core's
-   *  `meterProblem`). Anything else is ignored with a warning and the meter
+   *  `meterProblem`), and, before the first engine, at the ppqn the arrangement's
+   *  lists name (`arrangement.musicalTime.ppqn`). Anything else is ignored with a warning and the meter
    *  stays as it was; `null` and `undefined` set 4/4. What is read is frozen. */
   @property({ attribute: false, noAccessor: true })
   get timeSignature(): TimeSignature {
@@ -1189,7 +1190,7 @@ export class DawEditorElement
    *  `undefined`: the arrangement's, as `timeSignature`, in ticks of `ppqn`.
    *  The first at tick 0, ticks increasing, each on a bar line
    *  of the meter before it, each meter as `timeSignature` takes it (core's
-   *  `meterEntriesProblem`). A list that breaks a rule is ignored with a
+   *  `meterEntriesProblem`), at both ppqns `timeSignature` names. A list that breaks a rule is ignored with a
    *  warning and the old one is kept; a list of one is a `timeSignature`.
    *  `null`, `undefined` and an empty list clear the changes: the first time
    *  signature is then the only one. */
