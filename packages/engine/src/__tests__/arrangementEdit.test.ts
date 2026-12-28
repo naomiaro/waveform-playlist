@@ -51,7 +51,7 @@ function setup(options: { undoLimit?: number } = {}) {
   return { arrangement, told, edits };
 }
 
-const NOTE = { midi: 60, name: 'C4', time: 0, duration: 3, velocity: 1 };
+const NOTE = { midi: 60, name: 'C4', startBeat: 0, durationBeats: 6, velocity: 1 };
 
 type Subject = ReturnType<typeof setup>['arrangement'];
 

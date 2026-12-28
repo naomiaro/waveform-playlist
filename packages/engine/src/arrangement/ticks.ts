@@ -12,8 +12,14 @@
  * A clip that is still loading has a tick too, kept beside it (`ClipPlaces`).
  */
 
-import { isLoadingClip, loadingClipSpan, timebaseOf } from '@waveform-playlist/core';
-import type { ArrangementTrack, TrackClip, LoadingClip, Timebase } from '@waveform-playlist/core';
+import { isLoadingClip, isMidiClip, loadingClipSpan, timebaseOf } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  TrackClip,
+  LoadingClip,
+  MidiClip,
+  Timebase,
+} from '@waveform-playlist/core';
 import type { ClipPlaces, CountedTick } from './places';
 
 type Tracks = readonly ArrangementTrack[];
@@ -118,7 +124,8 @@ function isWherePlaced(nearest: number, placedOn: CountedTick, ppqn: number): bo
  * without a tick, gets the tick nearest to its `start`. In ticks, one that is
  * where it was placed keeps its seconds: counted in another ppqn than the last engine's (`fromPpqn`;
  * null when no engine has attached yet) its tick is the one nearest to them.
- * `place` gives any other clip the times of its tick.
+ * `place` gives any other clip the times of its tick. `counted` gives a MIDI
+ * clip all its times in the engine's ticks.
  */
 export function tickPreparer(
   timeBase: { ppqn: number; secondsToTicks(seconds: Seconds): number },
@@ -126,6 +133,7 @@ export function tickPreparer(
   places: ClipPlaces,
   found: NewPlaces,
   place: PlaceClip,
+  counted: (clip: MidiClip) => MidiClip,
   audio: Timebase
 ): (tracks: Tracks) => Tracks {
   const { ppqn } = timeBase;
@@ -146,6 +154,8 @@ export function tickPreparer(
     return next;
   };
   const change: PlaceChange = (clip, timebase) => {
+    // A tempo set since the last engine has moved it already.
+    if (isMidiClip(clip)) return fromPpqn === ppqn ? clip : counted(clip);
     const start = isLoadingClip(clip) ? loadingClipSpan(clip)?.start : clip.start;
     if (start === undefined) return clip;
     const nearest = timeBase.secondsToTicks(start);

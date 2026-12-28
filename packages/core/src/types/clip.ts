@@ -274,11 +274,19 @@ export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
 };
 
 /**
+ * A track on its way into an arrangement: its MIDI clips may be ones that have
+ * no times yet (`NewMidiClip`). `getTracks()` gives an `ArrangementTrack`.
+ */
+export type NewTrack = Omit<ClipTrack, 'clips'> & {
+  readonly clips: readonly (TrackClip | LoadingClip | NewMidiClip)[];
+};
+
+/**
  * True for a clip whose audio is still to be loaded: it names a `src` and
  * has neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio
  * and no `src` is a loaded clip without audio.
  */
-export function isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingClip {
+export function isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip {
   const held = clip as Partial<TrackClip>;
   return clip.src != null && held.audioBuffer == null && held.midiNotes == null;
 }
@@ -459,6 +467,10 @@ export interface CreateTrackOptions {
   spectrogramColorMap?: ColorMapValue;
 }
 
+/** `CreateTrackOptions` with clips of any kind an arrangement takes. */
+export type CreateNewTrackOptions = Omit<CreateTrackOptions, 'clips'> &
+  Partial<Pick<NewTrack, 'clips'>>;
+
 /**
  * Creates a new AudioClip. Times are seconds and are kept as given.
  *
@@ -554,9 +566,12 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
 }
 
 /**
- * Creates a new ClipTrack with sensible defaults
+ * Creates a new track with sensible defaults: a `ClipTrack`, or a `NewTrack`
+ * with MIDI clips that have no times yet (`createMidiClip`), for an arrangement.
  */
-export function createTrack(options: CreateTrackOptions): ClipTrack {
+export function createTrack(options: CreateTrackOptions): ClipTrack;
+export function createTrack(options: CreateNewTrackOptions): NewTrack;
+export function createTrack(options: CreateNewTrackOptions): NewTrack {
   const {
     name,
     kind = 'audio',

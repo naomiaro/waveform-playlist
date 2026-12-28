@@ -1059,11 +1059,11 @@ export class EditorEngine {
   private _startAtTempo(bpm: number, refusal: string | null): void {
     const time = this._arrangement.musicalTime;
     if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
-    const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
+    const tempo = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
     const problem =
       time.tempos.length > 1
         ? `the arrangement has ${time.tempos.length} tempos`
-        : (refusal ?? this._arrangement.startOverLimitWith(ticksToSeconds));
+        : (refusal ?? this._arrangement.startOverLimitWith(tempo));
     if (problem === null) {
       this._arrangement.setMusicalTime(
         { ...time, tempos: temposWith(time, this._ppqn, bpm) },

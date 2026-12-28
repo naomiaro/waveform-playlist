@@ -16,6 +16,7 @@ import {
 import type { AudioClip, ClipTrack, MidiClip } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import { splitClip } from '../operations/clipOperations';
+import { steadyTempo } from './helpers/tempo';
 
 const trackOf = (clips: AudioClip[], id = 't'): ClipTrack => ({
   ...createTrack({ name: id, clips }),
@@ -161,7 +162,7 @@ describe('the arrangement refuses a clip that runs past its source (#1093)', () 
   it('the splitClip operation on a plain-JS clip with a buffer and no sourceDuration reads the buffer', () => {
     const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
     const plain = { ...pastSource({ offset: 0, audioBuffer }), sourceDuration: undefined };
-    const { left, right } = splitClip(plain as unknown as AudioClip, 1);
+    const { left, right } = splitClip(plain as unknown as AudioClip, 1, steadyTempo());
     expect([left.sourceDuration, right.sourceDuration]).toEqual([3, 3]);
     expect(right.audioBuffer).toBe(audioBuffer);
   });
@@ -260,7 +261,8 @@ describe('a MIDI clip takes no audioBuffer (#1096)', () => {
   it('a null audioBuffer on a MIDI clip is not given', () => {
     const clip = midiClip({ audioBuffer: null as unknown as undefined });
     const arrangement = createArrangement({ tracks: [midiTrack([clip])] });
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).sourceDuration).toBe(4);
+    // Worked out from its notes and its window, not the 4 it was given.
+    expect((arrangement.getTracks()[0].clips[0] as MidiClip).sourceDuration).toBe(2);
   });
 });
 

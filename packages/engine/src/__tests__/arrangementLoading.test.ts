@@ -10,7 +10,8 @@ import type {
   AudioClip,
   ClipTrack,
   LoadingClip,
-  MidiClip,
+  NewMidiClip,
+  NewTrack,
 } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
@@ -290,15 +291,16 @@ describe('a loading clip of known length is a neighbour (#859)', () => {
 });
 
 describe('a loading clip and the kind of its track', () => {
-  const midiClip = (id: string): MidiClip => ({
+  const midiClip = (id: string): NewMidiClip => ({
     ...createMidiClip({
-      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
     }),
     id,
   });
-  const midiTrack = (id: string, clips: ArrangementTrack['clips']): ArrangementTrack => ({
-    ...track(id, clips),
+  const midiTrack = (id: string, clips: NewTrack['clips']): NewTrack => ({
+    ...track(id, []),
     kind: 'midi',
+    clips,
   });
 
   // A loading clip becomes an audio clip and nothing else, so on a MIDI track
@@ -329,13 +331,15 @@ describe('a loading clip and the kind of its track', () => {
     expect(arrangement.sources.getSnapshot().sources.size).toBe(0);
   });
 
-  it('a clip that names a src and carries midiNotes is a MIDI clip, not a loading clip: without times it is refused', () => {
-    const odd = { ...loading('L'), midiNotes: [] } as unknown as LoadingClip;
+  it('a clip that names a src and carries midiNotes is a MIDI clip, not a loading clip: it is given times', () => {
+    const odd = { id: 'L', src: 'l.opus', midiNotes: [] } as unknown as LoadingClip;
     expect(isLoadingClip(odd)).toBe(false);
-    const arrangement = createArrangement();
-    expect(() => arrangement.setTracks([midiTrack('M', [midiClip('m1'), odd])])).toThrow(
-      /Track "M", clip "L": offset must be a finite number >= 0, got undefined/
-    );
+    const arrangement = createArrangement({ tracks: [midiTrack('M', [odd])] });
+    expect(arrangement.getTracks()[0].clips[0]).toMatchObject({
+      start: 0,
+      offset: 0,
+      duration: 0.5,
+    });
     // On an audio track it is refused for its kind.
     expect(() => arrangement.setTracks([track('A', [odd])])).toThrow(
       /Track "A" is an? audio track but its clip "L" is a midi clip/
@@ -352,9 +356,9 @@ describe('a loading clip and the kind of its track', () => {
 
   it('a MIDI clip beside a loading clip on an audio track is refused', () => {
     const arrangement = createArrangement();
-    expect(() => arrangement.setTracks([track('A', [loading('L'), midiClip('m1')])])).toThrow(
-      /is an audio track but its clip "m1" is a midi clip/
-    );
+    expect(() =>
+      arrangement.setTracks([{ ...track('A', []), clips: [loading('L'), midiClip('m1')] }])
+    ).toThrow(/is an audio track but its clip "m1" is a midi clip/);
   });
 });
 

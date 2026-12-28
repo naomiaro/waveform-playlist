@@ -19,6 +19,7 @@ import { createArrangement } from '../index';
 import type { Arrangement as PublicArrangement } from '../index';
 import { loaded } from './helpers/loadedTracks';
 import { sampleClip, toSamples } from './helpers/samples';
+import { steadyTempo } from './helpers/tempo';
 
 const SAMPLE_RATE = 48000;
 
@@ -371,7 +372,7 @@ describe('Arrangement: clips', () => {
 
   it('splitClip on a MIDI track leaves two MIDI clips the arrangement accepts again (#838)', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
-    const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0.5, durationBeats: 2, velocity: 0.8 }];
     const midiClip = {
       ...createMidiClip({ midiNotes: notes, duration: 1, midiChannel: 3, midiProgram: 5 }),
       id: 'm1',
@@ -392,7 +393,7 @@ describe('Arrangement: clips', () => {
 
   it('an undo of a MIDI split brings back the one clip with its notes (#838)', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
-    const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0.5, durationBeats: 2, velocity: 0.8 }];
     const midiClip = {
       ...createMidiClip({ midiNotes: notes, duration: 1, midiChannel: 3 }),
       id: 'm1',
@@ -751,7 +752,9 @@ describe('Arrangement: a tempo change', () => {
     };
     arrangement.setTracks([{ ...fixture()[0], clips: [near] }]);
     expect(clipTimeOverLimit({ start: tickTime, offset: 0, duration: near.duration })).toBeNull();
-    expect(arrangement.startOverLimitWith(() => tickTime)).toMatch(/clip "n"/);
+    expect(
+      arrangement.startOverLimitWith({ ...steadyTempo(), ticksToSeconds: () => tickTime })
+    ).toMatch(/clip "n"/);
   });
 });
 

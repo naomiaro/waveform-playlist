@@ -4,6 +4,7 @@
  */
 
 import {
+  assertMidiClipTicks,
   assertTimebase,
   assertTrackKind,
   clipDurationUnits,
@@ -24,8 +25,9 @@ import {
 import type {
   ArrangementTrack,
   TrackClip,
-  ClipTrack,
   LoadingClip,
+  NewMidiClip,
+  NewTrack,
   Timebase,
   TrackId,
   ClipId,
@@ -39,10 +41,10 @@ import { trackClipSpans } from '../operations/clipOperations';
  * track that holds a loaded audio clip. No state of an arrangement therefore
  * has a loading clip on a MIDI track.
  */
-export function assertClipsOfTrackKind(track: ArrangementTrack): void {
+export function assertClipsOfTrackKind(track: NewTrack): void {
   // A loading clip has no `midiNotes` (`isLoadingClip`), so it is read as the
   // audio clip it will become.
-  assertTrackKind(track as ClipTrack);
+  assertTrackKind(track);
   assertTimebase(track);
 }
 
@@ -54,7 +56,7 @@ export function checkedTimebase(value: Timebase, caller: string): Timebase {
 }
 
 /** Two clips of one id on a track cannot be told apart (across tracks: `assertClipIdsNotHeldElsewhere`). */
-export function assertUniqueClipIds(track: ArrangementTrack): void {
+export function assertUniqueClipIds(track: NewTrack): void {
   const seen = new Set<string>();
   for (const clip of track.clips) {
     if (seen.has(clip.id)) {
@@ -250,7 +252,7 @@ export function assertNoAddedOverlap(track: ArrangementTrack, before: Arrangemen
 }
 
 /** Mixer values, adapter nodes and every edit are keyed by track id. */
-export function assertUniqueTrackIds(tracks: readonly ArrangementTrack[]): void {
+export function assertUniqueTrackIds(tracks: readonly { readonly id: TrackId }[]): void {
   const seen = new Set<string>();
   for (const track of tracks) {
     if (seen.has(track.id)) throw duplicateTrackId(track.id);
@@ -350,7 +352,14 @@ export function assertValidPan(pan: number, context: string): void {
  * enters, and a fade that is not given is no fade. A clip in the shape from before clip times were
  * seconds (sample counts, no `start`) is refused here, by its missing `start`.
  */
-export function assertValidLoadedClipNumbers(trackId: TrackId, clip: TrackClip): void {
+export function assertValidLoadedClipNumbers(
+  trackId: TrackId,
+  clip: TrackClip | NewMidiClip
+): void {
+  if (isMidiClip(clip)) {
+    assertValidMidiClipNumbers(trackId, clip);
+    return;
+  }
   const prefix = `Track "${trackId}", clip "${clip.id}"`;
   assertNonNegative(clip.start, `${prefix}: start`);
   assertNonNegative(clip.offset, `${prefix}: offset`);
@@ -369,12 +378,6 @@ export function assertValidLoadedClipNumbers(trackId: TrackId, clip: TrackClip):
   if (clip.sourceDuration != null) {
     assertNonNegative(clip.sourceDuration, `${prefix}: sourceDuration`);
   }
-  // A MIDI clip's source is its notes, not a buffer (#1096).
-  if (clip.midiNotes != null && clip.audioBuffer != null) {
-    throw new TypeError(
-      `[waveform-playlist] ${prefix}: a MIDI clip takes no audioBuffer; its notes are its source`
-    );
-  }
   // A clip plays a part of its source and never runs past its end (#1093).
   // The source's length is what the arrangement will hold, from its owner:
   // the audio's, else sourceDuration, else the peaks' (#1096; a clip with
@@ -384,13 +387,38 @@ export function assertValidLoadedClipNumbers(trackId: TrackId, clip: TrackClip):
     throw new RangeError(`[waveform-playlist] ${prefix}: ${clipPastSourceMessage(clip, source)}`);
   }
   if (clip.startTick != null) assertNonNegative(clip.startTick, `${prefix}: startTick`);
-  // A MIDI clip has none of these: one given from plain JavaScript is not kept.
-  if (!isMidiClip(clip)) {
-    if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
-    if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
-    if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
-  }
+  if (clip.gain != null) assertNonNegative(clip.gain, `${prefix}: gain`);
+  if (clip.fadeIn != null) assertValidFade(clip.fadeIn, `${prefix}: fadeIn`);
+  if (clip.fadeOut != null) assertValidFade(clip.fadeOut, `${prefix}: fadeOut`);
   // Last: a clip of the old shape alone is refused above, by its missing `start`.
+  assertNoOldClipFields(trackId, clip);
+}
+
+/**
+ * The numbers of a MIDI clip, each of which may be missing: the arrangement
+ * works out the ones a clip lacks (`NewMidiClip`). An `audioBuffer` is refused
+ * with a `TypeError`: its notes are its source, and its length follows from
+ * them (#1096). A gain or a fade is not read, and not kept.
+ */
+export function assertValidMidiClipNumbers(trackId: TrackId, clip: NewMidiClip): void {
+  const prefix = `Track "${trackId}", clip "${clip.id}"`;
+  const { start, offset, duration } = clip;
+  if (start != null) assertNonNegative(start, `${prefix}: start`);
+  if (offset != null) assertNonNegative(offset, `${prefix}: offset`);
+  if (duration != null) assertPositiveFinite(duration, `${prefix}: duration`);
+  assertMidiClipTicks(clip, `[waveform-playlist] ${prefix}`);
+  const times = { start: start ?? 0, offset: offset ?? 0, duration: duration ?? 0 };
+  const overLimit = clipTimeOverLimit(times);
+  if (overLimit !== null) {
+    throw new RangeError(
+      `[waveform-playlist] ${prefix}: ${clipTimeLimitMessage(overLimit, times)}`
+    );
+  }
+  if (clip.audioBuffer != null) {
+    throw new TypeError(
+      `[waveform-playlist] ${prefix}: a MIDI clip takes no audioBuffer; its notes are its source`
+    );
+  }
   assertNoOldClipFields(trackId, clip);
 }
 
@@ -410,7 +438,10 @@ const OLD_CLIP_FIELDS = [
  * the sample counts beside them said. A field that is undefined or null is
  * not given.
  */
-export function assertNoOldClipFields(trackId: TrackId, clip: TrackClip | LoadingClip): void {
+export function assertNoOldClipFields(
+  trackId: TrackId,
+  clip: TrackClip | LoadingClip | NewMidiClip
+): void {
   const given: Record<string, unknown> = { ...clip };
   const old = OLD_CLIP_FIELDS.find((name) => given[name] != null);
   if (old === undefined) return;
@@ -425,11 +456,12 @@ export function assertNoOldClipFields(trackId: TrackId, clip: TrackClip | Loadin
  * A loading clip's numbers are checked by `resolveLoadingClip` when its audio
  * arrives; here it is only refused for fields of the old shape.
  */
-export function assertValidTrackNumbers(track: ArrangementTrack): void {
+export function assertValidTrackNumbers(track: NewTrack): void {
   if (track.volume != null) assertValidVolume(track.volume, `Track "${track.id}"`);
   if (track.pan != null) assertValidPan(track.pan, `Track "${track.id}"`);
   for (const clip of track.clips) {
     if (isLoadingClip(clip)) assertNoOldClipFields(track.id, clip);
+    else if (isMidiClip(clip)) assertValidMidiClipNumbers(track.id, clip);
     else assertValidLoadedClipNumbers(track.id, clip);
   }
 }

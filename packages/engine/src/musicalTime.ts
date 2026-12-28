@@ -118,7 +118,22 @@ export function keptWith(
 
 /** How `time` converts for clips whose ticks are counted in `ppqn`. */
 export const conversionsOf = (time: MusicalTime, ppqn: number | null): SnapTempo =>
-  tempoOf(time, ppqn ?? DEFAULT_PPQN);
+  tempoOf(time, ppqn ?? time.ppqn ?? DEFAULT_PPQN);
+
+const songTempos = new WeakMap<MusicalTime, SnapTempo>();
+
+/**
+ * The tempo an arrangement's edits are judged with, from what it shows: its
+ * `musicalTime` is counted in the ticks its clips are. Made once for each
+ * object, since a drag asks at every move.
+ */
+export function songTempoOf({ musicalTime }: { readonly musicalTime: MusicalTime }): SnapTempo {
+  const known = songTempos.get(musicalTime);
+  if (known) return known;
+  const tempo = conversionsOf(musicalTime, null);
+  songTempos.set(musicalTime, tempo);
+  return tempo;
+}
 
 /** In quarter notes, which mean the same at every ppqn. */
 type Beat = number;

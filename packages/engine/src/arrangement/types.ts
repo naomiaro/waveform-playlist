@@ -10,6 +10,8 @@ import type {
   DecidedPanLaw,
   LoadingClip,
   MusicalTime,
+  NewMidiClip,
+  NewTrack,
   ValueSource,
   ClipId,
   TrackId,
@@ -266,21 +268,25 @@ export interface Arrangement {
    * Replace every track. Clears the undo history and ends an open
    * transaction. An id that is in the tracks being replaced keeps its mix.
    */
-  setTracks(tracks: readonly ArrangementTrack[]): void;
+  setTracks(tracks: readonly NewTrack[]): void;
 
   // tracks
   /**
    * Add a track. Not an undo step unless `{ undoable: true }` (see
    * `AddTrackOptions`). Throws for an `index` that is not a finite number.
    */
-  addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
+  addTrack(track: NewTrack, options?: AddTrackOptions): void;
   /**
    * Add a clip at the end of a track's clips. Not an undo step unless
    * `{ undoable: true }` (see `AddClipOptions`). Changes nothing for an id no
    * track has; throws, changing nothing, for a clip of the other kind, a
    * clip id any track holds, or a clip that overlaps one of the track's.
    */
-  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void;
+  addClip(
+    trackId: TrackId,
+    clip: TrackClip | LoadingClip | NewMidiClip,
+    options?: AddClipOptions
+  ): void;
   /**
    * Remove a track: an undo step (see `RemoveTrackOptions`). Changes nothing
    * for an id no track has; throws, changing nothing, while a take is on the
@@ -306,7 +312,7 @@ export interface Arrangement {
    */
   updateTrack(
     trackId: TrackId,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    next: NewTrack | ((track: ArrangementTrack) => NewTrack),
     options?: ArrangementUpdateTrackOptions
   ): void;
   /**
@@ -504,7 +510,7 @@ export interface Arrangement {
 
 export interface CreateArrangementOptions {
   /** The first tracks. Not an undo step. */
-  tracks?: readonly ArrangementTrack[];
+  tracks?: readonly NewTrack[];
   /** The first tempos and time signatures, as `setMusicalTime()` takes them. Default: none set. */
   musicalTime?: MusicalTime;
   /** Maximum number of undo steps (default 100). */

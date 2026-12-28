@@ -10,22 +10,20 @@ import type {
   TrackClip,
   LoadingClip,
   ClipId,
+  SnapTempo,
   TrackId,
 } from '@waveform-playlist/core';
-import {
-  clipDurationUnits,
-  clipEndUnits,
-  clipTimeSeconds,
-  clipTimeUnits,
-  isLoadingClip,
-} from '@waveform-playlist/core';
+import { clipEndUnits, clipTimeUnits, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
 import {
   trackClipSpans,
   constrainClipDrag,
   constrainBoundaryTrim,
   canSplitAt,
   splitClip as splitClipOp,
+  timesAfterMove,
+  timesAfterTrim,
 } from '../operations/clipOperations';
+import type { ClipTimes } from '../operations/clipOperations';
 import type { ClipBounds } from './types';
 
 type Tracks = readonly ArrangementTrack[];
@@ -37,6 +35,8 @@ export interface ClipEditTime {
   tickAt(start: number): number | undefined;
   /** The shortest a clip may be, in seconds. */
   minDuration: number;
+  /** The tempo of the song now. */
+  readonly tempo: SnapTempo;
 }
 
 interface Found {
@@ -121,6 +121,23 @@ function withTrackClips(tracks: Tracks, trackId: TrackId, clips: AnyClip[]): Tra
   return tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
 }
 
+/** The tick `start` is on for a clip made of the audio clip `clip`: none when that one has none. */
+const tickFor = (clip: TrackClip, start: number, time: ClipEditTime): number | undefined =>
+  clip.startTick !== undefined ? time.tickAt(start) : undefined;
+
+/** `clip` at `times`. A MIDI clip has its ticks from the edit; an audio clip that starts elsewhere gets the tick of its start. */
+function withTimes(clip: TrackClip, times: ClipTimes, time: ClipEditTime): TrackClip {
+  if (isMidiClip(clip)) return { ...clip, ...times };
+  const { start, duration, offset } = times;
+  const hasMoved = clipTimeUnits(start) !== clipTimeUnits(clip.start);
+  const startTick = hasMoved ? tickFor(clip, start, time) : clip.startTick;
+  return { ...clip, start, duration, offset, startTick };
+}
+
+/** One half of `clip`, on the tick of its start. */
+const halfOnTick = (clip: TrackClip, half: TrackClip, time: ClipEditTime): TrackClip =>
+  isMidiClip(half) ? half : { ...half, startTick: tickFor(clip, half.start, time) };
+
 /** A clip's full bounds for trim constraint computation. Null if not found. */
 export function clipBounds(tracks: Tracks, clipId: ClipId): ClipBounds | null {
   const clip = loadedClip(tracks, clipId)?.clip;
@@ -145,7 +162,15 @@ export function constrainTrim(
   if (!found) return 0;
   const { track, clip } = found;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
-  return constrainBoundaryTrim(clip, delta, boundary, sortedClips, sortedIndex, time.minDuration);
+  return constrainBoundaryTrim(
+    clip,
+    delta,
+    boundary,
+    sortedClips,
+    sortedIndex,
+    time.minDuration,
+    time.tempo
+  );
 }
 
 /** Move a clip. Null when it cannot move; otherwise the tracks and the delta applied. */
@@ -159,17 +184,11 @@ export function moveClip(
   if (!found) return null;
   const { track, clip, clipIndex } = found;
   const { sortedClips, sortedIndex } = neighboursOf(track, clip);
-  const applied = constrainClipDrag(clip, delta, sortedClips, sortedIndex);
+  const applied = constrainClipDrag(clip, delta, sortedClips, sortedIndex, time.tempo);
   if (applied === 0) return null;
 
-  const start = clipTimeSeconds(clipTimeUnits(clip.start) + clipTimeUnits(applied));
-  // Every edit stores grid values, so the end moves by exactly the delta.
-  const moved: TrackClip = {
-    ...clip,
-    start,
-    duration: clipTimeSeconds(clipDurationUnits(clip)),
-    startTick: clip.startTick !== undefined ? time.tickAt(start) : undefined,
-  };
+  const times = timesAfterMove(clip, applied, time.tempo);
+  const moved = withTimes(clip, times, time);
   const clips = track.clips.map((c, i) => (i === clipIndex ? moved : c));
   return { tracks: withTrackClips(tracks, track.id, clips), delta: applied };
 }
@@ -188,24 +207,8 @@ export function trimClip(
   const constrained = constrainTrim(tracks, clipId, boundary, delta, time);
   if (constrained === 0) return null;
 
-  const change = clipTimeUnits(constrained);
-  let trimmed: TrackClip;
-  if (boundary === 'left') {
-    const start = clipTimeSeconds(clipTimeUnits(clip.start) + change);
-    trimmed = {
-      ...clip,
-      start,
-      startTick: clip.startTick !== undefined ? time.tickAt(start) : undefined,
-      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + change),
-      duration: clipTimeSeconds(clipDurationUnits(clip) - change),
-    };
-  } else {
-    trimmed = {
-      ...clip,
-      start: clipTimeSeconds(clipTimeUnits(clip.start)),
-      duration: clipTimeSeconds(clipDurationUnits(clip) + change),
-    };
-  }
+  const times = timesAfterTrim(clip, boundary, constrained, time.tempo);
+  const trimmed = withTimes(clip, times, time);
   const clips = track.clips.map((c, i) => (i === clipIndex ? trimmed : c));
   return withTrackClips(tracks, track.id, clips);
 }
@@ -220,7 +223,7 @@ export function splitClip(
   const found = findClip(tracks, clipId, 'splitClip');
   if (!found) return null;
   const { track, clip, clipIndex } = found;
-  if (!canSplitAt(clip, at, time.minDuration)) {
+  if (!canSplitAt(clip, at, time.minDuration, time.tempo)) {
     console.warn(
       `[waveform-playlist/engine] splitClip: cannot split clip "${clipId}" at ${at} s ` +
         `(clip range: ${clip.start} s to ${clip.start + clip.duration} s, minDuration: ${time.minDuration} s)`
@@ -228,11 +231,8 @@ export function splitClip(
     return null;
   }
 
-  const { left, right } = splitClipOp(clip, at);
-  // Give the halves a startTick if the original had one
-  const withTick = (half: TrackClip): TrackClip =>
-    clip.startTick !== undefined ? { ...half, startTick: time.tickAt(half.start) } : half;
+  const { left, right } = splitClipOp(clip, at, time.tempo);
   const clips: AnyClip[] = [...track.clips];
-  clips.splice(clipIndex, 1, withTick(left), withTick(right));
+  clips.splice(clipIndex, 1, halfOnTick(clip, left, time), halfOnTick(clip, right, time));
   return withTrackClips(tracks, track.id, clips);
 }
