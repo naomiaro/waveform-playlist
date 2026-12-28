@@ -405,7 +405,7 @@ function DemoControls({ children }: { children: React.ReactNode }) {
 
 export function ToneTransportExample() {
   const { theme } = useDocusaurusTheme();
-  const [firstSong] = useState(() => createSong(FIRST_CHOICE, PPQN));
+  const [firstSong] = useState(() => createSong(FIRST_CHOICE));
   const arrangement = useCreateArrangement(() => buildTracks(firstSong), {
     musicalTime: firstSong.musicalTime,
   });

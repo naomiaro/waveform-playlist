@@ -12,14 +12,14 @@ const TAGS = { tag: ['@webcomponents', '@midi', '@export'] };
 
 /** 240 bpm, and 120 from beat 4. */
 const STEP = [
-  { tick: 0, bpm: 240 },
-  { tick: 3840, bpm: 120 },
+  { beat: 0, bpm: 240 },
+  { beat: 4, bpm: 120 },
 ];
 const STEP_TIMES = [0.25, 0.5, 0.75, 1, 1.5, 2];
 /** The same, but it slows down evenly on the way to beat 4. */
 const GLIDE = [
-  { tick: 0, bpm: 240 },
-  { tick: 3840, bpm: 120, interpolation: 'linear' },
+  { beat: 0, bpm: 240 },
+  { beat: 4, bpm: 120, interpolation: 'linear' },
 ];
 const glided = (beat: number) =>
   beat <= 4 ? 2 * Math.log(8 / (8 - beat)) : 2 * Math.log(2) + (beat - 4) / 2;
@@ -97,7 +97,7 @@ const PROBE = `
       kind === 'midi'
         ? createMidiClip({ midiNotes, duration: 0.05, start: beat / 2 })
         : createClipFromSeconds({ audioBuffer, duration: 0.02, start: beat / 2 }));
-    editor.arrangement.setTracks([createTrack({ name: 't', kind: kind === 'audio' ? kind : 'midi', timebase: 'ticks', clips })]);
+    editor.arrangement.setTracks([createTrack({ name: 't', kind: kind === 'audio' ? kind : 'midi', timebase: 'beats', clips })]);
     editor.arrangement.setMusicalTime({ tempos, meters: [] });
     const starts = editor.arrangement.getTracks()[0].clips.map((clip) => clip.start);
 

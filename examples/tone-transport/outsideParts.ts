@@ -11,7 +11,7 @@ export type PartSwitches = Readonly<Record<PartId, boolean>>;
 /** The beat of the part in ticks, from 0: in bar 2, also in 3/4 and 6/8. */
 export const TICKS_BEAT = 5;
 
-/** `ppqn` is the adapter's: the part in ticks counts the ticks of a clip's `startTick`. */
+/** `ppqn` is the adapter's, and so the `PPQ` of Tone's Transport: the ticks of a beat in `"…i"`. */
 export const partList = (
   ppqn: number
 ): ReadonlyArray<{ readonly id: PartId; readonly label: string }> => [

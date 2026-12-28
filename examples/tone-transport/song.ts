@@ -21,7 +21,7 @@ const SAMPLE_RATE = 48000;
 export type PresetId = 'one' | 'step' | 'glide';
 export type MeterId = '4/4' | '3/4' | '6/8';
 
-interface PresetTempo extends Omit<TempoChange, 'tick'> {
+interface PresetTempo extends Omit<TempoChange, 'beat'> {
   readonly bar: number;
 }
 
@@ -59,41 +59,36 @@ export const presetBpm = (preset: PresetId): number => PRESET_TEMPOS[preset][0].
 /** A hit of the clips, in seconds of the song. */
 export interface Song {
   readonly musicalTime: MusicalTime;
-  readonly ppqn: number;
-  readonly ticksPerBar: number;
+  /** Quarter notes in a bar: 3 in 6/8. */
   readonly beatsPerBar: number;
-  readonly secondsAt: (tick: number) => number;
-  /** Not rounded. */
-  readonly tickAt: (seconds: number) => number;
+  readonly secondsAt: (beat: number) => number;
+  readonly beatAt: (seconds: number) => number;
   /** Every eighth note of the song has one. */
   readonly hits: readonly number[];
   readonly duration: number;
 }
 
-export function createSong({ preset, meter, bpm }: SongChoice, ppqn: number): Song {
+export function createSong({ preset, meter, bpm }: SongChoice): Song {
   const [numerator, denominator] = meter.split('/').map(Number);
   const beatsPerBar = (numerator * 4) / denominator;
-  const ticksPerBar = beatsPerBar * ppqn;
   const factor = bpm / presetBpm(preset);
   const musicalTime: MusicalTime = {
     tempos: PRESET_TEMPOS[preset].map(({ bar, bpm: tempo, ...rest }) => ({
       ...rest,
-      tick: bar * ticksPerBar,
+      beat: bar * beatsPerBar,
       bpm: tempo * factor,
     })),
-    meters: [{ tick: 0, numerator, denominator }],
+    meters: [{ beat: 0, numerator, denominator }],
   };
-  const tempo = tempoOf(musicalTime, ppqn);
+  const tempo = tempoOf(musicalTime);
   const eighths = BARS * beatsPerBar * 2;
   return {
     musicalTime,
-    ppqn,
-    ticksPerBar,
     beatsPerBar,
-    secondsAt: tempo.ticksToSeconds,
-    tickAt: tempo.secondsToTicks,
-    hits: Array.from({ length: eighths }, (_, i) => tempo.ticksToSeconds((i * ppqn) / 2)),
-    duration: tempo.ticksToSeconds(BARS * ticksPerBar),
+    secondsAt: tempo.beatToSeconds,
+    beatAt: tempo.secondsToBeat,
+    hits: Array.from({ length: eighths }, (_, i) => tempo.beatToSeconds(i / 2)),
+    duration: tempo.beatToSeconds(BARS * beatsPerBar),
   };
 }
 
@@ -121,17 +116,17 @@ function renderHits(duration: number, hits: readonly Hit[], decay = 0.025): Audi
 
 /** A click on every eighth, in clips of two bars that touch. */
 function clickClips(song: Song) {
-  const eighth = song.ppqn / 2;
+  const beats = 2 * song.beatsPerBar;
   return Array.from({ length: BARS / 2 }, (_, i) => {
-    const from = i * 2 * song.ticksPerBar;
+    const from = i * beats;
     const start = song.secondsAt(from);
-    const duration = song.secondsAt(from + 2 * song.ticksPerBar) - start;
-    const hits = Array.from({ length: (2 * song.ticksPerBar) / eighth }, (_, n): Hit => {
-      const tick = n * eighth;
-      const isBar = tick % song.ticksPerBar === 0;
-      const isBeat = tick % song.ppqn === 0;
+    const duration = song.secondsAt(from + beats) - start;
+    const hits = Array.from({ length: beats * 2 }, (_, n): Hit => {
+      const beat = n / 2;
+      const isBar = beat % song.beatsPerBar === 0;
+      const isBeat = beat % 1 === 0;
       return {
-        at: song.secondsAt(from + tick) - start,
+        at: song.secondsAt(from + beat) - start,
         hertz: isBar ? 1600 : 1100,
         level: isBar ? 0.5 : isBeat ? 0.35 : 0.12,
       };
@@ -151,7 +146,7 @@ function kickClips(song: Song) {
   return Array.from({ length: BARS }, (_, i) =>
     createClipFromSeconds({
       audioBuffer: buffer,
-      start: song.secondsAt(i * song.ticksPerBar),
+      start: song.secondsAt(i * song.beatsPerBar),
       name: `Kick ${i + 1}`,
     })
   );

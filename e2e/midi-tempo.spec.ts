@@ -27,7 +27,7 @@ const PROBE = `
     name: 'Notes', kind: 'midi', clips: [createMidiClip({ midiNotes, start: 1, duration: 2 })],
   });
   const musicalTime = {
-    ppqn: 960, tempos: [{ tick: 0, bpm: 120 }, { tick: 7680, bpm: 60 }], meters: [],
+    tempos: [{ beat: 0, bpm: 120 }, { beat: 8, bpm: 60 }], meters: [],
   };
   function App() {
     const arrangement = useCreateArrangement(() => [track], { musicalTime });
@@ -105,10 +105,10 @@ test.describe('MIDI notes under several tempos', TAGS, () => {
         arrangement: { setMusicalTime(time: object): void };
       };
       const tempos = [
-        { tick: 0, bpm: 120 },
-        { tick: 3840, bpm: 60 },
+        { beat: 0, bpm: 120 },
+        { beat: 4, bpm: 60 },
       ];
-      arrangement.setMusicalTime({ ppqn: 960, tempos, meters: [] });
+      arrangement.setMusicalTime({ tempos, meters: [] });
     });
     await expectDrawn(page, 300, [0, 50, 100, 200]);
   });

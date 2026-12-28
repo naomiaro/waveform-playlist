@@ -132,13 +132,12 @@ export class SyncMeter {
   }
 
   read(parts: OutsideParts | null): SyncReadout {
-    const { ppqn, beatsPerBar, tickAt, secondsAt } = this._song;
+    const { beatsPerBar, beatAt, secondsAt } = this._song;
     const transport = this._tone.getTransport();
     const clock = this._clock();
-    const songTick = clock ? tickAt(clock.position) : 0;
-    const songBeats = songTick / ppqn;
+    const songBeats = clock ? beatAt(clock.position) : 0;
     const toneBeats = clock ? transport.getTicksAtTime(clock.now) / transport.PPQ : 0;
-    const eighth = secondsAt(songTick + ppqn / 2) - secondsAt(songTick);
+    const eighth = secondsAt(songBeats + 0.5) - secondsAt(songBeats);
     const worst = (events: readonly OutsideEvent[]) =>
       events.reduce((max, { distanceMs }) => Math.max(max, Math.abs(distanceMs)), 0);
     const byPart = Object.fromEntries(
@@ -147,10 +146,10 @@ export class SyncMeter {
         worst(this._events.filter((event) => event.part === part)),
       ])
     );
-    const bellMs = this._worstFrom('bell', secondsAt(2 * beatsPerBar * ppqn));
-    const ticksMs = this._worstFrom('ticks', secondsAt(TICKS_BEAT * ppqn));
+    const bellMs = this._worstFrom('bell', secondsAt(2 * beatsPerBar));
+    const ticksMs = this._worstFrom('ticks', secondsAt(TICKS_BEAT));
     const loop = this._player.loop();
-    const loopBeats = loop ? (tickAt(loop.end) - tickAt(loop.start)) / ppqn : 0;
+    const loopBeats = loop ? beatAt(loop.end) - beatAt(loop.start) : 0;
     // At a loop's end Tone's position goes back with its next update, up to 50 ms on.
     const isBeforeWrap = loop !== null && Math.abs(toneBeats - songBeats - loopBeats) < 0.2;
     const beatsApart = toneBeats - songBeats - (isBeforeWrap ? loopBeats : 0);

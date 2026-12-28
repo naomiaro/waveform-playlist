@@ -17,6 +17,7 @@ export interface DemoOptions {
     setMusicalTime(time: MusicalTime): void;
     setTracks(tracks: readonly ArrangementTrack[]): void;
   };
+  /** The adapter's, for the parts in ticks. */
   readonly ppqn: number;
   readonly choice: SongChoice;
   readonly switches: PartSwitches;
@@ -36,7 +37,7 @@ export class ToneTransportDemo {
     this._options = options;
     this._choice = choice;
     this._switches = switches;
-    this._song = createSong(choice, ppqn);
+    this._song = createSong(choice);
     this._meter = new SyncMeter(tone, player, this._song);
     this._parts = createOutsideParts(tone, switches, ppqn, this._meter.onEvent);
     tone.getTransport().on('start', this._onStart);
@@ -56,17 +57,17 @@ export class ToneTransportDemo {
 
   /** The seconds of the loop button's bars. */
   get loop(): { start: number; end: number } {
-    const { secondsAt, ticksPerBar } = this._song;
+    const { secondsAt, beatsPerBar } = this._song;
     return {
-      start: secondsAt((LOOP_BARS.from - 1) * ticksPerBar),
-      end: secondsAt((LOOP_BARS.to - 1) * ticksPerBar),
+      start: secondsAt((LOOP_BARS.from - 1) * beatsPerBar),
+      end: secondsAt((LOOP_BARS.to - 1) * beatsPerBar),
     };
   }
 
   /** At rest only: the arrangement throws for another tempo while it plays, and nothing has changed. */
   setChoice(choice: SongChoice): void {
     const isSameBars = choice.meter === this._choice.meter && choice.preset === this._choice.preset;
-    const song = createSong(choice, this._options.ppqn);
+    const song = createSong(choice);
     applySong(this._options.arrangement, song);
     this._choice = choice;
     this._song = song;
@@ -91,7 +92,8 @@ export class ToneTransportDemo {
 
   /** The outside parts of the whole song, to mix with the editor's export. */
   renderOutside(duration: number, sampleRate: number): Promise<AudioBuffer> {
-    return renderOutsideParts(this._options.tone, this._switches, duration, sampleRate, this._song);
+    const { tone, ppqn } = this._options;
+    return renderOutsideParts(tone, this._switches, duration, sampleRate, this._song, ppqn);
   }
 
   dispose(): void {
