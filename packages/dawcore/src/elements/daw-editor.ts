@@ -4572,14 +4572,13 @@ export class DawEditorElement
    */
   private _rehomeClip(trackId: TrackId, clipEl: ClipElement): boolean {
     const clipId = clipEl.clipId;
-    // Declared here already (its own deferred connect, a move inside the
-    // track, an Undo that left the element here): not a move.
-    if (this._extras.get(trackId)?.peaksSrc.has(clipId)) return true;
+    const takenHere = this._extras.get(trackId)?.peaksSrc.get(clipId);
     // The children declare the own arrangement (P7), also while a handed-in
     // one is played.
     const arrangement = this._ownArrangement;
     // Back in the track that holds its clip (the page moved it back after an
-    // Undo of its move): what the other tracks took comes here.
+    // Undo of its move, or after another track refused it): what the other
+    // tracks took comes here.
     if (
       arrangement.getTracks().some((t) => t.id === trackId && t.clips.some((c) => c.id === clipId))
     ) {
@@ -4589,9 +4588,12 @@ export class DawEditorElement
         peaksSrc = extras.peaksSrc.get(clipId) ?? peaksSrc;
         this._forgetClip(id, clipId);
       }
-      this._takeClip(trackId, clipId, peaksSrc);
+      if (takenHere === undefined) this._takeClip(trackId, clipId, peaksSrc);
       return true;
     }
+    // Declared here already (its own deferred connect, a move inside the
+    // track, an Undo that left the element here): not a move.
+    if (takenHere !== undefined) return true;
     const fromTrackId = trackHoldingClip(arrangement, clipId, trackId);
     if (!fromTrackId) {
       // Taken by another track of this editor and not held now: that one forgets it.

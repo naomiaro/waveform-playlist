@@ -82,7 +82,7 @@ export function moveClipToTrack(
   try {
     assertClipsOfTrackKind({ ...to, clips: [...to.clips, clip] });
   } catch (err) {
-    return err instanceof Error ? err : new Error(String(err));
+    return asError(err);
   }
   const overlap = clipOverlapError(to.name || 'Untitled', to.clips, clip, clip.name || clipId);
   if (overlap) return overlap;
@@ -99,14 +99,47 @@ export function moveClipToTrack(
     update(fromTrackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
     update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
-    // The put-back goes past a throwing adapter too (#1224): the refusal is
-    // still what is returned.
-    if (own) callPastAdapter(arrangement, () => arrangement.abortTransaction());
-    return err instanceof Error ? err : new Error(String(err));
+    return takeBack(arrangement, own, new Map([[fromTrackId, [clip]]]), err);
   }
   if (own) arrangement.commitTransaction();
   return null;
 }
+
+/**
+ * A move was refused after its clips had left their tracks (`homes`), which only
+ * an edit made by a subscriber in between can cause. The editor's own step is
+ * aborted. In the app's transaction there is none to abort, so each clip that no
+ * track holds goes back to its old one. Both go past a throwing adapter (#1224).
+ * Returns the error to report.
+ */
+function takeBack(
+  arrangement: Arrangement,
+  own: boolean,
+  homes: ReadonlyMap<TrackId, readonly AnyClip[]>,
+  cause: unknown
+): Error {
+  if (own) {
+    callPastAdapter(arrangement, () => arrangement.abortTransaction());
+    return asError(cause);
+  }
+  try {
+    for (const [trackId, clips] of homes) {
+      const held = new Set(arrangement.getTracks().flatMap((t) => t.clips.map((c) => c.id)));
+      const lost = clips.filter((c) => !held.has(c.id));
+      if (lost.length === 0) continue;
+      updateTrackPastAdapter(arrangement, trackId, (t) => ({
+        ...t,
+        clips: [...t.clips, ...lost],
+      }));
+    }
+  } catch (err) {
+    // The old place is taken too: this is why the clip is on no track.
+    return asError(err);
+  }
+  return asError(cause);
+}
+
+const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
 
 /** The error for a clip that cannot enter `to`, whose clips would be `clips` with it; or null. */
 function entryError(to: ArrangementTrack, clips: readonly AnyClip[], clip: AnyClip): Error | null {
@@ -125,7 +158,7 @@ function entryError(to: ArrangementTrack, clips: readonly AnyClip[], clip: AnyCl
  * app's transaction when one is open). The page may have changed either track
  * from an event of the entry, so everything is read from the arrangement as it
  * is now. A clip that no longer fits is refused before anything changes, and
- * stays on its track.
+ * stays on its track. See `takeBack` for a refusal that comes later.
  */
 export function takeOverClips(
   arrangement: Arrangement,
@@ -163,8 +196,10 @@ export function takeOverClips(
       clips: withMovedClips(declared, t.clips, moving),
     }));
   } catch (err) {
-    if (own) callPastAdapter(arrangement, () => arrangement.abortTransaction());
-    const error = err instanceof Error ? err : new Error(String(err));
+    const homes = new Map(
+      [...from].map(([id, clipIds]) => [id, moving.filter((c) => clipIds.has(c.id))])
+    );
+    const error = takeBack(arrangement, own, homes, err);
     return [...refused, ...moving.map(({ id }) => ({ clipId: id, error }))];
   }
   if (own) arrangement.commitTransaction();
