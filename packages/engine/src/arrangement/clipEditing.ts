@@ -32,6 +32,7 @@ import {
   timesAfterTrim,
   trackClipSpans,
 } from '../operations/clipOperations';
+import type { ClipTimes } from '../operations/clipOperations';
 import { songTempoOf } from '../musicalTime';
 import { isClipInPlace, trackOfClip } from './clipEdits';
 import type { Arrangement } from './types';
@@ -77,17 +78,13 @@ export function clipFacts(tracks: Tracks, clipId: ClipId, untitled: string): Cli
 }
 
 /** A move or a trim of a clip: what a held key has made so far, or one that is being made. */
-export interface ClipEdit {
+export interface ClipEdit extends ClipTimes {
   readonly trackId: TrackId;
   readonly clipId: ClipId;
   /** `'move'`, or the edge that is trimmed. */
   readonly part: ClipStep['part'];
   /** What `moveClip` and `trimClip` are given, in seconds. */
   readonly delta: number;
-  /** The clip's times with the edit made. */
-  readonly start: number;
-  readonly duration: number;
-  readonly offset: number;
 }
 
 /** How far one step goes in the view: times in seconds. */
@@ -191,9 +188,9 @@ function editOf(
   tempo: SnapTempo
 ): ClipEdit {
   const delta = clipTimeSeconds(units);
-  const { start, duration, offset } =
+  const times =
     part === 'move' ? timesAfterMove(clip, delta, tempo) : timesAfterTrim(clip, part, delta, tempo);
-  return { trackId, clipId: clip.id, part, delta, start, duration, offset };
+  return { trackId, clipId: clip.id, part, delta, ...times };
 }
 
 /** Which key it is, also when Shift comes up before it. */

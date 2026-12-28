@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import type { AudioClip, MidiClip } from '@waveform-playlist/core';
+import type { AudioClip, NewMidiClip } from '@waveform-playlist/core';
 import { moveClipToTrack } from '../interactions/clip-rehome';
 import { sampleClip, sampleMidiClip } from './helpers/samples';
 
@@ -19,9 +19,9 @@ function clip(id: string, startSample: number, extra: Partial<AudioClip> = {}): 
 const layout = (arrangement: Arrangement) =>
   arrangement.getTracks().map((t) => [t.id, t.clips.map((c) => c.id)]);
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
-function midiClip(id: string, startSample: number): MidiClip {
+function midiClip(id: string, startSample: number): NewMidiClip {
   return { ...sampleMidiClip({ startSample, durationSamples: 48000, midiNotes: NOTES }), id };
 }
 

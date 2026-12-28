@@ -58,7 +58,7 @@ describe('daw-editor: no end of the timeline (#851)', () => {
     // One 2-second MIDI note → timeline duration 2s, no fetch/decode needed.
     await editor.addTrack({
       name: 'midi',
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 2, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 4, velocity: 0.8 }] },
     });
     await editor.updateComplete;
     // Mock RAF only AFTER setup — connectedCallback paths defer via real RAF.

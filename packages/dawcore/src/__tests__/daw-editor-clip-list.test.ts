@@ -1214,43 +1214,85 @@ describe('a MIDI clip', () => {
     const { editor } = mounted;
     await editor.addTrack({
       name: 'Keys',
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 1.5, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 1, durationBeats: 3, velocity: 0.8 }] },
     });
     await editor.updateComplete;
     const name = mounted.arrangement.getTracks()[0].clips[0].name ?? '';
-    const roll = () =>
-      option(mounted, name).querySelector('daw-piano-roll') as HTMLElement & {
-        clipOffsetSeconds: number;
-        length: number;
-      };
+    const roll = () => option(mounted, name).querySelector('daw-piano-roll')!;
+    /** How far before the clip's edge the notes begin, in seconds: a pixel is 0.01 s. */
+    const cut = () => -roll().pixelAtBeat!(0) / 100;
+    // The edges are on ticks, 1920 a second at 120 bpm: 0.01 s is 19 of them.
+    const step = 19 / 1920;
     const [start, duration] = times(mounted, name);
     await focus(mounted, name);
     down(mounted, ']');
     await editor.updateComplete;
-    expect(roll().clipOffsetSeconds).toBe(0.01);
+    expect(cut()).toBeCloseTo(step, 9);
     up(mounted, ']');
-    expect(times(mounted, name)).toEqual([start + 0.01, duration - 0.01]);
+    expect(times(mounted, name)).toEqual([
+      expect.closeTo(start + step, 8),
+      expect.closeTo(duration - step, 8),
+    ]);
     await editor.updateComplete;
     const handle = option(mounted, name).querySelector('[data-boundary-edge=left]')!;
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
-    expect(roll().clipOffsetSeconds).toBeCloseTo(0.21, 9);
+    expect(cut()).toBeCloseTo(step + 0.2, 8);
     expect(roll().length).toBe(parseFloat(option(mounted, name).style.width));
     timeline(mounted).dispatchEvent(pointer('pointercancel', 120));
-    expect(roll().clipOffsetSeconds).toBe(0.01);
+    expect(cut()).toBeCloseTo(step, 9);
     handle.dispatchEvent(pointer('pointerdown', 100));
     timeline(mounted).dispatchEvent(pointer('pointermove', 120));
     timeline(mounted).dispatchEvent(pointer('pointerup', 120));
-    expect(times(mounted, name)[0]).toBeCloseTo(start + 0.21, 9);
+    expect(times(mounted, name)[0]).toBeCloseTo(start + step + 0.2, 8);
     await editor.updateComplete;
     const { length } = roll();
     const end = option(mounted, name).querySelector('[data-boundary-edge=right]')!;
     end.dispatchEvent(pointer('pointerdown', 200));
     timeline(mounted).dispatchEvent(pointer('pointermove', 180));
-    expect([roll().clipOffsetSeconds, roll().length]).toEqual([
-      expect.closeTo(0.21, 9),
-      length - 20,
-    ]);
+    expect([cut(), roll().length]).toEqual([expect.closeTo(step + 0.2, 8), length - 20]);
     timeline(mounted).dispatchEvent(pointer('pointercancel', 180));
+  });
+
+  it('moved over another tempo, by the pointer and by a key, is as wide as the release makes it', async () => {
+    const mounted = await setup({ html: '' });
+    const { editor } = mounted;
+    const tempos = [
+      { tick: 0, bpm: 120 },
+      { tick: 1920, bpm: 60 },
+    ];
+    mounted.arrangement.setMusicalTime({ tempos, meters: [] });
+    await editor.addTrack({
+      name: 'Keys',
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 0.8 }] },
+    });
+    await editor.updateComplete;
+    const name = mounted.arrangement.getTracks()[0].clips[0].name ?? '';
+    const drawn = () => {
+      const box = option(mounted, name);
+      const roll = box.querySelector('daw-piano-roll')!;
+      const beats = [0, 1, 2].map((beat) => Math.round(roll.pixelAtBeat!(beat)));
+      return { left: box.style.left, width: box.style.width, length: roll.length, beats };
+    };
+    expect(drawn()).toMatchObject({ width: '100px', beats: [0, 50, 100] });
+
+    const header = option(mounted, name).querySelector('.clip-header')!;
+    header.dispatchEvent(pointer('pointerdown', 10));
+    timeline(mounted).dispatchEvent(pointer('pointermove', 60));
+    const dragged = drawn();
+    // Half a second later: a beat at 120 bpm, then one at 60.
+    expect(dragged).toEqual({ left: '50px', width: '150px', length: 150, beats: [0, 50, 150] });
+    timeline(mounted).dispatchEvent(pointer('pointerup', 60));
+    await editor.updateComplete;
+    expect(drawn()).toEqual(dragged);
+
+    await focus(mounted, name);
+    down(mounted, 'ArrowRight', { shiftKey: true });
+    await editor.updateComplete;
+    const held = drawn();
+    expect(held).not.toEqual(dragged);
+    up(mounted, 'ArrowRight');
+    await editor.updateComplete;
+    expect(drawn()).toEqual(held);
   });
 });

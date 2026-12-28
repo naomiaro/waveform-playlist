@@ -48,6 +48,8 @@ export {
 export type { ClipOverlap } from './validate';
 export { clipFacts, clipRows, createClipEditing } from './clipEditing';
 export { isClipInPlace } from './clipEdits';
+export { midiClipAt } from './midiPlaces';
+export { songTempoOf } from '../musicalTime';
 export type {
   ClipEdit,
   ClipEditing,

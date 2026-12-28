@@ -32,7 +32,6 @@ beforeAll(async () => {
   await import('../elements/daw-annotation');
   await import('../elements/daw-annotation-track');
   await import('../elements/daw-player');
-  await import('../elements/daw-piano-roll');
 });
 
 afterAll(() => {
@@ -71,8 +70,6 @@ const DRAWN: Array<[string, string, string, number, string, number]> = [
   ['daw-player', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64', 64],
   ['daw-player', 'bar-width', 'barWidth', 1, '3px', 3],
   ['daw-player', 'bar-gap', 'barGap', 0, '.5', 0.5],
-  ['daw-piano-roll', 'samples-per-pixel', 'samplesPerPixel', 1024, '512', 512],
-  ['daw-piano-roll', 'sample-rate', 'sampleRate', 48000, '44100Hz', 44100],
 ];
 
 describe.each(DRAWN)(

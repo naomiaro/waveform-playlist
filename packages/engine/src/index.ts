@@ -70,6 +70,9 @@ export type {
   ClipStepView,
 } from './arrangement';
 
+// Where a MIDI clip is at the tempo of a song: for the two editors
+export { midiClipAt, songTempoOf } from './arrangement';
+
 // The MIDI tracks of an export: for the two editors
 export { prepareExportMidi, warnMidiLeftOut } from './exportMidi';
 export type { ExportMidi } from './exportMidi';

@@ -217,7 +217,7 @@ describe('editor.tracks lists a waiting track as a copy', () => {
   it('a write to a listed clip does not change what the track enters with', async () => {
     const ed: Editor = await mountEditor({ adapter: null, before: (e) => stubPeakPipeline(e) });
     editors.push(ed);
-    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     const trackPromise = ed.addTrack({
       name: 'W',
       kind: 'midi',

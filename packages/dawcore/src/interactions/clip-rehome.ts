@@ -10,6 +10,7 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import { isMidiClip, trackKind } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
+  NewTrack,
   ClipId,
   LoadingClip,
   TrackClip,
@@ -163,7 +164,7 @@ function entryError(to: ArrangementTrack, clips: readonly AnyClip[], clip: AnyCl
  */
 export function takeOverClips(
   arrangement: Arrangement,
-  declared: ArrangementTrack,
+  declared: NewTrack,
   from: ReadonlyMap<TrackId, ReadonlySet<ClipId>>
 ): RefusedClip[] {
   const tracks = arrangement.getTracks();
@@ -220,7 +221,7 @@ const trackGone = (trackId: TrackId): Error =>
  * it does when the file arrives later.
  */
 function withMovedClips(
-  declared: ArrangementTrack,
+  declared: NewTrack,
   held: readonly AnyClip[],
   moving: readonly AnyClip[]
 ): AnyClip[] {

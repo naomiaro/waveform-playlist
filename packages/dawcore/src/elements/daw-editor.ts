@@ -6,6 +6,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import type {
   AnnotationData,
   ArrangementTrack,
+  NewTrack,
   AudioClip,
   ClipSegment,
   ClipTrack,
@@ -15,6 +16,8 @@ import type {
   TrackKind,
   LoadingClip,
   MidiClip,
+  NotesPlace,
+  PixelAtBeat,
   PeakData,
   SnapTo,
   MeterEntry,
@@ -78,8 +81,7 @@ import {
   isSnapTo,
   isValidPpqn,
   isValidTempo,
-  midiSourceSeconds,
-  validMidiNotes,
+  beatPixels,
   latencySamples,
   microphoneRefusal,
   refuseSignalAsOptions,
@@ -158,6 +160,9 @@ import {
   announceArrangement,
   announceFailure,
   attachPlayback,
+  playStateChanged,
+  songTempoOf,
+  midiClipAt,
   callPastAdapter,
   clipFacts,
   clipRows,
@@ -220,6 +225,7 @@ import {
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
 import { AnnouncingElement, announcementStyles } from './announcing-element';
+import type { EntryGroup } from '../interactions/entry-group';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
@@ -497,6 +503,9 @@ const clipHeaderName = (name: string) => html`<span title=${name}>${name}</span>
 /** The tempo of a timeline that was given none. */
 const DEFAULT_BPM = 120;
 const firstBpm = (tempos: MusicalTime['tempos']): number => tempos[0]?.bpm ?? DEFAULT_BPM;
+
+/** The times a clip's box is drawn from. A MIDI clip's length in ticks counts before its seconds. */
+type DrawnTimes = Pick<TrackClip, 'start' | 'duration' | 'startTick' | 'durationTicks'>;
 
 type TempoConversions = Pick<SnapTempo, 'secondsToTicks' | 'ticksToSeconds'>;
 
@@ -1421,6 +1430,8 @@ export class DawEditorElement
     this._follow(this._ownArrangement);
     this._playback.subscribe(() => {
       this._followPlayState();
+      // An undo that brings back another tempo is there at rest only.
+      playStateChanged(this._arrangement);
       this.requestUpdate();
     });
     // The scroll area's tabindex by core's rule: a Tab stop while it
@@ -1734,7 +1745,7 @@ export class DawEditorElement
    * The queued tracks of one user call (a drop, `loadFiles()`, `loadMidi()`)
    * share a token: they enter together as one undo step (#994).
    */
-  private _entryGroups = new Map<string, object>();
+  private _entryGroups = new Map<string, EntryGroup>();
   /**
    * `<daw-track>` elements the editor's `removeTrack()` took out of the
    * page while connected: their removal is the user's edit, one undo step.
@@ -2304,6 +2315,10 @@ export class DawEditorElement
     const edit = this._clips.edit;
     if (edit?.clipId !== clip.id) return clip;
     const { part, start, duration, offset } = edit;
+    if (isMidiClip(clip)) {
+      const { startTick, durationTicks, offsetTicks } = edit;
+      return { ...clip, start, duration, offset, startTick, durationTicks, offsetTicks };
+    }
     // The tick is of the start the clip had.
     const startTick = part === 'right' ? clip.startTick : undefined;
     return { ...clip, start, duration, offset, startTick };
@@ -3246,9 +3261,9 @@ export class DawEditorElement
    */
   private _takeOverMovedClips(
     trackId: TrackId,
-    track: ArrangementTrack
+    track: NewTrack
   ): {
-    track: ArrangementTrack;
+    track: NewTrack;
     from: Map<TrackId, Set<ClipId>>;
     movedIds: Set<ClipId>;
     refused: Array<{ clipId: ClipId; error: Error }>;
@@ -3258,12 +3273,14 @@ export class DawEditorElement
     const refused: Array<{ clipId: ClipId; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
-    const clips: (TrackClip | LoadingClip)[] = [];
+    const clips: NewTrack['clips'][number][] = [];
+    const tempo = songTempoOf(this._arrangement);
+    const placed = (c: NewTrack['clips'][number]) => (isMidiClip(c) ? midiClipAt(c, tempo) : c);
     // Where each later clip will be: the held clip for one that moves in; one
     // held of the other kind is refused and will be nowhere on this track.
-    const finalOf = (c: TrackClip | LoadingClip): (TrackClip | LoadingClip)[] => {
+    const finalOf = (c: NewTrack['clips'][number]): (TrackClip | LoadingClip)[] => {
       const held = this._heldElsewhere(trackId, c.id);
-      if (!held) return [c];
+      if (!held) return [placed(c)];
       return isMidiClip(held) === (kind === 'midi') ? [held] : [];
     };
     for (const [i, clip] of track.clips.entries()) {
@@ -3273,7 +3290,7 @@ export class DawEditorElement
         clips.push(clip);
         continue;
       }
-      const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
+      const neighbours = [...clips.map(placed), ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
         clipKindError(track.name || 'Untitled', kind, isMidiClip(held), held.name || held.id) ??
         clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
@@ -4930,20 +4947,17 @@ export class DawEditorElement
     ) {
       return;
     }
-    const midiNotes = validMidiNotes(values.midiNotes ?? []);
     // Duration 0 (the attribute removed) keeps the clip's length, as for
     // an audio clip: the default length is taken only when a clip enters.
     const duration = values.duration > 0 ? values.duration : clip.duration;
+    // Ticks count before seconds: a time that is given leaves its ticks.
     this._replaceClip(trackId, clip.id, {
       ...clip,
       ...placeFrom(clip, start),
-      offset,
-      duration,
-      // The source covers the clip's window, so an offset change never runs
-      // a MIDI clip past it (#1093); an audio clip's source is its audio.
-      sourceDuration: midiSourceSeconds(midiNotes, { start, offset, duration }),
+      ...(!sameTime(offset, clip.offset) && { offset, offsetTicks: undefined }),
+      ...(!sameTime(duration, clip.duration) && { duration, durationTicks: undefined }),
       name: values.name || clip.name,
-      midiNotes,
+      midiNotes: values.midiNotes ?? [],
       midiChannel: values.midiChannel ?? undefined,
       midiProgram: values.midiProgram ?? undefined,
     });
@@ -5266,7 +5280,7 @@ export class DawEditorElement
     for (const id of ordered.filter(isPageTrack)) this._enterTrack(id);
     // The others in queue order; a call's group enters at its first track, as one step.
     const others = ordered.filter((id) => !isPageTrack(id));
-    const enteredGroups = new Set<object>();
+    const enteredGroups = new Set<EntryGroup>();
     for (const id of others) {
       const group = this._entryGroups.get(id);
       if (!group) {
@@ -5276,8 +5290,15 @@ export class DawEditorElement
       if (enteredGroups.has(group)) continue;
       enteredGroups.add(group);
       const members = others.filter((other) => this._entryGroups.get(other) === group);
-      this._inOneStep([this._arrangement], () => {
-        for (const member of members) this._enterTrack(member, true);
+      const undoable = group.undoable !== false;
+      this._inOneStep(undoable ? [this._arrangement] : [], () => {
+        try {
+          group.beforeEntry?.(this._arrangement);
+        } catch (error) {
+          for (const member of members) this._abortEntry(member, error);
+          return;
+        }
+        for (const member of members) this._enterTrack(member, undoable);
       });
     }
     for (const id of others) this._entryGroups.delete(id);
@@ -5344,8 +5365,12 @@ export class DawEditorElement
     if (declared && 'element' in declared && bothOnAudioTrack(declared.element)) {
       warnBothDrawnAsSpectrogram();
     }
-    const built = buildArrangementTrack(trackId, descriptor, this._mixOf(trackId), (clipId) =>
-      this._heldElsewhere(trackId, clipId)
+    const built = buildArrangementTrack(
+      trackId,
+      descriptor,
+      this._mixOf(trackId),
+      songTempoOf(this._arrangement),
+      (clipId) => this._heldElsewhere(trackId, clipId)
     );
     // From here the arrangement holds it; the editor keeps only what the
     // arrangement has no field for (#848 PR 3).
@@ -5441,7 +5466,12 @@ export class DawEditorElement
   private _replaceShorthandClips(trackId: TrackId, trackEl: DawTrackElement): void {
     const descriptor = this._readTrackDescriptor(trackEl);
     if (!this._isEntered(trackId) || descriptor.clips.some(isDomClip)) return;
-    const built = buildArrangementTrack(trackId, descriptor, DEFAULT_TRACK_MIX);
+    const built = buildArrangementTrack(
+      trackId,
+      descriptor,
+      DEFAULT_TRACK_MIX,
+      songTempoOf(this._arrangement)
+    );
     const extras = this._extras.get(trackId);
     if (extras) {
       this._extras = new Map(this._extras).set(trackId, {
@@ -5660,7 +5690,7 @@ export class DawEditorElement
    * it has entered. The files of one `group` (one drop, one `loadFiles()`
    * call) are one undo step together (#994); without a group, no step.
    */
-  _addDroppedFile(file: File, group?: object): DroppedFileEntry {
+  _addDroppedFile(file: File, group?: EntryGroup): DroppedFileEntry {
     const trackId = createTrackId();
     const name = file.name.replace(/\.\w+$/, '');
     const descriptor: StoredTrackDescriptor = {
@@ -6200,8 +6230,8 @@ export class DawEditorElement
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
-   * they are one undo step together (#994); without one, no step.
-   * `adapterErrorRejects` (addTrack only): a track that entered while the
+   * they enter together, as one undo step (#994) unless it says otherwise; without
+   * one, no step. `adapterErrorRejects` (addTrack only): a track that entered while the
    * playout adapter threw rejects with the adapter's error and stays.
    * `loadMidi()` leaves it out and takes the error with
    * `_takeEntryAdapterError`: it removes every track of the call then.
@@ -6209,7 +6239,7 @@ export class DawEditorElement
   _addTrack(
     given: TrackConfig = {},
     options: EditorCallOptions = {},
-    group?: object,
+    group?: EntryGroup,
     adapterErrorRejects = false
   ): Promise<TrackId> {
     // A volume or pan the rules refuse is left out, with a warning (#980).
@@ -7760,11 +7790,7 @@ export class DawEditorElement
 
   /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
    *  the grid uses ticks directly, before the zoom is rounded to whole samples. */
-  private _clipBox(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
-    rate: number,
-    spp: number
-  ) {
+  private _clipBox(clip: DrawnTimes, rate: number, spp: number) {
     if (this.scaleMode === 'beats') {
       const { startTick, endTick } = this._playedTicks(clip);
       const clipLeft = Math.round(startTick / this.ticksPerPixel);
@@ -7778,7 +7804,7 @@ export class DawEditorElement
   }
 
   /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
-  _clipWidth(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
+  _clipWidth(clip: DrawnTimes, spp: number): number {
     return this._clipBox(clip, this.effectiveSampleRate, spp).width;
   }
 
@@ -7802,14 +7828,18 @@ export class DawEditorElement
   }
 
   /** From where to where a clip plays: in ticks, and the seconds of the first. */
-  private _playedTicks(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>) {
+  private _playedTicks(clip: DrawnTimes) {
     const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
     const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
-    return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
+    const endTick =
+      clip.startTick !== undefined && clip.durationTicks !== undefined
+        ? startTick + clip.durationTicks
+        : this._secondsToTicks(start + clip.duration);
+    return { startTick, start, endTick };
   }
 
   /** @internal The times of the ticks under a clip (`ClipBoxHost`). */
-  _tempoUnder(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
+  _tempoUnder(clip: DrawnTimes): readonly TempoEdge[] {
     if (this.scaleMode !== 'beats') return [];
     const { startTick, endTick } = this._playedTicks(clip);
     if (this._hasTempoSegments) return this._tempoSteps.edges(startTick, endTick);
@@ -7819,7 +7849,7 @@ export class DawEditorElement
   /** The stretches of even tempo of a clip under a changing one, and the pixels each
    *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
   private _segmentsOf(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
+    clip: DrawnTimes,
     positionAt: (seconds: number) => number,
     length: number
   ): ClipSegment[] {
@@ -7845,19 +7875,36 @@ export class DawEditorElement
   private readonly _keptSegments = new KeptByClip<ClipSegment[]>();
 
   /**
-   * The segments of a clip counted in seconds from its start, for its notes and its
-   * spectrogram: the same list until the clip, the zoom or the tempo is another one.
+   * The segments of a clip counted in seconds from its start, for its spectrogram:
+   * the same list until the clip, the zoom or the tempo is another one.
    * Undefined where one zoom does for the whole clip. The times of a trim drag have no id
    * (`ClipPointerHost`).
    * @internal
    */
   _secondsSegments(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'> & Partial<Pick<TrackClip, 'id'>>
+    clip: DrawnTimes & Partial<Pick<TrackClip, 'id'>>
   ): readonly ClipSegment[] | undefined {
     if (!this._hasTempoSegments) return undefined;
     const key = [this._tempoSteps.stamp, this.ticksPerPixel];
     return this._keptSegments.get(clip, key, () =>
       this._segmentsOf(clip, (seconds) => seconds, clip.duration)
+    );
+  }
+
+  private readonly _keptBeats = new KeptByClip<PixelAtBeat>();
+
+  /**
+   * Where the beats of a MIDI clip are drawn, for its notes: the same function until
+   * the clip or the zoom is another one (a tempo change makes every MIDI clip a new
+   * object). The times of a drag have no id.
+   * @internal
+   */
+  _pixelAtBeat(clip: NotesPlace & { readonly id?: ClipId }): PixelAtBeat {
+    const { scaleMode, ticksPerPixel } = this;
+    const pixelsPerSecond = this.effectiveSampleRate / this._exactSpp;
+    const axis = scaleMode === 'beats' ? { ticksPerPixel } : { pixelsPerSecond };
+    return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () =>
+      beatPixels(clip, axis, songTempoOf(this._arrangement))
     );
   }
 
@@ -7871,6 +7918,7 @@ export class DawEditorElement
   private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
     const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
     this._keptSegments.keepOnly(ids);
+    this._keptBeats.keepOnly(ids);
     this._peakPipeline.keepOnly(ids);
   }
 
@@ -8157,12 +8205,9 @@ export class DawEditorElement
                               ? html`<daw-piano-roll
                                   style="position:absolute;left:0;top:${hdrH}px;"
                                   .midiNotes=${clip.midiNotes ?? []}
-                                  .length=${peakData?.length ?? width}
+                                  .length=${width}
                                   .waveHeight=${chH * channels.length}
-                                  .samplesPerPixel=${this._exactSpp}
-                                  .sampleRate=${this.effectiveSampleRate}
-                                  .clipOffsetSeconds=${clip.offset ?? 0}
-                                  .segments=${this._secondsSegments(clip)}
+                                  .pixelAtBeat=${this._pixelAtBeat(clip)}
                                   .visibleStart=${this._viewport.visibleStart}
                                   .visibleEnd=${this._viewport.visibleEnd}
                                   .originX=${clipLeft}

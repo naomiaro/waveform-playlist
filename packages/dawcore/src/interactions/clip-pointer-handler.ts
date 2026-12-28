@@ -3,19 +3,28 @@ import {
   clipTimeUnits,
   isElementShown,
   isLoadingClip,
+  isMidiClip,
   isPastDragThreshold,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   TrackClip,
   ClipSegment,
+  NotesPlace,
+  PixelAtBeat,
   SnapTo,
   MeterEntry,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
-import { constrainClipDrag, trackClipSpans } from '@waveform-playlist/engine';
-import type { Arrangement, ClipSpan } from '@waveform-playlist/engine';
+import {
+  constrainClipDrag,
+  songTempoOf,
+  timesAfterMove,
+  timesAfterTrim,
+  trackClipSpans,
+} from '@waveform-playlist/engine';
+import type { Arrangement, ClipSpan, ClipTimes } from '@waveform-playlist/engine';
 import { watchClipBox, type ClipBoxHost } from './drag-watch';
 import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
@@ -60,7 +69,7 @@ export interface ClipPointerHost extends ClipBoxHost {
    * The arrangement played: a move collides with its clips, loading ones
    * included, as `moveClip` does (#859), and a drag follows its changes.
    */
-  readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe'>;
+  readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe' | 'musicalTime'>;
   readonly shadowRoot: ShadowRoot | null;
   readonly bpm: number;
   readonly ppqn: number;
@@ -88,14 +97,19 @@ export interface ClipPointerHost extends ClipBoxHost {
     clipId: ClipId,
     times: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>
   ): ClipPeakSlice | null;
-  /** The stretches of even tempo of a clip at these times, for its notes and its
-   *  spectrogram; undefined where it has one tempo. */
+  /** The stretches of even tempo of a clip at these times, for its spectrogram;
+   *  undefined where it has one tempo. */
   _secondsSegments(
     times: Pick<TrackClip, 'start' | 'duration' | 'startTick'>
   ): readonly ClipSegment[] | undefined;
+  /** Where the beats of a MIDI clip at these times are drawn. */
+  _pixelAtBeat(times: NotesPlace): PixelAtBeat;
+  /** The width of the box of a clip at these times. */
+  _clipWidth(times: ClipTimes, samplesPerPixel: number): number;
 }
 
-type TrimmedTimes = Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>;
+/** Where a trim shows the clip: as `ClipTimes`, with the tick an audio clip keeps. */
+type TrimmedTimes = ClipTimes;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
 
@@ -132,11 +146,9 @@ export class ClipPointerHandler {
   private _originalOffset = 0;
   private _originalDuration = 0;
   private _originalStart = 0;
-  private _originalStartTick: number | undefined = undefined;
-  // Move: the dragged clip and what it collides with on its track, sorted
-  private _moveClip: TrackClip | null = null;
-  /** The trimmed clip's fades, for the fade drawings of the trim preview. */
-  private _trimFades: Pick<TrackClip, 'fadeIn' | 'fadeOut'> | null = null;
+  /** The dragged clip, as the arrangement has it. */
+  private _clip: TrackClip | null = null;
+  // Move: what the clip collides with on its track, sorted
   private _moveSorted: readonly ClipSpan[] = [];
   /** Whether the dragged clip has another box than when the drag started. */
   private _isOutdated: () => boolean = () => false;
@@ -301,9 +313,7 @@ export class ClipPointerHandler {
       this._originalOffset = bounds.offset;
       this._originalDuration = bounds.duration;
       if (this._mode === 'move' && !this._readMoveNeighbours()) return false;
-      const clip = this._readClip();
-      this._originalStartTick = clip?.startTick;
-      if (this._mode !== 'move') this._trimFades = clip;
+      if (this._mode !== 'move') this._clip = this._readClip();
       this._isOutdated = watchClipBox(this._host, this._originalTimes);
       this._stopFollowing = this._host.arrangement.subscribe(() => this._onArrangementChange());
     } else {
@@ -335,7 +345,7 @@ export class ClipPointerHandler {
       (c): c is TrackClip => c.id === this._clipId && !isLoadingClip(c)
     );
     if (!track || !clip) return false;
-    this._moveClip = clip;
+    this._clip = clip;
     this._moveSorted = trackClipSpans(track.clips);
     return true;
   }
@@ -353,25 +363,24 @@ export class ClipPointerHandler {
 
   /** The fade drawings of the trimmed clip, at the bounds the drag draws (`fades`). */
   private _previewFades(start: number, duration: number): void {
-    if (this._clipContainer && this._trimFades) {
-      previewClipFades(this._clipContainer, this._host, this._trimFades, start, duration);
+    if (this._clipContainer && this._clip) {
+      previewClipFades(this._clipContainer, this._host, this._clip, start, duration);
     }
   }
 
-  /** The notes of a trimmed MIDI clip: those of the part it plays. */
-  private _previewNotes(times: ClipPointerHandler['_originalTimes'], width: number): void {
+  /** The notes of a dragged MIDI clip: those of the part it plays, where they are at these times. */
+  private _previewNotes(times: ClipTimes, width: number): void {
     const roll = this._clipContainer?.querySelector('daw-piano-roll');
     if (!roll) return;
-    roll.clipOffsetSeconds = times.offset;
     roll.length = width;
-    roll.segments = this._host._secondsSegments(times);
+    roll.pixelAtBeat = this._host._pixelAtBeat(times);
   }
 
   /** The tracks changed under the drag: draw it again from the last pointer position. */
   private _onArrangementChange(): void {
     if (!this._isDragging || this._committing) return;
     if (this._mode === 'move') this._readMoveNeighbours();
-    else this._trimFades = this._readClip();
+    else this._clip = this._readClip();
     this._applyDrag(this._lastDeltaPx);
   }
 
@@ -420,16 +429,17 @@ export class ClipPointerHandler {
       // Move: snap the clip start, constrain against the track's clips as
       // moveClip will on release, and draw the clip there. Nothing is written.
       const totalSnappedDelta = this._snapDeltaToSeconds(totalDeltaPx, this._originalStart);
-      const clip = this._moveClip;
+      const clip = this._clip;
       const index = clip ? this._moveSorted.indexOf(clip) : -1;
       const delta =
         clip && index !== -1
-          ? constrainClipDrag(clip, totalSnappedDelta, this._moveSorted, index)
+          ? constrainClipDrag(clip, totalSnappedDelta, this._moveSorted, index, this._tempo)
           : totalSnappedDelta;
       this._cumulativeDelta = delta;
       if (this._clipContainer) {
         const deltaPx = this._secondsToPx(this._originalStart, delta);
         this._clipContainer.style.left = this._originalLeft + deltaPx + 'px';
+        if (clip && isMidiClip(clip)) this._previewLength(timesAfterMove(clip, delta, this._tempo));
       }
     } else {
       // Trim: constrain delta using engine's full collision/bounds logic,
@@ -458,13 +468,10 @@ export class ClipPointerHandler {
             // Re-extract peaks at new offset/duration from cached WaveformData.
             // New peaks cover the full new bounds, so waveforms stay at left:0
             // (no shift needed — the container position handles global alignment).
-            const newOffset = this._originalOffset + delta;
-            const newDuration = this._originalDuration - delta;
-            const newStart = this._originalStart + delta;
-            this._previewFades(newStart, newDuration);
-            const times = { start: newStart, offset: newOffset, duration: newDuration };
+            const times = this._trimTimes('left', delta);
+            this._previewFades(times.start, times.duration);
             this._showSpectrograms(times, newLeft, newWidth);
-            this._previewNotes({ ...times, startTick: undefined }, newWidth);
+            this._previewNotes(times, newWidth);
             if (this._updateWaveformPeaks(times)) {
               // Peaks updated — reset waveform positions to fill container
               const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
@@ -485,9 +492,8 @@ export class ClipPointerHandler {
           if (newWidth > 0) {
             this._clipContainer.style.width = newWidth + 'px';
             // Re-extract peaks at new duration from cached WaveformData
-            const newDuration = this._originalDuration + delta;
-            this._previewFades(this._originalStart, newDuration);
-            const times = { ...this._originalTimes, duration: newDuration };
+            const times = this._trimTimes('right', delta);
+            this._previewFades(times.start, times.duration);
             this._previewNotes(times, newWidth);
             this._updateWaveformPeaks(times);
             this._showSpectrograms(times, this._originalLeft, newWidth);
@@ -615,13 +621,36 @@ export class ClipPointerHandler {
   }
 
   /** The clip's times at the drag's start, as the editor draws it. */
-  private get _originalTimes() {
+  private get _originalTimes(): ClipTimes {
     return {
       start: this._originalStart,
-      startTick: this._originalStartTick,
       offset: this._originalOffset,
       duration: this._originalDuration,
+      startTick: this._clip?.startTick,
+      durationTicks: this._clip?.durationTicks,
+      offsetTicks: this._clip?.offsetTicks,
     };
+  }
+
+  private get _tempo() {
+    return songTempoOf(this._host.arrangement);
+  }
+
+  /** The times the release will give the trimmed clip. */
+  private _trimTimes(edge: 'left' | 'right', delta: number): TrimmedTimes {
+    const clip = this._clip;
+    if (!clip) return this._originalTimes;
+    const times = timesAfterTrim(clip, edge, delta, this._tempo);
+    // An audio clip whose start stays is drawn from the tick it has.
+    return isMidiClip(clip) || edge === 'left' ? times : { ...times, startTick: clip.startTick };
+  }
+
+  /** A moved MIDI clip keeps its beats: over another tempo it has another length in seconds. */
+  private _previewLength(times: ClipTimes): void {
+    if (!this._clipContainer) return;
+    const width = this._host._clipWidth(times, this._host.renderSamplesPerPixel);
+    this._clipContainer.style.width = width + 'px';
+    this._previewNotes(times, width);
   }
 
   /** Re-extract peaks from cache and set on waveform elements during trim drag.
@@ -711,9 +740,7 @@ export class ClipPointerHandler {
     this._originalOffset = 0;
     this._originalDuration = 0;
     this._originalStart = 0;
-    this._originalStartTick = undefined;
-    this._moveClip = null;
-    this._trimFades = null;
+    this._clip = null;
     this._isOutdated = () => false;
     this._heldTimes = null;
     this._moveSorted = [];

@@ -130,7 +130,8 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     });
     editor.bpm = 97;
     await editor.updateComplete;
-    expect(editor.shadowRoot.querySelector('daw-piano-roll').samplesPerPixel).toBeCloseTo(zoom, 9);
+    // A quarter note is 960 ticks, 0.25 of them a pixel.
+    expect(editor.shadowRoot.querySelector('daw-piano-roll').pixelAtBeat(1)).toBe(960 / 0.25);
   });
 
   it('its spectrogram is as wide as the box, and the viewport is sent with the rate', async () => {

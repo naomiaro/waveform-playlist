@@ -68,7 +68,7 @@ function makeMockAdapter() {
   };
 }
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 async function makeEditor(trackCount: number) {
   const editor = document.createElement('daw-editor') as any;

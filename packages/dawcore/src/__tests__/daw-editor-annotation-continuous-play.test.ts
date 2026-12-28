@@ -73,7 +73,7 @@ function clickTimeline(editor: Setup['editor']): void {
 async function addSplittableClip(editor: Setup['editor']): Promise<void> {
   editor.selectedTrackId = await editor.addTrack({
     name: 'S',
-    midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 10, velocity: 1 }] },
+    midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 20, velocity: 1 }] },
   });
 }
 

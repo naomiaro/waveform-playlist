@@ -156,15 +156,13 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
 
   it('daw-piano-roll draws the notes of its CSS width, not of a rounded-up canvas', async () => {
     const log = recordContexts();
-    // 1 px = 1024 / 48000 s. A note starting at pixel 1001.2 is past the clip's
+    // A note starting at pixel 1001.2 is past the clip's
     // 1001 px: the last chunk (1000..1001) must not draw it. Rounded up to 2
     // device px at 1.5, `canvas.width / ratio` would reach pixel 1001.33.
-    const secondsPerPixel = 1024 / 48000;
     await mount('daw-piano-roll', {
       ...WAVE,
-      midiNotes: [
-        { midi: 60, name: 'C4', time: 1001.2 * secondsPerPixel, duration: 0.01, velocity: 1 },
-      ],
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 1001.2, durationBeats: 1, velocity: 1 }],
+      pixelAtBeat: (beat: number) => beat,
     });
     flushRaf();
     expect(log.roundRects).toEqual([]);
@@ -187,7 +185,7 @@ describe('a drawing fills the rounded bitmap (#998)', () => {
     const log = recordContexts();
     await mount('daw-piano-roll', {
       ...WAVE,
-      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }],
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 1 }],
     });
     flushRaf();
     expect(log.scales.get(1)?.[0]).toEqual(LAST);

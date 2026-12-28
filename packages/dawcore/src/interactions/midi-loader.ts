@@ -7,13 +7,14 @@
  * `docs/specs/2026-05-23-dawcore-load-midi-design.md`.
  */
 
-import type { TrackId } from '@waveform-playlist/core';
+import type { MidiClip, MusicalTime, TrackId } from '@waveform-playlist/core';
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { assertTimeLimit, refuseSignalAsOptions, shownValue } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
+import type { EntryGroup } from './entry-group';
 
 export type { MidiLoadOptions, MidiLoadResult };
 
@@ -26,9 +27,9 @@ export type { MidiLoadOptions, MidiLoadResult };
 export interface MidiLoaderHost {
   /**
    * Resolves with the track id once the track has entered (#848). The tracks
-   * of one `group` enter as one undo step (#994).
+   * of one `group` enter together (#994).
    */
-  _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: object): Promise<TrackId>;
+  _addTrack(config: TrackConfig, options?: EditorCallOptions, group?: EntryGroup): Promise<TrackId>;
   /**
    * The playout adapter's error, when it threw as the track entered: a
    * failure of the call, like a rejection (every track of the call is taken
@@ -49,9 +50,10 @@ const installHint = (): string =>
 
 /**
  * Loads a `.mid` file (URL or `File`) and adds N tracks, one per note-bearing
- * MIDI track. On any per-track failure or an abort, every track added during
- * this call is removed for good (no undo step), so the editor is as before
- * the call.
+ * MIDI track, and gives a song with no tracks and no tempo set the tempos of the
+ * file (`takeMidiTempos`). On any per-track failure or an abort, every track
+ * added during this call is removed for good and the tempos go back (no undo
+ * step), so the editor is as before the call.
  *
  * `options.signal` reaches the fetch and the parse and, combined with the
  * arrangement played (a swap aborts it too), the `addTrack` waits (#848, D6).
@@ -95,54 +97,46 @@ export async function loadMidiImpl(
     console.warn('[dawcore] @dawcore/midi dynamic import failed: ' + String(originalErr));
     throw new Error(installHint());
   }
-  const { parseMidiUrl, parseMidiFile } = midiModule;
+  const { loadMidiTracks, takeMidiTempos } = midiModule;
 
-  // (2) Branch on source type. Wrap the File path so a failed disk read
-  // surfaces with file context instead of a bare DOMException.
-  let parsed;
-  if (typeof source === 'string') {
-    parsed = await parseMidiUrl(source, { signal, stallTimeout: options.stallTimeout });
-  } else {
-    let buffer: ArrayBuffer;
-    try {
-      buffer = await source.arrayBuffer();
-    } catch (err) {
-      throw new Error(
-        'loadMidi: failed to read File "' +
-          source.name +
-          '" (' +
-          source.size +
-          ' bytes): ' +
-          String(err)
-      );
-    }
-    parsed = parseMidiFile(buffer);
-  }
+  // (2) Fetch or read, and parse.
+  const loaded = await loadMidiTracks(source, {
+    start: startTime,
+    signal,
+    stallTimeout: options.stallTimeout,
+  });
   if (signal.aborted) throw reasonOf(signal);
+
+  // (3) The tempos go in with the first track: only then is it known whether the
+  // song is empty. `undoable: false` is the page's own content (#994).
+  const undoable = options.undoable !== false;
+  let taken: { before: MusicalTime; after: MusicalTime } | null = null;
+  const group: EntryGroup = {
+    undoable,
+    beforeEntry: (arrangement) => {
+      const before = arrangement.musicalTime;
+      if (takeMidiTempos(arrangement, loaded.musicalTime, { undoable })) {
+        taken = { before, after: arrangement.musicalTime };
+      }
+    },
+  };
 
   // (4) Concurrent addTrack with allSettled so we can wait for every settlement
   // before deciding. Promise.all would early-reject while other addTrack calls
   // keep running, leaving orphan tracks after cleanup.
-  // One group: the call's tracks are one undo step (#994); none with
-  // `undoable: false` (the page's own content).
-  const group = options.undoable === false ? undefined : {};
   const settlements = await Promise.allSettled(
-    parsed.tracks.map((t) =>
+    loaded.tracks.map(({ name, clips }) =>
       host._addTrack(
         {
-          name: t.name,
+          name,
           kind: 'midi',
-          clips: [
-            {
-              // Named after its track, as `loadMidiTracks` names it: a
-              // split names the halves after the clip (#1168).
-              name: t.name,
-              midiNotes: t.notes,
-              midiChannel: t.channel,
-              midiProgram: t.programNumber,
-              start: startTime,
-            },
-          ],
+          clips: (clips as readonly MidiClip[]).map((clip) => ({
+            name: clip.name,
+            midiNotes: clip.midiNotes,
+            midiChannel: clip.midiChannel,
+            midiProgram: clip.midiProgram,
+            start: clip.start,
+          })),
         },
         { signal },
         group
@@ -175,6 +169,7 @@ export async function loadMidiImpl(
         console.warn('[dawcore] loadMidi cleanup failed for a track: ' + String(cleanupErr));
       }
     }
+    putBackTempos(target, taken);
     // Aborted: the abort is the outcome, not the per-track rejections it caused.
     if (signal.aborted) throw reasonOf(signal);
 
@@ -182,7 +177,10 @@ export async function loadMidiImpl(
     // diagnosable (the thrown Error only carries the first). AggregateError
     // would be ideal here but requires ES2021+; defer until the project
     // bumps its lib target.
-    for (let i = 1; i < rejections.length; i++) {
+    const first = rejections[0];
+    // The tempos were refused, and every track with them.
+    const isOneRefusal = rejections.every((reason) => reason === first);
+    for (let i = 1; i < rejections.length && !isOneRefusal; i++) {
       console.warn(
         '[dawcore] loadMidi: additional track failure (' +
           i +
@@ -190,8 +188,7 @@ export async function loadMidiImpl(
           stringifyReason(rejections[i])
       );
     }
-    const first = rejections[0];
-    if (rejections.length > 1) {
+    if (!isOneRefusal && rejections.length > 1) {
       const message =
         'loadMidi: ' +
         rejections.length +
@@ -207,11 +204,23 @@ export async function loadMidiImpl(
   // (7) Build the result.
   return {
     trackIds: succeeded,
-    bpm: parsed.bpm,
-    timeSignature: parsed.timeSignature,
-    duration: parsed.duration,
-    name: parsed.name,
+    musicalTime: loaded.musicalTime,
+    durationBeats: loaded.durationBeats,
+    name: loaded.name,
   };
+}
+
+/** The tempos from before a load that failed, unless others were set since. No undo step stays. */
+function putBackTempos(
+  arrangement: Arrangement,
+  taken: { before: MusicalTime; after: MusicalTime } | null
+): void {
+  if (!taken || arrangement.musicalTime !== taken.after) return;
+  try {
+    arrangement.setMusicalTime(taken.before);
+  } catch (error) {
+    console.warn('[dawcore] loadMidi: the tempos of the file stay: ' + String(error));
+  }
 }
 
 /**

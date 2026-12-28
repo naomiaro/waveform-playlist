@@ -35,8 +35,8 @@ function recordingCtx() {
 }
 
 const NOTES: MidiNoteData[] = [
-  { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.1 },
-  { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.9 },
+  { midi: 60, name: 'C4', startBeat: 0.2, durationBeats: 0.4, velocity: 0.1 },
+  { midi: 64, name: 'E4', startBeat: 0.8, durationBeats: 0.4, velocity: 0.9 },
 ];
 
 beforeAll(async () => {
@@ -50,7 +50,7 @@ async function mountRoll(selected = false, themed = true) {
   if (themed) {
     el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
   }
-  Object.assign(el, { length: 100, samplesPerPixel: 480, sampleRate: 48000, selected });
+  Object.assign(el, { length: 100, pixelAtBeat: (beat: number) => beat * 50, selected });
   el.midiNotes = NOTES;
   document.body.appendChild(el);
   await el.updateComplete;

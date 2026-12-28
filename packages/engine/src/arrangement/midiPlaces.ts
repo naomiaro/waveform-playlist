@@ -209,6 +209,12 @@ export function projectMidiClip(
   };
 }
 
+/** Where a new MIDI clip will be in a song at this tempo, with all its times: what `addTrack` makes of it. */
+export function midiClipAt(clip: NewMidiClip, tempo: SnapTempo): MidiClip {
+  const at = { tempo, isCounted: true };
+  return projectMidiClip(clip, placesOf(clip, at, undefined), at);
+}
+
 /** Before the first engine a clip has the tick fields it was given, while they still say where it is. */
 function givenTicks(clip: NewMidiClip, { notes, start, end }: MidiPlaces) {
   const kept = (field: number | undefined, place: Place) =>

@@ -75,8 +75,8 @@ describe('<daw-editor> MIDI loading', () => {
 
     const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
     ];
     track.appendChild(clip);
     editor.appendChild(track);
@@ -98,7 +98,7 @@ describe('<daw-editor> MIDI loading', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     const clip = document.createElement('daw-midi-clip') as any;
-    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     clip.midiNotes = notes;
     track.appendChild(clip);
     editor.appendChild(track);
@@ -125,7 +125,7 @@ describe('<daw-editor> MIDI loading', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     const clip = document.createElement('daw-midi-clip') as any;
-    clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    clip.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     track.appendChild(clip);
     editor.appendChild(track);
 
@@ -163,14 +163,14 @@ describe('<daw-editor> MIDI loading', () => {
     // Discriminator: must be != null (and specifically [] in this case)
     expect(engineClip.midiNotes).toEqual([]);
     expect(engineClip.midiNotes).not.toBeUndefined();
-    // 1-second placeholder span at 48000 Hz
-    expect(engineClip.sourceDuration).toBe(1);
+    // One quarter note at 120 bpm
+    expect(engineClip.duration).toBe(0.5);
     // No audio buffer
     expect(engineClip.audioBuffer).toBeUndefined();
     document.body.removeChild(editor);
   });
 
-  it('a MIDI clip keeps its seconds whatever rate the adapter runs at (#913)', async () => {
+  it('a MIDI clip is on its ticks whatever rate the adapter runs at (#913)', async () => {
     const editor = document.createElement('daw-editor') as any;
     const adapter = makeMockAdapter();
     (adapter.audioContext as { sampleRate: number }).sampleRate = 44100;
@@ -180,7 +180,7 @@ describe('<daw-editor> MIDI loading', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     const clip = document.createElement('daw-midi-clip') as any;
-    clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    clip.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     // Neither time is a whole sample at 44100.
     clip.setAttribute('start', '1.000011');
     clip.setAttribute('duration', '0.500077');
@@ -191,16 +191,17 @@ describe('<daw-editor> MIDI loading', () => {
     });
 
     const held = () => editor._arrangement.getTracks()[0].clips[0];
-    expect(held()).toMatchObject({ start: 1.000011, duration: 0.500077, offset: 0 });
+    // On the ticks nearest to them: 1920 and 960.
+    expect(held()).toMatchObject({ start: 1, duration: 0.5, offset: 0 });
     expect(held()).not.toHaveProperty('sampleRate');
-    expect(editor.tracks[0].clips[0]).toMatchObject({ start: 1.000011, duration: 0.500077 });
+    expect(editor.tracks[0].clips[0]).toMatchObject({ start: 1, duration: 0.5 });
 
     // A change from the element is stored as declared too.
     clip.setAttribute('start', '1.5');
     await editor.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
     expect(held().start).toBe(1.5);
-    expect(held().duration).toBe(0.500077);
+    expect(held().duration).toBe(0.5);
     document.body.removeChild(editor);
   });
 
@@ -210,7 +211,7 @@ describe('<daw-editor> MIDI loading', () => {
     editor.adapter = adapter;
     document.body.appendChild(editor);
 
-    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     const track = await addTrackElement(editor, {
       name: 'Lead',
       midi: { notes, channel: 0, program: 24 },
@@ -250,8 +251,8 @@ describe('<daw-editor> MIDI loading', () => {
 
     // Now assign notes
     const notes = [
-      { midi: 60, name: 'C4', time: 0, duration: 1, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 1, duration: 1, velocity: 0.6 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 2, durationBeats: 2, velocity: 0.6 },
     ];
     clip.midiNotes = notes;
     await clip.updateComplete;
@@ -319,7 +320,7 @@ describe('<daw-editor> MIDI loading', () => {
     // The start is not taken either: the whole call is refused.
     editor.updateClip(clipId, {
       start: 1,
-      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
     });
 
     expect(warn).toHaveBeenCalledTimes(1);
@@ -364,7 +365,7 @@ describe('<daw-editor> MIDI loading', () => {
 
     // updateTrack with midi field — should be silently ignored per JSDoc contract
     editor.updateTrack(track.trackId, {
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }] },
     });
     await track.updateComplete;
 
@@ -384,12 +385,12 @@ describe('<daw-editor> MIDI loading', () => {
       const id = await editor.addTrack({
         name: 'MIDI',
         midi: {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+          notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
         },
       });
       const clipId = played(editor, id).clips[0].id;
       editor.updateClip(clipId, {
-        midiNotes: [{ midi: 62, name: 'D4', time: 0, duration: 0.5, velocity: 0.8 }],
+        midiNotes: [{ midi: 62, name: 'D4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
       });
       await new Promise((r) => setTimeout(r, 0));
       expect(played(editor, id).clips[0].midiNotes[0].midi).toBe(62);
@@ -407,7 +408,7 @@ describe('<daw-editor> MIDI loading', () => {
 
 describe('splitAtPlayhead on a MIDI clip (#838)', () => {
   const notes: import('@waveform-playlist/core').MidiNoteData[] = [
-    { midi: 60, name: 'C4', time: 0.5, duration: 1, velocity: 0.8 },
+    { midi: 60, name: 'C4', startBeat: 1, durationBeats: 2, velocity: 0.8 },
   ];
 
   async function engineWithMidiTrack() {
@@ -427,7 +428,10 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
       }),
       id: 'c1',
     };
-    engine.setTracks([{ ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }), id: 't1' }]);
+    arrangement.addTrack({
+      ...createTrack({ name: 'Keys', kind: 'midi', clips: [clip] }),
+      id: 't1',
+    });
     return { engine };
   }
 

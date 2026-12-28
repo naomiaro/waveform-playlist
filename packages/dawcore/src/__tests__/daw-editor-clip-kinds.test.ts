@@ -26,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 const NO_SOUND = { midiNotes: NOTES, start: 0, duration: 1 };
 
 async function mounted(options: Parameters<typeof mountEditor>[0] = {}) {
@@ -190,7 +190,7 @@ describe('updateClip() of a MIDI clip', () => {
     expect(editor.canUndo).toBe(false);
 
     const good = { ...NOTES[0], midi: 62 };
-    editor.updateClip(id, { midiNotes: [{ ...NOTES[0], time: NaN }, good] });
+    editor.updateClip(id, { midiNotes: [{ ...NOTES[0], startBeat: NaN }, good] });
     expect(editor.tracks[0].clips[0].midiNotes).toEqual([good]);
     expect(warn.mock.calls.map(String)).toEqual([expect.stringMatching(/MIDI note 0 is left out/)]);
   });

@@ -59,7 +59,7 @@ async function setup(kind: 'audio' | 'midi') {
   editors.push(editor);
   await settle(mounted);
   if (kind === 'midi') {
-    const midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     await editor.addTrack({ kind: 'midi', clips: [{ midiNotes, start: 0, duration: 1 }] });
   }
   await editor.updateComplete;

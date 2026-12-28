@@ -1,23 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll } from 'vitest';
 import type { Mock } from 'vitest';
 import type { DawEditorElement } from '../elements/daw-editor';
-import { createTrack } from '@waveform-playlist/core';
+import { createMidiClip, createTrack } from '@waveform-playlist/core';
 import {
   createArrangement,
   type Arrangement,
   type PlayoutAdapter,
 } from '@waveform-playlist/engine';
 
-// Mock @dawcore/midi so we don't need a real binary fixture.
-vi.mock('@dawcore/midi', () => ({
-  parseMidiUrl: vi.fn(),
-  parseMidiFile: vi.fn(),
+// What a file gives is made up here; who takes its tempos is the real rule.
+vi.mock('@dawcore/midi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@dawcore/midi')>()),
+  loadMidiTracks: vi.fn(),
 }));
 
-import { parseMidiUrl, parseMidiFile } from '@dawcore/midi';
+import { loadMidiTracks, type LoadedMidi, type MidiLoadOptions } from '@dawcore/midi';
 
-const mockParseMidiUrl = parseMidiUrl as Mock;
-const mockParseMidiFile = parseMidiFile as Mock;
+const mockLoad = loadMidiTracks as Mock;
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -26,29 +25,42 @@ beforeAll(async () => {
   await import('../elements/daw-midi-clip');
 });
 
-function makeParsedMidi(
-  opts: Partial<{
-    tracks: number;
-    bpm: number;
-    ts: [number, number];
-    duration: number;
-    name: string;
-  }> = {}
-) {
-  const tracks = opts.tracks ?? 2;
+/** What `loadMidiTracks` gives, at 120 bpm in 4/4 unless told otherwise. */
+function makeLoaded(
+  opts: Partial<{ tracks: number; bpm: number; beats: number; name: string; start: number }> = {}
+): LoadedMidi {
   return {
-    bpm: opts.bpm ?? 120,
-    timeSignature: opts.ts ?? [4, 4],
-    duration: opts.duration ?? 4,
+    musicalTime: {
+      ppqn: 480,
+      tempos: [{ tick: 0, bpm: opts.bpm ?? 120 }],
+      meters: [{ tick: 0, numerator: 4, denominator: 4 }],
+    },
+    durationBeats: opts.beats ?? 8,
     name: opts.name ?? '',
-    tracks: Array.from({ length: tracks }).map((_, i) => ({
-      name: `Track ${i + 1}`,
-      channel: i,
-      programNumber: 0,
-      instrument: 'acoustic grand piano',
-      duration: 4,
-      notes: [{ midi: 60 + i, name: 'C4', time: 0, duration: 0.5, velocity: 0.8, channel: i }],
-    })),
+    tracks: Array.from({ length: opts.tracks ?? 2 }, (_, i) =>
+      createTrack({
+        name: `Track ${i + 1}`,
+        kind: 'midi',
+        clips: [
+          createMidiClip({
+            name: `Track ${i + 1}`,
+            start: opts.start ?? 0,
+            midiChannel: i,
+            midiProgram: 0,
+            midiNotes: [
+              {
+                midi: 60 + i,
+                name: 'C4',
+                startBeat: 0,
+                durationBeats: 4,
+                velocity: 0.8,
+                channel: i,
+              },
+            ],
+          }),
+        ],
+      })
+    ),
   };
 }
 
@@ -88,8 +100,7 @@ describe('<daw-editor>.loadMidi', () => {
   let editor: DawEditorElement;
 
   beforeEach(() => {
-    mockParseMidiUrl.mockReset();
-    mockParseMidiFile.mockReset();
+    mockLoad.mockReset();
     editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(editor);
@@ -111,7 +122,7 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(fresh);
     const reported: unknown[] = [];
     fresh.addEventListener('daw-error', (e) => reported.push((e as CustomEvent).detail));
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
 
     await expect(fresh.loadMidi('/midi/two.mid')).rejects.toBe(down);
 
@@ -133,7 +144,7 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(fresh);
     const failed: string[] = [];
     fresh.addEventListener('daw-error', (e) => failed.push((e as CustomEvent).detail.operation));
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     const load = fresh.loadMidi('/midi/two.mid');
     const settled = vi.fn();
     load.then(settled, settled);
@@ -150,7 +161,7 @@ describe('<daw-editor>.loadMidi', () => {
     await fresh.ready();
     expect(fresh.tracks).toEqual([]);
     expect(fresh.arrangement.canUndo).toBe(false);
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     await fresh.loadMidi('/midi/two.mid');
     expect(fresh.tracks).toHaveLength(2);
     warn.mockRestore();
@@ -163,7 +174,7 @@ describe('<daw-editor>.loadMidi', () => {
     fresh.setAttribute('bpm', '100');
     document.body.appendChild(fresh);
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     const load = fresh.loadMidi('/midi/two.mid');
     const broken = makeMockAdapter();
     broken.setMusicalTime.mockImplementation(() => {
@@ -171,7 +182,7 @@ describe('<daw-editor>.loadMidi', () => {
     });
     fresh.adapter = broken as unknown as PlayoutAdapter;
     fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
-    parse(makeParsedMidi({ tracks: 2 }));
+    parse(makeLoaded({ tracks: 2 }));
     await load;
     expect(fresh.tracks).toHaveLength(2);
     warn.mockRestore();
@@ -184,13 +195,13 @@ describe('<daw-editor>.loadMidi', () => {
     const ready: Event[] = [];
     fresh.addEventListener('daw-ready', (e) => ready.push(e));
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     document.body.appendChild(fresh);
     const load = fresh.loadMidi('/midi/first.mid');
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fresh.canPlay).toBe(false);
     expect(ready).toHaveLength(0);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     await load;
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fresh.canPlay).toBe(true);
@@ -203,7 +214,7 @@ describe('<daw-editor>.loadMidi', () => {
     const fresh = document.createElement('daw-editor') as DawEditorElement;
     document.body.appendChild(fresh);
     fresh.arrangement = handed;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    mockLoad.mockReturnValueOnce(new Promise(() => {}));
     void fresh.loadMidi('/midi/stalled.mid', { stallTimeout: Infinity }).catch(() => {});
     for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
     fresh.remove();
@@ -222,7 +233,7 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(detached);
     detached.remove();
     detached.arrangement = handed;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    mockLoad.mockReturnValueOnce(new Promise(() => {}));
     void detached.loadMidi('/midi/stalled.mid', { stallTimeout: Infinity }).catch(() => {});
     const other = document.createElement('daw-editor') as DawEditorElement;
     other.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
@@ -239,7 +250,7 @@ describe('<daw-editor>.loadMidi', () => {
     const ready: Event[] = [];
     fresh.addEventListener('daw-ready', (e) => ready.push(e));
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     document.body.appendChild(fresh);
     const load = fresh.loadMidi('/midi/moved.mid');
     for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
@@ -250,7 +261,7 @@ describe('<daw-editor>.loadMidi', () => {
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fresh.canPlay).toBe(false);
     expect(ready).toHaveLength(0);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     await load;
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(fresh.canPlay).toBe(true);
@@ -264,12 +275,12 @@ describe('<daw-editor>.loadMidi', () => {
     fresh.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(fresh);
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     fresh.arrangement = handed;
     const load = fresh.loadMidi('/midi/handed.mid');
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(handed.canPlay).toBe(false);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     await load;
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(handed.canPlay).toBe(true);
@@ -289,12 +300,12 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(fresh);
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     const load = fresh.loadMidi('/midi/later.mid');
     other();
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(handed.canPlay).toBe(false);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     await load;
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(trackCountsAtReady).toEqual([1]);
@@ -307,14 +318,14 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(fresh);
     let parse!: (value: unknown) => void;
     // A parse that does not follow its signal: the load ends only when it settles.
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     const load = fresh.loadMidi('/midi/left.mid').catch(() => {});
     for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
     const next = createArrangement({ tracks: [] });
     fresh.arrangement = next;
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
     expect(next.canPlay).toBe(true);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     await load;
     expect(next.getTracks()).toHaveLength(0);
     fresh.remove();
@@ -323,7 +334,7 @@ describe('<daw-editor>.loadMidi', () => {
   /** A parse per URL, resolved or rejected by the test. */
   function heldParses() {
     const held = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-    mockParseMidiUrl.mockImplementation(
+    mockLoad.mockImplementation(
       (url: string) =>
         new Promise((resolve, reject) => {
           held.set(url, { resolve, reject });
@@ -353,7 +364,7 @@ describe('<daw-editor>.loadMidi', () => {
     await second;
     await ticks(6);
     expect(trackCountsAtReady).toEqual([]);
-    held.get('/midi/one.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    held.get('/midi/one.mid')!.resolve(makeLoaded({ tracks: 1 }));
     await first;
     await ticks(6);
     expect(trackCountsAtReady).toEqual([1]);
@@ -372,12 +383,12 @@ describe('<daw-editor>.loadMidi', () => {
     const current = fresh.loadMidi('/midi/current.mid');
     await ticks(6);
     expect(next.canPlay).toBe(false);
-    held.get('/midi/current.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    held.get('/midi/current.mid')!.resolve(makeLoaded({ tracks: 1 }));
     await current;
     await ticks(6);
     expect(next.canPlay).toBe(true);
     expect(next.getTracks()).toHaveLength(1);
-    held.get('/midi/left.mid')!.resolve(makeParsedMidi({ tracks: 1 }));
+    held.get('/midi/left.mid')!.resolve(makeLoaded({ tracks: 1 }));
     await left;
     fresh.remove();
   });
@@ -388,7 +399,7 @@ describe('<daw-editor>.loadMidi', () => {
     moved.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(moved);
     let parse!: (value: unknown) => void;
-    mockParseMidiUrl.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
+    mockLoad.mockReturnValueOnce(new Promise((resolve) => (parse = resolve)));
     moved.arrangement = handed;
     // Never awaited: without an engine its track cannot enter (it waits for one).
     void moved.loadMidi('/midi/moving.mid').catch(() => {});
@@ -404,7 +415,7 @@ describe('<daw-editor>.loadMidi', () => {
     parent.appendChild(moved);
     await ticks(6);
     expect(handed.canPlay).toBe(false);
-    parse(makeParsedMidi({ tracks: 1 }));
+    parse(makeLoaded({ tracks: 1 }));
     parent.remove();
     other.remove();
   });
@@ -416,7 +427,7 @@ describe('<daw-editor>.loadMidi', () => {
     document.body.appendChild(editor);
     editor.arrangement = handed;
     // A parse that does not follow its signal: the load is in progress until it settles.
-    mockParseMidiUrl.mockReturnValueOnce(new Promise(() => {}));
+    mockLoad.mockReturnValueOnce(new Promise(() => {}));
     void editor.loadMidi('/midi/away-and-back.mid').catch(() => {});
     await ticks(4);
     editor.arrangement = createArrangement({ tracks: [] });
@@ -433,34 +444,32 @@ describe('<daw-editor>.loadMidi', () => {
 
   it('parses a URL source via parseMidiUrl with the signal', async () => {
     const ctrl = new AbortController();
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await editor.loadMidi('/midi/test.mid', { signal: ctrl.signal });
     // The caller's signal combined with the arrangement played (#848, D6):
     // another object, aborted when the caller's is.
-    const passed = (mockParseMidiUrl.mock.lastCall?.[1] as { signal: AbortSignal }).signal;
-    expect(mockParseMidiUrl.mock.lastCall?.[0]).toBe('/midi/test.mid');
-    expect(mockParseMidiUrl.mock.lastCall).toHaveLength(2);
+    const passed = (mockLoad.mock.lastCall?.[1] as { signal: AbortSignal }).signal;
+    expect(mockLoad.mock.lastCall?.[0]).toBe('/midi/test.mid');
+    expect(mockLoad.mock.lastCall).toHaveLength(2);
     expect(passed.aborted).toBe(false);
     ctrl.abort();
     expect(passed.aborted).toBe(true);
   });
 
   it('passes stallTimeout on to parseMidiUrl, and leaves it unset by default (#1074)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await editor.loadMidi('/midi/a.mid', { stallTimeout: 5000 });
-    expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: 5000 });
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    expect(mockLoad.mock.lastCall?.[1]).toMatchObject({ stallTimeout: 5000 });
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await editor.loadMidi('/midi/b.mid');
-    expect(
-      (mockParseMidiUrl.mock.lastCall?.[1] as { stallTimeout?: number }).stallTimeout
-    ).toBeUndefined();
+    expect((mockLoad.mock.lastCall?.[1] as { stallTimeout?: number }).stallTimeout).toBeUndefined();
   });
 
   it('rejects with the TimeoutError of a fetch that stalls, unwrapped (#1074)', async () => {
     const stall = Object.assign(new Error('No data arrived from /midi/s.mid for 30 s'), {
       name: 'TimeoutError',
     });
-    mockParseMidiUrl.mockRejectedValueOnce(stall);
+    mockLoad.mockRejectedValueOnce(stall);
     await expect(editor.loadMidi('/midi/s.mid')).rejects.toBe(stall);
   });
 
@@ -477,7 +486,7 @@ describe('<daw-editor>.loadMidi', () => {
         expect((error as Error).message).toMatch(/stallTimeout/);
       }
       expect(file.arrayBuffer).not.toHaveBeenCalled();
-      expect(mockParseMidiUrl).not.toHaveBeenCalled();
+      expect(mockLoad).not.toHaveBeenCalled();
     }
   );
 
@@ -489,52 +498,46 @@ describe('<daw-editor>.loadMidi', () => {
     expect((error as Error).message).toContain(
       'loadMidi(source, { signal }), not loadMidi(source, signal)'
     );
-    expect(mockParseMidiUrl).not.toHaveBeenCalled();
+    expect(mockLoad).not.toHaveBeenCalled();
   });
 
   it('null options are options not given: it loads as with none (#1074)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     const loading = editor.loadMidi('/midi/a.mid', null as never);
     expect(loading).toBeInstanceOf(Promise);
     const result = await loading;
     expect(result.trackIds).toHaveLength(1);
-    expect(mockParseMidiUrl.mock.lastCall?.[1]).toMatchObject({ stallTimeout: undefined });
+    expect(mockLoad.mock.lastCall?.[1]).toMatchObject({ stallTimeout: undefined });
     expect(editor.arrangement!.canUndo).toBe(true); // one undo step, the default
   });
 
-  it('parses a File source via parseMidiFile', async () => {
-    const buf = new ArrayBuffer(8);
-    const file = {
-      arrayBuffer: vi.fn(async () => buf),
-    } as unknown as File;
-    mockParseMidiFile.mockReturnValueOnce(makeParsedMidi({ tracks: 1 }));
+  it('hands a File to the loader as it is', async () => {
+    const file = new File([], 'a.mid');
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await editor.loadMidi(file);
-    expect(file.arrayBuffer).toHaveBeenCalled();
-    expect(mockParseMidiFile).toHaveBeenCalledWith(buf);
+    expect(mockLoad.mock.lastCall?.[0]).toBe(file);
   });
 
   it('adds N tracks for a multi-track file (no element, #848)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 3 }));
     const result = await editor.loadMidi('/midi/multi.mid');
     expect(result.trackIds).toHaveLength(3);
     expect(editor.tracks).toHaveLength(3);
     expect(editor.querySelectorAll('daw-track')).toHaveLength(0);
   });
 
-  it('returns header bpm / timeSignature / duration / name even for empty files', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(
-      makeParsedMidi({ tracks: 0, bpm: 140, ts: [3, 4], name: 'Empty' })
-    );
+  it('returns the tempos, the length and the name of an empty file, and takes no tempo from it', async () => {
+    const loaded = makeLoaded({ tracks: 0, bpm: 140, name: 'Empty' });
+    mockLoad.mockResolvedValueOnce(loaded);
     const result = await editor.loadMidi('/midi/empty.mid');
-    expect(result.trackIds).toEqual([]);
-    expect(result.bpm).toBe(140);
-    expect(result.timeSignature).toEqual([3, 4]);
-    expect(result.name).toBe('Empty');
+    const { musicalTime, durationBeats } = loaded;
+    expect(result).toEqual({ trackIds: [], musicalTime, durationBeats, name: 'Empty' });
     expect(editor.tracks).toHaveLength(0);
+    expect(editor.arrangement!.musicalTime.tempos).toEqual([]);
   });
 
   it('applies startTime to every created clip', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockImplementationOnce(async (_source, { start }) => makeLoaded({ start }));
     await editor.loadMidi('/midi/test.mid', { startTime: 30 });
     const clips = editor.tracks.flatMap((t) => t.clips);
     expect(clips.length).toBe(2);
@@ -544,20 +547,20 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   it('uses MIDI track names', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     await editor.loadMidi('/midi/named.mid');
     expect(editor.tracks.map((t) => t.name)).toEqual(['Track 1', 'Track 2']);
   });
 
   it("names each track's clip after the track, as loadMidiTracks does (#1168)", async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     await editor.loadMidi('/midi/named.mid');
     const clipNames = editor.arrangement!.getTracks().map((t) => t.clips.map((c) => c.name));
     expect(clipNames).toEqual([['Track 1'], ['Track 2']]);
   });
 
   it('makes every created track a MIDI track (kind="midi")', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 3 }));
     await editor.loadMidi('/midi/x.mid');
     expect(editor.tracks).toHaveLength(3);
     editor.tracks.forEach((t) => {
@@ -567,11 +570,11 @@ describe('<daw-editor>.loadMidi', () => {
 
   it('propagates AbortError when the signal aborts during fetch', async () => {
     const ctrl = new AbortController();
-    // Simulate parseMidiUrl honoring the signal — checks the aborted flag
+    // Simulate the loader honoring the signal — checks the aborted flag
     // synchronously (standard fetch pattern) and also listens for the abort
     // event. Without the synchronous check, an abort called between the
     // editor.loadMidi() invocation and the mock's promise creation gets lost.
-    mockParseMidiUrl.mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) => {
+    mockLoad.mockImplementationOnce((_url: string, { signal }: { signal: AbortSignal }) => {
       return new Promise((_resolve, reject) => {
         if (signal.aborted) {
           reject(new DOMException('The operation was aborted.', 'AbortError'));
@@ -588,14 +591,14 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   it('throws RangeError when startTime is NaN or negative', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await expect(editor.loadMidi('/midi/x.mid', { startTime: NaN })).rejects.toThrow(RangeError);
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await expect(editor.loadMidi('/midi/x.mid', { startTime: -1 })).rejects.toThrow(RangeError);
   });
 
   it('names a refused startTime string as a string (#1156)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 1 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 1 }));
     await expect(editor.loadMidi('/midi/x.mid', { startTime: '2' as never })).rejects.toThrow(
       '(got the string "2")'
     );
@@ -604,8 +607,8 @@ describe('<daw-editor>.loadMidi', () => {
   // Note: a true "install hint" test would need vi.doMock to simulate
   // the @dawcore/midi module being absent — deferred since vi.mock at file
   // scope is incompatible with per-test module replacement.
-  it('rejects when parseMidiUrl throws', async () => {
-    mockParseMidiUrl.mockImplementationOnce(() => {
+  it('rejects when the loader throws', async () => {
+    mockLoad.mockImplementationOnce(() => {
       throw new Error('synthetic — parse failure');
     });
     await expect(editor.loadMidi('/midi/x.mid')).rejects.toThrow(/parse failure/);
@@ -615,7 +618,7 @@ describe('<daw-editor>.loadMidi', () => {
     // Two tracks parsed; we intercept _addTrack to reject the second one.
     // #994: loadMidi calls the internal _addTrack (its tracks share one undo
     // step), not addTrack; the spy passes the call's group through.
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     const originalAddTrack = editor._addTrack.bind(editor);
     let callCount = 0;
     editor._addTrack = vi.fn(async (config, options, group) => {
@@ -630,7 +633,7 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   it('cleanup waits for late settlements (allSettled, not all)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     // #994: loadMidi calls the internal _addTrack, not addTrack.
     const originalAddTrack = editor._addTrack.bind(editor);
     let lateId: string | null = null;
@@ -654,7 +657,7 @@ describe('<daw-editor>.loadMidi', () => {
 
   it('summarizes multi-track failures and warns each subsequent rejection', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 3 }));
     // #994: loadMidi calls the internal _addTrack, not addTrack.
     editor._addTrack = vi.fn(async () => {
       throw new Error('synthetic — all tracks fail');
@@ -670,28 +673,113 @@ describe('<daw-editor>.loadMidi', () => {
   it('preserves dynamic-import original error as cause when @dawcore/midi unavailable', async () => {
     // We can't easily trigger the dynamic-import catch from a file-scope
     // vi.mock; this test instead verifies the error WRAPPING behavior on a
-    // simulated failure via the underlying parseMidiUrl. The install-hint
+    // simulated failure of the loader. The install-hint
     // path proper is covered by the impl reading; this guards the cause-chain
     // semantics on the wrapper at the catch site.
     const originalErr = new Error('synthetic underlying cause');
-    mockParseMidiUrl.mockRejectedValueOnce(originalErr);
+    mockLoad.mockRejectedValueOnce(originalErr);
     await expect(editor.loadMidi('/midi/x.mid')).rejects.toBe(originalErr);
   });
 
-  it('propagates bpm / timeSignature / duration / name from parsed data', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(
-      makeParsedMidi({ tracks: 1, bpm: 96, ts: [6, 8], duration: 12.5, name: 'Song' })
-    );
-    const result = await editor.loadMidi('/midi/x.mid');
-    expect(result.bpm).toBe(96);
-    expect(result.timeSignature).toEqual([6, 8]);
-    expect(result.duration).toBe(12.5);
-    expect(result.name).toBe('Song');
+  it('gives the tempos, the length and the name of the file', async () => {
+    const loaded = makeLoaded({ tracks: 1, bpm: 96, beats: 12.5, name: 'Song' });
+    mockLoad.mockResolvedValueOnce(loaded);
+    const { trackIds, ...file } = await editor.loadMidi('/midi/x.mid');
+    expect(trackIds).toHaveLength(1);
+    expect(file).toEqual({ musicalTime: loaded.musicalTime, durationBeats: 12.5, name: 'Song' });
+  });
+
+  describe('the tempos of the file', () => {
+    const bpms = () => editor.arrangement!.musicalTime.tempos.map(({ bpm }) => bpm);
+    const names = () => editor.tracks.map((t) => t.name);
+    const load = (options?: MidiLoadOptions) => {
+      mockLoad.mockResolvedValueOnce(makeLoaded({ bpm: 90 }));
+      return editor.loadMidi('/midi/slow.mid', options);
+    };
+
+    it('go to an empty song, as an undo step before the one of its tracks', async () => {
+      await load();
+      expect([bpms(), names()]).toEqual([[90], ['Track 1', 'Track 2']]);
+      // Four beats at 90 bpm.
+      expect(editor.tracks[0].clips[0].duration).toBeCloseTo(8 / 3, 6);
+      editor.undo();
+      expect([bpms(), names()]).toEqual([[90], []]);
+      editor.undo();
+      expect([bpms(), names()]).toEqual([[], []]);
+      expect(editor.canUndo).toBe(false);
+      editor.redo();
+      editor.redo();
+      expect([bpms(), names()]).toEqual([[90], ['Track 1', 'Track 2']]);
+    });
+
+    it('do not go to a song that has a track or a tempo', async () => {
+      editor.arrangement!.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] });
+      await load();
+      expect(bpms()).toEqual([100]);
+      editor.arrangement = createArrangement({ tracks: [createTrack({ name: 'V', clips: [] })] });
+      await load();
+      expect(bpms()).toEqual([]);
+    });
+
+    it('of a load with undoable: false make no undo step', async () => {
+      await load({ undoable: false });
+      expect([bpms(), names()]).toEqual([[90], ['Track 1', 'Track 2']]);
+      expect(editor.canUndo).toBe(false);
+    });
+
+    it.each([true, false])('go back when a track fails (undoable: %s)', async (undoable) => {
+      const original = editor._addTrack.bind(editor);
+      let calls = 0;
+      editor._addTrack = vi.fn(async (config, options, group) => {
+        calls += 1;
+        if (calls === 2) throw new Error('track 2 failed');
+        return original(config, options, group);
+      });
+      await expect(load({ undoable })).rejects.toThrow('track 2 failed');
+      expect([bpms(), names()]).toEqual([[], []]);
+      expect([editor.canUndo, editor.canRedo]).toEqual([false, false]);
+    });
+
+    it('stay when the page set others before the load failed', async () => {
+      const original = editor._addTrack.bind(editor);
+      let calls = 0;
+      editor._addTrack = vi.fn(async (config, options, group) => {
+        calls += 1;
+        if (calls === 1) return original(config, options, group);
+        await new Promise((r) => setTimeout(r, 20));
+        editor.arrangement!.setMusicalTime({ tempos: [{ tick: 0, bpm: 70 }], meters: [] });
+        throw new Error('track 2 failed');
+      });
+      await expect(load()).rejects.toThrow('track 2 failed');
+      expect([bpms(), names()]).toEqual([[70], []]);
+    });
+
+    it('are refused while the editor plays: the load adds no track and says why once', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await editor.play();
+      expect(editor.isPlaying).toBe(true);
+      await expect(load()).rejects.toThrow(/tempo/i);
+      expect([bpms(), names()]).toEqual([[], []]);
+      expect(warn.mock.calls.flat().filter((m) => /additional track/.test(String(m)))).toEqual([]);
+      warn.mockRestore();
+    });
+
+    it('cannot be undone while the editor plays; the tracks can', async () => {
+      await load();
+      await editor.play();
+      expect(editor.canUndo).toBe(true);
+      editor.undo();
+      expect([names(), editor.canUndo]).toEqual([[], false]);
+      editor.stop();
+      expect(editor.canUndo).toBe(true);
+      editor.undo();
+      expect(bpms()).toEqual([]);
+    });
   });
 
   describe('cancellation and cleanup (#848, D6)', () => {
     it('an abort while its tracks wait to enter rejects with AbortError; none of them enters', async () => {
-      mockParseMidiFile.mockReturnValueOnce(makeParsedMidi({ tracks: 2 }));
+      mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
       const waiting = document.createElement('daw-editor') as DawEditorElement; // no adapter
       document.body.appendChild(waiting);
       const file = new File([new Uint8Array(4)], 'song.mid');
@@ -713,7 +801,7 @@ describe('<daw-editor>.loadMidi', () => {
     });
 
     it('one of its waiting tracks removed: none stays, and nothing of the call is kept', async () => {
-      mockParseMidiFile.mockReturnValueOnce(makeParsedMidi({ tracks: 2 }));
+      mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
       const waiting = document.createElement('daw-editor') as DawEditorElement; // no adapter
       document.body.appendChild(waiting);
       const file = new File([new Uint8Array(4)], 'song.mid');
@@ -739,7 +827,7 @@ describe('<daw-editor>.loadMidi', () => {
     });
 
     it('the cleanup after a failure leaves no undo step: an Undo does not bring a track back', async () => {
-      mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+      mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
       // #994: an app's arrangement.addTrack() is no longer an undo step; this
       // one asks for one, so that the Undo below has a step to undo.
       editor.arrangement!.addTrack(
@@ -762,7 +850,7 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   it('an abort after a swap takes the tracks out of the arrangement they entered (review round 3)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     const { createArrangement } = await import('@waveform-playlist/engine');
     const x = createArrangement();
     editor.arrangement = x;
@@ -795,7 +883,7 @@ describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
   let editor: DawEditorElement;
 
   beforeEach(() => {
-    mockParseMidiUrl.mockReset();
+    mockLoad.mockReset();
     editor = document.createElement('daw-editor') as DawEditorElement;
     editor.adapter = makeMockAdapter() as unknown as PlayoutAdapter;
     document.body.appendChild(editor);
@@ -806,7 +894,7 @@ describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
   });
 
   it('one call is one undo step for all its tracks', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 3 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 3 }));
     await editor.loadMidi('/midi/multi.mid');
     expect(editor.tracks).toHaveLength(3);
     editor.arrangement!.undo();
@@ -815,7 +903,7 @@ describe('<daw-editor>.loadMidi and the undo history (#994)', () => {
   });
 
   it('{ undoable: false } adds the tracks with no step (the page’s own content)', async () => {
-    mockParseMidiUrl.mockResolvedValueOnce(makeParsedMidi({ tracks: 2 }));
+    mockLoad.mockResolvedValueOnce(makeLoaded({ tracks: 2 }));
     await editor.loadMidi('/midi/multi.mid', { undoable: false });
     expect(editor.tracks).toHaveLength(2);
     expect(editor.arrangement!.canUndo).toBe(false);

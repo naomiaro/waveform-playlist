@@ -55,7 +55,9 @@ export interface ClipBoxHost extends ZoomHost {
   _ticksToSeconds(ticks: number): number;
   /** The times of the ticks under a clip in beats mode, from its start to its end
    *  and where the tempo can change between; none in time mode. */
-  _tempoUnder(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[];
+  _tempoUnder(
+    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick' | 'durationTicks'>
+  ): readonly TempoEdge[];
 }
 
 /** What a pixel of the timeline is now. */
@@ -71,7 +73,7 @@ export function watchZoom(host: ZoomHost): () => boolean {
 /** A question to ask later: is the clip's box another one now, by the zoom or by the tempo under it? */
 export function watchClipBox(
   host: ClipBoxHost,
-  clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>
+  clip: Pick<TrackClip, 'start' | 'duration' | 'startTick' | 'durationTicks'>
 ): () => boolean {
   const isZoomed = watchZoom(host);
   const tempo = host._tempoUnder(clip);
