@@ -1158,6 +1158,7 @@ interface ClipTrack {
 // 44.1 kHz and on a 48 kHz machine.
 type TrackClip = AudioClip | MidiClip;   // Told apart by the notes: clip.midiNotes != null (isMidiClip) is a MIDI clip.
                                          // The fields of the other kind are typed `undefined` on each
+type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip;   // A new clip of the kind of T; TrackClip for either
 
 interface AudioClip {                // Make one with createClipFromSeconds / createClipFromTicks
   readonly id: ClipId;
@@ -1314,7 +1315,7 @@ interface CarveOptions { takenIds?: Iterable<ClipId> }   // null: none; a string
 interface CarvedTrackClips { clips: (TrackClip | LoadingClip)[]; dropped: LoadingClip[] }
 carveTrackClipRange(clips, rangeStart, rangeEnd, options?: CarveOptions): CarvedTrackClips;
 // The same over loaded clips only, returning the clip list.
-carveClipRange<T extends TrackClip>(clips: readonly T[], rangeStart, rangeEnd, options?: CarveOptions): T[];
+carveClipRange<Clips extends readonly TrackClip[]>(clips: Clips, rangeStart, rangeEnd, options?: CarveOptions): ClipOfKind<Clips[number]>[];
 
 // A take added to the track it was recorded onto, as both editors do it: the carve of [take.start,
 // take.start + take.duration) with every clip id of `tracks` and the take's own as takenIds, the take

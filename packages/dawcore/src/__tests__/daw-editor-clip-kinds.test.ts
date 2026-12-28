@@ -2,9 +2,11 @@
 // two shapes in `editor.tracks`. The track decides the kind of a clip a call
 // adds, and a field of the other kind is refused.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { createClipFromSeconds } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
+  makeAudioBuffer,
   makeFakeAdapter,
   mountEditor,
   settle,
@@ -326,6 +328,56 @@ describe('an audio clip element with no src', () => {
       'clip "Empty" on track "Vox" has no src: there is no audio to load.'
     );
     expect(arranged(editor)).toEqual([[]]);
+  });
+});
+
+describe('an app puts an audio clip under the id of a <daw-midi-clip>', () => {
+  const MIDI_TRACK =
+    '<daw-track kind="midi" name="Keys"><daw-midi-clip duration="1"></daw-midi-clip></daw-track>';
+  const midiTrackOf = (...clips: Element[]) => {
+    const trackEl = document.createElement('daw-track');
+    trackEl.setAttribute('kind', 'midi');
+    trackEl.append(...clips);
+    return trackEl;
+  };
+  /** The track of the element bounced to audio: its clip keeps the id. */
+  const bounce = (editor: DawEditorElement, clipId: string) => {
+    const arrangement = editor.arrangement as Arrangement;
+    const track = arrangement.getTracks().find((t) => t.clips.some((c) => c.id === clipId))!;
+    const audio = createClipFromSeconds({ start: 0, audioBuffer: makeAudioBuffer(1) });
+    arrangement.updateTrack(track.id, (current) => ({
+      ...current,
+      kind: 'audio',
+      clips: [{ ...audio, id: clipId }],
+    }));
+  };
+
+  it('the element moved into a new MIDI track: the clip is refused there and stays', async () => {
+    silence();
+    const { editor, errors } = await mounted({ html: MIDI_TRACK });
+    await settle(editor);
+    const el = editor.querySelector('daw-midi-clip')!;
+    bounce(editor, el.clipId);
+    editor.append(midiTrackOf(el));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0].error.message).toMatch(/audio clip on MIDI track/);
+    expect(arranged(editor).flat()).toEqual([el.clipId]);
+  });
+
+  it('the refused clip takes no place: a MIDI clip at the same time moves in', async () => {
+    silence();
+    const { editor, errors } = await mounted({ html: MIDI_TRACK + MIDI_TRACK });
+    await settle(editor);
+    const [stays, bounced] = [...editor.querySelectorAll('daw-midi-clip')];
+    bounce(editor, bounced.clipId);
+    const entering = midiTrackOf(stays, bounced);
+    editor.append(entering);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0].clipId).toBe(bounced.clipId);
+    const track = (editor.arrangement as Arrangement)
+      .getTracks()
+      .find((t) => t.id === entering.trackId);
+    expect(track?.clips.map((c) => c.id)).toEqual([stays.clipId]);
   });
 });
 

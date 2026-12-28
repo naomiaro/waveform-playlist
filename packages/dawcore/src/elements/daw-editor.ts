@@ -243,6 +243,7 @@ import {
   buildArrangementTrack,
   buildLoadingClip,
   buildMidiClip,
+  clipKindError,
   clipOverlapError,
   clipRefusal,
   clipSourceOf,
@@ -3222,9 +3223,10 @@ export class DawEditorElement
    * The clips of an entering track that another track of the arrangement
    * holds (the page moved their clip element here while the track waited):
    * the track takes the held clip as it is, and `from` names what leaves
-   * where. A held clip that would overlap a clip of the entering track (#859)
-   * is refused and stays. It is of the track's kind: its element's tag says the
-   * kind, and an element of the other kind has been refused before this.
+   * where. A held clip of the other kind, or one that would overlap a clip of
+   * the entering track (#859), is refused and stays. An element's tag does not
+   * settle the kind of the clip held under its id: an app can put another clip
+   * there through the arrangement (a MIDI track bounced to audio).
    */
   private _takeOverMovedClips(
     trackId: TrackId,
@@ -3239,9 +3241,15 @@ export class DawEditorElement
     const movedIds = new Set<ClipId>();
     const refused: Array<{ clipId: ClipId; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
+    const kind = trackKind(track);
     const clips: (TrackClip | LoadingClip)[] = [];
-    // Where each later clip will be: the held clip for one that moves in.
-    const finalOf = (c: TrackClip | LoadingClip) => this._heldElsewhere(trackId, c.id) ?? c;
+    // Where each later clip will be: the held clip for one that moves in; one
+    // held of the other kind is refused and will be nowhere on this track.
+    const finalOf = (c: TrackClip | LoadingClip): (TrackClip | LoadingClip)[] => {
+      const held = this._heldElsewhere(trackId, c.id);
+      if (!held) return [c];
+      return isMidiClip(held) === (kind === 'midi') ? [held] : [];
+    };
     for (const [i, clip] of track.clips.entries()) {
       const holder = others.find((t) => t.clips.some((c) => c.id === clip.id));
       const held = holder?.clips.find((c) => c.id === clip.id);
@@ -3249,13 +3257,10 @@ export class DawEditorElement
         clips.push(clip);
         continue;
       }
-      const neighbours = [...clips, ...track.clips.slice(i + 1).map(finalOf)];
-      const error = clipOverlapError(
-        track.name || 'Untitled',
-        neighbours,
-        held,
-        held.name || held.id
-      );
+      const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
+      const error =
+        clipKindError(track.name || 'Untitled', kind, isMidiClip(held), held.name || held.id) ??
+        clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
       if (error) {
         refused.push({ clipId: clip.id, error });
         continue;

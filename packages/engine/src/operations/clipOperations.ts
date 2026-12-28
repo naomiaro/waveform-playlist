@@ -8,7 +8,14 @@
  * any number of edits.
  */
 
-import type { AudioClip, ClipId, LoadingClip, MidiClip, TrackClip } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  ClipOfKind,
+  ClipId,
+  LoadingClip,
+  MidiClip,
+  TrackClip,
+} from '@waveform-playlist/core';
 import {
   CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
@@ -224,10 +231,13 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * @param at - The time on the timeline where the split occurs, in seconds
  * @returns Object with `left` and `right`, clips of the clip's kind
  */
-export function splitClip<T extends TrackClip>(clip: T, at: number): { left: T; right: T } {
+export function splitClip<T extends TrackClip>(
+  clip: T,
+  at: number
+): { left: ClipOfKind<T>; right: ClipOfKind<T> } {
   // Each half is a clip of the kind its splitter takes.
   const halves = isMidiClip(clip) ? splitMidiClip(clip, at) : splitAudioClip(clip as AudioClip, at);
-  return halves as { left: T; right: T };
+  return halves as { left: ClipOfKind<T>; right: ClipOfKind<T> };
 }
 
 /** Where the two halves of a clip split at `at` (seconds) lie, and their names. */

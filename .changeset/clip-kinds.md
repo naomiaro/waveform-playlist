@@ -14,7 +14,7 @@ An audio clip and a MIDI clip are two types, and two elements in `<daw-editor>` 
 
 **Breaking:** a MIDI clip has no `gain`, `fadeIn` or `fadeOut`. The arrangement does not keep one given from plain JavaScript. Set the track's volume, or the velocity of the notes.
 
-New in core: `createMidiClip`, `CreateMidiClipOptions`, `validMidiNotes` (leaves out notes that cannot be played, with a warning), `midiSourceSeconds`, `isMidiClip`, `MidiClip`, `TrackClip`.
+New in core: `createMidiClip`, `CreateMidiClipOptions`, `validMidiNotes` (leaves out notes that cannot be played, with a warning), `midiSourceSeconds`, `isMidiClip`, `MidiClip`, `TrackClip`, `ClipOfKind` (what `splitClip` and `carveClipRange` return: clips of the kind they are given).
 
 `@dawcore/midi`: the clips of `loadMidiTracks` have a source that spans the notes, the clip and at least 1 s, so one loaded with a `duration` can be trimmed out again to its last note.
 

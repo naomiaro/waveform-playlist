@@ -21,7 +21,12 @@ describe('carveClipRange', () => {
     const midi = carveClipRange([createMidiClip({ midiNotes: [] })], 2, 3);
     expectTypeOf(audio).toEqualTypeOf<AudioClip[]>();
     expectTypeOf(midi).toEqualTypeOf<MidiClip[]>();
-    expectTypeOf(carveClipRange([...audio, ...midi], 2, 3)).toExtend<TrackClip[]>();
+    expectTypeOf(carveClipRange([...audio, ...midi], 2, 3)).toEqualTypeOf<TrackClip[]>();
+    const either: AudioClip[] | MidiClip[] = midi.length ? midi : audio;
+    expectTypeOf(carveClipRange(either, 2, 3)).toExtend<TrackClip[]>();
+    // A new clip of the kind, not the caller's own narrower type.
+    const tagged = [{ ...makeClip({ id: 'a' }), tag: 'mine' }];
+    expectTypeOf(carveClipRange(tagged, 2, 3)).toEqualTypeOf<AudioClip[]>();
   });
 
   it('leaves non-overlapping clips untouched (same references)', () => {

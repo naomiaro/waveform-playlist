@@ -7,7 +7,7 @@
  * spans the whole range is split into two.
  */
 import type { ClipId } from '../ids';
-import type { TrackClip, LoadingClip } from '../types/clip';
+import type { ClipOfKind, TrackClip, LoadingClip } from '../types/clip';
 import { isLoadingClip } from '../types/clip';
 import { loadingClipSpan } from '../loadingClipSpan';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
@@ -121,20 +121,21 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  * Pure and immutable: input clips are never mutated. An empty or inverted
  * range returns the input list unchanged.
  */
-export function carveClipRange<T extends TrackClip>(
-  clips: readonly T[],
+export function carveClipRange<Clips extends readonly TrackClip[]>(
+  clips: Clips,
   rangeStart: number,
   rangeEnd: number,
   options?: CarveOptions
-): T[] {
+): ClipOfKind<Clips[number]>[] {
+  type Kept = ClipOfKind<Clips[number]>[];
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
   const tailId = tailIds(clips, to, options);
   if (!(to > from)) {
-    return [...clips];
+    return [...clips] as TrackClip[] as Kept;
   }
   // Every piece is a copy of its clip with other times, so it has the clip's kind.
-  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId) as T[]);
+  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId)) as Kept;
 }
 
 /** One loaded clip with [from, to) (grid units) carved out: what `carveClipRange` keeps of it. */

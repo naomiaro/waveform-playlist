@@ -126,8 +126,8 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
  * @throws RangeError when a time is at or past `CLIP_TIME_LIMIT_SECONDS`
  * (2^22 s), or when no `duration` is given and the `offset` is at or past the
  * end of the notes.
- * @throws TypeError with no `midiNotes`, or when given an `audioBuffer` or a
- * `sourceDuration` or a `startTick` without a `start` (plain JavaScript).
+ * @throws TypeError with no `midiNotes`, for an `audioBuffer` or a
+ * `sourceDuration`, and for a `startTick` without a `start` (plain JavaScript).
  */
 export function createMidiClip(options: CreateMidiClipOptions): MidiClip {
   assertMidiOptions(options);

@@ -181,6 +181,13 @@ export interface MidiClip extends BaseClip {
  */
 export type TrackClip = AudioClip | MidiClip;
 
+/**
+ * The type of a clip of the same kind as `T`: `AudioClip` or `MidiClip`, and
+ * `TrackClip` when `T` can be either. What a function returns that makes new
+ * clips of the kind it is given (`carveClipRange`, the engine's `splitClip`).
+ */
+export type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip;
+
 /** What a loading clip names. A string is a URL; a Blob or File is keyed by identity. */
 export type ClipSource = string | Blob;
 
