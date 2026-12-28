@@ -86,7 +86,7 @@ The object of a clip carries two places, `start` and `startTick`. For a copy (`{
 | seconds  | `start`                                             | `startTick` | the clip stays; its tick is worked out again                 |
 | ticks    | `startTick`, or `start` for a clip that has no tick | `start`     | the clip stays on its beat; its seconds are worked out again |
 
-- **Owner:** the arrangement. `timebase` is a field of the track, changed with `updateTrack`, one undo step. The default for audio is an option of the engine, since an arrangement is played by one engine at a time and the axis is one setting per provider or editor, however many views it has. Between two engines the last default holds.
+- **Owner:** the arrangement. `timebase` is a field of the track, changed with `updateTrack`, one undo step. The default for audio is the engine's option `audioTimebase` (`'seconds'` when left out; maintainer, 2026-12-27), since an arrangement is played by one engine at a time and the axis is one setting per provider or editor, however many views it has. Between two engines the last default holds.
 - **Setting the timebase, or drawing the other axis, moves nothing.** Both places are true at that moment; the next tempo change goes by the new one.
 - **Until parts 3 and 4 of #1234** React always draws even time, so its audio is in seconds; `<daw-editor>` draws even bars in `scale-mode="beats"`, so there it is in ticks. Those parts then only change what is handed over.
 - **Consequence of ruling 17 for the docs:** the same song can end up different after the same tempo change in two apps that draw differently. An app that wants one answer sets `timebase` on its tracks.
@@ -95,7 +95,7 @@ The object of a clip carries two places, `start` and `startTick`. For a copy (`{
 - **In seconds, a tick that disagrees is no mistake** and gives no warning: it is what a copy or a changed `start` carries.
 - **What it does for #1062:** audio in seconds cannot come to overlap by a tempo change. In ticks it still can.
 
-Proposed, to be confirmed before it is built: a MIDI track takes no `timebase: 'seconds'` (a `TypeError`). Its notes are in beats, so its window would stay while the notes in it moved.
+A MIDI track takes no `timebase: 'seconds'`: a `TypeError` (maintainer, 2026-12-27). Its notes are in beats, so its window would stay while the notes in it moved.
 
 ## Drawing and playing
 

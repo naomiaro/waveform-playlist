@@ -48,7 +48,7 @@ interface EditorEngineOptions {
 } // default 'seconds'
 ```
 
-The name `audioTimebase`, and that a MIDI track refuses `'seconds'`, go to the maintainer before this is built.
+Both are ruled (maintainer, 2026-12-27), and a MIDI track with `timebase: 'seconds'` is refused with a `TypeError`.
 
 - [ ] Tests, at 960 ppqn and 120 bpm, a clip at 4 s (tick 7680), each through `updateTrack`, its function form and `setTracks`:
   - in seconds: `{ ...clip, start: 5 }` is at 5 s with tick 9600 and still at 5 s after 60 bpm; `{ ...clip, startTick: 9600 }` stays at 4 s;
@@ -75,7 +75,7 @@ The name `audioTimebase`, and that a MIDI track refuses `'seconds'`, go to the m
   - the same before any engine, then one at 192: tick 384; then one at 960: tick 1920 exactly (kept, not rescaled twice);
   - `{ ...arrangement.musicalTime, meters }` given back changes no tempo;
   - `ppqn` of 0, 1.5, `NaN`, `2 ** 53` and `'480'` throws a `RangeError` that names `ppqn`, and changes nothing;
-  - tempos `[0: 120, 1920: 60]` with `ppqn: 960` and a clip at 2 s, before an engine: beat 4 with an engine at 960 and with one at 192.
+  - tempos `[0: 120, 1920: 60]` with `ppqn: 960` and a clip at 2 s, before an engine: beat 3 with an engine at 960 and with one at 192.
 - [ ] See them fail, implement in `KeptTime` (its lists already have a ppqn each), run the engine, browser and dawcore suites.
 - [ ] Commit, PR.
 
