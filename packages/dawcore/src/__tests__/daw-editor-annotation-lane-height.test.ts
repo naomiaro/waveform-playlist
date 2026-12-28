@@ -148,6 +148,60 @@ describe('<daw-annotation-track height>', () => {
     editor.remove();
   });
 
+  it('keeps lane and spacer order in DOM order after reordering annotation tracks (#979)', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '60px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['20px', '60px']);
+
+    // Reorder DOM: move the 60px track before the 20px track.
+    editor.insertBefore(second, first);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '20px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['60px', '20px']);
+    editor.remove();
+  });
+
+  it('draws the lanes in DOM order after several moves in one task', async () => {
+    const editor = await makeEditor();
+    const [a, b, c] = await addAnnotationTracks(editor, [
+      'height="20"',
+      'height="40"',
+      'height="60"',
+    ]);
+    editor.insertBefore(c, a);
+    editor.insertBefore(b, a);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '40px', '20px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['60px', '40px', '20px']);
+    editor.remove();
+  });
+
+  it('draws the lanes in DOM order when a listener of a new track moves another', async () => {
+    const editor = await makeEditor();
+    const [, moved] = await addAnnotationTracks(editor, [
+      'height="20"',
+      'height="40"',
+      'height="60"',
+    ]);
+    const added = document.createElement('daw-annotation-track');
+    added.setAttribute('height', '80');
+    added.addEventListener('daw-annotation-track-connected', () => editor.append(moved), {
+      once: true,
+    });
+    editor.append(added);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '60px', '80px', '40px']);
+    editor.remove();
+  });
+
   it('offsets the beats grid by the sum of the lane heights', async () => {
     const editor = await makeEditor(1, { 'scale-mode': 'beats', grid: '' });
     await addAnnotationTracks(editor, ['height="20"', '', 'height="60"']);
