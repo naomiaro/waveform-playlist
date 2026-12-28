@@ -662,11 +662,14 @@ export class ArrangementImpl implements Arrangement {
     );
     const tracks = prepare(this._tracks);
     // A ppqn that moved clips while nothing said what a tick is moves none from now on.
-    const history = withoutUnheard(
-      withTimesIn(mapHistoryTracks(this._history, prepare), ppqn),
-      { ...this._currentState(), tracks },
-      ({ from, to }) => playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
-    );
+    // A later engine that shows two tempos on one tick leaves their step to the next one.
+    const counted = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
+    const history =
+      this._tickPpqn === null
+        ? withoutUnheard(counted, { ...this._currentState(), tracks }, ({ from, to }) =>
+            playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
+          )
+        : counted;
     const gesture = this._gesture && {
       ...this._gesture,
       before: withTimesIn(mapHistoryTracks(this._gesture.before, prepare), ppqn),
@@ -1437,7 +1440,11 @@ export class ArrangementImpl implements Arrangement {
    */
   private _forgetSetTimes(isHeard: boolean): void {
     const ppqn = this._tickPpqn;
-    const times = this._history.undo.flatMap(({ time }) => time ?? []);
+    const open = this._transaction?.time;
+    const times = [
+      ...this._history.undo.flatMap(({ time }) => time ?? []),
+      ...(open ? [open] : []),
+    ];
     const last = times[times.length - 1];
     const stay = new Set(last && this._plays(last.from) ? times.slice(0, -1) : []);
     const history = withoutTimes(
@@ -1446,7 +1453,8 @@ export class ArrangementImpl implements Arrangement {
         (isHeard && !stay.has(time)) || playsSame(timeIn(time.from, ppqn), timeIn(time.to, ppqn))
     );
     if (history === this._history) return;
-    this._history = dropRepeats(history, this._currentState());
+    // The state next to the newest step is the one an open transaction began at.
+    this._history = dropRepeats(history, this._transaction?.state ?? this._currentState());
     this._dropGesture();
     this._resyncSourcesQuietly();
   }

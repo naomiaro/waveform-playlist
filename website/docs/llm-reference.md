@@ -3598,7 +3598,7 @@ interface Arrangement {
    *  bar line, at the engine's ppqn too) or a clip or the loop moved to 2^22 s or past it;
    *  what the adapter throws when it cannot. */
   setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void; // { undoable?: boolean }: true, an undo step ('tempoChange').
-  // In an open transaction it comes before the step of the tracks. A tempo set as no step takes the tempo steps out of the history
+  // In an open transaction it comes before the step of the tracks. A tempo set as no step takes the tempo steps out of the history (only the last one when it is the tempo that step replaced)
   readonly canPlay: boolean; // sources' canPlay (#1203): a press of Play would play; both editors read it, and a take waits for it
   holdFirstReady(): () => void; // Keep the first ready back until the returned function is called (tracks on their way:
   // a project being fetched). Holds add up; a second call of the function does nothing; after the first ready it does nothing

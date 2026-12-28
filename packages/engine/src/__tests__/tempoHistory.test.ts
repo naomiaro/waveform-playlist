@@ -560,6 +560,54 @@ describe('tempos in the undo history', () => {
     expect([arrangement.canUndo, arrangement.canRedo]).toEqual([false, false]);
   });
 
+  it('set back in a transaction to those it began at, the steps before it stay', () => {
+    const { arrangement, bpm } = setup();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.setMusicalTime(time(90), { undoable: true });
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(75), { undoable: true });
+    arrangement.setMusicalTime(time(90));
+    arrangement.commitTransaction();
+    const heard = [90, 60, 120].map((_, i) => {
+      if (i > 0) arrangement.undo();
+      return bpm();
+    });
+    expect([heard, arrangement.canUndo]).toEqual([[90, 60, 120], false]);
+  });
+
+  it('set as no step in a transaction, it leaves no step that does nothing', () => {
+    const { arrangement } = setup();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.beginTransaction();
+    arrangement.setTrackVolume('A', 0.5);
+    arrangement.setMusicalTime(time(120));
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(true);
+    arrangement.undo();
+    expect([arrangement.getMixer().get('A')?.volume, arrangement.canUndo]).toEqual([1, false]);
+  });
+
+  it('a step stays through an engine that shows both its tempos on one tick', () => {
+    const at = (tick: number) => ({
+      ppqn: 960,
+      tempos: [
+        { tick: 0, bpm: 120 },
+        { tick, bpm: 60 },
+      ],
+      meters: [],
+    });
+    const arrangement = createArrangement({ musicalTime: at(1003) });
+    const tick = () => arrangement.musicalTime.tempos[1].tick;
+    const first = new EditorEngine({ arrangement, ppqn: 960 });
+    arrangement.setMusicalTime(at(1005), { undoable: true });
+    first.dispose();
+    new EditorEngine({ arrangement, ppqn: 192 }).dispose();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect([tick(), arrangement.canUndo]).toEqual([1005, true]);
+    arrangement.undo();
+    expect(tick()).toBe(1003);
+  });
+
   it('given before any engine, it is counted by the first one from then on', () => {
     const arrangement = createArrangement();
     const list = (tick: number) => ({

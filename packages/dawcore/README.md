@@ -2389,7 +2389,7 @@ clipEl.midiNotes = [{ midi: 60, name: 'C4', startBeat: 2, durationBeats: 1, velo
 
 ### `loadMidi()` gives the song the tempos of the file itself
 
-An editor with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4: with `bpm="90"` the song stays at 90 and takes a 7/8. Removing a `bpm` that was another tempo sets 120 too. While both tempo callbacks are set, `bpm` is only a number to show and sets nothing. A file with no notes adds no track, and its tempos are taken all the same. A song with tracks keeps its own. The notes follow the song: a file made at 90 bpm plays at 120 in a song at 120.
+An editor with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4: with `bpm="90"` the song stays at 90 and takes a 7/8. Removing a `bpm` that was another tempo sets 120 too. While both tempo callbacks are set, `bpm` is only a number to show and sets nothing. A file with no notes adds no track, and its tempos are taken by the same rule; tracks still waiting to enter count as tracks. A song with tracks keeps its own. The notes follow the song: a file made at 90 bpm plays at 120 in a song at 120.
 
 - The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
 - The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
@@ -2421,7 +2421,7 @@ For the first tempo of a file: `result.musicalTime.tempos[0]?.bpm ?? 120`. To lo
 
 ### An undo can wait until playback stops
 
-`editor.arrangement.setMusicalTime(time, { undoable: true })` is an undo step, and `loadMidi()` can make one; a `bpm` set on the editor is none, as before. The tempo changes only while nothing plays, so `editor.canUndo` is `false` during playback and a take while the next undo would bring back another tempo, and `true` again after. The same holds for `canRedo`. `undo()` and the undo key do nothing then. A tempo set without a step takes the tempo steps out of the history.
+`editor.arrangement.setMusicalTime(time, { undoable: true })` is an undo step, and `loadMidi()` can make one; a `bpm` set on the editor is none, as before. The tempo changes only while nothing plays, so `editor.canUndo` is `false` during playback and a take while the next undo would bring back another tempo, and `true` again after. The same holds for `canRedo`. `undo()` and the undo key do nothing then. A tempo set without a step takes the tempo steps out of the history, or only the last one when it is the tempo that step replaced.
 
 **Find:** a page that reads `canUndo` only when something was edited:
 
