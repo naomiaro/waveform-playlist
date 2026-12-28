@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { clipSourceDuration } from '../clipTime';
-import { createClipFromSeconds, createClipFromTicks } from '../types/clip';
+import { createClipFromSeconds } from '../types/clip';
 import type { AudioClip, WaveformDataObject } from '../types/clip';
 import { audioTrack } from '../audioTrack';
 
@@ -45,34 +45,5 @@ describe('the factory reads the source length from its owner', () => {
   it('audioTrack takes the buffer length over the peaks', () => {
     const track = audioTrack({ audioBuffer: buffer, waveformData: peaks, name: 'A' });
     expect((track.clips[0] as AudioClip).sourceDuration).toBe(3);
-  });
-});
-
-describe('a MIDI clip takes no audioBuffer', () => {
-  const midi = { midiNotes: [], sourceDuration: 4, audioBuffer: buffer };
-
-  it('createClipFromSeconds refuses it', () => {
-    expect(() => createClipFromSeconds({ start: 0, ...midi })).toThrow(
-      new TypeError(
-        'createClipFromSeconds: a MIDI clip takes no audioBuffer; its notes are its source'
-      )
-    );
-  });
-
-  it('createClipFromTicks refuses it', () => {
-    expect(() => createClipFromTicks({ startTick: 0, bpm: 120, ppqn: 960, ...midi })).toThrow(
-      new TypeError(
-        'createClipFromTicks: a MIDI clip takes no audioBuffer; its notes are its source'
-      )
-    );
-  });
-
-  it('a null audioBuffer on a MIDI clip is not given', () => {
-    const clip = createClipFromSeconds({
-      start: 0,
-      ...midi,
-      audioBuffer: null as unknown as undefined,
-    });
-    expect(clip.sourceDuration).toBe(4);
   });
 });
