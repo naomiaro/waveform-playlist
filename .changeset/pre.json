@@ -208,6 +208,7 @@
     "touch-hold-ui-components",
     "track-control-colours-dawcore",
     "track-of-a-take",
+    "track-timebase",
     "transaction-cancel-out",
     "typed-ids",
     "undo-without-engine-dawcore",
