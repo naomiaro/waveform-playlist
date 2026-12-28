@@ -52,8 +52,8 @@ export interface ClipEvent extends SchedulerEvent {
 interface ActiveSource {
   readonly trackId: TrackId;
   readonly gainNode: GainNode;
-  /** The tick of the clip's start for one the scheduler's window found; null
-   *  for one started mid-clip, which no window finds again. */
+  /** The whole tick at which the scheduler's window found the clip, and finds
+   *  it again; null for one started mid-clip, which no window finds. */
   readonly startTick: Tick | null;
   /** The clip's start in seconds when that is what places it (it has no
    *  `startBeat`): its tick is another one after a tempo change. */
@@ -276,7 +276,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     const info: ActiveSource = {
       trackId: event.trackId,
       gainNode,
-      startTick: event.clipElapsed === undefined ? event.tick : null,
+      startTick: event.clipElapsed === undefined ? (Math.round(event.tick) as Tick) : null,
       startSeconds: clip?.startBeat == null ? event.start : null,
       clipEndsAt: when + durationSeconds,
     };

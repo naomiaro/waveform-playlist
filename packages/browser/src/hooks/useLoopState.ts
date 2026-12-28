@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useState, useCallback, useEffect, useRef, type RefObject } from 'react';
 import { clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
 import { songTempoOf, type Arrangement, type EditorEngine } from '@waveform-playlist/engine';
 
@@ -92,9 +92,10 @@ export function useLoopState({ engineRef, arrangement }: UseLoopStateProps): Loo
     if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
   }, []);
 
-  // Before any passive effect of the tree, so that a tempo a child sets in one is heard.
-  useLayoutEffect(() => {
-    // The tempo can have changed in a child's layout effect, or while the provider was hidden.
+  // Not a layout effect: React ends those while a child suspends and the `<Suspense>` is above
+  // the provider, and an engine whose build ends then would get the region of the tempo before.
+  useEffect(() => {
+    // The tempo can have changed in an effect of a child, or while the provider was hidden.
     moveToBeats();
     return arrangement.subscribe((change) => {
       if (change?.type !== 'recompute' || loopBeatsRef.current.end === 0) return;

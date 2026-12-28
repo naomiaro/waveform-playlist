@@ -475,6 +475,21 @@ describe('ClipPlayer', () => {
     expect(idsFrom(960.4 / 960, 960, 1200)).toHaveLength(1);
   });
 
+  it('a clip between two ticks is dropped by the tick `generate` finds it at', () => {
+    const player = new ClipPlayer(ctx, tempoMap, (t) => t);
+    const startBeat = 960.6 / 960;
+    const clip = makeClip({ start: startBeat / 2, startBeat });
+    player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
+    player.generate(0 as Tick, 1200 as Tick).forEach((event) => player.consume(event));
+    const source = vi.mocked(ctx.createBufferSource).mock.results[0].value;
+    player.dropFrom(962 as Tick);
+    expect(source.stop).not.toHaveBeenCalled();
+    // The cursor back at its start: it is found again from there, so it must not play on.
+    player.dropFrom(961 as Tick);
+    expect(source.stop).toHaveBeenCalled();
+    expect(player.generate(961 as Tick, 1200 as Tick)).toHaveLength(1);
+  });
+
   it('a jump to the tick a clip begins at leaves the clip to `generate`', () => {
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     const startBeat = 960.6 / 960;

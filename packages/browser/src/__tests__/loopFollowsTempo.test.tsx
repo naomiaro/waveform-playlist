@@ -6,7 +6,7 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, waitFor } from '@testing-library/react';
-import React, { Activity, useEffect, useLayoutEffect, useState } from 'react';
+import React, { Activity, Suspense, use, useEffect, useLayoutEffect, useState } from 'react';
 import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import {
@@ -232,6 +232,51 @@ describe('useLoop() after a tempo change', () => {
     act(() => arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] }));
     act(() => setMode('visible'));
     expectRegion(region(), [4, 5.2]);
+  });
+
+  it('a tempo set while a child suspends, before the build of the engine ends', async () => {
+    const arrangement = testArrangement([clipAt(2)]);
+    const adapter = recordingAdapter();
+    let build!: () => void;
+    const built = new Promise<void>((resolve) => (build = resolve));
+    let resume!: () => void;
+    const waiting = new Promise<void>((resolve) => (resume = resolve));
+    let suspend!: () => void;
+    const Suspending: React.FC = () => {
+      use(waiting);
+      return null;
+    };
+    const Child: React.FC = () => {
+      const [isWaiting, setIsWaiting] = useState(false);
+      suspend = () => setIsWaiting(true);
+      return isWaiting ? <Suspending /> : null;
+    };
+    renderWithArrangement([], {
+      arrangement,
+      createAdapter: async () => {
+        await built;
+        return adapter;
+      },
+      wrapper: ({ children }) => <Suspense>{children}</Suspense>,
+      children: (
+        <>
+          <Probe />
+          <Child />
+        </>
+      ),
+    });
+    act(() => {
+      controls.setLoopRegion(2, 2.6);
+      controls.setLoopEnabled(true);
+    });
+    await act(async () => suspend());
+    act(() => arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] }));
+    await act(async () => build());
+    await waitFor(() => expect(playoutRef.current).not.toBeNull());
+    await act(async () => resume());
+    expectRegion(region(), [4, 5.2]);
+    expect(engineRegion()).toEqual(region());
+    expect(lastLoop(adapter)).toEqual([true, ...region()]);
   });
 
   it('an empty region, where a click put it, moves as the one of the engine does', async () => {

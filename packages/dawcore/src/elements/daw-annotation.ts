@@ -37,13 +37,13 @@ const SPECS: Readonly<Record<DataKey, DataNumberSpec>> = {
   endBeat: beat('end-beat'),
 };
 
-/** The data attributes, read by `attributeChangedCallback` itself. */
 /** The attributes and properties in ticks, which only warn. */
 const OLD_KEYS: Readonly<Record<string, 'startTick' | 'endTick'>> = {
   'start-tick': 'startTick',
   'end-tick': 'endTick',
 };
 
+/** The data attributes, read by `attributeChangedCallback` itself. */
 const KEY_OF_ATTRIBUTE: Readonly<Record<string, DataKey | undefined>> = {
   start: 'start',
   end: 'end',
