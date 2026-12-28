@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
 import { attachPlayback, createArrangement, type RecordingTake } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { mapAdapter, single, throwsAt } from './helpers/mapAdapter';
 
 const WHILE_PLAYING =
@@ -44,8 +44,8 @@ describe('a tempo change is refused, and changes nothing', () => {
       'one that lies after the playhead',
       {
         tempos: [
-          { tick: 0, bpm: 120 },
-          { tick: 96000, bpm: 60 },
+          { beat: 0, bpm: 120 },
+          { beat: 100, bpm: 60 },
         ],
         meters: [],
       },
@@ -68,7 +68,7 @@ describe('a tempo change is refused, and changes nothing', () => {
     const { engine } = setup();
     engine.play(1);
     expect(() => engine.setTempo(90)).toThrow(`setTempo(90): ${WHILE_PLAYING}`);
-    expect(() => engine.setTempo(90, 960)).toThrow(WHILE_PLAYING);
+    expect(() => engine.setTempo(90, 1)).toThrow(WHILE_PLAYING);
     expect(engine.getState().bpm).toBe(120);
   });
 
@@ -103,8 +103,8 @@ describe('a tempo change is refused, and changes nothing', () => {
 
 describe('what is no tempo change goes through while the engine plays', () => {
   it.each<[string, MusicalTime]>([
-    ['the same tempo again', { tempos: [{ tick: 0, bpm: 120 }], meters: [] }],
-    ['only a time signature', { tempos: [], meters: [{ tick: 0, numerator: 3, denominator: 4 }] }],
+    ['the same tempo again', { tempos: [{ beat: 0, bpm: 120 }], meters: [] }],
+    ['only a time signature', { tempos: [], meters: [{ beat: 0, numerator: 3, denominator: 4 }] }],
   ])('%s', (_, time) => {
     const { arrangement, engine } = setup();
     engine.play(1);
@@ -148,7 +148,7 @@ describe('the bpm an engine is built with', () => {
   });
 
   it('does not replace several tempos, also then', () => {
-    const several = { tempos: [...single(60).tempos, { tick: 960, bpm: 90 }], meters: [] };
+    const several = { tempos: [...single(60).tempos, { beat: 1, bpm: 90 }], meters: [] };
     const { arrangement, clipStart, cursor } = waiting(several);
     const before = arrangement.musicalTime;
     new EditorEngine({ arrangement, adapter: mapAdapter(), bpm: 240 });
@@ -229,7 +229,7 @@ describe('at rest everything stays on its beat', () => {
     const { engine, seek } = setup();
     engine.seek(0.3);
     seek.mockClear();
-    engine.setTempo(60, 960);
+    engine.setTempo(60, 1);
     expect(engine.getCurrentTime()).toBe(0.3);
     expect(seek).not.toHaveBeenCalled();
   });
@@ -239,8 +239,8 @@ describe('at rest everything stays on its beat', () => {
     engine.seek(4);
     arrangement.setMusicalTime({
       tempos: [
-        { tick: 0, bpm: 120, interpolation: 'step' },
-        { tick: 15360, bpm: 60, interpolation: 'linear' },
+        { beat: 0, bpm: 120, interpolation: 'step' },
+        { beat: 16, bpm: 60, interpolation: 'linear' },
       ],
       meters: [],
     });
@@ -271,9 +271,9 @@ it('1,000 tempo changes at rest leave everything on its beat, to one unit of the
   for (let change = 0; change < 1000; change++) {
     arrangement.setMusicalTime({
       tempos: [
-        { tick: 0, bpm: random(30, 300), interpolation: 'step' },
-        { tick: 960 * 3, bpm: random(30, 300), interpolation: 'linear' },
-        { tick: 960 * 30, bpm: random(30, 300), interpolation: 'step' },
+        { beat: 0, bpm: random(30, 300), interpolation: 'step' },
+        { beat: 1 * 3, bpm: random(30, 300), interpolation: 'linear' },
+        { beat: 1 * 30, bpm: random(30, 300), interpolation: 'step' },
       ],
       meters: [],
     });
@@ -313,7 +313,7 @@ describe('the editor around the engine is told how its places move', () => {
     expect(followTempo).toHaveBeenCalledTimes(1);
   });
 
-  it('not by the engine after a first one that could not be built: the clips stay too', () => {
+  it('by a tempo set before the first engine, and not by that engine or one that could not be built', () => {
     const arrangement = createArrangement();
     const clip = createClipFromSeconds({ start: 4, duration: 1, sourceDuration: 9 });
     arrangement.setTracks([createTrack({ name: 't', clips: [clip] })]);
@@ -321,13 +321,14 @@ describe('the editor around the engine is told how its places move', () => {
     attachPlayback(arrangement, { isPlaying: () => false, position: () => 0, followTempo });
     const refuses = () => new EditorEngine({ arrangement, adapter: throwsAt(90), bpm: 90 });
     expect(refuses).toThrow('no tempo');
-    arrangement.setMusicalTime(single(60));
-    new EditorEngine({ arrangement, adapter: mapAdapter() });
-    expect(arrangement.getTracks()[0].clips[0].start).toBe(4);
     expect(followTempo).not.toHaveBeenCalled();
+    arrangement.setMusicalTime(single(60));
+    expect(followTempo).toHaveBeenCalledTimes(1);
+    new EditorEngine({ arrangement, adapter: mapAdapter() });
+    expect(followTempo).toHaveBeenCalledTimes(1);
   });
 
-  it('with no engine the clips and the places stay, and move when the next one plays', () => {
+  it('with no engine the clips and the places move at once', () => {
     const { arrangement, engine, clipStart } = setup();
     engine.dispose();
     const places: number[] = [];
@@ -337,8 +338,8 @@ describe('the editor around the engine is told how its places move', () => {
       followTempo: (moved) => places.push(moved(4)),
     });
     arrangement.setMusicalTime(single(60));
-    expect([places, clipStart()]).toEqual([[], 4]);
-    new EditorEngine({ arrangement, adapter: mapAdapter(480) });
+    expect([places, clipStart()]).toEqual([[8], 8]);
+    new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect([places, clipStart()]).toEqual([[8], 8]);
   });
 
@@ -360,7 +361,7 @@ describe('the editor around the engine is told how its places move', () => {
     expect(build).toThrow('no tracks');
     expect(place).toBe(clipStart());
     // The adapter refuses the bpm: the clips are where they were, at 30.
-    const refusing = throwsAt(200, mapAdapter(480));
+    const refusing = throwsAt(200, mapAdapter());
     expect(() => new EditorEngine({ arrangement, adapter: refusing, bpm: 200 })).toThrow(
       'no tempo'
     );
@@ -368,7 +369,7 @@ describe('the editor around the engine is told how its places move', () => {
     expect(place).toBe(16);
   });
 
-  it('an engine whose bpm is refused leaves them, clips a new engine had moved included', () => {
+  it('an engine whose bpm is refused leaves them, at the tempo set before it', () => {
     const { arrangement, engine, clipStart } = setup();
     engine.dispose();
     let place = 4;
@@ -380,7 +381,7 @@ describe('the editor around the engine is told how its places move', () => {
     arrangement.setMusicalTime(single(60));
     const adapter = throwsAt(200);
     expect(() => new EditorEngine({ arrangement, adapter, bpm: 200 })).toThrow('no tempo');
-    expect([place, clipStart()]).toEqual([4, 4]);
+    expect([place, clipStart()]).toEqual([8, 8]);
     new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect([place, clipStart()]).toEqual([8, 8]);
   });

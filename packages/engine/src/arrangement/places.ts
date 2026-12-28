@@ -2,13 +2,10 @@
  * What an arrangement remembers of where its clips were placed, beside the
  * clips. By clip object: every state that holds a clip object shares it.
  *
- * - The tick of a clip that is still loading. It is not a field of the clip
+ * - The beat of a clip that is still loading. It is not a field of the clip
  *   (a `LoadingClip` is what the app gave).
- * - The tick a clip was placed on, for one whose tick was converted to the
- *   ppqn of another engine since: a conversion rounds, and the next one
- *   starts from the tick that was not rounded.
  * - Where the clip started before each tempo change since it was placed. A
- *   tempo change moves starts on a track in ticks and leaves the lengths of
+ *   tempo change moves starts on a track in beats and leaves the lengths of
  *   audio (#1062); audio that arrives after it is cut as if it had been there before, where the next clip
  *   started when the later of the two was placed (`gap`).
  *
@@ -19,14 +16,9 @@
 
 import { clipTimeUnits, isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
 import type { ArrangementTrack, TrackClip, LoadingClip } from '@waveform-playlist/core';
+import { isSameBeat } from './midiClips';
 
 type AnyClip = TrackClip | LoadingClip;
-
-/** A tick and the ppqn it is counted in. */
-export interface CountedTick {
-  readonly tick: number;
-  readonly ppqn: number;
-}
 
 /** Where a clip started in one period, and in those before it back to `since`. */
 interface PastStart {
@@ -42,16 +34,15 @@ function startUnits(clip: AnyClip): number | undefined {
   return start === undefined ? undefined : clipTimeUnits(start);
 }
 
-/** Whether `given` has the tick of the clip that was there. */
-export const isOnSameTick = (was: AnyClip, given: TrackClip): boolean =>
-  !isLoadingClip(was) && was.startTick === given.startTick;
+/** Whether `given` has the beat of the clip that was there. */
+export const isOnSameBeat = (was: AnyClip, given: TrackClip): boolean =>
+  !isLoadingClip(was) && isSameBeat(was.startBeat, given.startBeat);
 
 export const isSameStart = (was: AnyClip, given: TrackClip): boolean =>
   startUnits(was) === startUnits(given);
 
 export class ClipPlaces {
-  private readonly _ticks = new WeakMap<LoadingClip, number>();
-  private readonly _placedOn = new WeakMap<AnyClip, CountedTick>();
+  private readonly _beats = new WeakMap<LoadingClip, number>();
   private readonly _past = new WeakMap<AnyClip, PastStart>();
   /**
    * Tempo changes with no clip placed in between are one: only then does a
@@ -59,33 +50,20 @@ export class ClipPlaces {
    */
   private _period = 0;
 
-  /** The tick of `clip`, counted in the ppqn of the last engine; `undefined` when it has none. */
-  tickOf(clip: AnyClip): number | undefined {
-    return isLoadingClip(clip) ? this._ticks.get(clip) : clip.startTick;
+  /** The beat `clip` starts on; `undefined` for a loading clip whose start is no time. */
+  beatOf(clip: AnyClip): number | undefined {
+    return isLoadingClip(clip) ? this._beats.get(clip) : clip.startBeat;
   }
 
-  /** The tick `clip` was placed on; `undefined` when that is its tick. */
-  placedOn(clip: AnyClip): CountedTick | undefined {
-    return this._placedOn.get(clip);
-  }
-
-  /** `placedOn` is left out for a clip that is placed on `tick` itself. */
-  set(clip: AnyClip, tick: number | undefined, placedOn?: CountedTick): void {
-    if (isLoadingClip(clip)) {
-      if (tick === undefined) this._ticks.delete(clip);
-      else this._ticks.set(clip, tick);
-    }
-    if (placedOn) this._placedOn.set(clip, placedOn);
-    else this._placedOn.delete(clip);
+  set(clip: LoadingClip, beat: number): void {
+    this._beats.set(clip, beat);
   }
 
   /** `to` is a copy of `from`, or its loaded clip. One at another start is placed there now. */
   copy(from: AnyClip, to: AnyClip): void {
     if (startUnits(from) !== startUnits(to)) return;
-    const tick = this.tickOf(from);
-    if (tick !== undefined && (isLoadingClip(to) || to.startTick === tick)) {
-      this.set(to, tick, this._placedOn.get(from));
-    }
+    const beat = this.beatOf(from);
+    if (beat !== undefined && isLoadingClip(to)) this.set(to, beat);
     const past = this._past.get(from);
     if (past) this._past.set(to, past);
   }

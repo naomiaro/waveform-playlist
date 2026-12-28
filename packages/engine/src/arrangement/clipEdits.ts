@@ -10,7 +10,7 @@ import type {
   TrackClip,
   LoadingClip,
   ClipId,
-  SnapTempo,
+  SongTempo,
   TrackId,
 } from '@waveform-playlist/core';
 import { clipEndUnits, clipTimeUnits, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
@@ -31,12 +31,12 @@ type AnyClip = TrackClip | LoadingClip;
 
 /** What an edit needs to know about time. */
 export interface ClipEditTime {
-  /** The tick of a time in seconds; undefined when there is no engine to convert with. */
-  tickAt(start: number): number | undefined;
+  /** The beat of a time in seconds, on the grid. */
+  beatAt(seconds: number): number;
   /** The shortest a clip may be, in seconds. */
   minDuration: number;
   /** The tempo of the song now. */
-  readonly tempo: SnapTempo;
+  readonly tempo: SongTempo;
 }
 
 interface Found {
@@ -121,22 +121,18 @@ function withTrackClips(tracks: Tracks, trackId: TrackId, clips: AnyClip[]): Tra
   return tracks.map((t) => (t.id === trackId ? { ...t, clips } : t));
 }
 
-/** The tick `start` is on for a clip made of the audio clip `clip`: none when that one has none. */
-const tickFor = (clip: TrackClip, start: number, time: ClipEditTime): number | undefined =>
-  clip.startTick !== undefined ? time.tickAt(start) : undefined;
-
-/** `clip` at `times`. A MIDI clip has its ticks from the edit; an audio clip that starts elsewhere gets the tick of its start. */
+/** `clip` at `times`. A MIDI clip has its beats from the edit; an audio clip that starts elsewhere gets the beat of its start. */
 function withTimes(clip: TrackClip, times: ClipTimes, time: ClipEditTime): TrackClip {
   if (isMidiClip(clip)) return { ...clip, ...times };
   const { start, duration, offset } = times;
   const hasMoved = clipTimeUnits(start) !== clipTimeUnits(clip.start);
-  const startTick = hasMoved ? tickFor(clip, start, time) : clip.startTick;
-  return { ...clip, start, duration, offset, startTick };
+  const startBeat = hasMoved ? time.beatAt(start) : clip.startBeat;
+  return { ...clip, start, duration, offset, startBeat };
 }
 
-/** One half of `clip`, on the tick of its start. */
-const halfOnTick = (clip: TrackClip, half: TrackClip, time: ClipEditTime): TrackClip =>
-  isMidiClip(half) ? half : { ...half, startTick: tickFor(clip, half.start, time) };
+/** One half of a clip, on the beat of its start. */
+const halfOnBeat = (half: TrackClip, time: ClipEditTime): TrackClip =>
+  isMidiClip(half) ? half : { ...half, startBeat: time.beatAt(half.start) };
 
 /** A clip's full bounds for trim constraint computation. Null if not found. */
 export function clipBounds(tracks: Tracks, clipId: ClipId): ClipBounds | null {
@@ -233,6 +229,6 @@ export function splitClip(
 
   const { left, right } = splitClipOp(clip, at, time.tempo);
   const clips: AnyClip[] = [...track.clips];
-  clips.splice(clipIndex, 1, halfOnTick(clip, left, time), halfOnTick(clip, right, time));
+  clips.splice(clipIndex, 1, halfOnBeat(left, time), halfOnBeat(right, time));
   return withTrackClips(tracks, track.id, clips);
 }

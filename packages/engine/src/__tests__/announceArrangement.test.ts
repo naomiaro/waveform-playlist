@@ -8,7 +8,7 @@ import {
   createArrangement,
 } from '../index';
 import { attachTimeBase } from '../arrangement/attach';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { TAKE_SAVE_WAIT } from '../arrangement/announce';
 import { fakeTake } from './helpers/fakeTake';
 import { single, throwsAt } from './helpers/mapAdapter';
@@ -68,9 +68,7 @@ function setup(tracks: ArrangementTrack[], text?: Partial<AnnouncementText>) {
   const ids = new Set<number>();
   const attachEngine = () => {
     const detach = [
-      attachTimeBase(arrangement, {
-        ppqn: 960,
-      }),
+      attachTimeBase(arrangement, {}),
       attachDecodeContext(arrangement, async () => ({}) as BaseAudioContext),
     ];
     return () => detach.forEach((stop) => stop());
@@ -142,7 +140,7 @@ describe('announceArrangement: edits', () => {
     expect(said).toHaveLength(4);
   });
 
-  it('says nothing of an engine that could not be built, whose tempo had moved the clips', async () => {
+  it('says nothing of an engine that could not be built', async () => {
     const { arrangement, said } = setup([track('A', [clip('kick', 4)])]);
     new EditorEngine({ arrangement, bpm: 120 }).dispose();
     const starts: number[] = [];
@@ -152,8 +150,7 @@ describe('announceArrangement: edits', () => {
     arrangement.setMusicalTime(single(60));
     const adapter = throwsAt(90);
     expect(() => new EditorEngine({ arrangement, adapter, bpm: 90 })).toThrow('no tempo');
-    // The tempo that was set, the clip at it, and back.
-    expect(starts).toEqual([4, 8, 4]);
+    expect(starts).toEqual([8]);
     await settle();
     expect(said).toEqual([]);
     arrangement.removeClip('kick');

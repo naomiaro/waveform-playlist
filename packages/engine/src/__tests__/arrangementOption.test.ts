@@ -111,14 +111,14 @@ describe('an arrangement with no engine', () => {
     expect(startOf(arrangement, 'A', 'a1')).toBe(0);
   });
 
-  it('gives clips no ticks, and keeps a tick a clip came with', () => {
+  it('gives clips a beat too, by their seconds', () => {
     const arrangement = createArrangement({
-      tracks: [track('A', [clip('a1', 48000), { ...clip('a2', 144000), startTick: 7 }])],
+      tracks: [track('A', [clip('a1', 48000), { ...clip('a2', 144000), startBeat: 7 / 960 }])],
     });
     arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     const [a1, a2] = loaded(arrangement)[0].clips;
-    expect(a1.startTick).toBeUndefined();
-    expect(a2.startTick).toBe(7);
+    expect(a1.startBeat).toBeCloseTo((49000 / SAMPLE_RATE) * 2, 5);
+    expect(a2.startBeat).toBe(6);
   });
 
   it('the shortest a clip may be is a tenth of a second, whatever rate its audio is at', () => {
@@ -494,22 +494,9 @@ describe('an engine given an arrangement', () => {
     expect(adapter.calls).toEqual([]);
   });
 
-  it('gives the clips their ticks when it attaches', () => {
-    const arrangement = createArrangement({ tracks: fixture() });
-    const listener = vi.fn();
-    arrangement.subscribe(listener);
-    expect(loaded(arrangement)[0].clips[1].startTick).toBeUndefined();
-
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
-
-    expect(loaded(arrangement)[0].clips.map((c) => c.startTick)).toEqual([0, 3840]);
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(arrangement.canUndo).toBe(false);
-  });
-
-  it('attaching to an arrangement whose clips all have ticks changes nothing', () => {
+  it('attaching to an arrangement changes nothing', () => {
     const arrangement = createArrangement({
-      tracks: [track('A', [{ ...clip('a1', 0), startTick: 0 }])],
+      tracks: [track('A', [{ ...clip('a1', 0), startBeat: 0 }])],
     });
     const tracks = arrangement.getTracks();
     const listener = vi.fn();
@@ -593,15 +580,6 @@ describe('an engine given an arrangement', () => {
     second.undo();
     expect(startOf(arrangement, 'A', 'a1')).toBe(0);
     expect(adapter.calls.map((c) => [c.method, c.args[0]])).toEqual([['updateTrack', 'A']]);
-  });
-
-  it('clips added while no engine was attached get their ticks from the next engine', () => {
-    const arrangement = createArrangement();
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE }).dispose();
-    arrangement.addTrack(track('A', [clip('a1', 48000)]));
-    expect(loaded(arrangement)[0].clips[0].startTick).toBeUndefined();
-    new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
-    expect(loaded(arrangement)[0].clips[0].startTick).toBe(1920);
   });
 
   it('a second engine attached while the first is alive warns once', () => {

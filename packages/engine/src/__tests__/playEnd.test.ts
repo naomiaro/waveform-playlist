@@ -22,7 +22,6 @@ function fakeAdapter({ movesEnd = true } = {}) {
     };
   const adapter = {
     audioContext: { sampleRate: 48000, state: 'running' } as unknown as AudioContext,
-    ppqn: 960,
     lookAhead: LOOK_AHEAD,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),

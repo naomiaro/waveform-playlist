@@ -22,9 +22,7 @@ const SAMPLE_RATE = 48000;
 const SECOND = SAMPLE_RATE;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {

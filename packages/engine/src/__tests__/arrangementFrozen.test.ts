@@ -17,9 +17,7 @@ import { sampleClip } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {
@@ -93,7 +91,7 @@ describe('outside production builds', () => {
       () => arrangement.reorderTrack('A', 2),
       () => arrangement.removeTrack('B'),
       () => arrangement.setTrackVolume('A', 0.5),
-      () => arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 90 }], meters: [] }),
+      () => arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 90 }], meters: [] }),
       () => arrangement.undo(),
       () => arrangement.redo(),
     ];

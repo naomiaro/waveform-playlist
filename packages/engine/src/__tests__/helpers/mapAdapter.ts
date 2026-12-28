@@ -2,27 +2,26 @@
 import { vi } from 'vitest';
 import { tempoOf, type MusicalTime } from '@waveform-playlist/core';
 import type { Arrangement } from '../../arrangement';
-import { TicksEngine as EditorEngine } from './ticksEngine';
+import { BeatsEngine as EditorEngine } from './beatsEngine';
 import type { PlayoutAdapter } from '../../types';
 
-export const single = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });
+export const single = (bpm: number): MusicalTime => ({ tempos: [{ beat: 0, bpm }], meters: [] });
 
 export interface MapAdapter extends PlayoutAdapter {
   setMusicalTime(time: MusicalTime | null): void;
   /** What it plays: the lists it was told last. */
   readonly time: MusicalTime;
-  /** Where it plays a tick. */
-  ticksToSeconds(tick: number): number;
+  /** Where it plays a beat. */
+  beatToSeconds(beat: number): number;
   /** What reached it, in order: `time`, `let go`, `tracks <n>`. */
   readonly log: string[];
 }
 
-export function mapAdapter(ppqn = 960): MapAdapter {
+export function mapAdapter(): MapAdapter {
   const log: string[] = [];
   let time: MusicalTime = { tempos: [], meters: [] };
   return {
     audioContext: { sampleRate: 48000, currentTime: 0 } as unknown as AudioContext,
-    ppqn,
     log,
     init: () => Promise.resolve(),
     setTracks: (tracks) => void log.push(`tracks ${tracks.length}`),
@@ -46,7 +45,7 @@ export function mapAdapter(ppqn = 960): MapAdapter {
     get time() {
       return time;
     },
-    ticksToSeconds: (tick) => tempoOf(time, ppqn).ticksToSeconds(tick),
+    beatToSeconds: (beat) => tempoOf(time).beatToSeconds(beat),
   };
 }
 
@@ -61,7 +60,7 @@ export function throwsAt(bpm: number, adapter = mapAdapter()): MapAdapter {
 }
 
 /** An engine on `arrangement`, which is at `bpm` by then. */
-export function playAt(arrangement: Arrangement, bpm: number, ppqn = 960): EditorEngine {
+export function playAt(arrangement: Arrangement, bpm: number): EditorEngine {
   arrangement.setMusicalTime(single(bpm));
-  return new EditorEngine({ adapter: mapAdapter(ppqn), arrangement });
+  return new EditorEngine({ adapter: mapAdapter(), arrangement });
 }

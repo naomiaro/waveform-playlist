@@ -15,7 +15,6 @@ function transportLikeAdapter() {
   const calls: string[] = [];
   const adapter: PlayoutAdapter = {
     audioContext: mockAudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     play: vi.fn((start: number) => {

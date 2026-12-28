@@ -31,18 +31,20 @@ import type {
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
-  MidiClip,
   MusicalTime,
   NewMidiClip,
   NewTrack,
-  SnapTempo,
+  SongTempo,
   Timebase,
   ValueSource,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
 import {
+  BEAT_LIMIT,
   MIN_CLIP_DURATION_SECONDS,
+  beatOfUnits,
+  beatUnits,
   clipTimeLimitMessage,
   clipDurationUnits,
   clipSourceDuration,
@@ -59,6 +61,7 @@ import {
   timebaseOf,
   trackKind,
   shownValue,
+  warnOfOldTicks,
 } from '@waveform-playlist/core';
 import {
   ARRANGEMENT_ATTACH_DECODE,
@@ -99,10 +102,7 @@ import {
   sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
-  withTimeIn,
-  withTimesIn,
   withoutTimes,
-  withoutUnheard,
   type TimeChange,
   stateWithMixerValues,
   stateWithTrack,
@@ -122,36 +122,21 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { MidiClipPlaces, type IgnoredTime } from './midiClips';
-import type { CountingTempo } from './midiPlaces';
-import { ClipPlaces, isOnSameTick, isSameStart } from './places';
+import { MidiClips, isSameBeat, type IgnoredTime } from './midiClips';
+import { ClipPlaces, isOnSameBeat, isSameStart } from './places';
 import { checkedMusicalTime } from '../checkedMusicalTime';
 import {
   NOTHING_SET,
-  conversionsOf,
-  countedIn,
   isSame,
   isSameTempo,
-  keptWith,
-  metersLeftOut,
-  isSameEverywhere,
-  playsSame,
-  timeIn,
-  type KeptTime,
   placedTempo,
+  playsSame,
+  songTempoOf,
   tempoMove,
   type PlacedTempo,
 } from '../musicalTime';
-import {
-  clipMapper,
-  movesOf,
-  noMappedClips,
-  tickPreparer,
-  withClips,
-  type NewPlaces,
-  type PlaceChange,
-  type PlaceClip,
-} from './ticks';
+import { beatUnitsAt } from '../operations/midiClipOperations';
+import { clipMapper, movesOf, noMappedClips, withClips, type PlaceChange } from './clipMapper';
 import {
   assertClipsOfTrackKind,
   assertFiniteNumber,
@@ -308,53 +293,54 @@ function insertIndex(index: number | undefined, length: number): number {
 }
 
 /**
- * A clip's start re-derived from its tick, stored as every edit stores it: the
+ * A clip's start worked out from its beat, stored as every edit stores it: the
  * start on the grid, with the clip's length on the grid, so the clip keeps its
- * length and its end in the source (#1093). The start as the tick's double,
+ * length and its end in the source (#1093). The start as the beat's double,
  * with `duration` kept, can change the length on the grid by a unit, and a
  * clip that ends on the source-end margin would then run past it.
  */
-function startFromTick(
+function startFromBeat(
   clip: TrackClip,
-  startTick: number,
-  ticksToSeconds: (tick: number) => number
+  startBeat: number,
+  { beatToSeconds }: SongTempo
 ): { start: number; duration: number } {
   return {
-    start: clipTimeSeconds(clipTimeUnits(ticksToSeconds(startTick))),
+    start: clipTimeSeconds(clipTimeUnits(beatToSeconds(startBeat))),
     duration: clipTimeSeconds(clipDurationUnits(clip)),
   };
 }
 
-/** The times of a clip with its start on `tick`. The length of a loading clip counts as 0 while it is not known; one that is known fits its source (`loadingClipSpan`). */
-function timesOnTick(
+/** The times of a clip with its start on `beat`. The length of a loading clip counts as 0 while it is not known; one that is known fits its source (`loadingClipSpan`). */
+function timesOnBeat(
   clip: TrackClip | LoadingClip,
-  tick: number,
-  ticksToSeconds: (tick: number) => number
+  beat: number,
+  tempo: SongTempo
 ): { start: number; duration: number; offset: number } {
   if (!isLoadingClip(clip)) {
-    return { ...startFromTick(clip, tick, ticksToSeconds), offset: clip.offset };
+    return { ...startFromBeat(clip, beat, tempo), offset: clip.offset };
   }
-  const start = clipTimeSeconds(clipTimeUnits(ticksToSeconds(tick)));
+  const start = clipTimeSeconds(clipTimeUnits(tempo.beatToSeconds(beat)));
   const span = loadingClipSpan(clip);
   if (!span || span.end === null) return { start, duration: 0, offset: 0 };
   return { start, duration: span.end - span.start, offset: 0 };
 }
 
-/** The loaded clips on each tick: a song's worth of new clips is not compared with every held one. */
-function clipsByTick(
+/** The loaded clips on each unit of the beat grid: a song's worth of new clips is not compared with every held one. */
+function clipsByBeat(
   clips: readonly (TrackClip | LoadingClip)[]
 ): ReadonlyMap<number, readonly TrackClip[]> {
-  const byTick = new Map<number, TrackClip[]>();
+  const byBeat = new Map<number, TrackClip[]>();
   for (const clip of clips) {
-    if (isLoadingClip(clip) || clip.startTick == null) continue;
-    const there = byTick.get(clip.startTick);
+    if (isLoadingClip(clip) || clip.startBeat == null) continue;
+    const units = beatUnits(clip.startBeat);
+    const there = byBeat.get(units);
     if (there) there.push(clip);
-    else byTick.set(clip.startTick, [clip]);
+    else byBeat.set(units, [clip]);
   }
-  return byTick;
+  return byBeat;
 }
 
-/** Whether a new clip has the content of a held one on its tick: a copy that kept the tick. */
+/** Whether a new clip has the content of a held one on its beat: a copy that kept the beat. */
 const isCopyOf = (clip: TrackClip, held: TrackClip): boolean =>
   held.audioBuffer === clip.audioBuffer &&
   held.waveformData === clip.waveformData &&
@@ -388,8 +374,7 @@ export class ArrangementImpl implements Arrangement {
   );
   /** Where the clips were placed, for what a clip does not say itself. */
   private readonly _places = new ClipPlaces();
-  /** Where the MIDI clips are, which follow the tempo in all their times. */
-  private readonly _midi = new MidiClipPlaces();
+  private readonly _midi = new MidiClips();
   /** What the audio of the engine that left went by. */
   private _lastAudioTimebase: Timebase = 'seconds';
   /** The clips and fields `_warnOfIgnoredTimes` has named. */
@@ -414,16 +399,10 @@ export class ArrangementImpl implements Arrangement {
   /** Whether the last pass removed a clip with nothing of its audio left (#859). */
   private _purgedInPass = false;
   private _timeBase: ArrangementTimeBase | null;
-  /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
-  private _tickPpqn: number | null;
-  /** The tempos and time signatures, in the ticks they were given in (../musicalTime.ts). */
-  private _kept: KeptTime = NOTHING_SET;
   private _isTelling = false;
-  /** `_kept` in the ticks of the engine that plays, or of the last one, and how it converts. */
-  private _time: MusicalTime = timeIn(NOTHING_SET, null);
-  private _tempo: SnapTempo = conversionsOf(this._time, null);
-  /** The tempo the clips were last put on their beats at; `null` before the first engine. */
-  private _placedAt: PlacedTempo | null = null;
+  private _time: MusicalTime = NOTHING_SET;
+  /** The tempo the clips were last put on their beats at. */
+  private _placedAt: PlacedTempo = placedTempo(NOTHING_SET);
   private _subscribers: Set<(change: ArrangementChangeInfo) => void> = new Set();
   private _listeners: Set<ChangeListener> = new Set();
   private _pending: Array<{
@@ -449,16 +428,12 @@ export class ArrangementImpl implements Arrangement {
     assertTimeLimit(stallTimeout, 'sourceStallTimeout');
     this.undoLimit = options.undoLimit ?? DEFAULT_UNDO_LIMIT;
     this._timeBase = options.timeBase ?? null;
-    this._tickPpqn = options.timeBase?.ppqn ?? null;
     this._sources = new ArrangementSources(
       options.loadSource ?? defaultLoadSource,
       () => this._onSourceSettled(),
       { timeout, stallTimeout }
     );
-    if (this._timeBase) {
-      this._sources.setEngineAttached(true);
-      this._keep(NOTHING_SET);
-    }
+    if (this._timeBase) this._sources.setEngineAttached(true);
     if (options.musicalTime != null) this.setMusicalTime(options.musicalTime);
     if (options.tracks) this.setTracks(options.tracks);
   }
@@ -611,20 +586,12 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * Internal, for the engine: how to convert time, for as long as the engine
-   * lives. In every state the arrangement holds (the current tracks, the
-   * undo and redo states, an open transaction's base), ticks counted in
-   * another engine's ppqn are converted to this one's and clips that have no
-   * `startTick` yet are given one. Returns the function that detaches;
-   * afterwards clips are given no ticks until the next engine attaches.
+   * Internal, for the engine: what plays the arrangement, for as long as the
+   * engine lives. It is told the tempos, and may throw: then it is not attached.
+   * Nothing the arrangement holds changes. Returns the function that detaches.
    *
-   * Ticks a clip came with before any engine attached are read in the first
-   * engine's ppqn. A tempo set while there was no engine is a change here, by
-   * the timebase a track has now: in ticks a clip goes to its tick, in seconds
-   * it gets the tick of its `start`.
-   *
-   * `detach(true)` is for an engine that could not be built: everything is as
-   * before the attach, unless a listener has changed the arrangement since.
+   * `detach(true)` is for an engine that could not be built: the one before it
+   * is there again.
    */
   attachEngine(timeBase: ArrangementTimeBase): (isUndone?: boolean) => void {
     const previous = this._timeBase;
@@ -635,111 +602,14 @@ export class ArrangementImpl implements Arrangement {
           'Dispose the first engine before building another.'
       );
     }
-    const { ppqn } = timeBase;
-    const kept = countedIn(this._kept, ppqn);
-    const time = timeIn(kept, ppqn);
-    const tempo = conversionsOf(time, ppqn);
-    const problem = metersLeftOut(kept, ppqn);
-    if (problem !== null) {
-      console.warn(
-        '[waveform-playlist/engine] EditorEngine: the time signatures of the arrangement ' +
-          `cannot be counted at the adapter's ppqn ${ppqn} and are left out: ${problem}`
-      );
-    }
-    // Work everything out first, and tell the engine: it may throw, and then
-    // nothing here has changed and the arrangement is not attached.
-    const found: NewPlaces = { ticks: new Map(), clips: noMappedClips() };
-    const prepare = tickPreparer(
-      { ppqn, secondsToTicks: (seconds) => Math.round(tempo.secondsToTicks(seconds)) },
-      this._tickPpqn,
-      this._places,
-      found,
-      this._placer(tempo.ticksToSeconds),
-      (clip) => this._midi.counted(clip, { tempo, isCounted: true }),
-      // A tempo set since the last engine moves the clips as that one would have.
-      this._tickPpqn === null
-        ? (timeBase.audioTimebase?.() ?? this._lastAudioTimebase)
-        : this._audioTimebase
-    );
-    const tracks = prepare(this._tracks);
-    // A ppqn that moved clips while nothing said what a tick is moves none from now on.
-    // Not one whose tempos this engine alone shows on one tick: the next can tell them apart.
-    const counted = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
-    const history =
-      this._tickPpqn === null
-        ? withoutUnheard(counted, { ...this._currentState(), tracks }, ({ from, to }) =>
-            isSameEverywhere(from, to)
-          )
-        : counted;
-    const gesture = this._gesture && {
-      ...this._gesture,
-      before: withTimesIn(mapHistoryTracks(this._gesture.before, prepare), ppqn),
-    };
-    const transaction = this._transaction && {
-      ...withTimeIn(this._transaction, ppqn),
-      state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
-    };
-
-    this._tell(timeBase, time);
-
-    const before = {
-      kept: this._kept,
-      tracks: this._tracks,
-      history: this._history,
-      gesture: this._gesture,
-      transaction: this._transaction,
-      ppqn: this._tickPpqn,
-      tempoMoves: this._tempoMoves,
-      placedAt: this._placedAt,
-      ticks: [...found.ticks.keys()].map(
-        (clip) => [clip, this._places.tickOf(clip), this._places.placedOn(clip)] as const
-      ),
-    };
-    // A list that names no ppqn was counted in this one all along.
-    const had = { ...this._time, ppqn: this._time.ppqn ?? ppqn };
-    const isChanged = tracks !== this._tracks || !playsSame(time, had);
+    this._tell(timeBase, this._time);
     this._timeBase = timeBase;
-    this._tickPpqn = ppqn;
-    this._keep(kept, time);
-    for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
-    this._tempoChanged(movesOf(found.clips));
-    this._history = history;
-    this._gesture = gesture;
-    this._transaction = transaction;
-    const announced = this._announced + (isChanged ? 1 : 0);
-    if (tracks !== this._tracks) {
-      this._tracks = tracks;
-      this._tracksVersion++;
-    }
-    try {
-      // A tempo set while no engine played has moved the clips just now. The new
-      // engine holds nothing yet.
-      this._followTempo(placedTempo(time, ppqn), null);
-    } finally {
-      if (isChanged) this._emit({ type: 'recompute' });
-    }
     this._sources.setEngineAttached(true);
     return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
       if (!isUndone) this._lastAudioTimebase = this._audioTimebase;
       this._timeBase = isUndone ? previous : null;
       this._sources.setEngineAttached(this._timeBase !== null);
-      if (!isUndone || this._announced !== announced) return;
-      for (const [clip, tick, placedOn] of before.ticks) this._places.set(clip, tick, placedOn);
-      this._tickPpqn = before.ppqn;
-      this._keep(before.kept);
-      this._tempoMoves = before.tempoMoves;
-      this._history = before.history;
-      this._gesture = before.gesture;
-      this._transaction = before.transaction;
-      if (before.placedAt) this._followTempo(before.placedAt, null);
-      this._placedAt = before.placedAt;
-      if (!isChanged) return;
-      if (tracks !== before.tracks) {
-        this._tracks = before.tracks;
-        this._tracksVersion++;
-      }
-      this._emit({ type: 'recompute' });
     };
   }
 
@@ -767,12 +637,8 @@ export class ArrangementImpl implements Arrangement {
   /** Why the tempos an undo or a redo of `step` brings back cannot be set now. */
   private _stepRefusal(step: SavedState, caller: 'undo' | 'redo'): Error | null {
     if (!step.time) return null;
-    const time = timeIn(goalOf(step.time, caller), this._tickPpqn);
-    try {
-      return this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
-    } catch (error) {
-      return error as Error;
-    }
+    const time = goalOf(step.time, caller);
+    return this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
   }
 
   undo(): void {
@@ -842,8 +708,8 @@ export class ArrangementImpl implements Arrangement {
     const { state, moved, lawFree = NO_LAW_FREE } = transaction;
     const isStateChanged = !sameStateByContent(state, this._currentState(), lawFree);
     const { time: set } = transaction;
-    const time = set && this._plays(set.to) && !isSame(set.from, set.to) ? set : null;
-    const isHeard = time !== null && this._isChangeFrom(time.from, state.tracks);
+    const time = set && playsSame(set.to, this._time) && !isSame(set.from, set.to) ? set : null;
+    const isHeard = time !== null && !playsSame(time.from, this._time);
     if (!transaction.changed || !(isStateChanged || isHeard)) return;
     // Two steps (maintainer, 2026-12-28): the tempo, which can be taken back only at rest,
     // and what was done to the tracks, which can be taken back while they play.
@@ -1185,7 +1051,7 @@ export class ArrangementImpl implements Arrangement {
         next.filter((t) => t.id !== trackId)
       );
     }
-    this._replaceTrack(trackId, next, clipId);
+    this._replaceTrack(trackId, next);
   }
 
   trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void {
@@ -1301,19 +1167,14 @@ export class ArrangementImpl implements Arrangement {
   // Tempo
   // ---------------------------------------------------------------------------
 
-  /** The ppqn the stored ticks are counted in. Null until an engine has attached. */
-  get tickPpqn(): number | null {
-    return this._tickPpqn;
-  }
-
   /** See `Arrangement.musicalTime`. */
   get musicalTime(): MusicalTime {
     return this._time;
   }
 
-  /** Internal, for the engine: how `musicalTime` converts, in its ticks. Not rounded. */
-  get tempo(): SnapTempo {
-    return this._tempo;
+  /** Internal, for the engine: how `musicalTime` converts. */
+  get tempo(): SongTempo {
+    return songTempoOf(this);
   }
 
   /**
@@ -1328,27 +1189,13 @@ export class ArrangementImpl implements Arrangement {
     caller = 'setMusicalTime',
     isEngineBuilt = true
   ): void {
-    const ppqn = this._tickPpqn;
     this._assertNotTelling(caller);
-    const checked = checkedMusicalTime(asked, ppqn);
-    const kept = keptWith(this._kept, this._time, checked, asked.meters === this._time.meters);
-    // Given in ticks of their own, they can be on a bar line there and not here.
-    const problem = kept.meters === this._kept.meters ? null : metersLeftOut(kept, ppqn);
-    if (problem !== null) {
-      throw new RangeError(
-        `[waveform-playlist] ${caller}: the time signatures cannot be counted at the ` +
-          `engine's ppqn ${ppqn}: ${problem}`
-      );
-    }
-    const time = timeIn(kept, ppqn);
-    if (isSame(time, this._time)) {
-      this._kept = kept;
-      return;
-    }
+    const time = checkedMusicalTime(asked);
+    if (isSame(time, this._time)) return;
     const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
     if (refusal !== null) throw refusal;
     const by = options.undoable === true ? 'step' : 'app';
-    const change = this._setTime(kept, time, caller, by);
+    const change = this._setTime(time, caller, by);
     const isOwnStep = change?.isStep === true && !this._transaction;
     const edit = isOwnStep ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const }) : undefined;
     if (change) this._announceTime(change, { type: 'recompute' }, edit);
@@ -1367,37 +1214,22 @@ export class ArrangementImpl implements Arrangement {
    * then on, whose clips have to stay within the limit.
    */
   private _setTime(
-    kept: KeptTime,
     time: MusicalTime,
     caller: string,
     by: 'app' | 'step' | 'history',
     tracks: readonly ArrangementTrack[] = this._tracks
   ): TimeSet | null {
-    const { ppqn } = this._countableTempo(time, caller);
-    // Before the first engine another ppqn, at the same tempo, moves what is given in ticks.
-    const isTempoChange = !isSameTempo(time, this._time) || ppqn !== this._tempo.ppqn;
-    // Without an engine nothing says which tick an audio clip is on: it moves when the next one attaches.
-    const isMoving = this._timeBase !== null && isTempoChange;
+    const isTempoChange = !isSameTempo(time, this._time);
     const overLimit = this._overLimitAt(time, caller, tracks);
     if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
-    const { _tracksVersion: version } = this;
-    const isStep = by === 'step' && (isHeard || !!this._transaction || this._isMovedBy(ppqn));
+    const isStep = by === 'step' && (isHeard || !!this._transaction);
     this._tell(this._timeBase, time, caller);
-    if (isStep) this._recordTimeChange({ from: this._kept, to: kept });
-    this._keep(kept, time);
-    if (isTempoChange) this._recomputeTimes(isMoving);
+    if (isStep) this._recordTimeChange({ from: this._time, to: time });
+    this._time = time;
+    if (isTempoChange) this._recomputeTimes();
     if (by === 'app') this._forgetSetTimes(isHeard);
-    if (!isHeard && this._tracksVersion === version) return null;
-    return { to: isMoving ? placedTempo(time, this._tickPpqn) : null, isStep };
-  }
-
-  /** Before the first engine another ppqn alone moves the clips whose times are in ticks. */
-  private _isMovedBy(ppqn: number, tracks: readonly ArrangementTrack[] = this._tracks): boolean {
-    if (ppqn === this._tempo.ppqn) return false;
-    return tracks.some(({ clips }) =>
-      clips.some((clip) => isMidiClip(clip) && this._midi.isUncounted(clip))
-    );
+    return isHeard ? { to: isTempoChange ? placedTempo(time) : null, isStep } : null;
   }
 
   /** The one announcement of a change that set the tempos: all of it is made. */
@@ -1415,9 +1247,8 @@ export class ArrangementImpl implements Arrangement {
     caller: string,
     tracks: readonly ArrangementTrack[]
   ): RangeError | null {
-    const tempo = this._countableTempo(time, caller);
-    if (isSameTempo(time, this._time) && tempo.ppqn === this._tempo.ppqn) return null;
-    const problem = this.startOverLimitWith(tempo, this._timeBase !== null, tracks);
+    if (isSameTempo(time, this._time)) return null;
+    const problem = this.startOverLimitWith(songTempoOf({ musicalTime: time }), tracks);
     return problem === null ? null : new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
   }
 
@@ -1429,7 +1260,7 @@ export class ArrangementImpl implements Arrangement {
     }
     const was = this._transaction.time;
     // Others that were set in between are not the transaction's to take back.
-    const from = was && this._plays(was.to) ? was.from : change.from;
+    const from = was && playsSame(was.to, this._time) ? was.from : change.from;
     this._transaction = { ...this._transaction, changed: true, time: { from, to: change.to } };
   }
 
@@ -1440,36 +1271,22 @@ export class ArrangementImpl implements Arrangement {
    * it lead to them.
    */
   private _forgetSetTimes(isHeard: boolean): void {
-    const ppqn = this._tickPpqn;
     const open = this._transaction?.time;
     const times = [
       ...this._history.undo.flatMap(({ time }) => time ?? []),
       ...(open ? [open] : []),
     ];
     const last = times[times.length - 1];
-    const stay = new Set(last && this._plays(last.from) ? times.slice(0, -1) : []);
+    const stay = new Set(last && playsSame(last.from, this._time) ? times.slice(0, -1) : []);
     const history = withoutTimes(
       this._history,
-      (time) =>
-        (isHeard && !stay.has(time)) || playsSame(timeIn(time.from, ppqn), timeIn(time.to, ppqn))
+      (time) => (isHeard && !stay.has(time)) || playsSame(time.from, time.to)
     );
     if (history === this._history) return;
     // The state next to the newest step is the one an open transaction began at.
     this._history = dropRepeats(history, this._transaction?.state ?? this._currentState());
     this._dropGesture();
     this._resyncSourcesQuietly();
-  }
-
-  /** Whether the song sounds other than at these, or its clips would be elsewhere. */
-  private _isChangeFrom(kept: KeptTime, tracks: readonly ArrangementTrack[]): boolean {
-    if (!this._plays(kept)) return true;
-    const { ppqn } = conversionsOf(timeIn(kept, this._tickPpqn), this._tickPpqn);
-    return this._isMovedBy(ppqn, tracks);
-  }
-
-  /** Whether the song has these tempos and time signatures. */
-  private _plays(kept: KeptTime): boolean {
-    return playsSame(timeIn(kept, this._tickPpqn), this._time);
   }
 
   /**
@@ -1487,8 +1304,7 @@ export class ArrangementImpl implements Arrangement {
       console.warn(refusal.message);
       return 'refused';
     }
-    const there = goalOf(step.time, caller);
-    return this._setTime(there, timeIn(there, this._tickPpqn), caller, 'history', step.tracks);
+    return this._setTime(goalOf(step.time, caller), caller, 'history', step.tracks);
   }
 
   /**
@@ -1504,7 +1320,7 @@ export class ArrangementImpl implements Arrangement {
 
   /** The clips are where `to` puts them: what an engine and the editors hold in seconds follows. */
   private _followTempo(to: PlacedTempo, engine: ArrangementTimeBase | null): void {
-    const moved = this._placedAt && tempoMove(this._placedAt, to);
+    const moved = tempoMove(this._placedAt, to);
     this._placedAt = to;
     if (!moved) return;
     try {
@@ -1533,36 +1349,18 @@ export class ArrangementImpl implements Arrangement {
     );
   }
 
-  /** How `time` converts; throws for a tick past the whole numbers in the engine's ppqn. */
-  private _countableTempo(time: MusicalTime, caller: string): SnapTempo {
-    try {
-      return conversionsOf(time, this._tickPpqn);
-    } catch (error) {
-      const problem = (error as Error).message.replace('[waveform-playlist] ', '');
-      throw new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
-    }
-  }
-
-  private _keep(kept: KeptTime, time = timeIn(kept, this._tickPpqn)): void {
-    this._kept = kept;
-    this._time = time;
-    this._tempo = conversionsOf(this._time, this._tickPpqn);
-  }
-
   /**
    * The first clip that `tempo` would put at or past the limit of clip times:
    * the reason a tempo change is refused, or null when there is none.
-   * `isAudioMoving`: false while no engine counts the ticks of the audio clips.
    */
   startOverLimitWith(
-    tempo: SnapTempo,
-    isAudioMoving = true,
+    tempo: SongTempo,
     tracks: readonly ArrangementTrack[] = this._tracks
   ): string | null {
     for (const track of tracks) {
       if (timebaseOf(track, this._audioTimebase) === 'seconds') continue;
       for (const clip of track.clips) {
-        const times = this._timesAt(tempo, clip, isAudioMoving);
+        const times = this._timesAt(tempo, clip);
         if (times === null) continue;
         const which = clipTimeOverLimit(times);
         if (which !== null) {
@@ -1573,83 +1371,71 @@ export class ArrangementImpl implements Arrangement {
     return null;
   }
 
-  /** The times of a clip in ticks at another tempo; null for one that does not follow it now. */
+  /** The times of a clip in beats at another tempo; null for one that has no beat. */
   private _timesAt(
-    tempo: SnapTempo,
-    clip: TrackClip | LoadingClip,
-    isAudioMoving: boolean
+    tempo: SongTempo,
+    clip: TrackClip | LoadingClip
   ): { start: number; duration: number; offset: number } | null {
-    if (isMidiClip(clip)) {
-      return this._midi.retimed(clip, { tempo, isCounted: this._tickPpqn !== null });
-    }
-    const tick = isAudioMoving ? this._places.tickOf(clip) : undefined;
-    return tick === undefined ? null : timesOnTick(clip, tick, tempo.ticksToSeconds);
+    if (isMidiClip(clip)) return this._midi.at(clip, tempo);
+    const beat = this._places.beatOf(clip);
+    return beat === undefined ? null : timesOnBeat(clip, beat, tempo);
   }
 
   /**
    * After a tempo change: a MIDI clip gets all its times from its beats, an
-   * audio clip in ticks its `start` from its tick, one in
-   * seconds its tick from its `start`, one that is still loading included. An audio clip that moves gets its length on
-   * the grid (`startFromTick`): `duration` can change by less than a grid unit.
-   * In every state the arrangement holds, as `attachEngine` does: a tempo change
+   * audio clip in beats its `start` from its beat, one in seconds its beat from
+   * its `start`, one that is still loading included. An audio clip that moves
+   * gets its length on the grid (`startFromBeat`): `duration` can change by less
+   * than a grid unit. In every state the arrangement holds: a tempo change
    * is no undo step, so what an undo, a redo or an abort goes back to is at the
    * tempo of now.
    */
-  private _recomputeTimes(isAudioMoving: boolean): void {
-    const place = this._placer(this._tempo.ticksToSeconds);
+  private _recomputeTimes(): void {
     const moves = noMappedClips();
     const change: PlaceChange = (clip, timebase) => {
-      if (isMidiClip(clip)) return this._midi.retimed(clip, this._counting);
-      const tick = isAudioMoving ? this._places.tickOf(clip) : undefined;
-      if (tick === undefined) return clip;
-      return timebase === 'ticks' ? place(clip, tick) : this._onNearestTick(clip, tick);
+      if (isMidiClip(clip)) return this._midi.at(clip, this.tempo);
+      const beat = this._places.beatOf(clip);
+      if (beat === undefined) return clip;
+      return timebase === 'beats' ? this._onBeat(clip, beat) : this._onNearestBeat(clip, beat);
     };
     const derive = clipMapper(change, this._audioTimebase, moves);
-    const tracks = derive(this._tracks);
-    const isChanged = isAudioMoving || tracks !== this._tracks;
-    this._tracks = tracks;
+    this._tracks = derive(this._tracks);
     this._mapStoredTracks(derive);
     this._tempoChanged(movesOf(moves));
-    if (isChanged) this._tracksVersion++;
+    this._tracksVersion++;
   }
 
-  /** What the MIDI clips are counted with now. */
-  private get _counting(): CountingTempo {
-    return { tempo: this._tempo, isCounted: this._tickPpqn !== null };
-  }
-
-  /** A clip in seconds that had `tick` at the tempo before: where it is, on the tick that is there now. */
-  private _onNearestTick(clip: TrackClip | LoadingClip, tick: number): TrackClip | LoadingClip {
-    const nearest = this._tickAt(clip.start ?? 0);
-    if (nearest === undefined || nearest === tick) return clip;
-    // A copy of a loading clip too: a state where its track is in ticks has the old one.
-    const next = isLoadingClip(clip) ? { ...clip } : { ...clip, startTick: nearest };
+  /** A clip in seconds that had `beat` at the tempo before: where it is, with the beat that is there now. */
+  private _onNearestBeat(clip: TrackClip | LoadingClip, beat: number): TrackClip | LoadingClip {
+    const nearest = this._beatAt(clip.start ?? 0);
+    if (isSameBeat(nearest, beat)) return clip;
+    if (!isLoadingClip(clip)) return { ...clip, startBeat: nearest };
+    // A copy: a state where its track is in beats has the old one.
+    const next = { ...clip };
     this._places.set(next, nearest);
     return next;
   }
 
-  /** What audio tracks without a `timebase` go by: the engine says it, or the last one did. */
+  /** What audio tracks without a `timebase` go by: the engine says it, else the editor that waits for one, else the last engine did. */
   private get _audioTimebase(): Timebase {
-    return this._timeBase?.audioTimebase?.() ?? this._lastAudioTimebase;
+    const [editor] = this._playbacks.flatMap((playback) => playback.audioTimebase?.() ?? []);
+    return this._timeBase?.audioTimebase?.() ?? editor ?? this._lastAudioTimebase;
   }
 
-  /** A clip with the times of its tick; the same clip when it is there. */
-  private _placer(ticksToSeconds: (tick: number) => number): PlaceClip {
-    return (clip, tick) => {
-      const times = timesOnTick(clip, tick, ticksToSeconds);
-      // The same grid time is the same start: a start an edit stored is a
-      // grid value, which is seldom the double the tick gives.
-      if (clipTimeUnits(times.start) === clipTimeUnits(clip.start ?? 0)) return clip;
-      // No clip is stored past the limit of clip times. `setMusicalTime` refuses
-      // the tempo for a current clip (`startOverLimitWith`); one in the history,
-      // or one an engine finds when it attaches, keeps its start.
-      if (clipTimeOverLimit(times) !== null) return clip;
-      const next = isLoadingClip(clip)
-        ? { ...clip, start: times.start }
-        : { ...clip, start: times.start, duration: times.duration };
-      this._places.set(next, tick, this._places.placedOn(clip));
-      return next;
-    };
+  /** A clip with the times of its beat; the same clip when it is there. */
+  private _onBeat(clip: TrackClip | LoadingClip, beat: number): TrackClip | LoadingClip {
+    const times = timesOnBeat(clip, beat, this.tempo);
+    // The same grid time is the same start: a start an edit stored is a
+    // grid value, which is seldom the double the beat gives.
+    if (clipTimeUnits(times.start) === clipTimeUnits(clip.start ?? 0)) return clip;
+    // No clip is stored past the limit of clip times. `setMusicalTime` refuses
+    // the tempo for a current clip (`startOverLimitWith`); one in the history
+    // keeps its start.
+    if (clipTimeOverLimit(times) !== null) return clip;
+    if (!isLoadingClip(clip)) return { ...clip, start: times.start, duration: times.duration };
+    const next = { ...clip, start: times.start };
+    this._places.set(next, beat);
+    return next;
   }
 
   /** Change the tracks of every state the arrangement can return to. */
@@ -1673,18 +1459,12 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * The tracks after an edit of one track: an undo step, the new array, the
-   * announcement. `splitId`: the clip that was cut in two.
+   * announcement.
    */
-  private _replaceTrack(
-    trackId: TrackId,
-    asked: readonly ArrangementTrack[],
-    splitId?: ClipId
-  ): void {
+  private _replaceTrack(trackId: TrackId, asked: readonly ArrangementTrack[]): void {
     // The edit found the track, so it is there.
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
-    const tracks = asked.map((t) =>
-      t.id === trackId ? this._editedTrack(t, previous, splitId) : t
-    );
+    const tracks = asked.map((t) => (t.id === trackId ? this._editedTrack(t, previous) : t));
     const from = this._pushUndoSnapshot();
     this._tracks = tracks;
     const edited = tracks.find((t) => t.id === trackId);
@@ -1693,37 +1473,24 @@ export class ArrangementImpl implements Arrangement {
     this._emit({ type: 'update', trackId, previous }, this._editFrom(from));
   }
 
-  /** A MIDI track after an edit, with the places of the clips the edit made; any other track as it is. */
-  private _editedTrack(
-    track: ArrangementTrack,
-    previous: ArrangementTrack,
-    splitId: ClipId | undefined
-  ): ArrangementTrack {
+  /** A MIDI track after an edit, with all the times of the clips the edit made; any other track as it is. */
+  private _editedTrack(track: ArrangementTrack, previous: ArrangementTrack): ArrangementTrack {
     if (trackKind(track) !== 'midi') return track;
-    const held = new Map(previous.clips.map((clip) => [clip.id, clip]));
-    const split = splitId === undefined ? undefined : held.get(splitId);
-    // The right half ends where the clip ended, and has its notes.
-    for (const { id } of track.clips) if (split && !held.has(id)) held.set(id, split);
-    return this._midi.enter(track, held, this._counting);
+    return this._midi.enter(track, new Map(previous.clips.map((c) => [c.id, c])), this.tempo);
   }
 
-  /** How the clip edits convert time. An audio clip has a tick while an engine is attached. */
+  /** How the clip edits convert time. */
   private get _clipTime(): ClipEditTime {
     return {
-      tickAt: (start) => this._tickAt(start),
+      beatAt: (seconds) => this._beatAt(seconds),
       minDuration: MIN_CLIP_DURATION_SECONDS,
-      tempo: this._tempo,
+      tempo: this.tempo,
     };
   }
 
-  /**
-   * The tick of a time in seconds. Without an engine there is no tempo to
-   * convert with, so there is no tick: a clip that is placed, moved or cut
-   * meanwhile has none, and is given one when the next engine attaches.
-   */
-  private _tickAt(start: number): number | undefined {
-    if (!this._timeBase) return undefined;
-    return Math.round(this._tempo.secondsToTicks(start));
+  /** The beat of a time in seconds, on the beat grid and below the limit of beats. */
+  private _beatAt(seconds: number): number {
+    return beatOfUnits(Math.min(beatUnitsAt(this.tempo, seconds), beatUnits(BEAT_LIMIT) - 1));
   }
 
   /**
@@ -1737,13 +1504,14 @@ export class ArrangementImpl implements Arrangement {
     ignored: readonly IgnoredTime[];
   } {
     given.forEach(assertValidTrackNumbers);
+    given.forEach(({ clips }) => clips.forEach((clip) => warnOfOldTicks(clip, 'clip')));
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
-    const byTick = clipsByTick(held);
+    const byBeat = clipsByBeat(held);
     const ignored: IgnoredTime[] = [];
     const tracks = given.map((asked) => {
       if (trackKind(asked) === 'midi') {
-        const entered = this._midi.enter(asked, byId, this._counting, (time) => ignored.push(time));
+        const entered = this._midi.enter(asked, byId, this.tempo, (time) => ignored.push(time));
         assertValidTrackNumbers(entered);
         return entered;
       }
@@ -1751,22 +1519,22 @@ export class ArrangementImpl implements Arrangement {
       const track = asked as ArrangementTrack;
       const isInSeconds = timebaseOf(track, this._audioTimebase) === 'seconds';
       const placed = withClips(track, (clip) => {
-        if (isLoadingClip(clip) || clip.startTick == null) return clip;
+        if (isLoadingClip(clip) || clip.startBeat == null) return clip;
         const was = byId.get(clip.id);
-        if (isInSeconds) return this._placeBySeconds(clip, was);
-        const next = this._placeByTick(clip, was);
+        if (isInSeconds) return this._placeBySeconds(clip);
+        const next = this._placeByBeat(clip, was);
         if (next !== clip) {
           const isStartChanged = was
-            ? isOnSameTick(was, clip)
-            : byTick.get(clip.startTick)?.some((h) => isCopyOf(clip, h));
+            ? isOnSameBeat(was, clip)
+            : byBeat.get(beatUnits(clip.startBeat))?.some((h) => isCopyOf(clip, h));
           if (isStartChanged) {
-            const { start, startTick } = clip;
+            const { start, startBeat } = clip;
             ignored.push({
               clip,
               field: 'start',
               seconds: start,
-              tickField: 'startTick',
-              ticks: startTick,
+              beatField: 'startBeat',
+              beats: startBeat,
             });
           }
         }
@@ -1778,38 +1546,32 @@ export class ArrangementImpl implements Arrangement {
     return { tracks, ignored };
   }
 
-  private _placeBySeconds(clip: TrackClip, was: TrackClip | LoadingClip | undefined): TrackClip {
-    const nearest = this._tickAt(clip.start);
-    if (nearest !== undefined) {
-      return nearest === clip.startTick ? clip : { ...clip, startTick: nearest };
-    }
-    // Without an engine nothing says which tick is there; the next one does.
-    const isMoved = was !== undefined && isOnSameTick(was, clip) && !isSameStart(was, clip);
-    return isMoved ? { ...clip, startTick: undefined } : clip;
+  private _placeBySeconds(clip: TrackClip): TrackClip {
+    const startBeat = this._beatAt(clip.start);
+    return isSameBeat(startBeat, clip.startBeat) ? clip : { ...clip, startBeat };
   }
 
-  private _placeByTick(clip: TrackClip, was: TrackClip | LoadingClip | undefined): TrackClip {
-    if (was && isOnSameTick(was, clip)) {
+  private _placeByBeat(clip: TrackClip, was: TrackClip | LoadingClip | undefined): TrackClip {
+    if (was && isOnSameBeat(was, clip)) {
       return isSameStart(was, clip) ? clip : { ...clip, start: was.start ?? 0 };
     }
-    const nearest = this._tickAt(clip.start);
-    // A start that is already at its tick is kept: it can lie between two.
-    if (nearest === undefined || nearest === clip.startTick) return clip;
-    return { ...clip, ...startFromTick(clip, clip.startTick!, this._tempo.ticksToSeconds) };
+    // A start that is already at its beat is kept: it can lie between two units.
+    if (isSameBeat(this._beatAt(clip.start), clip.startBeat)) return clip;
+    return { ...clip, ...startFromBeat(clip, clip.startBeat!, this.tempo) };
   }
 
-  /** In development, once for each clip: a `start` changed alone does nothing on a track in ticks, nor does a MIDI clip's `duration`. */
+  /** In development, once for each clip: a `start` changed alone does nothing on a track in beats, nor does a MIDI clip's `duration`. */
   private _warnOfIgnoredTimes(times: readonly IgnoredTime[]): void {
     try {
       if (process.env.NODE_ENV !== 'production') {
-        for (const { clip, field, seconds, tickField, ticks } of times) {
+        for (const { clip, field, seconds, beatField, beats } of times) {
           const key = JSON.stringify([clip.id, field]);
           if (this._warnedOfTime.has(key)) continue;
           this._warnedOfTime.add(key);
           const does = field === 'start' ? 'places it' : 'is its length';
           console.warn(
-            `[waveform-playlist] Clip "${clip.id}": its track is in ticks, so its ${tickField} ${ticks} ` +
-              `${does} and the ${field} of ${seconds} s is ignored. Set ${tickField}, or leave it out to ` +
+            `[waveform-playlist] Clip "${clip.id}": its track is in beats, so its ${beatField} ${beats} ` +
+              `${does} and the ${field} of ${seconds} s is ignored. Set ${beatField}, or leave it out to ` +
               (field === 'start' ? 'place the clip by its start' : 'give the length in seconds') +
               (clip.midiNotes != null ? '' : ". Or set the track's timebase to 'seconds'") +
               '. A clip object from before a tempo change has an old start'
@@ -1822,8 +1584,7 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * A copy of a track on its way in, with a `startTick` on every clip when
-   * an engine is attached (and none added when there is no engine). The track
+   * A copy of a track on its way in, with a `startBeat` on every clip. The track
    * and each clip are copied, so the arrangement holds no object its caller can still write to; a clip in
    * `held` is one the arrangement already holds and is kept as it is.
    */
@@ -1838,16 +1599,16 @@ export class ArrangementImpl implements Arrangement {
 
   /** A copy of a loaded clip with the fields a clip may lack. */
   private _ingestLoaded(clip: TrackClip): TrackClip {
-    if (isMidiClip(clip)) return this._ingestMidi(clip);
+    if (isMidiClip(clip)) return this._midi.own({ ...clip });
     // The source length is always the one its owner gives (the buffer, else
     // the declared length, else the peaks, else the part it plays), so
     // the stored sourceDuration never disagrees with the audio (#1096).
-    // The window of an audio clip is seconds: ticks for it, from plain JavaScript, are not kept.
-    const { durationTicks: _durationTicks, offsetTicks: _offsetTicks, ...audio } = clip;
+    // The window of an audio clip is seconds: beats for it, from plain JavaScript, are not kept.
+    const { durationBeats: _durationBeats, offsetBeats: _offsetBeats, ...audio } = clip;
     return {
       ...audio,
       sourceDuration: sourceLengthOf(clip),
-      startTick: clip.startTick ?? this._tickAt(clip.start),
+      startBeat: clip.startBeat ?? this._beatAt(clip.start),
       // Required by AudioClip, but a clip built without the clip factory may
       // lack it (undefined or null): it gets 1 (#985).
       gain: clip.gain ?? 1,
@@ -1857,19 +1618,11 @@ export class ArrangementImpl implements Arrangement {
     };
   }
 
-  /** A copy of a MIDI clip, which has all its times from `_placeTracks`. */
-  private _ingestMidi(clip: MidiClip): MidiClip {
-    const next = { ...clip };
-    this._midi.copy(clip, next);
-    return next;
-  }
-
-  /** A copy of a loading clip, on a beat when an engine is attached (`_places`). */
+  /** A copy of a loading clip, on its beat (`_places`). */
   private _ingestLoading(given: LoadingClip): LoadingClip {
     const clip = { ...given };
     const start = loadingClipSpan(clip)?.start;
-    const tick = start === undefined ? undefined : this._tickAt(start);
-    if (tick !== undefined) this._places.set(clip, tick);
+    if (start !== undefined) this._places.set(clip, this._beatAt(start));
     return clip;
   }
 
@@ -2224,13 +1977,13 @@ export class ArrangementImpl implements Arrangement {
 
   /** The tempos from before a transaction. Its tracks go back also when these cannot be set now. */
   private _abortTime(change: TimeChange | undefined, caller: string): TimeSet | null {
-    if (!change || !this._plays(change.to)) return null;
-    const time = timeIn(change.from, this._tickPpqn);
+    if (!change || !playsSame(change.to, this._time)) return null;
+    const time = change.from;
     try {
       const refusal = this._timeRefusal(time, caller);
       if (refusal !== null) throw refusal;
       const { tracks } = this._transaction?.state ?? this._currentState();
-      return this._setTime(change.from, time, caller, 'history', tracks);
+      return this._setTime(time, caller, 'history', tracks);
     } catch (error) {
       console.warn((error as Error).message);
       return null;

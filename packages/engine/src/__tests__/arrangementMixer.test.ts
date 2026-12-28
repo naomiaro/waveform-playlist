@@ -18,9 +18,7 @@ import { sampleClip, toSamples } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {

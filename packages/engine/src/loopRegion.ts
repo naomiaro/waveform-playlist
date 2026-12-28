@@ -1,30 +1,26 @@
 /**
- * The loop's place on the timeline. It is kept in ticks, not rounded, and
+ * The loop's place on the timeline. It is kept in beats, and
  * stays on its beats when the tempo changes; its seconds are derived from
- * them, as a clip's `start` is from its `startTick`. Until the tempo changes
+ * them, as a clip's `start` is from its `startBeat`. Until the tempo changes
  * they are the seconds it was set to.
  */
 
 import { CLIP_TIME_LIMIT_SECONDS, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-
-/** The tempo there is now. */
-interface LoopTempo {
-  ticksToSeconds(tick: number): number;
-  secondsToTicks(seconds: number): number;
-}
+import type { SongTempo } from '@waveform-playlist/core';
+import { beatAt } from './musicalTime';
 
 interface Point {
-  readonly tick: number;
+  readonly beat: number;
   readonly seconds: number;
 }
 
-const ORIGIN: Point = { tick: 0, seconds: 0 };
+const ORIGIN: Point = { beat: 0, seconds: 0 };
 
 export class LoopRegion {
   private _start = ORIGIN;
   private _end = ORIGIN;
 
-  constructor(private readonly _tempo: LoopTempo) {}
+  constructor(/** The tempo there is now. */ private readonly _tempo: () => SongTempo) {}
 
   get start(): number {
     return this._start.seconds;
@@ -51,19 +47,19 @@ export class LoopRegion {
   }
 
   /** Whether another tempo keeps both ends before the limit of clip times; an end that is past it already may be. */
-  canFollow(ticksToSeconds: (tick: number) => number): boolean {
-    return [this._start, this._end].every(({ tick, seconds }) => {
-      return ticksToSeconds(tick) < CLIP_TIME_LIMIT_SECONDS || seconds >= CLIP_TIME_LIMIT_SECONDS;
+  canFollow({ beatToSeconds }: SongTempo): boolean {
+    return [this._start, this._end].every(({ beat, seconds }) => {
+      return beatToSeconds(beat) < CLIP_TIME_LIMIT_SECONDS || seconds >= CLIP_TIME_LIMIT_SECONDS;
     });
   }
 
   private _pointAt(seconds: number): Point {
-    return { seconds, tick: this._tempo.secondsToTicks(seconds) };
+    return { seconds, beat: beatAt(this._tempo(), seconds) };
   }
 
-  /** The same point when the tick is where it was, on the grid of the clip times. */
+  /** The same point when the beat is where it was, on the grid of the clip times. */
   private _followed(point: Point): Point {
-    const units = clipTimeUnits(this._tempo.ticksToSeconds(point.tick));
+    const units = clipTimeUnits(this._tempo().beatToSeconds(point.beat));
     if (units === clipTimeUnits(point.seconds)) return point;
     return { ...point, seconds: clipTimeSeconds(units) };
   }

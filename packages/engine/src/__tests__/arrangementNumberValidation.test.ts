@@ -1,7 +1,6 @@
 /**
  * The arrangement refuses non-finite, negative and out-of-range mixer and
  * loaded-clip numbers before mutating tracks, mixer, history or adapter, and
- * EditorEngine ignores a non-integer or < 1 ppqn (#985).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
@@ -165,8 +164,8 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
     ['gain negative', { gain: -0.5 }, RangeError],
     ['sourceDuration NaN', { sourceDuration: NaN }, TypeError],
     ['sourceDuration negative', { sourceDuration: -1 }, RangeError],
-    ['startTick NaN', { startTick: NaN }, TypeError],
-    ['startTick negative', { startTick: -1 }, RangeError],
+    ['startBeat NaN', { startBeat: NaN }, TypeError],
+    ['startBeat negative', { startBeat: -1 }, RangeError],
     ['fadeIn non-object', { fadeIn: 42 as unknown as AudioClip['fadeIn'] }, TypeError],
     ['fadeIn missing duration', { fadeIn: {} as unknown as AudioClip['fadeIn'] }, TypeError],
     ['fadeIn string duration', { fadeIn: { duration: '1' as unknown as number } }, TypeError],
@@ -435,62 +434,6 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
   });
 });
 
-describe('EditorEngine ppqn validation (#985)', () => {
-  function adapterWithPpqn(ppqn: number): PlayoutAdapter {
-    const base = recordingAdapter();
-    return { ...base, ppqn };
-  }
-
-  it.each([0, -1, 480.5, NaN, Infinity, 2 ** 53])(
-    'ignores invalid adapter.ppqn (%s) and falls back to options.ppqn',
-    (badPpqn) => {
-      const engine = new EditorEngine({
-        adapter: adapterWithPpqn(badPpqn),
-        ppqn: 480,
-        sampleRate: SAMPLE_RATE,
-      });
-      expect(engine.getState().ppqn).toBe(480);
-      expect(console.warn).toHaveBeenCalledWith(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; ignoring it, using 480`
-      );
-      engine.dispose();
-    }
-  );
-
-  it.each([0, -10, 12.5, NaN, Infinity, 2 ** 53])(
-    'ignores invalid options.ppqn (%s) and falls back to default 960',
-    (badPpqn) => {
-      const engine = new EditorEngine({ ppqn: badPpqn, sampleRate: SAMPLE_RATE });
-      expect(engine.getState().ppqn).toBe(960);
-      expect(console.warn).toHaveBeenCalledWith(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; ignoring it, using 960`
-      );
-      engine.dispose();
-    }
-  );
-
-  it('a ppqn that is not given (undefined or null) is passed over without a warning', () => {
-    const engine = new EditorEngine({
-      adapter: adapterWithPpqn(null as unknown as number),
-      ppqn: null as unknown as number,
-      sampleRate: SAMPLE_RATE,
-    });
-    expect(engine.getState().ppqn).toBe(960);
-    expect(console.warn).not.toHaveBeenCalled();
-    engine.dispose();
-  });
-
-  it('prefers valid adapter.ppqn over options.ppqn', () => {
-    const engine = new EditorEngine({
-      adapter: adapterWithPpqn(192),
-      ppqn: 480,
-      sampleRate: SAMPLE_RATE,
-    });
-    expect(engine.getState().ppqn).toBe(192);
-    engine.dispose();
-  });
-});
-
 describe('EditorEngine constructor sampleRate/bpm and setMasterVolume validation (#985)', () => {
   it.each([
     ['sampleRate NaN', { sampleRate: NaN }, TypeError],
@@ -515,7 +458,7 @@ describe('EditorEngine constructor sampleRate/bpm and setMasterVolume validation
       );
       expect(onPlaybackEnded).not.toHaveBeenCalled();
       expect(snapshot(arrangement)).toEqual(before);
-      expect((arrangement.getTracks()[0].clips[0] as AudioClip).startTick).toBeUndefined();
+      expect((arrangement.getTracks()[0].clips[0] as AudioClip).startBeat).toBe(0);
     }
   );
 
@@ -564,7 +507,7 @@ describe('null is a value that was not given (#985)', () => {
     const clip = makeClip('c1', {
       gain: null as unknown as number,
       sourceDuration: null as unknown as number,
-      startTick: null as unknown as number,
+      startBeat: null as unknown as number,
       fadeIn: null as unknown as AudioClip['fadeIn'],
       fadeOut: null as unknown as AudioClip['fadeOut'],
     });
@@ -581,14 +524,14 @@ describe('null is a value that was not given (#985)', () => {
     expect(entered.fadeOut).toBeUndefined();
   });
 
-  it('with an engine, a null startTick is worked out from the start', () => {
+  it('with an engine, a null startBeat is worked out from the start', () => {
     const arrangement = createArrangement();
-    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120, ppqn: 960 });
+    const engine = new EditorEngine({ arrangement, sampleRate: SAMPLE_RATE, bpm: 120 });
     arrangement.setTracks([
-      makeTrack('A', [makeClip('c1', { start: 0.5, startTick: null as unknown as number })]),
+      makeTrack('A', [makeClip('c1', { start: 0.5, startBeat: null as unknown as number })]),
     ]);
-    // 0.5 s at 120 bpm is one beat: 960 ticks.
-    expect((arrangement.getTracks()[0].clips[0] as AudioClip).startTick).toBe(960);
+    // 0.5 s at 120 bpm is one beat.
+    expect((arrangement.getTracks()[0].clips[0] as AudioClip).startBeat).toBe(1);
     engine.dispose();
   });
 
@@ -827,19 +770,6 @@ it('a loading clip whose fade is not an object is refused by name, not by its mi
   );
 });
 
-it('an invalid ppqn option names the adapter ppqn the engine uses instead (#985)', () => {
-  const engine = new EditorEngine({
-    adapter: { ...recordingAdapter(), ppqn: 480 },
-    ppqn: 0.5,
-    sampleRate: SAMPLE_RATE,
-  });
-  expect(engine.getState().ppqn).toBe(480);
-  expect(console.warn).toHaveBeenCalledWith(
-    '[waveform-playlist/engine] EditorEngine: ppqn 0.5 is not a whole number from 1 to 2^53 - 1; ignoring it, using 480'
-  );
-  engine.dispose();
-});
-
 describe('a loaded clip holds at least one unit of the clip-time grid, within the grid (#913)', () => {
   it('refuses a duration that rounds to no unit', () => {
     const arrangement = createArrangement();
@@ -940,18 +870,6 @@ describe('a refused string is named as a string, not as the number it holds (#11
     expect(() => new EditorEngine({ bpm: '120' as never, sampleRate: SAMPLE_RATE })).toThrow(
       S('120')
     );
-  });
-
-  it("the adapter's ppqn", () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    new EditorEngine({
-      adapter: { ...recordingAdapter(), ppqn: '480' as never },
-      sampleRate: SAMPLE_RATE,
-    });
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('adapter ppqn the string "480" is not a whole number')
-    );
-    warn.mockRestore();
   });
 
   it.each([

@@ -32,7 +32,6 @@ function makeTrack(id: string, kind: TrackKind, clips: TrackClip[]): ClipTrack {
 function createMockAdapter(): PlayoutAdapter {
   return {
     audioContext: { sampleRate: 44100, state: 'running' } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     addTrack: vi.fn(),

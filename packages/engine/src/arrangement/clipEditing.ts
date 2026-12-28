@@ -6,6 +6,7 @@
  */
 import {
   clipStepOf,
+  beatOfUnits,
   clipTimeSeconds,
   clipTimeUnits,
   isLoadingClip,
@@ -23,7 +24,7 @@ import type {
   ClipListRow,
   ClipShortcutAction,
   ClipStep,
-  SnapTempo,
+  SongTempo,
   TrackId,
 } from '@waveform-playlist/core';
 import {
@@ -34,6 +35,7 @@ import {
 } from '../operations/clipOperations';
 import type { ClipTimes } from '../operations/clipOperations';
 import { songTempoOf } from '../musicalTime';
+import { beatUnitsAt } from '../operations/midiClipOperations';
 import { isClipInPlace, trackOfClip } from './clipEdits';
 import type { Arrangement } from './types';
 
@@ -171,12 +173,13 @@ function allowedUnits(
 }
 
 /**
- * A step of a MIDI clip, whose edges are on ticks: at least a tick for each
- * step. A pixel can be less than half a tick, and the key would do nothing.
+ * A step of a MIDI clip, whose edges are on the beat grid: at least a unit of it
+ * for each step. At a slow tempo a pixel can be less than half a unit, and the
+ * key would do nothing.
  */
-function atLeastTicks(from: number, to: number, ticks: number, tempo: SnapTempo): number {
-  const least = tempo.ticksToSeconds(tempo.secondsToTicks(from) + ticks);
-  return ticks > 0 ? Math.max(to, least) : Math.min(to, least);
+function atLeastUnits(from: number, to: number, units: number, tempo: SongTempo): number {
+  const least = tempo.beatToSeconds(beatOfUnits(beatUnitsAt(tempo, from) + units));
+  return units > 0 ? Math.max(to, least) : Math.min(to, least);
 }
 
 /** The edit that takes `clip` by `units`. */
@@ -185,7 +188,7 @@ function editOf(
   clip: TrackClip,
   part: ClipEdit['part'],
   units: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): ClipEdit {
   const delta = clipTimeSeconds(units);
   const times =
@@ -239,7 +242,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     let to = at;
     for (let i = 0; i < count; i++) to = nextSnapPosition(to, direction, pixel, snap);
     if (isMidiClip(found.clip)) {
-      to = atLeastTicks(at, to, direction * count, songTempoOf(arrangement));
+      to = atLeastUnits(at, to, direction * count, songTempoOf(arrangement));
     }
     const units = allowedUnits(arrangement, found, part, from.delta + (to - at));
     if (units === clipTimeUnits(from.delta)) return from;

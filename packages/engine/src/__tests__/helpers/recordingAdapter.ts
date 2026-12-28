@@ -60,7 +60,6 @@ export function recordingAdapter(options: RecordingAdapterOptions = {}): Recordi
       rawCalls.length = 0;
     },
     audioContext: {} as AudioContext,
-    ppqn: 960,
     init: async () => {},
     setTracks(tracks) {
       record('setTracks', [tracks], [tracks.map(summarize)]);

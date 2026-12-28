@@ -4,12 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack, type MusicalTime } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../index';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { mapAdapter, throwsAt } from './helpers/mapAdapter';
 
-const step = (tick: number, bpm: number) => ({ tick, bpm, interpolation: 'step' as const });
-const THREE_FOUR = { tick: 0, numerator: 3, denominator: 4 };
-const TIME: MusicalTime = { tempos: [step(0, 120), step(1920, 60)], meters: [THREE_FOUR] };
+const step = (beat: number, bpm: number) => ({ beat, bpm, interpolation: 'step' as const });
+const THREE_FOUR = { beat: 0, numerator: 3, denominator: 4 };
+const TIME: MusicalTime = { tempos: [step(0, 120), step(2, 60)], meters: [THREE_FOUR] };
 
 const clipAt = (start: number) =>
   createClipFromSeconds({ start, duration: 0.5, sourceDuration: 10 });
@@ -60,10 +60,10 @@ describe('arrangement.musicalTime without an engine', () => {
       [undefined, TypeError, 'tempos must be a list'],
       [{ tempos: [] }, TypeError, 'meters must be a list'],
       [{ tempos: [null], meters: [] }, TypeError, 'tempos must be a list'],
-      [{ tempos: [step(1, 120)], meters: [] }, RangeError, 'tick 0'],
+      [{ tempos: [step(1 / 960, 120)], meters: [] }, RangeError, 'beat 0'],
       [{ tempos: [step(0, 0)], meters: [] }, RangeError, 'bpm'],
       [{ tempos: [step(0, 90), step(0, 80)], meters: [] }, RangeError, 'after'],
-      [{ tempos: [], meters: [{ ...THREE_FOUR, tick: 960 }] }, RangeError, 'tick 0'],
+      [{ tempos: [], meters: [{ ...THREE_FOUR, beat: 1 }] }, RangeError, 'beat 0'],
       [{ tempos: [], meters: [{ ...THREE_FOUR, denominator: 5 }] }, RangeError, 'entry 0'],
       [{ tempos: [], meters: [THREE_FOUR, THREE_FOUR] }, RangeError, 'entry 1'],
     ];
@@ -75,17 +75,17 @@ describe('arrangement.musicalTime without an engine', () => {
     expect(arrangement.musicalTime).toEqual(TIME);
   });
 
-  it('checks the bar lines once an engine has said what a tick is', () => {
-    const offBar = { tempos: [], meters: [THREE_FOUR, { ...THREE_FOUR, tick: 100 }] };
-    const arrangement = createArrangement();
-    new EditorEngine({ arrangement, adapter: mapAdapter() }).dispose();
-    expect(() => arrangement.setMusicalTime(offBar)).toThrow('bar line');
+  it('refuses a time signature that is not on a bar line', () => {
+    const offBar = { tempos: [], meters: [THREE_FOUR, { ...THREE_FOUR, beat: 0.1 }] };
+    expect(() => createArrangement({ musicalTime: offBar })).toThrow('bar line');
+  });
 
-    const early = createArrangement({ musicalTime: offBar });
-    const adapter = mapAdapter();
-    new EditorEngine({ arrangement: early, adapter });
-    expect(adapter.time.meters).toEqual([]);
-    expect(warn.mock.calls.flat().join(' ')).toContain('bar line');
+  it('puts what it is given on the beat grid', () => {
+    const third = 7 / 3 + 1e-9;
+    const arrangement = createArrangement({
+      musicalTime: { tempos: [step(0, 120), step(third, 60)], meters: [] },
+    });
+    expect(arrangement.musicalTime.tempos[1].beat).toBe(7 / 3);
   });
 });
 
@@ -94,7 +94,7 @@ describe('the first engine', () => {
     const arrangement = createArrangement({ tracks: tracks(1), musicalTime: TIME });
     const adapter = mapAdapter();
     const engine = new EditorEngine({ arrangement, adapter });
-    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
+    expect(adapter.time).toEqual({ ...TIME });
     expect(engine.getState().bpm).toBe(120);
   });
 
@@ -105,10 +105,10 @@ describe('the first engine', () => {
       throw new Error('no');
     };
     expect(() => new EditorEngine({ arrangement, adapter: broken })).toThrow('no');
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual({ ...TIME });
     const adapter = mapAdapter();
     new EditorEngine({ arrangement, adapter });
-    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
+    expect(adapter.time).toEqual({ ...TIME });
   });
 });
 
@@ -162,31 +162,17 @@ describe('between engines', () => {
   it('has what the last one played, and the next one plays what is set then', () => {
     const arrangement = createArrangement({ tracks: tracks(2) });
     const first = new EditorEngine({ arrangement, adapter: mapAdapter() });
-    first.setTempo(60, 1920);
+    first.setTempo(60, 2);
     const played = arrangement.musicalTime;
     first.dispose();
     expect(arrangement.musicalTime).toBe(played);
     expect(startsOf(arrangement)).toEqual([3]);
 
     arrangement.setMusicalTime({ tempos: [step(0, 60)], meters: [] });
-    // Its clips are on their beats again when something plays them.
-    expect(startsOf(arrangement)).toEqual([3]);
+    // Its audio goes by the engine that left: on their beats at once.
+    expect(startsOf(arrangement)).toEqual([4]);
     new EditorEngine({ arrangement, adapter: mapAdapter() });
     expect(startsOf(arrangement)).toEqual([4]);
-  });
-
-  it('counts in the ticks of the engine that plays, and loses nothing on the way back', () => {
-    const arrangement = createArrangement({
-      musicalTime: { tempos: [step(0, 120), step(1921, 60)], meters: [] },
-    });
-    new EditorEngine({ arrangement, adapter: mapAdapter() }).dispose();
-    const changes: string[] = [];
-    arrangement.subscribe(({ type }) => changes.push(type));
-    new EditorEngine({ arrangement, adapter: mapAdapter(192) }).dispose();
-    expect(arrangement.musicalTime.tempos[1].tick).toBe(384);
-    expect(changes).toEqual(['recompute']);
-    new EditorEngine({ arrangement, adapter: mapAdapter() });
-    expect(arrangement.musicalTime.tempos[1].tick).toBe(1921);
   });
 });
 
@@ -241,8 +227,8 @@ describe('a change that cannot be made', () => {
     expect(engine.getState()).toMatchObject({ bpm: 60, loopEnd: 2 ** 23 });
   });
 
-  it('has a tick no list can count: a RangeError', () => {
-    const linear = { tick: 1e308, bpm: 60, interpolation: 'linear' as const };
+  it('has a beat no list can hold: a RangeError', () => {
+    const linear = { beat: 1e308, bpm: 60, interpolation: 'linear' as const };
     const arrangement = createArrangement();
     expect(() =>
       arrangement.setMusicalTime({ tempos: [step(0, 120), linear], meters: [] })
@@ -251,46 +237,16 @@ describe('a change that cannot be made', () => {
   });
 });
 
-describe('time signatures the ppqn of an engine leaves out', () => {
-  const FINE = { tick: 0, numerator: 5, denominator: 32 };
-  function leftOut() {
-    const arrangement = createArrangement({ musicalTime: { tempos: [], meters: [FINE] } });
-    const engine = new EditorEngine({ arrangement, adapter: mapAdapter(100) });
-    expect(arrangement.musicalTime.meters).toEqual([]);
-    return { arrangement, engine };
-  }
-  const nextAt960 = (arrangement: Arrangement) => {
-    new EditorEngine({ arrangement, adapter: mapAdapter() });
-    return arrangement.musicalTime.meters;
-  };
-
-  it('are back at the next engine when only the tempo changed', () => {
-    const { arrangement, engine } = leftOut();
-    engine.setTempo(90);
-    arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [step(0, 80)] });
-    engine.dispose();
-    expect(nextAt960(arrangement)).toEqual([FINE]);
-  });
-
-  it('are gone when the app asked for none', () => {
-    const { arrangement, engine } = leftOut();
-    arrangement.setMusicalTime({ tempos: [], meters: [] });
-    engine.dispose();
-    expect(nextAt960(arrangement)).toEqual([]);
-  });
-});
-
 describe('a bpm given to an engine', () => {
-  it('that fails leaves the lists as they were given, for an engine at another ppqn', () => {
+  it('that fails leaves the lists as they were given', () => {
     const tempos = [step(0, 120)];
-    const meters = [THREE_FOUR, { tick: 2880, numerator: 5, denominator: 4 }];
+    const meters = [THREE_FOUR, { beat: 3, numerator: 5, denominator: 4 }];
     const arrangement = createArrangement({ musicalTime: { tempos, meters } });
     expect(
-      () => new EditorEngine({ arrangement, adapter: throwsAt(70, mapAdapter(480)), bpm: 70 })
+      () => new EditorEngine({ arrangement, adapter: throwsAt(70, mapAdapter()), bpm: 70 })
     ).toThrow('no tempo');
-    const second = [THREE_FOUR, { tick: 2880, numerator: 5, denominator: 4 }];
-    new EditorEngine({ arrangement, adapter: mapAdapter(960) });
-    expect(arrangement.musicalTime.meters).toEqual(second);
+    new EditorEngine({ arrangement, adapter: mapAdapter() });
+    expect(arrangement.musicalTime.meters).toEqual(meters);
   });
 
   it('is not warned about when the first of several tempos is that bpm', () => {
@@ -299,17 +255,8 @@ describe('a bpm given to an engine', () => {
     expect(warn).not.toHaveBeenCalled();
     new EditorEngine({ arrangement, adapter: mapAdapter(), bpm: 90 });
     expect(warn.mock.calls.flat().join(' ')).toContain('bpm 90 is not set');
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual({ ...TIME });
   });
-});
-
-it('musicalTime.ppqn: of the engine there is, or of the last one', () => {
-  const arrangement = createArrangement();
-  expect(arrangement.musicalTime.ppqn).toBeUndefined();
-  const engine = new EditorEngine({ arrangement, ppqn: 480 });
-  expect(arrangement.musicalTime.ppqn).toBe(480);
-  engine.dispose();
-  expect(arrangement.musicalTime.ppqn).toBe(480);
 });
 
 describe('two engines on one adapter', () => {

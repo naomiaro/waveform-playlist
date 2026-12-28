@@ -384,10 +384,8 @@ describe('an arrangement made by another copy of the package', () => {
     const adapter = recordingAdapter();
     const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
 
-    // The time base arrived: the clip has its tick (1 s at 120 bpm is two beats).
-    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startTick).toBe(
-      2 * engine.getState().ppqn
-    );
+    // The clip has its beat (1 s at 120 bpm is two beats).
+    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startBeat).toBe(2);
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
 
     adapter.reset();
@@ -436,16 +434,17 @@ describe('an arrangement made by another copy of the package', () => {
   // take a clip id and no track id); #1294 to v7 (`takes` and `addTake`);
   // the latency of a take as one number to v8; `takeTrackIds` to v9;
   // the start of a take's capture to v10; the `removedTrackIds` of a change to v11;
-  // the arrangement's own tempos to v12; the places a tempo change moves to v13; the ppqn of `musicalTime` to v14.
-  it('the key strings end in /v15', () => {
+  // the arrangement's own tempos to v12; the places a tempo change moves to v13; the ppqn of `musicalTime` to v14;
+  // a MIDI clip's window in ticks to v15; the song in beats to v16.
+  it('the key strings end in /v16', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v15'
+      '@waveform-playlist/engine/arrangement/attach-decode/v16'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v15'
+      '@waveform-playlist/engine/arrangement/time-base/v16'
     );
     expect(ARRANGEMENT_PLAYBACK.description).toBe(
-      '@waveform-playlist/engine/arrangement/playback/v15'
+      '@waveform-playlist/engine/arrangement/playback/v16'
     );
   });
 

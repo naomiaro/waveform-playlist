@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import { mapAdapter, playAt, single, throwsAt } from './helpers/mapAdapter';
 
 const loaded = (id: string, start: number) => ({
@@ -48,7 +48,7 @@ function everyState(arrangement: Arrangement) {
 }
 
 describe('an engine whose adapter throws on the bpm it is given', () => {
-  const fail = (arrangement: Arrangement, adapter = throwsAt(100, mapAdapter(480))) =>
+  const fail = (arrangement: Arrangement, adapter = throwsAt(100, mapAdapter())) =>
     expect(() => new EditorEngine({ adapter, arrangement, bpm: 100 })).toThrow('no tempo');
 
   it('leaves every clip where it was, in the undo and redo states too', () => {
@@ -59,12 +59,11 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     expect(everyState(arrangement)).toEqual(everyState(made()));
   });
 
-  it('is not attached: a clip that is added gets no tick, and the next engine warns of nothing', () => {
+  it('is not attached: the next engine warns of nothing', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const arrangement = made();
     fail(arrangement);
     arrangement.addTrack(trackOf('q', [loaded('z', 2)]));
-    expect(arrangement.getTracks()[1].clips[0]).toMatchObject({ startTick: undefined });
     const direct = made();
     direct.addTrack(trackOf('q', [loaded('z', 2)]));
     const next = mapAdapter();
@@ -75,19 +74,8 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('tells those who follow the arrangement that the clips are back', () => {
+  it('announces nothing', () => {
     const arrangement = made();
-    const starts: unknown[] = [];
-    arrangement.subscribe(() => starts.push(arrangement.getTracks()[0].clips[0].start));
-    const [{ start }] = arrangement.getTracks()[0].clips;
-    fail(arrangement);
-    expect(starts).toHaveLength(2);
-    expect(starts[0]).not.toBe(start);
-    expect(starts[1]).toBe(start);
-  });
-
-  it('announces nothing when no clip had moved', () => {
-    const arrangement = createArrangement();
     const announced = vi.fn();
     arrangement.subscribe(announced);
     fail(arrangement);
@@ -115,29 +103,17 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     expect(everyState(arrangement)).toEqual(everyState(direct));
   });
 
-  it('a loading clip no engine had counted is counted by the next one', () => {
+  it('a loading clip is on its beat at the next one', () => {
     const arrangement = createArrangement({ loadSource: () => new Promise(() => {}) });
     arrangement.setTracks([trackOf('t', [{ id: 'l', src: 'l.mp3', start: 8 }])]);
     fail(arrangement);
-    const engine = playAt(arrangement, 120, 960);
+    const engine = playAt(arrangement, 120);
     engine.setTempo(60);
     expect(arrangement.getTracks()[0].clips[0].start).toBe(16);
   });
 
-  it('an edit that a listener made meanwhile stays', () => {
-    const arrangement = made();
-    let isDone = false;
-    arrangement.subscribe(() => {
-      if (isDone) return;
-      isDone = true;
-      arrangement.addTrack(trackOf('q', []));
-    });
-    fail(arrangement);
-    expect(arrangement.getTracks().map(({ id }) => id)).toEqual(['t', 'q']);
-  });
-
   it('leaves nothing on its adapter that listens for the end of a play', () => {
-    const adapter = throwsAt(100, mapAdapter(480));
+    const adapter = throwsAt(100, mapAdapter());
     adapter.onPlaybackEnded = vi.fn();
     fail(made(), adapter);
     expect(adapter.onPlaybackEnded).not.toHaveBeenCalled();
@@ -168,6 +144,6 @@ describe('an engine whose adapter throws on the bpm it is given', () => {
     first.setTempo(60);
     expect(arrangement.getTracks()[0].clips[0].start).toBe(4);
     arrangement.addTrack(trackOf('q', [loaded('z', 1)]));
-    expect(arrangement.getTracks()[1].clips[0]).toMatchObject({ startTick: 960 });
+    expect(arrangement.getTracks()[1].clips[0]).toMatchObject({ startBeat: 1 });
   });
 });

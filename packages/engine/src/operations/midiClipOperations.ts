@@ -1,93 +1,90 @@
 /**
- * The rules of moving, trimming and splitting a MIDI clip, judged in ticks. A
- * MIDI clip keeps its length in ticks wherever it goes, so its length in
- * seconds depends on where it is: in seconds, a clip that fits before its
- * neighbour here can run into it there. Time only rises with the ticks, so what
- * fits in ticks fits in seconds.
+ * The rules of placing, moving, trimming and splitting a MIDI clip, judged on
+ * the beat grid (core's `beatUnits`). A MIDI clip keeps its length in beats
+ * wherever it goes, so its length in seconds depends on where it is: in
+ * seconds, a clip that fits before its neighbour here can run into it there.
+ * Time only rises with the beats, so what fits in beats fits in seconds.
  *
- * What a caller gives and gets is seconds, as for an audio clip. A clip whose
- * ticks nobody has counted yet (before the first engine) is judged by the
- * ticks its seconds are on, unrounded.
+ * What a caller gives and gets is seconds, as for an audio clip.
  */
 
 import {
+  BEAT_LIMIT,
   CLIP_TIME_LIMIT_UNITS,
+  beatOfUnits,
+  beatUnits,
   clipEndUnits,
   clipTimeSeconds,
   clipTimeUnits,
-  secondsAtTick,
+  secondsAtBeat,
 } from '@waveform-playlist/core';
-import type { MidiClip, SnapTempo } from '@waveform-playlist/core';
+import type { MidiClip, SongTempo } from '@waveform-playlist/core';
 import type { ClipSpan, ClipTimes } from './clipOperations';
 
-/**
- * Two routes to one place can differ in the last digits of the double: half a
- * tick is rounded up on both, and a whole one is not cut down to the one before.
- */
-const TICK_TOLERANCE = 1e-6;
-
-/** The nearest tick. */
-export const wholeTick = (tick: number): number => Math.floor(tick + 0.5 + TICK_TOLERANCE);
-
-/** A clip in ticks: where its notes begin, its start and its end. */
-interface TickSpan {
+/** Where the notes of a clip begin, its start and its end, in units of the beat grid. */
+export interface MidiSpan {
+  /** Below 0 for a clip whose left part is cut off, at the start of the song. */
   readonly notes: number;
   readonly start: number;
   readonly end: number;
-  /** An edit lands on whole ticks. */
-  readonly isCounted: boolean;
 }
 
-const startTickOf = (clip: Pick<ClipSpan, 'start' | 'startTick'>, tempo: SnapTempo): number =>
-  clip.startTick ?? tempo.secondsToTicks(clip.start);
+/** The nearest unit of the beat grid to a time in seconds. */
+export const beatUnitsAt = (tempo: SongTempo, seconds: number): number =>
+  beatUnits(tempo.secondsToBeat(seconds));
 
-const endTickOf = (clip: ClipSpan, tempo: SnapTempo): number =>
-  clip.durationTicks != null
-    ? startTickOf(clip, tempo) + clip.durationTicks
-    : tempo.secondsToTicks(clipTimeSeconds(clipEndUnits(clip)));
+const startOf = (clip: Pick<ClipSpan, 'start' | 'startBeat'>, tempo: SongTempo): number =>
+  clip.startBeat != null ? beatUnits(clip.startBeat) : beatUnitsAt(tempo, clip.start);
 
-function tickSpanOf(clip: MidiClip, tempo: SnapTempo): TickSpan {
-  const start = startTickOf(clip, tempo);
-  const { offsetTicks } = clip;
+const endOf = (clip: ClipSpan, tempo: SongTempo): number =>
+  clip.durationBeats != null
+    ? startOf(clip, tempo) + beatUnits(clip.durationBeats)
+    : beatUnitsAt(tempo, clipTimeSeconds(clipEndUnits(clip)));
+
+/** The span of a clip; one that is in no arrangement can be read by its seconds. */
+function spanOf(clip: MidiClip, tempo: SongTempo): MidiSpan {
+  const start = startOf(clip, tempo);
+  const { offsetBeats } = clip;
+  const notes =
+    offsetBeats != null
+      ? start - beatUnits(offsetBeats)
+      : beatUnitsAt(tempo, clip.start - clip.offset);
+  return { notes, start, end: endOf(clip, tempo) };
+}
+
+/** The time of a unit of the beat grid, in units of the clip-time grid. */
+export const timeUnitsAt = (tempo: SongTempo, units: number): number =>
+  clipTimeUnits(secondsAtBeat(tempo, beatOfUnits(units)));
+
+/** The unit an edge on `units` goes to with `delta` seconds. */
+const unitsAfter = (units: number, delta: number, tempo: SongTempo): number =>
+  beatUnitsAt(tempo, secondsAtBeat(tempo, beatOfUnits(units)) + delta);
+
+/** The seconds between two places, on the clip-time grid. */
+const secondsBetween = (tempo: SongTempo, from: number, to: number): number =>
+  from === to ? 0 : clipTimeSeconds(timeUnitsAt(tempo, to) - timeUnitsAt(tempo, from));
+
+/** All the times of a clip on `span`. Each second is worked out from the place it is at. */
+export function timesOfSpan({ notes, start, end }: MidiSpan, tempo: SongTempo) {
   return {
-    notes:
-      offsetTicks != null ? start - offsetTicks : tempo.secondsToTicks(clip.start - clip.offset),
-    start,
-    end: endTickOf(clip, tempo),
-    isCounted: clip.startTick != null && clip.durationTicks != null && offsetTicks != null,
-  };
-}
-
-/** The tick an edge on `tick` goes to with `delta` seconds. */
-function tickAfter(tick: number, delta: number, isCounted: boolean, tempo: SnapTempo): number {
-  const to = tempo.secondsToTicks(secondsAtTick(tempo, tick) + delta);
-  return isCounted ? wholeTick(to) : to;
-}
-
-const unitsAt = (tempo: SnapTempo, tick: number): number =>
-  clipTimeUnits(secondsAtTick(tempo, tick));
-
-/** The seconds between two ticks, on the grid. */
-const secondsBetween = (tempo: SnapTempo, from: number, to: number): number =>
-  from === to ? 0 : clipTimeSeconds(unitsAt(tempo, to) - unitsAt(tempo, from));
-
-function timesOf({ notes, start, end, isCounted }: TickSpan, tempo: SnapTempo): ClipTimes {
-  return {
-    start: secondsAtTick(tempo, start),
+    start: secondsAtBeat(tempo, beatOfUnits(start)),
     duration: secondsBetween(tempo, start, end),
     offset: secondsBetween(tempo, notes, start),
-    startTick: isCounted ? start : undefined,
-    durationTicks: isCounted ? end - start : undefined,
-    offsetTicks: isCounted ? start - notes : undefined,
-  };
+    startBeat: beatOfUnits(start),
+    durationBeats: beatOfUnits(end - start),
+    offsetBeats: beatOfUnits(start - notes),
+  } satisfies ClipTimes;
 }
 
-const furthestEnd = (clips: readonly ClipSpan[], tempo: SnapTempo): number =>
-  clips.reduce((end, clip) => Math.max(end, endTickOf(clip, tempo)), Number.NEGATIVE_INFINITY);
+const furthestEnd = (clips: readonly ClipSpan[], tempo: SongTempo): number =>
+  clips.reduce((end, clip) => Math.max(end, endOf(clip, tempo)), Number.NEGATIVE_INFINITY);
 
-/** The last tick a clip can end on, below the limit of clip times. */
-const lastTick = (tempo: SnapTempo): number =>
-  Math.floor(tempo.secondsToTicks(clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1)));
+/** The last place a clip can end at, below the limits of clip times and of beats. */
+const lastUnit = (tempo: SongTempo): number =>
+  Math.min(
+    beatUnitsAt(tempo, clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1)) - 1,
+    beatUnits(BEAT_LIMIT) - 1
+  );
 
 /**
  * `to` within what a clip's neighbours leave, for an edge on `from`. As for
@@ -103,13 +100,13 @@ export function constrainMidiDrag(
   delta: number,
   sortedClips: readonly ClipSpan[],
   clipIndex: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): number {
-  const { start, end, isCounted } = tickSpanOf(clip, tempo);
+  const { start, end } = spanOf(clip, tempo);
   const next = sortedClips[clipIndex + 1];
-  const room = Math.min(lastTick(tempo), next ? startTickOf(next, tempo) : Infinity) - end;
+  const room = Math.min(lastUnit(tempo), next ? startOf(next, tempo) : Infinity) - end;
   const lowest = Math.max(0, furthestEnd(sortedClips.slice(0, clipIndex), tempo));
-  const to = within(tickAfter(start, delta, isCounted, tempo), start, lowest, start + room);
+  const to = within(unitsAfter(start, delta, tempo), start, lowest, start + room);
   return secondsBetween(tempo, start, to);
 }
 
@@ -121,31 +118,31 @@ export function constrainMidiTrim(
   sortedClips: readonly ClipSpan[],
   clipIndex: number,
   minDuration: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): number {
-  const { notes, start, end, isCounted } = tickSpanOf(clip, tempo);
+  const { notes, start, end } = spanOf(clip, tempo);
+  const minimum = clipTimeUnits(minDuration);
   if (boundary === 'left') {
     const earlier = furthestEnd(sortedClips.slice(0, clipIndex), tempo);
-    const latest = tempo.secondsToTicks(secondsAtTick(tempo, end) - minDuration);
-    const highest = isCounted ? Math.floor(latest + TICK_TOLERANCE) : latest;
-    const asked = tickAfter(start, delta, isCounted, tempo);
+    let highest = unitsAfter(end, -minDuration, tempo);
+    if (timeUnitsAt(tempo, end) - timeUnitsAt(tempo, highest) < minimum) highest--;
+    const asked = unitsAfter(start, delta, tempo);
     const to = within(asked, start, Math.max(0, notes, earlier), highest);
     return secondsBetween(tempo, start, to);
   }
-  const first = tempo.secondsToTicks(secondsAtTick(tempo, start) + minDuration);
-  const lowest = isCounted ? Math.ceil(first - TICK_TOLERANCE) : first;
+  let lowest = unitsAfter(start, minDuration, tempo);
+  if (timeUnitsAt(tempo, lowest) - timeUnitsAt(tempo, start) < minimum) lowest++;
   const next = sortedClips[clipIndex + 1];
-  const room = Math.min(lastTick(tempo), next ? startTickOf(next, tempo) : Infinity);
-  const to = within(tickAfter(end, delta, isCounted, tempo), end, lowest, room);
+  const room = Math.min(lastUnit(tempo), next ? startOf(next, tempo) : Infinity);
+  const to = within(unitsAfter(end, delta, tempo), end, lowest, room);
   return secondsBetween(tempo, end, to);
 }
 
 /** `timesAfterMove` of a MIDI clip. */
-export function midiTimesAfterMove(clip: MidiClip, delta: number, tempo: SnapTempo): ClipTimes {
-  const span = tickSpanOf(clip, tempo);
-  const by = tickAfter(span.start, delta, span.isCounted, tempo) - span.start;
-  const { notes, start, end } = span;
-  return timesOf({ ...span, notes: notes + by, start: start + by, end: end + by }, tempo);
+export function midiTimesAfterMove(clip: MidiClip, delta: number, tempo: SongTempo): ClipTimes {
+  const { notes, start, end } = spanOf(clip, tempo);
+  const by = unitsAfter(start, delta, tempo) - start;
+  return timesOfSpan({ notes: notes + by, start: start + by, end: end + by }, tempo);
 }
 
 /** `timesAfterTrim` of a MIDI clip. */
@@ -153,46 +150,38 @@ export function midiTimesAfterTrim(
   clip: MidiClip,
   boundary: 'left' | 'right',
   delta: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): ClipTimes {
-  const span = tickSpanOf(clip, tempo);
+  const span = spanOf(clip, tempo);
   const edge = boundary === 'left' ? 'start' : 'end';
-  return timesOf({ ...span, [edge]: tickAfter(span[edge], delta, span.isCounted, tempo) }, tempo);
+  return timesOfSpan({ ...span, [edge]: unitsAfter(span[edge], delta, tempo) }, tempo);
 }
 
-/** The tick a split at `at` seconds is on. */
-function splitTick(span: TickSpan, at: number, tempo: SnapTempo): number {
-  const tick = tempo.secondsToTicks(at);
-  return span.isCounted ? wholeTick(tick) : tick;
-}
-
-/** `canSplitAt` of a MIDI clip: on the tick nearest to `at`. */
+/** `canSplitAt` of a MIDI clip: on the unit of the beat grid nearest to `at`. */
 export function canSplitMidiAt(
   clip: MidiClip,
   at: number,
   minDuration: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): boolean {
-  const span = tickSpanOf(clip, tempo);
-  const tick = splitTick(span, at, tempo);
-  if (!(tick > span.start && tick < span.end)) return false;
+  const { start, end } = spanOf(clip, tempo);
+  const cut = beatUnitsAt(tempo, at);
+  if (!(cut > start && cut < end)) return false;
   const minimum = clipTimeUnits(minDuration);
-  const split = unitsAt(tempo, tick);
-  return (
-    split - unitsAt(tempo, span.start) >= minimum && unitsAt(tempo, span.end) - split >= minimum
-  );
+  const split = timeUnitsAt(tempo, cut);
+  return split - timeUnitsAt(tempo, start) >= minimum && timeUnitsAt(tempo, end) - split >= minimum;
 }
 
-/** The times of the two halves of a MIDI clip: they touch on one tick, and their notes begin on one. */
+/** The times of the two halves of a MIDI clip: they touch on one beat, and their notes begin on one. */
 export function midiHalves(
   clip: MidiClip,
   at: number,
-  tempo: SnapTempo
+  tempo: SongTempo
 ): { left: ClipTimes; right: ClipTimes } {
-  const span = tickSpanOf(clip, tempo);
-  const tick = splitTick(span, at, tempo);
+  const span = spanOf(clip, tempo);
+  const cut = beatUnitsAt(tempo, at);
   return {
-    left: timesOf({ ...span, end: tick }, tempo),
-    right: timesOf({ ...span, start: tick }, tempo),
+    left: timesOfSpan({ ...span, end: cut }, tempo),
+    right: timesOfSpan({ ...span, start: cut }, tempo),
   };
 }
