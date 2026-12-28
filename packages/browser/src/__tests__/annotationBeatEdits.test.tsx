@@ -117,7 +117,6 @@ describe('the tempo and the snap of an edge drag', () => {
   it.each([
     ['second', 2.5, 4],
     ['decisecond', 2.2, 3.4],
-    // A beat of the song, not of the ruler's one tempo, as in <daw-editor>.
     ['beat', 2, 3],
     ['bar', 4, 7],
   ] as const)('snaps to a %s under several tempos', async (snap, beat, at) => {
@@ -154,6 +153,17 @@ describe('the tempo and the snap of an edge drag', () => {
   it("'smart' snaps to the smallest step the beats ruler draws", async () => {
     // A beat is 100 px wide: a quarter of a beat.
     expect(await dragged({ snap: 'smart' }, 15)).toEqual([2.25, 2.25]);
+  });
+
+  it("'smart' goes to a bar line where the beats are too close to draw", async () => {
+    // From beat 8 on a beat is 10 px wide, so the ruler has only its bars there.
+    const song = [
+      { bpm: 61, beat: 4 },
+      { bpm: 600, beat: 8 },
+    ];
+    const list = [inBeats('a', 8, 10.5)];
+    const [endBeat] = await dragged({ list, tempos: song, snap: 'smart' }, 4);
+    expect(endBeat).toBe(12);
   });
 
   it("goes through the app's own function, which counts in samples", async () => {

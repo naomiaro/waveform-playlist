@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/react';
+import { ThemeProvider } from 'styled-components';
 import type { MusicalTime } from '@waveform-playlist/core';
 import {
   BeatsAndBarsProvider,
@@ -8,6 +9,8 @@ import {
   type BeatsAndBarsContextValue,
 } from '../contexts/BeatsAndBars';
 import { MusicalTimeContext, resetMusicalTimeWarnings } from '../contexts/MusicalTime';
+import { defaultTheme } from '../wfpl-theme';
+import { SmartGrid } from '../components/SmartGrid';
 import { SmartScale } from '../components/SmartScale';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 
@@ -105,14 +108,16 @@ describe('useBeatsAndBars', () => {
   });
 });
 
+/** 100 px to a second. */
+const View = ({ children }: { children: React.ReactNode }) => (
+  <WaveformViewInfoContext
+    value={{ ...useWaveformViewInfo(), sampleRate: 48000, samplesPerPixel: 480 }}
+  >
+    {children}
+  </WaveformViewInfoContext>
+);
+
 it('the beats ruler has the bars where the song plays them', () => {
-  const View = ({ children }: { children: React.ReactNode }) => (
-    <WaveformViewInfoContext
-      value={{ ...useWaveformViewInfo(), sampleRate: 48000, samplesPerPixel: 480 }}
-    >
-      {children}
-    </WaveformViewInfoContext>
-  );
   render(
     <MusicalTimeContext value={song}>
       <BeatsAndBarsProvider>
@@ -125,7 +130,37 @@ it('the beats ruler has the bars where the song plays them', () => {
       </BeatsAndBarsProvider>
     </MusicalTimeContext>
   );
-  // 100 px to a second: the first bar lasts 2 s and the second 4 s.
+  // The first bar lasts 2 s and the second 4 s.
   expect(screen.getByTestId('2').textContent).toBe('200');
   expect(screen.getByTestId('3').textContent).toBe('600');
+});
+
+it('the grid has only bar lines, and no stripes, where the beats are too close', () => {
+  // 100 px to a beat up to beat 8, at 793 px, and 10 px from there on.
+  const fast: MusicalTime = {
+    tempos: [
+      { beat: 0, bpm: 60 },
+      { beat: 4, bpm: 61 },
+      { beat: 8, bpm: 600 },
+    ],
+    meters: [],
+  };
+  const { container } = render(
+    <MusicalTimeContext value={fast}>
+      <BeatsAndBarsProvider>
+        <View>
+          <ThemeProvider theme={defaultTheme}>
+            <SmartGrid durationMs={10000} width={1000} height={100} />
+          </ThemeProvider>
+        </View>
+      </BeatsAndBarsProvider>
+    </MusicalTimeContext>
+  );
+  const at = (selector: string) =>
+    [...container.querySelectorAll<HTMLElement>(selector)].map((el) => parseFloat(el.style.left));
+  expect(at('[data-grid-line="major"]')).toEqual([0, 400, 793, 833, 873, 913, 953, 993]);
+  expect(at('[data-grid-line="minor"]').some((px) => px < 793)).toBe(true);
+  expect(at('[data-grid-line="minor"]').filter((px) => px > 793)).toEqual([]);
+  expect(at('[data-grid-stripe]').some((px) => px < 793)).toBe(true);
+  expect(at('[data-grid-stripe]').filter((px) => px >= 793)).toEqual([]);
 });

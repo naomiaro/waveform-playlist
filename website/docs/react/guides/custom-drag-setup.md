@@ -162,7 +162,7 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
 }
 ```
 
-`undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the time ruler draws no step. The function returns whole samples. Given a function instead of a value, `useSnapFunction` returns it as it is.
+`undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples. Given a function instead of a value, `useSnapFunction` returns it as it is.
 
 ### A Snap of Your Own
 

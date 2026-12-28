@@ -44,10 +44,9 @@ function viewGrid(
   };
 }
 
-/** True when `'smart'` has a step to snap to: the beats ruler always draws one. */
-function smartHasStep({ scaleMode, sampleRate, samplesPerPixel }: SampleSnapGrid): boolean {
-  return scaleMode === 'beats' || timeRulerSteps(sampleRate / samplesPerPixel, sampleRate) != null;
-}
+/** True when the ruler has steps for `'smart'`: both rulers draw nothing at the same zooms. */
+const smartHasStep = (sampleRate: number, samplesPerPixel: number): boolean =>
+  timeRulerSteps(sampleRate / samplesPerPixel, sampleRate) != null;
 
 /** An app's own function, which counts in samples and can answer anything. */
 function functionEdgeSnap(snap: SnapFunction, sampleRate: number): EdgeSnap {
@@ -84,8 +83,8 @@ function resolve(
   }
   if (value == null || value === 'off') return NO_SNAP;
   if (!isSnapTo(value)) return { snap: undefined, isUnknown: true };
+  if (value === 'smart' && !smartHasStep(sampleRate, samplesPerPixel)) return NO_SNAP;
   const grid = viewGrid(beats, sampleRate, samplesPerPixel);
-  if (value === 'smart' && !smartHasStep(grid)) return NO_SNAP;
   return {
     snap: (position) => Math.round(snapSample(position, value, grid)),
     edge: gridEdgeSnap(value, grid),
@@ -100,8 +99,8 @@ function resolve(
  * rate, the ruler that is drawn (`'smart'` follows it) and the tempos and time
  * signatures of the song (the musical values); a function is returned as it is.
  * `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not a
- * `SnapTo` (with a development warning), and `'smart'` where the time ruler
- * draws no step. The function changes only when one of its inputs
+ * `SnapTo` (with a development warning), and `'smart'` at a zoom where the
+ * ruler draws no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 export function useSnapFunction(

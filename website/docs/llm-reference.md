@@ -3063,8 +3063,8 @@ import type { SnapTo } from '@waveform-playlist/core';
  * rate, the ruler that is drawn (`'smart'` follows it) and the tempos and time
  * signatures of the song (the musical values); a function is returned as it is.
  * `undefined` is no snap: `'off'`, `null`, `undefined`, a value that is not a
- * `SnapTo` (with a development warning), and `'smart'` where the time ruler
- * draws no step. The function changes only when one of its inputs
+ * `SnapTo` (with a development warning), and `'smart'` at a zoom where the
+ * ruler draws no step. The function changes only when one of its inputs
  * does. Works under either provider; throws outside one.
  */
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;

@@ -1684,7 +1684,7 @@ The snap function `ClipInteractionProvider` builds for a snap value, for a drag 
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the time ruler draws no step, and a value that is not a `SnapTo`, which warns once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler draws no step, and a value that is not a `SnapTo`, which warns once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 
