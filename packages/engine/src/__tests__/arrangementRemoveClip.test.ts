@@ -1,7 +1,7 @@
 /**
  * `removeClip` (#848): a clip out of a track, as an undo step, or with
  * `undoable: false` out of every undo and redo state too, so that no undo or
- * redo brings it back (`<daw-editor>`: a `<daw-clip>` the page removes while
+ * redo brings it back (`<daw-editor>`: a clip element the page removes while
  * its track is detached is gone after a Redo).
  */
 import { describe, it, expect, vi } from 'vitest';

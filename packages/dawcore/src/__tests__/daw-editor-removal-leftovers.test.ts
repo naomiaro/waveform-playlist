@@ -34,7 +34,7 @@ async function loadedClip() {
   stubFetch({ '/a.wav': 'ok' });
   const editor: Any = await mountEditor({ before: (e) => stubPeakPipeline(e) });
   const trackEl = await appendTrackElement(editor, { name: 'Vox', clips: [{ src: '/a.wav' }] });
-  const clipId: string = trackEl.querySelector('daw-clip').clipId;
+  const clipId: string = trackEl.querySelector('daw-audio-clip').clipId;
   await vi.waitFor(() => expect(editor._clipSources.has(clipId)).toBe(true), { timeout: 3000 });
   await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true), { timeout: 3000 });
   return { editor, trackEl, clipId };
@@ -50,7 +50,7 @@ describe('what a removal leaves behind', () => {
       name: 'Vox',
       clips: [{ src: '/missing.wav' }],
     });
-    const clipId: string = trackEl.querySelector('daw-clip').clipId;
+    const clipId: string = trackEl.querySelector('daw-audio-clip').clipId;
     await vi.waitFor(() => expect(errors).toEqual([clipId]), { timeout: 3000 });
     errors.length = 0;
 
@@ -256,23 +256,23 @@ describe('a track removeTrack() removed and an Undo brought back is the page’s
     expect(() => (editor.arrangement = createArrangement({ tracks: saved }))).not.toThrow();
   });
 
-  it('its element put back, a <daw-clip> taken out while the editor is out of the page: the clip goes', async () => {
+  it('its element put back, a <daw-audio-clip> taken out while the editor is out of the page: the clip goes', async () => {
     const { editor, own, el } = await broughtBack();
     editor.append(el);
     await tick(3);
     editor.remove();
     await tick(2);
-    el.querySelector('daw-clip')!.remove();
+    el.querySelector('daw-audio-clip')!.remove();
     document.body.append(editor);
     await tick(3);
     expect(own.getTracks().map((t: Any) => t.clips)).toEqual([[]]);
   });
 
   it.each([true, false])(
-    'its element put back with another <daw-clip> in it (in the page: %s): the clip enters, and goes with its element',
+    'its element put back with another <daw-audio-clip> in it (in the page: %s): the clip enters, and goes with its element',
     async (inPage) => {
       const { editor, own, el, clipId } = await broughtBack();
-      const added: Any = document.createElement('daw-clip');
+      const added: Any = document.createElement('daw-audio-clip');
       added.setAttribute('src', '/a.wav');
       added.setAttribute('start', '20');
       el.append(added);
@@ -297,13 +297,13 @@ describe('a track removeTrack() removed and an Undo brought back is the page’s
     ['/a.wav', 'daw-clip-ready', 2],
     [null, 'daw-clip-error', 1],
   ])(
-    'its element put back with another <daw-clip> (src %s) while the editor is out of the page: %s',
+    'its element put back with another <daw-audio-clip> (src %s) while the editor is out of the page: %s',
     async (src, event, count) => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { editor, own, el } = await broughtBack();
       editor.remove();
       await tick(2);
-      const added: Any = document.createElement('daw-clip');
+      const added: Any = document.createElement('daw-audio-clip');
       if (src) added.setAttribute('src', src);
       added.setAttribute('start', '20');
       const heard: string[] = [];

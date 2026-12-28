@@ -1,5 +1,5 @@
 /**
- * `<daw-clip peaks-src>` fetches go through core's `fetchPeaksFile`, which
+ * `<daw-audio-clip peaks-src>` fetches go through core's `fetchPeaksFile`, which
  * fetches at most two peaks files at once on the page (#1151): on an HTTP/1.1
  * host, peaks files that hang cannot take every connection from the audio.
  * The limit itself is tested in core; this checks the editor reaches it, and
@@ -48,8 +48,8 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     const html = Array.from(
       { length: 6 },
       (_, i) =>
-        `<daw-track name="T${i + 1}"><daw-clip src="/audio-${i + 1}.wav" ` +
-        `peaks-src="/peaks-${i + 1}.dat" duration="2"></daw-clip></daw-track>`
+        `<daw-track name="T${i + 1}"><daw-audio-clip src="/audio-${i + 1}.wav" ` +
+        `peaks-src="/peaks-${i + 1}.dat" duration="2"></daw-audio-clip></daw-track>`
     ).join('');
 
     const editor = await mountEditor({
@@ -94,8 +94,8 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     Array.from(
       { length: n },
       (_, i) =>
-        `<daw-track name="${prefix}${i}"><daw-clip src="/${prefix}-${i}.wav" ` +
-        `peaks-src="/${prefix}-${i}.dat" duration="2"></daw-clip></daw-track>`
+        `<daw-track name="${prefix}${i}"><daw-audio-clip src="/${prefix}-${i}.wav" ` +
+        `peaks-src="/${prefix}-${i}.dat" duration="2"></daw-audio-clip></daw-track>`
     ).join('');
 
   it('a removed editor ends its peaks fetches, so a later editor fetches its own', async () => {
@@ -162,9 +162,9 @@ describe('<daw-editor> peaks-src fetches (#1151)', () => {
     (editor as unknown as { _peaksFiles: { _previews: ReadonlyMap<string, unknown> } })._peaksFiles
       ._previews;
   const track = (name: string, peaksSrc?: string) =>
-    `<daw-track name="${name}"><daw-clip src="/${name}.wav"` +
+    `<daw-track name="${name}"><daw-audio-clip src="/${name}.wav"` +
     (peaksSrc ? ` peaks-src="${peaksSrc}"` : '') +
-    ` duration="2"></daw-clip></daw-track>`;
+    ` duration="2"></daw-audio-clip></daw-track>`;
   const peaksWarned = (warn: { mock: { calls: unknown[][] } }) =>
     warn.mock.calls.some(([m]) => /peaks/i.test(String(m)));
   /** Remove the editor, append it again, and set a new adapter, as a page does. */

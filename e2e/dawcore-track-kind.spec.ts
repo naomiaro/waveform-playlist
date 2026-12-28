@@ -81,7 +81,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
 
     expect(result.trackErrors).toBe(1);
     expect(result.clipErrors).toHaveLength(1);
-    expect(result.clipErrors[0]).toContain('kind="midi"');
+    expect(result.clipErrors[0]).toContain('midiNotes is a field of a MIDI clip');
     expect(result.engineClips).toBe(0);
     await expect(page.locator('daw-piano-roll')).toHaveCount(0);
   });
@@ -105,7 +105,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
       return { message, clipCount: engineTrack.clips.length };
     }, NOTES);
 
-    expect(result.message).toContain('audio clip on MIDI track "Keys"');
+    expect(result.message).toContain('src is a field of an audio clip');
     expect(result.clipCount).toBe(1);
     expect(audioRequests).toEqual([]);
   });

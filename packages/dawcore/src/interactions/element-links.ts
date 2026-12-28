@@ -1,5 +1,5 @@
 /**
- * How `<daw-track>` and `<daw-clip>` are linked to the arrangement the editor
+ * How `<daw-track>` and the clip elements are linked to the arrangement the editor
  * plays (#848 PR 3): by id. An element is
  *
  * - pending: not in an editor, or registered and not entered yet. Its
@@ -8,13 +8,14 @@
  * - live: the arrangement holds its id. Properties read the arrangement, and
  *   setting one (or changing its attribute) is a request to it, one undo step;
  * - detached: the editor took it, and the arrangement no longer holds its id
- *   (a removal made on the arrangement, a refusal, or for a `<daw-clip>` an
+ *   (a removal made on the arrangement, a refusal, or for a clip element an
  *   Undo back to a state its clip did not fit into: #994, D5).
  *   Properties read the declaration; a change does nothing, with a warning.
  *   The element carries the custom state `detached` (`:state(detached)`).
  *
  * Attributes are never written by the editor.
  */
+import { clipElementsIn } from './clip-elements';
 import type {
   FadeType,
   MidiNoteData,
@@ -37,23 +38,34 @@ export interface TrackLinkValues {
   name: string;
 }
 
-/** The `<daw-clip>` properties read from the arrangement while live. */
-export interface ClipLinkValues {
+/** The properties of both clip elements read from the arrangement while live. */
+export interface BaseClipLinkValues {
   start: number;
   duration: number;
   offset: number;
-  gain: number;
   name: string;
+}
+
+/** The `<daw-audio-clip>` properties read from the arrangement while live. */
+export interface AudioClipLinkValues extends BaseClipLinkValues {
+  gain: number;
   fadeIn: number;
   fadeOut: number;
   // The declaration keeps `null` for "no type given"; the live values and
   // the element's getters read core's `DEFAULT_FADE_TYPE` then (#489).
   fadeInType: FadeType | null;
   fadeOutType: FadeType | null;
+}
+
+/** The `<daw-midi-clip>` properties read from the arrangement while live. */
+export interface MidiClipLinkValues extends BaseClipLinkValues {
   midiNotes: readonly MidiNoteData[] | null;
   midiChannel: number | null;
   midiProgram: number | null;
 }
+
+/** A change of a clip: of its own kind's values only. */
+export type ClipChange = Partial<AudioClipLinkValues> | Partial<MidiClipLinkValues>;
 
 /** What the elements ask the editor that holds them. */
 export interface ElementLinkHost {
@@ -61,7 +73,7 @@ export interface ElementLinkHost {
   _clipLinkState(trackId: TrackId, clipId: ClipId): LinkState;
   /** The live values; null when the track is not live. */
   _trackValues(trackId: TrackId): TrackLinkValues | null;
-  _clipValues(trackId: TrackId, clipId: ClipId): ClipLinkValues | null;
+  _clipValues(trackId: TrackId, clipId: ClipId): AudioClipLinkValues | MidiClipLinkValues | null;
   _requestTrackChange(trackId: TrackId, partial: Partial<TrackLinkValues>): void;
   /**
    * `typesAsWritten`: a fade type is stored as asked also when the fade
@@ -71,7 +83,7 @@ export interface ElementLinkHost {
   _requestClipChange(
     trackId: TrackId,
     clipId: ClipId,
-    partial: Partial<ClipLinkValues>,
+    change: ClipChange,
     typesAsWritten?: boolean
   ): void;
   /** The track's position in the arrangement, -1 when it is not there. */
@@ -98,10 +110,9 @@ export interface DetachableElement {
 }
 
 /**
- * A `<daw-clip>` element that is upgraded (it has its `clipId`). One that is
- * not defined yet is a plain element: it is read when it upgrades, from its
- * own `daw-clip-connected` event, never before (#981; read earlier, its
- * track's entry took it for a MIDI clip with no source).
+ * A clip element that is upgraded (it has its `clipId`). One that is not
+ * defined yet is a plain element with none of its values: it is read when it
+ * upgrades, from its own `daw-clip-connected` event, never before (#981).
  */
 export function isUpgradedClip(el: Element): boolean {
   return typeof (el as Partial<{ clipId: unknown }>).clipId === 'string';
@@ -117,10 +128,9 @@ export function refreshLinkStates(
 ): void {
   for (const [trackId, trackEl] of trackEls) {
     trackEl._setDetached(host._trackLinkState(trackId) === 'detached');
-    for (const clipEl of trackEl.querySelectorAll('daw-clip')) {
+    for (const clipEl of clipElementsIn(trackEl)) {
       if (!isUpgradedClip(clipEl)) continue;
-      const clip = clipEl as unknown as Element & DetachableElement & { clipId: ClipId };
-      clip._setDetached(host._clipLinkState(trackId, clip.clipId) === 'detached');
+      clipEl._setDetached(host._clipLinkState(trackId, clipEl.clipId) === 'detached');
     }
   }
 }

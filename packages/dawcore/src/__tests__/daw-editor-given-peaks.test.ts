@@ -1383,7 +1383,7 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     const editor: Editor = await mountEditor({
       adapter: fake.adapter,
       html: track.file
-        ? '<daw-track><daw-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-clip></daw-track>'
+        ? '<daw-track><daw-audio-clip src="/a.wav" peaks-src="/a.dat" duration="2"></daw-audio-clip></daw-track>'
         : '',
       before: (e) => {
         const host = e as Editor;
@@ -1768,7 +1768,7 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
       html: files
         .map(
           (file) =>
-            `<daw-track><daw-clip src="/a.wav" peaks-src="${file}" duration="2"></daw-clip></daw-track>`
+            `<daw-track><daw-audio-clip src="/a.wav" peaks-src="${file}" duration="2"></daw-audio-clip></daw-track>`
         )
         .join(''),
       before: (e) => {
@@ -1976,7 +1976,7 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
     expect(firstPeak(editor, clip.id)).toBe(99); // bin 96 is at 0.512 s
   });
 
-  // A <daw-clip> keeps its clip id when it is taken out and put back, and gets
+  // A <daw-audio-clip> keeps its clip id when it is taken out and put back, and gets
   // new audio: what is owed to the old audio is not the new clip's.
   describe.each([false, true])(
     'its element comes back (regenerate-peaks %s)',
@@ -1989,7 +1989,7 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
         change: (el: Element) => void = () => {},
         track: HTMLElement = document.createElement('daw-track')
       ): Promise<Element> {
-        const el: Element = editor.querySelector('daw-clip');
+        const el: Element = editor.querySelector('daw-audio-clip');
         el.remove();
         await rest();
         decodeAnew();

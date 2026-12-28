@@ -7,7 +7,7 @@
 
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   LoadingClip,
   ClipId,
   TrackId,
@@ -29,7 +29,7 @@ import {
 import type { ClipBounds } from './types';
 
 type Tracks = readonly ArrangementTrack[];
-type AnyClip = AudioClip | LoadingClip;
+type AnyClip = TrackClip | LoadingClip;
 
 /** What an edit needs to know about time. */
 export interface ClipEditTime {
@@ -41,7 +41,7 @@ export interface ClipEditTime {
 
 interface Found {
   track: ArrangementTrack;
-  clip: AudioClip;
+  clip: TrackClip;
   /** Its place among ALL the track's clips, loading ones included. */
   clipIndex: number;
 }
@@ -50,7 +50,7 @@ interface Found {
  * What an edit of `clip` collides with, in time order, and where the clip is
  * in it: the track's loaded clips and the spans of its loading clips (#859).
  */
-function neighboursOf(track: ArrangementTrack, clip: AudioClip) {
+function neighboursOf(track: ArrangementTrack, clip: TrackClip) {
   const sortedClips = trackClipSpans(track.clips);
   return { sortedClips, sortedIndex: sortedClips.indexOf(clip) };
 }
@@ -67,7 +67,7 @@ export function trackOfClip(tracks: Tracks, clipId: ClipId): ArrangementTrack | 
 function loadedClip(
   tracks: Tracks,
   clipId: ClipId
-): { track: ArrangementTrack; clip: AudioClip } | undefined {
+): { track: ArrangementTrack; clip: TrackClip } | undefined {
   const track = trackOfClip(tracks, clipId);
   const clip = track?.clips.find((c) => c.id === clipId);
   return track && clip && !isLoadingClip(clip) ? { track, clip } : undefined;
@@ -83,7 +83,7 @@ function loadedClip(
 export function isClipInPlace(
   tracks: Tracks,
   held: { readonly trackId: TrackId; readonly clipId: ClipId } & Pick<
-    AudioClip,
+    TrackClip,
     'start' | 'duration' | 'offset'
   >
 ): boolean {
@@ -164,7 +164,7 @@ export function moveClip(
 
   const start = clipTimeSeconds(clipTimeUnits(clip.start) + clipTimeUnits(applied));
   // Every edit stores grid values, so the end moves by exactly the delta.
-  const moved: AudioClip = {
+  const moved: TrackClip = {
     ...clip,
     start,
     duration: clipTimeSeconds(clipDurationUnits(clip)),
@@ -189,7 +189,7 @@ export function trimClip(
   if (constrained === 0) return null;
 
   const change = clipTimeUnits(constrained);
-  let trimmed: AudioClip;
+  let trimmed: TrackClip;
   if (boundary === 'left') {
     const start = clipTimeSeconds(clipTimeUnits(clip.start) + change);
     trimmed = {
@@ -230,7 +230,7 @@ export function splitClip(
 
   const { left, right } = splitClipOp(clip, at);
   // Give the halves a startTick if the original had one
-  const withTick = (half: AudioClip): AudioClip =>
+  const withTick = (half: TrackClip): TrackClip =>
     clip.startTick !== undefined ? { ...half, startTick: time.tickAt(half.start) } : half;
   const clips: AnyClip[] = [...track.clips];
   clips.splice(clipIndex, 1, withTick(left), withTick(right));

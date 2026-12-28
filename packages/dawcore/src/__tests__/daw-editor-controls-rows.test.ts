@@ -28,7 +28,8 @@ import { assignEditorSlots } from '../interactions/controls-rows';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-track-grip');
 });
@@ -222,7 +223,7 @@ describe('<daw-editor> controls rows (#484)', () => {
     stubFetch({ '/s.wav': 'ok' });
     const editor: Any = await mountEditor({
       before: (e) => stubPeakPipeline(e),
-      html: '<daw-track name="S" render-mode="spectrogram"><daw-clip src="/s.wav" start="0" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="S" render-mode="spectrogram"><daw-audio-clip src="/s.wav" start="0" duration="1"></daw-audio-clip></daw-track>',
     });
     await settle(editor);
     await drawn(editor);

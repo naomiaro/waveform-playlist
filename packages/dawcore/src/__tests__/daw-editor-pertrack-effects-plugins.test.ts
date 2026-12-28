@@ -36,7 +36,7 @@ vi.mock('@dawcore/faust', () => ({ compileFaustToWam }));
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 const PLUGIN_URL = 'https://plugins.example.com/reverb/index.js';

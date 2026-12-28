@@ -1,5 +1,5 @@
 /**
- * A <daw-clip> not defined yet when its <daw-track> enters the arrangement
+ * A <daw-audio-clip> not defined yet when its <daw-track> enters the arrangement
  * (#981; a page that loads the clip element in a later script). Its track's
  * entry read the plain element as a MIDI clip with no source: a false
  * `daw-clip-error`, and a TypeError in an arrangement subscriber
@@ -9,11 +9,11 @@
  * Only the entry is tested here: happy-dom does not call
  * attributeChangedCallback at an upgrade (notes/testing.md), so the
  * properties of the clip it upgrades never get its attributes' values. The
- * undo rule of a late clip is daw-clip-defined-late-undo.test.ts; the whole
+ * undo rule of a late clip is clip-element-defined-late-undo.test.ts; the whole
  * path with sources, the clip entering once it is defined, is
  * e2e/dawcore-editor-defined-late.spec.ts.
  *
- * A file of its own: <daw-clip> must stay undefined (skill unit-testing).
+ * A file of its own: <daw-audio-clip> must stay undefined (skill unit-testing).
  */
 import { it, expect, vi, afterAll } from 'vitest';
 import '../elements/daw-track';
@@ -27,16 +27,16 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-it("a track's entry skips a <daw-clip> that is not defined yet", async () => {
+it("a track's entry skips a <daw-audio-clip> that is not defined yet", async () => {
   vi.stubGlobal('devicePixelRatio', 1);
   const warnings: string[] = [];
   vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
     warnings.push(args.map(String).join(' '));
   });
-  expect(customElements.get('daw-clip')).toBeUndefined();
+  expect(customElements.get('daw-audio-clip')).toBeUndefined();
   document.body.innerHTML =
     '<daw-editor><daw-track name="Drums">' +
-    '<daw-clip src="/kick.opus" start="1" duration="2"></daw-clip>' +
+    '<daw-audio-clip src="/kick.opus" start="1" duration="2"></daw-audio-clip>' +
     '</daw-track></daw-editor>';
   const editor = document.querySelector('daw-editor') as DawEditorElement;
   const clipErrors: unknown[] = [];

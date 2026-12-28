@@ -16,7 +16,7 @@
 import { isLoadingClip, TRACK_VIEW_FIELDS } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipTrack,
   PanLaw,
   PlayoutTrack,
@@ -320,7 +320,7 @@ export class AdapterSync {
   private _loaded(track: ArrangementTrack): ClipTrack {
     const known = this._loadedMemo.get(track);
     if (known) return known;
-    const clips = track.clips.filter((clip): clip is AudioClip => !isLoadingClip(clip));
+    const clips = track.clips.filter((clip): clip is TrackClip => !isLoadingClip(clip));
     const loaded: ClipTrack =
       clips.length === track.clips.length ? (track as ClipTrack) : { ...track, clips };
     this._loadedMemo.set(track, loaded);

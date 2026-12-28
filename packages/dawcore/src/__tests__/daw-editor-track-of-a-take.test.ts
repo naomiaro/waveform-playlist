@@ -37,7 +37,7 @@ async function setup() {
   const editor = await mountEditor({
     adapter: makeFakeAdapter().adapter,
     before: (e) => void stubPeakPipeline(e),
-    html: `<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>
+    html: `<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>
       <daw-track name="B" src="/b.wav"></daw-track>`,
   });
   await settle(editor);

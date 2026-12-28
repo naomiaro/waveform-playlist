@@ -17,7 +17,8 @@ import type { Arrangement } from '@waveform-playlist/engine';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 
 type Editor = HTMLElement & {
@@ -60,11 +61,11 @@ describe('<daw-editor> methods call the arrangement (#848)', () => {
     expect(editor._arrangement.getMixer().get(id)?.volume).toBe(0.5);
   });
 
-  it('addClip on an element-less track loads the clip, creating no <daw-clip>', async () => {
+  it('addClip on an element-less track loads the clip, creating no <daw-audio-clip>', async () => {
     const editor = await setup();
     const id = await editor.addTrack({ name: 'A' });
     const clipId = await editor.addClip(id, { src: '/a.wav', start: 1 });
-    expect(editor.querySelectorAll('daw-clip')).toHaveLength(0);
+    expect(editor.querySelectorAll('daw-audio-clip, daw-midi-clip')).toHaveLength(0);
     const clip = trackOf(editor, id)?.clips.find((c) => c.id === clipId);
     expect(clip?.start).toBe(1);
   });

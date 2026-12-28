@@ -64,7 +64,7 @@ The editor loads audio, generates waveforms, and handles playback.
 
 This is intentional — it lets consumers choose their audio backend (native Web Audio or Tone.js) and keeps `AudioContext` lifecycle in your hands.
 
-The `<daw-track>` elements wait for the adapter: once it is set, they enter the editor in document order and their audio loads. A track whose audio cannot be loaded stays in the editor and fires `daw-track-error` (its clip is drawn failed when its length is known: a `duration` on the `<daw-clip>`, or `peaks-src`); `editor.retryTrack(trackId)` loads it again. A download that stops arriving (no response, or no new bytes, for 30 seconds) fails the same way (each `daw-clip-error` carries an `Error` whose `name` is `'TimeoutError'`); one that keeps arriving is never cut off. The 30 seconds belong to the editor's own arrangement and cannot be changed for tracks declared in markup: an arrangement you build and hand in (`editor.arrangement = createArrangement({ tracks, sourceStallTimeout, sourceTimeout })`) sets its own limits, see [A load that takes too long](/docs/framework-agnostic/engine#a-load-that-takes-too-long). A `peaks-src` file that stops arriving fails after 30 seconds too: the editor warns and draws the clip from its audio.
+The `<daw-track>` elements wait for the adapter: once it is set, they enter the editor in document order and their audio loads. A track whose audio cannot be loaded stays in the editor and fires `daw-track-error` (its clip is drawn failed when its length is known: a `duration` on the clip element, or `peaks-src`); `editor.retryTrack(trackId)` loads it again. A download that stops arriving (no response, or no new bytes, for 30 seconds) fails the same way (each `daw-clip-error` carries an `Error` whose `name` is `'TimeoutError'`); one that keeps arriving is never cut off. The 30 seconds belong to the editor's own arrangement and cannot be changed for tracks declared in markup: an arrangement you build and hand in (`editor.arrangement = createArrangement({ tracks, sourceStallTimeout, sourceTimeout })`) sets its own limits, see [A load that takes too long](/docs/framework-agnostic/engine#a-load-that-takes-too-long). A `peaks-src` file that stops arriving fails after 30 seconds too: the editor warns and draws the clip from its audio.
 
 ## Memory use of decoded audio
 
@@ -89,7 +89,7 @@ daw-annotation:not(:defined) {
 }
 ```
 
-Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and `<daw-clip>` carry no text, so they need no rule.
+Once defined, the element hides its own text, and the views of its track draw the label: the editor's annotation lane (with `box-label="text"`, the default) and `<daw-annotation-list>`. If the script never loads, or takes longer than two seconds, the animation shows the labels after two seconds, so they stay readable; a label that is defined later is hidden again. The hidden labels keep their space on the page until the element is defined. `<daw-track>` and the clip elements carry no text, so they need no rule.
 
 ## Screen readers
 
@@ -100,7 +100,7 @@ Once defined, the element hides its own text, and the views of its track draw th
 Runnable examples — rendered with `@dawcore/components` directly, no React in the audio path:
 
 - [**Basic**](/examples/wc-basic) — Minimal `<daw-editor>` with the native Web Audio adapter
-- [**Multiclip**](/examples/wc-multiclip) — Multiple `<daw-clip>` per track, drag/trim/split, pre-computed peaks via `<daw-keyboard-shortcuts>`
+- [**Multiclip**](/examples/wc-multiclip) — Multiple `<daw-audio-clip>` per track, drag/trim/split, pre-computed peaks via `<daw-keyboard-shortcuts>`
 - [**Player**](/examples/wc-player) — Lightweight single-track `<daw-player>`: HTMLMediaElement streaming, pre-computed peaks or scrubber fallback, playback rate
 
 ## Run it locally

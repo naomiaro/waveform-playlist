@@ -4,6 +4,7 @@
  */
 import {
   createClipFromSeconds,
+  createMidiClip,
   createTrack,
   tempoOf,
   type ArrangementTrack,
@@ -170,11 +171,10 @@ function bassClip(song: Song) {
     const end = song.secondsAt((i + 0.6) * song.ppqn);
     return { ...BASS[i % BASS.length], time, duration: end - time, velocity: 0.45 };
   });
-  return createClipFromSeconds({
+  return createMidiClip({
     midiNotes,
     start: 0,
     duration: song.duration,
-    sourceDuration: song.duration,
     name: 'Bass',
   });
 }

@@ -19,13 +19,14 @@ import {
   createValueSource,
   followSignal,
   isLoadingClip,
+  isMidiClip,
   isTimeLimit,
   sourceLabel,
   timeoutError,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipSource,
   LoadingClip,
   SourceLoader,
@@ -267,7 +268,7 @@ export class ArrangementSources {
       if (inCurrentTracks && !unusable.has(clip.src)) unusable.set(clip.src, reason);
       return clip;
     };
-    const switched = (clip: LoadingClip): AudioClip | LoadingClip => {
+    const switched = (clip: LoadingClip): TrackClip | LoadingClip => {
       const state = loaded.get(clip.src);
       if (state?.status !== 'loaded') return clip;
       const result = this._resolve(clip, state.value, places);
@@ -468,14 +469,14 @@ function loadWithin(
  * `removed` is no neighbour.
  */
 function fitArrivals(
-  before: readonly (AudioClip | LoadingClip)[],
-  after: readonly (AudioClip | LoadingClip)[],
+  before: readonly (TrackClip | LoadingClip)[],
+  after: readonly (TrackClip | LoadingClip)[],
   places: ClipPlaces,
   removed: ReadonlySet<LoadingClip> = new Set()
-): readonly (AudioClip | LoadingClip)[] {
+): readonly (TrackClip | LoadingClip)[] {
   return after.map((clip, i) => {
     const loading = before[i];
-    if (!isLoadingClip(loading) || isLoadingClip(clip)) return clip;
+    if (!isLoadingClip(loading) || isLoadingClip(clip) || isMidiClip(clip)) return clip;
     let next: NextClip | null = null;
     for (const other of before) {
       const gap = isLoadingClip(other) && removed.has(other) ? 0 : places.gap(loading, other);

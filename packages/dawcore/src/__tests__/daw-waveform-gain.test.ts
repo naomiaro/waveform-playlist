@@ -34,7 +34,7 @@ function createMockCtx() {
 beforeAll(async () => {
   await import('../elements/daw-waveform');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-editor');
 });
 

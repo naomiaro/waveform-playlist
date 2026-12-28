@@ -23,7 +23,7 @@ import * as peaksLoader from '../interactions/peaks-loader';
 const played = (editor: any, id: string) => editor._loadedTracks().find((t: any) => t.id === id);
 
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-track');
   await import('../elements/daw-editor');
 });
@@ -166,7 +166,7 @@ describe('editor.addTrack()', () => {
     });
     editor.remove();
   });
-  it('config.clips enter the arrangement with the track, with no <daw-clip> (#848)', async () => {
+  it('config.clips enter the arrangement with the track, with no <daw-audio-clip> (#848)', async () => {
     const editor = setupEditor();
     const id = await editor.addTrack({
       name: 'Multi',
@@ -175,7 +175,7 @@ describe('editor.addTrack()', () => {
         { src: '/b.opus', start: 4, duration: 4 },
       ],
     });
-    expect(editor.querySelectorAll('daw-clip').length).toBe(0);
+    expect(editor.querySelectorAll('daw-audio-clip').length).toBe(0);
     const clips = editor.tracks.find((t: { trackId: string }) => t.trackId === id).clips;
     expect(clips.map((c: { src: string; start: number }) => [c.src, c.start])).toEqual([
       ['/a.opus', 0],
@@ -266,36 +266,36 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
     );
     editor.remove();
   });
-  it('addClip adds the clip to the arrangement and makes no <daw-clip> (#848)', async () => {
+  it('addClip adds the clip to the arrangement and makes no <daw-audio-clip> (#848)', async () => {
     const editor = setupEditor();
     const t = await appendTrackElement(editor, { name: 'T' });
     editor.addClip(t.trackId, { src: '/a.opus', start: 5 }).catch(() => {});
-    expect(t.querySelectorAll('daw-clip').length).toBe(0);
+    expect(t.querySelectorAll('daw-audio-clip').length).toBe(0);
     const clips = editor.tracks.find((x: { trackId: string }) => x.trackId === t.trackId).clips;
     expect(clips).toHaveLength(1);
     expect(clips[0]).toMatchObject({ src: '/a.opus', start: 5, kind: 'drop' });
     editor.remove();
   });
-  it('removeClip removes the matching <daw-clip> element', async () => {
+  it('removeClip removes the matching <daw-audio-clip> element', async () => {
     const editor = setupEditor();
     addElementTrack(editor, { name: 'T', clips: [{ src: '/a.opus', start: 0 }] });
     await new Promise((r) => setTimeout(r, 60));
     const trackEl = editor.querySelector('daw-track') as any;
-    const clipEl = trackEl.querySelector('daw-clip') as any;
-    expect(trackEl.querySelectorAll('daw-clip').length).toBe(1);
+    const clipEl = trackEl.querySelector('daw-audio-clip') as any;
+    expect(trackEl.querySelectorAll('daw-audio-clip').length).toBe(1);
     editor.removeClip(clipEl.clipId);
-    expect(trackEl.querySelectorAll('daw-clip').length).toBe(0);
+    expect(trackEl.querySelectorAll('daw-audio-clip').length).toBe(0);
     editor.remove();
   });
 
-  it('updateClip changes the arrangement; the <daw-clip> properties show it, not its attributes (#848)', async () => {
+  it('updateClip changes the arrangement; the <daw-audio-clip> properties show it, not its attributes (#848)', async () => {
     const { editor } = await setupLoadingEditor();
     const trackEl = await appendTrackElement(editor, {
       name: 'T',
       clips: [{ src: '/a.opus', start: 0, duration: 4, name: 'Clip' }],
     });
     await settle(editor);
-    const clipEl = trackEl.querySelector('daw-clip') as any;
+    const clipEl = trackEl.querySelector('daw-audio-clip') as any;
     editor.updateClip(clipEl.clipId, {
       start: 2,
       gain: 0.5,
@@ -310,7 +310,7 @@ describe('editor.addClip() / removeClip() / updateClip()', () => {
   });
   it('updateClip applies directly to engine for non-DOM clips', async () => {
     const { editor, fake } = await setupLoadingEditor();
-    // A file-dropped track's clip has no <daw-clip> element
+    // A file-dropped track's clip has no <daw-audio-clip> element
     const { loaded } = await editor.loadFiles([makeAudioFile('take.wav')]);
     const trackId = loaded[0];
     const clipId = played(editor, trackId).clips[0].id;
@@ -507,7 +507,7 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
-  it("_applyClipUpdate caches the clip's range in samples of its buffer", () => {
+  it("updateClip caches the clip's range in samples of its buffer", () => {
     const editor = setupEditor();
     const fakeBuf = { length: 88200, sampleRate: 44100 } as unknown as AudioBuffer;
     editor._clipSources = new Map([['c1', fakeBuf]]);
@@ -530,14 +530,13 @@ describe('Phase 1 regression fixes', () => {
       .fn()
       .mockReturnValue(new Map([['c1', { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
     editor._peakPipeline.generatePeaks = vi.fn().mockReturnValue(new Promise(() => {}));
-    editor._applyClipUpdate('t1', 'c1', {
+    editor.updateClip('c1', {
       start: 0,
       duration: 1,
       offset: 0.5,
       gain: 1,
       name: '',
-      tagName: 'DAW-CLIP',
-    } as any);
+    });
     expect(editor._clipOffsets.get('c1')).toEqual({
       offsetSamples: 22050,
       durationSamples: 44100,
@@ -549,7 +548,7 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
-  it('_applyClipUpdate refused by the arrangement leaves the cached range and peaks as they were', () => {
+  it('updateClip refused by the arrangement leaves the cached range and peaks as they were', () => {
     const editor = setupEditor();
     const errors: unknown[] = [];
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
@@ -583,7 +582,7 @@ describe('Phase 1 regression fixes', () => {
       .fn()
       .mockReturnValue(new Map([['c1', { data: [new Int16Array(4)], length: 4, bits: 16 }]]));
     // An offset at the limit of clip times: the arrangement refuses it.
-    editor._applyClipUpdate('t1', 'c1', {
+    editor.updateClip('c1', {
       start: 0,
       duration: 1,
       offset: 2 ** 22,
@@ -611,23 +610,23 @@ describe('Phase 1 regression fixes', () => {
       id: 't1',
       clips: [{ id: 'c1', start: 0, duration: 4, offset: 0, sourceDuration: 10, gain: 1 }],
     });
-    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 4, offset: 7, gain: 1, name: '' });
+    editor.updateClip('c1', { start: 0, duration: 4, offset: 7, gain: 1, name: '' });
     expect(errors.map((e) => e.clipId)).toEqual(['c1']);
     expect(errors[0].error).toBeInstanceOf(RangeError);
     expect(String(errors[0].error)).toMatch(/past the end of the source \(10 s\)/);
     expect(editor._arrangement.getTracks()[0].clips[0].offset).toBe(0);
     // A duration that runs it past its audio is refused the same way.
-    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 11, offset: 0, gain: 1, name: '' });
+    editor.updateClip('c1', { start: 0, duration: 11, offset: 0, gain: 1, name: '' });
     expect(errors.map((e) => e.clipId)).toEqual(['c1', 'c1']);
     expect(editor._arrangement.getTracks()[0].clips[0].duration).toBe(4);
     // Inside the audio it is taken.
-    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 4, offset: 6, gain: 1, name: '' });
+    editor.updateClip('c1', { start: 0, duration: 4, offset: 6, gain: 1, name: '' });
     expect(editor._arrangement.getTracks()[0].clips[0].offset).toBe(6);
     expect(errors).toHaveLength(2);
     editor.remove();
   });
 
-  it('_applyClipUpdate refused for an overlap leaves the caches as they were, also with no cached range', () => {
+  it('updateClip refused for an overlap leaves the caches as they were, also with no cached range', () => {
     const editor = setupEditor();
     const errors: unknown[] = [];
     editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
@@ -659,7 +658,7 @@ describe('Phase 1 regression fixes', () => {
       .fn()
       .mockReturnValue(new Map([['c1', { data: [new Int16Array(4)], length: 4, bits: 16 }]]));
     // A duration of 3 would run into c2.
-    editor._applyClipUpdate('t1', 'c1', { start: 0, duration: 3, offset: 0, gain: 1, name: '' });
+    editor.updateClip('c1', { start: 0, duration: 3, offset: 0, gain: 1, name: '' });
     expect(errors).toHaveLength(1);
     expect(editor._arrangement.getTracks()[0].clips[0].duration).toBe(1);
     expect(editor._clipOffsets.has('c1')).toBe(false);
@@ -667,7 +666,7 @@ describe('Phase 1 regression fixes', () => {
     editor.remove();
   });
 
-  it('_applyClipUpdate writes complete PeakData (with bits) into _peaksData', () => {
+  it('updateClip writes complete PeakData (with bits) into _peaksData', () => {
     const editor = setupEditor();
     const fakeBuf = { length: 96000, sampleRate: 48000 } as unknown as AudioBuffer;
     const clipId = 'c1';
@@ -695,16 +694,16 @@ describe('Phase 1 regression fixes', () => {
       .fn()
       .mockReturnValue(new Map([[clipId, { data: [new Int16Array(0)], length: 0, bits: 16 }]]));
 
-    // Synthesize a daw-clip element with new offset/duration
+    // Synthesize a daw-audio-clip element with new offset/duration
     const clipEl = {
       start: 0,
       duration: 1, // changed from 2 → triggers boundsChanged path
       offset: 0,
       gain: 1,
       name: '',
-      tagName: 'DAW-CLIP',
+      tagName: 'DAW-AUDIO-CLIP',
     } as any;
-    editor._applyClipUpdate(trackId, clipId, clipEl);
+    editor.updateClip(clipId, clipEl);
     const stored = editor._peaksData.get(clipId);
     expect(stored.bits).toBe(16);
     expect(stored.data).toBeDefined();
@@ -900,14 +899,14 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     editor.remove();
   });
 
-  it('late-append <daw-clip> via direct appendChild loads the clip into the engine', async () => {
+  it('late-append <daw-audio-clip> via direct appendChild loads the clip into the engine', async () => {
     const { editor } = await setupLoadingEditor();
     const trackId = await addElementTrack(editor, { name: 'T' });
     const trackEl = trackElement(editor, trackId);
     const clipsBefore = played(editor, trackId).clips.length;
 
     // Directly construct + append, no editor.addClip API
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement('daw-audio-clip') as any;
     clipEl.setAttribute('src', '/late.opus');
     clipEl.setAttribute('start', '5');
     trackEl.appendChild(clipEl);
@@ -923,7 +922,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     const { editor, fake } = await setupLoadingEditor();
     const trackId = await addElementTrack(editor, { name: 'T', clips: [{ src: '/a.opus' }] });
     await settle(editor);
-    const clipId = trackElement(editor, trackId).querySelector('daw-clip').clipId;
+    const clipId = trackElement(editor, trackId).querySelector('daw-audio-clip').clipId;
 
     // Sanity — clip exists in engine and caches
     expect(played(editor, trackId).clips.length).toBe(1);
@@ -954,7 +953,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
       clips: [{ src: '/a.opus' }, { src: '/b.opus', start: 4 }],
     });
     await settle(editor);
-    const clipIds = [...trackElement(editor, trackId).querySelectorAll('daw-clip')].map(
+    const clipIds = [...trackElement(editor, trackId).querySelectorAll('daw-audio-clip')].map(
       (c: any) => c.clipId
     );
     expect(clipIds.length).toBe(2);
@@ -972,14 +971,14 @@ describe('Phase 2: end-to-end engine state assertions', () => {
     editor.remove();
   });
 
-  it('updateClip DOM-path triggers _applyClipUpdate which mutates engine startSample', async () => {
+  it('updateClip of a page clip changes the clip of the arrangement', async () => {
     const { editor } = await setupLoadingEditor();
     const trackId = await addElementTrack(editor, {
       name: 'T',
       clips: [{ src: '/a.opus', start: 0 }],
     });
     await settle(editor);
-    const clipEl = trackElement(editor, trackId).querySelector('daw-clip') as any;
+    const clipEl = trackElement(editor, trackId).querySelector('daw-audio-clip') as any;
 
     editor.updateClip(clipEl.clipId, { start: 3 });
     await clipEl.updateComplete; // Lit fires daw-clip-update post-render
@@ -998,7 +997,7 @@ describe('Phase 2: end-to-end engine state assertions', () => {
       clips: [{ src: '/a.opus', start: 0, duration: 4 }],
     });
     await settle(editor);
-    const clipEl = trackElement(editor, trackId).querySelector('daw-clip') as any;
+    const clipEl = trackElement(editor, trackId).querySelector('daw-audio-clip') as any;
 
     const reextractCalls = pipeline.reextractPeaks.mock.calls.length;
     editor.updateClip(clipEl.clipId, { duration: 2 });
@@ -1069,7 +1068,7 @@ describe('Phase 2: silent no-op warns', () => {
 });
 
 describe('engine clip-id alignment', () => {
-  it('engine clip ids match <daw-clip>.clipId after loading', async () => {
+  it('engine clip ids match <daw-audio-clip>.clipId after loading', async () => {
     const { editor } = await setupLoadingEditor();
     await addElementTrack(editor, {
       name: 'T',
@@ -1077,7 +1076,7 @@ describe('engine clip-id alignment', () => {
     });
     await settle(editor);
 
-    const domClipIds = [...editor.querySelectorAll('daw-clip')].map((c: any) => c.clipId);
+    const domClipIds = [...editor.querySelectorAll('daw-audio-clip')].map((c: any) => c.clipId);
     const engineTracks = editor._loadedTracks() as any[];
     const engineClipIds = engineTracks[0].clips.map((c: any) => c.id);
 
@@ -1112,7 +1111,7 @@ describe('load races (audit wave 2)', () => {
     // deferred connect registers the descriptor — this must NOT dispatch a
     // daw-clip-error (the descriptor read will capture the clip right after).
     const trackEl = document.createElement('daw-track') as any;
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement('daw-audio-clip') as any;
     trackEl.appendChild(clipEl);
     trackEl.trackId = 'not-yet-registered';
 

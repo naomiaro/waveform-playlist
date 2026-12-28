@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 // as React's `WaveformFrame`.
 
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-track');
   await import('../elements/daw-editor');
 });

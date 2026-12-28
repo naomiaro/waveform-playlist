@@ -18,9 +18,9 @@
  */
 
 import { clipTimeUnits, isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, TrackClip, LoadingClip } from '@waveform-playlist/core';
 
-type AnyClip = AudioClip | LoadingClip;
+type AnyClip = TrackClip | LoadingClip;
 
 /** A tick and the ppqn it is counted in. */
 export interface CountedTick {

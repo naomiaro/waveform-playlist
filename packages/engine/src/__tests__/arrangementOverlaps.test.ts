@@ -17,6 +17,7 @@ import type {
   AudioClip,
   ClipSource,
   LoadingClip,
+  TrackClip,
   WaveformDataObject,
 } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement, findClipOverlap } from '../index';
@@ -92,7 +93,7 @@ const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
     .find((t) => t.id === trackId)
     ?.clips.find((c) => c.id === clipId);
 
-const spanOf = (c: AudioClip | LoadingClip | undefined) => {
+const spanOf = (c: TrackClip | LoadingClip | undefined) => {
   if (!c || isLoadingClip(c)) return c;
   return [
     toSamples(c.start, RATE),

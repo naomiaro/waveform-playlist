@@ -2,7 +2,7 @@
  * Clip-Based Model Types
  *
  * These types support a professional multi-track editing model where:
- * - Each track can contain multiple audio clips
+ * - Each track holds clips of one kind: audio clips or MIDI clips
  * - Clips can be positioned anywhere on the timeline
  * - Clips have independent trim points (offset/duration)
  * - Gaps between clips are silent
@@ -15,15 +15,8 @@ import type { RenderMode, SpectrogramConfig, ColorMapValue } from './spectrogram
 import type { PanLaw } from '../panLaw';
 import { createClipId, createTrackId } from '../ids';
 import type { ClipId, TrackId } from '../ids';
-import {
-  clipPastSourceMessage,
-  clipRunsPastSource,
-  clipSourceDuration,
-  clipTimeLimitMessage,
-  clipTimeOverLimit,
-  clipTimeSeconds,
-  clipTimeUnits,
-} from '../clipTime';
+import { clipPastSourceMessage, clipRunsPastSource, clipSourceDuration } from '../clipTime';
+import { assertClipTimesBelowLimit, restOfSource } from '../clipFactoryChecks';
 
 /**
  * WaveformData object from waveform-data.js library.
@@ -57,32 +50,18 @@ export interface WaveformDataObject {
 }
 
 /**
- * Represents a single audio clip on the timeline
+ * What an audio clip and a MIDI clip have in common. Not exported: a clip is
+ * one of the two (`TrackClip`).
  *
  * Its times are SECONDS, and they do not depend on a sample rate: `start` is
  * a place on the timeline, `offset` and `duration` are places in the clip's
- * audio. Compare them on the clip-time grid (`clipTimeUnits`, `clipEndUnits`)
+ * source. Compare them on the clip-time grid (`clipTimeUnits`, `clipEndUnits`)
  * and derive sample counts where a rate is known (`clipTimelineSamples`,
  * `clipSourceSamples`), never by dividing or multiplying by a rate yourself.
- *
- * Clips can be created with just waveformData (for instant visual rendering).
- * To draw peaks while the audio loads, give the arrangement a loading clip
- * (`audioTrack({ src, waveformData })`): it is fitted to the audio when that
- * arrives. A clip built from peaks alone without a `duration` plays the
- * peaks' length, usually some samples past the decoded audio; given its
- * `audioBuffer` later, the arrangement refuses it as running past its source.
  */
-export interface AudioClip {
+interface BaseClip {
   /** Unique identifier for this clip */
   readonly id: ClipId;
-
-  /**
-   * The audio buffer containing the audio data, and the clip's source: when
-   * it is given, the source's length is its duration.
-   * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
-   * Required for an audio clip to play (a MIDI clip has none: it plays its notes).
-   */
-  readonly audioBuffer?: AudioBuffer;
 
   /**
    * Position on the timeline where this clip starts, in seconds. A cached
@@ -97,11 +76,40 @@ export interface AudioClip {
    */
   readonly startTick?: number;
 
-  /** How much of the audio plays, in seconds */
+  /** How much of the source plays, in seconds */
   readonly duration: number;
 
-  /** Where in the audio playing starts, in seconds: the "trim start" point */
+  /** Where in the source playing starts, in seconds: the "trim start" point */
   readonly offset: number;
+
+  /** Length of the whole source, in seconds (the bound of a right trim) */
+  readonly sourceDuration: number;
+
+  /** Optional label/name for this clip */
+  readonly name?: string;
+
+  /** Optional color for visual distinction */
+  readonly color?: string;
+}
+
+/**
+ * An audio clip on the timeline: it plays a part of its audio.
+ *
+ * Clips can be created with just waveformData (for instant visual rendering).
+ * To draw peaks while the audio loads, give the arrangement a loading clip
+ * (`audioTrack({ src, waveformData })`): it is fitted to the audio when that
+ * arrives. A clip built from peaks alone without a `duration` plays the
+ * peaks' length, usually some samples past the decoded audio; given its
+ * `audioBuffer` later, the arrangement refuses it as running past its source.
+ */
+export interface AudioClip extends BaseClip {
+  /**
+   * The audio buffer containing the audio data, and the clip's source: when
+   * it is given, the source's length is its duration.
+   * Optional for peaks-first rendering (see `audioTrack({ src, waveformData })`).
+   * Required for the clip to play.
+   */
+  readonly audioBuffer?: AudioBuffer;
 
   /**
    * Length of the whole source, in seconds (the bound of a right trim). With
@@ -125,12 +133,6 @@ export interface AudioClip {
   /** Clip-specific gain/volume multiplier (0.0 to 1.0+) */
   readonly gain: number;
 
-  /** Optional label/name for this clip */
-  readonly name?: string;
-
-  /** Optional color for visual distinction */
-  readonly color?: string;
-
   /**
    * Pre-computed waveform data from waveform-data.js library.
    * When provided, the library will use this instead of computing peaks from the audioBuffer.
@@ -139,12 +141,24 @@ export interface AudioClip {
    */
   readonly waveformData?: WaveformDataObject;
 
-  /**
-   * MIDI note data — when present, this clip plays MIDI instead of audio.
-   * The playout adapter uses this field to detect MIDI clips and route them
-   * to MidiToneTrack (PolySynth) instead of ToneTrack (AudioBufferSourceNode).
-   */
-  readonly midiNotes?: readonly MidiNoteData[];
+  /** The source this clip's audio came from (a URL, Blob or File), when it is known. */
+  readonly src?: ClipSource;
+
+  // What only a MIDI clip has, so that a mixed clip does not compile and
+  // `clip.midiNotes != null` tells the two apart.
+  readonly midiNotes?: undefined;
+  readonly midiChannel?: undefined;
+  readonly midiProgram?: undefined;
+}
+
+/**
+ * A MIDI clip on the timeline: it plays its notes, which are its source. Its
+ * loudness is the track's volume and each note's velocity: it has no gain and
+ * no fades. Make one with `createMidiClip`.
+ */
+export interface MidiClip extends BaseClip {
+  /** The notes, timed from the start of the source (not of the clip's window). May be empty. */
+  readonly midiNotes: readonly MidiNoteData[];
 
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   readonly midiChannel?: number;
@@ -152,9 +166,27 @@ export interface AudioClip {
   /** MIDI program number (0-127). GM instrument number for SoundFont playback. */
   readonly midiProgram?: number;
 
-  /** The source this clip's audio came from (a URL, Blob or File), when it is known. */
-  readonly src?: ClipSource;
+  // What only an audio clip has (see `AudioClip`).
+  readonly audioBuffer?: undefined;
+  readonly waveformData?: undefined;
+  readonly src?: undefined;
+  readonly gain?: undefined;
+  readonly fadeIn?: undefined;
+  readonly fadeOut?: undefined;
 }
+
+/**
+ * A clip on a track: audio or MIDI. `clip.midiNotes != null` (`isMidiClip`)
+ * tells which.
+ */
+export type TrackClip = AudioClip | MidiClip;
+
+/**
+ * The type of a clip of the same kind as `T`: `AudioClip` or `MidiClip`, and
+ * `TrackClip` when `T` can be either. What a function returns that makes new
+ * clips of the kind it is given (`carveClipRange`, the engine's `splitClip`).
+ */
+export type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip;
 
 /** What a loading clip names. A string is a URL; a Blob or File is keyed by identity. */
 export type ClipSource = string | Blob;
@@ -212,9 +244,9 @@ export type TrackViewField = (typeof TRACK_VIEW_FIELDS)[number];
 /** A track as a playout adapter is given it: a `ClipTrack` without the view fields. */
 export type PlayoutTrack = Omit<ClipTrack, TrackViewField>;
 
-/** A track whose clips are loaded (`AudioClip`) or not loaded yet (`LoadingClip`). */
+/** A track whose clips are loaded (`TrackClip`) or not loaded yet (`LoadingClip`). */
 export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
-  readonly clips: readonly (AudioClip | LoadingClip)[];
+  readonly clips: readonly (TrackClip | LoadingClip)[];
 };
 
 /**
@@ -222,8 +254,8 @@ export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
  * has neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio
  * and no `src` is a loaded clip without audio.
  */
-export function isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip {
-  const held = clip as Partial<AudioClip>;
+export function isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingClip {
+  const held = clip as Partial<TrackClip>;
   return clip.src != null && held.audioBuffer == null && held.midiNotes == null;
 }
 
@@ -248,8 +280,8 @@ export interface ClipTrack {
   /** Display name for this track */
   readonly name: string;
 
-  /** Array of audio clips on this track */
-  readonly clips: readonly AudioClip[];
+  /** The clips on this track, all of its `kind` */
+  readonly clips: readonly TrackClip[];
 
   /** Whether this track is muted */
   readonly muted: boolean;
@@ -317,12 +349,6 @@ export interface CreateClipOptionsSeconds {
    * Ignored when `audioBuffer` is given: the buffer is the source (#1096).
    */
   sourceDuration?: number;
-  /** MIDI note data — passed through to the created AudioClip */
-  midiNotes?: readonly MidiNoteData[];
-  /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
-  midiChannel?: number;
-  /** MIDI program number (0-127). GM instrument for SoundFont playback. */
-  midiProgram?: number;
   /** The source the audio came from, when it is known */
   src?: ClipSource;
 }
@@ -382,7 +408,7 @@ export interface CreateTrackOptions {
   name: string;
   /** What the track holds. Default: 'audio'. */
   kind?: TrackKind;
-  clips?: readonly AudioClip[];
+  clips?: readonly TrackClip[];
   muted?: boolean;
   soloed?: boolean;
   volume?: number;
@@ -396,7 +422,7 @@ export interface CreateTrackOptions {
 /**
  * Creates a new AudioClip. Times are seconds and are kept as given.
  *
- * Without an `audioBuffer` (peaks first, MIDI) the length of the source comes
+ * Without an `audioBuffer` (peaks first) the length of the source comes
  * from `sourceDuration`, else from `waveformData.duration`. Without a
  * `duration` the clip plays the rest of the source after `offset`.
  *
@@ -406,28 +432,11 @@ export interface CreateTrackOptions {
  * `offset` is at or past the end of the source (the clip would have no
  * length), and when a given `duration` runs past the end of the source
  * (`offset + duration`, more than a sample at 44100 Hz past it).
- * @throws TypeError for a MIDI clip (`midiNotes`) given an `audioBuffer`: its
- * notes are its source.
+ * @throws TypeError when given `midiNotes` (plain JavaScript): `createMidiClip`
+ * makes a MIDI clip.
  */
 export function createClipFromSeconds(options: CreateClipOptionsSeconds): AudioClip {
   return buildClip(options, 'createClipFromSeconds');
-}
-
-/**
- * The default duration: the rest of the source after the offset, on the grid
- * (as `audioTrack` and a loading clip have it). An offset at or past the end
- * of the source leaves no length, which is refused.
- */
-function restOfSource(offset: number, sourceDuration: number, caller: string): number {
-  const remaining = clipTimeUnits(sourceDuration) - clipTimeUnits(offset);
-  // A value that is not a number gives NaN, which the arrangement refuses as it is.
-  if (remaining <= 0) {
-    throw new RangeError(
-      `${caller}: offset ${String(offset)} is at or past the end of the source ` +
-        `(${String(sourceDuration)} s); give a duration, or an offset inside the source`
-    );
-  }
-  return clipTimeSeconds(remaining);
 }
 
 /** Both factories' clip; `caller` begins each error message. */
@@ -443,15 +452,14 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     fadeIn,
     fadeOut,
     waveformData,
-    midiNotes,
-    midiChannel,
-    midiProgram,
     src,
   } = options;
 
-  // A MIDI clip's source is its notes, not a buffer (#1096).
-  if (midiNotes != null && audioBuffer != null) {
-    throw new TypeError(`${caller}: a MIDI clip takes no audioBuffer; its notes are its source`);
+  // Refused, not ignored: the clip would be a silent audio clip.
+  if ((options as { midiNotes?: unknown }).midiNotes != null) {
+    throw new TypeError(
+      `${caller}: midiNotes is not an option of an audio clip; make a MIDI clip with createMidiClip()`
+    );
   }
   // The source's length, from its one owner: the buffer, else the declared
   // length, else the peaks (#1096).
@@ -479,12 +487,7 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
   }
 
   const duration = options.duration ?? restOfSource(offset, sourceDuration, caller);
-  const overLimit = clipTimeOverLimit({ start, offset, duration });
-  if (overLimit !== null) {
-    throw new RangeError(
-      `${caller}: ` + clipTimeLimitMessage(overLimit, { start, offset, duration })
-    );
-  }
+  assertClipTimesBelowLimit({ start, offset, duration }, caller);
   if (clipRunsPastSource({ start, offset, duration }, sourceDuration)) {
     throw new RangeError(
       `${caller}: ${clipPastSourceMessage({ offset, duration }, sourceDuration)}; ` +
@@ -506,9 +509,6 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
     fadeIn,
     fadeOut,
     waveformData,
-    midiNotes,
-    midiChannel,
-    midiProgram,
     ...(src !== undefined ? { src } : {}),
   };
 }
@@ -547,11 +547,7 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
   };
 }
 
-/**
- * MIDI note data for clips that play MIDI instead of audio.
- * When present on an AudioClip, the clip is treated as a MIDI clip
- * by the playout adapter.
- */
+/** One note of a MIDI clip (`MidiClip`). */
 export interface MidiNoteData {
   /** MIDI note number (0-127) */
   readonly midi: number;

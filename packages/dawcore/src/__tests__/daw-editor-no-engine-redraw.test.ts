@@ -8,7 +8,7 @@ import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { mountEditor } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
-import { sampleClip } from './helpers/samples';
+import { sampleMidiClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 const TRACK_IDS = ['one', 'two', 'three'];
@@ -29,12 +29,11 @@ function midiArrangement(): Arrangement {
         kind: 'midi',
         clips: [
           {
-            ...sampleClip({
+            ...sampleMidiClip({
               startSample: 0,
               durationSamples: SAMPLE_RATE,
               offsetSamples: 0,
               sampleRate: SAMPLE_RATE,
-              sourceDurationSamples: SAMPLE_RATE,
               midiNotes: [],
             }),
             id: 'clip-' + id,

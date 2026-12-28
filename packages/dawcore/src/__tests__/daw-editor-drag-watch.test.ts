@@ -21,7 +21,8 @@ import { isLoadingClip } from '@waveform-playlist/core';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 
 type Editor = HTMLElement & {
@@ -61,8 +62,8 @@ async function mount(html: string, fake = makeFakeAdapter({ sampleRate: SR })): 
 }
 
 const TWO_CLIPS =
-  '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-  '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="T"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
+  '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>';
 const TWO_TRACKS =
   '<daw-track name="A" kind="midi"></daw-track><daw-track name="B" kind="midi"></daw-track>';
 
@@ -103,7 +104,9 @@ function grabTrack(editor: Editor, trackId: string): HTMLElement {
 }
 
 const clipIds = (editor: Editor) =>
-  [...editor.querySelectorAll('daw-clip')].map((c) => (c as unknown as { clipId: string }).clipId);
+  [...editor.querySelectorAll('daw-audio-clip')].map(
+    (c) => (c as unknown as { clipId: string }).clipId
+  );
 
 describe('<daw-editor> an outside change cancels a drag (#848)', () => {
   it('arrangement.undo() during a clip move that takes the clip back cancels the drag; the undo goes through', async () => {

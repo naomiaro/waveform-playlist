@@ -48,7 +48,7 @@ interface Heard {
 
 const PROBE = `
   import '@dawcore/components';
-  import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+  import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
   import { NativePlayoutAdapter } from '@dawcore/transport';
   import { createToneAdapter } from '@waveform-playlist/playout';
 
@@ -89,12 +89,11 @@ const PROBE = `
     const audioBuffer = adapter.audioContext.createBuffer(1, 960, adapter.audioContext.sampleRate);
     audioBuffer.getChannelData(0).fill(0.8);
     const midiNotes = [{ midi: 72, name: 'C5', time: 0, duration: 0.02, velocity: 1 }];
-    const sound = kind === 'midi'
-      ? { midiNotes, duration: 0.05, sourceDuration: 0.05 }
-      : { audioBuffer, duration: 0.02 };
     // Beats 1 to 6 at 120 bpm: the tempos below move them.
     const clips = [1, 2, 3, 4, 5, 6].map((beat) =>
-      createClipFromSeconds({ ...sound, start: beat / 2 }));
+      kind === 'midi'
+        ? createMidiClip({ midiNotes, duration: 0.05, start: beat / 2 })
+        : createClipFromSeconds({ audioBuffer, duration: 0.02, start: beat / 2 }));
     editor.arrangement.setTracks([createTrack({ name: 't', kind, clips })]);
     editor.arrangement.setMusicalTime({ tempos, meters: [] });
     const starts = editor.arrangement.getTracks()[0].clips.map((clip) => clip.start);

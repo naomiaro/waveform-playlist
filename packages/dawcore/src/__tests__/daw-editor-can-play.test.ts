@@ -28,7 +28,7 @@ beforeAll(async () => {
   customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-transport');
   await import('../elements/daw-play-pause-button');
   await import('../elements/daw-record-button');
@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const TRACK = '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+const TRACK = '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>';
 
 /** An editor whose one clip decodes only when the test resolves it. */
 async function loadingEditor() {
@@ -147,7 +147,7 @@ describe('<daw-editor> canPlay and daw-ready (#1203)', () => {
     fake.holdDecode('/b.wav');
     editor.insertAdjacentHTML(
       'beforeend',
-      '<daw-track name="B"><daw-clip src="/b.wav"></daw-clip></daw-track>'
+      '<daw-track name="B"><daw-audio-clip src="/b.wav"></daw-audio-clip></daw-track>'
     );
     await tick(4);
     expect(editor.canPlay).toBe(true);
@@ -740,7 +740,7 @@ describe('daw-arrangement-change (#1203)', () => {
     stubFetch({ '/b.wav': 'ok' });
     editor.insertAdjacentHTML(
       'beforeend',
-      '<daw-track name="B"><daw-clip src="/b.wav"></daw-clip></daw-track>'
+      '<daw-track name="B"><daw-audio-clip src="/b.wav"></daw-audio-clip></daw-track>'
     );
     await settle(editor as never);
     expect(readyEvents).toHaveLength(2);

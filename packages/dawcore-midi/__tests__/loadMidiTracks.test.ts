@@ -92,6 +92,27 @@ describe('loadMidiTracks', () => {
     expect(track.clips[0]).not.toHaveProperty('sampleRate');
   });
 
+  it('each clip is a MIDI clip whose source covers all its notes, whatever part it plays', async () => {
+    const [lead, bass] = await loadMidiTracks(midiBlob(), { duration: 0.5 });
+    for (const [track, length] of [[lead, 2.5] as const, [bass, 2] as const]) {
+      const [clip] = track.clips;
+      expect(clip.duration).toBe(0.5);
+      expect(clip.sourceDuration).toBe(length);
+      expect('gain' in clip).toBe(false);
+    }
+  });
+
+  it('a clip is as long as its notes, also under the 1 s its source has at least', async () => {
+    const midi = new Midi();
+    midi.addTrack().addNote({ midi: 60, time: 0, duration: 0.5 });
+    const bytes = midi.toArray();
+    const copy = new Uint8Array(new ArrayBuffer(bytes.length));
+    copy.set(bytes);
+    const [track] = await loadMidiTracks(new Blob([copy]));
+    expect(track.clips[0].duration).toBeCloseTo(0.5, 6);
+    expect(track.clips[0].sourceDuration).toBe(1);
+  });
+
   it('a Blob is read, a string is fetched', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes(), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);

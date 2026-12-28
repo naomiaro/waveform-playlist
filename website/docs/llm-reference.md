@@ -1141,7 +1141,7 @@ interface ClipTrack {
   readonly id: TrackId;
   readonly kind: TrackKind;        // Required. A track holds audio clips or MIDI clips (clips with midiNotes), never both
   readonly name: string;
-  readonly clips: readonly AudioClip[];
+  readonly clips: readonly TrackClip[];
   readonly muted: boolean;
   readonly soloed: boolean;
   readonly volume: number;         // 0.0 to 1.0+
@@ -1156,7 +1156,11 @@ interface ClipTrack {
 
 // A clip's times are SECONDS. It holds no sample count and no sample rate, so it means the same on a
 // 44.1 kHz and on a 48 kHz machine.
-interface AudioClip {
+type TrackClip = AudioClip | MidiClip;   // Told apart by the notes: clip.midiNotes != null (isMidiClip) is a MIDI clip.
+                                         // The fields of the other kind are typed `undefined` on each
+type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip;   // A new clip of the kind of T; TrackClip for either
+
+interface AudioClip {                // Make one with createClipFromSeconds / createClipFromTicks
   readonly id: ClipId;
   readonly audioBuffer?: AudioBuffer;
   readonly start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
@@ -1168,13 +1172,24 @@ interface AudioClip {
   readonly fadeIn?: Fade; readonly fadeOut?: Fade;
   readonly name?: string; readonly color?: string;
   readonly waveformData?: WaveformDataObject;   // Pre-computed peaks
-  readonly midiNotes?: readonly MidiNoteData[]; // Present: a MIDI clip (midiChannel?, midiProgram?)
   readonly src?: ClipSource;                    // The source the clip was loaded from
+}
+
+// A MIDI clip's source is its notes. It has no gain and no fades: its loudness is the track's volume
+// and each note's velocity.
+interface MidiClip {                 // Make one with createMidiClip
+  readonly id: ClipId;
+  readonly midiNotes: readonly MidiNoteData[];   // Timed from the start of the source, not of the clip's window; may be empty
+  readonly midiChannel?: number;     // 0-indexed; 9 = GM percussion
+  readonly midiProgram?: number;     // 0-127
+  readonly start: number; readonly startTick?: number; readonly duration: number; readonly offset: number;  // As AudioClip's
+  readonly sourceDuration: number;   // Spans the notes, the clip's window (offset + duration) and at least 1 s
+  readonly name?: string; readonly color?: string;
 }
 
 createClipFromSeconds(options: {
   start: number; duration?: number /* default: the rest of the source after offset, on the grid */; offset?: number /* default 0 */;
-  audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; midiNotes?: readonly MidiNoteData[]; src?: ClipSource;
+  audioBuffer?: AudioBuffer; waveformData?: WaveformDataObject; src?: ClipSource;
   sourceDuration?: number;  // Required (else it throws) when there is neither an audioBuffer nor waveformData; ignored beside an audioBuffer
   startTick?: number; gain?: number; name?: string; color?: string; fadeIn?: Fade; fadeOut?: Fade; /* … */
 }): AudioClip;
@@ -1184,8 +1199,21 @@ createClipFromTicks(options: /* the same without start, plus */ {
 // Both throw a RangeError, beginning with their own name, for a start, an offset, an end or an end in
 // the source at or past CLIP_TIME_LIMIT_SECONDS; with no duration, for an offset at or past the end
 // of the source (no length left); and for a given duration whose end in the source (offset + duration)
-// runs past the end of the source by more than a sample at 44100 Hz (#1093). Both throw a TypeError for a
-// MIDI clip (midiNotes) given an audioBuffer: a MIDI clip's source is its notes (#1096).
+// runs past the end of the source by more than a sample at 44100 Hz (#1093). Both throw a TypeError for
+// midiNotes: use createMidiClip.
+
+createMidiClip(options: {
+  midiNotes: readonly MidiNoteData[];   // Required; [] for a clip with no notes yet
+  start?: number /* default 0 */; startTick?: number /* needs start, its place in seconds: else a TypeError */;
+  duration?: number /* default: the rest of the source after offset */; offset?: number /* default 0 */;
+  midiChannel?: number; midiProgram?: number; name?: string; color?: string;
+}): MidiClip;
+// A TypeError with no midiNotes, or for an audioBuffer or a sourceDuration; the RangeErrors for the time limit
+// and for an offset past the end of the source, as above.
+validMidiNotes(notes): MidiNoteData[];   // Without the notes that cannot be played (time below 0, no length, midi not
+                                         // a whole number 0-127, velocity outside 0-1): a console.warn for each
+midiSourceSeconds(notes, window: { start, offset, duration } | null): number;   // The sourceDuration rule above
+isMidiClip(clip): clip is MidiClip;
 
 // Clip times are compared on one grid: whole units, 282,240,000 per second (every common sample rate
 // divides it). Doubles in seconds cannot be compared exactly; units can. An edit computes in units and
@@ -1215,7 +1243,7 @@ clipTimelineSamples(clip, rate): { startSample: number; durationSamples: number 
 clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number };  // In the clip's source, at the buffer's or the peaks' rate; clip is { start, offset, duration }, the end is clipSourceEndUnits
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
-createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: readonly AudioClip[]; /* … */ }): ClipTrack;
+createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;
 clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
@@ -1261,9 +1289,9 @@ interface LoadingClip {                 // Times in seconds
   readonly waveformData?: WaveformDataObject;    // Pre-computed peaks
 }
 
-type ArrangementTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (AudioClip | LoadingClip)[] };
+type ArrangementTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (TrackClip | LoadingClip)[] };
 
-isLoadingClip(clip: AudioClip | LoadingClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
+isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
 
 // Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
 // from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
@@ -1284,17 +1312,17 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 // and the id of the clip about to be added (#1119).
 interface CarveOptions { takenIds?: Iterable<ClipId> }   // null: none; a string alone or anything else
                                                          // that is not an iterable of strings: TypeError
-interface CarvedTrackClips { clips: (AudioClip | LoadingClip)[]; dropped: LoadingClip[] }
+interface CarvedTrackClips { clips: (TrackClip | LoadingClip)[]; dropped: LoadingClip[] }
 carveTrackClipRange(clips, rangeStart, rangeEnd, options?: CarveOptions): CarvedTrackClips;
 // The same over loaded clips only, returning the clip list.
-carveClipRange(clips: readonly AudioClip[], rangeStart, rangeEnd, options?: CarveOptions): AudioClip[];
+carveClipRange<Clips extends readonly TrackClip[]>(clips: Clips, rangeStart, rangeEnd, options?: CarveOptions): ClipOfKind<Clips[number]>[];
 
 // A take added to the track it was recorded onto, as both editors do it: the carve of [take.start,
 // take.start + take.duration) with every clip id of `tracks` and the take's own as takenIds, the take
 // appended last. Pass the arrangement's getTracks(); hand the result to
 // arrangement.updateTrack(track.id, result.track, { removedClips: result.removedClips }).
 interface TrackWithTake { track: ArrangementTrack; removedClips: ClipId[] }
-withTake(track: ArrangementTrack, take: AudioClip, tracks: readonly ArrangementTrack[]): TrackWithTake;
+withTake(track: ArrangementTrack, take: TrackClip, tracks: readonly ArrangementTrack[]): TrackWithTake;
 // Clips on a track cannot overlap: the arrangement refuses a track whose clips do (findClipOverlap, engine).
 
 // AudioClip.src?: ClipSource            // The source the clip was loaded from. createClipFromSeconds
@@ -1337,7 +1365,7 @@ interface TrackState {
 
 interface ClipPeaks {
   clipId: ClipId;
-  /** The clip's own name (AudioClip.name), as given. */
+  /** The clip's own name (TrackClip.name), as given. */
   clipName?: string;
   /** The name of the clip's track, as given. A clip header shows the clip's name, else
    *  this, else the untitled word (core's shownClipName). */
@@ -3150,11 +3178,11 @@ class SoundFontCache {
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startTick` (finite, 0 or more), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded clip without `gain` gets a gain of 1. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startTick` (finite, 0 or more), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startTick`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
-An arrangement's tracks are `ArrangementTrack` (core): a clip is an `AudioClip` or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (its times stay in seconds as given, except that a clip cut where the next clip starts has its start and length written on the clip-time grid (the start moves by at most half a unit, under 2 ns); a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
+An arrangement's tracks are `ArrangementTrack` (core): a clip is a `TrackClip` (an `AudioClip` or a `MidiClip`) or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (its times stay in seconds as given, except that a clip cut where the next clip starts has its start and length written on the clip-time grid (the start moves by at most half a unit, under 2 ns); a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
 
 ```typescript
 import {
@@ -3339,11 +3367,11 @@ interface ClipBounds {
 
 interface Arrangement {
   // read
-  getTracks(): readonly ArrangementTrack[]; // Loaded clips (AudioClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
+  getTracks(): readonly ArrangementTrack[]; // Loaded clips (TrackClip) and clips still loading (LoadingClip; isLoadingClip). The same array until the tracks change. A track's mixer fields are the values it entered with
   getMixer(): ReadonlyMap<TrackId, TrackMixerValues>; // Current volume, mute, solo, pan by track id (the stored mute: the take's track's is not forced). The same Map until a value changes, an entry is added or dropped, or an undo, a redo or an abort brings back another state's
   subscribe(listener: (change: ArrangementChangeInfo) => void): () => void; // Once per change (tracks, mix or history), in order, with the kind of change; returns the function that stops it
   // ArrangementChangeInfo = { readonly type: ArrangementChangeType; readonly removedClips?: readonly ArrangementRemovedClip[]; readonly removedTrackIds?: readonly TrackId[]; readonly edit?: ArrangementEdit }
-  // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: AudioClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
+  // ArrangementEdit = { readonly kind: ArrangementEditKind; readonly step: 'made' | 'undone' | 'redone'; readonly track?: ArrangementTrack; readonly clip?: TrackClip | LoadingClip; readonly trackIds?: readonly TrackId[]; readonly count: number }
   //   edit: the undo step this change made, took back or made again (kind, track and clip name the edit itself in all
   //   three; the first of `count`). trackIds: all of them, for 'trackAdd' and 'trackRemove'. Absent for a change that is no step, inside an open transaction (its commit has it)
   //   and for an abort; each change of a mixer gesture has one. ArrangementEditKind is core's (see "Announcements").
@@ -3369,7 +3397,7 @@ interface Arrangement {
 
   // tracks
   addTrack(track: ArrangementTrack, options?: AddTrackOptions): void; // Not an undo step unless { undoable: true } (see AddTrackOptions)
-  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
+  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void; // At the end of the track's clips. Not an undo step unless { undoable: true }.
   // Nothing for an id no track has; throws, changing nothing, for a clip of the other kind, a clip id any track holds or an overlap. Arrangement only
   removeTrack(trackId: TrackId, options?: RemoveTrackOptions): void;
   removeClip(clipId: ClipId, options?: RemoveClipOptions): void; // An undo step; nothing when the current tracks do not hold the clip
@@ -3650,7 +3678,9 @@ import {
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
 //   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
-// trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] — what a move or a
+// splitClip<T extends TrackClip>(clip: T, at: number): { left: ClipOfKind<T>; right: ClipOfKind<T> }
+//   two new clips of the clip's kind; the left one keeps the clip's id
+// trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] — what a move or a
 //   trim collides with, sorted: loaded clips as themselves, loading clips as their loadingClipSpan
 //   (one unit of the clip-time grid at the start when the length is unknown); interface ClipSpan { id; start; duration }
 // findClipOverlap(clips): { first: ClipId; second: ClipId } | null — the first two clips that overlap;
@@ -6976,7 +7006,7 @@ interface FetchArrayBufferOptions {
 fetchArrayBuffer(url: string, options?: FetchArrayBufferOptions): Promise<ArrayBuffer>;
 type PeaksFileData = ArrayBuffer | { readonly [key: string]: unknown };
 fetchPeaksFile(src: string, options?: FetchArrayBufferOptions): Promise<PeaksFileData>; // .dat bytes, or the JSON object
-// At most two peaks files are fetched at once on the page (fetchPeaksFile, so loadWaveformData, <daw-clip peaks-src>
+// At most two peaks files are fetched at once on the page (fetchPeaksFile, so loadWaveformData, <daw-audio-clip peaks-src>
 // and <daw-player peaks-src> too): a call beyond that waits for one to end; its stall limit starts when its fetch does, and an abort while it waits rejects it.
 // A call with no stall limit (Infinity, or more than a timer holds: about 24.8 days) does not wait and is not counted.
 sourceLabel(src: string | Blob): string;                  // what a message calls a source (see above)

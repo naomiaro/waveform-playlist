@@ -20,7 +20,8 @@ import {
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-annotation-track');
   await import('../elements/daw-annotation');
   await import('../elements/daw-track-grip');
@@ -49,7 +50,7 @@ async function setup(attrs: string[] = ['touch-optimized']): Promise<Any> {
       e.setAttribute('samples-per-pixel', '1024');
     },
     html:
-      '<daw-track id="t" name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip></daw-track>' +
+      '<daw-track id="t" name="T"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip></daw-track>' +
       '<daw-track id="u" name="U" kind="midi"></daw-track>' +
       '<daw-annotation-track editable><daw-annotation id="n" start="1" end="3">N</daw-annotation></daw-annotation-track>',
   })) as Any;

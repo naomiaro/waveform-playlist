@@ -35,7 +35,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const ONE_CLIP = '<daw-track name="A"><daw-clip src="/a.wav" duration="2"></daw-clip></daw-track>';
+const ONE_CLIP =
+  '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="2"></daw-audio-clip></daw-track>';
 
 /** What the tests use of the editor. */
 interface SplitEditor extends HTMLElement {

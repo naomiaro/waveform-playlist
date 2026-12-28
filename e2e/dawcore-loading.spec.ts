@@ -126,7 +126,7 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
         .querySelector('daw-editor')!
         .insertAdjacentHTML(
           'beforeend',
-          '<daw-track name="Held"><daw-clip src="/held.opus" duration="3"></daw-clip></daw-track>'
+          '<daw-track name="Held"><daw-audio-clip src="/held.opus" duration="3"></daw-audio-clip></daw-track>'
         );
     });
     await expect.poll(() => held).toBeGreaterThan(0);
@@ -187,7 +187,7 @@ test.describe('dawcore loading through the arrangement (#848)', { tag: '@webcomp
           );
           editor.insertAdjacentHTML(
             'beforeend',
-            '<daw-track name="Missing"><daw-clip src="/missing.opus" start="1" duration="3"></daw-clip></daw-track>'
+            '<daw-track name="Missing"><daw-audio-clip src="/missing.opus" start="1" duration="3"></daw-audio-clip></daw-track>'
           );
         })
     );

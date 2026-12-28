@@ -11,6 +11,7 @@ import type {
   ClipSource,
   ClipTrack,
   LoadingClip,
+  TrackClip,
 } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, ArrangementSourcesValue, LoadSource } from '../index';
@@ -112,7 +113,7 @@ const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
   clipsOf(arrangement, trackId).find((c) => c.id === clipId);
 const statusOf = (arrangement: Arrangement, src: ClipSource) =>
   arrangement.sources.getSnapshot().sources.get(src)?.status;
-const isLoaded = (c: AudioClip | LoadingClip | undefined): c is AudioClip =>
+const isLoaded = (c: TrackClip | LoadingClip | undefined): c is TrackClip =>
   c !== undefined && !isLoadingClip(c);
 
 beforeEach(() => {

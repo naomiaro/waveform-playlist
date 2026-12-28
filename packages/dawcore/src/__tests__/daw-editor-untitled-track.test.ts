@@ -6,7 +6,6 @@ import {
   appendTrackElement,
   makeFakeAdapter,
   mountEditor,
-  makeAudioFile,
   settle,
   stubFetch,
   tick,
@@ -19,7 +18,8 @@ import { sampleClip } from './helpers/samples';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-track-name');
 });
@@ -233,7 +233,7 @@ describe('what is drawn for a nameless track', () => {
       vi.fn(() => new Promise(() => {}))
     );
     const editor = (await mountEditor({
-      html: '<daw-track><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>',
       before: (e) => e.setAttribute('clip-headers', ''),
     })) as any;
     editor.trackControlStrings = { untitledTrack: 'Sans titre' };
@@ -250,7 +250,7 @@ describe('what is drawn for a nameless track', () => {
       vi.fn(() => new Promise(() => {}))
     );
     const editor = (await mountEditor({
-      html: '<daw-track name="   "><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="   "><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>',
       before: (e) => e.setAttribute('clip-headers', ''),
     })) as any;
     await tick(2);
@@ -265,7 +265,7 @@ describe('what is drawn for a nameless track', () => {
       vi.fn(() => new Promise(() => {}))
     );
     const editor = (await mountEditor({
-      html: '<daw-track name="Vocals"><daw-clip name="   " src="/a.wav" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="Vocals"><daw-audio-clip name="   " src="/a.wav" duration="1"></daw-audio-clip></daw-track>',
       before: (e) => e.setAttribute('clip-headers', ''),
     })) as any;
     await tick(2);
@@ -291,10 +291,15 @@ describe('what is drawn for a nameless track', () => {
 
   it('a clip error keeps the English word for the track', async () => {
     const editor = (await mountEditor()) as any;
-    const id = await editor.addTrack({ midi: { notes: NOTES } });
-    await expect(editor.addClip(id, { src: '/audio/take.mp3' })).rejects.toThrow(
-      /audio clip on MIDI track "Untitled"/
-    );
+    await appendTrackElement(editor, { midi: { notes: NOTES } });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors: any[] = [];
+    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
+    const audioClip = document.createElement('daw-audio-clip');
+    audioClip.setAttribute('src', '/audio/take.mp3');
+    editor.querySelector('daw-track').append(audioClip);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+    expect(errors[0].error.message).toMatch(/audio clip on MIDI track "Untitled"/);
   });
 });
 
@@ -314,7 +319,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
   }
 
   function midiClipEl(start: number, duration = 1): any {
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     clip.setAttribute('start', String(start));
     clip.setAttribute('duration', String(duration));
@@ -332,7 +337,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
 
   it('an audio clip declared on a nameless MIDI track (entry, kind)', async () => {
     const { errors } = await collecting(
-      '<daw-track kind="midi"><daw-clip src="/a.mp3"></daw-clip></daw-track>'
+      '<daw-track kind="midi"><daw-audio-clip src="/a.mp3"></daw-audio-clip></daw-track>'
     );
     await vi.waitFor(() => expect(errors).toHaveLength(1));
     expect(errors[0].error.message).toMatch(/audio clip on MIDI track "Untitled"/);
@@ -356,34 +361,18 @@ describe('a developer message names a nameless track "Untitled"', () => {
     expect(errors[0].error.message).toMatch(/on track "Untitled"/);
   });
 
-  it('notes given to an audio clip with no src, on a nameless audio track (clip update, kind)', async () => {
-    // A dropped file's clip has no src: notes would make it a MIDI clip.
-    const { editor, errors } = await collecting();
-    const { loaded } = await editor.loadFiles([makeAudioFile('drop.wav')]);
-    const trackId: string = loaded[0];
-    editor.updateTrack(trackId, { name: '' });
-    const clipId: string = editor._arrangement.getTracks()[0].clips[0].id;
-    editor.updateClip(clipId, { midiNotes: NOTES });
-    expect(errors).toHaveLength(1);
-    expect(errors[0].error.message).toMatch(/MIDI clip \(no src\) on audio track "Untitled"/);
-  });
-
   it('a held clip taken over by an entering nameless track of the other kind (takeover, kind)', async () => {
-    // The page moves an audio <daw-clip> into a new MIDI track and makes its
-    // declaration MIDI before the track enters: the declaration fits the
-    // track, the clip another track holds does not.
+    // The page moves an audio clip into a new MIDI track before the track enters.
     stubFetch({ '/a.wav': 'ok' });
     const { editor, errors } = await collecting(
-      '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>'
+      '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>'
     );
     await settle(editor);
-    const clip = editor.querySelector('daw-clip');
+    const clip = editor.querySelector('daw-audio-clip');
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     editor.appendChild(track);
     track.appendChild(clip);
-    clip.removeAttribute('src');
-    clip.midiNotes = NOTES;
     await vi.waitFor(() => expect(errors.length).toBeGreaterThan(0));
     expect(errors.map((e) => e.error.message)).toEqual([
       expect.stringMatching(/audio clip on MIDI track "Untitled"/),
@@ -430,7 +419,7 @@ describe('a developer message names a nameless track "Untitled"', () => {
     expect(editor._arrangement.getTracks()[0].clips.map((c: any) => c.id)).toEqual([x.clipId]);
   });
 
-  it('a <daw-clip> moved into a nameless track of the other kind (clip-rehome)', () => {
+  it('a <daw-audio-clip> moved into a nameless track of the other kind (clip-rehome)', () => {
     const audio = sampleClip({
       startSample: 0,
       durationSamples: 48000,

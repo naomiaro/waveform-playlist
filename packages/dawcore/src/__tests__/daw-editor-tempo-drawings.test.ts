@@ -1,7 +1,7 @@
 // The notes and the spectrogram of a clip under a changing tempo: <daw-editor>
 // gives both the segments its waveform is cut in, counted in seconds.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipSegment } from '@waveform-playlist/core';
 import type { CanvasRegistration } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
@@ -51,7 +51,7 @@ async function mounted({ start = 0, offset = 0 } = {}) {
   setTempo(editor, 960);
   const times = { start, offset, duration: 2, sourceDuration: 3 };
   const midiNotes = [{ midi: 60, name: 'C4', time: 1, duration: 0.1, velocity: 1 }];
-  const notes = createClipFromSeconds({ ...times, midiNotes });
+  const notes = createMidiClip({ start, offset, duration: 2, midiNotes });
   const audio = createClipFromSeconds({ ...times, audioBuffer: makeAudioBuffer(3, 48000) });
   editor.arrangement.addTrack({ ...createTrack({ name: 'm', clips: [notes] }), kind: 'midi' });
   const track = createTrack({ name: 's', clips: [audio] });

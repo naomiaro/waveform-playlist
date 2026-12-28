@@ -4,7 +4,7 @@
  * `addRecordedClip` call this, so the two cannot disagree.
  */
 import type { ClipId } from '../ids';
-import type { ArrangementTrack, AudioClip } from '../types/clip';
+import type { ArrangementTrack, TrackClip } from '../types/clip';
 import { carveTrackClipRange } from './carveClipRange';
 
 /** What `withTake` returns: the arguments of the arrangement's `updateTrack`. */
@@ -29,7 +29,7 @@ export interface TrackWithTake {
  */
 export function withTake(
   track: ArrangementTrack,
-  take: AudioClip,
+  take: TrackClip,
   tracks: readonly ArrangementTrack[]
 ): TrackWithTake {
   const takenIds = [take.id, ...tracks.flatMap((t) => t.clips.map((clip) => clip.id))];

@@ -8,7 +8,7 @@ import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
-import type { AudioClip, ClipTrack, PeakData, ClipId } from '@waveform-playlist/core';
+import type { TrackClip, ClipTrack, PeakData, ClipId } from '@waveform-playlist/core';
 import type { PeakPipeline, PeakSlice } from '../workers/peakPipeline';
 import {
   audioOf,
@@ -48,7 +48,7 @@ interface PeaksJob extends PeakSlice {
 
 /** Keep the box's times with the slice. A new adapter can change the view rate. */
 export function peakSlice(
-  clip: Pick<AudioClip, 'start' | 'offset' | 'duration' | 'startTick'>,
+  clip: Pick<TrackClip, 'start' | 'offset' | 'duration' | 'startTick'>,
   sourceRate: number
 ): PeakSlice {
   const { start, offset, duration, startTick } = clip;

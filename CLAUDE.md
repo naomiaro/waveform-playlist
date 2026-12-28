@@ -452,7 +452,7 @@ interface AudioClip {
 }
 ```
 
-**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo). The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
+**Helpers:** `createClipFromSeconds()`, and `createClipFromTicks()` for tick-based creation (variable-tempo); `createMidiClip()` for a MIDI clip. `AudioClip` and `MidiClip` are two types with the same time fields, `TrackClip` is either (`isMidiClip` narrows): only an audio clip has a gain, fades and a `src`. The grid and the sample derivations are in `packages/core/src/clipTime.ts`.
 
 ### Hybrid Canvas + DOM
 

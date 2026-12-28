@@ -2,7 +2,7 @@ import {
   type ClipTrack,
   type MidiNoteData,
   assertTimeLimit,
-  createClipFromSeconds,
+  createMidiClip,
   refuseSignalAsOptions,
   createTrack,
   shownValue,
@@ -30,11 +30,9 @@ export function createMidiTrack(
   midiChannel?: number,
   midiProgram?: number
 ): ClipTrack {
-  const clipDuration = shape.duration ?? noteDuration;
-  const clip = createClipFromSeconds({
-    start: shape.start ?? 0,
-    duration: clipDuration,
-    sourceDuration: clipDuration,
+  const clip = createMidiClip({
+    start: shape.start,
+    duration: shape.duration ?? noteDuration,
     midiNotes: notes,
     midiChannel,
     midiProgram,

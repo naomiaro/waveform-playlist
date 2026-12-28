@@ -5,7 +5,7 @@ import {
   createTrack,
   isLoadingClip,
 } from '../types/clip';
-import type { AudioClip, ArrangementTrack, WaveformDataObject } from '../types/clip';
+import type { AudioClip, MidiClip, ArrangementTrack, WaveformDataObject } from '../types/clip';
 import { clipDurationUnits, clipTimeUnits } from '../clipTime';
 
 function fakeBuffer(duration: number, sampleRate = 48000): AudioBuffer {
@@ -106,7 +106,6 @@ describe('createClipFromSeconds', () => {
   it('passes through the optional properties', () => {
     const fadeIn = { duration: 0.5, type: 'linear' as const };
     const fadeOut = { duration: 1.0, type: 'sCurve' as const };
-    const midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
     const clip = createClipFromSeconds({
       start: 0,
       sourceDuration: 1,
@@ -116,9 +115,6 @@ describe('createClipFromSeconds', () => {
       color: '#ff0000',
       fadeIn,
       fadeOut,
-      midiNotes,
-      midiChannel: 9,
-      midiProgram: 0,
     });
     expect(clip.startTick).toBe(960);
     expect(clip.gain).toBe(0.5);
@@ -126,9 +122,6 @@ describe('createClipFromSeconds', () => {
     expect(clip.color).toBe('#ff0000');
     expect(clip.fadeIn).toBe(fadeIn);
     expect(clip.fadeOut).toBe(fadeOut);
-    expect(clip.midiNotes).toBe(midiNotes);
-    expect(clip.midiChannel).toBe(9);
-    expect(clip.midiProgram).toBe(0);
   });
 
   it('leaves startTick undefined when not provided', () => {
@@ -213,7 +206,6 @@ describe('createClipFromTicks', () => {
       startTick: 960,
       bpm: 120,
       ppqn: 960,
-      midiNotes: [],
       sourceDuration: 2,
     });
     expect(clip.start).toBe(0.5);
@@ -295,7 +287,8 @@ describe('isLoadingClip: a clip that names a src and has no audio or notes', () 
   });
 
   it('is false for a MIDI clip that names a src, also with no notes in it', () => {
-    expect(isLoadingClip({ id: 'c', src: 'a.mid', ...times, midiNotes: [] })).toBe(false);
+    const clip = { id: 'c', src: 'a.mid', ...times, midiNotes: [] } as unknown as MidiClip;
+    expect(isLoadingClip(clip)).toBe(false);
   });
 
   it('is false for a clip with peaks, no audio and no src: a loaded clip without audio', () => {

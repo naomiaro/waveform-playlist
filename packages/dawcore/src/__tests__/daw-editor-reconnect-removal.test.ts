@@ -1,7 +1,7 @@
 /**
  * A page `<daw-track>` removed while `<daw-editor>` is out of the page ends,
  * at the reconnect, where the same removal in the page ends (#1314, the sweep
- * rule of #990/#994): the clips its `<daw-clip>` children declared go with it,
+ * rule of #990/#994): the clips its `<daw-audio-clip>` children declared go with it,
  * wherever the own arrangement holds them. Each scenario runs once in the page
  * and once out of it, and the two traces must be the same.
  */
@@ -33,7 +33,7 @@ type Where = 'in the page' | 'out of the page';
 
 /**
  * Page track A with a loaded clip, page track B empty. With `shorthand`, A is
- * a `<daw-track src>`: its clip has no `<daw-clip>`.
+ * a `<daw-track src>`: its clip has no `<daw-audio-clip>`.
  */
 async function twoTracks({ shorthand = false } = {}) {
   stubFetch({ '/a.wav': 'ok' });
@@ -52,7 +52,7 @@ async function twoTracks({ shorthand = false } = {}) {
     a = await appendTrackElement(editor, { name: 'A', clips: [{ src: '/a.wav' }] });
   }
   const b = await appendTrackElement(editor, { name: 'B' });
-  const clipEl = a.querySelector('daw-clip');
+  const clipEl = a.querySelector('daw-audio-clip');
   const clipId: string = own.getTracks()[0].clips[0].id;
   await vi.waitFor(() => expect(editor._peaksData.has(clipId)).toBe(true), { timeout: 3000 });
   const warns: string[] = [];
@@ -154,7 +154,7 @@ function appMovesToB(f: Fixture) {
 }
 
 const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
-  // X1: an Undo of the page's move of the <daw-clip> puts c back in A while
+  // X1: an Undo of the page's move of the <daw-audio-clip> puts c back in A while
   // its element, and the record of the take, stay with B.
   'an Undo of a page move, B let go of, handed in, B removed': async (where) => {
     const f = await twoTracks();
@@ -239,7 +239,7 @@ const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
     f.snap('own.undo()');
     return f.trace;
   },
-  // A <daw-clip> the page moved out of the removed track into another one
+  // A <daw-audio-clip> the page moved out of the removed track into another one
   // stays: after an Undo of a page move (c in A, its element and the record
   // of the take in B), the page moves the element back into A and removes B.
   'the page moving c into B and removing A': async (where) => {
@@ -248,7 +248,7 @@ const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
       f.b.appendChild(f.clipEl);
       f.a.remove();
     });
-    // In both, c's clip went with A and its <daw-clip> enters its new track
+    // In both, c's clip went with A and its <daw-audio-clip> enters its new track
     // as a new arrival, whose audio loads again. An editor put back loads
     // it once the page sets an adapter: the disconnect let go of the old one.
     if (where === 'out of the page') f.editor.adapter = makeFakeAdapter().adapter;
@@ -271,7 +271,7 @@ const scenarios: Record<string, (where: Where) => Promise<string[]>> = {
       n.appendChild(f.clipEl);
       f.a.remove();
     });
-    // In both, c's clip went with A and its <daw-clip> enters its new track
+    // In both, c's clip went with A and its <daw-audio-clip> enters its new track
     // as a new arrival, whose audio loads again. An editor put back loads
     // it once the page sets an adapter: the disconnect let go of the old one.
     if (where === 'out of the page') f.editor.adapter = makeFakeAdapter().adapter;

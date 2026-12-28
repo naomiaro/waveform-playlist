@@ -23,7 +23,8 @@ import {
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-clip-controls');
 });
 
@@ -44,7 +45,7 @@ afterEach(() => {
 });
 
 const clip = (name: string, start: number, duration = 1) =>
-  `<daw-clip name="${name}" src="/${name}.wav" start="${start}" duration="${duration}"></daw-clip>`;
+  `<daw-audio-clip name="${name}" src="/${name}.wav" start="${start}" duration="${duration}"></daw-audio-clip>`;
 const track = (name: string, ...clips: string[]) =>
   `<daw-track name="${name}">${clips.join('')}</daw-track>`;
 /** b before a in the page: the list is in the order of the timeline. */
@@ -234,7 +235,7 @@ describe('the list', () => {
         'One',
         clip('a', 1),
         clip('l', 3),
-        '<daw-clip name="d" src="/d.wav" start="8"></daw-clip>'
+        '<daw-audio-clip name="d" src="/d.wav" start="8"></daw-audio-clip>'
       ),
       fake,
       load: false,

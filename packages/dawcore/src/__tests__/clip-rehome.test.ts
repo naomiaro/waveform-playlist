@@ -4,9 +4,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { AudioClip, MidiClip } from '@waveform-playlist/core';
 import { moveClipToTrack } from '../interactions/clip-rehome';
-import { sampleClip } from './helpers/samples';
+import { sampleClip, sampleMidiClip } from './helpers/samples';
 
 function clip(id: string, startSample: number, extra: Partial<AudioClip> = {}): AudioClip {
   return {
@@ -20,6 +20,10 @@ const layout = (arrangement: Arrangement) =>
   arrangement.getTracks().map((t) => [t.id, t.clips.map((c) => c.id)]);
 
 const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+
+function midiClip(id: string, startSample: number): MidiClip {
+  return { ...sampleMidiClip({ startSample, durationSamples: 48000, midiNotes: NOTES }), id };
+}
 
 describe('moveClipToTrack (#1034)', () => {
   it('moves the clip with its id, never on two tracks, in one undo step', () => {
@@ -86,7 +90,7 @@ describe('moveClipToTrack (#1034)', () => {
             ...createTrack({
               name: 'B',
               kind: 'midi',
-              clips: [clip('n', 96000, { midiNotes: NOTES })],
+              clips: [midiClip('n', 96000)],
             }),
             id: 'B',
           },
@@ -118,7 +122,7 @@ describe('moveClipToTrack (#1034)', () => {
           ...createTrack({
             name: 'B',
             kind: 'midi',
-            clips: [clip('n', 96000, { midiNotes: NOTES })],
+            clips: [midiClip('n', 96000)],
           }),
           id: 'B',
         },

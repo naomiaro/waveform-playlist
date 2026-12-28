@@ -4,8 +4,14 @@
  * every undo step, and left out of what an engine plays and reports.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createTrack, isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import { createMidiClip, createTrack, isLoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipTrack,
+  LoadingClip,
+  MidiClip,
+} from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
@@ -283,9 +289,11 @@ describe('a loading clip of known length is a neighbour (#859)', () => {
 });
 
 describe('a loading clip and the kind of its track', () => {
-  const midiClip = (id: string): AudioClip => ({
-    ...clip(id, 0),
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+  const midiClip = (id: string): MidiClip => ({
+    ...createMidiClip({
+      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    }),
+    id,
   });
   const midiTrack = (id: string, clips: ArrangementTrack['clips']): ArrangementTrack => ({
     ...track(id, clips),

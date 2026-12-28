@@ -15,8 +15,8 @@ import { mountEditor, settle, stubFetch, stubPeakPipeline, tick } from './helper
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const PAGE =
-  '<daw-track name="P0"><daw-clip src="/a.wav" name="k0"></daw-clip></daw-track>' +
-  '<daw-track name="P1"><daw-clip src="/a.wav" name="k1"></daw-clip></daw-track>' +
+  '<daw-track name="P0"><daw-audio-clip src="/a.wav" name="k0"></daw-audio-clip></daw-track>' +
+  '<daw-track name="P1"><daw-audio-clip src="/a.wav" name="k1"></daw-audio-clip></daw-track>' +
   '<daw-track name="P2" src="/b.wav"></daw-track>';
 const EVENTS = ['daw-track-removed', 'daw-track-ready', 'daw-error', 'daw-clip-error'];
 const SEEDS = 12;
@@ -71,14 +71,14 @@ async function walk(seed: number, shared: boolean): Promise<string[]> {
 
   const appTrack = (n: number) => ({ ...createTrack({ name: 'App' + n }), id: appId(n) });
   const newClip = () => {
-    const clip = document.createElement('daw-clip');
+    const clip = document.createElement('daw-audio-clip');
     made += 1;
     clip.setAttribute('src', '/c.wav');
     clip.setAttribute('name', 'c' + made);
     clip.setAttribute('start', String(made * 4));
     return clip;
   };
-  const firstClip = (n: number): Any => els[n].querySelector('daw-clip');
+  const firstClip = (n: number): Any => els[n].querySelector('daw-audio-clip');
 
   // Each does its step, or returns false when it does not apply now.
   const ops: Record<string, (n: number) => unknown> = {

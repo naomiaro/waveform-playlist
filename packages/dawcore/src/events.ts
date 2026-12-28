@@ -1,5 +1,6 @@
 import type { DawTrackElement } from './elements/daw-track';
-import type { DawClipElement } from './elements/daw-clip';
+import type { DawAudioClipElement } from './elements/daw-audio-clip';
+import type { DawMidiClipElement } from './elements/daw-midi-clip';
 import type { TimeDisplayFormat } from './utils/time-display-format';
 import type { AnnotationData, ClipId, TrackId } from '@waveform-playlist/core';
 
@@ -125,7 +126,7 @@ export interface DawRecordingErrorDetail
 
 export interface DawClipConnectedDetail {
   clipId: ClipId;
-  element: DawClipElement;
+  element: DawAudioClipElement | DawMidiClipElement;
 }
 
 export interface DawClipIdDetail {
