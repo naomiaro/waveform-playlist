@@ -1303,7 +1303,8 @@ export class ArrangementImpl implements Arrangement {
     try {
       return conversionsOf(time, this._tickPpqn);
     } catch (error) {
-      throw new RangeError(`[waveform-playlist] ${caller}: ${(error as Error).message}`);
+      const problem = (error as Error).message.replace('[waveform-playlist] ', '');
+      throw new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
     }
   }
 

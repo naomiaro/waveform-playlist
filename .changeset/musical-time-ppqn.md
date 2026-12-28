@@ -1,6 +1,7 @@
 ---
 '@waveform-playlist/core': minor
 '@waveform-playlist/engine': minor
+'@waveform-playlist/playout': patch
 '@dawcore/components': patch
 '@dawcore/transport': patch
 ---
@@ -9,4 +10,4 @@ A list of tempos and time signatures can say what its ticks are counted in: `arr
 
 Core's `tempoOf(musicalTime, ppqn)` converts to and from ticks of `ppqn` also when the lists are counted in another.
 
-`NativePlayoutAdapter.setMusicalTime()` throws a `RangeError` for lists that name another `ppqn` than its own. An engine always tells it lists in its own.
+`NativePlayoutAdapter.setMusicalTime()` throws a `RangeError` for lists that name another `ppqn` than its own. The Tone.js adapter converts them. An engine always tells an adapter lists in its own.

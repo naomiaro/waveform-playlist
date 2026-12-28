@@ -169,25 +169,62 @@ describe('setMusicalTime({ ppqn, … })', () => {
     const before = arrangement.musicalTime;
     const far = [tempos[0], { tick: 2 ** 50, bpm: 60 }];
     expect(() => arrangement.setMusicalTime({ ppqn: 1, tempos: far, meters: [] })).toThrow(
-      RangeError
+      /^\[waveform-playlist\] setMusicalTime: TempoMap: tempo tick/
     );
     expect(arrangement.musicalTime).toBe(before);
   });
 
-  it.each([
-    ['the same beats in another ppqn', GIVEN, { ppqn: 960, scale: 2 }, 0],
-    ['the same ticks in another ppqn', GIVEN, { ppqn: 240, scale: 1 }, 1],
-  ])('time signatures and tempos: %s', (_, given, { ppqn, scale }, calls) => {
-    for (const list of ['tempos', 'meters'] as const) {
-      const only = { ppqn: given.ppqn, tempos: [], meters: [], [list]: given[list] };
-      const arrangement = createArrangement({ musicalTime: only });
-      const told = vi.fn();
-      arrangement.subscribe(told);
-      const next = given[list].map((entry) => ({ ...entry, tick: entry.tick * scale }));
-      arrangement.setMusicalTime({ ...only, ppqn, [list]: next });
-      expect(told).toHaveBeenCalledTimes(calls);
-      expect(arrangement.musicalTime.ppqn).toBe(ppqn);
-    }
+  it.each(['tempos', 'meters'] as const)('%s read in other ticks are announced', (list) => {
+    const only = { ppqn: 480, tempos: [], meters: [], [list]: GIVEN[list] };
+    const arrangement = createArrangement({ musicalTime: only });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    const doubled = GIVEN[list].map((entry) => ({ ...entry, tick: entry.tick * 2 }));
+    arrangement.setMusicalTime({ ...only, ppqn: 960, [list]: doubled });
+    expect(told).toHaveBeenCalledTimes(1);
+    // An engine at that ppqn reads what is there; the next one counts in others.
+    engineAt(arrangement, 960).dispose();
+    expect(told).toHaveBeenCalledTimes(1);
+    engineAt(arrangement, 192).dispose();
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([480, 960])('naming the ppqn %i of lists with several entries is announced', (ppqn) => {
+    const arrangement = createArrangement({ musicalTime: { tempos, meters: [] } });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    arrangement.setMusicalTime({ ppqn, tempos, meters: [] });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['tempos', 'meters'] as const)('the same ticks of %s in another ppqn are too', (list) => {
+    // Tick 1920 is a bar line at both.
+    const only = { ppqn: 480, tempos: [], meters: [], [list]: GIVEN[list] };
+    const arrangement = createArrangement({ musicalTime: only });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    arrangement.setMusicalTime({ ...only, ppqn: 240 });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tick that is the same number in the next engine is another beat', () => {
+    const near = [tempos[0], { tick: 1, bpm: 60 }];
+    const arrangement = createArrangement({
+      musicalTime: { ppqn: 480, tempos: near, meters: [] },
+    });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    engineAt(arrangement, 7).dispose();
+    expect(arrangement.musicalTime.tempos[1].tick).toBe(1);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('a copy of the time signatures under another ppqn is on other bars', () => {
+    const arrangement = createArrangement({ musicalTime: GIVEN });
+    const copy = GIVEN.meters.map((meter) => ({ ...meter }));
+    arrangement.setMusicalTime({ ppqn: 240, tempos: [], meters: copy });
+    engineAt(arrangement, 960).dispose();
+    expect(arrangement.musicalTime.meters[1].tick).toBe(7680);
   });
 
   it('4/4 over no time signature, and its ppqn, are nothing to announce', () => {
