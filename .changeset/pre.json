@@ -122,6 +122,7 @@
     "mono-mix-browser",
     "mono-mix-core",
     "moved-clip-behind-loaded-file",
+    "musical-time-ppqn",
     "native-loop-current-time",
     "native-loop-resume-after-wrap",
     "nested-editor-refused-dawcore",
