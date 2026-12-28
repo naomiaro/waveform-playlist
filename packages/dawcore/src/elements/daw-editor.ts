@@ -955,7 +955,7 @@ export class DawEditorElement
    * they stay where they are, in even bars they stay on their beats. Changing it
    * moves nothing. Between two engines a change counts from the next one on,
    * and a tempo set in between goes by the value before it. Before the first
-   * engine a tempo moves no clip.
+   * engine a tempo moves no clip that has no `startTick`.
    */
   @property({ attribute: 'scale-mode', noAccessor: true })
   get scaleMode(): 'temporal' | 'beats' {
