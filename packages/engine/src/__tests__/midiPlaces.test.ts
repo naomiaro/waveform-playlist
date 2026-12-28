@@ -110,6 +110,18 @@ describe('at another ppqn', () => {
     expect(halves[0].startTick! + halves[0].durationTicks!).toBe(halves[1].startTick);
   });
 
+  it('half a tick goes up at every one: two routes to a place give one tick', () => {
+    for (let tick = 1; tick < 20000; tick += 2) {
+      const [, half] = through(clipOf({ startTick: tick, durationTicks: 960 }), [960, 480]);
+      expect(half.startTick).toBe((tick + 1) / 2);
+    }
+  });
+
+  it('a window of less than a tick is that tick from then on', () => {
+    const [first, finer] = through(clipOf({ start: 1, duration: 0.0001 }), [960, 1920]);
+    expect([first.durationTicks, finer.durationTicks]).toEqual([1, 2]);
+  });
+
   it('is one tick long where its window rounds to nothing, and as long as before after it', () => {
     const [, coarse, back] = through(clipOf({ startTick: 10, durationTicks: 2 }), [960, 192, 960]);
     expect(ticksOf(coarse)).toEqual([2, 1, 0]);
@@ -130,6 +142,12 @@ describe('a clip that is given again', () => {
   it('has the ticks it is given where they differ, and its own place where they do not', () => {
     const places = placesOf({ ...shown, durationTicks: 192 }, coarse, first.places);
     expect(places).toEqual({ ...first.places, end: { beat: (201 + 192) / 192, ticks: 0 } });
+  });
+
+  it('has no notes that begin after it when they are put at its start', () => {
+    const places = placesOf({ ...shown, offsetTicks: 0 }, coarse, first.places);
+    expect(places.notes).toEqual(places.start);
+    expect(places.start).toEqual(first.places.start);
   });
 
   it('is where its seconds say without ticks', () => {

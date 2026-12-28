@@ -4,7 +4,12 @@
  * states on both sides of one, and a label would then name what is not in it
  * any more.
  */
-import { clipDurationUnits, clipTimeUnits, isLoadingClip } from '@waveform-playlist/core';
+import {
+  clipDurationUnits,
+  clipTimeUnits,
+  isLoadingClip,
+  isMidiClip,
+} from '@waveform-playlist/core';
 import type {
   ArrangementEditKind,
   ArrangementTrack,
@@ -103,11 +108,22 @@ function isPartOf(part: AnyClip, whole: AnyClip, isRetimed: IsRetimed): boolean 
   );
 }
 
+type WindowTicks = 'durationTicks' | 'offsetTicks';
+
+/** Whether a MIDI clip has the same ticks in `field`; null for audio, and while nobody counted them. */
+function sameTicks(field: WindowTicks, was: AnyClip, is: AnyClip): boolean | null {
+  if (!isMidiClip(was) || !isMidiClip(is) || was[field] == null) return null;
+  return was[field] === is[field];
+}
+
 function changeOfClip(was: AnyClip, is: AnyClip): ArrangementEditKind {
+  // A MIDI clip keeps its length in ticks where a move takes it to another tempo.
   // In units also the length of a clip that is loading changes with its start.
-  const isSameLength = was.duration === is.duration || lengthUnits(was) === lengthUnits(is);
+  const isSameLength =
+    sameTicks('durationTicks', was, is) ??
+    (was.duration === is.duration || lengthUnits(was) === lengthUnits(is));
   const isSameStart = startUnits(was) === startUnits(is);
-  const isSameOffset = sourceStart(was) === sourceStart(is);
+  const isSameOffset = sameTicks('offsetTicks', was, is) ?? sourceStart(was) === sourceStart(is);
   if (!isSameLength || !isSameOffset) return 'clipTrim';
   return isSameStart ? 'clipChange' : 'clipMove';
 }

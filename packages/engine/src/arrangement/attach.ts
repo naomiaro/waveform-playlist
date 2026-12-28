@@ -65,6 +65,9 @@
  *
  * v14: `musicalTime` says its own `ppqn`, and the playback key has none.
  *
+ * v15: MIDI clips hold their window in ticks (`durationTicks`, `offsetTicks`) and
+ * their notes in beats, and `startOverLimitWith()` takes the whole tempo.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -76,15 +79,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v14'
+  '@waveform-playlist/engine/arrangement/attach-decode/v15'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v14'
+  '@waveform-playlist/engine/arrangement/time-base/v15'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v14'
+  '@waveform-playlist/engine/arrangement/playback/v15'
 );
 
 /** Where a place in seconds is once the tempo has changed: on the beat it was on. */

@@ -1779,9 +1779,7 @@ export class ArrangementImpl implements Arrangement {
     clips: ReadonlyArray<readonly [TrackClip | LoadingClip, TrackClip | LoadingClip]>
   ): void {
     this._places.tempoChanged(clips);
-    const isMoved = ([was, is]: readonly [TrackClip | LoadingClip, TrackClip | LoadingClip]) =>
-      was.start !== is.start || was.duration !== is.duration;
-    if (clips.some(isMoved)) this._tempoMoves++;
+    if (clips.some(([was, is]) => was.start !== is.start)) this._tempoMoves++;
   }
 
   /** Every tracks array the arrangement can still return to, and the current one (for the sources). */

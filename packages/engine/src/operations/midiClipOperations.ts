@@ -60,7 +60,6 @@ function tickSpanOf(clip: MidiClip, tempo: SnapTempo): TickSpan {
 
 /** The tick an edge on `tick` goes to with `delta` seconds. */
 function tickAfter(tick: number, delta: number, isCounted: boolean, tempo: SnapTempo): number {
-  if (clipTimeUnits(delta) === 0) return tick;
   const to = tempo.secondsToTicks(secondsAtTick(tempo, tick) + delta);
   return isCounted ? wholeTick(to) : to;
 }
@@ -125,8 +124,8 @@ export function constrainMidiTrim(
   tempo: SnapTempo
 ): number {
   const { notes, start, end, isCounted } = tickSpanOf(clip, tempo);
-  const earlier = furthestEnd(sortedClips.slice(0, clipIndex), tempo);
   if (boundary === 'left') {
+    const earlier = furthestEnd(sortedClips.slice(0, clipIndex), tempo);
     const latest = tempo.secondsToTicks(secondsAtTick(tempo, end) - minDuration);
     const highest = isCounted ? Math.floor(latest + TICK_TOLERANCE) : latest;
     const asked = tickAfter(start, delta, isCounted, tempo);
@@ -137,9 +136,7 @@ export function constrainMidiTrim(
   const lowest = isCounted ? Math.ceil(first - TICK_TOLERANCE) : first;
   const next = sortedClips[clipIndex + 1];
   const room = Math.min(lastTick(tempo), next ? startTickOf(next, tempo) : Infinity);
-  // An earlier clip that reaches past this end is over what the edge would uncover.
-  const highest = earlier > end ? end : room;
-  const to = within(tickAfter(end, delta, isCounted, tempo), end, lowest, highest);
+  const to = within(tickAfter(end, delta, isCounted, tempo), end, lowest, room);
   return secondsBetween(tempo, end, to);
 }
 

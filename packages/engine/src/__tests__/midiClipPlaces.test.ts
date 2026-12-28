@@ -159,6 +159,40 @@ describe('another engine', () => {
     expect(ticks(arrangement)[1].slice(0, 3)).toEqual([1003, expect.any(Number), 0]);
   });
 
+  it('keeps the end of a clip that was split at the coarse one', () => {
+    const { arrangement, engine } = setup([clip('a', { startTick: 0, durationTicks: 2003 })]);
+    engine.dispose();
+    const coarse = new EditorEngine({ arrangement, ppqn: 192 });
+    arrangement.splitClip('a', 0.5);
+    coarse.dispose();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(ticks(arrangement)).toEqual([
+      [0, 960, 0],
+      [960, 1043, 960],
+    ]);
+  });
+
+  it('a clip object from before the first one is counted when it is handed in', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 384, durationTicks: 192 })])],
+    });
+    const before = arrangement.getTracks();
+    const engine = new EditorEngine({ arrangement, ppqn: 192 });
+    arrangement.setTracks(before);
+    expect(ticks(arrangement)).toEqual([[384, 192, 0]]);
+    engine.dispose();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(ticks(arrangement)).toEqual([[1920, 960, 0]]);
+  });
+
+  it('ticks are counted in the ppqn the tempos name while there is none', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 384 })])],
+      musicalTime: { ppqn: 192, tempos: [{ tick: 0, bpm: 120 }], meters: [] },
+    });
+    expect(clipsOf(arrangement)[0].start).toBe(1);
+  });
+
   it('the first one gives a clip the ticks it was given', () => {
     const arrangement = createArrangement({
       tracks: [track([clip('a', { startTick: 384, durationTicks: 192 })])],
@@ -222,6 +256,26 @@ describe('an edit', () => {
     expect(ticks(arrangement)).toEqual([[0, 192, 0]]);
   });
 
+  it('a trim to the shortest length is not shorter where that is between two ticks', () => {
+    const { arrangement, engine } = setup([clip('a', { startTick: 0, durationTicks: 1920 })]);
+    engine.setTempo(97);
+    // A tenth of a second is 155.2 ticks.
+    arrangement.trimClip('a', 'right', -10);
+    expect(ticks(arrangement)).toEqual([[0, 156, 0]]);
+    arrangement.trimClip('a', 'right', 1);
+    arrangement.trimClip('a', 'left', 10);
+    const [{ durationTicks }] = clipsOf(arrangement);
+    expect(durationTicks).toBe(156);
+  });
+
+  it('a split leaves a tenth of a second on both sides', () => {
+    const { arrangement } = setup([clip('a', { startTick: 0, durationTicks: 1920 })]);
+    for (const at of [0.09, 0.91]) arrangement.splitClip('a', at);
+    expect(clipsOf(arrangement)).toHaveLength(1);
+    arrangement.splitClip('a', 0.1);
+    expect(clipsOf(arrangement)).toHaveLength(2);
+  });
+
   it('a split gives halves that touch and whose notes begin on one tick, at every ppqn', () => {
     const { arrangement, engine } = setup([
       clip('a', { startTick: 1003, durationTicks: 3001, offsetTicks: 7 }),
@@ -240,6 +294,28 @@ describe('an edit', () => {
     const [left, right] = clipsOf(arrangement);
     expect(left.durationTicks! + right.durationTicks!).toBe(3001);
   });
+
+  it.each([
+    ['clipMove', (a: Arrangement) => void a.moveClip('a', 2)],
+    ['clipTrim', (a: Arrangement) => a.trimClip('a', 'left', 0.25)],
+    ['clipTrim', (a: Arrangement) => a.trimClip('a', 'right', 2)],
+    ['clipSplit', (a: Arrangement) => a.splitClip('a', 0.5)],
+  ] as Array<[string, (a: Arrangement) => void]>)(
+    'is told as a %s, also where the tempo differs and after another one is set',
+    (kind, edit) => {
+      const { arrangement } = twoTempos([clip('a', { startTick: 0, durationTicks: 1920 })]);
+      const told: unknown[] = [];
+      arrangement.subscribe((change) => change.edit && told.push(change.edit.kind));
+      edit(arrangement);
+      setTempos(arrangement, [
+        { tick: 0, bpm: 97 },
+        { tick: 1920, bpm: 140 },
+      ]);
+      arrangement.undo();
+      arrangement.redo();
+      expect(told).toEqual([kind, kind, kind]);
+    }
+  );
 
   /** The edits of a host whose view has pixels of `pixel` seconds, each with the clip it left. */
   function keys(arrangement: Arrangement, pixel: number) {
@@ -328,6 +404,22 @@ describe('a clip that comes in', () => {
     expect(warn.mock.calls[0][0]).toContain('durationTicks 1920 is its length');
     change({ duration: 3, durationTicks: undefined });
     expect(seconds(arrangement)).toEqual([[0.5, 3, 0]]);
+  });
+
+  it('a copy with an id of its own and another start warns too', () => {
+    const { arrangement } = setup([clip('a', { startTick: 960, durationTicks: 960 })]);
+    arrangement.addTrack(track([{ ...clipsOf(arrangement)[0], id: 'copy', start: 5 }], 'N'));
+    expect(arrangement.getTracks()[1].clips[0].start).toBe(0.5);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a list with a note that is left out gives one list of notes each time', () => {
+    const notes = [...NOTES, { ...NOTES[0], durationBeats: -1 }];
+    const { arrangement } = setup([clip('a', { midiNotes: notes })]);
+    const held = clipsOf(arrangement)[0].midiNotes;
+    expect(held).toEqual(NOTES);
+    arrangement.addTrack(track([clip('b', { midiNotes: notes })], 'N'));
+    expect((arrangement.getTracks()[1].clips[0] as MidiClip).midiNotes).toBe(held);
   });
 
   it('an object from before a tempo change is on its beats, with no warning', () => {

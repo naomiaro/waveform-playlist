@@ -461,7 +461,6 @@ export function assertValidTrackNumbers(track: NewTrack): void {
   if (track.pan != null) assertValidPan(track.pan, `Track "${track.id}"`);
   for (const clip of track.clips) {
     if (isLoadingClip(clip)) assertNoOldClipFields(track.id, clip);
-    else if (isMidiClip(clip)) assertValidMidiClipNumbers(track.id, clip);
     else assertValidLoadedClipNumbers(track.id, clip);
   }
 }
