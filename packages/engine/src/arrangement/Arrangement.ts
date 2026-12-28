@@ -323,8 +323,6 @@ function timesOnTick(
 // The `try` at the site is for a page with no `process` (./devFreeze.ts).
 declare const process: { env: { NODE_ENV?: string } };
 
-const DEFAULT_AUDIO_TIMEBASE: Timebase = 'seconds';
-
 export class ArrangementImpl implements Arrangement {
   private _tracks: readonly ArrangementTrack[] = [];
   private _tracksVersion = 0;
@@ -341,7 +339,8 @@ export class ArrangementImpl implements Arrangement {
   );
   /** Where the clips were placed, for what a clip does not say itself. */
   private readonly _places = new ClipPlaces();
-  private _lastAudioTimebase: Timebase = DEFAULT_AUDIO_TIMEBASE;
+  /** What the audio of the engine that left went by. */
+  private _lastAudioTimebase: Timebase = 'seconds';
   /** The clips `warnOfIgnoredStart` has named. */
   private readonly _warnedOfStart = new Set<ClipId>();
   /** How many times a tempo moved clips: whether an edit was made at the tempo of now. */
@@ -589,7 +588,6 @@ export class ArrangementImpl implements Arrangement {
     }
     // Work everything out first, and tell the engine: it may throw, and then
     // nothing here has changed and the arrangement is not attached.
-    const audio = timeBase.audioTimebase?.() ?? DEFAULT_AUDIO_TIMEBASE;
     const found: NewPlaces = { ticks: new Map(), clips: noMappedClips() };
     const prepare = tickPreparer(
       { ppqn, secondsToTicks: (seconds) => Math.round(tempo.secondsToTicks(seconds)) },
@@ -598,7 +596,9 @@ export class ArrangementImpl implements Arrangement {
       found,
       this._placer(tempo.ticksToSeconds),
       // A tempo set since the last engine moves the clips as that one would have.
-      this._tickPpqn === null ? audio : this._audioTimebase
+      this._tickPpqn === null
+        ? (timeBase.audioTimebase?.() ?? this._lastAudioTimebase)
+        : this._audioTimebase
     );
     const tracks = prepare(this._tracks);
     const history = mapHistoryTracks(this._history, prepare);
@@ -620,7 +620,6 @@ export class ArrangementImpl implements Arrangement {
       gesture: this._gesture,
       transaction: this._transaction,
       ppqn: this._tickPpqn,
-      audio: this._lastAudioTimebase,
       tempoMoves: this._tempoMoves,
       placedAt: this._placedAt,
       ticks: [...found.ticks.keys()].map(
@@ -632,7 +631,6 @@ export class ArrangementImpl implements Arrangement {
     const isChanged = tracks !== this._tracks || !playsSame(time, had);
     this._timeBase = timeBase;
     this._tickPpqn = ppqn;
-    this._lastAudioTimebase = audio;
     this._keep(kept, time);
     for (const [clip, { tick, placedOn }] of found.ticks) this._places.set(clip, tick, placedOn);
     this._tempoChanged(movesOf(found.clips));
@@ -654,13 +652,12 @@ export class ArrangementImpl implements Arrangement {
     this._sources.setEngineAttached(true);
     return (isUndone = false) => {
       if (this._timeBase !== timeBase) return;
-      this._lastAudioTimebase = this._audioTimebase;
+      if (!isUndone) this._lastAudioTimebase = this._audioTimebase;
       this._timeBase = isUndone ? previous : null;
       this._sources.setEngineAttached(this._timeBase !== null);
       if (!isUndone || this._announced !== announced) return;
       for (const [clip, tick, placedOn] of before.ticks) this._places.set(clip, tick, placedOn);
       this._tickPpqn = before.ppqn;
-      this._lastAudioTimebase = before.audio;
       this._keep(before.kept);
       this._tempoMoves = before.tempoMoves;
       this._history = before.history;
@@ -868,7 +865,7 @@ export class ArrangementImpl implements Arrangement {
     const {
       tracks: [next],
       ignored,
-    } = this._placeTracks([asked], new Set(current.clips));
+    } = this._placeTracks([asked]);
     const clip = next.clips[next.clips.length - 1];
     assertUniqueClipIds(next);
     assertNoAddedOverlap(next, current);
@@ -1005,7 +1002,7 @@ export class ArrangementImpl implements Arrangement {
     const {
       tracks: [track],
       ignored,
-    } = this._placeTracks([given], new Set(current?.clips));
+    } = this._placeTracks([given]);
     // Only an overlap the update adds: a tempo change can have made clips
     // the track holds overlap (#1343).
     if (current) assertNoAddedOverlap(track, current);
@@ -1442,13 +1439,13 @@ export class ArrangementImpl implements Arrangement {
   /**
    * Tracks on their way in, each clip where its track's timebase puts it, for
    * the rules that compare clips. `ignored` are those whose changed `start` is
-   * passed over (`_warnOfIgnoredStarts`). Clips in `kept` are the arrangement's
-   * own. Throws for a number that cannot be played, given or worked out here.
+   * passed over (`_warnOfIgnoredStarts`). Throws for a number that cannot be
+   * played, given or worked out here.
    */
-  private _placeTracks(
-    given: readonly ArrangementTrack[],
-    kept?: ReadonlySet<TrackClip | LoadingClip>
-  ): { tracks: readonly ArrangementTrack[]; ignored: readonly TrackClip[] } {
+  private _placeTracks(given: readonly ArrangementTrack[]): {
+    tracks: readonly ArrangementTrack[];
+    ignored: readonly TrackClip[];
+  } {
     given.forEach(assertValidTrackNumbers);
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
@@ -1457,7 +1454,7 @@ export class ArrangementImpl implements Arrangement {
     const tracks = given.map((track) => {
       const isInSeconds = timebaseOf(track, this._audioTimebase) === 'seconds';
       const placed = withClips(track, (clip) => {
-        if (isLoadingClip(clip) || clip.startTick == null || kept?.has(clip)) return clip;
+        if (isLoadingClip(clip) || clip.startTick == null) return clip;
         const was = byId.get(clip.id);
         if (isInSeconds) return this._placeBySeconds(clip, was);
         const next = this._placeByTick(clip, was);

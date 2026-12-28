@@ -98,6 +98,24 @@ describe('a tempo change', () => {
     engine.setTempo(120);
     expect(clipsOf(arrangement)[0].start).toBe(2);
   });
+
+  it('one that is still loading keeps its beat in an undo state where its track is in ticks', () => {
+    const { arrangement, engine } = setup('ticks', [{ id: 'c', src: 'x.mp3', start: 4 }]);
+    arrangement.updateTrack('A', (t) => ({ ...t, timebase: 'seconds' }));
+    engine.setTempo(60);
+    expect(clipsOf(arrangement)[0].start).toBe(4);
+    arrangement.undo();
+    expect(clipsOf(arrangement)[0].start).toBe(8);
+  });
+
+  it('after a clip leaves it as it is, the same object', () => {
+    for (const timebase of TIMEBASES) {
+      const { arrangement, engine } = setup(timebase);
+      const [held] = clipsOf(arrangement);
+      engine.setTempo(60, 960 * 20);
+      expect(clipsOf(arrangement)[0]).toBe(held);
+    }
+  });
 });
 
 describe('a clip given with another place', () => {
@@ -226,6 +244,28 @@ describe('a clip given with another place', () => {
     }
   });
 
+  it('a new clip in ticks keeps a start that is on its tick, between two', () => {
+    const { arrangement } = setup('ticks');
+    const between = clip('n', 6.0001);
+    arrangement.addClip('A', { ...between, startTick: 11520 });
+    expect(clipsOf(arrangement)[1].start).toBe(between.start);
+  });
+
+  it('without an engine a clip that did not move keeps its tick', () => {
+    const { arrangement, engine } = setup('seconds');
+    engine.dispose();
+    const change = (more: Partial<AudioClip>) => {
+      arrangement.updateTrack('A', (t) => ({
+        ...t,
+        clips: t.clips.map((c) => ({ ...c, ...more }) as AudioClip),
+      }));
+      return placeOf(arrangement);
+    };
+    expect(change({ gain: 0.5 })).toEqual([4, 7680]);
+    // What is there at the tempo of now, only an engine can say.
+    expect(change({ start: 5 })).toEqual([5, undefined]);
+  });
+
   it('moveClip takes seconds in both', () => {
     for (const timebase of TIMEBASES) {
       const { arrangement } = setup(timebase);
@@ -279,14 +319,27 @@ describe('another timebase', () => {
     }
   });
 
+  it('set later on the engine that left holds between the two as well', () => {
+    const { arrangement, engine } = setup();
+    engine.setAudioTimebase('ticks');
+    engine.dispose();
+    arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+    new EditorEngine({ arrangement });
+    expect(placeOf(arrangement)).toEqual([8, 7680]);
+  });
+
   it('that no engine came with leaves the one before', () => {
     const arrangement = createArrangement({ tracks: [track('A', [clip('c', 4)])] });
     new EditorEngine({ arrangement }).dispose();
-    const adapter = mapAdapter();
-    adapter.setMusicalTime = () => {
-      throw new Error('no tempo');
-    };
-    expect(() => new EditorEngine({ arrangement, adapter, audioTimebase: 'ticks' })).toThrow();
+    // Refused before it is attached, and after, when it sets its own tempo.
+    for (const refused of [120, 70]) {
+      const adapter = mapAdapter();
+      adapter.setMusicalTime = (time) => {
+        if ((time?.tempos[0]?.bpm ?? 120) === refused) throw new Error('no tempo');
+      };
+      const options = { arrangement, adapter, audioTimebase: 'ticks', bpm: 70 } as const;
+      expect(() => new EditorEngine(options)).toThrow('no tempo');
+    }
     arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 60 }], meters: [] });
     new EditorEngine({ arrangement, audioTimebase: 'ticks' });
     expect(placeOf(arrangement)).toEqual([4, 3840]);

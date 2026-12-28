@@ -154,6 +154,15 @@ describe('<daw-track timebase>', () => {
     ]);
   });
 
+  it('a value that is none leaves the one the track has', async () => {
+    const warn = warnings();
+    const { el, held } = await mount({ track: 'timebase="ticks"' });
+    el.timebase = 'beats';
+    expect(el.timebase).toBe('ticks');
+    expect(held().timebase).toBe('ticks');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("'seconds' on a MIDI track is ignored with a warning, at entry and live", async () => {
     const warn = warnings();
     const { editor } = await mount();
