@@ -122,7 +122,11 @@ For each state an element can be in (pending, live, detached, the container swap
   }
   ```
 
-- happy-dom has no `moveBefore`: test the real API in Chromium.
+- happy-dom has no `moveBefore`: test the real API in Chromium. A unit test calls `connectedMoveCallback()` itself. happy-dom also takes an element's `connectedCallback` and `disconnectedCallback` when the element is defined, so one spied on afterwards is not the one it calls.
+
+- **A container that observes removals cannot tell a `moveBefore()` from a remove and a put back by the record:** both list the child as removed, and the child is inside when the callback runs. The child marks itself in `connectedCallback`, which only a real reconnect runs, and the container clears the mark when it registers the child (`_isConnectedAnew`, `<daw-annotation-track>`).
+
+- **Lit's `repeat` orders its items with `insertBefore()`, and may move another item than the one the page moved.** The item it moves loses the focus and the pointer capture. Read the focused element in `hostUpdate`, give the focus back in `hostUpdated` with `preventScroll` when nothing else has it (`document.activeElement === document.body`: the `activeElement` of a shadow root the container is in is also `null` while something outside that root has the focus), and while a pointer is held in an item, draw the moved item anew instead of moving it: Lit then moves none (`annotation-controller.ts`). Test an order for each: the moved item focused, and another one focused or dragged.
 
 - **A hold an element keeps on a value other elements share (the first-ready hold `<daw-editor>` takes on an arrangement another editor may play) is computed from live state and synced at every transition.** Sync it in the one place every swap and reconnect passes (`_follow`), on every queue write, and wherever an entry ends without entering (`_settleEntry`); release it at a disconnect and take none while out of the page; count work by the value it targets (a `loadMidi()` by the arrangement it loads into), not per element; count only entries still pending (an aborted entry's id can stay in a queue). Each sync point that was missing left another element waiting for good, and each showed up as one more path in a later review round. Test each path with a second element on the same value, which is where a leaked hold shows (`daw-editor-can-play.test.ts`, "a hold on the first ready does not outlive the editor playing it").
 

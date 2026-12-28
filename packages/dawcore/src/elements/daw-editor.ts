@@ -2175,6 +2175,11 @@ export class DawEditorElement
   private _spectrogramController: SpectrogramController | null = null;
   private _clipPointer = new ClipPointerHandler(this);
   private _annotationDrag = new AnnotationDragHandler(this);
+  /** @internal Whether an annotation edge is held in a drag: Lit must not move its lane. */
+  get _isAnnotationEdgeHeld(): boolean {
+    return this._annotationDrag.isActive;
+  }
+
   /** @internal The annotation controller's report that a track left this
    *  editor: a drag on it is cancelled (its edges put back), so no later move
    *  writes the removed track's annotations. */
