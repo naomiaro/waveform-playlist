@@ -4,6 +4,7 @@ import type {
   PanLaw,
   PlayoutTrack,
   TrackId,
+  Timebase,
 } from '@waveform-playlist/core';
 import type { Arrangement } from './arrangement';
 
@@ -271,6 +272,13 @@ export interface EditorEngineOptions {
    * one is used, else 960. `undefined` or `null` is passed over without a warning.
    */
   ppqn?: number;
+  /**
+   * What places the clips of an audio track that has no `timebase` of its own: at a tempo change
+   * they stay where they are in time (`'seconds'`, the default) or on their beats (`'ticks'`).
+   * Between two engines the last one's holds. `setAudioTimebase()` changes it. Throws a
+   * `TypeError` for anything else; `undefined` or `null` takes the default.
+   */
+  audioTimebase?: Timebase;
 }
 
 /**

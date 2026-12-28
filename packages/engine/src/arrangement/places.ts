@@ -42,6 +42,13 @@ function startUnits(clip: AnyClip): number | undefined {
   return start === undefined ? undefined : clipTimeUnits(start);
 }
 
+/** Whether `given` has the tick of the clip that was there. */
+export const isOnSameTick = (was: AnyClip, given: TrackClip): boolean =>
+  !isLoadingClip(was) && was.startTick === given.startTick;
+
+export const isSameStart = (was: AnyClip, given: TrackClip): boolean =>
+  startUnits(was) === startUnits(given);
+
 export class ClipPlaces {
   private readonly _ticks = new WeakMap<LoadingClip, number>();
   private readonly _placedOn = new WeakMap<AnyClip, CountedTick>();
@@ -111,9 +118,8 @@ export class ClipPlaces {
     return startUnits(clip);
   }
 
-  /** The tempo changed: each of `moves` is a clip before and after it. */
-  tempoChanged(moves: ReadonlyMap<AnyClip, AnyClip>): void {
-    const clips = [...moves];
+  /** The tempo changed: each of `clips` is a clip before and after it. */
+  tempoChanged(clips: ReadonlyArray<readonly [AnyClip, AnyClip]>): void {
     // Only audio that is still to come asks where a clip was.
     if (!clips.some(([clip]) => isLoadingClip(clip))) return;
     const isAnyNew = clips.some(([clip]) => !this._past.has(clip));

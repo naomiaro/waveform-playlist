@@ -64,14 +64,16 @@ interface BaseClip {
   readonly id: ClipId;
 
   /**
-   * Position on the timeline where this clip starts, in seconds. A cached
-   * projection of `startTick` when that is present.
+   * Position on the timeline where this clip starts, in seconds. It places the
+   * clip on a track in seconds; on one in ticks it is worked out from
+   * `startTick` (`ClipTrack.timebase`).
    */
   readonly start: number;
 
   /**
-   * Position on timeline in ticks (authoritative when present).
-   * When set, `start` is recomputed from it after a tempo change.
+   * Position on the timeline in ticks. It places the clip on a track in ticks,
+   * where `start` is worked out from it; on one in seconds it is worked out
+   * from `start` (`ClipTrack.timebase`).
    * Optional: the engine gives a clip without one a tick when it enters.
    */
   readonly startTick?: number;
@@ -222,7 +224,7 @@ export interface LoadingClip {
 }
 
 /**
- * The fields of a track that say how it is drawn, not how it plays. An
+ * The fields of a track that say how it is drawn or edited, not how it plays. An
  * adapter is never given them (`PlayoutTrack`), and the engine makes no
  * adapter call for a change of these fields alone: on the native transport an
  * `updateTrack` stops the track's playing sources (silent until its next
@@ -236,6 +238,7 @@ export const TRACK_VIEW_FIELDS = [
   'renderMode',
   'spectrogramConfig',
   'spectrogramColorMap',
+  'timebase',
 ] as const satisfies readonly (keyof ClipTrack)[];
 
 /** A field of `TRACK_VIEW_FIELDS`. */
@@ -262,6 +265,9 @@ export function isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingCli
 /** What a track holds: audio clips or MIDI clips. A track never holds both. */
 export type TrackKind = 'audio' | 'midi';
 
+/** What places a clip: its `start` in seconds, or its `startTick`. */
+export type Timebase = 'seconds' | 'ticks';
+
 /**
  * Represents a track containing multiple clips of one kind
  */
@@ -276,6 +282,15 @@ export interface ClipTrack {
    * recorded or added to it. A MIDI track is drawn as a piano roll.
    */
   readonly kind: TrackKind;
+
+  /**
+   * What places the clips of this track, and so what they do when the tempo
+   * changes: in `'seconds'` they stay where they are, in `'ticks'` they stay on
+   * their beats. A change of it moves nothing by itself. Left out: ticks for a
+   * MIDI track, which takes no `'seconds'`, and for an audio track what the
+   * engine's `audioTimebase` says (seconds by default).
+   */
+  readonly timebase?: Timebase;
 
   /** Display name for this track */
   readonly name: string;
@@ -408,6 +423,8 @@ export interface CreateTrackOptions {
   name: string;
   /** What the track holds. Default: 'audio'. */
   kind?: TrackKind;
+  /** What places its clips. Default: see `ClipTrack.timebase`. */
+  timebase?: Timebase;
   clips?: readonly TrackClip[];
   muted?: boolean;
   soloed?: boolean;
@@ -520,6 +537,7 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
   const {
     name,
     kind = 'audio',
+    timebase,
     clips = [],
     muted = false,
     soloed = false,
@@ -534,6 +552,7 @@ export function createTrack(options: CreateTrackOptions): ClipTrack {
   return {
     id: createTrackId(),
     kind,
+    ...(timebase !== undefined && { timebase }),
     name,
     clips,
     muted,
