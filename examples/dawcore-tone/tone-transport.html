@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>dawcore + Tone.js — your own parts on Tone's Transport</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f0f1a;
+      color: #e0d4c8;
+      padding: 24px;
+    }
+    h1 {
+      font-size: 1.2rem;
+      margin-bottom: 8px;
+    }
+    p {
+      max-width: 70ch;
+      line-height: 1.5;
+    }
+    daw-editor {
+      --daw-wave-color: #ffc47a;
+      --daw-playhead-color: #d08070;
+      --daw-background: #1a1a2e;
+      --daw-track-background: #16213e;
+      --daw-ruler-color: #c49a6c;
+      --daw-ruler-background: #0f0f1a;
+      --daw-selection-color: rgba(99, 199, 95, 0.3);
+      --daw-piano-roll-note-color: #ffc47a;
+      --daw-piano-roll-background: #1a1a2e;
+      margin: 12px 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin: 12px 0;
+    }
+    .toolbar button, .toolbar select, .toolbar input[type='number'] {
+      min-height: 28px;
+      background: #1a1a2e;
+      color: #e0d4c8;
+      border: 1px solid currentColor;
+      padding: 0 10px;
+      font: inherit;
+    }
+    .toolbar button { cursor: pointer; }
+    .toolbar button[aria-pressed='true'] {
+      background: #63C75F;
+      color: #0a0a0f;
+    }
+    .toolbar button[aria-disabled='true'] {
+      color: #9a9088;
+      cursor: not-allowed;
+    }
+    .toolbar select:disabled, .toolbar input[aria-disabled='true'] {
+      color: #9a9088;
+      cursor: not-allowed;
+    }
+    /* Keeps its place: the editor below must not move. */
+    #at-rest-hint { visibility: hidden; }
+    #at-rest-hint.is-shown { visibility: visible; }
+    .toolbar label, fieldset label {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      min-height: 24px;
+    }
+    fieldset {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 18px;
+      border: 1px solid #5c5a78;
+    }
+    .readout {
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      max-width: 640px;
+    }
+    .readout dl {
+      display: grid;
+      grid-template-columns: auto auto;
+      gap: 4px 20px;
+      margin: 8px 0;
+    }
+    .readout dd { margin: 0; text-align: right; }
+    #verdict { font-weight: bold; font-size: 1.1rem; }
+    #verdict[data-in-time='true'] { color: #63C75F; }
+    #verdict[data-in-time='false'] { color: #ff9c88; }
+    #message {
+      height: 1.4em;
+      line-height: 1.4;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: #c49a6c;
+    }
+    a { color: #63C75F; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>dawcore + Tone.js — your own parts on Tone's Transport</h1>
+  <p>
+    The clicks, the kick and the bass are clips of the editor. The hi-hat, the melody, the bell, the
+    block and the echo are not: this page schedules them on <code>Tone.getTransport()</code> itself,
+    in Tone's notation. The readout says how far apart the two are.
+  </p>
+
+  <script type="module">import '@dawcore/components';</script>
+
+  <div class="toolbar">
+    <daw-transport for="editor">
+      <daw-play-pause-button></daw-play-pause-button>
+      <daw-stop-button></daw-stop-button>
+    </daw-transport>
+    <button type="button" id="loop" aria-pressed="false">Loop bars 2-3</button>
+    <label>Tempos <select id="preset" aria-describedby="at-rest-hint"></select></label>
+    <label>Tempo at the start
+      <input id="bpm" type="number" step="1" aria-describedby="at-rest-hint" /></label>
+    <label>Meter <select id="meter" aria-describedby="at-rest-hint"></select></label>
+    <span id="at-rest-hint"></span>
+    <label>Ticks per quarter note (loads the page again) <select id="ppqn"></select></label>
+    <button type="button" id="export">Export WAV</button>
+  </div>
+  <fieldset id="parts"><legend>Outside the editor</legend></fieldset>
+  <div id="message" role="status"></div>
+
+  <daw-editor id="editor" samples-per-pixel="1024" wave-height="70" timescale>
+    <daw-keyboard-shortcuts playback></daw-keyboard-shortcuts>
+  </daw-editor>
+
+  <section class="readout" aria-labelledby="readout-title">
+    <h2 id="readout-title" style="font-size: 1rem">Is it in time?</h2>
+    <div id="verdict">Press Play</div>
+    <dl id="numbers"></dl>
+  </section>
+
+  <script type="module">
+    import * as Tone from 'tone';
+    import { createArrangement } from '@waveform-playlist/engine';
+    import { createToneAdapter } from '@waveform-playlist/playout';
+    import {
+      AT_REST_HINT, PPQNS, ToneTransportDemo, loadWithPpqn, ppqnOfPage, readoutText, verdictText,
+    } from '../tone-transport/demo.ts';
+    import { ALL_ON, partList } from '../tone-transport/outsideParts.ts';
+    import { downloadFile, mixToWav } from '../tone-transport/exportWav.ts';
+    import {
+      BPM_LIMITS, METERS, PRESETS, buildTracks, createSong, presetBpm,
+    } from '../tone-transport/song.ts';
+
+    const PPQN = ppqnOfPage();
+    const byId = (id) => document.getElementById(id);
+    const editor = byId('editor');
+    let choice = { preset: 'one', meter: '4/4', bpm: presetBpm('one') };
+    let switches = ALL_ON;
+    let isLooping = false;
+
+    const song = createSong(choice, PPQN);
+    const arrangement = createArrangement({
+      tracks: buildTracks(song),
+      musicalTime: song.musicalTime,
+    });
+    editor.adapter = createToneAdapter({ ppqn: PPQN });
+    await customElements.whenDefined('daw-editor');
+    editor.arrangement = arrangement;
+
+    const demo = new ToneTransportDemo({
+      tone: Tone,
+      arrangement,
+      ppqn: PPQN,
+      choice,
+      switches,
+      player: {
+        position: () => (editor.isPlaying && editor.engine ? editor.engine.getCurrentTime() : null),
+        loop: () => (isLooping ? demo.loop : null),
+      },
+    });
+
+    const say = (text) => {
+      byId('message').textContent = text;
+      byId('message').title = text;
+    };
+    function followLoop() {
+      const { start, end } = demo.loop;
+      editor.engine?.setLoopRegion(start, end);
+      editor.engine?.setLoopEnabled(isLooping);
+      byId('loop').setAttribute('aria-pressed', String(isLooping));
+    }
+    const isAtRest = () => !editor.isPlaying && !editor.isStarting;
+    function showChoice() {
+      byId('preset').value = choice.preset;
+      byId('meter').value = choice.meter;
+      byId('bpm').value = String(choice.bpm);
+    }
+    function choose(change) {
+      if (isAtRest()) {
+        choice = { ...choice, ...change };
+        demo.setChoice(choice);
+        followLoop();
+        say('');
+      }
+      showChoice();
+    }
+    // The arrangement refuses another tempo while it plays.
+    function followPlay() {
+      const isLocked = !isAtRest();
+      byId('preset').disabled = isLocked;
+      byId('meter').disabled = isLocked;
+      byId('bpm').readOnly = isLocked;
+      byId('bpm').setAttribute('aria-disabled', String(isLocked));
+      byId('at-rest-hint').classList.toggle('is-shown', isLocked);
+    }
+    byId('at-rest-hint').textContent = AT_REST_HINT;
+    for (const type of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
+      editor.addEventListener(type, followPlay);
+    }
+
+    const option = (value, label) => new Option(label, value);
+    byId('preset').append(...PRESETS.map(({ id, label }) => option(id, label)));
+    byId('meter').append(...METERS.map((meter) => option(meter, meter)));
+    byId('ppqn').append(...PPQNS.map((ppqn) => option(ppqn, String(ppqn))));
+    byId('ppqn').value = String(PPQN);
+    byId('ppqn').addEventListener('change', ({ target }) => loadWithPpqn(target.value));
+    byId('bpm').value = String(choice.bpm);
+    byId('bpm').min = String(BPM_LIMITS.min);
+    byId('bpm').max = String(BPM_LIMITS.max);
+    byId('preset').addEventListener('change', ({ target }) =>
+      choose({ preset: target.value, bpm: presetBpm(target.value) }));
+    byId('meter').addEventListener('change', ({ target }) => choose({ meter: target.value }));
+    byId('bpm').addEventListener('change', ({ target }) => {
+      const bpm = Number(target.value);
+      if (bpm >= BPM_LIMITS.min && bpm <= BPM_LIMITS.max) choose({ bpm });
+      else target.value = String(choice.bpm);
+    });
+    byId('loop').addEventListener('click', () => {
+      isLooping = !isLooping;
+      followLoop();
+    });
+    for (const { id, label } of partList(PPQN)) {
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+      box.dataset.part = id;
+      box.addEventListener('change', () => {
+        switches = { ...switches, [id]: box.checked };
+        demo.setSwitches(switches);
+      });
+      const text = document.createElement('label');
+      text.append(box, label);
+      byId('parts').append(text);
+    }
+    byId('export').addEventListener('click', async ({ currentTarget: button }) => {
+      if (button.getAttribute('aria-disabled') === 'true') return;
+      button.setAttribute('aria-disabled', 'true');
+      say('Rendering');
+      try {
+        const clips = await editor.exportAudio();
+        const outside = await demo.renderOutside(clips.duration, clips.sampleRate);
+        downloadFile(mixToWav(clips, outside), 'tone-transport.wav');
+        say('Exported tone-transport.wav');
+      } catch (err) {
+        console.warn('[demo] export failed: ' + String(err));
+        say('Export failed: ' + String(err));
+      } finally {
+        button.removeAttribute('aria-disabled');
+      }
+    });
+
+    const cells = readoutText(demo.read()).map(([term, value]) => {
+      const dt = Object.assign(document.createElement('dt'), { textContent: term });
+      const dd = Object.assign(document.createElement('dd'), { textContent: value });
+      byId('numbers').append(dt, dd);
+      return dd;
+    });
+    function draw() {
+      const readout = demo.read();
+      // At rest the last numbers of the play stay.
+      if (readout.isPlaying) {
+        readoutText(readout).forEach(([, value], i) => { cells[i].textContent = value; });
+        byId('verdict').textContent = verdictText(readout);
+        byId('verdict').dataset.inTime = String(readout.isInTime ?? '');
+      }
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</main>
+</body>
+</html>

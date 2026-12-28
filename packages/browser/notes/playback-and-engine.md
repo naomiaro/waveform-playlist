@@ -56,7 +56,7 @@ const selectTrack = useCallback((index: number) => {
 
 **Do NOT add new rAF loops for visual playback updates.** Register a frame callback instead. Use `visualTime` for DOM positioning, `time` for state/logic.
 
-**Loop handling:** Looping is handled natively by Tone.js Transport (`Transport.loop`/`loopStart`/`loopEnd`). The animation loop does NOT detect loop boundaries — `Transport.seconds` auto-wraps, so `getPlaybackTime()` returns the correct position. Selection/annotation playback disables Transport loop; `stop()` disables it before stopping.
+**Loop handling:** The adapter goes round the loop. The animation loop does NOT detect loop boundaries: `getPlaybackTime()` returns the position in the loop. Selection/annotation playback disables Transport loop; `stop()` disables it before stopping.
 
 **AudioContext Init Pattern:** the `WeakSet` `initialised` in `WebAudioProvider.tsx` holds the engines whose `init()` has finished (AudioContext resume, via `Tone.start()` on the Tone path), and `facts().isReady` reads it. Only the first play of an engine awaits its `init()`; later plays skip it while the audio context runs, with no microtask between. This keeps the stop→play path fully synchronous after first play, preventing audio layering race conditions.
 
@@ -129,7 +129,7 @@ While a play waits, `isStarting` is true and `isPlaying` shows what was there be
 
 **Not mirrored from the engine:** the tracks, the mix and `canUndo` / `canRedo` are the arrangement's. `providerInternals/useArrangementView.ts` reads them with `useSyncExternalStore` over `arrangement.subscribe` and derives `tracks`, `peaksDataArray`, `duration` and `trackStates` during render; there is no `statechange` handler for them.
 
-**Not the engine's:** the play state ("The Play State Is Core's"). `currentTimeRef` is read from engine during playback via `getPlaybackTime()` (→ `engine.getCurrentTime()` → `Transport.seconds`).
+**Not the engine's:** the play state ("The Play State Is Core's"). `currentTimeRef` is read from engine during playback via `getPlaybackTime()` (→ `engine.getCurrentTime()` → the adapter's position).
 
 **The engine's own `stop`, `pause` and `play` are events of the play state** (#1297): `follow` in `WebAudioProvider.tsx` subscribes and sends `engineStopped`, `enginePaused` and `enginePlayed`. They cover the engine ending a play by itself (an adapter with `onPlaybackEnded`, the Tone path) and an app that calls the engine (`playoutRef.current.pause()`). The engine sends the same events for the provider's own calls; core drops those as echoes. An engine the provider has let go is not heard. The start of an `enginePlayed` is read from `engine.getState().currentTime`, never from the running clock: `resumesAnnotationPlay` compares it exactly. An end the app gives the engine is not seen (its `play` event carries none): a paused play of an annotation is then taken as carried on. The engine has to stand at the cursor for this, so every rest and every move at rest seeks it (`silence`, `place`, `seed`).
 

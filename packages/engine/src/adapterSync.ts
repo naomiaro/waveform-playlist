@@ -47,14 +47,15 @@ export class AdapterSync {
    */
   private _skipAt = new Set<number>();
   /**
-   * The arrangement's `tracksVersion` when the adapter was last sent every
-   * track. A change that is delivered later than it was made (from inside a
-   * listener) may already be in what the adapter was sent.
+   * The arrangement's `tracksVersion` the adapter is in step with. A change
+   * that is delivered later than it was made (from inside a listener) may
+   * already be in what the adapter was sent, and one that leaves the tracks as
+   * they are (another time signature) has nothing to send.
    */
   private _syncedTracksVersion = -1;
   /**
    * An adapter call for a track change threw, so what the adapter holds is
-   * not known: the next track change sends it every track.
+   * not known: the next change sends it every track.
    */
   private _needsAllTracks = false;
   private _projection: {
@@ -118,14 +119,18 @@ export class AdapterSync {
     this._adapter?.setTracks(this._playoutTracks());
     // Only now: a send that threw has covered nothing.
     this._syncedTracksVersion = version;
+    this._needsAllTracks = false;
   }
 
   /** Send the arrangement's current track to the adapter. False when there is no such track. */
   sendTrack(trackId: TrackId): boolean {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
+    const needsAllTracks = this._needsAllTracks;
+    this._needsAllTracks = true;
     if (this._adapter?.updateTrack) {
       this._adapter.updateTrack(trackId, this._playout(this._project(track)));
+      this._needsAllTracks = needsAllTracks;
     } else {
       this.sendAllTracks();
     }
@@ -175,8 +180,14 @@ export class AdapterSync {
    * track, once, and the changes still waiting are then already sent.
    */
   follow(change: TracksChange, at: ArrangementVersions): void {
-    const skipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
-    if (skipped || at.tracksVersion <= this._syncedTracksVersion) return;
+    const isSkipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
+    // After a call that threw, also one that has nothing to send brings it in step.
+    if (at.tracksVersion <= this._syncedTracksVersion && !this._needsAllTracks) return;
+    if (isSkipped) {
+      // The caller sends that track, with `sendTrack`.
+      this._syncedTracksVersion = at.tracksVersion;
+      return;
+    }
     const needsAllTracks = this._needsAllTracks;
     // Until the calls below have returned, the adapter's state is not known.
     this._needsAllTracks = true;
@@ -189,6 +200,7 @@ export class AdapterSync {
       if (at.switched && this._syncedTracksVersion < at.tracksVersion) this._restore(at.switched);
     }
     this._needsAllTracks = false;
+    this._syncedTracksVersion = Math.max(this._syncedTracksVersion, at.tracksVersion);
   }
 
   /**

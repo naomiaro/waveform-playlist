@@ -122,6 +122,7 @@ function App() {
 | [MIDI](https://naomiaro.github.io/waveform-playlist/next/examples/midi)                                           | MIDI file playback with piano roll and SoundFont samples                                                                                                |
 | [MIDI Clip Splitting](https://naomiaro.github.io/waveform-playlist/next/examples/midi-split)                      | Split MIDI clips at the playhead (S) and undo; clip headers show the halves                                                                             |
 | [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars)                         | Tempo-synced timescale with beats and bars ruler, a timeline grid toggle, and one Snap value for clip drags, selections and seek clicks in either scale |
+| [Tone Transport](https://naomiaro.github.io/waveform-playlist/next/examples/tone-transport)                       | Your own Tone.js loops, sequences and events on Tone's Transport beside the editor's clips, with a readout of how far apart they are                    |
 | [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades)                                         | Fade in/out with configurable curves                                                                                                                    |
 | [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo)                                       | Stereo waveform rendering and pan controls                                                                                                              |
 | [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram)                         | FFT-based spectrogram visualization                                                                                                                     |
@@ -316,6 +317,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`multiclip.html`](examples/dawcore-tone/multiclip.html) — Multi-clip editing with Tone.js, plus drag-to-reorder tracks with a live slot-snap drop preview
 - [`programmatic.html`](examples/dawcore-tone/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, with the Tone.js adapter
 - [`beats-grid.html`](examples/dawcore-tone/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, on Tone.js
+- [`tone-transport.html`](examples/dawcore-tone/tone-transport.html) — Your own `Tone.Loop`, `Tone.Sequence` and Transport events beside the editor's clips, with a readout of how far apart they are
 - [`record.html`](examples/dawcore-tone/record.html) — Mic recording with overdub
 - [`analyser.html`](examples/dawcore-tone/analyser.html) — Spectrum analyser connected to master output
 - [`spectrogram.html`](examples/dawcore-tone/spectrogram.html) — Per-track FFT spectrograms with the Tone.js adapter

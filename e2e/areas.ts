@@ -70,6 +70,7 @@ const REACT_ROUTES: readonly string[] = [
   '/examples/stem-tracks',
   '/examples/stereo',
   '/examples/styling',
+  '/examples/tone-transport',
   '/examples/wam-effects',
   '/examples/waveform-data',
   '/examples/wc-basic',
@@ -99,7 +100,7 @@ export const AREAS: Readonly<Record<string, Area>> = {
   },
   export: {
     servers: ['website', 'dawcore-native'],
-    routes: ['/examples/effects', '/examples/wam-effects'],
+    routes: ['/examples/effects', '/examples/tone-transport', '/examples/wam-effects'],
   },
   'media-element': {
     servers: ['website'],

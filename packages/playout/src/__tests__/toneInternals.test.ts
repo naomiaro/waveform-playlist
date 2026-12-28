@@ -1,15 +1,17 @@
+import { FakeContext } from './helpers/realTone';
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { Context } from 'tone';
 
 /**
  * Contract test against the INSTALLED Tone.js build (#671).
  *
- * Playout reaches into a few Tone.js private fields. Every other test in this
- * package mocks `tone`, so a rename upstream would pass them all and break
- * only in a browser. This reads the real build's source instead, and runs in
- * CI against both the stable line and `tone@next`.
+ * Playout reaches into a few Tone.js private fields. Many tests in this
+ * package mock `tone`, so a rename upstream could pass them and break only in a
+ * browser. This reads the real build instead, and runs in CI against both the
+ * stable line and `tone@next`.
  *
  * When one of these fails after a Tone.js update, read the linked call site
  * before touching the pattern — the workaround may need to change, not just
@@ -23,24 +25,48 @@ const { version } = JSON.parse(
   readFileSync(path.join(esmDir, '..', '..', 'package.json'), 'utf8')
 ) as { version: string };
 
+/** A Transport that nothing of ours has touched. */
+const getTransportOfNewContext = () =>
+  new Context({ context: new FakeContext() as never, clockSource: 'offline' })
+    .transport as unknown as {
+    _scheduledEvents: object;
+    bpm: { _param: { _events: { memory: number } } };
+  };
+
 describe('Tone.js ' + version + ' private internals playout relies on', () => {
   it('is a 15.x build (the peer range)', () => {
     expect(version).toMatch(/^15\./);
   });
 
-  // TonePlayout.play(): `transport._clock._lastUpdate = startTime` skips the
-  // stale tick range after a stop/start cycle (Tone.js #1419).
-  it('Transport keeps its Clock on _clock, and Clock tracks _lastUpdate', () => {
+  // songTempo.ts: `_lastUpdate` is moved so that a new play skips the ticks of
+  // the one before (Tone.js #1419), and read with `_loop()` as the time up to
+  // which events have fired.
+  it('Transport keeps its Clock on _clock, whose _loop fires the ticks from _lastUpdate on', () => {
     expect(source('core/clock/Transport.js')).toMatch(/this\._clock = new Clock\(/);
     const clock = source('core/clock/Clock.js');
     expect(clock).toMatch(/this\._lastUpdate = 0;/);
     // The loop must still START from _lastUpdate, or advancing it skips nothing.
-    expect(clock).toMatch(/const startTime = this\._lastUpdate;/);
+    expect(clock).toMatch(/_loop\(\) \{\s+const startTime = this\._lastUpdate;/);
+    expect(clock).toMatch(/this\._lastUpdate = endTime;/);
   });
 
-  // transportTicks.ts: which events a Transport at a position will fire. An
-  // event is kept at the floor of its tick, a start at a fraction of a tick
-  // visits the rounded one first, and a Part keeps its notes at rounded ticks.
+  // songTempo.ts emits the clock's `stop` itself when it starts a running
+  // Transport anew, and takes that state out of the clock's list, so that the
+  // clock tells of the start alone. The Transport passes its clock's events on.
+  it('a state taken out of the clock is not told, and the Transport tells what the clock does', () => {
+    expect(source('core/clock/Clock.js')).toMatch(
+      /this\._state\.forEachBetween\(startTime, endTime, \(e\) =>/
+    );
+    const timeline = source('core/util/Timeline.js');
+    expect(timeline).toMatch(/\n {4}forEachAtTime\(time, callback\) \{/);
+    expect(timeline).toMatch(/\n {4}remove\(event\) \{/);
+    expect(source('core/clock/Transport.js')).toMatch(
+      /this\._clock\.on\("stop", \(time\) => \{\s+this\.emit\("stop", time\);/
+    );
+  });
+
+  // songTempo.ts schedules half a tick in, starts on a whole tick, and says
+  // which events are left to a Transport that starts there.
   it('schedule() floors to a tick, the clock visits rounded ticks', () => {
     expect(source('core/clock/TransportEvent.js')).toMatch(
       /this\.time = Math\.floor\(options\.time\)/
@@ -48,10 +74,28 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
     expect(source('core/clock/TickSource.js')).toMatch(
       /callback\((nextTickTime|time), Math\.round\(this\.getTicksAtTime\(\1\)\)\)/
     );
-    expect(source('event/ToneEvent.js')).toMatch(
-      /Math\.round\(this\.startOffset \/ this\._playbackRate\)/
+  });
+
+  // songTempo.ts wraps the song in its `loopEnd` handler, before Tone fires the
+  // events of the loop's start: they get the times of the new pass.
+  it('emits "loopEnd" before it goes to the loop’s start', () => {
+    expect(source('core/clock/Transport.js')).toMatch(
+      /this\.emit\("loopEnd", tickTime\);\s+this\._clock\.setTicksAtTime\(this\._loopStart, tickTime\);/
     );
-    expect(source('core/clock/Transport.js')).toMatch(/this\.emit\("loop", tickTime\)/);
+  });
+
+  // createToneAdapter({ ppqn }) sets the PPQ of a Transport without events only.
+  // Without the field an app's parts would play at the wrong time.
+  it('keeps every event of the Transport in _scheduledEvents', () => {
+    expect(source('core/clock/Transport.js')).toMatch(/this\._scheduledEvents = \{\};/);
+    expect(getTransportOfNewContext()._scheduledEvents).toEqual({});
+  });
+
+  // songTempo.ts writes a glide as 20 tempos a second, and Tone counts its ticks
+  // from the list: any other param keeps the last 1000.
+  it('keeps the changes of the bpm in _param._events, all of them', () => {
+    const { _events } = getTransportOfNewContext().bpm._param;
+    expect(_events.memory).toBe(Infinity);
   });
 
   // Public API, but load-bearing: clip sources connect to `inputGain.input`,

@@ -109,7 +109,7 @@ const annotationStore = useCreateAnnotationStore(() => [
   { id: 'verse', start: 2, end: 2.5, startTick: 768, endTick: 960, lines: ['Verse'] },
 ]);
 
-// Later, below the provider, with `playoutRef` from useEngineRefs():
+// Later, below the provider, with `playoutRef` from useEngineRefs(). Not while it plays: that throws
 playoutRef.current?.setTempo(140);
 annotationStore.getAnnotations()[0].start; // about 1.71
 ```

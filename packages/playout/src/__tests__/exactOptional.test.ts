@@ -21,9 +21,9 @@ it('the Tone.js adapter is a PlayoutAdapter there, and takes latencies that are 
     };`
   );
   expect(errors).toEqual([]);
-}, 60_000);
+});
 
 it('the check has the option on: undefined for an optional member is refused', () => {
   const errors = exactOptionalErrors(src, 'export const a: { b?: number } = { b: undefined };');
   expect(errors).toEqual([expect.stringMatching(/^TS2375: .*exactOptionalPropertyTypes/)]);
-}, 60_000);
+});

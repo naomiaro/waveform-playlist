@@ -38,6 +38,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => {
   const makeSynth = () => ({
     connect: vi.fn(),
@@ -46,7 +47,6 @@ vi.mock('tone', () => {
     dispose: vi.fn(),
   });
   return {
-    getTransport: () => ({ toTicks: (seconds: number) => seconds * 384 }),
     connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
     Volume: vi.fn().mockImplementation(function () {
       const instance = {
@@ -77,9 +77,6 @@ vi.mock('tone', () => {
     MetalSynth: vi.fn(),
     NoiseSynth: vi.fn().mockImplementation(function () {
       return makeSynth();
-    }),
-    Part: vi.fn().mockImplementation(function () {
-      return { start: vi.fn(), dispose: vi.fn() };
     }),
     getDestination: vi.fn(() => ({})),
     getContext: (...args: unknown[]) => getContextMock(...args),

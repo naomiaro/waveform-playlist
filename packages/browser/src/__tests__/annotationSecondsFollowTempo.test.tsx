@@ -475,16 +475,17 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     ).not.toEqual([]);
   });
 
-  it('a play of the annotation ends where its end is now', async () => {
-    const { store, adapters } = await mount({
-      make: () => Object.assign(recordingAdapter(), { setPlayEnd: vi.fn() }),
-    });
+  it('a paused play of the annotation goes on from its beat, and ends where its end is now', async () => {
+    const { store, adapters } = await mount();
     await act(async () => probe.controls.playAnnotation(store.getAnnotations()[0]));
     expect(probe.phase).toBe('playing');
-    const adapter = adapters[0] as RecordingAdapter & { setPlayEnd: ReturnType<typeof vi.fn> };
-    adapter.setPlayEnd.mockClear();
+    adapters[0].setTime(2.3);
+    act(() => probe.controls.pause());
     await act(async () => engine().setTempo(100));
+    await act(async () => probe.controls.play());
     expect(probe.phase).toBe('playing');
-    expect(adapter.setPlayEnd.mock.lastCall![0]).toBeCloseTo(3.12, 8);
+    const [from, end] = adapters[0].calls.filter(({ method }) => method === 'play').pop()!.args;
+    expect(from).toBeCloseTo(2.76, 8);
+    expect(end).toBeCloseTo(3.12, 8);
   });
 });

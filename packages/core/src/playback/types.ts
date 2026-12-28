@@ -109,6 +109,8 @@ export type PlayEvent<A> =
   | { readonly type: 'audioChanged' }
   /** No player: its build failed, or the media element did. Reported elsewhere. */
   | { readonly type: 'playerFailed' }
+  /** At rest: `moved` gives a place in seconds the time its beat has now. The player has moved already. */
+  | { readonly type: 'tempoChanged'; readonly moved: (seconds: number) => number }
   | { readonly type: 'takeBegan' }
   | { readonly type: 'takesEnded' };
 

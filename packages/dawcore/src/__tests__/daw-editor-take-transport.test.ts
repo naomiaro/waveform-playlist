@@ -754,6 +754,26 @@ describe('a swap of the arrangement during a take', () => {
     await vi.waitFor(() => expect(caches._peaksData.has(clip.id)).toBe(true));
   });
 
+  it('the tempo may change from daw-recording-clip-add on, not at daw-recording-complete', async () => {
+    const s = await setup();
+    const own = await take(s, false);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const heard: [string, number][] = [];
+    for (const type of ['daw-recording-complete', 'daw-recording-clip-add']) {
+      s.editor.addEventListener(type, () => {
+        s.editor.bpm = 60;
+        heard.push([type, s.editor.bpm]);
+      });
+    }
+    await s.editor.stopRecording();
+    expect(heard).toEqual([
+      ['daw-recording-complete', 120],
+      ['daw-recording-clip-add', 60],
+    ]);
+    // On its beat: 2 s at 120 bpm.
+    expect(clipsOf(own, s.trackId)[0].start).toBe(4);
+  });
+
   it('its preview is not drawn on a track of the same id', async () => {
     const s = await setup();
     const first = withTrack('shared');

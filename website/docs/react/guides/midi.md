@@ -289,7 +289,8 @@ npm install @dawcore/components @dawcore/midi
   console.log('Loaded', result.trackIds.length, 'tracks at', result.bpm, 'bpm');
 
   // Apply tempo / time signature from the file (caller decides — loadMidi
-  // never mutates editor state implicitly)
+  // never mutates editor state implicitly). The tempo changes only while
+  // nothing plays: a file loaded later needs editor.stop() first
   editor.bpm = result.bpm;
   editor.timeSignature = result.timeSignature;
 </script>

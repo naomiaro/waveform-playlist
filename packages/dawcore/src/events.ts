@@ -95,6 +95,7 @@ export interface DawRecordingCompleteDetail {
 }
 
 /** Follows `daw-recording-complete` once the take's clip is in the engine.
+ *  The tempo can change from here on.
  *  NOT guaranteed after every complete — it is skipped when the consumer
  *  cancelled `daw-recording-complete`, when the arrangement refused the
  *  take or an Undo took its track meanwhile (`daw-recording-error` fires

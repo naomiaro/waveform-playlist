@@ -461,11 +461,18 @@ export interface Arrangement {
    * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
    * An empty list is 120 bpm or 4/4. Not an undo step.
    *
-   * While an engine plays the arrangement, its clips and its loop move with
-   * their beats at once. Without one the clips move when the next engine plays.
-   * Announced as `'recompute'` when something is played differently.
+   * The tempos change only at rest (for now: #1384). While something plays, a
+   * play waits to start or a take is not saved yet, other tempos throw an
+   * `Error`: pause or stop first. The tempos there are, and other time
+   * signatures, are accepted.
    *
-   * Throws, and changes nothing: a list that cannot be played (`RangeError`;
+   * With an engine on the arrangement, its clips, its loop, its selection, the
+   * cursor and the place Stop returns to move with their beats at once, so a
+   * play that was paused goes on from its beat. Without one they move when the
+   * next engine is there. Announced as `'recompute'` when something is played
+   * differently.
+   *
+   * Also throws, and changes nothing: a list that cannot be played (`RangeError`;
    * a list starts at tick 0 and its ticks increase, a time signature begins on
    * a bar line), a tempo that would move a clip or the loop to 2^22 s or
    * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an

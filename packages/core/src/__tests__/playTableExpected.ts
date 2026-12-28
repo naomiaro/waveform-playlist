@@ -232,6 +232,14 @@ export const AT_REST: Expected = {
     playing: 'stopped 4: silence 4, tell stopped',
     paused: '–',
   },
+  'tempoChanged, to half': {
+    stopped: 'stopped 6: place 6',
+    'starting (from stopped)': 'starting 6 (stop 4): place 6',
+    'starting (from playing)': 'starting 6 (stop 4): place 6',
+    'starting (from paused)': 'starting 6 (stop 4): place 6',
+    playing: '–',
+    paused: 'paused 6 (stop 4): place 6',
+  },
   takeBegan: {
     stopped: '–',
     'starting (from stopped)': '–',
@@ -511,6 +519,14 @@ export const DURING_A_TAKE: Expected = {
     'starting (from paused)': 'stopped 2: silence 2, endTakes, tell stopped',
     playing: 'stopped 2: silence 2, endTakes, tell stopped',
     paused: '–',
+  },
+  'tempoChanged, to half': {
+    stopped: 'stopped 6: place 6',
+    'starting (from stopped)': 'starting 6 (stop 4): place 6',
+    'starting (from playing)': 'starting 6 (stop 4): place 6',
+    'starting (from paused)': 'starting 6 (stop 4): place 6',
+    playing: '–',
+    paused: 'paused 6 (stop 4): place 6',
   },
   takeBegan: {
     stopped: '–',

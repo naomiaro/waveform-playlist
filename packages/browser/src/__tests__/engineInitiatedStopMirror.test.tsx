@@ -65,7 +65,7 @@ function makeTrack(id: string, clips: AudioClip[]): ClipTrack {
 
 interface FakeAdapter extends PlayoutAdapter {
   setNow(seconds: number): void;
-  /** Simulates the Tone adapter's scheduleOnce completion firing (#608). */
+  /** Simulates the adapter reporting the end of a bounded play (#608). */
   triggerPlaybackEnded(): void;
   /** The next stop() throws, as an adapter whose transport refuses would. */
   failNextStop(): void;
@@ -219,8 +219,8 @@ describe('engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up)
     // Simulate the adapter's completion callback firing WITHOUT the adapter
     // clock ever reaching the bound: the animation loop can never see the
     // play's end reached on its own,
-    // which is exactly the #608 race (Tone's scheduleOnce fires ~lookAhead
-    // before Transport.seconds visibly reaches the bound).
+    // which is exactly the #608 race (an adapter may report the end
+    // before the position visibly reaches the bound).
     await act(async () => {
       adapter.triggerPlaybackEnded();
       await flushEngineMicrotask();

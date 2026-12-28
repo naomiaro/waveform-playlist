@@ -264,7 +264,7 @@ describe('daw-editor: the end of an annotation edited while it plays (#1295)', (
     expect(s.editor.currentTime).toBe(2);
   });
 
-  it('a tempo change moves the end of a tick-based annotation', async () => {
+  it('a tempo change at a pause moves the end of a tick-based annotation', async () => {
     // 120 BPM, 960 ticks a beat: 1 s is 1920 ticks.
     const s = await setup(
       '<daw-annotation-track id="s"><daw-annotation id="a" start-tick="3840" end-tick="11520">A</daw-annotation></daw-annotation-track>'
@@ -274,9 +274,10 @@ describe('daw-editor: the end of an annotation edited while it plays (#1295)', (
     await tick(2);
     expect(plays(s.adapter)).toEqual([[2, 6]]);
     setTime(s.adapter, 4);
+    s.editor.pause();
     s.editor.bpm = 60;
-    await tick(3);
-    expect(plays(s.adapter)[1]).toEqual([4, 12]);
+    await s.editor.play();
+    expect(plays(s.adapter)[1]).toEqual([8, 12]);
   });
 
   describe('an edge drag', () => {

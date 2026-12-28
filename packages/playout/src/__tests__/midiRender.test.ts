@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   renderError: undefined as Error | undefined,
 }));
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   getContext: () => state.current,
   setContext: (context: unknown) => {
@@ -114,6 +115,7 @@ vi.mock('../exportOfflineContext', () => ({
   },
 }));
 
+import { song } from './helpers/fakeSong';
 import { prepareMidiRender } from '../midiRender';
 
 const RATE = 1000;
@@ -249,6 +251,8 @@ describe('prepareMidiRender (#759)', () => {
       // Earlier than the clock, whose tick at a block's edge then has the note on that edge.
       expect(offset - time).toBeCloseTo(from + EARLY, 12);
       expect(time).toBeGreaterThanOrEqual(0);
+      // The notes get their times from the song, which is that much early too.
+      expect(song.follow).toHaveBeenLastCalledWith(-EARLY, from);
       expect(time).toBeLessThan(1 / TICKS_PER_SECOND);
       // Placed where it sounds; silent before.
       const samples = buffer.getChannelData(0);

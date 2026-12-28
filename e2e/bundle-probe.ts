@@ -12,10 +12,28 @@ const { build } = createRequire(browserDir + '/package.json')('esbuild');
 
 const source = (name: string) => `${PACKAGES}/${name}/src/index.ts`;
 
+interface ProbePage {
+  /** The page's HTML, without its module scripts: they are `contents`. */
+  html?: string;
+  /** Where the relative imports of `contents` start. */
+  resolveDir?: string;
+  /** With its `?`. */
+  search?: string;
+}
+
+const BLANK = '<!doctype html><body></body>';
+
 /** Opens the page on `baseURL` and runs `contents` (TSX, resolved from `packages/browser`). */
-export async function openBundleProbe(page: Page, baseURL: string | undefined, contents: string) {
+export async function openBundleProbe(
+  page: Page,
+  baseURL: string | undefined,
+  contents: string,
+  { html = BLANK, resolveDir = browserDir, search = '' }: ProbePage = {}
+) {
   const bundle = await build({
-    stdin: { resolveDir: browserDir, contents, loader: 'tsx' },
+    stdin: { resolveDir, contents, loader: 'tsx' },
+    // For a page outside the packages.
+    nodePaths: [browserDir + '/node_modules'],
     alias: {
       '@waveform-playlist/core': source('core'),
       '@waveform-playlist/engine': source('engine'),
@@ -33,9 +51,13 @@ export async function openBundleProbe(page: Page, baseURL: string | undefined, c
     format: 'esm',
     write: false,
   });
-  await page.route('**/bundle-probe.html', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
+  // In the page, so that it runs again when the page loads itself again.
+  const script = bundle.outputFiles[0].text.replaceAll('</script', '<\\/script');
+  await page.route('**/bundle-probe.html*', (route) =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: html.replace('</body>', () => `<script type="module">${script}</script></body>`),
+    })
   );
-  await page.goto(`${baseURL}/bundle-probe.html`);
-  await page.addScriptTag({ type: 'module', content: bundle.outputFiles[0].text });
+  await page.goto(`${baseURL}/bundle-probe.html${search}`);
 }

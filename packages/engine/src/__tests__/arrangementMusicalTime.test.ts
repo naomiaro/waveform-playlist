@@ -190,34 +190,6 @@ describe('between engines', () => {
   });
 });
 
-it('a change leaves the playhead at what is still heard when the adapter goes back into its loop', () => {
-  const context = { sampleRate: 48000, currentTime: 100 };
-  let position = 0;
-  const adapter = Object.assign(mapAdapter(), {
-    audioContext: context as unknown as AudioContext,
-    lookAhead: 0.1,
-    getCurrentTime: () => position,
-    isPlaying: () => true,
-  });
-  const arrangement = createArrangement();
-  const engine = new EditorEngine({ adapter, arrangement });
-  engine.setLoopRegion(2, 4);
-  engine.setLoopEnabled(true);
-  engine.play(2);
-  position = 3.5;
-  context.currentTime += 1.5;
-  expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
-  // The loop is 1.5 s to 3 s now, and the adapter goes on inside it.
-  adapter.setMusicalTime = () => {
-    position = 2;
-  };
-  arrangement.setMusicalTime({ tempos: [step(0, 160)], meters: [] });
-  expect(engine.getAudibleTime()).toBeCloseTo(3.4, 9);
-  context.currentTime += 0.2;
-  position = 2.2;
-  expect(engine.getAudibleTime()).toBeCloseTo(2.1, 9);
-});
-
 describe('a change that cannot be made', () => {
   it('from inside the adapter being told is refused, at a change and at a build', () => {
     const arrangement = createArrangement({ tracks: tracks(2) });

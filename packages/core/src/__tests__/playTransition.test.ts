@@ -149,6 +149,25 @@ describe('the end of a play', () => {
     }
   });
 
+  it('stays on its beat when the tempo changes at a pause, as the cursor does', () => {
+    const paused = state({ kind: 'paused', play: ofAnnotation });
+    const half = run(paused, { type: 'tempoChanged', moved: (seconds) => seconds * 2 });
+    expect(half).toMatchObject([
+      { cursor: 6, play: { origin: 4, end: 2 * ofAnnotation.end! } },
+      [{ do: 'place', at: 6 }],
+    ]);
+    // The player has gone there already.
+    const event = { type: 'tempoChanged', moved: (seconds: number) => seconds * 2 } as const;
+    expect(run(paused, event, facts({ position: 6 }))).toEqual([half[0], []]);
+    // Its clock went on by 5 ms while it was being paused.
+    expect(run(paused, event, facts({ position: 6.01 }))).toEqual([half[0], []]);
+    // A tempo that lies after all of them.
+    expect(run(paused, { type: 'tempoChanged', moved: (seconds) => seconds })[0]).toBe(paused);
+    // One that lies between them.
+    const after = run(paused, { type: 'tempoChanged', moved: (s) => (s > 3 ? s + 1 : s) });
+    expect(after[0]).toMatchObject({ cursor: 3, play: { end: ofAnnotation.end! + 1 } });
+  });
+
   it('goes when continuous play is switched on, but not for the selection', () => {
     const now = withA({ isContinuous: () => true });
     const event = { type: 'continuousPlayChanged' } as const;

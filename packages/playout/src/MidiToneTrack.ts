@@ -411,13 +411,13 @@ export class MidiToneTrack implements PlayableTrack {
 
     this.stopAllSources();
 
-    // Dispose Parts
+    // Take the notes off the Transport
     this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        notes.part.dispose();
+        notes.dispose();
       } catch (err) {
         console.warn(
-          `[waveform-playlist] Error disposing Part ${index} on MIDI track "${this.id}":` +
+          `[waveform-playlist] Error clearing the notes of clip ${index} on MIDI track "${this.id}":` +
             ' ' +
             String(err)
         );

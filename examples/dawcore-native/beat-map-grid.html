@@ -352,7 +352,8 @@
 
     function applyTempoCurve(curve) {
       lastCurve = curve;
-      transport.stop();
+      // The tempo changes only at rest.
+      editor.stop();
       // Every tempo and time signature in one call: the arrangement owns them,
       // the transport plays them and the ruler and grid draw them.
       editor.arrangement.setMusicalTime({

@@ -44,6 +44,7 @@ export const EVENTS: Readonly<Record<string, PlayEvent<string> | PlayFailedEvent
   playerSwapped: { type: 'playerSwapped' },
   audioChanged: { type: 'audioChanged' },
   playerFailed: { type: 'playerFailed' },
+  'tempoChanged, to half': { type: 'tempoChanged', moved: (seconds) => seconds * 2 },
   takeBegan: { type: 'takeBegan' },
   takesEnded: { type: 'takesEnded' },
 };

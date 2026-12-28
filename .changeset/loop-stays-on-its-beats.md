@@ -9,5 +9,3 @@ A loop stays on its beats when the tempo changes, on both adapters and in both e
 A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play. It loops when the end is taken away, or at the next play that has no end and starts before the loop's end.
 
 An undo, a redo or an aborted transaction after a tempo change brings each clip back to its beat at the tempo there is. Before, it brought back the seconds of the old tempo: a clip moved away from 2 s at 120 bpm and undone at 140 bpm was drawn at 2 s, and the native transport played it at about 1.71 s.
-
-The playhead stays with the sound when the tempo changes during a loop: a faster tempo could draw it back more than once.

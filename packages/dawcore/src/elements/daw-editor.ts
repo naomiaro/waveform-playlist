@@ -937,7 +937,8 @@ export class DawEditorElement
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s
-   *  or later, or one that would replace the several tempos of the timeline.
+   *  or later, one that would replace the several tempos of the timeline, and
+   *  another tempo while the editor plays, waits to play or records.
    *  Removing the attribute sets 120. With both tick callbacks it is a number
    *  to show, which changes no tempo (#407). The clips move to their beats. */
   @property({ noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -1366,6 +1367,7 @@ export class DawEditorElement
     const stopPlayback = attachPlayback(arrangement, {
       isPlaying: () => isPlayingOrStarting(this._playback.getSnapshot()),
       position: () => this.currentTime,
+      followTempo: (moved) => this._followTempo(moved),
     });
     const stopAnnouncing = announceArrangement(arrangement, this._announcements);
     let tracksVersion = arrangement.tracksVersion;
@@ -2134,6 +2136,14 @@ export class DawEditorElement
   }
   /** @internal The selection a press or a drag at rest has drawn over (pointer-handler). */
   _selectionBeforeDrag: StoredSelection | null = null;
+  /** At rest: the selection and the cursor stay on their beats. The engine has moved its own. */
+  private _followTempo(moved: (seconds: number) => number): void {
+    this._selectionStartTime = moved(this._selectionStartTime);
+    this._selectionEndTime = moved(this._selectionEndTime);
+    const held = this._selectionBeforeDrag;
+    this._selectionBeforeDrag = held && { start: moved(held.start), end: moved(held.end) };
+    this._playback.send({ type: 'tempoChanged', moved });
+  }
   /** @internal The cursor follows a press and a selection drag while nothing plays. */
   _dragRestingCursor(position: number): void {
     this._dragCursor = position;

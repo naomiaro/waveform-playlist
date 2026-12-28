@@ -4,7 +4,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
 import { createArrangement, type Arrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
-import { fakeTake } from './helpers/fakeTake';
 import type { EngineState, PlayoutAdapter } from '../types';
 
 function setUp({
@@ -165,40 +164,14 @@ describe('the adapter gets the loop that has moved', () => {
     expect(loops[loops.length - 1]).toEqual([true, ...region()]);
   });
 
-  it('while it loops, also when the position is past the new end', () => {
-    const { engine, loops, loopOver, region, at } = setUp();
-    loopOver(2, 2.6);
-    engine.play(2.1);
-    at(2.5);
-    loops.length = 0;
-    engine.setTempo(140);
-    expect(loops).toEqual([[true, ...region()]]);
-  });
-
-  it('switched off as it is, for a play with an end and one that began past the loop', () => {
+  it('switched off as it is, after a paused play with an end', () => {
     const { engine, loops, loopOver, region } = setUp();
     loopOver(2, 2.6);
     engine.play(2.1, 5);
+    engine.pause();
     loops.length = 0;
     engine.setTempo(140);
     expect(loops).toEqual([[false, ...region()]]);
-
-    engine.play(2.3);
-    loops.length = 0;
-    engine.setTempo(100); // the end is past the position again
-    expect(loops).toEqual([[false, ...region()]]);
-  });
-
-  it('switched off during a take, and on for the play after it', () => {
-    const { engine, arrangement, loops, loopOver, region } = setUp();
-    loopOver(2, 2.6);
-    const remove = arrangement.addTake(fakeTake('a').take);
-    engine.play(2.1);
-    loops.length = 0;
-    engine.setTempo(140);
-    expect(loops).toEqual([[false, ...region()]]);
-    engine.stop();
-    remove();
     engine.play(1.8);
     expect(loops[loops.length - 1]).toEqual([true, ...region()]);
   });
@@ -271,9 +244,10 @@ describe('a new engine on the arrangement, given the loop in seconds', () => {
     loopOver(start, end);
     engine.play(1.8);
     loops.length = 0;
-    engine.setTempo(140);
+    engine.setTempo(140); // the same tempo: no change
     expect(loops).toEqual([]);
     expect(region()).toEqual([start, end]);
+    engine.stop();
     engine.setTempo(120);
     expectRegion(region(), [2, 2.6]);
   });

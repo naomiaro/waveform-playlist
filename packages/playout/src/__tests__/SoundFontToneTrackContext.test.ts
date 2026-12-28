@@ -7,7 +7,7 @@ import type { Track } from '@waveform-playlist/core';
 // created on the live context and never reach the offline render. The track
 // must keep the raw context it was constructed on.
 
-const { mockPartInstances, contexts } = vi.hoisted(() => {
+const { contexts } = vi.hoisted(() => {
   const makeRawContext = (label: string) => ({
     label,
     currentTime: 0,
@@ -34,12 +34,6 @@ const { mockPartInstances, contexts } = vi.hoisted(() => {
     })),
   });
   return {
-    mockPartInstances: [] as Array<{
-      callback: (time: number, event: unknown) => void;
-      events: unknown[];
-      start: ReturnType<typeof vi.fn>;
-      dispose: ReturnType<typeof vi.fn>;
-    }>,
     contexts: {
       construction: makeRawContext('construction'),
       later: makeRawContext('later'),
@@ -60,8 +54,8 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 const { getContextMock } = vi.hoisted(() => ({ getContextMock: vi.fn() }));
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
-  getTransport: () => ({ state: 'started', toTicks: (seconds: number) => seconds * 384 }),
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
   Volume: vi.fn().mockImplementation(function () {
     return {
@@ -80,14 +74,6 @@ vi.mock('tone', () => ({
       input: { gain: { setValueAtTime: vi.fn() } },
     };
   }),
-  Part: vi.fn().mockImplementation(function (
-    callback: (time: number, event: unknown) => void,
-    events: unknown[]
-  ) {
-    const instance = { callback, events, start: vi.fn(), dispose: vi.fn() };
-    mockPartInstances.push(instance);
-    return instance;
-  }),
   getDestination: vi.fn(() => ({})),
   getContext: (...a: unknown[]) => getContextMock(...a),
   ToneAudioNode: vi.fn(),
@@ -95,6 +81,7 @@ vi.mock('tone', () => ({
 
 import { SoundFontToneTrack } from '../SoundFontToneTrack';
 import type { SoundFontCache } from '../SoundFontCache';
+import { song } from './helpers/fakeSong';
 
 function makeTrack(): Track {
   return {
@@ -127,7 +114,7 @@ const fakeCache = {
 describe('SoundFontToneTrack keeps its construction context (#759)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
     getContextMock.mockReturnValue({ rawContext: contexts.construction });
   });
 
@@ -148,8 +135,7 @@ describe('SoundFontToneTrack keeps its construction context (#759)', () => {
     // The global Tone context is swapped (offline build ends, live restored)
     getContextMock.mockReturnValue({ rawContext: contexts.later });
 
-    const part = mockPartInstances[0];
-    part.callback(0, { midi: 60, note: 'C4', duration: 0.4, velocity: 0.8, channel: 0 });
+    song.events[0].callback(0);
 
     expect(contexts.construction.createBufferSource).toHaveBeenCalled();
     expect(contexts.later.createBufferSource).not.toHaveBeenCalled();

@@ -10,22 +10,7 @@ const { mockTransport, mockVolume, mockMasterTap } = vi.hoisted(() => {
     input: {},
   };
   return {
-    mockTransport: {
-      stop: vi.fn(),
-      off: vi.fn(),
-      on: vi.fn(),
-      clear: vi.fn(),
-      schedule: vi.fn().mockReturnValue(1),
-      cancel: vi.fn(),
-      start: vi.fn(),
-      seconds: 0,
-      state: 'stopped' as string,
-      toTicks: (seconds: number) => seconds * 384,
-      getSecondsAtTime: (): number => mockTransport.seconds,
-      loop: false,
-      loopStart: 0,
-      loopEnd: 0,
-    },
+    mockTransport: { stop: vi.fn(), pause: vi.fn() },
     mockVolume: {
       volume: { value: 0 },
       toDestination: vi.fn(),
@@ -39,6 +24,7 @@ const { mockTransport, mockVolume, mockMasterTap } = vi.hoisted(() => {
   };
 });
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   Volume: vi.fn().mockImplementation(function () {
     return mockVolume;
@@ -106,6 +92,7 @@ vi.mock('../SoundFontToneTrack', () => ({
   SoundFontToneTrack: vi.fn(),
 }));
 
+import { song } from './helpers/fakeSong';
 import { TonePlayout } from '../TonePlayout';
 
 function makeTrack(id = 't1'): Track {
@@ -138,7 +125,7 @@ function createMockTrack(id: string) {
 describe('TonePlayout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockTransport.state = 'stopped';
+    song.reset();
   });
 
   describe('dispose', () => {
@@ -171,16 +158,6 @@ describe('TonePlayout', () => {
       playout.dispose();
 
       expect(track.cancelFades).toHaveBeenCalled();
-    });
-
-    it('removes loop handler from Transport', () => {
-      const playout = new TonePlayout();
-      const handler = vi.fn();
-      (playout as unknown as { _loopHandler: (() => void) | null })._loopHandler = handler;
-
-      playout.dispose();
-
-      expect(mockTransport.off).toHaveBeenCalledWith('loop', handler);
     });
 
     it('disposes tracks after stopping them', () => {
@@ -255,15 +232,6 @@ describe('TonePlayout', () => {
       warnSpy.mockRestore();
     });
 
-    it('clears completion event', () => {
-      const playout = new TonePlayout();
-      (playout as unknown as { _completionEventId: number | null })._completionEventId = 42;
-
-      playout.dispose();
-
-      expect(mockTransport.clear).toHaveBeenCalledWith(42);
-    });
-
     it('calls effects cleanup', () => {
       const effectsCleanup = vi.fn();
       const playout = new TonePlayout();
@@ -317,24 +285,6 @@ describe('TonePlayout', () => {
 
       expect(track2.cancelFades).toHaveBeenCalled();
       warnSpy.mockRestore();
-    });
-
-    it('removes loop handler and nulls it', () => {
-      const playout = new TonePlayout();
-      const handler = vi.fn();
-      (playout as unknown as { _loopHandler: (() => void) | null })._loopHandler = handler;
-
-      playout.stop();
-
-      expect(mockTransport.off).toHaveBeenCalledWith('loop', handler);
-      expect((playout as unknown as { _loopHandler: (() => void) | null })._loopHandler).toBeNull();
-    });
-
-    it('skips loop handler removal when none is set', () => {
-      const playout = new TonePlayout();
-      playout.stop();
-
-      expect(mockTransport.off).not.toHaveBeenCalledWith('loop', expect.anything());
     });
   });
 
@@ -408,7 +358,7 @@ describe('TonePlayout', () => {
 
       expect(playout.replaceTrackClips('t1', [], 0, 'stereo')).toBe(true);
 
-      expect(track.replaceClips).toHaveBeenCalledWith([], 0, []);
+      expect(track.replaceClips).toHaveBeenCalledWith([], 0);
       expect(track.setPanLaw).toHaveBeenCalledWith('stereo');
     });
 
@@ -432,7 +382,7 @@ describe('TonePlayout', () => {
 
       expect(playout.replaceTrackClips('t1', [], 0, null as never)).toBe(true);
 
-      expect(track.replaceClips).toHaveBeenCalledWith([], 0, []);
+      expect(track.replaceClips).toHaveBeenCalledWith([], 0);
       expect(track.setPanLaw).not.toHaveBeenCalled();
     });
 
@@ -460,14 +410,16 @@ describe('TonePlayout', () => {
   it('a loop pass starts its clips and fades at the time the Transport wraps', () => {
     const playout = new TonePlayout();
     const track = playout.addTrack({ clips: [], track: makeTrack('t1') });
+    (playout as unknown as { isInitialized: boolean }).isInitialized = true;
     playout.setLoop(true, 1, 3);
-    const wrap = mockTransport.on.mock.calls.find(([name]) => name === 'loop')![1];
-    mockTransport.state = 'started';
-    wrap(7.5);
+    playout.play(5, 0.5);
+    const play = song.start.mock.lastCall![1];
+    expect(play).toMatchObject({ time: 5, seconds: 0.5, loop: { start: 1, end: 3 } });
+    play.onPass(7.5, 1);
     expect(track.setScheduleGuardOffset).toHaveBeenCalledWith(1);
     expect(track.startMidClipSources).toHaveBeenCalledWith(1, 7.5);
     expect(track.prepareFades).toHaveBeenCalledWith(7.5, 1);
-    playout.setLoop(false, 0, 0);
+    expect(track.stopAllSources).toHaveBeenLastCalledWith(7.5);
   });
 
   describe('resumeTrackMidPlayback', () => {
@@ -475,8 +427,7 @@ describe('TonePlayout', () => {
       const playout = new TonePlayout();
       const track = playout.addTrack({ clips: [], track: makeTrack('t1') });
 
-      mockTransport.state = 'started';
-      mockTransport.seconds = 2.0;
+      song.position = 2;
 
       playout.resumeTrackMidPlayback('t1');
 
@@ -496,7 +447,6 @@ describe('TonePlayout', () => {
       const playout = new TonePlayout();
       const track = playout.addTrack({ clips: [], track: makeTrack('t1') });
 
-      mockTransport.state = 'stopped';
       playout.resumeTrackMidPlayback('t1');
 
       expect(track.startMidClipSources).not.toHaveBeenCalled();

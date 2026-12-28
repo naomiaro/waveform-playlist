@@ -279,6 +279,12 @@ function FileUploader() {
 
 The provider is mounted with the first file in the arrangement, so its [ready](/docs/react/guides/loading-audio#ready) waits for that file. A file that fails to load stays as a track with no clip drawn; to take it out again, see the [New Tracks example](/examples/newtracks).
 
+### Tone Transport
+
+Your own `Tone.Loop`, `Tone.Sequence` and Transport events beside the clips, through tempo changes, glides, loops and seeks, with a readout of how far each is from the beat.
+
+[View Tone Transport Example](/examples/tone-transport) - [How to schedule beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips)
+
 ### Keyboard Shortcuts
 
 ```tsx

@@ -281,6 +281,7 @@ describe('a new engine has the tempo of the one before it', () => {
       expect(engineRegion()).toEqual(at140);
       expect(lastLoop(adapters[1])).toEqual([true, ...at140]);
 
+      act(() => engine().stop());
       act(() => engine().setTempo(120));
       expectRegion(region(), [2, 2.6]);
       expect(clipStart()).toBeCloseTo(2, 8);

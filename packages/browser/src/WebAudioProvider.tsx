@@ -538,6 +538,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     selectionStart,
     selectionEnd,
     setSelection: setSelectionEngine,
+    holdSelection,
+    followTempo: followTempoWithSelection,
     selectionStartRef,
     selectionEndRef,
   } = useSelectionState({ engineRef });
@@ -695,6 +697,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     sampleRate,
     samplesPerPixel,
     takesChanged,
+    followTempo(moved) {
+      followTempoWithSelection(moved);
+      playback.send({ type: 'tempoChanged', moved });
+    },
   });
 
   // What a selection drag draws while nothing plays; its release is a
@@ -702,11 +708,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const { target: selectionDragTarget, endHold: endDragHold } = useSelectionDragTarget({
     isPlayheadHeld: holdsPlayhead,
     drawSelection: (start, end) => setSelectionEngine(start, end)?.start ?? null,
-    holdSelection: () => {
-      const start = selectionStartRef.current;
-      const end = selectionEndRef.current;
-      return () => setSelectionEngine(start, end);
-    },
+    holdSelection,
     drawCursor: drawDragCursor,
     dropCursor: dropDragCursor,
   });

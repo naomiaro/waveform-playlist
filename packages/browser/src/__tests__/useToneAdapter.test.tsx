@@ -138,6 +138,19 @@ describe('useToneAdapter', () => {
     expect(h.configured).toEqual([{ sampleRate: 44100 }]);
   });
 
+  it('makes the adapter with the ppqn of the latest render', async () => {
+    const view = hook({ ppqn: 480 });
+    const first = view.result.current;
+    await act(() => first());
+    expect(h.created[0]).toMatchObject({ ppqn: 480 });
+    view.rerender({ ppqn: 960 });
+    // Read when an adapter is made: a new one makes no new engine.
+    expect(view.result.current).toBe(first);
+    expect(h.made).toHaveLength(1);
+    await act(() => first());
+    expect(h.created[1]).toMatchObject({ ppqn: 960 });
+  });
+
   it('a failed configureGlobalContext warns and the adapter is still made', async () => {
     h.configureThrows = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

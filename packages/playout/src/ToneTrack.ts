@@ -1,12 +1,4 @@
-import {
-  Volume,
-  Gain,
-  ToneAudioNode,
-  connect,
-  getDestination,
-  getTransport,
-  getContext,
-} from 'tone';
+import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
 import {
   Track,
   gainToDb,
@@ -18,14 +10,8 @@ import {
   type TrackId,
 } from '@waveform-playlist/core';
 import { ActiveSources } from './activeSources';
-import {
-  eventTick,
-  isLeftToEvent,
-  mayStartFrom,
-  runningStretches,
-  type LoopWrap,
-  type RunningStretch,
-} from './transportTicks';
+import type { RunningStretch, SongEvent } from './songPlay';
+import { songTempo } from './songTempo';
 
 /**
  * Wires a track's effects, PRE-FADER (#660): connect `trackInput` through
@@ -76,8 +62,7 @@ interface ScheduledClip {
   fadeGainNode: GainNode;
   hasFades: boolean; // An envelope was scheduled on that node
   sources: ActiveSources;
-  scheduleId: number; // Transport.schedule() event ID
-  tick: number; // The tick that event is at
+  event: SongEvent; // At the clip's start, on the Transport
   // Who starts the clip in this pass: its event, or startMidClipSources(). It
   // also refuses ghost ticks: after stop/start cycles with loops, a stale
   // Clock._lastUpdate makes ticks of the previous cycle fire events at past
@@ -87,6 +72,7 @@ interface ScheduledClip {
 
 export class ToneTrack {
   private scheduledClips: ScheduledClip[];
+  private readonly song = songTempo();
   /** Pre-fader summing point: clip sources → inputGain → [effects] → volume. */
   private inputGain: Gain;
   private volumeNode: Volume;
@@ -202,8 +188,7 @@ export class ToneTrack {
 
   /** Whether the clip's event or startMidClipSources() starts it, from `offset` on. */
   private decideStart(scheduled: ScheduledClip, offset: number): void {
-    const start = this.track.startTime + scheduled.clipInfo.startTime;
-    scheduled.leftToEvent = isLeftToEvent(scheduled.tick, start, offset);
+    scheduled.leftToEvent = this.song.isLeftToTone(scheduled.event, offset);
   }
 
   /**
@@ -253,17 +238,15 @@ export class ToneTrack {
    */
   addClip(clipInfo: ClipInfo): ScheduledClip {
     const absTransportTime = this.track.startTime + clipInfo.startTime;
-    const transport = getTransport();
     const scheduled: ScheduledClip = {
       clipInfo,
       fadeGainNode: this.createFadeGain(clipInfo),
       hasFades: false,
       sources: new ActiveSources(),
-      scheduleId: transport.schedule((audioContextTime: number) => {
-        if (!scheduled.leftToEvent || !mayStartFrom(transport)) return;
+      event: this.song.schedule(absTransportTime, (audioContextTime) => {
+        if (!scheduled.leftToEvent) return;
         this.startClipSource(scheduled, audioContextTime, clipInfo.offset, clipInfo.duration);
-      }, absTransportTime),
-      tick: eventTick(absTransportTime),
+      }),
       leftToEvent: true,
     };
     this.scheduledClips.push(scheduled);
@@ -277,11 +260,10 @@ export class ToneTrack {
   removeScheduledClip(index: number): void {
     const scheduled = this.scheduledClips[index];
     if (!scheduled) return;
-    const transport = getTransport();
 
     scheduled.sources.stop(undefined, this.id);
     try {
-      transport.clear(scheduled.scheduleId);
+      this.song.clear(scheduled.event);
     } catch (err) {
       console.warn(
         '[waveform-playlist] removeScheduledClip: clear failed on track "' +
@@ -318,10 +300,8 @@ export class ToneTrack {
    * Changed/added/removed clips are rescheduled. Disconnecting a removed clip's
    * fadeGainNode silences its source immediately (audio path broken); its
    * sources are stopped too, for those of a loop pass with a node of its own.
-   *
-   * @param wraps - The loop's wraps, some of which may not be heard yet.
    */
-  replaceClips(newClips: ClipInfo[], newStartTime?: number, wraps: readonly LoopWrap[] = []): void {
+  replaceClips(newClips: ClipInfo[], newStartTime?: number): void {
     // When track.startTime changes, all Transport events must be rescheduled
     // because absolute times (track.startTime + clip.startTime) shift even if
     // relative clip.startTime values stay the same.
@@ -331,8 +311,6 @@ export class ToneTrack {
     if (newStartTime !== undefined) {
       this.track.startTime = newStartTime;
     }
-    const tp = getTransport();
-
     // Diff old vs new clips — a clip is "unchanged" if buffer reference and
     // all timing properties match exactly. Skip diff if startTime changed
     // (all clips need rescheduling for new absolute positions).
@@ -364,7 +342,7 @@ export class ToneTrack {
         const scheduled = this.scheduledClips[i];
         scheduled.sources.stop(undefined, this.id);
         try {
-          tp.clear(scheduled.scheduleId);
+          this.song.clear(scheduled.event);
         } catch (err) {
           console.warn(
             '[waveform-playlist] replaceClips: clear failed on track "' +
@@ -389,13 +367,12 @@ export class ToneTrack {
     this.scheduledClips = kept;
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
-    if (tp.state !== 'started') return;
 
     // The Transport runs the lookahead ahead of what is heard, and the audio of
     // a removed clip ended just now, so a new clip takes over at the audible
     // position. One reading of the clock places all of them, and says which
     // are started here and which by their event.
-    for (const stretch of runningStretches(wraps)) {
+    for (const stretch of this.song.stretches()) {
       added.forEach((scheduled) => this.joinPlay(scheduled, stretch));
     }
   }
@@ -614,8 +591,6 @@ export class ToneTrack {
   }
 
   dispose(): void {
-    const transport = getTransport();
-
     if (this.effectsCleanup) {
       try {
         this.effectsCleanup();
@@ -631,7 +606,7 @@ export class ToneTrack {
     // Clear Transport schedule events and disconnect native fade gain nodes
     this.scheduledClips.forEach((scheduled, index) => {
       try {
-        transport.clear(scheduled.scheduleId);
+        this.song.clear(scheduled.event);
       } catch (err) {
         console.warn(
           `[waveform-playlist] Error clearing schedule ${index} on track "${this.id}":` +

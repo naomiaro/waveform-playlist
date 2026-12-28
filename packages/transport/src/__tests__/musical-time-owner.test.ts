@@ -68,6 +68,7 @@ function random(seed: number) {
 describe('random sequences', () => {
   it('the arrangement, the adapter, the engine, the clips and the loop agree after every step', () => {
     let refused = 0;
+    let refusedInPlay = 0;
     const seen = new Set<string>();
     for (let seed = 1; seed <= 150; seed++) {
       const pick = random(seed);
@@ -95,6 +96,9 @@ describe('random sequences', () => {
       engine.setLoopRegion(1, 3);
       const conversions = () => tempoOf(arrangement.musicalTime, ppqn);
       let loop = [1, 3].map((s) => conversions().secondsToTicks(s));
+      // Where the engine rests, in ticks; it is on that beat at every tempo.
+      let cursor = 0;
+      const rests = () => (cursor = conversions().secondsToTicks(engine!.getCurrentTime()));
       let announced = 0;
       let last = arrangement.musicalTime;
       arrangement.subscribe((change) => {
@@ -122,7 +126,19 @@ describe('random sequences', () => {
             conversions().secondsToTicks(s)
           );
         },
-        play: () => (engine!.getState().isPlaying ? engine!.stop() : engine!.play()),
+        play: () => {
+          if (engine!.getState().isPlaying) engine!.stop();
+          else engine!.play();
+          rests();
+        },
+        pause: () => {
+          engine!.pause();
+          rests();
+        },
+        seek: () => {
+          engine!.seek(pick(50) / 10);
+          rests();
+        },
         swap: () => {
           engine!.dispose();
           engine = null;
@@ -134,6 +150,7 @@ describe('random sequences', () => {
           adapter = make(ppqn);
           if (pick(3) === 0) adapter.transport.setTempo(77);
           engine = new EditorEngine({ arrangement, adapter });
+          rests();
           expect(engine.getState().bpm).toBe(asked.tempos[0]?.bpm ?? 120);
           engine.setLoopRegion(1, 3);
           loop = [1, 3].map((s) => conversions().secondsToTicks(s));
@@ -153,8 +170,10 @@ describe('random sequences', () => {
           steps[name]();
           seen.add(name);
         } catch (error) {
-          if (!(error instanceof RangeError)) throw error;
-          refused++;
+          const isInPlay = isPlaying && /Pause or stop it first/.test(String(error));
+          if (!isInPlay && !(error instanceof RangeError)) throw error;
+          if (isInPlay) refusedInPlay++;
+          else refused++;
           expect(arrangement.musicalTime, where).toBe(before.time);
           expect(arrangement.getTracks(), where).toBe(before.clips);
         }
@@ -171,7 +190,8 @@ describe('random sequences', () => {
         expect(engine!.getState().bpm, where).toBe(now.tempos[0]?.bpm ?? 120);
         if (name !== 'swap') {
           expect(announced, where).toBeLessThanOrEqual(1);
-          if (name !== 'play') expect(engine!.getState().isPlaying, where).toBe(isPlaying);
+          if (name !== 'play' && name !== 'pause')
+            expect(engine!.getState().isPlaying, where).toBe(isPlaying);
         }
         const { ticksToSeconds } = conversions();
         for (const clip of clipsOf(arrangement)) {
@@ -182,6 +202,11 @@ describe('random sequences', () => {
             clipTimeUnits(60 / 40 / ppqn)
           );
         }
+        if (!engine!.getState().isPlaying) {
+          const at = ticksToSeconds(cursor);
+          expect(Math.abs(engine!.getCurrentTime() - at), where).toBeLessThan(1e-6);
+          expect(Math.abs(adapter.transport.getCurrentTime() - at), where).toBeLessThan(1e-6);
+        }
         const { loopStart, loopEnd } = engine!.getState();
         [loopStart, loopEnd].forEach((seconds, k) =>
           expect(Math.abs(seconds - ticksToSeconds(loop[k])), where).toBeLessThan(1e-6)
@@ -190,6 +215,8 @@ describe('random sequences', () => {
       engine!.dispose();
     }
     expect(refused).toBeGreaterThan(20);
-    expect(seen.size).toBe(14);
-  });
+    expect(refusedInPlay).toBeGreaterThan(20);
+    expect(seen.size).toBe(16);
+    // 4500 steps: over the default 5 s on a slow CI runner.
+  }, 60_000);
 });

@@ -12,7 +12,7 @@ New: the types `MusicalTime`, `TempoChange` and `TempoInterpolation` in core.
 
 **Breaking:** `@dawcore/transport` does not export `TempoInterpolation` any more. Import it from `@waveform-playlist/core`.
 
-**A `bpm` given to an engine is the tempo its clips play at (#1344).** The clips of an arrangement made at another tempo move to their beats at it, and the engine gives it to the adapter. `<daw-editor>` gives its engine none: an arrangement handed in keeps its own tempo. One made at 140 bpm in `<daw-editor bpm="100">` was drawn at 140 and played at 100 by the native transport. A timeline with several tempos refuses a `bpm` given to its engine, with a warning.
+**A `bpm` given to an engine is the tempo its clips play at (#1344).** The clips of an arrangement made at another tempo move to their beats at it, and the engine gives it to the adapter. `<daw-editor>` gives its engine none: an arrangement handed in keeps its own tempo. One made at 140 bpm in `<daw-editor bpm="100">` was drawn at 140 and played at 100 by the native transport. A timeline with several tempos refuses a `bpm` given to its engine, with a warning, and so does one the engine before still plays or a take records on.
 
 An adapter that throws on the tempos while an engine is built (on the arrangement's or on a given `bpm`) stops the build: `new EditorEngine()` throws, `WebAudioProvider` calls `onError`, `<daw-editor>` sends `daw-error` with `operation: 'engine'`. The arrangement keeps its tempos for the next adapter.
 

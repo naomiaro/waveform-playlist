@@ -228,6 +228,114 @@ describe('an engine that lets go', () => {
   });
 });
 
+describe('a time signature set during a play', () => {
+  const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+
+  it.each<[string, (arrangement: Arrangement, engine: EditorEngine) => void]>([
+    ['a tempo', (arrangement) => arrangement.setMusicalTime(single(60))],
+    [
+      'a rename of a track',
+      (arrangement) =>
+        arrangement.updateTrack(arrangement.getTracks()[0].id, (t) => ({ ...t, name: 'x' })),
+    ],
+    [
+      'a move the engine was told to skip, and the track sent on the drop',
+      (_arrangement, engine) => {
+        engine.moveClip('c', 0.5, true);
+        engine.updateTrack(engine.getState().tracks[0].id);
+      },
+    ],
+    ['a new track', (arrangement) => arrangement.addTrack(createTrack({ name: 'new' }))],
+  ])('sends no track again after %s: what sounds goes on', (_name, change) => {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const updateTrack = vi.fn();
+    const addTrack = vi.fn();
+    const engine = new EditorEngine({
+      adapter: Object.assign(adapter, { updateTrack, addTrack }),
+      arrangement,
+    });
+    change(arrangement, engine);
+    engine.play(0);
+    updateTrack.mockClear();
+    addTrack.mockClear();
+    adapter.log.length = 0;
+    arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    expect(adapter.log).toEqual(['time']);
+    expect(updateTrack).not.toHaveBeenCalled();
+    expect(addTrack).not.toHaveBeenCalled();
+  });
+});
+
+describe('after an adapter call that threw, a time signature sends every track', () => {
+  function failsOnce() {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const updateTrack = vi.fn();
+    const engine = new EditorEngine({
+      adapter: Object.assign(adapter, { updateTrack }),
+      arrangement,
+    });
+    adapter.log.length = 0;
+    updateTrack.mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    const { id } = arrangement.getTracks()[0];
+    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    const setMeter = () => arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    return { adapter, engine, id, setMeter };
+  }
+
+  it('also when a skipped move came between', () => {
+    const { adapter, engine, id, setMeter } = failsOnce();
+    expect(() => engine.moveClip('c', 0.5)).toThrow('gone');
+    engine.moveClip('c', 0.5, true);
+    engine.updateTrack(id);
+    setMeter();
+    expect(adapter.log).toEqual(['time', 'tracks 1']);
+  });
+
+  it('also when it was the drop of a skipped move', () => {
+    const { adapter, engine, id, setMeter } = failsOnce();
+    engine.moveClip('c', 0.5, true);
+    expect(() => engine.updateTrack(id)).toThrow('gone');
+    setMeter();
+    expect(adapter.log).toEqual(['time', 'tracks 1']);
+  });
+
+  it('but not when sending one track has already sent them all', () => {
+    const arrangement = playedAt(single(120));
+    const adapter = mapAdapter();
+    const engine = new EditorEngine({ adapter, arrangement });
+    vi.spyOn(adapter, 'setTracks').mockImplementationOnce(() => {
+      throw new Error('gone');
+    });
+    expect(() => engine.moveClip('c', 0.5)).toThrow('gone');
+    adapter.log.length = 0;
+    engine.updateTrack(arrangement.getTracks()[0].id);
+    const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+    arrangement.setMusicalTime({ ...arrangement.musicalTime, meters });
+    expect(adapter.log).toEqual(['tracks 1', 'time']);
+  });
+});
+
+describe('an adapter kept for the next engine', () => {
+  it('does not go on looping', () => {
+    const adapter = mapAdapter();
+    const setLoop = vi.spyOn(adapter, 'setLoop');
+    const first = new EditorEngine({ adapter, arrangement: playedAt(single(120)) });
+    first.setLoopRegion(1, 2);
+    first.setLoopEnabled(true);
+    expect(setLoop).toHaveBeenLastCalledWith(true, 1, 2);
+    first.dispose({ keepAdapter: true });
+    expect(setLoop.mock.lastCall![0]).toBe(false);
+    const next = new EditorEngine({ adapter, arrangement: playedAt(single(120)) });
+    next.play(0);
+    expect(next.getState().isLoopEnabled).toBe(false);
+    expect(setLoop.mock.lastCall![0]).toBe(false);
+  });
+});
+
 describe('engine.setTempo()', () => {
   it('is a request to the arrangement, and keeps the time signatures', () => {
     const arrangement = createArrangement({ musicalTime: { tempos: [], meters: TIME.meters } });
