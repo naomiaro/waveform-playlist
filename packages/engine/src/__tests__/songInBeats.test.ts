@@ -59,6 +59,9 @@ describe('a song without an engine', () => {
 
 it('a clip saved with a tick is placed by its seconds, and that is said once', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  // Still loading: there is no beat to give it.
+  songOf({ id: 'c', start: 3, duration: 1, src: 'a.mp3', startTick: 960 } as never);
+  expect(warn).not.toHaveBeenCalled();
   for (let i = 0; i < 2; i++) {
     expect(placeOf(songOf({ ...clip(3), startTick: 960 } as never))).toEqual([3, 6]);
   }

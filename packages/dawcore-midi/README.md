@@ -31,7 +31,7 @@ const buffer = await file.arrayBuffer();
 const parsed = parseMidiFile(buffer, { flatten: true }); // merge all tracks into one
 ```
 
-Notes are in quarter notes from the beginning of the file: `{ midi, name, startBeat, durationBeats, velocity, channel }`. How long they sound follows from the song's tempo. `musicalTime` holds every tempo and time signature of the file, in the file's own ticks (`{ ppqn, tempos, meters }`); a list is empty when the file has none, a tempo that is not above 0 is left out with a warning, and so are time signatures a song cannot count in. Tracks without notes are filtered out.
+Notes are in quarter notes from the beginning of the file: `{ midi, name, startBeat, durationBeats, velocity, channel }`. How long they sound follows from the song's tempo. `musicalTime` holds every tempo and time signature of the file, in quarter notes too (`{ tempos: [{ beat, bpm }], meters: [{ beat, numerator, denominator }] }`); a list is empty when the file has none, a tempo that is not above 0 is left out with a warning, and so are time signatures a song cannot count in. Tracks without notes are filtered out.
 
 ## Loading tracks for an arrangement
 
@@ -97,7 +97,7 @@ Notes are in quarter notes, so no sample rate is passed and the tracks play on a
 ```typescript
 interface LoadMidiTracksOptions {
   flatten?: boolean; // merge all tracks in the file into one track (default false)
-  start?: number; // clip position on timeline, in seconds, 0 or more (default 0); the nearest tick of the file
+  start?: number; // clip position on timeline, in seconds, 0 or more (default 0)
   duration?: number; // clip duration in seconds, above 0 (default: end of the track's last note, at the song's tempo)
   // a number that is not finite rejects with a TypeError, one out of range with a RangeError,
   // before anything is fetched or read; a null start or duration was not given

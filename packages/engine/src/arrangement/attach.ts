@@ -1,6 +1,7 @@
 /**
- * The three points where something attaches to an arrangement: a context to
- * decode audio with, an engine's time base, and the playback of an editor.
+ * The points where something attaches to an arrangement: a context to decode
+ * audio with, an engine's time base, the playback of an editor and the failures
+ * a page is told of.
  *
  * They are reached through `Symbol.for` keys, not through `instanceof` or a
  * method name. An app whose own version of this package differs from the one

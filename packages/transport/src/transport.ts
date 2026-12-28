@@ -893,7 +893,8 @@ export class Transport {
 
   /** For `NativePlayoutAdapter`: plays at `time`, and refuses the calls below
    *  until it is told `null`. Throws, and changes nothing, for lists that are none
-   *  of a song's. Time signatures its ppqn cannot count are left out, with a warning. */
+   *  of a song's. When its ppqn cannot count one of the time signatures, none is
+   *  used: the metronome is in 4/4, with a warning. */
   protected _playForEngine(time: MusicalTime | null): void {
     if (time === null) {
       this._isEnginePlaying = false;
@@ -925,7 +926,7 @@ export class Transport {
   }
 
   /** The time signatures of a song in ticks. They are the metronome's and the
-   *  count-in's alone: a song plays on without those that have no whole ticks here. */
+   *  count-in's alone: when one has no whole ticks here, a song plays on with none. */
   private _meterMapOf(meters: MusicalTime['meters']): MeterMap {
     const meterMap = new MeterMap(this._ppqn);
     if (meters.length === 0) return meterMap;

@@ -1504,7 +1504,12 @@ export class ArrangementImpl implements Arrangement {
     ignored: readonly IgnoredTime[];
   } {
     given.forEach(assertValidTrackNumbers);
-    given.forEach(({ clips }) => clips.forEach((clip) => warnOfOldTicks(clip, 'clip')));
+    given.forEach(({ clips }) =>
+      clips.forEach((clip) => {
+        // One that is still loading has no beat to give: its seconds place it.
+        if (!isLoadingClip(clip)) warnOfOldTicks(clip, 'clip');
+      })
+    );
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
     const byBeat = clipsByBeat(held);

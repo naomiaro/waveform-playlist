@@ -48,7 +48,7 @@ export interface MidiLoadResult {
   /** IDs of the tracks added (no `<daw-track>` element is created), in MIDI track order. */
   readonly trackIds: readonly TrackId[];
   /**
-   * The tempos and time signatures of the file, in its own ticks, moved along with
+   * The tempos and time signatures of the file, in quarter notes, moved along with
    * `startTime`. `musicalTime` in the options says whether the song took them.
    */
   readonly musicalTime: MusicalTime;

@@ -74,8 +74,8 @@ export function snapSampleToBeats(
 
 /**
  * The tempo a musical snap value converts through: between seconds and ticks,
- * and the meters of the ticks. Both editors pass their own (dawcore's tempo
- * map, React's one bpm through `constantTempo`).
+ * and the meters of the ticks. React passes its one bpm through
+ * `constantTempo`; `<daw-editor>` snaps beats with `snapTickLine`.
  */
 export interface SnapTempo {
   ppqn: number;

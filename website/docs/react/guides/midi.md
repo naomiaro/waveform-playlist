@@ -97,7 +97,7 @@ addMidiTracks(arrangement, loaded);
 | `durationBeats` | Where the last note of the file ends, in quarter notes from its beginning       |
 | `name`          | The name in the file's header, or an empty string                               |
 
-The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more; the clips start on the nearest tick of the file) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `start` or `duration` outside its range rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; `stallTimeout` sets that time in milliseconds (`Infinity` for no limit), and a download that keeps arriving is never cut off. A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string or credentials, and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+The other options are `flatten` (merge all MIDI tracks of the file into one), `start` (seconds, 0 or more: where the clips start) and `duration` (seconds, above 0), and `name`, which names the track and its clip only when the file yields exactly one track (several tracks keep their own MIDI names). A `start` or `duration` outside its range rejects before anything is fetched or read: a `TypeError` for a value that is not a finite number (a numeric string such as `'2'` included), a `RangeError` for a number out of range; `undefined` and `null` are a `start` or `duration` that was not given. An aborted `signal` rejects with the signal's reason. A URL that receives no data for 30 seconds (no response yet, or no new bytes) rejects with an `Error` whose `name` is `'TimeoutError'`; `stallTimeout` sets that time in milliseconds (`Infinity` for no limit), and a download that keeps arriving is never cut off. A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string or credentials, and data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
 
 ### Tempos and Undo
 
@@ -113,7 +113,6 @@ The notes follow the song's tempo either way: they are in quarter notes, so a fi
 
 - **Undo steps:** one for the tracks and, before it, one for the tempos when the song takes them. The first Undo takes the tracks out, also while the song plays. The next one brings back the tempos, and waits until nothing plays. `{ undoable: false }` makes no steps.
 - **All or nothing:** when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
-- **Rounding:** the tempos of the song lie on ticks of its engine. A change of the file that falls between two of them moves to the nearest; with `ppqn: 960` a file at 480 or 960 ticks per quarter note keeps each one.
 
 `useMusicalTime(arrangement)` gives a component the tempos and time signatures the song has now, whoever set them.
 
@@ -146,8 +145,8 @@ const arrangement = useCreateArrangement(() => [
     kind: 'midi',
     clips: [
       createMidiClip({
-        startTick: 0, // Or `start`, in seconds
-        // With no `duration` or `durationTicks`, the clip ends with its last note
+        startBeat: 0, // Or `start`, in seconds
+        // With no `duration` or `durationBeats`, the clip ends with its last note
         name: 'Melody',
         midiNotes: [
           { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
@@ -305,7 +304,7 @@ npm install @dawcore/components @dawcore/midi
   import { createToneAdapter } from '@waveform-playlist/playout';
 
   const editor = document.getElementById('editor');
-  editor.adapter = createToneAdapter({ ppqn: 960 });
+  editor.adapter = createToneAdapter();
 
   const result = await editor.loadMidi('/music/song.mid');
   console.log('Loaded', result.trackIds.length, 'tracks of', result.name);
@@ -320,7 +319,7 @@ An editor with no tracks takes the tempos and time signatures of the file that i
 editor.loadMidi(source: string | File, options?: MidiLoadOptions): Promise<MidiLoadResult>;
 
 interface MidiLoadOptions {
-  startTime?: number;       // Timeline position in seconds, on the nearest tick of the file (default 0)
+  startTime?: number;       // Timeline position in seconds (default 0)
   signal?: AbortSignal;     // Cancels the fetch, the parse and the tracks waiting to enter — see "AbortSignal Scope" below
   stallTimeout?: number;    // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File is not timed
   undoable?: boolean;       // Left out: one undo step for all the call's tracks, and one before it for the tempos when the editor takes them (a user's load). false: no step, for content the page loads itself
@@ -384,7 +383,7 @@ const buffer = await response.arrayBuffer();
 const parsed = parseMidiFile(buffer);
 
 console.log(parsed.name); // Song name
-console.log(parsed.musicalTime.tempos); // Every tempo, { tick, bpm }; empty: 120 bpm
+console.log(parsed.musicalTime.tempos); // Every tempo, { beat, bpm }; empty: 120 bpm
 console.log(parsed.durationBeats); // Where the last note ends, in quarter notes
 console.log(parsed.tracks.length); // Number of tracks
 

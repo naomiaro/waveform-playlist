@@ -299,6 +299,9 @@ describe('<daw-annotation> live (entered in its track)', () => {
     const half = warn.mock.calls.filter((call) => String(call[0]).includes('only one of'));
     expect(half).toHaveLength(1);
     expect(String(half[0][0])).toContain('daw-annotation "t"');
+    t.endBeat = 5; // half still: told once
+    await (t as unknown as Updating).updateComplete;
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('only one of'))).toHaveLength(1);
     t.removeAttribute('end-beat');
     expect(ticks.annotations.find((x) => x.id === 't')).toEqual({
       id: 't',

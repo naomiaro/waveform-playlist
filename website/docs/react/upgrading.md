@@ -11,7 +11,130 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+
+## The song is counted in beats
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `annotations`, `playout`; `@dawcore/transport`.
+
+Apply this entry first. **The rest of this part uses the new names**, in its **Find** patterns too.
+
+A place in a song was a number of ticks, and how long a tick is depended on the audio engine: 192 to a quarter note with Tone.js, 960 with the native transport. A place is now a number of beats. A beat is a quarter note, counted from 0, in every time signature, so it means the same with every engine and before there is one.
+
+| In v18                                                                                 | Now                                                                                                                                                     |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startTick` of a clip                                                                  | `startBeat`                                                                                                                                             |
+| `startTick` and `endTick` of an annotation                                             | `startBeat` and `endBeat`                                                                                                                               |
+| `createClipFromTicks({ startTick, bpm, ppqn, … })`                                     | `createClipFromBeats({ startBeat, bpm, … })`                                                                                                            |
+| `createClipFromTicks({ startTick, ticksToSeconds, … })`                                | `createClipFromBeats({ startBeat, musicalTime, … })`, with `arrangement.musicalTime`                                                                    |
+| the type `CreateClipOptionsTicks`                                                      | `CreateClipOptionsBeats`                                                                                                                                |
+| `detectMeterChanges(beats, firstBeatTick, ppqn)`, which returned `MeterEntry[]`        | `detectMeterChanges(beats, firstBeat)`, which returns `MeterChange[]`: `{ beat, numerator, denominator }`                                               |
+| `isTickBasedAnnotation`, `changedTickBasedAnnotation`                                  | `isBeatBasedAnnotation`, `changedBeatBasedAnnotation`                                                                                                   |
+| `'startTick'` and `'endTick'`, values of `AnnotationTimeField`                         | `'startBeat'` and `'endBeat'`                                                                                                                           |
+| `ANNOTATION_LINK_THRESHOLD_TICKS`, `annotationMinDurationTicks(ppqn)`                  | removed: `moveAnnotationEdge()` moves an edge in either kind of list, with the right limits                                                             |
+| `engine.setTempo(bpm, atTick)`                                                         | `engine.setTempo(bpm, atBeat)`                                                                                                                          |
+| `ppqn` of `engine.getState()` (`EngineState`) and of the options of `new EditorEngine` | removed: the engine counts no ticks                                                                                                                     |
+| `ppqn` and `setPpqn()` of a `PlayoutAdapter`                                           | removed: an adapter of your own leaves both out                                                                                                         |
+| the property `ppqn` of the Tone.js adapter and of `NativePlayoutAdapter`               | removed; the option `ppqn` of both stays. `Tone.getTransport().PPQ` and `adapter.transport.ppqn` of the native adapter say what the transport counts in |
+
+`updateAnnotationBoundaries` has the same arguments as in v18, and works in whatever unit the list has its `start` and `end` in.
+
+**Find:** in TypeScript and JavaScript, in tests, and in saved projects (JSON):
+
+```bash
+grep -rnwE "startTick|endTick|createClipFromTicks|CreateClipOptionsTicks|detectMeterChanges|isTickBasedAnnotation|changedTickBasedAnnotation|ANNOTATION_LINK_THRESHOLD_TICKS|annotationMinDurationTicks|ppqn|setPpqn" src
+grep -rnE "setTempo\([^)]*," src
+```
+
+The second one finds the calls of `setTempo` with a place. TypeScript does not report those: a tick that is left there is read as a beat. The calls of a `Transport` of `@dawcore/transport` that no engine plays stay in ticks.
+
+The first one also finds names that stay: the option `ppqn` of `createToneAdapter()`, `useToneAdapter()` and `NativePlayoutAdapter`, and the `ppqn` of core's functions that draw a ruler or snap to its lines (`computeMusicalTicks`, `snapTickToGrid`, `ticksPerBeat`), which still count ticks.
+
+**Replace with:** the tick divided by the ppqn it was counted in:
+
+```ts
+// Before
+import { createClipFromTicks, detectMeterChanges } from '@waveform-playlist/core';
+
+const clip = createClipFromTicks({ audioBuffer, startTick: 3840, bpm: 120, ppqn: 960 });
+const meters = detectMeterChanges(beats, 0, 960); // [{ tick: 0, numerator: 3, denominator: 4 }]
+engine.setTempo(90, 7680);
+const verse = { id: 'verse', start: 2, end: 2.5, startTick: 768, endTick: 960, lines: ['Verse'] }; // at 192
+
+// After
+import { createClipFromBeats, detectMeterChanges } from '@waveform-playlist/core';
+
+const clip = createClipFromBeats({ audioBuffer, startBeat: 4, bpm: 120 });
+const meters = detectMeterChanges(beats, 0); // [{ beat: 0, numerator: 3, denominator: 4 }]
+engine.setTempo(90, 8);
+const verse = { id: 'verse', start: 2, end: 2.5, startBeat: 4, endBeat: 5, lines: ['Verse'] };
+```
+
+A beat places an audio clip only on a track with `timebase: 'beats'`; on any other its `start` does ([below](#audio-clips-stay-where-they-are-when-the-tempo-changes)).
+
+An annotation editor of your own that moved an edge in ticks:
+
+```ts
+// Before
+const next = updateAnnotationBoundaries(
+  {
+    annotationIndex,
+    newTime: newTick,
+    isDraggingStart: false,
+    annotations: list.map((a) => ({ ...a, start: a.startTick!, end: a.endTick! })),
+    duration: Infinity,
+    linkEndpoints: true,
+  },
+  {
+    linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
+    minDuration: annotationMinDurationTicks(ppqn),
+    endLimit: Infinity,
+  }
+);
+// … and then the ticks and seconds of `next` written back into the list
+
+// After: the end of one annotation, 0.5 s later, in beats or in seconds as the list is
+import { moveAnnotationEdge, tempoOf } from '@waveform-playlist/core';
+
+const next = moveAnnotationEdge(list, {
+  id: 'verse',
+  edge: 'end',
+  by: 0.5,
+  tempo: tempoOf(arrangement.musicalTime),
+  linkEndpoints: true,
+});
+```
+
+**A saved project** is converted once: `beat = tick / ppqn`, where `ppqn` is the one the ticks were counted in. That is 192 with the Tone.js adapter, unless your app gave `createToneAdapter()` a `ppqn`, and 960 with `NativePlayoutAdapter`, unless your app gave it one:
+
+```ts
+const SAVED_PPQN = 192;
+
+const clipInBeats = ({ startTick, ...clip }, ppqn) =>
+  startTick == null ? clip : { ...clip, startBeat: startTick / ppqn };
+
+const annotationInBeats = ({ startTick, endTick, ...annotation }, ppqn) => ({
+  ...annotation,
+  ...(startTick != null && { startBeat: startTick / ppqn }),
+  ...(endTick != null && { endBeat: endTick / ppqn }),
+});
+
+const tracks = saved.tracks.map((track) => ({
+  ...track,
+  clips: track.clips.map((clip) => clipInBeats(clip, SAVED_PPQN)),
+}));
+const annotations = saved.annotations.map((a) => annotationInBeats(a, SAVED_PPQN));
+```
+
+A clip that names its audio with `src` and has no `audioBuffer` yet is placed by its `start`, also with a `startBeat`, so save `start` as well, and give the arrangement the tempos of the project first. The notes of a MIDI clip have [a conversion of their own](#midi-notes-are-in-quarter-notes-startbeat-and-durationbeats).
+
+Data that still has ticks loads, and each item is placed by its seconds: a clip by its `start`, an annotation by its `start` and `end`, which makes it a seconds-based one. The console warns once for clips and once for annotations. A MIDI clip gets its beats from those seconds, at the tempo the song has when the clip enters, so give the arrangement its tempo first.
+
+What else you can see:
+
+- **An edit lands where it was put.** In v18 the `startTick` of a moved clip was the nearest tick, and the clip went there at the next tempo change. Its `startBeat` is on a much finer grid, 322,560 places to the beat, and is seldom a round number. To land on beats, use [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid). To compare two beats, compare core's `beatUnits(a)` and `beatUnits(b)`.
+- **A song needs no engine to follow its tempo.** `arrangement.setMusicalTime()` moves the clips on beats, the beat-based annotations and the loop at once, also before the first engine and between two. In v18 the tempo was the engine's.
+- **A clip has its `startBeat` as soon as it is in an arrangement.** In v18 it had no `startTick` before an engine was there.
 
 ## MIDI notes are in quarter notes: `startBeat` and `durationBeats`
 
@@ -19,7 +142,7 @@ The breaking changes since v18.0.0, and the changes a page or a test can observe
 
 A note said when it sounds in seconds, `time` and `duration`. It now says it in quarter notes, counted from where the notes of its clip begin: `startBeat` and `durationBeats`. One quarter note is 1 in every time signature. How long a note sounds follows from the tempos of the song, so notes stay on their beats when the tempo changes. In v18 they kept their seconds.
 
-A MIDI clip keeps its beats too. An arrangement holds its place, its length and its offset in ticks (`startTick`, `durationTicks`, `offsetTicks`) and works out `start`, `duration` and `offset`, in seconds, from them. Moved to a stretch with another tempo, the clip has another length in seconds.
+A MIDI clip keeps its beats too. An arrangement holds its place, its length and its offset in quarter notes (`startBeat`, `durationBeats`, `offsetBeats`) and works out `start`, `duration` and `offset`, in seconds, from them. Moved to a stretch with another tempo, the clip has another length in seconds.
 
 **Find:** the notes your app makes, saves or reads:
 
@@ -54,13 +177,13 @@ To know when a note is heard, ask core's `timedNotes(clip, songTempoOf(arrangeme
 
 `AudioClip` was the type of every clip. Now an `AudioClip` is an audio clip, a `MidiClip` a MIDI clip, and the clips of a track (`ClipTrack.clips`, `ArrangementTrack.clips`) are `TrackClip`: either of the two.
 
-| In v18                                                        | Now                                                                                                                                                |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`                          |
-| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startTick, … })`, in ticks of the engine; the length and the offset can be ticks too (`durationTicks`, `offsetTicks`) |
-| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                                       |
-| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                                        |
-| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                                         |
+| In v18                                                        | Now                                                                                                                           |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromBeats` throw a `TypeError` for `midiNotes`     |
+| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startBeat, … })`; the length and the offset can be in beats too (`durationBeats`, `offsetBeats`) |
+| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                  |
+| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                   |
+| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                    |
 
 - `createMidiClip` returns a `NewMidiClip`, whose times can be missing: only the song knows its tempo. The arrangement fills them in when the clip enters. To read `start` or `duration`, take the clip from `arrangement.getTracks()`. `createTrack` with such a clip gives a `NewTrack`, which `addTrack`, `setTracks`, `updateTrack` and `useCreateArrangement` take.
 - With no `duration` the clip ends with its last note, and is at least one quarter note long.
@@ -114,7 +237,6 @@ const endOf = (c: TrackClip) => c.start + c.duration;
 - `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`.
 - `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
 - It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
-- A `start` is moved to the nearest tick of the file.
 - `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.
 
 **Find:**
@@ -222,7 +344,7 @@ A `<Clip>` you render yourself for a MIDI clip that can be dragged takes the new
 
 **Package:** `@waveform-playlist/engine`. For an app that calls them itself, without an arrangement.
 
-`constrainClipDrag`, `constrainBoundaryTrim`, `splitClip` and `canSplitAt` have a new last argument, the tempo of the song: `songTempoOf(arrangement)`, or core's `tempoOf(musicalTime, ppqn)`. A MIDI clip is moved, trimmed and split on whole ticks; an audio clip as before.
+`constrainClipDrag`, `constrainBoundaryTrim`, `splitClip` and `canSplitAt` have a new last argument, the tempo of the song: `songTempoOf(arrangement)`, or core's `tempoOf(musicalTime)`. A MIDI clip is judged in beats, since its length in seconds depends on where it is; an audio clip in seconds, as before.
 
 **Find:**
 
@@ -879,25 +1001,25 @@ setLoopRegion(loopStart, loopEnd); // the values from before the change
 
 For a loop that is set during a selection or an annotation there is nothing to replace.
 
-## Tick-based annotations can be edited: a drag, a boundary key and an action button change their ticks
+## Beat-based annotations can be edited: a drag, a boundary key and an action button change their beats
 
 **Packages:** `@waveform-playlist/browser`, `annotations`.
 
-Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}`) now move the `startTick` and `endTick` of a tick-based annotation (one with both), as in `<daw-editor>`. In v18 they changed nothing and wrote a warning.
+Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}`) now move the `startBeat` and `endBeat` of a beat-based annotation (one with both), as in `<daw-editor>`. In v18 they changed nothing and wrote a warning.
 
-An action button of the list may change `startTick` and `endTick` too, or turn a list from one kind into the other. One that changes only the seconds of a tick-based annotation is still refused, with a warning that names the ticks.
+An action button of the list may change `startBeat` and `endBeat` too, or turn a list from one kind into the other. One that changes only the seconds of a beat-based annotation is still refused, with a warning that names the beats.
 
-Without a tempo, all of these are refused as in v18, with a new text: before the engine is ready, between two engines, and always under `MediaElementProvider`.
+Under `MediaElementProvider` there is no tempo, and all of these are refused as in v18, with a new text.
 
-If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a tick-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
+If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a beat-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
 
-**Find:** tick-based annotations, their buttons, and code that waits for the old warning:
+**Find:** beat-based annotations, their buttons, and code that waits for the old warning:
 
 ```bash
-grep -rnE "startTick|endTick|AnnotationAction|edits seconds-based annotations only" src
+grep -rnE "startBeat|endBeat|AnnotationAction|edits seconds-based annotations only" src
 ```
 
-**Replace with:** nothing, if the user may edit them. To keep a tick-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the ticks instead:
+**Replace with:** nothing, if the user may edit them. To keep a beat-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the beats instead:
 
 ```tsx
 // Before
@@ -905,21 +1027,21 @@ action: (annotation) => {
   annotation.end += 0.01;
 },
 
-// After, in a tick-based list
+// After, in a beat-based list
 action: (annotation) => {
-  annotation.endTick! += 48;
+  annotation.endBeat! += 0.25; // a 16th note
 },
 ```
 
-## Tick-based annotations stay on their beats when the tempo changes
+## Beat-based annotations stay on their beats when the tempo changes
 
 **Packages:** `@waveform-playlist/browser`, `core`.
 
-Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startTick` and `endTick` now follow the engine's tempo, tempos set at a tick included, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also derived when an engine is ready and after each change of the store, so `start` and `end` that do not match the ticks at the tempo are replaced. The ticks count in the adapter's `ppqn` (192 for the Tone.js adapter, unless you give it another).
+Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startBeat` and `endBeat` now follow the tempos of the arrangement, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also worked out when the provider mounts and after each change of the store, so `start` and `end` that do not match the beats at the tempo are replaced.
 
 The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
 
-When your app writes only the seconds of a tick-based annotation, they are put back, with one warning per annotation: set `startTick` and `endTick`. An older list put back after a tempo change gives the warning too, and gets the seconds of the new tempo.
+When your app writes only the seconds of a beat-based annotation, they are put back, with one warning per annotation: set `startBeat` and `endBeat`. An older list put back after a tempo change gives the warning too, and gets the seconds of the new tempo.
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 
@@ -928,7 +1050,7 @@ Seconds-based annotations, and `MediaElementProvider`, are as before.
 **Find:**
 
 ```bash
-grep -rnwE "startTick|endTick|setTempo|beforeChange" src
+grep -rnwE "startBeat|endBeat|setTempo|setMusicalTime|beforeChange" src
 ```
 
 **Replace with:** code of yours that writes the new seconds after a tempo change goes:
@@ -937,22 +1059,22 @@ grep -rnwE "startTick|endTick|setTempo|beforeChange" src
 // Before
 engine.setTempo(140);
 annotationStore.update((current) =>
-  current.map((a) => ({ ...a, start: toSeconds(a.startTick), end: toSeconds(a.endTick) }))
+  current.map((a) => ({ ...a, start: toSeconds(a.startBeat), end: toSeconds(a.endBeat) }))
 );
 
 // After
 engine.setTempo(140);
 ```
 
-A `beforeChange` that locks tick-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the ticks and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
+A `beforeChange` that locks beat-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the beats and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
 
 ```tsx
 const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
   a.id === b?.id &&
-  a.startTick != null &&
-  a.startTick === b.startTick &&
-  a.endTick != null &&
-  a.endTick === b.endTick &&
+  a.startBeat != null &&
+  a.startBeat === b.startBeat &&
+  a.endBeat != null &&
+  a.endBeat === b.endBeat &&
   a.lines.join('\n') === b.lines.join('\n');
 
 const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
@@ -990,8 +1112,8 @@ grep -rnw "beforeChange" src
 - **A native transport that an engine plays refuses your changes.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw. In v18 the transport played the clips at their new places while the editor drew them at the old ones. A transport without an engine is as before.
 - **What you set on an adapter before its engine is replaced** by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or `transport.setMeter()` in `createAdapter`.
 - **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own Transport runs at them too ([its own entry](#tonejss-transport-runs-at-the-tempos-of-the-arrangement)).
-- **A `bpm` you give the engine moves the clips** that are [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
-- **`engine.setTempo(bpm)` without a tick is ignored on a timeline with several tempos,** with a warning. A tick that is not a whole number throws a `RangeError`.
+- **A `bpm` you give the engine moves the clips** that are [placed by beats](#audio-clips-stay-where-they-are-when-the-tempo-changes) to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
+- **`engine.setTempo(bpm)` without a beat is ignored on a timeline with several tempos,** with a warning.
 - `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 - An adapter that throws on the tempos while an engine is built stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine.
 
@@ -1013,16 +1135,15 @@ engine.setTempo(100, 0); // for the clips
 
 // After
 arrangement.setMusicalTime({
-  ppqn: 960, // the native transport's, which the ticks were counted in
   tempos: [
-    { tick: 0, bpm: 100 },
-    { tick: 7680, bpm: 80 },
+    { beat: 0, bpm: 100 },
+    { beat: 8, bpm: 80 }, // tick 7680 at the 960 of the native transport
   ],
-  meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
 });
 ```
 
-`ppqn` says what the ticks are counted in, and the engine reads them in its own. Left out, they are the engine's. To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
+To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
 
 ## The tempo changes only while nothing plays
 
@@ -1030,7 +1151,7 @@ arrangement.setMusicalTime({
 
 `arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved (`await stopRecording()` of `useIntegratedRecording`). Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
 
-At rest the paused or stopped cursor, the place Stop returns to and the selection now keep their beats, as the loop and the clips placed by ticks do. In v18 they kept their seconds, so Play after a pause went on from another beat.
+At rest the paused or stopped cursor, the place Stop returns to and the selection now keep their beats, as the loop and the clips placed by beats do. In v18 they kept their seconds, so Play after a pause went on from another beat.
 
 **Find:**
 
@@ -1050,35 +1171,35 @@ engine.setTempo(140);
 await play(); // from the same beat
 ```
 
-A paused play of a tick-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
+A paused play of a beat-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
 
 ## Audio clips stay where they are when the tempo changes
 
 **Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core`.
 
-`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'ticks'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'ticks'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
+`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'beats'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'beats'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
 
-On a track placed by ticks only the ticks count: `updateTrack` with a clip whose `start` changed and whose `startTick` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its tick at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startTick` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
+On a track placed by beats only the beats count: `updateTrack` with a clip whose `start` changed and whose `startBeat` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its beat at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startBeat` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
 
-**Find:** tempo changes, clips placed in ticks, and tracks given back with changed clips:
+**Find:** tempo changes, clips placed in beats, and tracks given back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick|updateTrack\(|\.setTracks\(" src
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromBeats|startBeat|updateTrack\(|\.setTracks\(" src
 ```
 
-**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromTicks`, which keep their tick only on a track placed by ticks:
+**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromBeats`, which keep their beat only on a track placed by beats:
 
 ```tsx
 // Before
 const track = createTrack({ name: 'Drum loop', clips });
 
 // After
-const track = createTrack({ name: 'Drum loop', timebase: 'ticks', clips });
+const track = createTrack({ name: 'Drum loop', timebase: 'beats', clips });
 ```
 
-With an engine of your own, `new EditorEngine({ adapter, audioTimebase: 'ticks' })` keeps all audio on its beats, as before.
+With an engine of your own, `new EditorEngine({ adapter, audioTimebase: 'beats' })` keeps all audio on its beats, as before.
 
-For a clip placed by ticks that gets another `start`, leave its tick out:
+For a clip placed by beats that gets another `start`, leave its beat out:
 
 ```tsx
 // Before
@@ -1091,7 +1212,7 @@ arrangement.updateTrack(trackId, (track) => ({
 arrangement.updateTrack(trackId, (track) => ({
   ...track,
   clips: track.clips.map((clip) =>
-    clip.id === clipId ? { ...clip, start: 9, startTick: undefined } : clip
+    clip.id === clipId ? { ...clip, start: 9, startBeat: undefined } : clip
   ),
 }));
 ```
@@ -1123,10 +1244,10 @@ Tone.getTransport().bpm.value = 90;
 engine.setTempo(90);
 
 // After
-arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ tick: 0, bpm: 90 }] });
+arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm: 90 }] });
 ```
 
-Make your parts after the adapter, and count ticks in its `ppqn`: [Your own Tone.js parts beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
+Make your parts after the adapter, and count the ticks of a part (`"192i"`) in its `ppqn`: [Your own Tone.js parts beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
 
 ## A `PlayoutAdapter` is told the tempo and is not asked for it
 
@@ -1134,7 +1255,7 @@ Make your parts after the adapter, and count ticks in its `ppqn`: [Your own Tone
 
 `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact` and `previewTempo` are gone from the `PlayoutAdapter` interface, from the Tone.js adapter and from `NativePlayoutAdapter`, and so is `Transport.tickToTimeWithTempo()`. The engine converts with the arrangement's tempos.
 
-An adapter of your own needs none of them: its clips, notes and loop come in seconds, and again when a tempo moves them. One that uses the tempo itself, for a metronome say, has the new optional method `setMusicalTime(time)`. It is called before the tracks of a new engine and before each change, and with `null` when the engine lets go of the adapter.
+An adapter of your own needs none of them: its clips and its loop come in seconds, and again when a tempo moves them. One that uses the tempo itself, for a metronome or for MIDI notes, has the new optional method `setMusicalTime(time)`, which hands it every tempo and time signature in beats. The notes of a clip are in beats: `timedNotes(clip, tempoOf(time))` of core gives their seconds. It is called before the tracks of a new engine and before each change, and with `null` when the engine lets go of the adapter.
 
 **Find:** each name by itself. Calls on a `Transport` that no engine plays (`transport.setTempo()`, `setMeter()`) stay.
 
@@ -1164,12 +1285,11 @@ import { tempoOf } from '@waveform-playlist/core';
 engine.setTempo(140);
 arrangement.setMusicalTime({
   ...arrangement.musicalTime,
-  meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
 });
-const tempo = tempoOf(arrangement.musicalTime, adapter.ppqn);
-const seconds = tempo.ticksToSeconds(3840);
-const exact = tempo.secondsToTicks(seconds);
-const tick = Math.round(exact);
+const tempo = tempoOf(arrangement.musicalTime);
+const seconds = tempo.beatToSeconds(4); // tick 3840 at 960
+const beat = tempo.secondsToBeat(seconds); // not rounded
 ```
 
 `previewTempo(bpm, atTick)` and `tickToTimeWithTempo()`: `tempoOf()` with the tempos you want to try. In an adapter of your own:
@@ -1182,7 +1302,7 @@ setTempo(bpm: number, atTick?: number) {
 
 // After
 setMusicalTime(time: MusicalTime | null) {
-  if (time) this.metronome.setTempos(time.tempos); // empty: 120 bpm
+  if (time) this.metronome.setTempos(time.tempos); // { beat, bpm }, empty: 120 bpm
 }
 ```
 
@@ -1252,7 +1372,7 @@ npm install @waveform-playlist/playout@^15.0.0 @waveform-playlist/engine@^16.0.0
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-A tempo change is not an undo step, unless you ask for one ([above](#an-undo-can-wait-until-playback-stops)). An undo, a redo or an aborted transaction after one now puts each clip that is [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'ticks'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
+A tempo change is not an undo step, unless you ask for one ([above](#an-undo-can-wait-until-playback-stops)). An undo, a redo or an aborted transaction after one now puts each clip that is [placed by beats](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'beats'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same.
 
 **Find:**
 
@@ -1360,7 +1480,7 @@ function KeepRange({ source, start, end }: { source: string; start: number; end:
 
 **Packages:** `@waveform-playlist/browser`.
 
-When your app changes `start`, `end`, `startTick` or `endTick` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or, without `preview`, stays where the drag had it when your app's times cover that place. (With `preview` the store still has the neighbour there, and refuses times over it with its `TypeError`, as in v18.) In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+When your app changes `start`, `end`, `startBeat` or `endBeat` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or, without `preview`, stays where the drag had it when your app's times cover that place. (With `preview` the store still has the neighbour there, and refuses times over it with its `TypeError`, as in v18.) In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
 
 Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
 
@@ -2456,7 +2576,7 @@ import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
 
 - **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
 - **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
-- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, but for an edge in a tick-based list those of the engine: the two differ where the engine has another tempo or several. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, but for an edge in a beat-based list those of the song: the two differ where the song has another tempo or several. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
 - **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
 - **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. The item then moves once the finger has moved more than 3 px, as with a mouse; before, with the first pixel. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
 - **A pointer that is where it pressed moves nothing**, also after a drag out and back. A clip, a trim handle or an annotation's edge off the snap grid that was picked up and held jumped to the grid.
