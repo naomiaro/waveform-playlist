@@ -21,6 +21,7 @@ function makeHost() {
     _hasAnnotationTempo: boolean;
     _ticksToSeconds: ReturnType<typeof vi.fn>;
     _annotationTrackDropped: ReturnType<typeof vi.fn>;
+    _isAnnotationEdgeHeld: boolean;
     _annotationsChanged: ReturnType<typeof vi.fn>;
     _committedAnnotations(track: unknown, list: unknown): unknown;
   };
@@ -35,6 +36,7 @@ function makeHost() {
     _hasAnnotationTempo: true,
     _ticksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
     _annotationTrackDropped: vi.fn(),
+    _isAnnotationEdgeHeld: false,
     _annotationsChanged: vi.fn(),
     _committedAnnotations: (_track: unknown, list: unknown) => list,
   });

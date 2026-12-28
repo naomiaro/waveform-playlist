@@ -156,6 +156,12 @@ export class DawAnnotationTrackElement extends LitElement {
    *  tick-based annotation is then refused: in an editor its seconds follow
    *  its ticks. */
   _isDrawnByEditor = false;
+  /**
+   * @internal Connected since the editor last registered it: a removal the
+   * editor reads then took the track out and put it back, which a
+   * `moveBefore()` does not.
+   */
+  _isConnectedAnew = false;
 
   /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
    *  the same until a change) and `subscribe()`. The page changes annotations
@@ -508,6 +514,24 @@ export class DawAnnotationTrackElement extends LitElement {
       delete (this as Record<string, unknown>)['annotationShortcuts'];
       this.annotationShortcuts = value as AnnotationShortcutMap | null;
     }
+    this._isConnectedAnew = true;
+    this._announceConnected();
+    // On connect the track reads its children (an upgrade of this
+    // track gives its observer no record of the children it already has).
+    this._owner.flush();
+  }
+
+  /**
+   * A move with `Node.moveBefore()`: the browser calls this instead of
+   * `disconnectedCallback` and `connectedCallback`. The track announces its
+   * new place, which can be in another editor.
+   */
+  connectedMoveCallback(): void {
+    this._announceConnected();
+  }
+
+  /** Tells the editor this element is here (a connect or a `moveBefore()`), once its listener is there. */
+  private _announceConnected(): void {
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-annotation-track-connected', {
@@ -517,9 +541,6 @@ export class DawAnnotationTrackElement extends LitElement {
         })
       );
     }, 0);
-    // On connect the track reads its children (an upgrade of this
-    // track gives its observer no record of the children it already has).
-    this._owner.flush();
   }
 }
 
