@@ -25,8 +25,8 @@ afterEach(() => {
 });
 
 const CLIP =
-  '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="2" fade-in="0.5" ' +
-  'fade-out="1"></daw-clip></daw-track>';
+  '<daw-track name="T"><daw-audio-clip src="/a.wav" start="0" duration="2" fade-in="0.5" ' +
+  'fade-out="1"></daw-audio-clip></daw-track>';
 
 async function mount(attributes: string, options: { hold?: boolean } = {}): Promise<any> {
   const fake = makeFakeAdapter();

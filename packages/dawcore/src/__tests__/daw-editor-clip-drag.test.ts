@@ -22,7 +22,7 @@ import { isLoadingClip } from '@waveform-playlist/core';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 type Editor = HTMLElement & {
@@ -54,14 +54,14 @@ async function setup(): Promise<{ editor: Editor; a: string; b: string }> {
       e.setAttribute('samples-per-pixel', String(SPP));
     },
     html:
-      '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-      '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
+      '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>',
   });
   const editor = mounted as unknown as Editor;
   editors.push(editor);
   await settle(mounted);
   await editor.updateComplete;
-  const [a, b] = [...editor.querySelectorAll('daw-clip')].map(
+  const [a, b] = [...editor.querySelectorAll('daw-audio-clip')].map(
     (c) => (c as unknown as { clipId: string }).clipId
   );
   return { editor, a, b };

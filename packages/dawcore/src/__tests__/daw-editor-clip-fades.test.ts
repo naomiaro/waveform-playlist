@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // #489: a clip's declared fades reach the arrangement's LoadingClip and
 // loaded AudioClip, each fade with its own curve type; updateClip and live
-// <daw-clip> sets change only the fades they name, and zero means no fade.
+// <daw-audio-clip> sets change only the fades they name, and zero means no fade.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { DEFAULT_FADE_TYPE, isLoadingClip } from '@waveform-playlist/core';
 import {
@@ -61,10 +61,10 @@ async function mount(
 
 const track = (clip: string) => '<daw-track name="T">' + clip + '</daw-track>';
 const CLIP_WITH_FADES = track(
-  '<daw-clip src="/a.wav" start="0" duration="2" fade-in="0.5" fade-out="1" ' +
-    'fade-in-type="sCurve" fade-out-type="exponential"></daw-clip>'
+  '<daw-audio-clip src="/a.wav" start="0" duration="2" fade-in="0.5" fade-out="1" ' +
+    'fade-in-type="sCurve" fade-out-type="exponential"></daw-audio-clip>'
 );
-const PLAIN_CLIP = track('<daw-clip src="/a.wav" duration="2"></daw-clip>');
+const PLAIN_CLIP = track('<daw-audio-clip src="/a.wav" duration="2"></daw-audio-clip>');
 
 const warnSpy = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 const warned = (spy: ReturnType<typeof warnSpy>, text: string) =>
@@ -73,7 +73,7 @@ const warned = (spy: ReturnType<typeof warnSpy>, text: string) =>
 describe('clip fades in the arrangement (#489)', () => {
   it('carries each fade with its own type into the LoadingClip and the loaded AudioClip', async () => {
     const { editor, held } = await mount(CLIP_WITH_FADES, { hold: '/a.wav' });
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const loading = clipOf(editor);
     expect(isLoadingClip(loading as never)).toBe(true);
     expect(loading.fadeIn).toEqual({ duration: 0.5, type: 'sCurve' });
@@ -101,10 +101,10 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a fade declared with no type has no type field, and reads as DEFAULT_FADE_TYPE', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5"></daw-clip>')
+      track('<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5"></daw-audio-clip>')
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
     expect(clipEl.fadeInType).toBe(DEFAULT_FADE_TYPE);
     expect(clipEl.fadeOutType).toBe(DEFAULT_FADE_TYPE);
@@ -113,11 +113,11 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a clip with only a fade-out reads its own type, not a fade-in one', async () => {
     const { editor } = await mount(
       track(
-        '<daw-clip src="/a.wav" duration="2" fade-out="1" fade-out-type="exponential"></daw-clip>'
+        '<daw-audio-clip src="/a.wav" duration="2" fade-out="1" fade-out-type="exponential"></daw-audio-clip>'
       )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     expect(clipOf(editor).fadeIn).toBeUndefined();
     expect(clipOf(editor).fadeOut).toEqual({ duration: 1, type: 'exponential' });
     expect(clipEl.fadeInType).toBe(DEFAULT_FADE_TYPE);
@@ -134,12 +134,12 @@ describe('clip fades in the arrangement (#489)', () => {
     const warn = warnSpy();
     const { editor, held } = await mount(
       track(
-        `<daw-clip src="/a.wav" duration="1" fade-in="0" fade-in-type="${OTHER_TYPE}" ` +
-          'fade-out-type="exponential"></daw-clip>'
+        `<daw-audio-clip src="/a.wav" duration="1" fade-in="0" fade-in-type="${OTHER_TYPE}" ` +
+          'fade-out-type="exponential"></daw-audio-clip>'
       ),
       { hold: '/a.wav' }
     );
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const loading = clipOf(editor);
     expect('fadeIn' in loading).toBe(false);
     expect('fadeOut' in loading).toBe(false);
@@ -162,7 +162,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a type set from code on a live clip with no such fade is refused: nothing changes, nothing is kept', async () => {
     const { editor } = await mount(PLAIN_CLIP);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const tracksBefore = editor._arrangement.getTracks();
     const warn = warnSpy();
 
@@ -185,10 +185,10 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('setting the type a property already reads is a silent no-op', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-out="1"></daw-clip>')
+      track('<daw-audio-clip src="/a.wav" duration="2" fade-out="1"></daw-audio-clip>')
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const tracks = editor._arrangement.getTracks();
     const warn = warnSpy();
     // `clip.fadeInType = clip.fadeInType`, through a variable for no-self-assign.
@@ -210,12 +210,12 @@ describe('clip fades in the arrangement (#489)', () => {
     const warn = warnSpy();
     const { editor } = await mount(
       track(
-        `<daw-clip src="/a.wav" duration="2" fade-in-type="${OTHER_TYPE}" ` +
-          'fade-out-type="exponential"></daw-clip>'
+        `<daw-audio-clip src="/a.wav" duration="2" fade-in-type="${OTHER_TYPE}" ` +
+          'fade-out-type="exponential"></daw-audio-clip>'
       )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     expect(clipOf(editor).fadeIn).toBeUndefined();
     expect(warned(warn, `fade-in-type "${OTHER_TYPE}" waits for a fade-in`)).toBe(true);
 
@@ -257,10 +257,10 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a waiting type is handed over only with a length above 0: a 0 length or another edit warns nothing', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in-type="sCurve"></daw-clip>')
+      track('<daw-audio-clip src="/a.wav" duration="2" fade-in-type="sCurve"></daw-audio-clip>')
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const warn = warnSpy();
     editor.updateClip(clipEl.clipId, { fadeIn: 0 });
     clipEl.fadeIn = 0;
@@ -276,10 +276,12 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a default type attribute where there is no fade warns nothing, at load or live', async () => {
     const warn = warnSpy();
     const { editor } = await mount(
-      track(`<daw-clip src="/a.wav" duration="2" fade-in-type="${DEFAULT_FADE_TYPE}"></daw-clip>`)
+      track(
+        `<daw-audio-clip src="/a.wav" duration="2" fade-in-type="${DEFAULT_FADE_TYPE}"></daw-audio-clip>`
+      )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     clipEl.setAttribute('fade-out-type', DEFAULT_FADE_TYPE);
     expect(warn).not.toHaveBeenCalled();
     expect(clipOf(editor).fadeIn).toBeUndefined();
@@ -288,10 +290,12 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a default type attribute on an untyped live fade-in is stored as written, one undo step; from code it is a no-op', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-clip>')
+      track(
+        '<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-audio-clip>'
+      )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const tracks = editor._arrangement.getTracks();
     clipEl.fadeOutType = DEFAULT_FADE_TYPE;
     expect(editor._arrangement.getTracks()).toBe(tracks);
@@ -305,10 +309,12 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a default type attribute on an untyped live fade-out is stored as written, one undo step', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-clip>')
+      track(
+        '<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-audio-clip>'
+      )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     clipEl.setAttribute('fade-out-type', DEFAULT_FADE_TYPE);
     expect(clipOf(editor).fadeOut).toEqual({ duration: 1, type: DEFAULT_FADE_TYPE });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
@@ -319,10 +325,12 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a type attribute on an untyped live fade-out is stored, one undo step; linear from code on an untyped fade is stored too', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-clip>')
+      track(
+        '<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5" fade-out="1"></daw-audio-clip>'
+      )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     clipEl.setAttribute('fade-out-type', 'sCurve');
     expect(clipOf(editor).fadeOut).toEqual({ duration: 1, type: 'sCurve' });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
@@ -338,7 +346,7 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a type property set before the clip enters, with no fade declared, is refused and never applies', async () => {
     const warn = warnSpy();
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement('daw-audio-clip') as any;
     clipEl.setAttribute('src', '/a.wav');
     clipEl.setAttribute('duration', '2');
     clipEl.fadeInType = OTHER_TYPE;
@@ -357,7 +365,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a length and a type given together in one request make the fade, one undo step', async () => {
     const { editor } = await mount(PLAIN_CLIP);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     editor.updateClip(clipEl.clipId, { fadeIn: 0.25, fadeInType: 'sCurve' });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.25, type: 'sCurve' });
     expect(clipOf(editor).fadeOut).toBeUndefined();
@@ -407,7 +415,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('asking for the fade a clip has already changes nothing: no undo step', async () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const tracks = editor._arrangement.getTracks();
     clipEl.fadeInType = 'sCurve';
     clipEl.setAttribute('fade-out', '1');
@@ -419,7 +427,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a fade of length 0 the arrangement holds stays as it is through other edits', async () => {
     const { editor } = await mount(PLAIN_CLIP);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const id = clipEl.clipId;
     editor.arrangement.updateTrack(editor._arrangement.getTracks()[0].id, (t: any) => ({
       ...t,
@@ -433,7 +441,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('a request for one fade type changes only that fade, keeping its length', async () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const fadeOut = clipOf(editor).fadeOut;
     editor.updateClip(clipEl.clipId, { fadeInType: 'logarithmic' });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'logarithmic' });
@@ -448,7 +456,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it("'linear' asked for is stored as asked; asked again it changes nothing; null takes it off", async () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     editor.updateClip(clipEl.clipId, { fadeInType: 'linear' });
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'linear' });
     expect(clipEl.fadeInType).toBe('linear');
@@ -467,14 +475,16 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('a fade-in-type="linear" attribute is kept on the fade as written', async () => {
     const { editor } = await mount(
-      track('<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-in-type="linear"></daw-clip>')
+      track(
+        '<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5" fade-in-type="linear"></daw-audio-clip>'
+      )
     );
     await settle(editor);
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5, type: 'linear' });
   });
 
   it('a type property set before the clip enters, with its fade declared, enters with the clip', async () => {
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement('daw-audio-clip') as any;
     clipEl.setAttribute('src', '/a.wav');
     clipEl.setAttribute('duration', '2');
     clipEl.setAttribute('fade-in', '0.5');
@@ -498,7 +508,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('removing a type attribute, or setting null, takes the type off the fade and keeps its length', async () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const fadeOut = clipOf(editor).fadeOut;
     clipEl.removeAttribute('fade-in-type');
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
@@ -528,7 +538,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('an edit of other fields keeps both fades as they are, mixed types included', async () => {
     const { editor } = await mount(PLAIN_CLIP);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const id = clipEl.clipId;
     // Set through the arrangement, as the React editor or an app would.
     editor.arrangement.updateTrack(editor._arrangement.getTracks()[0].id, (t: any) => ({
@@ -582,12 +592,12 @@ describe('clip fades in the arrangement (#489)', () => {
     const warn = warnSpy();
     const { editor } = await mount(
       track(
-        '<daw-clip src="/a.wav" duration="2" fade-in="0.5" fade-in-type="bogus" ' +
-          'fade-out="1" fade-out-type="sCurve"></daw-clip>'
+        '<daw-audio-clip src="/a.wav" duration="2" fade-in="0.5" fade-in-type="bogus" ' +
+          'fade-out="1" fade-out-type="sCurve"></daw-audio-clip>'
       )
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     // Declared: refused, so the fade enters with no type.
     expect(clipOf(editor).fadeIn).toEqual({ duration: 0.5 });
     expect(warned(warn, 'fade-in-type the string "bogus" is invalid')).toBe(true);
@@ -611,7 +621,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('an invalid fade length through updateClip is refused and changes nothing', async () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const tracks = editor._arrangement.getTracks();
     const warn = warnSpy();
     editor.updateClip(clipEl.clipId, { fadeOut: -1 });
@@ -623,7 +633,7 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('clearing a fade on a clip still loading leaves no fade key, one undo step', async () => {
     const { editor, held } = await mount(CLIP_WITH_FADES, { hold: '/a.wav' });
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     editor.updateClip(clipEl.clipId, { fadeIn: 0 });
     let loading = clipOf(editor);
     expect(isLoadingClip(loading as never)).toBe(true);
@@ -647,7 +657,7 @@ describe('clip fades in the arrangement (#489)', () => {
 
   it('updateClip changes fades on a loading clip, one undo step, and its audio arrives with them', async () => {
     const { editor, held } = await mount(PLAIN_CLIP, { hold: '/a.wav' });
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     editor.updateClip(clipEl.clipId, {
       fadeIn: 0.25,
       fadeOut: 0.5,
@@ -674,7 +684,7 @@ describe('clip fades in the arrangement (#489)', () => {
   it('updateClip changes fades on a loaded clip, clears one at 0, and the adapter sees them', async () => {
     const { editor, fake } = await mount(CLIP_WITH_FADES);
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const clipId = clipEl.clipId;
     const updateTrack = fake.adapter.updateTrack as unknown as {
       mockClear: () => void;
@@ -705,7 +715,7 @@ describe('clip fades in the arrangement (#489)', () => {
     const { editor } = await mount(CLIP_WITH_FADES);
     await settle(editor);
     const trackId = editor._arrangement.getTracks()[0].id;
-    const clipEl = editor.querySelector('daw-clip') as any;
+    const clipEl = editor.querySelector('daw-audio-clip') as any;
     const id = await editor.addClip(trackId, {
       src: '/b.wav',
       start: 3,
@@ -757,22 +767,14 @@ describe('clip fades in the arrangement (#489)', () => {
     await trackId;
   });
 
-  it('stores fades on a MIDI clip, per fade, and updateClip changes them', async () => {
+  it('a <daw-midi-clip> has no fades: the attributes declare nothing', async () => {
     const { editor } = await mount(
-      '<daw-track name="M" kind="midi"><daw-clip duration="1" fade-in="0.25" ' +
-        'fade-in-type="sCurve"></daw-clip></daw-track>'
+      '<daw-track name="M" kind="midi"><daw-midi-clip duration="1" fade-in="0.25" ' +
+        'fade-in-type="sCurve"></daw-midi-clip></daw-track>'
     );
     await settle(editor);
-    const clipEl = editor.querySelector('daw-clip') as any;
-    clipEl.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
-    await tick(2);
-    await settle(editor);
-    expect(clipOf(editor).fadeIn).toEqual({ duration: 0.25, type: 'sCurve' });
-    const fadeIn = clipOf(editor).fadeIn;
-    editor.updateClip(clipEl.clipId, { fadeOut: 0.2, fadeOutType: 'exponential' });
-    expect(clipOf(editor).fadeIn).toBe(fadeIn);
-    expect(clipOf(editor).fadeOut).toEqual({ duration: 0.2, type: 'exponential' });
-    editor.updateClip(clipEl.clipId, { fadeIn: 0 });
-    expect('fadeIn' in clipOf(editor)).toBe(false);
+    expect(editor.querySelector('daw-midi-clip')).not.toHaveProperty('fadeIn');
+    expect(clipOf(editor)).not.toHaveProperty('fadeIn');
+    expect(editor.tracks[0].clips[0]).not.toHaveProperty('fadeInType');
   });
 });

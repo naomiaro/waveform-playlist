@@ -5,11 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../elements/daw-annotation';
-import '../elements/daw-clip';
+import '../elements/daw-audio-clip';
 import '../elements/daw-track';
 import '../index';
 import type { DawAnnotationElement } from '../elements/daw-annotation';
-import type { DawClipElement } from '../elements/daw-clip';
+import type { DawAudioClipElement } from '../elements/daw-audio-clip';
 import type { DawTrackElement } from '../elements/daw-track';
 import {
   makeAudioFile,
@@ -42,8 +42,8 @@ describe('generated ids on a page without crypto.randomUUID', () => {
     expect(track.trackId).toMatch(new RegExp(`^track_${UUID_V7}$`));
   });
 
-  it('a <daw-clip> gets a clip id', () => {
-    const clip = document.createElement('daw-clip') as DawClipElement;
+  it('a <daw-audio-clip> gets a clip id', () => {
+    const clip = document.createElement('daw-audio-clip') as DawAudioClipElement;
     expect(clip.clipId).toMatch(new RegExp(`^clip_${UUID_V7}$`));
   });
 

@@ -99,7 +99,18 @@ export type TrackMixFields = 'volume' | 'pan' | 'muted' | 'soloed' | 'panLaw';
  */
 export type StoredTrackDescriptor = Omit<TrackDescriptor, TrackMixFields | 'clips'> & {
   clips: DeclaredClipDescriptor[];
+  /**
+   * Clips of an `addTrack` config refused for a field of the other kind:
+   * reported with `daw-clip-error` when the track enters, never listed.
+   */
+  refusedClips?: readonly RefusedClip[];
 };
+
+/** A declared clip that does not enter: for its kind, an overlap, or its times (internal). */
+export interface RefusedClip {
+  clipId: ClipId;
+  error: Error;
+}
 
 /**
  * The fade types of a clip as declared, before it enters (internal, not
@@ -110,14 +121,20 @@ interface DeclaredFadeTypes {
   fadeInType: FadeType | null;
   fadeOutType: FadeType | null;
 }
-type FadeTypeField = keyof DeclaredFadeTypes;
+/** A descriptor as declared: an audio clip's with the fade types it was given. */
+type Declared<T> = T extends { fadeInType: FadeType; fadeOutType: FadeType }
+  ? Omit<T, keyof DeclaredFadeTypes> & DeclaredFadeTypes
+  : T;
 /** A `DomClipDescriptor` as declared (internal). */
-export type DeclaredDomClipDescriptor = Omit<DomClipDescriptor, FadeTypeField> & DeclaredFadeTypes;
+export type DeclaredDomClipDescriptor = Declared<DomClipDescriptor>;
 /** A `DropClipDescriptor` as declared (internal). */
-export type DeclaredDropClipDescriptor = Omit<DropClipDescriptor, FadeTypeField> &
-  DeclaredFadeTypes;
+export type DeclaredDropClipDescriptor = Declared<DropClipDescriptor>;
 /** A clip as declared, before it enters (internal). */
 export type DeclaredClipDescriptor = DeclaredDomClipDescriptor | DeclaredDropClipDescriptor;
+/** An audio clip as declared (internal). */
+export type DeclaredAudioClipDescriptor = Exclude<DeclaredClipDescriptor, MidiClipFields>;
+/** A MIDI clip as declared (internal). */
+export type DeclaredMidiClipDescriptor = Extract<DeclaredClipDescriptor, MidiClipFields>;
 
 /**
  * What `<daw-editor>` keeps per track that the arrangement has no field for
@@ -140,56 +157,86 @@ export interface TrackExtras {
  *  (`addTrackEffect`, `removeTrack`, `updateTrack`, …) are keyed by. */
 export type TrackWithId = TrackDescriptor & { trackId: TrackId };
 
-/**
- * Common fields shared by all clip descriptors regardless of source.
- */
-interface BaseClipDescriptor {
-  src: string;
-  peaksSrc: string;
+/** What the descriptors of both kinds of clip have. */
+interface BaseClipFields {
   start: number;
   duration: number;
   offset: number;
-  gain: number;
   name: string;
+}
+
+/** What an audio clip's descriptor has. `midiNotes` tells the two kinds apart, as for a clip. */
+interface AudioClipFields extends BaseClipFields {
+  src: string;
+  peaksSrc: string;
+  gain: number;
   fadeIn: number;
   fadeOut: number;
   /** The fade-in's curve type; core's `DEFAULT_FADE_TYPE` (logarithmic) when it has none or there is no fade-in. */
   fadeInType: FadeType;
   /** The fade-out's curve type, as `fadeInType`. */
   fadeOutType: FadeType;
-  midiNotes: readonly MidiNoteData[] | null;
-  midiChannel: number | null;
-  midiProgram: number | null;
+  midiNotes?: undefined;
+  midiChannel?: undefined;
+  midiProgram?: undefined;
 }
 
-/**
- * A clip descriptor sourced from a `<daw-clip>` DOM element. `clipId` is
- * always set — `<daw-clip>.clipId` is an id generated (core's `createClipId`) at
- * construction. The arrangement clip's id is this id (`buildArrangementTrack`,
- * `_loadAndAppendClip`), so the DOM and the arrangement name the same clip.
- */
-export interface DomClipDescriptor extends BaseClipDescriptor {
+/** What a MIDI clip's descriptor has: its notes, and no source, gain or fades. */
+interface MidiClipFields extends BaseClipFields {
+  /** Empty for a clip with no notes yet. */
+  midiNotes: readonly MidiNoteData[];
+  midiChannel: number | null;
+  midiProgram: number | null;
+  src?: undefined;
+  peaksSrc?: undefined;
+  gain?: undefined;
+  fadeIn?: undefined;
+  fadeOut?: undefined;
+  fadeInType?: undefined;
+  fadeOutType?: undefined;
+}
+
+/** A clip declared by an element of the page. */
+interface DomClipOrigin {
   kind: 'dom';
   clipId: ClipId;
 }
 
+/** A clip with no element of its own. */
+interface DropClipOrigin {
+  kind: 'drop';
+  clipId?: ClipId;
+}
+
 /**
- * A clip descriptor synthesized from a non-DOM source — file drops, the
- * `<daw-track src>` shorthand fallback, or recording-clip insertion. There
- * is no DOM element to align with.
+ * A clip descriptor sourced from a `<daw-audio-clip>` or `<daw-midi-clip>`
+ * element. `clipId` is always set: the element generates its id (core's
+ * `createClipId`) at construction. The arrangement clip's id is this id
+ * (`buildArrangementTrack`, `_loadAndAppendClip`), so the DOM and the
+ * arrangement name the same clip.
+ */
+export type DomClipDescriptor = DomClipOrigin & (AudioClipFields | MidiClipFields);
+
+/**
+ * A clip descriptor synthesized from a non-DOM source: file drops, the
+ * `<daw-track src>` shorthand, `addTrack` and `addClip` configs, or a
+ * recorded take. There is no DOM element to align with.
  *
  * `clipId` is the arrangement clip's id: set at creation for a recorded take
  * (#659), and written in when a dropped file or the shorthand enters the
  * arrangement (#848). Pass it to `editor.updateClip()` / `removeClip()` to
  * address the clip.
  */
-export interface DropClipDescriptor extends BaseClipDescriptor {
-  kind: 'drop';
-  clipId?: ClipId;
-  /** A dropped file the clip loads (`src` is then ''): a File cannot be an attribute (#848). */
-  file?: File;
-}
+export type DropClipDescriptor = DropClipOrigin &
+  (
+    | (AudioClipFields & {
+        /** A dropped file the clip loads (`src` is then ''): a File cannot be an attribute (#848). */
+        file?: File;
+      })
+    | MidiClipFields
+  );
 
+/** A clip as `editor.tracks` lists it: `midiNotes != null` is a MIDI clip, anything else an audio clip. */
 export type ClipDescriptor = DomClipDescriptor | DropClipDescriptor;
 
 /**
@@ -256,8 +303,8 @@ export interface TrackConfig {
   soloed?: boolean;
   /**
    * What the track holds. Default `'audio'`, or `'midi'` when `midi` is given.
-   * Every clip must be of this kind: a clip of the other kind is not added and
-   * is reported through `daw-clip-error`. Creation-only: ignored by `updateTrack`.
+   * Every clip must be of this kind: a config with a field of the other kind
+   * is not added and is reported through `daw-clip-error`. Creation-only: ignored by `updateTrack`.
    */
   kind?: TrackKind;
   /** How an audio track is drawn. Ignored for a MIDI track (a piano roll). */
@@ -281,20 +328,23 @@ export interface TrackConfig {
   };
 }
 
-/**
- * Public input shape for clips passed via `TrackConfig.clips` or
- * `editor.addClip(trackId, config)`. `src` is optional to support MIDI clips
- * with no audio source. Other fields default to the matching `<daw-clip>`
- * attribute defaults.
- */
-export interface ClipConfig {
-  src?: string;
-  peaksSrc?: string;
+/** What the configs of both kinds of clip take. */
+interface BaseClipConfig {
   start?: number;
   duration?: number;
   offset?: number;
-  gain?: number;
   name?: string;
+}
+
+/**
+ * An audio clip for `addTrack({ clips })` or `editor.addClip()`. The fields
+ * left out default as `<daw-audio-clip>`'s attributes do.
+ */
+export interface AudioClipConfig extends BaseClipConfig {
+  /** The audio to load. */
+  src: string;
+  peaksSrc?: string;
+  gain?: number;
   fadeIn?: number;
   fadeOut?: number;
   /**
@@ -307,7 +357,34 @@ export interface ClipConfig {
   fadeInType?: FadeType | null;
   /** The fade-out's curve type, as `fadeInType`. */
   fadeOutType?: FadeType | null;
+  midiNotes?: never;
+  midiChannel?: never;
+  midiProgram?: never;
+}
+
+/**
+ * A MIDI clip for `addTrack({ kind: 'midi', clips })` or `editor.addClip()`
+ * on a MIDI track. The fields left out default as `<daw-midi-clip>`'s
+ * attributes do. Its loudness is the track's volume and its notes'
+ * velocities: it has no gain and no fades.
+ */
+export interface MidiClipConfig extends BaseClipConfig {
+  /** Left out: a clip with no notes yet (`updateClip` gives it some). */
   midiNotes?: readonly MidiNoteData[];
   midiChannel?: number;
   midiProgram?: number;
+  src?: never;
+  peaksSrc?: never;
+  gain?: never;
+  fadeIn?: never;
+  fadeOut?: never;
+  fadeInType?: never;
+  fadeOutType?: never;
 }
+
+/**
+ * A clip for `TrackConfig.clips`, `editor.addClip()` or (in part)
+ * `editor.updateClip()`. The track decides which of the two it is; one with a
+ * field of the other kind is refused.
+ */
+export type ClipConfig = AudioClipConfig | MidiClipConfig;

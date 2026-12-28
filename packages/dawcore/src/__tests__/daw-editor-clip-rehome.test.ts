@@ -1,5 +1,5 @@
 /**
- * A `<daw-clip>` the page moves into another `<daw-track>` moves its clip
+ * A `<daw-audio-clip>` the page moves into another `<daw-track>` moves its clip
  * there, one undo step (#848, the maintainer's choice a; on `dev` the clip
  * was left in both tracks). A clip moved out of the editor goes from its
  * track. The elements' `connectedMoveCallback` announces the new place.
@@ -24,7 +24,8 @@ beforeAll(async () => {
   };
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 afterAll(() => {
   proto.attachInternals = original;
@@ -52,22 +53,22 @@ async function twoTracks(second = '<daw-track name="B"></daw-track>'): Promise<{
     adapter: makeFakeAdapter().adapter,
     before: (e) => stubPeakPipeline(e),
     html:
-      '<daw-track name="A"><daw-clip src="/a.wav" start="2"></daw-clip>' +
-      '<daw-clip src="/b.wav" start="5"></daw-clip></daw-track>' +
+      '<daw-track name="A"><daw-audio-clip src="/a.wav" start="2"></daw-audio-clip>' +
+      '<daw-audio-clip src="/b.wav" start="5"></daw-audio-clip></daw-track>' +
       second,
   });
   editors.push(ed);
   await settle(ed);
   await tick(3);
   const [a, b] = ed.querySelectorAll('daw-track');
-  const clip = a.querySelector('daw-clip');
+  const clip = a.querySelector('daw-audio-clip');
   return { ed, a, b, clip };
 }
 const clipsOf = (ed: Editor, trackId: string) =>
   ed.arrangement.getTracks().find((t: { id: string }) => t.id === trackId)?.clips ?? [];
 const ids = (ed: Editor, trackId: string) => clipsOf(ed, trackId).map((c: { id: string }) => c.id);
 
-describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
+describe('<daw-editor>: a <daw-audio-clip> moved to another <daw-track>', () => {
   it('moves the clip: out of the old track, into the new one, as it was', async () => {
     const { ed, a, b, clip } = await twoTracks();
     const before = clipsOf(ed, a.trackId).find((c: { id: string }) => c.id === clip.clipId);
@@ -115,7 +116,7 @@ describe('<daw-editor>: a <daw-clip> moved to another <daw-track>', () => {
     expect(ids(ed, a.trackId)).toContain(clip.clipId);
   });
 
-  it('a <daw-clip> moved out of the editor leaves its track', async () => {
+  it('a <daw-audio-clip> moved out of the editor leaves its track', async () => {
     const { ed, a, clip } = await twoTracks();
     const outside = document.createElement('div');
     document.body.appendChild(outside);

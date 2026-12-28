@@ -4,7 +4,7 @@
  * (#1262), else its file. The one owner of a file's data and of the preview
  * drawn from it while the clip loads, at any sample rate.
  *
- * A file belongs to one load of a clip, never to its id alone: a `<daw-clip>`
+ * A file belongs to one load of a clip, never to its id alone: a clip element
  * put back into the page keeps its id and gets new audio, maybe from another
  * file. While the clip loads, its file is known by the clip's id and `src`
  * (`OwedFile`), with the data once it has come. Once the clip has its audio,
@@ -34,6 +34,7 @@ import type {
   AudioClip,
   ClipTrack,
   LoadingClip,
+  TrackClip,
   PeakData,
   ClipId,
 } from '@waveform-playlist/core';
@@ -85,7 +86,7 @@ interface Preview {
   readonly cutFor?: LoadingClip;
 }
 
-type Clip = AudioClip | LoadingClip;
+type Clip = TrackClip | LoadingClip;
 
 /** One load of a clip: another clip can have its id. */
 type ClipLoad = Pick<AudioClip, 'id' | 'src'>;

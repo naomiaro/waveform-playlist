@@ -10,12 +10,12 @@ export default function WcMulticlipPage(): React.ReactElement {
   return (
     <Layout
       title="Web Components — Multiclip"
-      description="Multiple clips per track with drag, trim, split, and pre-computed peaks via <daw-clip>"
+      description="Multiple clips per track with drag, trim, split, and pre-computed peaks via <daw-audio-clip>"
     >
       <main className="container margin-vert--lg">
         <h1>Web Components — Multiclip</h1>
         <p>
-          Multiple <code>&lt;daw-clip&gt;</code> elements per track with{' '}
+          Multiple <code>&lt;daw-audio-clip&gt;</code> elements per track with{' '}
           <code>interactive-clips</code> enabled — drag to move, drag clip edges to trim,
           press <kbd>S</kbd> at the playhead to split. Each clip loads its own
           pre-computed peaks (<code>.dat</code> file) for instant rendering.

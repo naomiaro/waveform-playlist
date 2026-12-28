@@ -1,7 +1,8 @@
 import './elements/daw-annotation';
 import './elements/daw-annotation-track';
 import './elements/daw-annotation-list';
-import './elements/daw-clip';
+import './elements/daw-audio-clip';
+import './elements/daw-midi-clip';
 import './elements/daw-track';
 import './elements/daw-track-name';
 import './elements/daw-remove-track-button';
@@ -33,7 +34,8 @@ import './elements/daw-player';
 export { DawAnnotationElement } from './elements/daw-annotation';
 export { DawAnnotationTrackElement } from './elements/daw-annotation-track';
 export { DawAnnotationListElement } from './elements/daw-annotation-list';
-export { DawClipElement } from './elements/daw-clip';
+export { DawAudioClipElement } from './elements/daw-audio-clip';
+export { DawMidiClipElement } from './elements/daw-midi-clip';
 export { DawTrackElement } from './elements/daw-track';
 export { DawWaveformElement } from './elements/daw-waveform';
 export { DawPianoRollElement } from './elements/daw-piano-roll';
@@ -76,6 +78,8 @@ export type {
   TrackConfig,
   UpdateTrackOptions,
   ClipConfig,
+  AudioClipConfig,
+  MidiClipConfig,
   EditorCallOptions,
 } from './types';
 export type { DawTrackControlStrings } from './elements/track-control-strings';

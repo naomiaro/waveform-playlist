@@ -190,7 +190,7 @@ export class DawTrackElement extends LitElement {
   }
 
   /**
-   * What the track holds: `'audio'` (default) or `'midi'`. Every `<daw-clip>`
+   * What the track holds: `'audio'` (default) or `'midi'`. Every clip element
    * child must be of this kind (#756). Set it before the track enters: the
    * editor reads it then. Live (#848): once the track has entered, it reads
    * the track's kind, which cannot change; a later change keeps the attribute
@@ -256,7 +256,7 @@ export class DawTrackElement extends LitElement {
 
   readonly trackId = createTrackId();
 
-  // The children stay light-DOM children, so <daw-clip> is queryable; the
+  // The children stay light-DOM children, so clip element is queryable; the
   // shadow root draws only `slot="controls"` content (#484).
   render() {
     return html`<slot name="controls" @slotchange=${this._onControlsSlotChange}></slot>`;

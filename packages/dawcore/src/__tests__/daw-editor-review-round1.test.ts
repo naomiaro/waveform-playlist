@@ -46,7 +46,8 @@ beforeAll(async () => {
   };
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track-controls');
   await import('../elements/daw-player');
   await import('../elements/daw-annotation-list');
@@ -116,11 +117,13 @@ describe('review round 1 of #848 PR 3', () => {
     expect(ed.arrangement.getTracks()[0].clips).toHaveLength(2);
   });
 
-  it('a <daw-clip> appended to a page track while handed in enters the own arrangement', async () => {
-    const ed = await setup('<daw-track name="P"><daw-clip src="/a.wav"></daw-clip></daw-track>');
+  it('a <daw-audio-clip> appended to a page track while handed in enters the own arrangement', async () => {
+    const ed = await setup(
+      '<daw-track name="P"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>'
+    );
     const own: Arrangement = ed.arrangement;
     ed.arrangement = other();
-    const clip = document.createElement('daw-clip') as HTMLElement & { clipId: string };
+    const clip = document.createElement('daw-audio-clip') as HTMLElement & { clipId: string };
     clip.setAttribute('src', '/b.wav');
     clip.setAttribute('start', '4');
     ed.querySelector('daw-track').appendChild(clip);
@@ -131,12 +134,12 @@ describe('review round 1 of #848 PR 3', () => {
     expect(clipsOf(own)).toContain(clip.clipId);
   });
 
-  it('a <daw-clip> removed while handed in leaves the own arrangement', async () => {
+  it('a <daw-audio-clip> removed while handed in leaves the own arrangement', async () => {
     const ed = await setup(
-      '<daw-track name="P"><daw-clip src="/a.wav"></daw-clip><daw-clip src="/b.wav" start="3"></daw-clip></daw-track>'
+      '<daw-track name="P"><daw-audio-clip src="/a.wav"></daw-audio-clip><daw-audio-clip src="/b.wav" start="3"></daw-audio-clip></daw-track>'
     );
     const own: Arrangement = ed.arrangement;
-    const second = ed.querySelectorAll('daw-clip')[1] as HTMLElement & { clipId: string };
+    const second = ed.querySelectorAll('daw-audio-clip')[1] as HTMLElement & { clipId: string };
     ed.arrangement = other();
     second.remove();
     await tick(3);
@@ -161,7 +164,7 @@ describe('review round 1 of #848 PR 3', () => {
     // change elsewhere in the arrangement must not reject it (round-1 M2).
     const fake = makeFakeAdapter();
     const ed = await setup(
-      '<daw-track name="P"><daw-clip src="/a.wav"></daw-clip></daw-track><daw-track name="Q"></daw-track>',
+      '<daw-track name="P"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track><daw-track name="Q"></daw-track>',
       fake
     );
     const own: Arrangement = ed.arrangement;
@@ -210,7 +213,9 @@ describe('review round 1 of #848 PR 3', () => {
   });
 
   it("updateTrack's render mode is not undone by the element's next unrelated update", async () => {
-    const ed = await setup('<daw-track name="P"><daw-clip src="/a.wav"></daw-clip></daw-track>');
+    const ed = await setup(
+      '<daw-track name="P"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>'
+    );
     const el = ed.querySelector('daw-track');
     ed.updateTrack(el.trackId, { renderMode: 'spectrogram' });
     expect(ed.tracks[0].renderMode).toBe('spectrogram');
@@ -250,12 +255,12 @@ describe('review round 1 of #848 PR 3', () => {
     expect(el.kind).toBe('midi');
   });
 
-  it('a <daw-track> or <daw-clip> moved with moveBefore keeps its registration (connectedMoveCallback)', async () => {
+  it('a <daw-track> or <daw-audio-clip> moved with moveBefore keeps its registration (connectedMoveCallback)', async () => {
     const ed = await setup(
       '<daw-track name="A" kind="midi"></daw-track><daw-track name="B" kind="midi"></daw-track>'
     );
     const [, b] = ed.querySelectorAll('daw-track');
-    const clip = document.createElement('daw-clip');
+    const clip = document.createElement('daw-audio-clip');
     expect(typeof (b as { connectedMoveCallback?: unknown }).connectedMoveCallback).toBe(
       'function'
     );

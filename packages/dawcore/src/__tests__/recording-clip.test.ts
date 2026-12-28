@@ -431,7 +431,7 @@ describe('addRecordedClip: a take in seconds', () => {
   });
 });
 
-// #659: a recorded take has no <daw-clip> element, so its id used to be
+// #659: a recorded take has no <daw-audio-clip> element, so its id used to be
 // unreachable — absent from editor.tracks and from daw-recording-complete
 // (which fires BEFORE the clip exists).
 describe('addRecordedClip clip addressability (#659)', () => {

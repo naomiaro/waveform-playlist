@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track');
 });
 
@@ -34,15 +35,15 @@ describe('DawTrackElement', () => {
     expect(el.muted).toBe(true);
   });
 
-  it('can query child daw-clip elements', () => {
+  it('can query child daw-audio-clip elements', () => {
     const track = document.createElement('daw-track') as any;
-    const clip1 = document.createElement('daw-clip');
+    const clip1 = document.createElement('daw-audio-clip');
     clip1.setAttribute('src', '/audio/a.mp3');
-    const clip2 = document.createElement('daw-clip');
+    const clip2 = document.createElement('daw-audio-clip');
     clip2.setAttribute('src', '/audio/b.mp3');
     track.appendChild(clip1);
     track.appendChild(clip2);
-    expect(track.querySelectorAll('daw-clip').length).toBe(2);
+    expect(track.querySelectorAll('daw-audio-clip').length).toBe(2);
   });
 
   it('dispatches daw-track-update on attribute change (not on initial render)', async () => {

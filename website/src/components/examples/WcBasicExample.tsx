@@ -10,7 +10,7 @@ declare global {
     interface IntrinsicElements {
       'daw-editor': any;
       'daw-track': any;
-      'daw-clip': any;
+      'daw-audio-clip': any;
       'daw-keyboard-shortcuts': any;
       'daw-transport': any;
       'daw-play-pause-button': any;

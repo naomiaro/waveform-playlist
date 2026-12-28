@@ -24,7 +24,8 @@ import { unavailable } from './helpers/unavailable';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   // happy-dom 20 upgrades cloned <daw-piano-roll> only if defined before cloning.
   await import('../elements/daw-piano-roll');
 });

@@ -124,17 +124,17 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(names(inner)).toEqual([]);
   });
 
-  it('a <daw-clip> moved from a track of the editor into a nested editor leaves the editor', async () => {
+  it('a <daw-audio-clip> moved from a track of the editor into a nested editor leaves the editor', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const outer = document.createElement('daw-editor') as Editor;
     outer.adapter = makeFakeAdapter().adapter;
     outer.innerHTML =
-      '<daw-track name="A" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track>' +
+      '<daw-track name="A" kind="midi"><daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track>' +
       '<daw-editor><daw-track name="I" kind="midi"></daw-track></daw-editor>';
     document.body.appendChild(outer);
     const clipsOf = () => outer._arrangement.getTracks().flatMap((t) => t.clips);
     await vi.waitFor(() => expect(clipsOf()).toHaveLength(1));
-    const clip = outer.querySelector('daw-clip')!;
+    const clip = outer.querySelector('daw-midi-clip')!;
     // Not `querySelector('daw-editor daw-track')`: the outer editor matches `daw-editor` too.
     const inner = outer.querySelector('daw-editor')!;
     inner.querySelector('daw-track')!.appendChild(clip);
@@ -220,7 +220,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     const other = document.createElement('daw-editor') as Editor;
     other.adapter = makeFakeAdapter().adapter;
     other.innerHTML =
-      '<daw-track name="I" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track>';
+      '<daw-track name="I" kind="midi"><daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track>';
     document.body.append(outer, other);
     await vi.waitFor(() =>
       expect(other._arrangement.getTracks().flatMap((t) => t.clips)).toHaveLength(1)
@@ -233,7 +233,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
   it('removeClip() on a nested editor removes the clip at once', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { other } = await movedIn();
-    const clip = other.querySelector('daw-clip') as HTMLElement & { clipId: string };
+    const clip = other.querySelector('daw-midi-clip') as HTMLElement & { clipId: string };
     other.removeClip(clip.clipId);
     expect(other._arrangement.getTracks().flatMap((t) => t.clips)).toEqual([]);
     expect(clip.isConnected).toBe(false);
@@ -262,12 +262,12 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     await vi.waitFor(() => expect(sibling.canPlay).toBe(true));
   });
 
-  it('a <daw-clip> added to or removed from a track of the nested editor changes nothing in the editor', async () => {
+  it('a <daw-audio-clip> added to or removed from a track of the nested editor changes nothing in the editor', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { outer, inner } = await nestedPage();
     warn.mockClear();
     const innerTrack = inner.querySelector('daw-track')!;
-    const clip = document.createElement('daw-clip');
+    const clip = document.createElement('daw-audio-clip');
     clip.setAttribute('start', '0');
     clip.setAttribute('duration', '1');
     innerTrack.appendChild(clip);
@@ -286,7 +286,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     outer.innerHTML =
       '<daw-track name="A" kind="midi"></daw-track>' +
       '<daw-editor><daw-track name="I" kind="midi">' +
-      '<daw-clip start="0" duration="1"></daw-clip></daw-track></daw-editor>';
+      '<daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track></daw-editor>';
     document.body.appendChild(outer);
     await vi.waitFor(() => expect(arranged(outer)).toEqual(['A']));
     await flush();
@@ -311,13 +311,13 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(arranged(outer)).toEqual([]);
   });
 
-  it('a <daw-track> and a <daw-clip> moved into a nested editor while the editor was out of the page leave it at its reconnect', async () => {
+  it('a <daw-track> and a <daw-audio-clip> moved into a nested editor while the editor was out of the page leave it at its reconnect', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const outer = document.createElement('daw-editor') as Editor;
     outer.adapter = makeFakeAdapter().adapter;
     outer.innerHTML =
       '<daw-track name="A" kind="midi"></daw-track>' +
-      '<daw-track name="B" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track>' +
+      '<daw-track name="B" kind="midi"><daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track>' +
       '<daw-editor><daw-track name="I" kind="midi"></daw-track></daw-editor>';
     document.body.appendChild(outer);
     const clipsOf = () => outer._arrangement.getTracks().flatMap((t) => t.clips);
@@ -325,7 +325,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     outer.remove();
     const inner = outer.querySelector('daw-editor')!;
     inner.appendChild(outer.querySelector('daw-track[name="A"]')!);
-    inner.querySelector('daw-track')!.appendChild(outer.querySelector('daw-clip')!);
+    inner.querySelector('daw-track')!.appendChild(outer.querySelector('daw-midi-clip')!);
     outer.adapter = makeFakeAdapter().adapter;
     document.body.appendChild(outer);
     await flush();
@@ -334,17 +334,17 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(clipsOf()).toEqual([]);
   });
 
-  it("removeClip() for a <daw-clip> just moved into a nested editor is the page's removal (no undo step)", async () => {
+  it("removeClip() for a <daw-audio-clip> just moved into a nested editor is the page's removal (no undo step)", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const outer = document.createElement('daw-editor') as Editor;
     outer.adapter = makeFakeAdapter().adapter;
     outer.innerHTML =
-      '<daw-track name="A" kind="midi"><daw-clip start="0" duration="1"></daw-clip></daw-track>' +
+      '<daw-track name="A" kind="midi"><daw-midi-clip start="0" duration="1"></daw-midi-clip></daw-track>' +
       '<daw-editor><daw-track name="I" kind="midi"></daw-track></daw-editor>';
     document.body.appendChild(outer);
     const clipsOf = () => outer._arrangement.getTracks().flatMap((t) => t.clips);
     await vi.waitFor(() => expect(clipsOf()).toHaveLength(1));
-    const clip = outer.querySelector('daw-clip') as HTMLElement & { clipId: string };
+    const clip = outer.querySelector('daw-midi-clip') as HTMLElement & { clipId: string };
     outer.querySelector('daw-editor')!.querySelector('daw-track')!.appendChild(clip);
     outer.removeClip(clip.clipId); // same task: the observer has not run
     await flush();
@@ -386,7 +386,7 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { other } = await movedIn();
     const track = other.querySelector('daw-track') as HTMLElement & { trackId: string };
-    const clip = other.querySelector('daw-clip') as HTMLElement & { clipId: string };
+    const clip = other.querySelector('daw-midi-clip') as HTMLElement & { clipId: string };
     other.removeClip(clip.clipId);
     other.removeTrack(track.trackId);
     // Out of the other editor again, the page puts the elements back and removes them.
@@ -710,10 +710,10 @@ describe('<daw-editor> inside another <daw-editor> is refused (#1226)', () => {
     expect(set).toHaveBeenCalled();
   });
 
-  it("a <daw-clip> added to a nested editor's track is not counted as the editor's", async () => {
+  it("a <daw-audio-clip> added to a nested editor's track is not counted as the editor's", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { outer, inner } = await nestedPage();
-    const clip = document.createElement('daw-clip') as HTMLElement & { clipId: string };
+    const clip = document.createElement('daw-audio-clip') as HTMLElement & { clipId: string };
     clip.setAttribute('start', '0');
     clip.setAttribute('duration', '1');
     inner.querySelector('daw-track')!.appendChild(clip);

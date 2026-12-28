@@ -99,7 +99,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     page,
   }) => {
     const before = await page.evaluate(
-      (name) => document.querySelector(`daw-track[name="${name}"] daw-clip`)!.getAttribute('start'),
+      (name) => document.querySelector(`daw-track[name="${name}"] daw-audio-clip`)!.getAttribute('start'),
       TRACK
     );
     const start = await startPx(page);
@@ -108,7 +108,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     await page.mouse.up();
     await expect.poll(() => startPx(page)).toBe(start + 40);
     const after = await page.evaluate((name) => {
-      const clip = document.querySelector(`daw-track[name="${name}"] daw-clip`) as HTMLElement & {
+      const clip = document.querySelector(`daw-track[name="${name}"] daw-audio-clip`) as HTMLElement & {
         start: number;
       };
       return { start: clip.start, attribute: clip.getAttribute('start') };
@@ -310,7 +310,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     expect(await startPx(page)).toBe(start);
   });
 
-  test('moveBefore() of a <daw-clip> into another track moves its clip; a <daw-track> out and back in is live again', async ({
+  test('moveBefore() of a <daw-audio-clip> into another track moves its clip; a <daw-track> out and back in is live again', async ({
     page,
   }) => {
     // Real Element.moveBefore() (Chromium): the elements' connectedMoveCallback
@@ -327,7 +327,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
       const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement & {
         trackId: string;
       };
-      const clip = claps.querySelectorAll('daw-clip')[1] as HTMLElement & { clipId: string };
+      const clip = claps.querySelectorAll('daw-audio-clip')[1] as HTMLElement & { clipId: string };
       (hihat as unknown as { moveBefore(n: Node, c: Node | null): void }).moveBefore(clip, null);
       const shakers = editor.querySelector('daw-track[name="Shakers"]') as HTMLElement & {
         trackId: string;
@@ -427,7 +427,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     });
   });
 
-  test('moveBefore() of a <daw-clip> into a track where it would overlap is refused (#859)', async ({
+  test('moveBefore() of a <daw-audio-clip> into a track where it would overlap is refused (#859)', async ({
     page,
   }) => {
     const result = await page.evaluate(() => {
@@ -441,7 +441,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
         trackId: string;
       };
       // Kick's first clip (0 to 8 s) would overlap HiHat's (4 to 16 s).
-      const clip = kick.querySelector('daw-clip') as HTMLElement & { clipId: string };
+      const clip = kick.querySelector('daw-audio-clip') as HTMLElement & { clipId: string };
       const errors: string[] = [];
       (window as unknown as { clipErrors: string[] }).clipErrors = errors;
       editor.addEventListener('daw-clip-error', (e) =>
@@ -473,7 +473,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
   });
 
   test(
-    'moveBefore() of an audio <daw-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip',
+    'moveBefore() of an audio <daw-audio-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip',
     MIDI,
     async ({ page }) => {
       await page.evaluate(() => {
@@ -497,7 +497,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
         const notes = editor.querySelector('daw-track[name="Notes"]') as unknown as {
           moveBefore(n: Node, c: Node | null): void;
         };
-        const clip = kick.querySelector('daw-clip') as HTMLElement & {
+        const clip = kick.querySelector('daw-audio-clip') as HTMLElement & {
           clipId: string;
           start: number;
         };

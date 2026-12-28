@@ -8,7 +8,8 @@ import { restoreFetch } from './helpers/editor-harness';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -83,7 +84,7 @@ function settled(editor: any, trackId: string): Promise<'ready' | 'error'> {
 }
 
 function midiClipEl(start: number, duration = 1) {
-  const clip = document.createElement('daw-clip') as any;
+  const clip = document.createElement('daw-midi-clip') as any;
   clip.midiNotes = NOTES;
   clip.setAttribute('start', String(start));
   clip.setAttribute('duration', String(duration));
@@ -104,7 +105,7 @@ const clipsOf = (editor: any) => editor._arrangement.getTracks()[0].clips;
 describe('a MIDI clip without a duration (#1065)', () => {
   it('plays the rest of its notes after the offset', async () => {
     const { editor, clipErrors } = makeEditor();
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     clip.setAttribute('offset', '0.25');
     const track = midiTrack(clip);
@@ -132,7 +133,7 @@ describe('a MIDI clip without a duration (#1065)', () => {
 
   it('with an offset past its notes, is refused', async () => {
     const { editor, clipErrors } = makeEditor();
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     clip.setAttribute('offset', '2');
     const track = midiTrack(clip, midiClipEl(5));
@@ -232,7 +233,7 @@ describe('a MIDI clip at the limit of clip times (#1066)', () => {
     expect(clipsOf(editor)).toHaveLength(1);
   });
 
-  it("a <daw-clip>'s start set to the limit changes nothing and is reported", async () => {
+  it("a <daw-audio-clip>'s start set to the limit changes nothing and is reported", async () => {
     const { editor, clipErrors } = makeEditor();
     const clip = midiClipEl(0);
     const track = midiTrack(clip);

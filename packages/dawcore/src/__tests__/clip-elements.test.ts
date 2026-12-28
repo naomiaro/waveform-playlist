@@ -3,17 +3,18 @@ import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 
 // Register elements
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track');
 });
 
-describe('DawClipElement', () => {
+describe('DawAudioClipElement', () => {
   it('is registered as a custom element', () => {
-    expect(customElements.get('daw-clip')).toBeDefined();
+    expect(customElements.get('daw-audio-clip')).toBeDefined();
   });
 
   it('has a stable clipId', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-audio-clip') as any;
     expect(typeof el.clipId).toBe('string');
     expect(el.clipId.length).toBeGreaterThan(0);
     // ID is stable across reads
@@ -21,13 +22,13 @@ describe('DawClipElement', () => {
   });
 
   it('reflects src attribute', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-audio-clip') as any;
     el.setAttribute('src', '/audio/test.mp3');
     expect(el.src).toBe('/audio/test.mp3');
   });
 
   it('reflects numeric attributes with defaults', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-audio-clip') as any;
     expect(el.start).toBe(0);
     expect(el.duration).toBe(0);
     expect(el.offset).toBe(0);
@@ -35,7 +36,7 @@ describe('DawClipElement', () => {
   });
 
   it('reflects fade attributes', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-audio-clip') as any;
     el.setAttribute('fade-in', '0.5');
     el.setAttribute('fade-out', '1.0');
     el.setAttribute('fade-in-type', 'sCurve');
@@ -49,7 +50,7 @@ describe('DawClipElement', () => {
 
   it('keeps a declared fade type when an unknown one is set (#489)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const el = document.createElement('daw-clip');
+    const el = document.createElement('daw-audio-clip');
     el.setAttribute('fade-out-type', 'sCurve');
     el.fadeOutType = 'bogus';
     el.setAttribute('fade-in-type', 'nope');
@@ -60,20 +61,22 @@ describe('DawClipElement', () => {
     expect(el.fadeOutType).toBe(DEFAULT_FADE_TYPE);
     warn.mockRestore();
   });
+});
 
+describe('DawMidiClipElement', () => {
   it('exposes midiNotes JS property defaulting to null', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-midi-clip') as any;
     expect(el.midiNotes).toBeNull();
   });
 
   it('reflects midi-channel attribute as midiChannel number', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-midi-clip') as any;
     el.setAttribute('midi-channel', '9');
     expect(el.midiChannel).toBe(9);
   });
 
   it('reflects midi-program attribute as midiProgram number', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-midi-clip') as any;
     el.setAttribute('midi-program', '24');
     expect(el.midiProgram).toBe(24);
   });
@@ -81,7 +84,7 @@ describe('DawClipElement', () => {
   it('rejects out-of-range midi-channel and warns', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const el = document.createElement('daw-clip') as any;
+      const el = document.createElement('daw-midi-clip') as any;
       el.midiChannel = 16; // invalid
       expect(el.midiChannel).toBeNull(); // unchanged
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('midi-channel 16'));
@@ -93,7 +96,7 @@ describe('DawClipElement', () => {
   it('rejects out-of-range midi-program and warns', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const el = document.createElement('daw-clip') as any;
+      const el = document.createElement('daw-midi-clip') as any;
       el.midiProgram = 200; // invalid
       expect(el.midiProgram).toBeNull(); // unchanged
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('midi-program 200'));
@@ -103,7 +106,7 @@ describe('DawClipElement', () => {
   });
 
   it('accepts null to clear midiChannel / midiProgram', () => {
-    const el = document.createElement('daw-clip') as any;
+    const el = document.createElement('daw-midi-clip') as any;
     el.midiChannel = 5;
     el.midiChannel = null;
     expect(el.midiChannel).toBeNull();
@@ -114,7 +117,7 @@ describe('DawClipElement', () => {
 
   it('dispatches daw-clip-update when midiNotes is set after first render', async () => {
     const trackEl = document.createElement('daw-track') as any;
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement('daw-midi-clip') as any;
     trackEl.appendChild(clipEl);
     document.body.appendChild(trackEl);
     await clipEl.updateComplete;
@@ -131,6 +134,15 @@ describe('DawClipElement', () => {
     document.body.removeChild(trackEl);
   });
 
+  it('has none of the audio fields: a src or a gain on it is a plain attribute', () => {
+    const el = document.createElement('daw-midi-clip');
+    for (const field of ['src', 'peaksSrc', 'gain', 'fadeIn', 'fadeOut']) {
+      expect(field in el).toBe(false);
+    }
+  });
+});
+
+describe.each(['daw-audio-clip', 'daw-midi-clip'])('<%s>: what both clip elements do', (tag) => {
   describe('lifecycle events', () => {
     it('dispatches daw-clip-connected with clipId + element after deferred microtask', async () => {
       const host = document.createElement('div');
@@ -138,7 +150,7 @@ describe('DawClipElement', () => {
       const events: CustomEvent[] = [];
       host.addEventListener('daw-clip-connected', (e) => events.push(e as CustomEvent));
 
-      const el = document.createElement('daw-clip') as any;
+      const el = document.createElement(tag) as any;
       host.appendChild(el);
       // Should NOT fire synchronously — the dispatch is deferred via setTimeout(0)
       // so the editor's daw-track-connected handler runs first.
@@ -160,7 +172,7 @@ describe('DawClipElement', () => {
       const events: CustomEvent[] = [];
       host.addEventListener('daw-clip-update', (e) => events.push(e as CustomEvent));
 
-      const el = document.createElement('daw-clip') as any;
+      const el = document.createElement(tag) as any;
       el.setAttribute('start', '4');
       host.appendChild(el);
 
@@ -180,7 +192,7 @@ describe('DawClipElement', () => {
     it('daw-clip-update covers all reflected position/property changes', async () => {
       const host = document.createElement('div');
       document.body.appendChild(host);
-      const el = document.createElement('daw-clip') as any;
+      const el = document.createElement(tag) as any;
       host.appendChild(el);
       await el.updateComplete; // initial render
 
@@ -194,7 +206,7 @@ describe('DawClipElement', () => {
       await el.updateComplete;
       el.offset = 3;
       await el.updateComplete;
-      el.gain = 0.5;
+      el.name = 'Take';
       await el.updateComplete;
       expect(events.length).toBe(4);
 

@@ -121,7 +121,7 @@ test.describe('a held Enter', { tag: ['@webcomponents', '@accessibility'] }, () 
         ['add-clip', /addClip → /],
         ['remove-clip-first', /removeClip\(/],
         ['dom-append-track', /appended <daw-track /],
-        ['dom-append-clip', /appended <daw-clip> /],
+        ['dom-append-clip', /appended <daw-audio-clip> /],
       ];
       for (const [id, line] of buttons) {
         await page.locator('#' + id).focus();

@@ -228,7 +228,7 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
 
   it('a clip moved and then taken out by editor.removeClip(), before a disconnect, is one undoable edit', async () => {
     const { editor, els } = await mount();
-    const clip = els.A.querySelector('daw-clip');
+    const clip = els.A.querySelector('daw-midi-clip');
     els.A.append(clip);
     editor.removeClip(clip.clipId);
     editor.remove();
@@ -269,10 +269,10 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
     ['its <daw-track>', false],
     ['a wrapper', true],
   ])(
-    'a <daw-clip> that comes back inside %s while the editor is out is the page’s',
+    'a <daw-midi-clip> that comes back inside %s while the editor is out is the page’s',
     async (_, wrapped) => {
       const { editor, els } = await mount();
-      const clip = els.A.querySelector('daw-clip');
+      const clip = els.A.querySelector('daw-midi-clip');
       editor.removeClip(clip.clipId);
       editor.remove();
       await tick();
@@ -330,10 +330,10 @@ describe('<daw-editor>: a <daw-track> moved while the editor is out of the page 
   describe.each([
     ['in the same task, before a reparent', false],
     ['while the editor is out of the page', true],
-  ])('a <daw-clip> removeClip() took out and the page put back %s', (_, detached) => {
+  ])('a <daw-midi-clip> removeClip() took out and the page put back %s', (_, detached) => {
     it('is the page’s to remove later: no undo step', async () => {
       const { editor, els } = await mount();
-      const clip = els.A.querySelector('daw-clip');
+      const clip = els.A.querySelector('daw-midi-clip');
       editor.removeClip(clip.clipId);
       if (detached) {
         editor.remove();

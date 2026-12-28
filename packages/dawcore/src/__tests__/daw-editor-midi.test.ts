@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { appendTrackElement } from './helpers/editor-harness';
-import { sampleClip } from './helpers/samples';
+import { sampleMidiClip } from './helpers/samples';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -9,7 +9,8 @@ const played = (editor: any, id: string) => editor._loadedTracks().find((t: any)
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   // Register daw-piano-roll up front: happy-dom 20's CustomElementReactionStack
   // upgrades cloned elements only if the class is defined before template cloning.
   // Late registration (inside a test) leaves the editor's cloned <daw-piano-roll>
@@ -72,7 +73,7 @@ describe('<daw-editor> MIDI loading', () => {
     track.setAttribute('kind', 'midi');
     track.setAttribute('name', 'Lead');
 
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = [
       { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
       { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
@@ -96,7 +97,7 @@ describe('<daw-editor> MIDI loading', () => {
 
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     const notes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
     clip.midiNotes = notes;
     track.appendChild(clip);
@@ -123,7 +124,7 @@ describe('<daw-editor> MIDI loading', () => {
 
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
     track.appendChild(clip);
     editor.appendChild(track);
@@ -149,7 +150,7 @@ describe('<daw-editor> MIDI loading', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     // Clip with neither midiNotes nor duration — pure placeholder
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     track.appendChild(clip);
     editor.appendChild(track);
 
@@ -178,7 +179,7 @@ describe('<daw-editor> MIDI loading', () => {
 
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
     // Neither time is a whole sample at 44100.
     clip.setAttribute('start', '1.000011');
@@ -220,7 +221,7 @@ describe('<daw-editor> MIDI loading', () => {
     expect(editor.tracks[0]).toMatchObject({ kind: 'midi', renderMode: 'waveform' });
     expect(adapter.setTracks.mock.lastCall![0][0].kind).toBe('midi');
     expect(track.name).toBe('Lead');
-    const clipEls = track.querySelectorAll('daw-clip');
+    const clipEls = track.querySelectorAll('daw-midi-clip');
     expect(clipEls.length).toBe(1);
     expect(clipEls[0].midiNotes).toEqual(notes);
     expect(clipEls[0].midiChannel).toBe(0);
@@ -236,7 +237,7 @@ describe('<daw-editor> MIDI loading', () => {
 
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.duration = 4; // placeholder span — notes not yet set
     track.appendChild(clip);
     editor.appendChild(track);
@@ -254,7 +255,6 @@ describe('<daw-editor> MIDI loading', () => {
     ];
     clip.midiNotes = notes;
     await clip.updateComplete;
-    // _applyClipUpdate is sync after the event; allow microtasks
     await new Promise((r) => setTimeout(r, 0));
 
     const updateTrackCallsAfter = adapter.updateTrack.mock.calls.length;
@@ -292,7 +292,7 @@ describe('<daw-editor> MIDI loading', () => {
       bits: 16,
     });
 
-    // The audio clip in the arrangement, so _applyClipUpdate finds it (#848)
+    // The audio clip in the arrangement, so updateClip finds it (#848)
     editor._arrangement.addTrack({
       id: trackId,
       kind: 'audio',
@@ -313,27 +313,20 @@ describe('<daw-editor> MIDI loading', () => {
         },
       ],
     });
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const errors: any[] = [];
-    editor.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const before = played(editor, trackId);
 
-    // Simulate a DawClipElement with midiNotes set (audio→MIDI transition)
-    const fakeClipEl = {
+    // The start is not taken either: the whole call is refused.
+    editor.updateClip(clipId, {
+      start: 1,
       midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-      midiChannel: null,
-      midiProgram: null,
-      start: 0,
-      duration: 0.5,
-      offset: 0,
-      gain: 1,
-      name: 'X',
-    };
+    });
 
-    editor._applyClipUpdate(trackId, clipId, fakeClipEl);
-
-    expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject({ trackId, clipId });
-    expect(String(errors[0].error.message)).toMatch(/MIDI clip.*audio track "Test".*kind="midi"/);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(
+      /updateClip: clip "clip-1": midiNotes is a field of a MIDI clip.*nothing changed/
+    );
+    expect(played(editor, trackId)).toBe(before);
     // Nothing changed: still the audio clip, with its caches.
     const clipAfter = played(editor, trackId).clips[0];
     expect(clipAfter.audioBuffer).toBe(fakeBuffer);
@@ -367,7 +360,7 @@ describe('<daw-editor> MIDI loading', () => {
     document.body.appendChild(editor);
 
     const track = await addTrackElement(editor, { name: 'Audio Track' }); // no midi
-    const clipsBefore = track.querySelectorAll('daw-clip').length;
+    const clipsBefore = track.querySelectorAll('daw-audio-clip, daw-midi-clip').length;
 
     // updateTrack with midi field — should be silently ignored per JSDoc contract
     editor.updateTrack(track.trackId, {
@@ -375,7 +368,7 @@ describe('<daw-editor> MIDI loading', () => {
     });
     await track.updateComplete;
 
-    const clipsAfter = track.querySelectorAll('daw-clip').length;
+    const clipsAfter = track.querySelectorAll('daw-audio-clip, daw-midi-clip').length;
     expect(clipsAfter).toBe(clipsBefore);
     expect(track.getAttribute('render-mode')).toBeNull(); // not flipped to piano-roll
     document.body.removeChild(editor);
@@ -388,23 +381,18 @@ describe('<daw-editor> MIDI loading', () => {
       editor.adapter = makeMockAdapter();
       document.body.appendChild(editor);
 
-      await editor.addTrack({
+      const id = await editor.addTrack({
         name: 'MIDI',
         midi: {
           notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
         },
       });
-
-      // Trigger a tracksVersion bump by calling _applyClipUpdate path via property change
-      // Simplest: re-emit statechange manually if engine exists, or do a no-op update.
-      // Use updateClip on the auto-created MIDI clip:
-      const trackEl = editor.querySelector('daw-track');
-      const clipEl = trackEl?.querySelector('daw-clip');
-      if (clipEl) {
-        clipEl.midiNotes = [{ midi: 62, name: 'D4', time: 0, duration: 0.5, velocity: 0.8 }];
-        await clipEl.updateComplete;
-        await new Promise((r) => setTimeout(r, 0));
-      }
+      const clipId = played(editor, id).clips[0].id;
+      editor.updateClip(clipId, {
+        midiNotes: [{ midi: 62, name: 'D4', time: 0, duration: 0.5, velocity: 0.8 }],
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(played(editor, id).clips[0].midiNotes[0].midi).toBe(62);
 
       const warnCalls = warnSpy.mock.calls
         .map((c) => String(c[0]))
@@ -428,12 +416,11 @@ describe('splitAtPlayhead on a MIDI clip (#838)', () => {
     const arrangement = createArrangement();
     const engine = new EditorEngine({ sampleRate: 48000, arrangement });
     const clip = {
-      ...sampleClip({
+      ...sampleMidiClip({
         startSample: 0,
         durationSamples: 96000,
         offsetSamples: 0,
         sampleRate: 48000,
-        sourceDurationSamples: 96000,
         midiNotes: notes,
         midiChannel: 3,
         midiProgram: 5,

@@ -36,11 +36,11 @@ afterEach(() => {
 });
 
 const MIDI_TRACK =
-  '<daw-track name="Keys" kind="midi"><daw-clip duration="1"></daw-clip></daw-track>';
+  '<daw-track name="Keys" kind="midi"><daw-midi-clip duration="1"></daw-midi-clip></daw-track>';
 
 const TWO_CLIPS =
-  '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip>' +
-  '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip>' +
+  '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>';
 
 /** What the helpers read of the editor's arrangement. */
 interface WithArrangement {
@@ -160,21 +160,21 @@ describe('daw-editor: the options that ask for the other rule (#994)', () => {
 });
 
 describe('daw-editor: the page removes for good, the editor as an edit (#994)', () => {
-  it('the page removing a <daw-clip>: no step, no Undo brings it back', async () => {
+  it('the page removing a <daw-audio-clip>: no step, no Undo brings it back', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
-    editor.querySelectorAll('daw-clip')[1].remove();
+    editor.querySelectorAll('daw-audio-clip')[1].remove();
     await tick();
     expect(clipCount(editor)).toBe(1);
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('editor.removeClip() of a page <daw-clip>: removes the element, one step', async () => {
+  it('editor.removeClip() of a page <daw-audio-clip>: removes the element, one step', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
-    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[1];
     editor.removeClip(clipEl.clipId);
     await tick();
     expect(clipEl.isConnected).toBe(false);
@@ -224,7 +224,7 @@ describe('the removal mark and a disconnect (review of #995)', () => {
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const parent = editor.parentElement;
-    editor.removeClip(editor.querySelectorAll('daw-clip')[1].clipId);
+    editor.removeClip(editor.querySelectorAll('daw-audio-clip')[1].clipId);
     editor.remove();
     parent.appendChild(editor);
     await tick(3);
@@ -256,20 +256,20 @@ describe('the removal mark and a disconnect (review of #995)', () => {
     expect(editor._arrangement.canUndo).toBe(true);
   });
 
-  it('a <daw-clip> the page removed while the editor was detached is gone with no step', async () => {
+  it('a <daw-audio-clip> the page removed while the editor was detached is gone with no step', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const parent = editor.parentElement;
     editor.remove();
-    editor.querySelectorAll('daw-clip')[1].remove();
+    editor.querySelectorAll('daw-audio-clip')[1].remove();
     parent.appendChild(editor);
     await tick(3);
     expect(clipCount(editor)).toBe(1);
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('a drop whose only file fails, with a <daw-clip> the page appended meanwhile, leaves no step', async () => {
+  it('a drop whose only file fails, with a <daw-audio-clip> the page appended meanwhile, leaves no step', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok', '/c.wav': 'ok' });
     const fake = makeFakeAdapter();
@@ -279,7 +279,7 @@ describe('the removal mark and a disconnect (review of #995)', () => {
     const loading = editor.loadFiles([makeAudioFile('bad.wav')]);
     for (let i = 0; i < 50 && editor._arrangement.getTracks().length < 2; i++) await tick();
     expect(editor._arrangement.canUndo).toBe(true);
-    const clipEl = document.createElement('daw-clip');
+    const clipEl = document.createElement('daw-audio-clip');
     clipEl.setAttribute('src', '/c.wav');
     clipEl.setAttribute('start', '5');
     clipEl.setAttribute('duration', '1');
@@ -330,7 +330,7 @@ describe('review of #995, round 2', () => {
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const trackEl = editor.querySelector('daw-track');
-    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[1];
     editor.removeClip(clipEl.clipId);
     trackEl.appendChild(clipEl); // same task
     await tick(3);
@@ -341,12 +341,12 @@ describe('review of #995, round 2', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('a <daw-clip> editor.removeClip() removed, put back later by the page, then removed by the page: no step', async () => {
+  it('a <daw-audio-clip> editor.removeClip() removed, put back later by the page, then removed by the page: no step', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const trackEl = editor.querySelector('daw-track');
-    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[1];
     editor.removeClip(clipEl.clipId);
     await tick(3);
     editor._arrangement.clearHistory();
@@ -381,8 +381,8 @@ describe('review of #995, round 2', () => {
 
 describe('review of #995, round 3', () => {
   const TWO_TRACKS =
-    '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
-    '<daw-track name="B"><daw-clip src="/b.wav" start="3" duration="1"></daw-clip></daw-track>';
+    '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>' +
+    '<daw-track name="B"><daw-audio-clip src="/b.wav" start="3" duration="1"></daw-audio-clip></daw-track>';
 
   it('removeClip() and a same-task move of the editor: no mark is left for a later page removal', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
@@ -390,7 +390,7 @@ describe('review of #995, round 3', () => {
     await settle(editor);
     const parent = editor.parentElement;
     const trackEl = editor.querySelector('daw-track');
-    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[1];
     editor.removeClip(clipEl.clipId);
     editor.remove();
     parent.appendChild(editor);
@@ -407,7 +407,7 @@ describe('review of #995, round 3', () => {
     expect(editor._arrangement.canUndo).toBe(false);
   });
 
-  it('a page move of a <daw-clip> while the app has a transaction open joins it', async () => {
+  it('a page move of a <daw-audio-clip> while the app has a transaction open joins it', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_TRACKS);
     await settle(editor);
@@ -415,7 +415,7 @@ describe('review of #995, round 3', () => {
     const [trackA, trackB] = a.getTracks();
     a.beginTransaction();
     a.setTrackVolume(trackA.id, 0.5);
-    const clipEl = editor.querySelectorAll('daw-clip')[0];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[0];
     editor.querySelectorAll('daw-track')[1].appendChild(clipEl);
     await tick(3);
     expect(a.inTransaction).toBe(true);
@@ -449,9 +449,9 @@ describe('review of #995, round 3', () => {
 
 describe('review of #995, round 4: the move order and its errors', () => {
   const A_AND_B = (bClips: string) =>
-    '<daw-track name="A"><daw-clip src="/a.wav" start="2" duration="1"></daw-clip></daw-track>' +
+    '<daw-track name="A"><daw-audio-clip src="/a.wav" start="2" duration="1"></daw-audio-clip></daw-track>' +
     `<daw-track name="B">${bClips}</daw-track>`;
-  const OVERLAPPING = '<daw-clip src="/c.wav" start="2" duration="1"></daw-clip>';
+  const OVERLAPPING = '<daw-audio-clip src="/c.wav" start="2" duration="1"></daw-audio-clip>';
   const ids = (editor: WithArrangement, name: string) =>
     editor._arrangement
       .getTracks()
@@ -472,7 +472,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
         a.setTrackVolume(trackA.trackId, 0.5);
       }
       const before = a.getTracks();
-      trackB.appendChild(trackA.querySelector('daw-clip'));
+      trackB.appendChild(trackA.querySelector('daw-audio-clip'));
       await tick(3);
       expect(a.getTracks()).toBe(before);
       if (inApp) a.commitTransaction();
@@ -495,7 +495,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
       await settle(editor);
       const a = editor._arrangement;
       const [trackA, trackB] = editor.querySelectorAll('daw-track');
-      const clipEl = trackA.querySelector('daw-clip');
+      const clipEl = trackA.querySelector('daw-audio-clip');
       if (inApp) a.beginTransaction();
       (fake.adapter.updateTrack as Mock).mockImplementationOnce(() => {
         throw new Error('adapter down');
@@ -507,7 +507,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
       expect(ids(editor, 'B')).toEqual([clipEl.clipId]);
       expect(
         error.mock.calls.some((c) =>
-          /adapter failed while a <daw-clip> moved to another track/.test(String(c[0]))
+          /adapter failed while a <daw-audio-clip> moved to another track/.test(String(c[0]))
         )
       ).toBe(true);
     }
@@ -524,7 +524,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
       await settle(editor);
       const a = editor._arrangement;
       const trackA = editor.querySelector('daw-track');
-      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-audio-clip');
       const trackErrors: CustomEvent[] = [];
       editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
 
@@ -569,7 +569,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
       await settle(editor);
       const a = editor._arrangement;
       const trackA = editor.querySelector('daw-track');
-      const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+      const [firstClip, secondClip] = trackA.querySelectorAll('daw-audio-clip');
       const trackErrors: CustomEvent[] = [];
       editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
 
@@ -609,7 +609,9 @@ describe('review of #995, round 4: the move order and its errors', () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
-    const [firstClip, secondClip] = editor.querySelector('daw-track').querySelectorAll('daw-clip');
+    const [firstClip, secondClip] = editor
+      .querySelector('daw-track')
+      .querySelectorAll('daw-audio-clip');
     const clipErrors: CustomEvent[] = [];
     editor.addEventListener('daw-clip-error', (e: Event) => clipErrors.push(e as CustomEvent));
 
@@ -669,7 +671,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
 
     const late = document.createElement('daw-track');
     late.setAttribute('name', 'Late');
-    late.innerHTML = '<daw-clip src="/c.wav" duration="1"></daw-clip>';
+    late.innerHTML = '<daw-audio-clip src="/c.wav" duration="1"></daw-audio-clip>';
     editor.appendChild(late);
     await tick(3);
 
@@ -711,7 +713,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
     const editor = await mount(fake, TWO_CLIPS + '<daw-track name="B"></daw-track>');
     await settle(editor);
     const [trackA, trackB] = editor.querySelectorAll('daw-track');
-    const [firstClip, secondClip] = trackA.querySelectorAll('daw-clip');
+    const [firstClip, secondClip] = trackA.querySelectorAll('daw-audio-clip');
     const reported: unknown[] = [];
     editor.addEventListener('daw-error', (e: Event) => reported.push((e as CustomEvent).detail));
     const down = new Error('adapter down');
@@ -827,7 +829,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
     const editor = await mount(makeFakeAdapter(), TWO_CLIPS);
     await settle(editor);
     const a = editor._arrangement;
-    const [firstClip] = editor.querySelector('daw-track').querySelectorAll('daw-clip');
+    const [firstClip] = editor.querySelector('daw-track').querySelectorAll('daw-audio-clip');
     const trackErrors: CustomEvent[] = [];
     editor.addEventListener('daw-track-error', (e: Event) => trackErrors.push(e as CustomEvent));
     const refused = new Error('refused');
@@ -850,7 +852,7 @@ describe('review of #995, round 4: the move order and its errors', () => {
     await settle(editor);
     const parent = editor.parentElement;
     const trackEl = editor.querySelector('daw-track');
-    const clipEl = editor.querySelectorAll('daw-clip')[1];
+    const clipEl = editor.querySelectorAll('daw-audio-clip')[1];
     editor.remove();
     editor.removeClip(clipEl.clipId);
     parent.appendChild(editor);

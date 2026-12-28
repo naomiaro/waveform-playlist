@@ -113,7 +113,7 @@ The arrangement refuses a track whose clips do not match its kind, and a clip th
 If you already have note data (e.g., from a custom parser or algorithm), build the clip and the track with `@waveform-playlist/core`:
 
 ```tsx
-import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createMidiClip, createTrack } from '@waveform-playlist/core';
 import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
 
 // Built in the initializer, not on every render
@@ -122,10 +122,9 @@ const arrangement = useCreateArrangement(() => [
     name: 'Melody',
     kind: 'midi',
     clips: [
-      createClipFromSeconds({
+      createMidiClip({
         start: 0,
-        duration: 4,
-        sourceDuration: 4, // Required: a MIDI clip has no audioBuffer; its notes are its source
+        duration: 4, // Without it, the clip plays the rest of its notes (at least 1 second)
         name: 'Melody',
         midiNotes: [
           { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },

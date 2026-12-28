@@ -38,10 +38,10 @@ afterEach(() => {
 });
 
 const MIDI_TRACK =
-  '<daw-track name="Keys" kind="midi"><daw-clip duration="1"></daw-clip></daw-track>';
+  '<daw-track name="Keys" kind="midi"><daw-midi-clip duration="1"></daw-midi-clip></daw-track>';
 
 function audioTrack(name: string, src: string, extra = ''): string {
-  return `<daw-track name="${name}"><daw-clip src="${src}" duration="2" ${extra}></daw-clip></daw-track>`;
+  return `<daw-track name="${name}"><daw-audio-clip src="${src}" duration="2" ${extra}></daw-audio-clip></daw-track>`;
 }
 
 function names(editor: any): string[] {
@@ -66,7 +66,7 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     stubFetch({ '/a.wav': 'ok' });
     const held = fake.holdDecode('/a.wav');
     const editor = await mount(fake, audioTrack('A', '/a.wav', 'start="1.5"'));
-    const clipEl = editor.querySelector('daw-clip');
+    const clipEl = editor.querySelector('daw-audio-clip');
     const clip = editor._arrangement.getTracks()[0].clips[0];
     expect(isLoadingClip(clip)).toBe(true);
     expect(clip).toMatchObject({ id: clipEl.clipId, src: '/a.wav', start: 1.5, duration: 2 });
@@ -230,8 +230,8 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     editor.adapter = fake.adapter;
     stubPeakPipeline(editor);
     editor.innerHTML =
-      '<daw-track name="T"><daw-clip src="/a.wav" duration="1"></daw-clip>' +
-      '<daw-clip src="/gone.wav" start="2" duration="1"></daw-clip></daw-track>';
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip>' +
+      '<daw-audio-clip src="/gone.wav" start="2" duration="1"></daw-audio-clip></daw-track>';
     document.body.appendChild(editor);
     await tick(2);
     await settle(editor);
@@ -306,7 +306,7 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
       },
     })) as any;
     await tick(2);
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     expect(editor._peaksFiles.hasPreview(clipId)).toBe(true);
     held.resolve();
     await settle(editor);
@@ -324,7 +324,7 @@ describe('daw-editor: tracks enter the arrangement and load through it', () => {
     editor.adapter = fake.adapter;
     stubPeakPipeline(editor);
     editor.innerHTML =
-      '<daw-track name="M" kind="midi"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+      '<daw-track name="M" kind="midi"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>';
     document.body.appendChild(editor);
     await tick(2);
     await settle(editor);
@@ -346,7 +346,7 @@ describe('daw-editor: draws loading and failed clips (#848)', () => {
     fake.holdDecode('/a.wav');
     const editor = await mount(fake, audioTrack('A', '/a.wav', 'start="1"'));
     await editor.updateComplete;
-    const clipId = editor.querySelector('daw-clip').clipId;
+    const clipId = editor.querySelector('daw-audio-clip').clipId;
     const placeholder = box(editor, clipId);
     expect(placeholder).not.toBeNull();
     expect(placeholder!.classList.contains('placeholder')).toBe(true);
@@ -364,7 +364,7 @@ describe('daw-editor: draws loading and failed clips (#848)', () => {
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
     editor.clipHeaders = true;
     await editor.updateComplete;
-    const placeholder = box(editor, editor.querySelector('daw-clip').clipId)!;
+    const placeholder = box(editor, editor.querySelector('daw-audio-clip').clipId)!;
     const header = placeholder.querySelector('.clip-header') as HTMLElement;
     const body = placeholder.querySelector('.placeholder-body') as HTMLElement;
     expect(header.parentElement).toBe(placeholder);
@@ -382,7 +382,7 @@ describe('daw-editor: draws loading and failed clips (#848)', () => {
     const editor = await mount(fake, audioTrack('Gone', '/gone.wav'));
     await settle(editor);
     await editor.updateComplete;
-    const placeholder = box(editor, editor.querySelector('daw-clip').clipId);
+    const placeholder = box(editor, editor.querySelector('daw-audio-clip').clipId);
     expect(placeholder!.classList.contains('failed')).toBe(true);
     warn.mockRestore();
   });
@@ -393,10 +393,10 @@ describe('daw-editor: draws loading and failed clips (#848)', () => {
     fake.holdDecode('/a.wav');
     const editor = await mount(
       fake,
-      '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>'
+      '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>'
     );
     await editor.updateComplete;
-    expect(box(editor, editor.querySelector('daw-clip').clipId)).toBeNull();
+    expect(box(editor, editor.querySelector('daw-audio-clip').clipId)).toBeNull();
     expect(editor.shadowRoot.querySelectorAll('.track-row')).toHaveLength(1);
     expect(editor.shadowRoot.querySelectorAll('daw-track-controls')).toHaveLength(1);
   });
@@ -478,13 +478,13 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     fake.holdDecode('/b.wav');
     const editor = await mount(
       fake,
-      '<daw-track name="T"><daw-clip src="/a.wav" duration="1"></daw-clip>' +
-        '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>'
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip>' +
+        '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>'
     );
     await vi.waitFor(() =>
       expect(isLoadingClip(editor._arrangement.getTracks()[0].clips[0])).toBe(false)
     );
-    const [loadedId, loadingId] = [...editor.querySelectorAll('daw-clip')].map(
+    const [loadedId, loadingId] = [...editor.querySelectorAll('daw-audio-clip')].map(
       (c: any) => c.clipId
     );
     editor.updateClip(loadedId, { start: 0.5 });
@@ -500,7 +500,7 @@ describe("daw-editor's methods on the arrangement (#848)", () => {
     stubFetch({ '/a.wav': 'ok' });
     fake.holdDecode('/a.wav');
     const editor = await mount(fake, audioTrack('A', '/a.wav'));
-    editor.removeClip(editor.querySelector('daw-clip').clipId);
+    editor.removeClip(editor.querySelector('daw-audio-clip').clipId);
     await tick();
     expect(editor._arrangement.getTracks()[0].clips).toEqual([]);
   });
@@ -587,13 +587,16 @@ describe('clips appended while a track loads or waits (#848)', () => {
     await settle(editor);
   });
 
-  it('a <daw-clip> appended to a track waiting for the adapter enters with it', async () => {
+  it('a <daw-audio-clip> appended to a track waiting for the adapter enters with it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = (await mountEditor({ adapter: null, html: audioTrack('A', '/a.wav') })) as any;
     editor
       .querySelector('daw-track')
-      .insertAdjacentHTML('beforeend', '<daw-clip src="/b.wav" start="3" duration="1"></daw-clip>');
+      .insertAdjacentHTML(
+        'beforeend',
+        '<daw-audio-clip src="/b.wav" start="3" duration="1"></daw-audio-clip>'
+      );
     await tick(2);
     stubPeakPipeline(editor);
     editor.adapter = makeFakeAdapter().adapter;
@@ -686,10 +689,10 @@ describe('review fixes (#917)', () => {
     const editor = (await mountEditor({
       adapter: null,
       html:
-        '<daw-track name="T"><daw-clip src="/a.wav" duration="1"></daw-clip>' +
-        '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>',
+        '<daw-track name="T"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip>' +
+        '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>',
     })) as any;
-    const [keep, gone] = [...editor.querySelectorAll('daw-clip')] as any[];
+    const [keep, gone] = [...editor.querySelectorAll('daw-audio-clip')] as any[];
     gone.remove();
     keep.start = 5;
     await keep.updateComplete;
@@ -806,7 +809,10 @@ describe('review fixes, round 2 (#917)', () => {
     stubFetch({ '/a.wav': 'ok' });
     const editor = (await mountEditor({
       adapter: null,
-      html: MIDI_TRACK.replace('kind="midi"', '').replace('<daw-clip duration="1"></daw-clip>', ''),
+      html: MIDI_TRACK.replace('kind="midi"', '').replace(
+        '<daw-audio-clip duration="1"></daw-audio-clip>',
+        ''
+      ),
     })) as any;
     const trackId = editor.tracks[0].trackId;
     const outcome = editor.addClip(trackId, { src: '/a.wav', start: 10, duration: 1 }).then(
@@ -863,7 +869,7 @@ describe('review fixes, round 3 (#917)', () => {
     const added = editor.addClip(trackId, { src: '/a.wav', duration: 1 });
     const outcome = pending(added);
     await tick(2);
-    // addClip makes no <daw-clip> (#848): removeClip takes it off the queued track.
+    // addClip makes no <daw-audio-clip> (#848): removeClip takes it off the queued track.
     const clipId = editor.tracks[0].clips[0].clipId;
     editor.removeClip(clipId);
     expect(await outcome).toMatch(/removed before/);
@@ -933,7 +939,7 @@ describe('review fixes, round 4 (#917)', () => {
     expect(await outcome).toMatch(/not in the editor|removed before/);
   });
 
-  it('addClip then removeClip of that clip in the same task rejects (#848: no <daw-clip>)', async () => {
+  it('addClip then removeClip of that clip in the same task rejects (#848: no <daw-audio-clip>)', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = await mount(makeFakeAdapter(), audioTrack('A', '/a.wav'));
     await settle(editor);

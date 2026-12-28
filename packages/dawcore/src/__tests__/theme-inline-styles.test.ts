@@ -91,7 +91,7 @@ describe('inline theme properties', () => {
         e.setAttribute('timescale', '');
         stubPeakPipeline(e);
       },
-      html: '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>',
     })) as DawEditorElement;
     await appendTrackElement(editor, {
       name: 'M',

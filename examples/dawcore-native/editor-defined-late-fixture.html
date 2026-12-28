@@ -10,15 +10,15 @@
     out while <daw-editor> is a plain element, and only then defines the
     editor (a page whose editor script loads later, #981). With ?together it
     loads the package entry alone, the common load; with ?clip-late it
-    defines <daw-clip> after the track entered (see the module).
+    defines <daw-audio-clip> after the track entered (see the module).
   -->
   <script type="module" src="./editor-defined-late-fixture.js"></script>
 </head>
 <body>
   <daw-editor id="editor" samples-per-pixel="1024" wave-height="80">
     <daw-track name="Drums">
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus" start="0" duration="2"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/05_Claps.opus" start="3" duration="2"></daw-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus" start="0" duration="2"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/05_Claps.opus" start="3" duration="2"></daw-audio-clip>
     </daw-track>
     <daw-annotation-track id="sections" height="48">
       <daw-annotation id="intro" start="0" end="1">Intro</daw-annotation>

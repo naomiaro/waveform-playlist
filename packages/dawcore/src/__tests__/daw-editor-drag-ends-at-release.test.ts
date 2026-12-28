@@ -46,7 +46,7 @@ async function setup(): Promise<Any> {
       e.setAttribute('samples-per-pixel', '480');
     },
     html:
-      '<daw-track id="t" name="T"><daw-clip src="/a.wav" start="1" duration="1"></daw-clip></daw-track>' +
+      '<daw-track id="t" name="T"><daw-audio-clip src="/a.wav" start="1" duration="1"></daw-audio-clip></daw-track>' +
       '<daw-track id="u" name="U" kind="midi"></daw-track><daw-track id="v" name="V" kind="midi"></daw-track>' +
       '<daw-annotation-track editable><daw-annotation id="n" start="1" end="3">N</daw-annotation></daw-annotation-track>',
   })) as Any;

@@ -18,7 +18,7 @@ export interface ArrangementSwapHost {
   /**
    * The ids the page's elements declare or the editor keeps for them outside
    * the own arrangement's tracks: every registered `<daw-track>` (waiting,
-   * live or detached), and the clips `<daw-clip>` elements declared that it
+   * live or detached), and the clips the clip elements declared that it
    * still keeps.
    */
   _pageHeldIds(): {
@@ -77,7 +77,7 @@ export function normalizeHandedIn(value: unknown, host: HandedInHost): Arrangeme
     throw new Error(
       '[dawcore] editor.arrangement was not changed: the arrangement holds ' +
         shared +
-        ", which the editor's own arrangement or its <daw-track> and <daw-clip> elements " +
+        ", which the editor's own arrangement or its <daw-track> and clip elements " +
         'hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").'
     );
   }

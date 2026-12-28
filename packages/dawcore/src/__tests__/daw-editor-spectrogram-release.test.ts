@@ -41,7 +41,8 @@ vi.mock('@dawcore/spectrogram', async (importActual) =>
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 
 beforeEach(() => {
@@ -429,7 +430,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       });
       editor.insertAdjacentHTML(
         'beforeend',
-        '<daw-track render-mode="both"><daw-clip src="/a.opus"></daw-clip></daw-track>'
+        '<daw-track render-mode="both"><daw-audio-clip src="/a.opus"></daw-audio-clip></daw-track>'
       );
       const trackEl = editor.querySelector('daw-track');
       await settle(editor);
@@ -478,12 +479,12 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     });
   });
 
-  it('a <daw-clip> moved into the waveform track is released, and its undo registers it again', async () => {
+  it('a <daw-audio-clip> moved into the waveform track is released, and its undo registers it again', async () => {
     const { editor } = await drawnSpectrogramClip();
     await appendTrackElement(editor, { renderMode: 'waveform' });
     await settle(editor);
     const [specEl, waveEl] = editor.querySelectorAll('daw-track');
-    const clipEl = specEl.querySelector('daw-clip');
+    const clipEl = specEl.querySelector('daw-audio-clip');
     const clipId = editor._arrangement.getTracks()[0].clips[0].id;
 
     waveEl.appendChild(clipEl);

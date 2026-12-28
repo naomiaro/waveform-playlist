@@ -23,7 +23,7 @@ import { DEFAULT_TRACK_MIX } from '../utils/track-mix';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 type Editor = DawEditorElement & { _arrangement: Arrangement };
@@ -50,7 +50,8 @@ async function setup(html: string): Promise<Editor> {
   return mounted as Editor;
 }
 
-const clip = (src: string) => `<daw-clip src="${src}" start="0" duration="1"></daw-clip>`;
+const clip = (src: string) =>
+  `<daw-audio-clip src="${src}" start="0" duration="1"></daw-audio-clip>`;
 const trackEl = (editor: Editor, index = 0) =>
   editor.querySelectorAll('daw-track')[index] as DawTrackElement;
 const law = (editor: Editor, index = 0) => {
