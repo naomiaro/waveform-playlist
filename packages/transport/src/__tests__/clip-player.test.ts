@@ -344,7 +344,7 @@ describe('ClipPlayer', () => {
 
   it('a jump to the end of a clip starts nothing; a jump just before it starts the rest', () => {
     // 0.1 + 0.2 is not 0.3 in doubles: the end is compared on the clip-time grid.
-    const clip = { ...makeClip(), start: 0.1, duration: 0.2, startTick: undefined };
+    const clip = { ...makeClip(), start: 0.1, duration: 0.2, startBeat: undefined };
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
@@ -361,7 +361,7 @@ describe('ClipPlayer', () => {
 
   it('a clip whose tick is before the jump and whose start is just after it plays from its beginning', () => {
     // The tick is the authority for "has started"; `start` is its cache and can lag a rounding.
-    const clip = { ...makeClip(), start: 0.5 + 1e-7, duration: 1, startTick: 959 };
+    const clip = { ...makeClip(), start: 0.5 + 1e-7, duration: 1, startBeat: 959 / 960 };
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
@@ -420,9 +420,9 @@ describe('ClipPlayer', () => {
 
   // --- Tick-based scheduling ---
 
-  it('generate uses startTick for matching when present', () => {
+  it('generate uses startBeat for matching when present', () => {
     // Clip at tick 960 (0.5s)
-    const clip = makeClip({ startSample: 24000, startTick: 960, durationSamples: 48000 });
+    const clip = makeClip({ startSample: 24000, startBeat: 1, durationSamples: 48000 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
@@ -437,9 +437,9 @@ describe('ClipPlayer', () => {
     expect(events[0].tick).toBe(960);
   });
 
-  it('generate takes the tick of a clip without a startTick from its start', () => {
+  it('generate takes the tick of a clip without a startBeat from its start', () => {
     // 0.5 s at 120 bpm and 960 ppqn is tick 960.
-    const clip = { ...makeClip({ startSample: 24000 }), startTick: undefined };
+    const clip = { ...makeClip({ startSample: 24000 }), startBeat: undefined };
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([makeTrack([clip])], new Map([['track-1', createMockTrackNode('track-1')]]));
 
@@ -449,22 +449,22 @@ describe('ClipPlayer', () => {
     expect(events[0].tick).toBe(960);
   });
 
-  it('generate uses startTick directly for event.tick', () => {
-    const clip = makeClip({ startSample: 24000, startTick: 960, durationSamples: 48000 });
+  it('generate uses startBeat directly for event.tick', () => {
+    const clip = makeClip({ startSample: 24000, startBeat: 1, durationSamples: 48000 });
     const track = makeTrack([clip]);
     const trackNode = createMockTrackNode('track-1');
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     player.setTracks([track], new Map([['track-1', trackNode]]));
 
     const events = player.generate(0 as Tick, 1920 as Tick);
-    // event.tick should come from clip.startTick, not derived from samples
+    // event.tick should come from clip.startBeat, not derived from samples
     expect(events[0].tick).toBe(960);
   });
 
-  it('onPositionJump detects mid-clip using startTick', () => {
+  it('onPositionJump detects mid-clip using startBeat', () => {
     const clip = makeClip({
       startSample: 0,
-      startTick: 0,
+      startBeat: 0,
       durationSamples: 96000, // 2s
     });
     const track = makeTrack([clip]);
@@ -480,7 +480,7 @@ describe('ClipPlayer', () => {
   it('onPositionJump skips clips starting at or after jump tick', () => {
     const clip = makeClip({
       startSample: 24000,
-      startTick: 960,
+      startBeat: 1,
       durationSamples: 48000,
     });
     const track = makeTrack([clip]);

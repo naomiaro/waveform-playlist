@@ -7,20 +7,19 @@ afterEach(() => vi.restoreAllMocks());
 const timeOf = (file: Parameters<typeof midiBytes>[0]) =>
   parseMidiFile(midiBytes(file)).musicalTime;
 
-const meter = (tick: number, numerator: number, denominator: number) => ({
-  tick,
+const meter = (beat: number, numerator: number, denominator: number) => ({
+  beat,
   numerator,
   denominator,
 });
 
 describe('the tempos and time signatures of a file', () => {
-  it('are all of them, in the ticks of the file', () => {
-    const { ppqn, tempos } = parseMidiFile(exampleFile('RedHotChiliPeppers-Otherside')).musicalTime;
-    expect(ppqn).toBe(120);
+  it('are all of them, in quarter notes', () => {
+    const { tempos } = parseMidiFile(exampleFile('RedHotChiliPeppers-Otherside')).musicalTime;
     expect(tempos).toHaveLength(173);
     expect(tempos.slice(0, 2)).toEqual([
-      { tick: 0, bpm: 100 },
-      { tick: 5, bpm: expect.closeTo(127, 3) },
+      { beat: 0, bpm: 100 },
+      { beat: 5 / 120, bpm: expect.closeTo(127, 3) },
     ]);
   });
 
@@ -36,9 +35,9 @@ describe('the tempos and time signatures of a file', () => {
         [0, 6, 8],
       ],
     });
-    expect(time.tempos.map(({ tick, bpm }) => [tick, Math.round(bpm)])).toEqual([
+    expect(time.tempos.map(({ beat, bpm }) => [beat, Math.round(bpm)])).toEqual([
       [0, 60],
-      [960, 90],
+      [2, 90],
     ]);
     expect(time.meters).toEqual([meter(0, 6, 8)]);
   });
@@ -46,10 +45,10 @@ describe('the tempos and time signatures of a file', () => {
   it('a file with none at its beginning starts at 120 bpm in 4/4', () => {
     const time = timeOf({ tempos: [[480, 60]], meters: [[1920, 3, 4]] });
     expect(time.tempos).toEqual([
-      { tick: 0, bpm: 120 },
-      { tick: 480, bpm: 60 },
+      { beat: 0, bpm: 120 },
+      { beat: 1, bpm: 60 },
     ]);
-    expect(time.meters).toEqual([meter(0, 4, 4), meter(1920, 3, 4)]);
+    expect(time.meters).toEqual([meter(0, 4, 4), meter(4, 3, 4)]);
   });
 
   it('time signatures off the bar line are left out, all of them, with one warning', () => {
@@ -64,7 +63,9 @@ describe('the tempos and time signatures of a file', () => {
     });
     expect(time.meters).toEqual([]);
     expect(time.tempos).toHaveLength(1);
-    expect(warn.mock.calls).toEqual([[expect.stringMatching(/time signatures .*left out.*480/)]]);
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/time signatures .*left out.*beat 1/)],
+    ]);
   });
 
   it('a tempo that is no number of beats a minute is left out, with a warning', () => {
@@ -82,7 +83,7 @@ describe('the tempos and time signatures of a file', () => {
       -1
     );
     view.fill(0, at + 3, at + 6);
-    expect(parseMidiFile(bytes).musicalTime.tempos).toEqual([{ tick: 0, bpm: 60 }]);
+    expect(parseMidiFile(bytes).musicalTime.tempos).toEqual([{ beat: 0, bpm: 60 }]);
     expect(warn.mock.calls).toEqual([[expect.stringContaining('Infinity bpm')]]);
   });
 });
@@ -106,11 +107,11 @@ describe('a start', () => {
       2
     );
     expect(tracks[0].clips[0].start).toBe(2);
-    expect(musicalTime.tempos.map(({ tick }) => tick)).toEqual([0, 960 + 480]);
-    expect(musicalTime.meters).toEqual([meter(0, 2, 4), meter(960 + 960, 3, 4)]);
+    expect(musicalTime.tempos.map(({ beat }) => beat)).toEqual([0, 2 + 1]);
+    expect(musicalTime.meters).toEqual([meter(0, 2, 4), meter(2 + 2, 3, 4)]);
   });
 
-  it('is the nearest tick of the file, so that both move by the same', async () => {
+  it('is on the grid of beats, so that both move by the same', async () => {
     const { tracks, musicalTime } = await load(
       {
         tempos: [
@@ -118,10 +119,10 @@ describe('a start', () => {
           [480, 90],
         ],
       },
-      1.0004
+      1.0000004
     );
     expect(tracks[0].clips[0].start).toBe(1);
-    expect(musicalTime.tempos[1].tick).toBe(960);
+    expect(musicalTime.tempos[1].beat).toBe(2);
   });
 
   it('leaves time signatures out that it takes off the bar line, with one warning', async () => {
@@ -139,12 +140,12 @@ describe('a start', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('left out, or less than half a tick: nothing moves', async () => {
+  it('left out, or less than half a unit: nothing moves', async () => {
     const file: Parameters<typeof midiBytes>[0] = { tempos: [[0, 60]] };
-    for (const start of [undefined, 0, 0.0005]) {
+    for (const start of [undefined, 0, 0.0000005]) {
       const { tracks, musicalTime } = await load(file, start);
       expect(tracks[0].clips[0].start).toBe(0);
-      expect(musicalTime.tempos).toEqual([{ tick: 0, bpm: 60 }]);
+      expect(musicalTime.tempos).toEqual([{ beat: 0, bpm: 60 }]);
     }
   });
 });

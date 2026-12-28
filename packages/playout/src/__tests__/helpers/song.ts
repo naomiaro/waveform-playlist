@@ -2,9 +2,8 @@
 import { FakeContext, UPDATE_SECONDS } from './realTone';
 import * as Tone from 'tone';
 import {
-  createClipFromTicks,
+  createClipFromBeats,
   createTrack,
-  tempoOf,
   type MusicalTime,
   type TempoChange,
 } from '@waveform-playlist/core';
@@ -16,10 +15,11 @@ import {
 } from '../../audioContext';
 import { createToneAdapter } from '../../TonePlayoutAdapter';
 
+/** The ticks to a beat of Tone's Transport. */
 export const PPQN = 960;
 
 export const tempos = (...list: TempoChange[]): MusicalTime => ({ tempos: list, meters: [] });
-export const steady = (bpm: number): MusicalTime => tempos({ tick: 0, bpm });
+export const steady = (bpm: number): MusicalTime => tempos({ beat: 0, bpm });
 
 /** A page of its own: a new Tone context, whose time starts at `seconds`. */
 export async function newPage(seconds = 10) {
@@ -56,19 +56,18 @@ export async function newEditor(
 ) {
   const adapter = createToneAdapter({ ppqn });
   await adapter.init();
-  const { ticksToSeconds } = tempoOf(musicalTime, ppqn);
   const list = Array.from({ length: tracks }, (_, track) =>
     createTrack({
       name: `track ${track}`,
       kind: 'audio',
-      timebase: 'ticks',
+      timebase: 'beats',
       clips: Array.from({ length: beats }, (_, beat) => {
         const length = Math.round(clipSeconds * page.raw.sampleRate);
         const audioBuffer = Object.assign(page.raw.createBuffer(1, length, page.raw.sampleRate), {
           beat,
           track,
         }) as unknown as AudioBuffer;
-        return createClipFromTicks({ startTick: beat * ppqn, ticksToSeconds, audioBuffer });
+        return createClipFromBeats({ startBeat: beat, musicalTime, audioBuffer });
       }),
     })
   );

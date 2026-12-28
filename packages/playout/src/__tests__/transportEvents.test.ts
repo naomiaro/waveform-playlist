@@ -100,7 +100,7 @@ describe('a Tone.Loop is on the clips', () => {
     engine.play(0);
     page.advance(1.37);
     engine.pause();
-    arrangement.setMusicalTime(tempos({ tick: 0, bpm: 150 }, { tick: 8 * PPQN, bpm: 70 }));
+    arrangement.setMusicalTime(tempos({ beat: 0, bpm: 150 }, { beat: 8, bpm: 70 }));
     page.advance(0.2);
     times.length = 0;
     page.raw.sources.length = 0;

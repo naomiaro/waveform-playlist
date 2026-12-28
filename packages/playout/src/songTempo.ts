@@ -95,7 +95,7 @@ const isSameBpm = (a: number, b: number) => Math.abs(a - b) <= Math.abs(b) * 1e-
 export class SongTempo {
   private map: SongMap;
   /** Until each lets go, the one that told last at the end. */
-  private readonly given = new Map<object, { time: MusicalTime; ppqn: number }>();
+  private readonly given = new Map<object, MusicalTime>();
   private holder: object | null = null;
   private player: (SongPlayer & { owner: object }) | null = null;
   private readonly events = new Map<SongEvent, PlacedEvent>();
@@ -139,9 +139,9 @@ export class SongTempo {
    * `owner`'s tempos. While something plays they wait for `owner`'s next play:
    * an engine changes them only at rest. Its time signature does not wait.
    */
-  setMusicalTime(owner: object, time: MusicalTime, ppqn: number): void {
+  setMusicalTime(owner: object, time: MusicalTime): void {
     this.given.delete(owner);
-    this.given.set(owner, { time, ppqn });
+    this.given.set(owner, time);
     if (!this.player) this.takeOver(owner);
     else if (this.player.owner === owner) this.writeMeter(time);
   }
@@ -176,9 +176,9 @@ export class SongTempo {
   }
 
   /**
-   * Has Tone count in `ppqn`, so that an app can schedule in the ticks of the
-   * clips. Only while nothing is counted in the PPQ it has: Tone keeps events in
-   * ticks and does not convert them.
+   * Has Tone count in `ppqn`, the one an app wants for its own parts. Only
+   * while nothing is counted in the PPQ it has: Tone keeps events in ticks and
+   * does not convert them.
    */
   countIn(ppqn: number): void {
     const { transport } = this;
@@ -225,8 +225,8 @@ export class SongTempo {
       this.map = this.steadyMap();
       return;
     }
-    this.map = createSongMap(given.time, given.ppqn, this.transport.PPQ);
-    this.writeMeter(given.time);
+    this.map = createSongMap(given, this.transport.PPQ);
+    this.writeMeter(given);
     const found = this.transport.bpm.value;
     if (!wasHeld && !isSameBpm(found, this.leftBpm)) this.warnAbout(found);
   }
@@ -237,8 +237,7 @@ export class SongTempo {
 
   /** The tempo Tone has: a playout that was told none plays at it. */
   private steadyMap(bpm = this.transport.bpm.value): SongMap {
-    const { PPQ } = this.transport;
-    return createSongMap({ tempos: [{ tick: 0, bpm }], meters: [] }, PPQ, PPQ);
+    return createSongMap({ tempos: [{ beat: 0, bpm }], meters: [] }, this.transport.PPQ);
   }
 
   /** The song's places keep their seconds; their ticks, and Tone's own, change. */
@@ -783,8 +782,7 @@ export class SongTempo {
     if (!this.pass && !this.isHeld) return;
     if (this.transport.PPQ !== this.map.tonePpq) {
       this.changeMap(() => {
-        const { time, ppqn } = this.map;
-        this.map = createSongMap(time, ppqn, this.transport.PPQ);
+        this.map = createSongMap(this.map.time, this.transport.PPQ);
       });
     } else if (this.isForeign(now)) {
       this.putBack(now);

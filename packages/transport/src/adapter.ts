@@ -43,10 +43,6 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     return this._audioContext;
   }
 
-  get ppqn(): number {
-    return this._transport.ppqn;
-  }
-
   /** The output latency the app gave, in seconds; set it at any time, also
    *  while playing. `undefined`: the engine uses what the context reports. */
   get outputLatency(): number | undefined {

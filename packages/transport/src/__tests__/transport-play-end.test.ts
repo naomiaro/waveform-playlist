@@ -240,7 +240,7 @@ describe('Transport.setPlayEnd', () => {
     }
   );
 
-  // The clip has no `startTick`: its tick is the one its seconds have now.
+  // The clip has no `startBeat`: its tick is the one its seconds have now.
   it.each([75, 200])('after a tempo change to %s, what sounds goes on to the new end', (bpm) => {
     const { transport, advanceTo, heardAt } = setUp([4, 10]);
     transport.play(0);
@@ -252,12 +252,15 @@ describe('Transport.setPlayEnd', () => {
     transport.stop();
   });
 
-  it('after a slower tempo, a clip placed by its tick is past the end, and stops', () => {
+  it('after a slower tempo, a clip placed by its beat is past the end, and stops', () => {
     const { transport, advanceTo, heardAt } = setUp();
     const track = trackWith([4, 10]);
     const [clip] = track.clips;
     transport.setTracks([
-      { ...track, clips: [{ ...clip, startTick: transport.timeToTick(4) } as AudioClip] },
+      {
+        ...track,
+        clips: [{ ...clip, startBeat: transport.timeToTick(4) / transport.ppqn } as AudioClip],
+      },
     ]);
     transport.play(0);
     advanceTo(4.9);

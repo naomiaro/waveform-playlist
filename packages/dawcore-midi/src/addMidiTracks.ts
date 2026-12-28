@@ -22,9 +22,7 @@ export interface MidiArrangement {
  * Whether a song takes the tempos and time signatures of a MIDI file:
  *
  * - `'ifUnset'`: a song with no tracks takes those it has not set, the tempos and
- *   the time signatures each on their own. One with tracks keeps its own, and so
- *   does one with several tempos or time signatures in ticks of no known ppqn
- *   (`musicalTime.ppqn` left out, before the first engine).
+ *   the time signatures each on their own. One with tracks keeps its own.
  * - `'replace'`: any song takes both, in place of its own: 120 bpm or 4/4 where
  *   the file has none.
  * - `'keep'`: no song does.
@@ -45,28 +43,6 @@ type SongTime = Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalT
 
 const CHOICES: readonly unknown[] = ['ifUnset', 'replace', 'keep'];
 
-/** What ticks are counted in when neither list says it: both are then on one tick, or in the same. */
-const DEFAULT_PPQN = 960;
-
-const greatestDivisor = (a: number, b: number): number => (b === 0 ? a : greatestDivisor(b, a % b));
-
-const countedBy =
-  (factor: number) =>
-  <T extends { readonly tick: number }>(entry: T): T => ({ ...entry, tick: entry.tick * factor });
-
-/** The tempos of one and the time signatures of another, in ticks that are whole in both. */
-function joined(withTempos: MusicalTime, withMeters: MusicalTime): MusicalTime {
-  const { tempos, ppqn: ofTempos = withMeters.ppqn ?? DEFAULT_PPQN } = withTempos;
-  const { meters, ppqn: ofMeters = ofTempos } = withMeters;
-  const ppqn = (ofTempos / greatestDivisor(ofTempos, ofMeters)) * ofMeters;
-  const isCounted = withTempos.ppqn !== undefined || withMeters.ppqn !== undefined;
-  return {
-    ...(isCounted && { ppqn }),
-    tempos: tempos.map(countedBy(ppqn / ofTempos)),
-    meters: meters.map(countedBy(ppqn / ofMeters)),
-  };
-}
-
 /** The time a song has with a file loaded into it; null when it keeps its own. */
 function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoice) {
   if (choice === 'keep') return null;
@@ -76,11 +52,10 @@ function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoi
   const takesTempos = own.tempos.length === 0 && file.tempos.length > 0;
   const takesMeters = own.meters.length === 0 && file.meters.length > 0;
   if (!takesTempos && !takesMeters) return null;
-  if (own.tempos.length === 0 && own.meters.length === 0) return file;
-  // Changes in ticks that only the first engine will count cannot be put beside others.
-  const isUncounted = own.ppqn === undefined && file.ppqn !== undefined;
-  if (isUncounted && [...own.tempos, ...own.meters].some(({ tick }) => tick > 0)) return null;
-  return takesTempos ? joined(file, own) : joined(own, file);
+  return {
+    tempos: takesTempos ? file.tempos : own.tempos,
+    meters: takesMeters ? file.meters : own.meters,
+  };
 }
 
 /**

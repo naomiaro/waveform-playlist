@@ -33,7 +33,6 @@ afterEach(() => {
 const warnings = () => warn.mock.calls.splice(0).map((args: unknown[]) => String(args[0]));
 
 const LOOKAHEAD = 0.1;
-const beat = (n: number) => n * PPQN;
 const expectSameTimes = (
   clips: { beat: number; when: number }[],
   app: { beat: number; time: number }[],
@@ -47,7 +46,7 @@ describe('an app event on a beat is heard with the clip there', () => {
   it.each([
     ['one tempo', steady(90)],
     ['one that is no whole number', steady(97.31)],
-    ['a step', tempos({ tick: 0, bpm: 120 }, { tick: beat(4), bpm: 60 })],
+    ['a step', tempos({ beat: 0, bpm: 120 }, { beat: 4, bpm: 60 })],
   ])('%s', async (_, time) => {
     const { engine } = await newEditor(page, time);
     const app = appBeats(page);
@@ -58,10 +57,7 @@ describe('an app event on a beat is heard with the clip there', () => {
   });
 
   it('a glide, within 0.05 ms', async () => {
-    const glide = tempos(
-      { tick: 0, bpm: 80 },
-      { tick: beat(16), bpm: 160, interpolation: 'linear' }
-    );
+    const glide = tempos({ beat: 0, bpm: 80 }, { beat: 16, bpm: 160, interpolation: 'linear' });
     const { engine } = await newEditor(page, glide);
     const app = appBeats(page);
     engine.play(0);
@@ -72,10 +68,7 @@ describe('an app event on a beat is heard with the clip there', () => {
 
   // More changes of the bpm than the last 1000, which any other param of Tone keeps.
   it('a glide of two minutes', async () => {
-    const glide = tempos(
-      { tick: 0, bpm: 60 },
-      { tick: beat(180), bpm: 120, interpolation: 'linear' }
-    );
+    const glide = tempos({ beat: 0, bpm: 60 }, { beat: 180, bpm: 120, interpolation: 'linear' });
     const { engine } = await newEditor(page, glide, { beats: 170 });
     const app = appBeats(page, 170);
     engine.play(0);
@@ -115,7 +108,7 @@ describe('an app event on a beat is heard with the clip there', () => {
 
   // The part of a tick that is left at the end is more than one at the start.
   it('a loop that ends slower than it starts, the event on its first beat too', async () => {
-    const slower = tempos({ tick: 0, bpm: 160 }, { tick: beat(2), bpm: 40 });
+    const slower = tempos({ beat: 0, bpm: 160 }, { beat: 2, bpm: 40 });
     const { engine } = await newEditor(page, slower, { ppqn: 192 });
     const app = appBeats(page);
     // Two beats of 0.375 s, and 10.1 ticks of 1/128 s.
@@ -215,7 +208,7 @@ describe('an app event on a beat is heard with the clip there', () => {
     page.transport.on('stop', restarted);
     arrangement.setMusicalTime({
       ...arrangement.musicalTime,
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+      meters: [{ beat: 0, numerator: 3, denominator: 4 }],
     });
     expect(page.transport.timeSignature).toBe(3);
     page.advance(3);
@@ -244,10 +237,10 @@ describe('Tone’s own readings', () => {
   it('has the tempo, the time signature and the beat of the place', async () => {
     const { engine } = await newEditor(page, {
       tempos: [
-        { tick: 0, bpm: 120 },
-        { tick: beat(4), bpm: 60 },
+        { beat: 0, bpm: 120 },
+        { beat: 4, bpm: 60 },
       ],
-      meters: [{ tick: 0, numerator: 6, denominator: 8 }],
+      meters: [{ beat: 0, numerator: 6, denominator: 8 }],
     });
     expect(page.transport.bpm.value).toBeCloseTo(120, 9);
     expect(page.transport.timeSignature).toBe(3);
@@ -260,7 +253,7 @@ describe('Tone’s own readings', () => {
   });
 
   it('at rest it has those of the place the editor rests at', async () => {
-    const time = tempos({ tick: 0, bpm: 120 }, { tick: beat(4), bpm: 60 });
+    const time = tempos({ beat: 0, bpm: 120 }, { beat: 4, bpm: 60 });
     const { engine } = await newEditor(page, time);
     engine.seek(4);
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);
@@ -390,10 +383,7 @@ describe('an app that sets Tone’s tempo itself', () => {
 
   // Tone takes two times this close for one.
   it.each([-4e-7, 4e-7])('not when a step of a glide is %s s from an update', async (off) => {
-    const glide = tempos(
-      { tick: 0, bpm: 60 },
-      { tick: beat(16), bpm: 180, interpolation: 'linear' }
-    );
+    const glide = tempos({ beat: 0, bpm: 60 }, { beat: 16, bpm: 180, interpolation: 'linear' });
     const { engine } = await newEditor(page, glide);
     const start = page.transport.now();
     engine.play(0);
@@ -446,10 +436,7 @@ describe('an app that sets Tone’s tempo itself', () => {
   });
 
   it('is left one tempo by an editor that is gone in the middle of its song', async () => {
-    const { engine } = await newEditor(
-      page,
-      tempos({ tick: 0, bpm: 90 }, { tick: beat(4), bpm: 140 })
-    );
+    const { engine } = await newEditor(page, tempos({ beat: 0, bpm: 90 }, { beat: 4, bpm: 140 }));
     engine.play(0);
     page.advance(1.5);
     engine.dispose();
@@ -545,7 +532,7 @@ describe('an app that runs Tone’s Transport itself', () => {
 // The clock of a browser goes on between two lines of one task, and Tone reads
 // it for each half of a conversion: in a glide the two can have two tempos.
 it('a clip put into a glide is on its tick, with a clock that moves at every reading', async () => {
-  const glide = tempos({ tick: 0, bpm: 60 }, { tick: beat(30), bpm: 180, interpolation: 'linear' });
+  const glide = tempos({ beat: 0, bpm: 60 }, { beat: 30, bpm: 180, interpolation: 'linear' });
   const { engine } = await newEditor(page, glide, { beats: 0 });
   let time = page.raw.currentTime;
   Object.defineProperty(page.raw, 'currentTime', {
@@ -554,16 +541,16 @@ it('a clip put into a glide is on its tick, with a clock that moves at every rea
       time = value;
     },
   });
-  const { ticksToSeconds } = tempoOf(glide, PPQN);
+  const { beatToSeconds } = tempoOf(glide);
   const { _scheduledEvents } = page.transport as unknown as {
     _scheduledEvents: Record<string, { event: { time: number } }>;
   };
   engine.play(0);
   for (let i = 0; i < 2000; i++) {
     const song = songTempo();
-    const event = song.schedule(ticksToSeconds(beat(25) + i), () => {});
+    const event = song.schedule(beatToSeconds(25 + i / PPQN), () => {});
     const [{ event: placed }] = Object.values(_scheduledEvents);
-    expect(placed.time).toBe(beat(25) + i);
+    expect(placed.time).toBe(25 * PPQN + i);
     song.clear(event);
     if (i % 10 === 0) page.advance(0.01);
   }
@@ -657,7 +644,7 @@ describe('two editors on Tone’s one Transport', () => {
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);
     fast.arrangement.setMusicalTime({
       ...steady(130),
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+      meters: [{ beat: 0, numerator: 3, denominator: 4 }],
     });
     page.advance(1);
     expect(page.transport.bpm.value).toBeCloseTo(60, 9);

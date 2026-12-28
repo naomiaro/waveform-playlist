@@ -39,16 +39,15 @@ async function run(seed: number) {
   const { engine, arrangement } = await newEditor(page, steady(120), { beats: BEATS });
   const app = appBeats(page, BEATS);
   const steps: { time: number; text: string }[] = [];
-  const placeOf = (beat: number) =>
-    tempoOf(arrangement.musicalTime, PPQN).ticksToSeconds(beat * PPQN);
+  const placeOf = (beat: number) => tempoOf(arrangement.musicalTime).beatToSeconds(beat);
   const place = () => placeOf(below(16) + (random() < 0.5 ? 0 : random()));
   const bpm = () => 60 + random() * 140;
   const tempoMap = (): MusicalTime => {
     const later = Array.from({ length: below(3) }, (_, index): TempoChange => {
       const interpolation = (['step', 'linear', { type: 'curve', slope: 0.3 }] as const)[below(3)];
-      return { tick: (2 + index * 5 + below(4)) * PPQN, bpm: bpm(), interpolation };
+      return { beat: 2 + index * 5 + below(4), bpm: bpm(), interpolation };
     });
-    return { tempos: [{ tick: 0, bpm: bpm() }, ...later], meters: [] };
+    return { tempos: [{ beat: 0, bpm: bpm() }, ...later], meters: [] };
   };
   const kinds: Record<string, () => unknown> = {
     play: () => engine.play(place()),
@@ -73,11 +72,10 @@ async function run(seed: number) {
     unloop: () => engine.setLoopEnabled(false),
     tempo: () => {
       engine.pause();
-      const beat = () =>
-        tempoOf(arrangement.musicalTime, PPQN).secondsToTicks(engine.getCurrentTime());
+      const beat = () => tempoOf(arrangement.musicalTime).secondsToBeat(engine.getCurrentTime());
       const before = beat();
       arrangement.setMusicalTime(tempoMap());
-      expect(beat(), `seed ${seed}: the beat it pauses on`).toBeCloseTo(before, 3);
+      expect(beat(), `seed ${seed}: the beat it pauses on`).toBeCloseTo(before, 6);
       page.advance(random() * 0.2);
       engine.play();
     },
@@ -103,8 +101,7 @@ async function run(seed: number) {
     // Tone is paused at an end that is scheduled and not heard yet.
     if (engine.getState().isPlaying && page.transport.state === 'started') {
       const beat = page.transport.getTicksAtTime(page.transport.now()) / page.transport.PPQ;
-      const { secondsToTicks } = tempoOf(arrangement.musicalTime, PPQN);
-      const song = secondsToTicks(engine.getCurrentTime()) / PPQN;
+      const song = tempoOf(arrangement.musicalTime).secondsToBeat(engine.getCurrentTime());
       expect(Math.abs(beat - song), `seed ${seed}, after ${index} ${kind}`).toBeLessThan(OFF);
     }
   }

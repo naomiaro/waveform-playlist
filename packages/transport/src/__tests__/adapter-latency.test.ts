@@ -29,7 +29,7 @@ describe('NativePlayoutAdapter: the latencies an app gives', () => {
 
   it('takes them as options beside the transport’s', () => {
     const adapter = makeAdapter({ ppqn: 480, outputLatency: 0.2, roundTripLatency: 0.25 });
-    expect([adapter.ppqn, adapter.outputLatency, adapter.roundTripLatency]).toEqual([
+    expect([adapter.transport.ppqn, adapter.outputLatency, adapter.roundTripLatency]).toEqual([
       480, 0.2, 0.25,
     ]);
   });

@@ -226,6 +226,11 @@ export class TempoMap {
     return entries.length === 0 ? base : base._derive(entries, 0);
   }
 
+  /** How many ticks make a quarter note. */
+  get ppqn(): number {
+    return this._ppqn;
+  }
+
   getTempo(atTick: number = 0): number {
     return this._getTempoAt(atTick);
   }

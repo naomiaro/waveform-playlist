@@ -1,4 +1,10 @@
-import { clipEndUnits, clipTimeUnits, scheduleLiveClipFades } from '@waveform-playlist/core';
+import {
+  BEAT_UNITS_PER_QUARTER,
+  beatUnits,
+  clipEndUnits,
+  clipTimeUnits,
+  scheduleLiveClipFades,
+} from '@waveform-playlist/core';
 import type {
   PlayoutTrack,
   TrackClip,
@@ -50,7 +56,7 @@ interface ActiveSource {
    *  for one started mid-clip, which no window finds again. */
   readonly startTick: Tick | null;
   /** The clip's start in seconds when that is what places it (it has no
-   *  `startTick`): its tick is another one after a tempo change. */
+   *  `startBeat`): its tick is another one after a tempo change. */
   readonly startSeconds: number | null;
   /** The context time its clip ends at. */
   readonly clipEndsAt: number;
@@ -148,9 +154,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         // A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter.
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
-        // Use startTick when available, fall back to the tick of the start
-        const clipTick: number =
-          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
+        const clipTick = this._tickOf(clip);
 
         // Only schedule when the clip START falls within this window.
         // Clips that started in a previous window are already playing
@@ -272,7 +276,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       trackId: event.trackId,
       gainNode,
       startTick: event.clipElapsed === undefined ? event.tick : null,
-      startSeconds: clip?.startTick === undefined ? event.start : null,
+      startSeconds: clip?.startBeat == null ? event.start : null,
       clipEndsAt: when + durationSeconds,
     };
     this._activeSources.set(source, info);
@@ -299,6 +303,13 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
+  /** The tick that finds a clip, not rounded: of its beat, which is exact at a loop's end, else of
+   *  its `start`. When it sounds is its `start` either way. */
+  private _tickOf({ start, startBeat }: TrackClip): number {
+    if (startBeat == null) return this._tempoMap.secondsToTicks(start);
+    return (beatUnits(startBeat) * this._tempoMap.ppqn) / BEAT_UNITS_PER_QUARTER;
+  }
+
   /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
   private _startSpanning(newTick: Tick, only?: ReadonlySet<TrackId>): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
@@ -313,8 +324,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (!clip.audioBuffer || clip.midiNotes != null) continue;
 
         // Start comparison in ticks (strict < to avoid double-scheduling)
-        const clipTick: number =
-          clip.startTick !== undefined ? clip.startTick : this._tempoMap.secondsToTicks(clip.start);
+        const clipTick = this._tickOf(clip);
 
         if (clipTick >= (newTick as number)) continue; // hasn't started yet
 

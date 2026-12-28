@@ -1,5 +1,5 @@
 import { Gain, getContext, setContext } from 'tone';
-import type { PlayoutTrack, SnapTempo, TrackId } from '@waveform-playlist/core';
+import type { PlayoutTrack, SongTempo, TrackId } from '@waveform-playlist/core';
 import type { MidiRender, MidiRenderWindow } from '@waveform-playlist/engine';
 import {
   createExportOfflineContext,
@@ -157,7 +157,7 @@ async function renderVoices(
 /** `PlayoutAdapter.prepareMidiRender` of the Tone adapter. */
 export function prepareMidiRender(
   track: PlayoutTrack,
-  tempo: SnapTempo,
+  tempo: SongTempo,
   soundFontCache: SoundFontCache | undefined
 ): MidiRender | null {
   const parts = midiTrackParts(track, tempo, soundFontCache);

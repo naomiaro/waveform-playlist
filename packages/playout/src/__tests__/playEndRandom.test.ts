@@ -24,9 +24,9 @@ async function run(seed: number) {
   const page = await newPage();
   const musicalTime: MusicalTime = {
     tempos: [
-      { tick: 0, bpm: 150 + random() * 250 },
+      { beat: 0, bpm: 150 + random() * 250 },
       ...(random() < 0.4
-        ? [{ tick: 8 * PPQN, bpm: 100 + random() * 300, interpolation: 'linear' as const }]
+        ? [{ beat: 8, bpm: 100 + random() * 300, interpolation: 'linear' as const }]
         : []),
     ],
     meters: [],
@@ -34,8 +34,7 @@ async function run(seed: number) {
   const clipSeconds = random() < 0.5 ? 0.02 : 0.14;
   const { engine } = await newEditor(page, musicalTime, { beats: BEATS, clipSeconds });
   const app = appBeats(page, BEATS);
-  const { ticksToSeconds } = tempoOf(musicalTime, PPQN);
-  const placeOf = (beat: number) => ticksToSeconds(beat * PPQN);
+  const { beatToSeconds: placeOf } = tempoOf(musicalTime);
 
   const from = random() < 0.5 ? placeOf(Math.floor(random() * 6)) : random() * 2;
   let end = from + 0.02 + random() * 0.6;

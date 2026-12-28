@@ -40,14 +40,14 @@ const make = (options?: NativePlayoutAdapterOptions, context = mockContext()) =>
 const NOTHING: MusicalTime = { tempos: [], meters: [] };
 const TIME: MusicalTime = {
   tempos: [
-    { tick: 0, bpm: 90, interpolation: 'step' },
-    { tick: 960, bpm: 60, interpolation: 'step' },
-    { tick: 2880, bpm: 150, interpolation: 'linear' },
-    { tick: 9600, bpm: 80, interpolation: { type: 'curve', slope: 0.3 } },
+    { beat: 0, bpm: 90, interpolation: 'step' },
+    { beat: 1, bpm: 60, interpolation: 'step' },
+    { beat: 3, bpm: 150, interpolation: 'linear' },
+    { beat: 10, bpm: 80, interpolation: { type: 'curve', slope: 0.3 } },
   ],
   meters: [
-    { tick: 0, numerator: 3, denominator: 4 },
-    { tick: 5760, numerator: 7, denominator: 8 },
+    { beat: 0, numerator: 3, denominator: 4 },
+    { beat: 6, numerator: 7, denominator: 8 },
   ],
 };
 
@@ -76,9 +76,9 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
     adapter.setMusicalTime(TIME);
     expect(heard).not.toHaveBeenCalled();
     await Promise.resolve();
-    const { ticksToSeconds } = tempoOf(TIME, 960);
+    const { beatToSeconds } = tempoOf(TIME);
     TICKS.forEach((tick) =>
-      expect(adapter.transport.tickToTime(tick)).toBeCloseTo(ticksToSeconds(tick), 10)
+      expect(adapter.transport.tickToTime(tick)).toBeCloseTo(beatToSeconds(tick / 960), 10)
     );
     expect(adapter.transport.tickToBar(5760 as Tick)).toBe(3);
     expect(adapter.transport.barToTick(4)).toBe(5760 + 3360);
@@ -110,16 +110,16 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
     expect(played(adapter)).toEqual(played(make()));
   });
 
-  const tempo = (tick: number, bpm: number, interpolation?: unknown) => ({
-    tick,
+  const tempo = (beat: number, bpm: number, interpolation?: unknown) => ({
+    beat,
     bpm,
     ...(interpolation !== undefined && { interpolation: interpolation as TempoInterpolation }),
   });
   it.each([
     ['a tempo of 0', { ...TIME, tempos: [tempo(0, 0)] }],
-    ['no tempo at tick 0', { ...TIME, tempos: [tempo(960, 100)] }],
-    ['a tick twice', { ...TIME, tempos: [tempo(0, 100), tempo(960, 90), tempo(960, 80)] }],
-    ['a fraction of a tick', { ...TIME, tempos: [tempo(0, 100), tempo(1.5, 90)] }],
+    ['no tempo at beat 0', { ...TIME, tempos: [tempo(1, 100)] }],
+    ['a beat twice', { ...TIME, tempos: [tempo(0, 100), tempo(1, 90), tempo(1, 80)] }],
+    ['a beat below 0', { ...TIME, tempos: [tempo(0, 100), tempo(-1, 90)] }],
     [
       'a slope of 1',
       { ...TIME, tempos: [tempo(0, 100), tempo(9, 90, { type: 'curve', slope: 1 })] },
@@ -127,7 +127,7 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
     ['an unknown interpolation', { ...TIME, tempos: [tempo(0, 100), tempo(9, 90, 'ease')] }],
     [
       'a meter off its bar line',
-      { ...TIME, meters: [TIME.meters[0], { ...TIME.meters[1], tick: 5761 }] },
+      { ...TIME, meters: [TIME.meters[0], { ...TIME.meters[1], beat: 6.01 }] },
     ],
   ])('throws for %s, and nothing has changed', (_, time) => {
     const adapter = make({ tempo: 77, numerator: 5 });
@@ -139,12 +139,20 @@ describe('NativePlayoutAdapter.setMusicalTime', () => {
   });
 });
 
+it('plays on in 4/4, with a warning, when its ppqn cannot count the time signatures', () => {
+  const adapter = make({ ppqn: 1 });
+  adapter.setMusicalTime(TIME); // 7/8: half a tick to the eighth
+  expect(adapter.transport.getMeter(7 as Tick)).toEqual({ numerator: 4, denominator: 4 });
+  expect(adapter.transport.tickToTime(10 as Tick)).toBeCloseTo(tempoOf(TIME).beatToSeconds(10), 10);
+  expect(warn.mock.calls).toEqual([[expect.stringMatching(/ppqn 1 cannot count .* 4\/4/)]]);
+});
+
 describe('a listener of tempochange', () => {
   /** An engine with a clip on beat 4. */
   function playing() {
     const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 9 });
     const arrangement = createArrangement({
-      tracks: [createTrack({ name: 't', timebase: 'ticks', clips: [clip] })],
+      tracks: [createTrack({ name: 't', timebase: 'beats', clips: [clip] })],
     });
     const adapter = make();
     const engine = new EditorEngine({ arrangement, adapter });
@@ -164,7 +172,7 @@ describe('a listener of tempochange', () => {
     );
     arrangement.setMusicalTime(TIME);
     await Promise.resolve();
-    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, { ...TIME, ppqn: 960 }]);
+    expect(read).toEqual([90, 90, { numerator: 3, denominator: 4 }, TIME]);
   });
 
   it('may set another tempo: the clip is drawn where the transport plays it', async () => {
@@ -234,7 +242,7 @@ describe('a change on the transport itself', () => {
     expect(heard).not.toHaveBeenCalled();
     engine.dispose({ keepAdapter: true });
     expect(() => change(adapter.transport)).not.toThrow();
-    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
+    expect(arrangement.musicalTime).toEqual(TIME);
   });
 
   it('is refused also at the defaults, and by an engine that made its own arrangement', () => {
@@ -340,7 +348,7 @@ function playedClips(starts: readonly number[]) {
     }),
     id: `c${i}`,
   }));
-  arrangement.setTracks([{ ...createTrack({ name: 't', timebase: 'ticks', clips }), id: 't' }]);
+  arrangement.setTracks([{ ...createTrack({ name: 't', timebase: 'beats', clips }), id: 't' }]);
   return { arrangement, adapter, engine };
 }
 
@@ -350,7 +358,9 @@ const beatTimes = (arrangement: Arrangement, adapter: NativePlayoutAdapter) =>
   arrangement
     .getTracks()[0]
     .clips.map((clip) =>
-      adapter.transport.tickToTime((clip as { startTick: number }).startTick as Tick)
+      adapter.transport.tickToTime(
+        ((clip as { startBeat: number }).startBeat * adapter.transport.ppqn) as Tick
+      )
     );
 
 describe('random maps, handed over', () => {
@@ -363,17 +373,17 @@ describe('random maps, handed over', () => {
 
   function anyTime(): MusicalTime {
     const { transport } = make(); // a transport of its own makes the list
-    const tempos = [{ tick: 0, bpm: random(30, 300) }] as Array<MusicalTime['tempos'][number]>;
+    const tempos = [{ beat: 0, bpm: random(30, 300) }] as Array<MusicalTime['tempos'][number]>;
     const at = new Set<number>();
     for (let i = Math.floor(random(1, 30)); i > 0; i--) {
       const tick = Math.floor(random(1, 200000));
       const curve = { type: 'curve', slope: random(0.05, 0.95) } as const;
       const interpolation = pick<TempoInterpolation>(['step', 'linear', curve]);
-      if (!at.has(tick)) tempos.push({ tick, bpm: random(30, 300), interpolation });
+      if (!at.has(tick)) tempos.push({ beat: tick / 960, bpm: random(30, 300), interpolation });
       at.add(tick);
       // A ramp, and a jump one tick after its end.
       if (random(0, 1) < 0.2 && !at.has(tick + 1)) {
-        tempos.push({ tick: tick + 1, bpm: random(30, 300) });
+        tempos.push({ beat: (tick + 1) / 960, bpm: random(30, 300) });
         at.add(tick + 1);
       }
     }
@@ -382,21 +392,13 @@ describe('random maps, handed over', () => {
       const numerator = Math.floor(random(1, 13));
       const denominator = pick([2, 4, 8, 16]);
       transport.setMeter(numerator, denominator, tick as Tick);
-      meters.push({ tick, numerator, denominator });
+      meters.push({ beat: tick / 960, numerator, denominator });
       tick += Math.floor(random(1, 9)) * numerator * 960 * (4 / denominator);
     }
-    return { tempos: tempos.sort((a, b) => a.tick - b.tick), meters };
+    return { tempos: tempos.sort((a, b) => a.beat - b.beat), meters };
   }
 
-  // The farthest a beat may move: nothing where every tick is a tick of the
-  // new ppqn, else the rounding of up to 60 tempos.
-  it.each([
-    [960, 0],
-    [1920, 1e-9],
-    [480, 0.02],
-    [192, 0.05],
-    [100, 0.1],
-  ])('at ppqn %i no beat moves by more than %d s', (ppqn, tolerance) => {
+  it.each([960, 1920, 480, 192, 100])('at ppqn %i no beat moves', (ppqn) => {
     state = 11;
     for (let run = 0; run < 150; run++) {
       const { arrangement, adapter, engine } = playedClips([1.23456, 7.7, 31.4159]);
@@ -411,18 +413,13 @@ describe('random maps, handed over', () => {
       const nextEngine = new EditorEngine({ adapter: next, arrangement });
       ticks.forEach((tick, i) => {
         const at = (tick * ppqn) / 960;
-        expect(Math.abs(next.transport.tickToTime(at as Tick) - seconds[i])).toBeLessThanOrEqual(
-          tolerance
-        );
+        expect(Math.abs(next.transport.tickToTime(at as Tick) - seconds[i])).toBeLessThan(1e-9);
         expect(next.transport.tickToBar(Math.floor(at) as Tick)).toBe(bars[i]);
       });
-      const oneTick = 60 / (30 * ppqn);
-      startsOf(arrangement).forEach((start, i) => {
-        expect(Math.abs(start - starts[i])).toBeLessThanOrEqual(tolerance);
-        expect(Math.abs(beatTimes(arrangement, next)[i] - start)).toBeLessThanOrEqual(
-          tolerance === 0 ? 1e-8 : oneTick
-        );
-      });
+      expect(startsOf(arrangement)).toEqual(starts);
+      beatTimes(arrangement, next).forEach((at, i) =>
+        expect(Math.abs(at - starts[i])).toBeLessThan(1e-8)
+      );
       nextEngine.dispose();
     }
   });
@@ -461,7 +458,7 @@ describe('a play on the new engine, inside the loop', () => {
 
   it('goes on when the app sets its tempo at a tick again', () => {
     const { arrangement, engine } = playedClips([0.5]);
-    engine.setTempo(240, 1920); // 120 bpm to 1 s, then 240
+    engine.setTempo(240, 2); // 120 bpm to 1 s, then 240
     engine.setLoopRegion(1.5, 3); // beats 4 to 10
     const { loopStart, loopEnd } = engine.getState();
     engine.dispose();
@@ -481,7 +478,7 @@ describe('a play on the new engine, inside the loop', () => {
       }
     };
     run(1);
-    next.setTempo(240, 1920);
+    next.setTempo(240, 2);
     expect(next.getCurrentTime()).toBeGreaterThanOrEqual(last);
     expect([next.getState().loopStart, next.getState().loopEnd]).toEqual([loopStart, loopEnd]);
     run(0.3);

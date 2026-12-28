@@ -98,11 +98,11 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     const clip = { id: 'c', audioBuffer: audioBuffer as unknown as AudioBuffer, ...times };
     const mix = { muted: false, soloed: false, volume: 1, pan: 0 };
     arrangement.setTracks([
-      { id: 't', kind: 'audio', timebase: 'ticks', name: 't', ...mix, clips: [clip] },
+      { id: 't', kind: 'audio', timebase: 'beats', name: 't', ...mix, clips: [clip] },
     ]);
     const drawnAndPlayed = () => {
-      const { start, startTick } = engine.getState().tracks[0].clips[0];
-      return [start, adapter.transport.tickToTime(startTick as Tick)];
+      const { start, startBeat } = engine.getState().tracks[0].clips[0];
+      return [start, adapter.transport.tickToTime((startBeat! * 960) as Tick)];
     };
     engine.moveClip('c', 1);
     engine.setTempo(140);
@@ -110,18 +110,18 @@ describe('EditorEngine with NativePlayoutAdapter: the loop after a tempo change'
     for (const time of drawnAndPlayed()) expect(time).toBeCloseTo(AT_140[0], 8);
     engine.setTempo(120);
     // A tempo at 1 s, before the clip: its second of 120 bpm takes two.
-    engine.setTempo(60, 1920);
+    engine.setTempo(60, 2);
     engine.redo();
     for (const time of drawnAndPlayed()) expect(time).toBeCloseTo(5, 8);
     engine.dispose();
   });
 
-  it('a tempo at a tick after the loop leaves it, one inside it moves its end', () => {
+  it('a tempo at a beat after the loop leaves it, one inside it moves its end', () => {
     const { engine, run, region, loopOver } = setUp();
     loopOver(2, 2.6);
-    engine.setTempo(60, 960 * 6); // 3 s
+    engine.setTempo(60, 6); // 3 s
     expect(region()).toEqual([2, 2.6]);
-    engine.setTempo(60, 960 * 4.5); // 2.25 s
+    engine.setTempo(60, 4.5); // 2.25 s
     expect(region()[0]).toBe(2);
     expect(region()[1]).toBeCloseTo(2.25 + 0.35 * 2, 8);
     engine.play(2.1);
