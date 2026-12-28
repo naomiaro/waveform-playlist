@@ -189,11 +189,33 @@ describe('setMusicalTime({ ppqn, … })', () => {
     expect(told).toHaveBeenCalledTimes(2);
   });
 
-  it('naming the ppqn of lists with several entries is announced', () => {
+  it.each([480, 960])('naming the ppqn %i of lists with several entries is announced', (ppqn) => {
     const arrangement = createArrangement({ musicalTime: { tempos, meters: [] } });
     const told = vi.fn();
     arrangement.subscribe(told);
-    arrangement.setMusicalTime({ ppqn: 480, tempos, meters: [] });
+    arrangement.setMusicalTime({ ppqn, tempos, meters: [] });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['tempos', 'meters'] as const)('the same ticks of %s in another ppqn are too', (list) => {
+    // Tick 1920 is a bar line at both.
+    const only = { ppqn: 480, tempos: [], meters: [], [list]: GIVEN[list] };
+    const arrangement = createArrangement({ musicalTime: only });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    arrangement.setMusicalTime({ ...only, ppqn: 240 });
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tick that is the same number in the next engine is another beat', () => {
+    const near = [tempos[0], { tick: 1, bpm: 60 }];
+    const arrangement = createArrangement({
+      musicalTime: { ppqn: 480, tempos: near, meters: [] },
+    });
+    const told = vi.fn();
+    arrangement.subscribe(told);
+    engineAt(arrangement, 7).dispose();
+    expect(arrangement.musicalTime.tempos[1].tick).toBe(1);
     expect(told).toHaveBeenCalledTimes(1);
   });
 
