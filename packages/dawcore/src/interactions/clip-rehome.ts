@@ -97,46 +97,47 @@ export function moveClipToTrack(
     // The remove first: the arrangement refuses a clip id that another track
     // holds (#1034), so the clip is never on two tracks, not for a moment.
     update(fromTrackId, (t) => ({ ...t, clips: t.clips.filter((c) => c.id !== clipId) }));
+    assertHeld(arrangement, toTrackId);
     update(toTrackId, (t) => ({ ...t, clips: [...t.clips, clip] }));
   } catch (err) {
-    return takeBack(arrangement, own, new Map([[fromTrackId, [clip]]]), err);
+    return takeBack(arrangement, own, [{ clip, home: fromTrackId }], err)[0].error;
   }
   if (own) arrangement.commitTransaction();
   return null;
 }
 
 /**
- * A move was refused after its clips had left their tracks (`homes`), which only
+ * A move was refused after its clips had left their tracks (`home`), which only
  * an edit made by a subscriber in between can cause. The editor's own step is
  * aborted. In the app's transaction there is none to abort, so each clip that no
- * track holds goes back to its old one. Both go past a throwing adapter (#1224).
- * Returns the error to report.
+ * track holds goes back to its old one, on its own: one whose place is taken
+ * stops no other. Both go past a throwing adapter (#1224). Returns the error to
+ * report for each clip: for one that could not go back, why.
  */
 function takeBack(
   arrangement: Arrangement,
   own: boolean,
-  homes: ReadonlyMap<TrackId, readonly AnyClip[]>,
+  moved: readonly { readonly clip: AnyClip; readonly home: TrackId }[],
   cause: unknown
-): Error {
-  if (own) {
-    callPastAdapter(arrangement, () => arrangement.abortTransaction());
-    return asError(cause);
-  }
-  try {
-    for (const [trackId, clips] of homes) {
-      const held = new Set(arrangement.getTracks().flatMap((t) => t.clips.map((c) => c.id)));
-      const lost = clips.filter((c) => !held.has(c.id));
-      if (lost.length === 0) continue;
-      updateTrackPastAdapter(arrangement, trackId, (t) => ({
-        ...t,
-        clips: [...t.clips, ...lost],
-      }));
+): RefusedClip[] {
+  if (own) callPastAdapter(arrangement, () => arrangement.abortTransaction());
+  return moved.map(({ clip, home }) => {
+    try {
+      const isLost = !arrangement.getTracks().some((t) => t.clips.some((c) => c.id === clip.id));
+      if (!own && isLost) {
+        assertHeld(arrangement, home);
+        updateTrackPastAdapter(arrangement, home, (t) => ({ ...t, clips: [...t.clips, clip] }));
+      }
+      return { clipId: clip.id, error: asError(cause) };
+    } catch (err) {
+      return { clipId: clip.id, error: asError(err) };
     }
-  } catch (err) {
-    // The old place is taken too: this is why the clip is on no track.
-    return asError(err);
-  }
-  return asError(cause);
+  });
+}
+
+/** `updateTrack` does nothing for a track that is gone: a clip on its way there would be lost. */
+function assertHeld(arrangement: Arrangement, trackId: TrackId): void {
+  if (!arrangement.getTracks().some((t) => t.id === trackId)) throw trackGone(trackId);
 }
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
@@ -190,17 +191,16 @@ export function takeOverClips(
           : t
       );
     }
-    if (!arrangement.getTracks().some((t) => t.id === declared.id)) throw trackGone(declared.id);
+    assertHeld(arrangement, declared.id);
     updateTrackPastAdapter(arrangement, declared.id, (t) => ({
       ...t,
       clips: withMovedClips(declared, t.clips, moving),
     }));
   } catch (err) {
-    const homes = new Map(
-      [...from].map(([id, clipIds]) => [id, moving.filter((c) => clipIds.has(c.id))])
+    const homes = [...from].flatMap(([home, clipIds]) =>
+      moving.filter((c) => clipIds.has(c.id)).map((clip) => ({ clip, home }))
     );
-    const error = takeBack(arrangement, own, homes, err);
-    return [...refused, ...moving.map(({ id }) => ({ clipId: id, error }))];
+    return [...refused, ...takeBack(arrangement, own, homes, err)];
   }
   if (own) arrangement.commitTransaction();
   return refused;
