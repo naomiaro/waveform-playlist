@@ -134,7 +134,12 @@ describe('createMidiClip', () => {
     expect(make({ audioBuffer: {} })).toThrow(/createMidiClip: a MIDI clip takes no audioBuffer/);
     expect(make({ sourceDuration: 4 })).toThrow(/createMidiClip: .*give duration/);
     // null is not given.
-    expect(make({ audioBuffer: null, sourceDuration: null })).not.toThrow();
+    const nulls = { start: null, offset: null, duration: null };
+    expect(make({ ...nulls, audioBuffer: null, sourceDuration: null })()).toMatchObject({
+      start: 0,
+      offset: 0,
+      duration: 1,
+    });
   });
 });
 

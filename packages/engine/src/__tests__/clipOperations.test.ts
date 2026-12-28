@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { AudioClip, MidiClip, TrackClip } from '@waveform-playlist/core';
 import {
   constrainClipDrag as dragSeconds,
   constrainBoundaryTrim as trimSeconds,
@@ -27,8 +27,8 @@ const constrainBoundaryTrim = (
   index: number,
   minDuration: number
 ) => toSamples(trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration)), RATE);
-const splitClip = (clip: AudioClip, sample: number) => splitSeconds(clip, at(sample));
-const canSplitAt = (clip: AudioClip, sample: number, minDuration: number) =>
+const splitClip = (clip: TrackClip, sample: number) => splitSeconds(clip, at(sample));
+const canSplitAt = (clip: TrackClip, sample: number, minDuration: number) =>
   canSplitSeconds(clip, at(sample), at(minDuration));
 
 function makeClip(overrides: SampleClipOptions & { id: string }): AudioClip {
@@ -248,15 +248,19 @@ describe('splitClip of a MIDI clip (#838)', () => {
     { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
     { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
   ];
-  const midi = makeClip({
+  const midi: MidiClip = {
     id: 'm1',
-    startSample: 44100,
-    durationSamples: 88200,
-    offsetSamples: 0,
+    start: 1,
+    startTick: 1920,
+    duration: 2,
+    offset: 0,
+    sourceDuration: 2,
+    name: 'Bass',
+    color: '#123456',
     midiNotes: notes,
     midiChannel: 3,
     midiProgram: 5,
-  });
+  };
 
   it('both halves keep the whole note list, the channel and the program', () => {
     const { left, right } = splitClip(midi, 88200);
@@ -274,6 +278,19 @@ describe('splitClip of a MIDI clip (#838)', () => {
       toSamples(right.offset, RATE),
       toSamples(right.duration, RATE),
     ]).toEqual([88200, 44100, 44100]);
+  });
+
+  it('the halves are whole MIDI clips: named, coloured, with no audio field and no tick', () => {
+    const { left, right } = splitClip(midi, 88200);
+    expect([left.id, left.name, right.name]).toEqual(['m1', 'Bass (1)', 'Bass (2)']);
+    expect(right.id).not.toBe('m1');
+    for (const half of [left, right]) {
+      expect(half).toMatchObject({ color: '#123456', sourceDuration: 2 });
+      expect(half.startTick).toBeUndefined();
+      for (const field of ['gain', 'fadeIn', 'fadeOut', 'audioBuffer', 'waveformData', 'src']) {
+        expect(field in half).toBe(false);
+      }
+    }
   });
 
   it('an audio clip still gets no MIDI fields', () => {

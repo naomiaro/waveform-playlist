@@ -9,6 +9,7 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  createMidiClip,
   createTrack,
 } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
@@ -371,8 +372,11 @@ describe('Arrangement: clips', () => {
   it('splitClip on a MIDI track leaves two MIDI clips the arrangement accepts again (#838)', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
-    const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3, midiProgram: 5 };
-    arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
+    const midiClip = {
+      ...createMidiClip({ midiNotes: notes, duration: 1, midiChannel: 3, midiProgram: 5 }),
+      id: 'm1',
+    };
+    arrangement.setTracks([{ ...track('M', []), kind: 'midi', clips: [midiClip] }]);
     arrangement.splitClip('m1', 24000 / SAMPLE_RATE);
 
     const halves = loaded(arrangement)[0].clips;
@@ -389,8 +393,11 @@ describe('Arrangement: clips', () => {
   it('an undo of a MIDI split brings back the one clip with its notes (#838)', () => {
     const arrangement = new Arrangement({ timeBase: timeBase() });
     const notes = [{ midi: 60, name: 'C4', time: 0.25, duration: 1, velocity: 0.8 }];
-    const midiClip = { ...clip('m1', 0), midiNotes: notes, midiChannel: 3 };
-    arrangement.setTracks([{ ...track('M', [midiClip]), kind: 'midi' }]);
+    const midiClip = {
+      ...createMidiClip({ midiNotes: notes, duration: 1, midiChannel: 3 }),
+      id: 'm1',
+    };
+    arrangement.setTracks([{ ...track('M', []), kind: 'midi', clips: [midiClip] }]);
     arrangement.splitClip('m1', 24000 / SAMPLE_RATE);
     arrangement.undo();
     const clips = loaded(arrangement)[0].clips;

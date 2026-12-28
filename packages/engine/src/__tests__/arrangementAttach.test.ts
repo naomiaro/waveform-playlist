@@ -6,7 +6,13 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack, isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipSource,
+  LoadingClip,
+  TrackClip,
+} from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, LoadSource } from '../index';
 import {
@@ -75,7 +81,7 @@ const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
     .getTracks()
     .find((t) => t.id === trackId)
     ?.clips.find((c) => c.id === clipId);
-const isLoaded = (c: AudioClip | LoadingClip | undefined) => c !== undefined && !isLoadingClip(c);
+const isLoaded = (c: TrackClip | LoadingClip | undefined) => c !== undefined && !isLoadingClip(c);
 
 const twoSources = () => [
   track('A', [loading('L1', 'a.opus'), clip('a1', 2 * SECOND)]),

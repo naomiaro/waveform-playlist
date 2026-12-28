@@ -109,7 +109,10 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
  */
 export function createMidiClip(options: CreateMidiClipOptions): MidiClip {
   assertMidiOptions(options);
-  const { start = 0, startTick, offset = 0, midiChannel, midiProgram, name, color } = options;
+  const { startTick, midiChannel, midiProgram, name, color } = options;
+  // null, from plain JavaScript, is not given.
+  const start = options.start ?? 0;
+  const offset = options.offset ?? 0;
   const midiNotes = validMidiNotes(options.midiNotes);
   const window = options.duration != null ? { start, offset, duration: options.duration } : null;
   const sourceDuration = midiSourceSeconds(midiNotes, window);

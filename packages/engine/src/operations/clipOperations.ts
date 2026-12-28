@@ -8,7 +8,7 @@
  * any number of edits.
  */
 
-import type { AudioClip, LoadingClip, ClipId } from '@waveform-playlist/core';
+import type { AudioClip, ClipId, LoadingClip, MidiClip, TrackClip } from '@waveform-playlist/core';
 import {
   CLIP_TIME_LIMIT_UNITS,
   clipDurationUnits,
@@ -17,6 +17,8 @@ import {
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  createClipId,
+  isMidiClip,
   isLoadingClip,
   loadingClipSpan,
 } from '@waveform-playlist/core';
@@ -28,7 +30,7 @@ export interface ClipSpan {
   readonly duration: number;
 }
 
-const spansMemo = new WeakMap<readonly (AudioClip | LoadingClip)[], ClipSpan[]>();
+const spansMemo = new WeakMap<readonly (TrackClip | LoadingClip)[], ClipSpan[]>();
 
 /** What a loading clip of unknown length holds: its start, one unit of the grid long. */
 const UNKNOWN_LENGTH_SECONDS = clipTimeSeconds(1);
@@ -43,7 +45,7 @@ const UNKNOWN_LENGTH_SECONDS = clipTimeSeconds(1);
  * loading clip whose start is not usable is left out. The result is the same
  * array for the same clips array; do not mutate it.
  */
-export function trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] {
+export function trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] {
   const memo = spansMemo.get(clips);
   if (memo) return memo;
   const spans: ClipSpan[] = [];
@@ -104,7 +106,7 @@ function endOfEarlierClips(sortedClips: readonly ClipSpan[], clipIndex: number):
  * @returns Constrained delta in seconds that prevents overlaps
  */
 export function constrainClipDrag(
-  clip: AudioClip,
+  clip: TrackClip,
   delta: number,
   sortedClips: readonly ClipSpan[],
   clipIndex: number
@@ -148,7 +150,7 @@ export function constrainClipDrag(
  * @returns Constrained delta in seconds
  */
 export function constrainBoundaryTrim(
-  clip: AudioClip,
+  clip: TrackClip,
   delta: number,
   boundary: 'left' | 'right',
   sortedClips: readonly ClipSpan[],
@@ -220,14 +222,51 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  *
  * @param clip - The clip to split
  * @param at - The time on the timeline where the split occurs, in seconds
- * @returns Object with `left` and `right` AudioClip
+ * @returns Object with `left` and `right`, clips of the clip's kind
  */
-export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right: AudioClip } {
+export function splitClip(clip: TrackClip, at: number): { left: TrackClip; right: TrackClip } {
+  return isMidiClip(clip) ? splitMidiClip(clip, at) : splitAudioClip(clip, at);
+}
+
+/** Where the two halves of a clip split at `at` (seconds) lie, and their names. */
+function halvesOf(clip: TrackClip, at: number) {
   const split = clipTimeUnits(at);
   const start = clipTimeUnits(clip.start);
   const leftDuration = split - start;
   const rightDuration = clipDurationUnits(clip) - leftDuration;
 
+  return {
+    left: {
+      start: clipTimeSeconds(start),
+      duration: clipTimeSeconds(leftDuration),
+      offset: clip.offset,
+      name: clip.name ? `${clip.name} (1)` : undefined,
+    },
+    right: {
+      start: clipTimeSeconds(split),
+      duration: clipTimeSeconds(rightDuration),
+      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + leftDuration),
+      name: clip.name ? `${clip.name} (2)` : undefined,
+    },
+  };
+}
+
+// The left half keeps the clip's id (#848): whatever names the clip (an
+// element, a selection) follows it; the right half is the new clip. Neither
+// keeps the clip's `startTick`: the arrangement gives each half its own.
+
+/** Not through `createMidiClip`: both halves keep the clip's own notes and its source's length. */
+function splitMidiClip(clip: MidiClip, at: number): { left: MidiClip; right: MidiClip } {
+  const halves = halvesOf(clip, at);
+  const shared = { ...clip, startTick: undefined };
+  return {
+    left: { ...shared, ...halves.left },
+    right: { ...shared, ...halves.right, id: createClipId() },
+  };
+}
+
+function splitAudioClip(clip: AudioClip, at: number): { left: AudioClip; right: AudioClip } {
+  const halves = halvesOf(clip, at);
   const shared = {
     // The source's length from its owner, as the factory and the arrangement
     // read it (#1096).
@@ -236,43 +275,23 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
     color: clip.color,
     waveformData: clip.waveformData,
     src: clip.src,
-    midiNotes: clip.midiNotes,
-    midiChannel: clip.midiChannel,
-    midiProgram: clip.midiProgram,
   };
-
-  // The left half keeps the clip's id (#848): whatever names the clip (an
-  // element, a selection) follows it; the right half is the new clip.
-  const left: AudioClip = {
-    ...createClipFromSeconds({
-      ...shared,
-      start: clipTimeSeconds(start),
-      duration: clipTimeSeconds(leftDuration),
-      offset: clip.offset,
-      name: clip.name ? `${clip.name} (1)` : undefined,
-      fadeIn: clip.fadeIn,
-    }),
-    // The halves keep the clip's buffer, set after the factory: the factory
-    // has the source's length in `sourceDuration` already, read from its
-    // owner (the buffer, when there is one; #1096), and the halves of a clip
-    // lie inside its range in the source.
-    audioBuffer: clip.audioBuffer,
-    id: clip.id,
+  // The halves keep the clip's buffer, set after the factory: the factory
+  // has the source's length in `sourceDuration` already, read from its
+  // owner (the buffer, when there is one; #1096), and the halves of a clip
+  // lie inside its range in the source.
+  const { audioBuffer } = clip;
+  return {
+    left: {
+      ...createClipFromSeconds({ ...shared, ...halves.left, fadeIn: clip.fadeIn }),
+      audioBuffer,
+      id: clip.id,
+    },
+    right: {
+      ...createClipFromSeconds({ ...shared, ...halves.right, fadeOut: clip.fadeOut }),
+      audioBuffer,
+    },
   };
-
-  const right: AudioClip = {
-    ...createClipFromSeconds({
-      ...shared,
-      start: clipTimeSeconds(split),
-      duration: clipTimeSeconds(rightDuration),
-      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + leftDuration),
-      name: clip.name ? `${clip.name} (2)` : undefined,
-      fadeOut: clip.fadeOut,
-    }),
-    audioBuffer: clip.audioBuffer,
-  };
-
-  return { left, right };
 }
 
 /**
@@ -286,7 +305,7 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
  * @param minDuration - Minimum allowed clip duration in seconds
  * @returns true if the split is valid
  */
-export function canSplitAt(clip: AudioClip, at: number, minDuration: number): boolean {
+export function canSplitAt(clip: TrackClip, at: number, minDuration: number): boolean {
   const split = clipTimeUnits(at);
   const clipStart = clipTimeUnits(clip.start);
   const clipEnd = clipEndUnits(clip);

@@ -27,7 +27,7 @@
 
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
@@ -50,6 +50,7 @@ import {
   assertTimeLimit,
   isDecidedPanLaw,
   isLoadingClip,
+  isMidiClip,
   loadingClipSpan,
   trackKind,
   shownValue,
@@ -253,7 +254,7 @@ type ChangeListener = (
  * the source, counted from the parts as the edits count it
  * (`clipSourceEndUnits`, #1064).
  */
-function sourceLengthOf(clip: AudioClip): number {
+function sourceLengthOf(clip: TrackClip): number {
   const length = clipSourceDuration(clip);
   return length !== undefined && Number.isFinite(length)
     ? length
@@ -283,7 +284,7 @@ function insertIndex(index: number | undefined, length: number): number {
  * clip that ends on the source-end margin would then run past it.
  */
 function startFromTick(
-  clip: AudioClip,
+  clip: TrackClip,
   startTick: number,
   ticksToSeconds: (tick: number) => number
 ): { start: number; duration: number } {
@@ -295,7 +296,7 @@ function startFromTick(
 
 /** The times of a clip with its start on `tick`. The length of a loading clip counts as 0 while it is not known; one that is known fits its source (`loadingClipSpan`). */
 function timesOnTick(
-  clip: AudioClip | LoadingClip,
+  clip: TrackClip | LoadingClip,
   tick: number,
   ticksToSeconds: (tick: number) => number
 ): { start: number; duration: number; offset: number } {
@@ -824,7 +825,7 @@ export class ArrangementImpl implements Arrangement {
    * `{ undoable: true }` (#994): it is written into every saved state that
    * holds the track and where it fits (D5).
    */
-  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void {
+  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void {
     // Numbers are refused for an id no track has too, as the mixer setters do.
     if (isLoadingClip(clip)) assertNoOldClipFields(trackId, clip);
     else assertValidLoadedClipNumbers(trackId, clip);
@@ -1282,7 +1283,7 @@ export class ArrangementImpl implements Arrangement {
    */
   private _recomputeStarts(): void {
     const place = this._placer(this._tempo.ticksToSeconds);
-    const moves = new Map<AudioClip | LoadingClip, AudioClip | LoadingClip>();
+    const moves = new Map<TrackClip | LoadingClip, TrackClip | LoadingClip>();
     const derive = clipMapper((clip) => {
       const tick = this._places.tickOf(clip);
       return tick === undefined ? clip : place(clip, tick);
@@ -1367,25 +1368,33 @@ export class ArrangementImpl implements Arrangement {
    */
   private _ingest(
     track: ArrangementTrack,
-    held?: ReadonlySet<AudioClip | LoadingClip>
+    held?: ReadonlySet<TrackClip | LoadingClip>
   ): ArrangementTrack {
-    const ingest = (clip: AudioClip | LoadingClip) =>
+    const ingest = (clip: TrackClip | LoadingClip) =>
       isLoadingClip(clip) ? this._ingestLoading(clip) : this._ingestLoaded(clip);
     return { ...track, clips: track.clips.map((clip) => (held?.has(clip) ? clip : ingest(clip))) };
   }
 
   /** A copy of a loaded clip with the fields a clip may lack. */
-  private _ingestLoaded(clip: AudioClip): AudioClip {
-    // gain is required by AudioClip, but a clip built without the clip
-    // factory may lack it (undefined or null): it gets 1 (#985). The
-    // source length is always the one its owner gives (the buffer, else
+  private _ingestLoaded(clip: TrackClip): TrackClip {
+    // The source length is always the one its owner gives (the buffer, else
     // the declared length, else the peaks, else the part it plays), so
     // the stored sourceDuration never disagrees with the audio (#1096).
-    return {
-      ...clip,
-      gain: clip.gain ?? 1,
+    const filled = {
       sourceDuration: sourceLengthOf(clip),
       startTick: clip.startTick ?? this._tickAt(clip.start),
+    };
+    if (isMidiClip(clip)) {
+      // A gain or a fade given from plain JavaScript is not kept: nothing plays it.
+      const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...midi } = clip;
+      return { ...midi, ...filled };
+    }
+    return {
+      ...clip,
+      ...filled,
+      // Required by AudioClip, but a clip built without the clip factory may
+      // lack it (undefined or null): it gets 1 (#985).
+      gain: clip.gain ?? 1,
       // A fade that is null (plain JavaScript, JSON) is no fade.
       ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
       ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
@@ -1511,7 +1520,7 @@ export class ArrangementImpl implements Arrangement {
 
   /** The tempo changed: each of `clips` is a clip before and after it. */
   private _tempoChanged(
-    clips: ReadonlyMap<AudioClip | LoadingClip, AudioClip | LoadingClip>
+    clips: ReadonlyMap<TrackClip | LoadingClip, TrackClip | LoadingClip>
   ): void {
     this._places.tempoChanged(clips);
     if ([...clips].some(([was, is]) => was.start !== is.start)) this._tempoMoves++;

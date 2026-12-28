@@ -5,7 +5,7 @@
 import type {
   ArrangementEditKind,
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
@@ -174,7 +174,7 @@ export interface ArrangementEdit {
   readonly track?: ArrangementTrack;
   /** The clip, likewise, for the kinds that name a clip. A split: the first
    *  half, under the name of the clip that was split. */
-  readonly clip?: AudioClip | LoadingClip;
+  readonly clip?: TrackClip | LoadingClip;
   /** For `'trackAdd'` and `'trackRemove'`: the ids of all `count` tracks, `track` first. */
   readonly trackIds?: readonly TrackId[];
   /** How many tracks or clips were edited; for `'several'`, how many things changed. */
@@ -230,7 +230,7 @@ export interface ArrangementChangeInfo {
 export interface Arrangement {
   // read
   /**
-   * The tracks and their clips: loaded clips (`AudioClip`) and clips whose
+   * The tracks and their clips: loaded clips (`TrackClip`) and clips whose
    * audio is not loaded yet (`LoadingClip`; tell them apart with
    * `isLoadingClip`). The same array until they change.
    */
@@ -280,7 +280,7 @@ export interface Arrangement {
    * track has; throws, changing nothing, for a clip of the other kind, a
    * clip id any track holds, or a clip that overlaps one of the track's.
    */
-  addClip(trackId: TrackId, clip: AudioClip | LoadingClip, options?: AddClipOptions): void;
+  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void;
   /**
    * Remove a track: an undo step (see `RemoveTrackOptions`). Changes nothing
    * for an id no track has; throws, changing nothing, while a take is on the

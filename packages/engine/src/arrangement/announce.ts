@@ -16,7 +16,7 @@ import type {
   AnnouncementName,
   Announcer,
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipAnnouncement,
   ClipSource,
   LoadingClip,
@@ -26,7 +26,7 @@ import { attachFailures } from './attach';
 import type { RecordingTake } from './takes';
 import type { Arrangement, ArrangementChangeInfo, ArrangementEdit } from './types';
 
-const clipEnd = (clip: AudioClip | LoadingClip): number => {
+const clipEnd = (clip: TrackClip | LoadingClip): number => {
   const start = clip.start ?? 0;
   // The length of a clip whose audio is on its way is known when it says it.
   if (isLoadingClip(clip)) return start + (clip.duration ?? 0);
@@ -265,7 +265,7 @@ interface FollowedTake {
   readonly release: () => void;
   readonly hasRecorded: boolean;
   /** The clip it was saved as. */
-  readonly saved: AudioClip | null;
+  readonly saved: TrackClip | null;
   /** Runs from its stop until it is said. */
   readonly waiting: ReturnType<typeof setTimeout> | null;
 }

@@ -12,11 +12,11 @@
  */
 
 import { isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, TrackClip, LoadingClip } from '@waveform-playlist/core';
 import type { ClipPlaces, CountedTick } from './places';
 
 type Tracks = readonly ArrangementTrack[];
-type AnyClip = AudioClip | LoadingClip;
+type AnyClip = TrackClip | LoadingClip;
 type ClipChange = (clip: AnyClip) => AnyClip;
 
 /** The track with `change` applied to each clip; the same track when no clip changed. */

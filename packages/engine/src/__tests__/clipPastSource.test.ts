@@ -10,9 +10,10 @@ import {
   clipRunsPastSource,
   clipTimeUnits,
   createClipFromSeconds,
+  createMidiClip,
   createTrack,
 } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, MidiClip } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import { splitClip } from '../operations/clipOperations';
 
@@ -219,15 +220,18 @@ describe('a right trim stops at the end of the audio (#1096)', () => {
 
 describe('a MIDI clip takes no audioBuffer (#1096)', () => {
   const audioBuffer = { duration: 3, sampleRate: 48000, length: 144000 } as AudioBuffer;
-  const midiTrack = (clips: AudioClip[]): ClipTrack => ({
+  const midiTrack = (clips: MidiClip[]): ClipTrack => ({
     ...createTrack({ name: 't', kind: 'midi', clips }),
     id: 't',
   });
-  const midiClip = (fields: Partial<AudioClip> = {}): AudioClip => ({
-    ...createClipFromSeconds({ start: 0, duration: 2, sourceDuration: 4, midiNotes: [] }),
-    id: 'c',
-    ...fields,
-  });
+  // `fields` may hold what only plain JavaScript can give a MIDI clip.
+  const midiClip = (fields: object = {}): MidiClip =>
+    ({
+      ...createMidiClip({ midiNotes: [], duration: 2 }),
+      sourceDuration: 4,
+      id: 'c',
+      ...fields,
+    }) as MidiClip;
   const REFUSAL = new TypeError(
     '[waveform-playlist] Track "t", clip "c": a MIDI clip takes no audioBuffer; its notes are its source'
   );
