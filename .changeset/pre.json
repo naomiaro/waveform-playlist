@@ -47,6 +47,7 @@
     "clip-drag-accessibility-browser",
     "clip-drag-accessibility-ui-components",
     "clip-drag-adapter-throw-cleanup",
+    "clip-kinds",
     "clip-list-browser",
     "clip-list-core",
     "clip-list-dawcore",
