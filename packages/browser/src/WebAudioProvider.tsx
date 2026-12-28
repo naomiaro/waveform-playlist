@@ -21,6 +21,7 @@ import {
   type Announcer,
   type Fade,
   type MidiNoteData,
+  type PixelAtBeat,
 } from '@waveform-playlist/core';
 import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
 import type { CreateAdapter } from './playout/createAdapter';
@@ -91,6 +92,13 @@ export interface ClipPeaks {
   fadeIn?: Fade;
   fadeOut?: Fade;
   midiNotes?: readonly MidiNoteData[];
+  /**
+   * Where the beats of a MIDI clip are drawn: the pixel, from the clip's left
+   * edge, of a beat counted from where its notes begin. Give it to `SmartChannel`
+   * with `midiNotes`. The same function until the clip, the zoom or the tempo
+   * changes.
+   */
+  pixelAtBeat?: PixelAtBeat;
   /**
    * The rate of the clip's source: its `AudioBuffer`'s, else its own
    * pre-computed peaks', else the provider's. `offsetSamples` and

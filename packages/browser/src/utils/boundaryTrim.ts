@@ -1,27 +1,12 @@
-import {
-  MIN_CLIP_DURATION_SECONDS,
-  clipDurationUnits,
-  clipTimeSeconds,
-  clipTimeUnits,
-} from '@waveform-playlist/core';
-import type { TrackClip } from '@waveform-playlist/core';
-import { constrainBoundaryTrim } from '@waveform-playlist/engine';
-import type { ClipSpan } from '@waveform-playlist/engine';
-
-/**
- * Result of a boundary trim calculation — the new clip times, in seconds,
- * after dragging a left or right boundary by a given pixel delta.
- */
-export interface BoundaryTrimResult {
-  start: number;
-  duration: number;
-  offset: number;
-}
+import { MIN_CLIP_DURATION_SECONDS, isMidiClip } from '@waveform-playlist/core';
+import type { SnapTempo, TrackClip } from '@waveform-playlist/core';
+import { constrainBoundaryTrim, timesAfterTrim } from '@waveform-playlist/engine';
+import type { ClipSpan, ClipTimes } from '@waveform-playlist/engine';
 
 export interface CalculateBoundaryTrimParams {
   /** The original clip state captured at drag start */
-  originalClip: Pick<TrackClip, 'start' | 'duration' | 'offset'>;
-  /** The current clip with full TrackClip shape (used for constraint calculation) */
+  originalClip: TrackClip;
+  /** The clip as it is now: its audio can have arrived since */
   clip: TrackClip;
   /** Raw pixel delta from drag start (positive = rightward) */
   pixelDelta: number;
@@ -35,28 +20,15 @@ export interface CalculateBoundaryTrimParams {
   sortedClips: readonly ClipSpan[];
   /** Index of the clip being trimmed within sortedClips */
   sortedIndex: number;
+  /** The tempo of the arrangement (`songTempoOf`): a MIDI clip is trimmed in ticks */
+  tempo: SnapTempo;
 }
 
-/** The times of a clip whose `boundary` has moved by `delta` seconds, as the arrangement's `trimClip` stores them. */
-export function trimmedTimes(
-  original: Pick<TrackClip, 'start' | 'duration' | 'offset'>,
-  boundary: 'left' | 'right',
-  delta: number
-): BoundaryTrimResult {
-  const change = clipTimeUnits(delta);
-  const start = clipTimeUnits(original.start);
-  const duration = clipDurationUnits(original);
-  return boundary === 'left'
-    ? {
-        start: clipTimeSeconds(start + change),
-        duration: clipTimeSeconds(duration - change),
-        offset: clipTimeSeconds(clipTimeUnits(original.offset) + change),
-      }
-    : {
-        start: clipTimeSeconds(start),
-        duration: clipTimeSeconds(duration + change),
-        offset: original.offset,
-      };
+/** The clip as it is now, with the times it had at the start of the drag. */
+function atDragStart(original: TrackClip, clip: TrackClip): TrackClip {
+  if (isMidiClip(clip) || isMidiClip(original)) return original;
+  const { start, duration, offset } = original;
+  return { ...clip, start, duration, offset };
 }
 
 /**
@@ -80,25 +52,21 @@ export function calculateBoundaryTrim({
   boundary,
   sortedClips,
   sortedIndex,
-}: CalculateBoundaryTrimParams): BoundaryTrimResult {
+  tempo,
+}: CalculateBoundaryTrimParams): ClipTimes {
   const delta = Math.floor(pixelDelta * samplesPerPixel) / sampleRate;
 
-  // Build a temporary clip with original state for constraint calculation
-  const tempClip: TrackClip = {
-    ...clip,
-    start: originalClip.start,
-    offset: originalClip.offset,
-    duration: originalClip.duration,
-  };
+  const trimmed = atDragStart(originalClip, clip);
 
   const constrainedDelta = constrainBoundaryTrim(
-    tempClip,
+    trimmed,
     delta,
     boundary,
     sortedClips,
     sortedIndex,
-    MIN_CLIP_DURATION_SECONDS
+    MIN_CLIP_DURATION_SECONDS,
+    tempo
   );
 
-  return trimmedTimes(originalClip, boundary, constrainedDelta);
+  return timesAfterTrim(trimmed, boundary, constrainedDelta, tempo);
 }

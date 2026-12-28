@@ -1,4 +1,4 @@
-import React, { FunctionComponent } from 'react';
+import React, { FunctionComponent, useEffect } from 'react';
 import { useDevicePixelRatio, useWaveformViewInfo, useTheme } from '../contexts';
 import { Channel } from './Channel';
 import { PianoRollChannel } from './PianoRollChannel';
@@ -6,6 +6,7 @@ import { SpectrogramChannel } from './SpectrogramChannel';
 import type {
   RenderMode,
   MidiNoteData,
+  PixelAtBeat,
   SpectrogramCanvasRegistration,
   ClipId,
 } from '@waveform-playlist/core';
@@ -51,11 +52,17 @@ export interface SmartChannelProps {
    * same array while the notes are unchanged: a new array is redrawn.
    */
   midiNotes?: readonly MidiNoteData[];
-  /** Sample rate for MIDI note time → pixel conversion */
-  sampleRate?: number;
-  /** Clip offset in seconds for MIDI note positioning */
-  clipOffsetSeconds?: number;
+  /**
+   * Where the beats of a MIDI clip are drawn (`ClipPeaks.pixelAtBeat`; see
+   * `PianoRollChannelProps`). Without it the notes are not drawn, and a
+   * development build warns.
+   */
+  pixelAtBeat?: PixelAtBeat;
 }
+
+/** A MIDI clip whose place is not given: an empty piano roll. */
+const NO_NOTES: readonly MidiNoteData[] = [];
+const AT_THE_EDGE: PixelAtBeat = () => 0;
 
 export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
   isSelected,
@@ -69,20 +76,26 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
   spectrogramGetViewNumber,
   spectrogramGetScrollContainer,
   midiNotes,
-  sampleRate: sampleRateProp,
-  clipOffsetSeconds,
+  pixelAtBeat,
   ...props
 }) => {
   const theme = useTheme();
-  const {
-    waveHeight,
-    barWidth,
-    barGap,
-    roundedBars,
-    samplesPerPixel,
-    sampleRate: contextSampleRate,
-  } = useWaveformViewInfo();
+  const { waveHeight, barWidth, barGap, roundedBars } = useWaveformViewInfo();
   const devicePixelRatio = useDevicePixelRatio();
+
+  const isUnplaced = !pixelAtBeat && (midiNotes?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!isUnplaced) return;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(
+          '[waveform-playlist] SmartChannel: midiNotes are drawn only with pixelAtBeat (that of the ClipPeaks, or beatPixels of core)'
+        );
+      }
+    } catch {
+      /* no process: production */
+    }
+  }, [isUnplaced]);
 
   // Use selected colors if track is selected
   const waveOutlineColor =
@@ -100,13 +113,11 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
     return (
       <PianoRollChannel
         index={props.index}
-        midiNotes={midiNotes}
+        midiNotes={pixelAtBeat ? midiNotes : NO_NOTES}
         length={props.length}
         waveHeight={waveHeight}
         devicePixelRatio={devicePixelRatio}
-        samplesPerPixel={samplesPerPixel}
-        sampleRate={sampleRateProp ?? contextSampleRate}
-        clipOffsetSeconds={clipOffsetSeconds ?? 0}
+        pixelAtBeat={pixelAtBeat ?? AT_THE_EDGE}
         noteColor={theme?.pianoRollNoteColor}
         isSelected={isSelected}
         transparentBackground={transparentBackground}

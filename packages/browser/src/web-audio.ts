@@ -38,6 +38,7 @@ export {
   useClipSplitting,
   useCreateArrangement,
   useArrangementTracks,
+  useMusicalTime,
   useArrangementSources,
 } from './hooks';
 export type { UseClipSplittingResult, UseCreateArrangementOptions } from './hooks';

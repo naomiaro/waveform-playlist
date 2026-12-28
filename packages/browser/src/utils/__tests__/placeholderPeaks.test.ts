@@ -9,6 +9,7 @@ import type {
   WaveformDataObject,
 } from '@waveform-playlist/core';
 import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
+import { TEMPO } from '../../__tests__/helpers/tempo';
 import { placeholderPeaks } from '../placeholderPeaks';
 import { clipPeaksFor } from '../derivePeaks';
 import { extractPeaksFromWaveformDataFull } from '../../waveformDataLoader';
@@ -127,6 +128,7 @@ describe('placeholderPeaks', () => {
       const loadedRecord = clipPeaksFor(loaded, 'T', {
         samplesPerPixel: OPTIONS.samplesPerPixel,
         sampleRate: CONTEXT_RATE,
+        tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
       }).clipPeaks;

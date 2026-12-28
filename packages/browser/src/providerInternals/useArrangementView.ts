@@ -17,9 +17,11 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipTrack, TrackId } from '@waveform-playlist/core';
+import { songTempoOf } from '@waveform-playlist/engine';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WebAudioProvider';
 import { useArrangementTracks } from '../hooks/useArrangementTracks';
+import { useMusicalTime } from '../hooks/useMusicalTime';
 import { useWaveformDataCache } from '../hooks/useWaveformDataCache';
 import {
   derivePeaks,
@@ -201,6 +203,7 @@ export function useArrangementView(
 ): ArrangementView {
   const { samplesPerPixel, sampleRate, mono, regeneratePeaks, placeholderSampleRate } = options;
   const arrangementTracks = useArrangementTracks(arrangement);
+  const musicalTime = useMusicalTime(arrangement);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
   const canUndo = useArrangementValue(arrangement, readCanUndo);
@@ -227,12 +230,13 @@ export function useArrangementView(
     () => ({
       samplesPerPixel,
       sampleRate,
+      tempo: songTempoOf({ musicalTime }),
       isRateKnown,
       mono,
       regeneratePeaks,
       getGeneratedWaveformData: getWaveformData,
     }),
-    [samplesPerPixel, sampleRate, isRateKnown, mono, regeneratePeaks, getWaveformData]
+    [samplesPerPixel, sampleRate, musicalTime, isRateKnown, mono, regeneratePeaks, getWaveformData]
   );
 
   const peaksCacheRef = useRef<PeaksCache>(EMPTY_PEAKS_CACHE);

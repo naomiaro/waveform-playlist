@@ -1,21 +1,25 @@
 import { useRef, useState } from 'react';
-import { createValueSource } from '@waveform-playlist/core';
-import type { ClipTrack, ValueSourceHandle, ClipId, TrackId } from '@waveform-playlist/core';
+import { createValueSource, isMidiClip } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  TrackClip,
+  ValueSourceHandle,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
+import type { ClipTimes } from '@waveform-playlist/engine';
 import { clipPeaksFor, type DerivePeaksOptions, type PeaksCache } from '../utils/derivePeaks';
 import type { ClipPeaks } from '../WebAudioProvider';
 
 /**
- * A clip trim drag in progress (#812): where the dragged clip would be if the
- * pointer were released now. View-only: the tracks are not changed until the
- * release, which commits the same geometry through one `arrangement.trimClip` call.
+ * A trim in progress (#812), or the move of a MIDI clip or of a clip under a key:
+ * where the clip would be if it were released now. View-only: the tracks are not
+ * changed until the release, which commits the same times through one
+ * `arrangement.trimClip` or `moveClip` call.
  */
-export interface TrimPreview {
+export interface TrimPreview extends ClipTimes {
   trackId: TrackId;
   clipId: ClipId;
-  /** The previewed clip times, in seconds. */
-  start: number;
-  duration: number;
-  offset: number;
 }
 
 /** The one place a trim drag in progress is kept: written by the drag handlers. */
@@ -40,6 +44,14 @@ export interface TrimPreviewInputs {
   peaksCacheRef: React.RefObject<PeaksCache>;
 }
 
+/** `clip` at the previewed times. A MIDI clip is drawn from its ticks. */
+function clipAt(clip: TrackClip, times: ClipTimes): TrackClip {
+  const { start, duration, offset } = times;
+  if (!isMidiClip(clip)) return { ...clip, start, duration, offset };
+  const { startTick, durationTicks, offsetTicks } = times;
+  return { ...clip, start, duration, offset, startTick, durationTicks, offsetTicks };
+}
+
 /** The previewed clip's record, by the same per-clip step as every other clip. */
 export function previewedClipPeaks(
   preview: TrimPreview,
@@ -49,14 +61,8 @@ export function previewedClipPeaks(
   const track = tracks.find((t) => t.id === preview.trackId);
   const clip = track?.clips.find((c) => c.id === preview.clipId);
   if (!track || !clip) return null;
-  const previewed = {
-    ...clip,
-    start: preview.start,
-    duration: preview.duration,
-    offset: preview.offset,
-  };
   const previous = peaksCacheRef.current.clips.get(clip.id);
-  return clipPeaksFor(previewed, track.name, options, previous).clipPeaks;
+  return clipPeaksFor(clipAt(clip, preview), track.name, options, previous).clipPeaks;
 }
 
 export interface TrimPreviewState {

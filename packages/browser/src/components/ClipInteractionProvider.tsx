@@ -95,7 +95,6 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // The move modifier collides with the arrangement's tracks, clips still
   // loading included, as moveClip does on the drop (#859).
   const arrangement = useArrangement();
-  const getTracks = useCallback(() => arrangement.getTracks(), [arrangement]);
 
   // Sensors
   const sensors = useDragSensors({ touchOptimized });
@@ -201,9 +200,9 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
 
     if (snapFn) mods.push(SnapToGridModifier.configure({ snap: snapFn, samplesPerPixel }));
 
-    mods.push(ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }));
+    mods.push(ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }));
     return mods;
-  }, [snapFn, getTracks, samplesPerPixel, sampleRate]);
+  }, [snapFn, arrangement, samplesPerPixel, sampleRate]);
 
   return (
     <ClipInteractionOptions

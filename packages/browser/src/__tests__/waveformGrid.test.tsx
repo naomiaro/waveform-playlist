@@ -114,7 +114,7 @@ function midiTrack(id: string): ClipTrack {
     duration: 1,
     offset: 0,
     sourceDuration: 1,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
   } satisfies MidiClip;
   return {
     id,

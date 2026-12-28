@@ -210,7 +210,7 @@ async function run(
   });
 }
 
-const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
+const NOTE = { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.9, channel: 0 };
 
 const times = (id: string) => ({
   id: id + '-clip',

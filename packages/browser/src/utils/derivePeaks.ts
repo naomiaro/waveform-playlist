@@ -30,6 +30,7 @@
  */
 
 import {
+  beatPixels,
   clipPixelWidth,
   clipSourceSamples,
   clipTimelineSamples,
@@ -37,6 +38,7 @@ import {
   drawnChannelCount,
   drawnRows,
   fitPeaksToWidth,
+  isMidiClip,
   peaksReachZoom,
   peaksScaleAtZoom,
   peaksToDraw,
@@ -44,7 +46,15 @@ import {
   sampleLineZoom,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { TrackClip, ClipTrack, PeakData, ClipId, TrackId } from '@waveform-playlist/core';
+import type {
+  TrackClip,
+  ClipTrack,
+  PeakData,
+  PixelAtBeat,
+  SnapTempo,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
@@ -56,6 +66,8 @@ export interface DerivePeaksOptions {
   samplesPerPixel: number;
   /** The view's sample rate (the provider's). */
   sampleRate: number;
+  /** The arrangement's (engine's `songTempoOf`): where the notes of a MIDI clip are drawn. */
+  tempo: SnapTempo;
   mono: boolean;
   /** Peaks are generated for a clip that was given some, too (core's `PeaksView`). */
   regeneratePeaks?: boolean;
@@ -102,7 +114,36 @@ export interface ClipPeaksEntry {
   /** True when path A was absent or gives way to `generated`, so that matters. */
   usesGenerated: boolean;
   peaks: PeakData;
+  /** Where the notes of a MIDI clip are. */
+  notes: PlacedNotes | undefined;
   clipPeaks: ClipPeaks;
+}
+
+/** The mapping a piano roll is drawn with, and what it was made from. */
+interface PlacedNotes {
+  readonly clip: TrackClip;
+  readonly tempo: SnapTempo;
+  readonly pixelsPerSecond: number;
+  readonly pixelAtBeat: PixelAtBeat;
+}
+
+/** The same mapping while the clip, the tempo and the zoom are: a piano roll is redrawn for another. */
+function placedNotes(
+  clip: TrackClip,
+  { tempo, sampleRate, samplesPerPixel }: DerivePeaksOptions,
+  before: PlacedNotes | undefined
+): PlacedNotes | undefined {
+  if (!isMidiClip(clip)) return undefined;
+  const pixelsPerSecond = sampleRate / samplesPerPixel;
+  if (
+    before?.clip === clip &&
+    before.tempo === tempo &&
+    before.pixelsPerSecond === pixelsPerSecond
+  ) {
+    return before;
+  }
+  const pixelAtBeat = beatPixels(clip, { pixelsPerSecond }, tempo);
+  return { clip, tempo, pixelsPerSecond, pixelAtBeat };
 }
 
 export interface PeaksCache {
@@ -249,7 +290,8 @@ function sameClipPeaks(
   clip: TrackClip,
   inputs: PeakInputs,
   trackName: string,
-  peaks: PeakData
+  peaks: PeakData,
+  notes: PlacedNotes | undefined
 ): boolean {
   return (
     a.peaks === peaks &&
@@ -260,6 +302,7 @@ function sameClipPeaks(
     a.fadeIn === clip.fadeIn &&
     a.fadeOut === clip.fadeOut &&
     a.midiNotes === clip.midiNotes &&
+    a.pixelAtBeat === notes?.pixelAtBeat &&
     a.sampleRate === inputs.sourceRate &&
     a.offsetSamples === inputs.offsetSamples &&
     a.sourceSamples === inputs.sourceSamples &&
@@ -336,7 +379,13 @@ export function clipPeaksFor(
     ? { peaks: previous.peaks, usesGenerated: previous.usesGenerated }
     : computePeaks(inputs);
 
-  if (previous && reusable && sameClipPeaks(previous.clipPeaks, clip, inputs, trackName, peaks)) {
+  const notes = placedNotes(clip, options, previous?.notes);
+
+  if (
+    previous &&
+    reusable &&
+    sameClipPeaks(previous.clipPeaks, clip, inputs, trackName, peaks, notes)
+  ) {
     return previous;
   }
 
@@ -344,6 +393,7 @@ export function clipPeaksFor(
     inputs,
     usesGenerated,
     peaks,
+    notes,
     clipPeaks: {
       clipId: clip.id,
       clipName: clip.name,
@@ -354,6 +404,7 @@ export function clipPeaksFor(
       fadeIn: clip.fadeIn,
       fadeOut: clip.fadeOut,
       midiNotes: clip.midiNotes,
+      pixelAtBeat: notes?.pixelAtBeat,
       sampleRate: sourceRate,
       offsetSamples: inputs.offsetSamples,
       sourceSamples: inputs.sourceSamples,

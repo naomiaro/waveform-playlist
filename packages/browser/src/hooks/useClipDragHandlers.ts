@@ -1,9 +1,22 @@
 import React from 'react';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
-import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '@waveform-playlist/core';
-import type { ArrangementTrack, TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
-import { callPastAdapter, trackClipSpans } from '@waveform-playlist/engine';
-import { calculateBoundaryTrim, trimmedTimes } from '../utils/boundaryTrim';
+import { clipEndUnits, clipTimeSeconds, clipTimeUnits, isMidiClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  SnapTempo,
+  TrackClip,
+  ClipId,
+  TrackId,
+} from '@waveform-playlist/core';
+import {
+  callPastAdapter,
+  constrainClipDrag,
+  songTempoOf,
+  timesAfterMove,
+  timesAfterTrim,
+  trackClipSpans,
+} from '@waveform-playlist/engine';
+import { calculateBoundaryTrim } from '../utils/boundaryTrim';
 import { loadedClipsOf } from '../utils/loadedTracks';
 import { moveDeltaSeconds } from '../utils/moveDelta';
 import { trackOfDragData } from '../utils/clipDragData';
@@ -36,21 +49,25 @@ interface ClipDragData {
   trackIndex: number;
 }
 
-/** A clip's times, in seconds. */
-type Geometry = Pick<TrackClip, 'start' | 'duration' | 'offset'>;
-
-/** A boundary trim in progress: which clip, and its bounds when the drag started. */
+/** A boundary trim in progress: which clip, and the clip when the drag started. */
 interface TrimDrag {
   trackId: TrackId;
   clipId: ClipId;
   boundary: Boundary;
-  original: Geometry;
+  original: TrackClip;
 }
 
 /** A clip move in progress: the track it was picked up on, by id. */
 interface MoveDrag {
   trackId: TrackId;
   clipId: ClipId;
+  /** The delta (seconds) of the last preview; `null`: none was published. */
+  previewed: number | null;
+}
+
+/** What dnd-kit passes its handlers beside the event: the drag as it is, not a snapshot. */
+interface DragSource {
+  readonly dragOperation: { readonly transform: { readonly x: number } };
 }
 
 /**
@@ -73,6 +90,7 @@ interface ProposedTrim {
   sampleRate: number;
   order: TrimOrder;
   snap: ((samplePosition: number) => number) | undefined;
+  tempo: SnapTempo;
 }
 
 /**
@@ -89,6 +107,7 @@ function proposedTrimDelta({
   sampleRate,
   order,
   snap,
+  tempo,
 }: ProposedTrim): number {
   const { original, boundary } = drag;
   const trimmed = calculateBoundaryTrim({
@@ -100,6 +119,7 @@ function proposedTrimDelta({
     boundary,
     sortedClips: order.sortedClips,
     sortedIndex: order.sortedIndex,
+    tempo,
   });
   // The moved edge, in units of the clip-time grid; snapped as a sample of the view.
   const snapped = (units: number) =>
@@ -137,6 +157,13 @@ function proposedTrimDelta({
  * the last preview and clears the preview in the same render; Escape clears
  * the preview only. Each of `moveClip` and `trimClip` is one undo step.
  *
+ * **The move of a MIDI clip** is shown through the same preview: the clip keeps
+ * its beats, so over another tempo it has another length, and its notes other
+ * places. The clip view leaves dnd-kit's own movement off for it
+ * (`<Clip drawsOwnMove>`). Pass `onDragMove` to `DragDropProvider` as it is, or
+ * hand on both of its arguments: without the second one the preview is one
+ * pointer move behind (the release is not).
+ *
  * The returned handlers read the tracks from the arrangement when they run,
  * so they keep their identity and are safe to pass straight to
  * `DragDropProvider`.
@@ -152,12 +179,7 @@ function proposedTrimDelta({
  * const modifiers = useMemo(
  *   () => [
  *     RestrictToHorizontalAxis,
- *     // The arrangement's tracks: a move stops at a clip still loading (#859).
- *     ClipCollisionModifier.configure({
- *       tracks: () => arrangement.getTracks(),
- *       samplesPerPixel,
- *       sampleRate,
- *     }),
+ *     ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
  *   ],
  *   [arrangement, samplesPerPixel, sampleRate]
  * );
@@ -225,8 +247,9 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   React.useEffect(() => {
     if (!preview) return;
     return () => {
-      if (trimDragRef.current) {
+      if (trimDragRef.current || moveDragRef.current) {
         trimDragRef.current = null;
+        moveDragRef.current = null;
         preview.publish(null);
       }
     };
@@ -248,7 +271,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       if (!track) return;
       // A move needs nothing else until the drop.
       if (!data.boundary) {
-        moveDragRef.current = { trackId: track.id, clipId: data.clipId };
+        moveDragRef.current = { trackId: track.id, clipId: data.clipId, previewed: null };
         return;
       }
 
@@ -262,7 +285,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         trackId: track.id,
         clipId: clip.id,
         boundary: data.boundary,
-        original: { start: clip.start, duration: clip.duration, offset: clip.offset },
+        original: clip,
       };
       trimOrderRef.current = trimOrderFor(track, clip);
     },
@@ -302,6 +325,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
               sampleRate,
               order: trimOrderRef.current,
               snap: snapSamplePositionRef.current,
+              tempo: songTempoOf(arrangement),
             });
       // What `trimClip` will apply on release: the clip has not been
       // changed during the drag, so it constrains from the same bounds.
@@ -316,7 +340,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       const next: TrimPreview = {
         trackId: drag.trackId,
         clipId: drag.clipId,
-        ...trimmedTimes(drag.original, drag.boundary, delta),
+        ...timesAfterTrim(drag.original, drag.boundary, delta, songTempoOf(arrangement)),
       };
       preview?.publish(next);
     },
@@ -334,9 +358,43 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     [arrangement, previewTrim]
   );
 
+  /** Publish where a MIDI clip `transformX` px from its place would be dropped. */
+  const previewMove = React.useCallback(
+    (drag: MoveDrag, transformX: number) => {
+      // The drag can have ended since the pointer moved.
+      if (!preview || moveDragRef.current !== drag) return;
+      const track = arrangement.getTracks().find((t) => t.id === drag.trackId);
+      const clip = track ? loadedClipsOf(track).find((c) => c.id === drag.clipId) : undefined;
+      if (!track || !clip || !isMidiClip(clip)) return;
+      const tempo = songTempoOf(arrangement);
+      const spans = trackClipSpans(track.clips);
+      // What `moveClip` will apply on release, also without the collision modifier.
+      const asked = moveDeltaSeconds(transformX, samplesPerPixel, sampleRate);
+      const delta = constrainClipDrag(clip, asked, spans, spans.indexOf(clip), tempo);
+      if (delta === drag.previewed) return;
+      drag.previewed = delta;
+      const { trackId, clipId } = drag;
+      preview.publish({ trackId, clipId, ...timesAfterMove(clip, delta, tempo) });
+    },
+    [arrangement, preview, samplesPerPixel, sampleRate]
+  );
+
   const onDragMove = React.useCallback(
-    (event: DragMoveEvent) => {
+    (event: DragMoveEvent, manager?: DragSource) => {
       const data = event.operation.source?.data as ClipDragData | undefined;
+      const move = moveDragRef.current;
+      if (move && data && !data.boundary) {
+        // The modifiers have not seen this move yet: dnd-kit stores the pointer's
+        // place in a microtask it queues after this event, so look in the one after.
+        if (manager) {
+          queueMicrotask(() =>
+            queueMicrotask(() => previewMove(move, manager.dragOperation.transform.x))
+          );
+        } else {
+          previewMove(move, event.operation.transform.x);
+        }
+        return;
+      }
       if (!data?.boundary || !trimDragRef.current) return;
       // The dragmove event is dispatched BEFORE position.current is updated (happens
       // in a microtask), so the snapshot's position.current is stale. Use event.to
@@ -344,7 +402,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       const currentX = event.to?.x ?? event.operation.position.current.x;
       previewTrim(currentX - event.operation.position.initial.x);
     },
-    [previewTrim]
+    [previewTrim, previewMove]
   );
 
   /** Ends a trim: one `trimClip` with the last preview's delta, the preview cleared with it. */
@@ -374,6 +432,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
 
       const drag = trimDragRef.current;
       const move = moveDragRef.current;
+      const isMovePreviewed = move !== null && move.previewed !== null;
       const delta = lastBoundaryDeltaRef.current;
       trimDragRef.current = null;
       trimOrderRef.current = null;
@@ -388,7 +447,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // preview. A canceled move needs nothing: the Feedback plugin puts the
       // clip back and no arrangement edit has been committed.
       if (!data || isCanceledRelease(event, elementOfDrag(event), dragGuard, samplesPerPixel)) {
-        if (drag) preview?.publish(null);
+        if (drag || isMovePreviewed) preview?.publish(null);
         return;
       }
 
@@ -425,8 +484,15 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       } else {
         // As the trim: a change the playout adapter threw on stands, and the
         // provider reports the error (`onAdapterError`).
-        callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
+        // The preview goes with it, in one render, as a trim's does (`commitTrim`).
+        try {
+          callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
+        } finally {
+          if (isMovePreviewed) preview?.publish(null);
+        }
+        return;
       }
+      if (isMovePreviewed) preview?.publish(null);
     },
     [samplesPerPixel, sampleRate, arrangement, preview, commitTrim, endGuard, dragGuard]
   );

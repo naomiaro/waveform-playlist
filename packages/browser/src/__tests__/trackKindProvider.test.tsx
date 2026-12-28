@@ -11,9 +11,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, waitFor, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { TEMPO } from './helpers/tempo';
 import { useTimeline } from '../contexts/providerContexts';
 import { createMidiClip } from '@waveform-playlist/core';
 import type { ClipTrack, TrackClip, TrackKind } from '@waveform-playlist/core';
+import { midiClipAt } from '@waveform-playlist/engine';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -26,8 +28,8 @@ const SAMPLE_RATE = 48000;
 
 function clip(id: string, midi = false): TrackClip {
   if (midi) {
-    const midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
-    return { ...createMidiClip({ midiNotes }), id };
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
+    return midiClipAt({ ...createMidiClip({ midiNotes }), id }, TEMPO);
   }
   return {
     id,

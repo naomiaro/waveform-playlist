@@ -10,7 +10,7 @@
  *   state asks for it (#1341).
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { attachPlayback } from '@waveform-playlist/engine';
+import { attachPlayback, playStateChanged } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** The provider's playback, as the arrangement's takes see it. */

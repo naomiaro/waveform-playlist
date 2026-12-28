@@ -1,7 +1,12 @@
 import type { ClipId } from '@waveform-playlist/core';
 import { useCallback } from 'react';
 import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import { calculateSplitPoint, callPastAdapter, canSplitAt } from '@waveform-playlist/engine';
+import {
+  calculateSplitPoint,
+  callPastAdapter,
+  canSplitAt,
+  songTempoOf,
+} from '@waveform-playlist/engine';
 import {
   useArrangement,
   useAudioSettings,
@@ -67,7 +72,7 @@ export const useClipSplitting = (): UseClipSplittingResult => {
 
       // Validate before committing to the arrangement, which also validates the split.
       // Duplicated here to provide early user feedback via console.warn.
-      if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS)) {
+      if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS, songTempoOf(arrangement))) {
         console.warn('Split point is invalid (outside bounds or too close to edge)');
         return false;
       }

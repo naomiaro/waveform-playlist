@@ -1,6 +1,6 @@
 import React, { FunctionComponent, useLayoutEffect, useMemo } from 'react';
 import styled from 'styled-components';
-import type { MidiNoteData } from '@waveform-playlist/core';
+import type { MidiNoteData, PixelAtBeat } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
@@ -60,9 +60,13 @@ export interface PianoRollChannelProps {
   length: number;
   waveHeight: number;
   devicePixelRatio: number;
-  samplesPerPixel: number;
-  sampleRate: number;
-  clipOffsetSeconds: number;
+  /**
+   * Where the beats of the clip are drawn: the pixel, from the clip's left
+   * edge, of a beat counted from where its notes begin (core's `beatPixels`;
+   * `ClipPeaks.pixelAtBeat` of a drawn clip). Pass the same function while
+   * nothing moved: a new one draws the notes again.
+   */
+  pixelAtBeat: PixelAtBeat;
   noteColor?: string;
   isSelected?: boolean;
   transparentBackground?: boolean;
@@ -77,9 +81,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   length,
   waveHeight,
   devicePixelRatio,
-  samplesPerPixel,
-  sampleRate,
-  clipOffsetSeconds,
+  pixelAtBeat,
   noteColor = defaultTheme.pianoRollNoteColor,
   isSelected = false,
   transparentBackground = false,
@@ -114,14 +116,14 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   // (scrolling) the chunks already on screen are skipped and only newly mounted
   // ones are drawn. Same scheme as Channel.
   const notesVersion = useIdentityVersion(midiNotes);
-  const drawVersion = `${notesVersion}-${waveHeight}-${devicePixelRatio}-${samplesPerPixel}-${sampleRate}-${clipOffsetSeconds}-${color}-${minMidi}-${maxMidi}-${length}-${forcedColors}`;
+  const beatsVersion = useIdentityVersion(pixelAtBeat);
+  const drawVersion = `${notesVersion}-${beatsVersion}-${waveHeight}-${devicePixelRatio}-${color}-${minMidi}-${maxMidi}-${length}-${forcedColors}`;
 
   // useLayoutEffect so canvas drawing completes before the browser paints —
   // prevents flicker from clearRect being visible for one frame.
   useLayoutEffect(() => {
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, waveHeight / noteRange);
-    const pixelsPerSecond = sampleRate / samplesPerPixel;
     let notesIn: ReturnType<typeof placeNotes> | undefined;
 
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {
@@ -137,7 +139,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
-      notesIn ??= placeNotes(midiNotes, { clipOffsetSeconds, pixelsPerSecond });
+      notesIn ??= placeNotes(midiNotes, { pixelAtBeat, clipWidth: length });
       for (const { note, x, width } of notesIn(chunkPixelStart, chunkPixelStart + canvasWidth)) {
         // MIDI note 127 is at top (y=0), note 0 at bottom
         const y = ((maxMidi - note.midi) / noteRange) * waveHeight;
@@ -162,9 +164,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     midiNotes,
     waveHeight,
     devicePixelRatio,
-    samplesPerPixel,
-    sampleRate,
-    clipOffsetSeconds,
+    pixelAtBeat,
     color,
     forcedColors,
     minMidi,
