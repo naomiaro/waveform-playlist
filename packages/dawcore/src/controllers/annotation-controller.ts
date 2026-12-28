@@ -41,6 +41,8 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   readonly _hasAnnotationTempo: boolean;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+  /** From the press on an edge of an annotation to its release or its cancel. */
+  readonly _isAnnotationEdgeHeld: boolean;
   /** `list`, the annotations of `track`, without the moves of an edge drag in
    *  progress: the playing mark counts them from the release. */
   _committedAnnotations(
@@ -173,16 +175,17 @@ export class AnnotationController implements ReactiveController {
         const owner = track.closest('daw-editor');
         return !this._host.contains(track) || (owner !== null && owner !== this._host);
       });
-      const dropped = this._tracks.filter(
-        (track) => left.includes(track) || (removed.includes(track) && track._isConnectedAnew)
-      );
-      for (const track of dropped) this._dropTrack(track);
-      // Moved with moveBefore(): the lane stays, with the focus in it. An edge
-      // drag on it ends, as at any other move.
-      const moved = this._tracks.filter((track) => removed.includes(track));
-      for (const track of moved) this._host._annotationTrackDropped(track);
+      const gone = this._tracks.filter((track) => left.includes(track) || removed.includes(track));
+      // An edge drag on one of them ends, however it was moved.
+      for (const track of gone) this._host._annotationTrackDropped(track);
+      // Moved with moveBefore(): the lane stays, with the focus in it. Not while
+      // an edge is held in another lane: Lit can move that one to draw the new
+      // order, which takes the pointer from it. A lane drawn anew moves no other.
+      const staysDrawn = (track: DawAnnotationTrackElement) =>
+        !left.includes(track) && !track._isConnectedAnew && !this._host._isAnnotationEdgeHeld;
+      for (const track of gone) if (!staysDrawn(track)) this._dropTrack(track);
       this._tracks = this._inPageOrder(this._tracks);
-      if (dropped.length + moved.length > 0) this._host.requestUpdate();
+      if (gone.length > 0) this._host.requestUpdate();
     });
     this._removalObserver.observe(this._host, { childList: true, subtree: true });
   }
@@ -295,7 +298,6 @@ export class AnnotationController implements ReactiveController {
     this._release(track);
     this._unsubscribers = new Map([...this._unsubscribers].filter(([t]) => t !== track));
     this._tracks = this._tracks.filter((t) => t !== track);
-    this._host._annotationTrackDropped(track);
   }
 
   /** The track is no longer drawn here: unsubscribed, and its seconds sets are requests again. */
@@ -409,16 +411,17 @@ export class AnnotationController implements ReactiveController {
     return beginFocusBatch(drawn, id, memory, startMemory);
   }
 
+  hostUpdate(): void {
+    const { activeElement } = this._host.getRootNode() as Document | ShadowRoot;
+    const focused = activeElement === this._host ? this._host.shadowRoot?.activeElement : null;
+    this._focusedBox = focused?.closest('.annotation-lane') ? (focused as HTMLElement) : null;
+  }
+
   /**
    * The lanes are drawn: each batch gives its focus, and ends. A batch that
    * changed nothing has no focus to give (`decideFocus`): the focused box
    * stays, as its key is the same id.
    */
-  hostUpdate(): void {
-    const focused = this._pageFocus() === this._host ? this._host.shadowRoot?.activeElement : null;
-    this._focusedBox = focused?.closest('.annotation-lane') ? (focused as HTMLElement) : null;
-  }
-
   hostUpdated(): void {
     this._giveFocusBack();
     if (this._focusBatches.size === 0) return;
@@ -435,17 +438,11 @@ export class AnnotationController implements ReactiveController {
    * moved. A box that was removed gets nothing back.
    */
   private _giveFocusBack(): void {
-    const box = this._focusedBox;
-    this._focusedBox = null;
-    if (!box?.isConnected) return;
-    // Lost: not while the editor has it, nor when something else in the page got it.
-    const active = this._pageFocus();
-    if (active === null || active === document.body) box.focus({ preventScroll: true });
-  }
-
-  /** What has the focus where the editor is: the editor, when it is on something in it. */
-  private _pageFocus(): Element | null {
-    return (this._host.getRootNode() as Document | ShadowRoot).activeElement ?? null;
+    // Lost: not while the editor has it, nor when something else in the page got
+    // it. Asked of the document: a shadow root the editor is in names nothing outside it.
+    if (document.activeElement === document.body) {
+      this._focusedBox?.focus({ preventScroll: true });
+    }
   }
 
   /** The box of the annotation `id` in `lane`, if it is drawn. */

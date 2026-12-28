@@ -128,6 +128,94 @@ test.describe('a moved <daw-annotation-track> and the focus of the lanes', TAGS,
     expect(await end()).toBe(4);
   });
 
+  test('moveBefore() of another track leaves an edge drag going', async ({ page }) => {
+    const end = () =>
+      page.evaluate(
+        () =>
+          (document.getElementById('B') as unknown as { annotations: { end: number }[] })
+            .annotations[0].end
+      );
+    const edge = page.locator('[data-annotation-id="b1"] [data-edge="end"]');
+    await edge.scrollIntoViewIfNeeded();
+    const box = (await edge.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 40, y, { steps: 4 });
+    await expect.poll(end).toBeGreaterThan(4);
+    const dragged = await end();
+    await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as Mover;
+      // Lit would draw this order by moving B's lane.
+      editor.moveBefore(document.getElementById('C')!, document.getElementById('B'));
+    });
+    await expect.poll(async () => (await drawn(page)).lanes).toEqual(['A', 'C', 'B']);
+    expect(await end()).toBe(dragged);
+    await page.mouse.move(box.x + 80, y, { steps: 4 });
+    await expect.poll(end).toBeGreaterThan(dragged);
+    await page.mouse.up();
+    expect(await end()).toBeGreaterThan(dragged);
+  });
+
+  for (const place of ['the page', 'a shadow root'] as const) {
+    test(`an editor in ${place} keeps the focus, and leaves it with what takes it`, async ({
+      page,
+    }) => {
+      const after = (takes: boolean) =>
+        page.evaluate(
+          async ([place, takes]) => {
+            const editor = document.querySelector('daw-editor') as unknown as Mover;
+            const button = document.createElement('button');
+            document.body.append(button);
+            if (place === 'a shadow root') {
+              const outer = document.createElement('div');
+              document.body.append(outer);
+              outer.attachShadow({ mode: 'open' }).append(editor);
+              // The tracks announce themselves in a task of their own.
+              await new Promise((done) => setTimeout(done, 200));
+            }
+            const boxOf = () =>
+              editor.shadowRoot!.querySelector<HTMLElement>('[data-annotation-id="a1"]')!;
+            boxOf().focus();
+            if (takes) boxOf().addEventListener('blur', () => button.focus(), { once: true });
+            // Lit draws this order by moving A's lane.
+            const track = (name: string) => editor.querySelector('#' + name)!;
+            editor.moveBefore(track('B'), track('A'));
+            await new Promise((done) => setTimeout(done, 200));
+            const order = Array.from(
+              editor.shadowRoot!.querySelectorAll('.annotation-lane'),
+              (lane) => lane.getAttribute('aria-label')
+            ).join('');
+            if (document.activeElement === button) return order + ' button';
+            return order + (editor.shadowRoot!.activeElement === boxOf() ? ' box' : ' nothing');
+          },
+          [place, takes] as const
+        );
+      expect(await after(false)).toBe('BAC box');
+      await openPage(page);
+      expect(await after(true)).toBe('BAC button');
+    });
+  }
+
+  test('the focus comes back without a scroll', async ({ page }) => {
+    const scrolled = await page.evaluate(async () => {
+      const editor = document.querySelector('daw-editor') as unknown as Mover;
+      const root = editor.shadowRoot!;
+      root.querySelector<HTMLElement>('[data-annotation-id="a1"]')!.focus();
+      const spacer = document.createElement('div');
+      spacer.style.height = '3000px';
+      document.body.append(spacer);
+      window.scrollTo(0, 2500);
+      const from = window.scrollY;
+      editor.moveBefore(document.getElementById('B')!, document.getElementById('A'));
+      await new Promise((done) => setTimeout(done, 200));
+      return { from, to: window.scrollY };
+    });
+    expect(scrolled.from).toBeGreaterThan(1000);
+    expect(scrolled.to).toBe(scrolled.from);
+    expect(await drawn(page)).toEqual({ lanes: ['B', 'A', 'C'], focused: 'a1' });
+  });
+
   test('moveBefore() into another editor draws the lane there', async ({ page }) => {
     await page.evaluate(() => {
       const other = document.createElement('daw-editor') as unknown as Mover;

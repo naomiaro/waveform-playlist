@@ -2155,6 +2155,10 @@ export class DawEditorElement
   /** @internal The annotation controller's report that a track left this
    *  editor: a drag on it is cancelled (its edges put back), so no later move
    *  writes the removed track's annotations. */
+  get _isAnnotationEdgeHeld(): boolean {
+    return this._annotationDrag.isActive;
+  }
+
   _annotationTrackDropped(track: DawAnnotationTrackElement): void {
     this._annotationDrag.cancelOn(track);
   }
