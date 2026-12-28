@@ -107,6 +107,8 @@ export interface ClipPointerHost extends ClipBoxHost {
   _pixelAtBeat(times: ClipTimes): PixelAtBeat;
   /** The box of a clip at these times, in pixels of the timeline. */
   _drawnBox(times: ClipTimes): { readonly clipLeft: number; readonly width: number };
+  /** Where a clip at these times is drawn to start, in seconds: its fades are measured from there. */
+  _drawnStart(times: ClipTimes): number;
 }
 
 /** Where a drag shows the clip: as `ClipTimes`, with the tick an audio clip keeps. */
@@ -351,9 +353,10 @@ export class ClipPointerHandler {
   }
 
   /** The fade drawings of the trimmed clip, at the bounds the drag draws (`fades`). */
-  private _previewFades(start: number, duration: number): void {
+  private _previewFades(times: ClipTimes): void {
     if (this._clipContainer && this._clip) {
-      previewClipFades(this._clipContainer, this._host, this._clip, start, duration);
+      const start = this._host._drawnStart(times);
+      previewClipFades(this._clipContainer, this._host, this._clip, start, times.duration);
     }
   }
 
@@ -448,7 +451,7 @@ export class ClipPointerHandler {
         const { clipLeft: left, width } = this._host._drawnBox(times);
         this._clipContainer.style.left = left + 'px';
         this._clipContainer.style.width = width + 'px';
-        this._previewFades(times.start, times.duration);
+        this._previewFades(times);
         this._showSpectrograms(times, left, width);
         this._previewNotes(times, width);
         // Without cached peaks the waveforms are shifted, and stay where they are.
@@ -613,8 +616,8 @@ export class ClipPointerHandler {
     const { clipLeft: left, width } = this._host._drawnBox(moved);
     this._clipContainer.style.left = left + 'px';
     this._clipContainer.style.width = width + 'px';
+    this._previewFades(moved);
     if (!isMidiClip(clip) && !this._host._hasTempoSegments) return;
-    this._previewFades(moved.start, moved.duration);
     this._previewNotes(moved, width);
     this._updateWaveformPeaks(moved);
     this._showSpectrograms(moved, left, width);

@@ -38,6 +38,8 @@ export interface MidiLoaderHost {
   _takeEntryAdapterError(trackId: TrackId): { error: unknown } | undefined;
   /** Take a track out for good: no undo step, and no undo brings it back. */
   _discardTrack(trackId: TrackId, from?: Arrangement): void;
+  /** Tracks are on their way into the arrangement played: they enter before those of a load made now. */
+  readonly _hasWaitingTracks: boolean;
   /** The arrangement played (the tracks enter it). */
   readonly arrangement: Arrangement;
   /** The caller's signal combined with the arrangement played (D6). */
@@ -111,6 +113,10 @@ export async function loadMidiImpl(
   // song is empty. `undoable: false` is the page's own content (#994).
   const undoable = options.undoable !== false;
   let taken: TakenTempos | null = null;
+  // A file with no notes has no track to wait with. The song is not empty when
+  // others wait: a file with notes would come in after them.
+  const isBehindTracks = loaded.tracks.length === 0 && host._hasWaitingTracks;
+  const fillsIn = (options.musicalTime ?? 'ifUnset') === 'ifUnset';
   const group: EntryGroup = {
     undoable,
     beforeEntry: (arrangement) => {
@@ -118,7 +124,7 @@ export async function loadMidiImpl(
       if (
         takeMidiTempos(arrangement, loaded.musicalTime, {
           undoable,
-          musicalTime: options.musicalTime,
+          musicalTime: isBehindTracks && fillsIn ? 'keep' : options.musicalTime,
         })
       ) {
         const held = new Set(arrangement.getTracks().map(({ id }) => id));

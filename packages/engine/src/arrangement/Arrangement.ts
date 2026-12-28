@@ -102,6 +102,7 @@ import {
   withTimeIn,
   withTimesIn,
   withoutTimes,
+  withoutUnheard,
   type TimeChange,
   stateWithMixerValues,
   stateWithTrack,
@@ -660,7 +661,12 @@ export class ArrangementImpl implements Arrangement {
         : this._audioTimebase
     );
     const tracks = prepare(this._tracks);
-    const history = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
+    // A ppqn that moved clips while nothing said what a tick is moves none from now on.
+    const history = withoutUnheard(
+      withTimesIn(mapHistoryTracks(this._history, prepare), ppqn),
+      { ...this._currentState(), tracks },
+      ({ from, to }) => playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
+    );
     const gesture = this._gesture && {
       ...this._gesture,
       before: withTimesIn(mapHistoryTracks(this._gesture.before, prepare), ppqn),
@@ -833,7 +839,7 @@ export class ArrangementImpl implements Arrangement {
     const isStateChanged = !sameStateByContent(state, this._currentState(), lawFree);
     const { time: set } = transaction;
     const time = set && this._plays(set.to) && !isSame(set.from, set.to) ? set : null;
-    const isHeard = time !== null && !this._plays(time.from);
+    const isHeard = time !== null && this._isChangeFrom(time.from, state.tracks);
     if (!transaction.changed || !(isStateChanged || isHeard)) return;
     // Two steps (maintainer, 2026-12-28): the tempo, which can be taken back only at rest,
     // and what was done to the tracks, which can be taken back while they play.
@@ -1383,9 +1389,9 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** Before the first engine another ppqn alone moves the clips whose times are in ticks. */
-  private _isMovedBy(ppqn: number): boolean {
+  private _isMovedBy(ppqn: number, tracks: readonly ArrangementTrack[] = this._tracks): boolean {
     if (ppqn === this._tempo.ppqn) return false;
-    return this._tracks.some(({ clips }) =>
+    return tracks.some(({ clips }) =>
       clips.some((clip) => isMidiClip(clip) && this._midi.isUncounted(clip))
     );
   }
@@ -1425,18 +1431,31 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * Others are there now, set as no step: no undo or redo brings back those of the
-   * steps. Ones that play the same (`isHeard` is false) leave the steps that are heard.
+   * steps. Ones that play the same (`isHeard` is false) leave the steps that are heard,
+   * and the ones the last step replaced take back that step alone: the steps before
+   * it lead to them.
    */
   private _forgetSetTimes(isHeard: boolean): void {
     const ppqn = this._tickPpqn;
+    const times = this._history.undo.flatMap(({ time }) => time ?? []);
+    const last = times[times.length - 1];
+    const stay = new Set(last && this._plays(last.from) ? times.slice(0, -1) : []);
     const history = withoutTimes(
       this._history,
-      ({ from, to }) => isHeard || playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
+      (time) =>
+        (isHeard && !stay.has(time)) || playsSame(timeIn(time.from, ppqn), timeIn(time.to, ppqn))
     );
     if (history === this._history) return;
     this._history = dropRepeats(history, this._currentState());
     this._dropGesture();
     this._resyncSourcesQuietly();
+  }
+
+  /** Whether the song sounds other than at these, or its clips would be elsewhere. */
+  private _isChangeFrom(kept: KeptTime, tracks: readonly ArrangementTrack[]): boolean {
+    if (!this._plays(kept)) return true;
+    const { ppqn } = conversionsOf(timeIn(kept, this._tickPpqn), this._tickPpqn);
+    return this._isMovedBy(ppqn, tracks);
   }
 
   /** Whether the song has these tempos and time signatures. */

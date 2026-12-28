@@ -126,12 +126,12 @@ export class MidiClipPlaces {
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
     const checked = { ...clip, midiNotes: this._checked(given.midiNotes) };
     // An object of the arrangement's own, from before a tempo change or an edit: it is where it was.
-    const own = this._records.get(at.isCounted ? this._latestOf(given) : given);
+    const own = this._records.get(this._latestOf(given));
     const record = own
       ? at.isCounted
         ? countedPlaces(checked, own, at)
         : own
-      : placesOf(checked, at, was && this._records.get(was));
+      : placesOf(checked, at, was && this._records.get(was), was?.midiNotes !== checked.midiNotes);
     return this._project(checked, record, at);
   }
 

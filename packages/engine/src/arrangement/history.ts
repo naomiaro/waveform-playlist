@@ -149,6 +149,23 @@ export function withoutTimes(history: History, isGone: (time: TimeChange) => boo
   );
 }
 
+/** Without the steps that set nothing but tempos that `isUnheard` says play the same. */
+export function withoutUnheard(
+  { undo, redo }: History,
+  current: SavedState,
+  isUnheard: (time: TimeChange) => boolean
+): History {
+  // Both lists end with the step next to the current state.
+  const kept = (steps: readonly SavedState[]) =>
+    steps.filter(
+      (step, i) =>
+        !step.time ||
+        !isUnheard(step.time) ||
+        !sameStateByContent(step, steps[i + 1] ?? current, new Set())
+    );
+  return { undo: kept(undo), redo: kept(redo) };
+}
+
 export const withTimesIn = (history: History, ppqn: number): History =>
   mapHistoryStates(history, (state) => withTimeIn(state, ppqn));
 

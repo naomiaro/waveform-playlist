@@ -120,12 +120,14 @@ const notAfter = (notes: Place, start: Place): Place =>
  * The places of a clip that comes in or that an edit has given other times.
  * Ticks count before seconds. `held` is the record of the clip with its id: a
  * place that is where that one shows it is that place, not the rounded one, so
- * a copy (`{ ...clip, name }`) is the clip that was there.
+ * a copy (`{ ...clip, name }`) is the clip that was there. `hasNewNotes`: it
+ * brings other notes than that clip has, so a length it says is its own.
  */
 export function placesOf(
   clip: NewMidiClip,
   at: CountingTempo,
-  held: MidiPlaces | undefined
+  held: MidiPlaces | undefined,
+  hasNewNotes = false
 ): MidiPlaces {
   const fromTicks = (place: Place, was: Place | undefined): Place =>
     was && tickOf(was, at) === tickOf(place, at) ? was : place;
@@ -172,7 +174,29 @@ export function placesOf(
     isSamePlace(held.start, start) &&
     isSamePlace(held.end, end);
   const isOpen = durationTicks == null && duration == null;
-  return isAsHeld ? held : { notes, start, end, isOpen, given: timesOf(clip) };
+  if (!isAsHeld) return { notes, start, end, isOpen, given: timesOf(clip) };
+  return hasNewNotes ? { ...held, isOpen, given: held.given && timesOf(clip) } : held;
+}
+
+/**
+ * The places with the clip in the song and a part of it left. Before the first
+ * engine a place can be a count of ticks less some beats, and a finer ppqn makes
+ * the count the shorter one: the clip moves to the start of the song, or is a tick long.
+ */
+function insideSong(places: MidiPlaces, { tempo: { ppqn } }: CountingTempo): MidiPlaces {
+  const tickAt = ({ beat, ticks }: Place) => beat * ppqn + ticks;
+  const before = Math.min(0, tickAt(places.start));
+  const [notes, start, end] = [places.notes, places.start, places.end].map((place) =>
+    before < 0 ? plus(place, { beat: -before / ppqn, ticks: 0 }) : place
+  );
+  const isEmpty = tickAt(end) <= tickAt(start);
+  if (before === 0 && !isEmpty) return places;
+  return {
+    ...places,
+    notes,
+    start,
+    end: isEmpty ? plus(start, { beat: 1 / ppqn, ticks: 0 }) : end,
+  };
 }
 
 function timesOf(clip: GivenTimes): GivenTimes {
@@ -190,11 +214,8 @@ export function countedPlaces(
   const counted = ({ beat, ticks }: Place): Place =>
     ticks === 0 ? { beat, ticks } : { beat: beat + ticks / at.tempo.ppqn, ticks: 0 };
   const [from, begin] = [counted(notes), counted(start)];
-  return {
-    notes: from,
-    start: begin,
-    end: isOpen ? openEnd(clip, from, begin, at) : counted(end),
-  };
+  const last = isOpen ? openEnd(clip, from, begin, at) : counted(end);
+  return insideSong({ notes: from, start: begin, end: last }, at);
 }
 
 /**
@@ -219,9 +240,11 @@ export const atOtherTempo = (
  */
 export function projectMidiClip(
   clip: NewMidiClip,
-  places: MidiPlaces,
+  record: MidiPlaces,
   at: CountingTempo
 ): MidiClip {
+  // Only shown there before an engine: the record keeps what an undo of the ppqn needs.
+  const places = insideSong(record, at);
   const [notesTick, startTick] = [tickOf(places.notes, at), tickOf(places.start, at)];
   // A window that a coarse ppqn rounds to nothing is a tick long while it counts.
   const endTick = at.isCounted

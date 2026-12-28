@@ -545,6 +545,21 @@ describe('tempos in the undo history', () => {
     expect(now()).toEqual(BEFORE);
   });
 
+  it('set back as no step to those the last step replaced, only that step goes', () => {
+    const { arrangement, bpm } = setup();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.setMusicalTime(time(90), { undoable: true });
+    arrangement.setMusicalTime(time(60));
+    expect([bpm(), arrangement.canUndo, arrangement.canRedo]).toEqual([60, true, false]);
+    arrangement.undo();
+    expect([bpm(), arrangement.canUndo]).toEqual([120, false]);
+    arrangement.redo();
+    expect([bpm(), arrangement.canRedo]).toEqual([60, false]);
+    // Others: no step brings back a tempo.
+    arrangement.setMusicalTime(time(75));
+    expect([arrangement.canUndo, arrangement.canRedo]).toEqual([false, false]);
+  });
+
   it('given before any engine, it is counted by the first one from then on', () => {
     const arrangement = createArrangement();
     const list = (tick: number) => ({

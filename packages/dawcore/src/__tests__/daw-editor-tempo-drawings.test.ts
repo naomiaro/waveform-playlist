@@ -379,6 +379,68 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
       }
     });
 
+    it('and its fades are measured from the tick it is on, by the callbacks of the page', async () => {
+      const { editor, audio, settled } = await mounted({ start: 1.5 });
+      Object.assign(editor, { interactiveClips: true, clipHeaders: true });
+      // Another tempo than the song's: tick 2880 is at 2.5 s here, where a second has 1920 ticks.
+      editor.secondsToTicks = (s: number) => (s < 2 ? s * 960 : 1920 + (s - 2) * 1920);
+      editor.ticksToSeconds = (t: number) => (t < 1920 ? t / 960 : 2 + (t - 1920) / 1920);
+      editor.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+      const track = editor.arrangement
+        .getTracks()
+        .find(({ clips }: { clips: { id: string }[] }) => clips[0].id === audio.id);
+      const clip = { ...audio, start: 1.5, startTick: 2880, fadeIn: { duration: 0.25 } };
+      editor.arrangement.updateTrack(track.id, { ...track, clips: [clip] });
+      editor.fades = true;
+      await settled();
+      const box = editor.shadowRoot.querySelector(`[data-clip-option="${audio.id}"]`);
+      expect(box.style.left).toBe('720px');
+      expect(box.querySelector('svg.clip-fade').style.width).toBe('120px');
+    });
+
+    it.each(['.clip-header', '[data-boundary-edge="left"]', '[data-boundary-edge="right"]'])(
+      'with its fades, of an audio clip held by %s over even bars',
+      async (grip) => {
+        const { editor, audio, settled } = await mounted({ start: 2 / 1920, offset: 0.5 });
+        Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
+        const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
+        Object.assign(editor, view);
+        const track = editor.arrangement
+          .getTracks()
+          .find(({ clips }: { clips: { id: string }[] }) => clips[0].id === audio.id);
+        const fades = { fadeIn: { duration: 0.4 }, fadeOut: { duration: 0.4 } };
+        editor.arrangement.updateTrack(track.id, { ...track, clips: [{ ...audio, ...fades }] });
+        editor.fades = true;
+        await settled();
+        const box = () => editor.shadowRoot.querySelector(`[data-clip-option="${audio.id}"]`);
+        const drawn = () =>
+          [...box().querySelectorAll('svg.clip-fade')].map(
+            (fade) => (fade as SVGElement).style.width
+          );
+        expect(drawn()).toHaveLength(2);
+        const timeline = editor.shadowRoot.querySelector('.timeline') as HTMLElement;
+        timeline.setPointerCapture ??= () => {};
+        const pointer = (type: string, clientX: number) =>
+          new PointerEvent(type, {
+            clientX,
+            pointerId: 1,
+            isPrimary: true,
+            bubbles: true,
+            composed: true,
+          });
+        for (let px = 5; px <= 60; px++) {
+          box().querySelector(grip).dispatchEvent(pointer('pointerdown', 500));
+          timeline.dispatchEvent(pointer('pointermove', 500 + px));
+          const held = drawn();
+          timeline.dispatchEvent(pointer('pointerup', 500 + px));
+          await editor.updateComplete;
+          expect([px, drawn()]).toEqual([px, held]);
+          editor.undo();
+          await editor.updateComplete;
+        }
+      }
+    );
+
     it('to the pixel, of a MIDI clip that is moved', async () => {
       for (let i = 1; i <= 12; i++) {
         const { held, dropped } = await dragged('.clip-header', 0.0137 * i, 7 * i, 437);
@@ -480,5 +542,26 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     editor.arrangement.setMusicalTime({ tempos: [first], meters: [] });
     await settled();
     expect(spectrogram().segments).toBeUndefined();
+  });
+});
+
+describe('<daw-editor>: the waveforms at a render', () => {
+  it('are given their peaks again: the page can have changed the colour', async () => {
+    const editor: Editor = await mountEditor({
+      adapter: makeFakeAdapter({ sampleRate: 48000 }).adapter,
+      before: (e) => void stubPeakPipeline(e),
+    });
+    const audioBuffer = makeAudioBuffer(3, 48000);
+    const clip = createClipFromSeconds({ start: 0, duration: 2, audioBuffer });
+    editor.arrangement.addTrack(createTrack({ name: 'a', clips: [clip] }));
+    await tick(3);
+    await editor.updateComplete;
+    const waveform = editor.shadowRoot.querySelector('daw-waveform');
+    const { peaks } = waveform;
+    const given = vi.fn();
+    Object.defineProperty(waveform, 'peaks', { configurable: true, get: () => peaks, set: given });
+    editor.requestUpdate();
+    await editor.updateComplete;
+    expect(given).toHaveBeenCalledWith(peaks);
   });
 });

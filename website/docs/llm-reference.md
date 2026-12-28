@@ -3144,7 +3144,7 @@ interface AddMidiTracksOptions {
   musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'. Another value throws a RangeError
 }
 
-// 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own
+// 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own, and so does one with several tempos or time signatures that name no ppqn, before the first engine
 // 'replace': any song takes both, in place of its own: 120 bpm or 4/4 where the file has none
 // 'keep': no song does
 type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'keep';

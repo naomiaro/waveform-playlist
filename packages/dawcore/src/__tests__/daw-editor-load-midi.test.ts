@@ -807,6 +807,39 @@ describe('<daw-editor>.loadMidi', () => {
       expect([editor.canUndo, editor.canRedo]).toEqual([false, false]);
     });
 
+    it('of a load that failed leave the steps of the tempos before it', async () => {
+      const tempos = [{ tick: 0, bpm: 70 }];
+      editor.arrangement!.setMusicalTime({ tempos, meters: [] }, { undoable: true });
+      const original = editor._addTrack.bind(editor);
+      let calls = 0;
+      editor._addTrack = vi.fn(async (config, options, group) => {
+        calls += 1;
+        if (calls === 2) throw new Error('track 2 failed');
+        return original(config, options, group);
+      });
+      await expect(load({ musicalTime: 'replace' })).rejects.toThrow('track 2 failed');
+      expect([bpms(), editor.canUndo]).toEqual([[70], true]);
+      editor.undo();
+      expect([bpms(), editor.canUndo]).toEqual([[], false]);
+    });
+
+    it('of a file with no notes come after the tracks of the page that wait for an adapter', async () => {
+      const waiting = document.createElement('daw-editor') as typeof editor;
+      waiting.appendChild(document.createElement('daw-track'));
+      document.body.appendChild(waiting);
+      const bpmsThere = () => waiting.arrangement!.musicalTime.tempos.map(({ bpm }) => bpm);
+      const loadNone = (options?: MidiLoadOptions) => {
+        mockLoad.mockResolvedValueOnce(makeLoaded({ bpm: 90, tracks: 0 }));
+        return waiting.loadMidi('/midi/none.mid', options);
+      };
+      await loadNone();
+      expect(bpmsThere()).toEqual([]);
+      await expect(loadNone({ musicalTime: 'always' as 'keep' })).rejects.toThrow(/musicalTime/);
+      await loadNone({ musicalTime: 'replace' });
+      expect(bpmsThere()).toEqual([90]);
+      waiting.remove();
+    });
+
     it('stay when the page set others before the load failed', async () => {
       const original = editor._addTrack.bind(editor);
       let calls = 0;

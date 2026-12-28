@@ -1693,6 +1693,10 @@ export class DawEditorElement
   private _waitingQueue(): readonly string[] {
     return this._entryQueue.filter((id) => this._pending.has(id));
   }
+  /** @internal Whether tracks are on their way into the arrangement played, ahead of a load made now. */
+  get _hasWaitingTracks(): boolean {
+    return this._entriesWaitingForEngine() > this._midiLoadsOnArrangement();
+  }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
    * the next flush, `<daw-track>` children not registered yet (a child
@@ -7845,6 +7849,11 @@ export class DawEditorElement
     return this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
   }
 
+  /** @internal Where a clip is drawn to start, in seconds: in beats mode on its tick. */
+  _drawnStart(clip: DrawnTimes): number {
+    return this.scaleMode === 'beats' ? this._playedTicks(clip).start : clip.start;
+  }
+
   /** @internal Whether the pixels of one clip can be of different lengths. */
   get _hasTempoSegments(): boolean {
     const isSteady = this._songTempos.length < 2 && !this.secondsToTicks;
@@ -8224,8 +8233,6 @@ export class DawEditorElement
                             isTrimmed && !trimmedPeaks && !tempoPeaks
                               ? this._clipBox(committed, sr, spp).clipLeft - clipLeft
                               : 0;
-                          // A drag writes them on the elements itself: `live` compares
-                          // with what is there, not with the last render's.
                           // One row per channel the clip is drawn with, also
                           // before its peaks are there (#1281).
                           const channels = drawnRows(this._drawnChannels(clip), drawnPeaks?.data);
@@ -8299,12 +8306,14 @@ export class DawEditorElement
                                       class="placeholder-body"
                                       style="top:${hdrH}px;"
                                     ></div>`
-                                  : channels.map(
+                                  : // `live`: a drag writes on the elements itself, and the value to
+                                    // compare with is the one there, not the last render's.
+                                    channels.map(
                                       (chPeaks, chIdx) =>
                                         html` <daw-waveform
                                           style="position:absolute;left:${waveShift}px;top:${hdrH +
                                           chIdx * chH}px;"
-                                          .peaks=${live(chPeaks)}
+                                          .peaks=${chPeaks}
                                           .lineSamplesPerPixel=${live(
                                             drawnPeaks?.lineSamplesPerPixel
                                           )}
@@ -8322,10 +8331,7 @@ export class DawEditorElement
                                     )}
                             ${this._clipFades(
                               {
-                                start:
-                                  this.scaleMode === 'beats'
-                                    ? this._playedTicks(clip).start
-                                    : clip.start,
+                                start: this._drawnStart(clip),
                                 duration: clip.duration,
                                 fadeIn: clip.fadeIn,
                                 fadeOut: clip.fadeOut,

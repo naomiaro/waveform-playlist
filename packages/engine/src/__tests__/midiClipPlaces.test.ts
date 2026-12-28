@@ -328,6 +328,106 @@ describe('another engine', () => {
     expect(edits.filter(Boolean)).toEqual([]);
   });
 
+  it('other notes leave a clip the length it has, before any engine', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { start: 0 }), clip('b', { start: 2, duration: 1 })])],
+    });
+    const [a, b] = clipsOf(arrangement);
+    const longer = [...NOTES, { ...NOTES[0], startBeat: 7 }];
+    arrangement.updateTrack('M', track([{ ...a, midiNotes: longer }, b]));
+    expect(seconds(arrangement)[0]).toEqual([0, 2, 0]);
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    expect(seconds(arrangement)).toEqual([
+      [0, 4, 0],
+      [4, 2, 0],
+    ]);
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(ticks(arrangement)).toEqual([
+      [0, 3840, 0],
+      [3840, 1920, 0],
+    ]);
+  });
+
+  it('other notes leave a clip the length it has, also at the first engine', () => {
+    const arrangement = createArrangement({ tracks: [track([clip('a', { start: 0 })])] });
+    const longer = [...NOTES, { ...NOTES[0], startBeat: 7 }];
+    arrangement.updateTrack('M', track([{ ...clipsOf(arrangement)[0], midiNotes: longer }]));
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(seconds(arrangement)).toEqual([[0, 2, 0]]);
+  });
+
+  it('a clip that a finer ppqn put at the start shares the edge it is seen to have', () => {
+    const arrangement = createArrangement({
+      musicalTime: { ppqn: 480, tempos: [], meters: [] },
+      tracks: [track([clip('a', { startTick: 960, durationTicks: 960 })])],
+    });
+    arrangement.moveClip('a', -0.9);
+    arrangement.setMusicalTime({ ppqn: 960, tempos: [], meters: [] });
+    new EditorEngine({ arrangement, ppqn: 960 });
+    const [a] = clipsOf(arrangement);
+    const end = a.startTick! + a.durationTicks!;
+    arrangement.updateTrack('M', track([a, clip('b', { startTick: end, durationTicks: 960 })]));
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    expect(ticks(arrangement).map(([start]) => start)).toEqual([0, end]);
+  });
+
+  it('a step of a list that plays as none does stays at the first engine, for its tracks', () => {
+    const arrangement = createArrangement();
+    arrangement.beginTransaction();
+    const tempos = [{ tick: 0, bpm: 120 }];
+    arrangement.setMusicalTime({ tempos, meters: [] }, { undoable: true });
+    arrangement.addTrack(track([clip('a', { start: 0 })]), { undoable: true });
+    arrangement.commitTransaction();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    arrangement.undo();
+    expect([arrangement.getTracks(), arrangement.musicalTime.tempos]).toEqual([[], []]);
+  });
+
+  it('an object from before a tempo change, given back before any engine, stays at the first one', () => {
+    const arrangement = createArrangement({ tracks: [track([clip('a', { start: 2 })])] });
+    const [old] = arrangement.getTracks();
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    arrangement.updateTrack('M', old);
+    expect(seconds(arrangement)[0][0]).toBe(4);
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(seconds(arrangement)[0][0]).toBe(4);
+  });
+
+  it.each([
+    ['moved', (a: Arrangement) => a.moveClip('a', -0.9)],
+    ['trimmed', (a: Arrangement) => a.trimClip('a', 'left', 0.8)],
+    ['split', (a: Arrangement) => a.splitClip('a', 1.8)],
+  ])('a finer ppqn leaves a clip that was %s in the song, with a length', (_name, edit) => {
+    const arrangement = createArrangement({
+      musicalTime: { ppqn: 480, tempos: [], meters: [] },
+      tracks: [track([clip('a', { startTick: 960, durationTicks: 960 })])],
+    });
+    edit(arrangement);
+    const isInSong = () =>
+      seconds(arrangement).every(([start, duration, offset]) =>
+        [start >= 0, duration > 0, offset >= 0].every(Boolean)
+      );
+    arrangement.setMusicalTime({ ppqn: 960, tempos: [], meters: [] });
+    expect(isInSong()).toBe(true);
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect(isInSong()).toBe(true);
+    expect(ticks(arrangement).every(([start]) => (start ?? -1) >= 0)).toBe(true);
+  });
+
+  it('a step of another ppqn is made in a transaction too, and goes with the first engine', () => {
+    const arrangement = createArrangement({ tracks: [track([clip('a', { startTick: 7680 })])] });
+    const from = () => seconds(arrangement)[0][0];
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime({ ppqn: 480, tempos: [], meters: [] }, { undoable: true });
+    arrangement.commitTransaction();
+    expect([from(), arrangement.canUndo]).toEqual([8, true]);
+    arrangement.undo();
+    expect([from(), arrangement.canRedo]).toEqual([4, true]);
+    arrangement.redo();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    expect([from(), arrangement.canUndo, arrangement.canRedo]).toEqual([4, false, false]);
+  });
+
   it('keeps a place between two ticks also for a copy that says it in seconds', () => {
     const { arrangement, engine } = setup([
       clip('a', { startTick: 1003, durationTicks: 777, offsetTicks: 501 }),

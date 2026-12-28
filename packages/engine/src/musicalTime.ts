@@ -97,7 +97,8 @@ const countedBy = (list: readonly { readonly tick: number }[], factor: number) =
  * Whether two lists are the same, each counted in its own ppqn. In another ppqn
  * only where an engine shows other ticks than the ones that are `kept`: elsewhere
  * nothing is lost by taking the new ones, and without an engine both lists have to
- * be in the same ticks.
+ * be in the same ticks. So a tempo asked for a few ticks from the kept one, on the very
+ * tick that the engine shows, is the kept one: a list says no more than that.
  */
 function isSameList(
   asked: readonly { readonly tick: number }[],
