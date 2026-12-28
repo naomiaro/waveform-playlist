@@ -320,10 +320,22 @@ function timesOnTick(
   return { start, duration: span.end - span.start, offset: 0 };
 }
 
-/** Whether a new clip is a copy of a held one that kept its tick: the same content, the same tick. */
-const isCopyOf = (clip: TrackClip, held: TrackClip | LoadingClip): boolean =>
-  !isLoadingClip(held) &&
-  isOnSameTick(held, clip) &&
+/** The loaded clips on each tick: a song's worth of new clips is not compared with every held one. */
+function clipsByTick(
+  clips: readonly (TrackClip | LoadingClip)[]
+): ReadonlyMap<number, readonly TrackClip[]> {
+  const byTick = new Map<number, TrackClip[]>();
+  for (const clip of clips) {
+    if (isLoadingClip(clip) || clip.startTick == null) continue;
+    const there = byTick.get(clip.startTick);
+    if (there) there.push(clip);
+    else byTick.set(clip.startTick, [clip]);
+  }
+  return byTick;
+}
+
+/** Whether a new clip has the content of a held one on its tick: a copy that kept the tick. */
+const isCopyOf = (clip: TrackClip, held: TrackClip): boolean =>
   held.audioBuffer === clip.audioBuffer &&
   held.waveformData === clip.waveformData &&
   held.midiNotes === clip.midiNotes &&
@@ -1460,6 +1472,7 @@ export class ArrangementImpl implements Arrangement {
     given.forEach(assertValidTrackNumbers);
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
+    const byTick = clipsByTick(held);
     const ignored: TrackClip[] = [];
     const tracks = given.map((track) => {
       const isInSeconds = timebaseOf(track, this._audioTimebase) === 'seconds';
@@ -1471,7 +1484,7 @@ export class ArrangementImpl implements Arrangement {
         if (next !== clip) {
           const isStartChanged = was
             ? isOnSameTick(was, clip)
-            : held.some((h) => isCopyOf(clip, h));
+            : byTick.get(clip.startTick)?.some((h) => isCopyOf(clip, h));
           if (isStartChanged) ignored.push(clip);
         }
         return next;
