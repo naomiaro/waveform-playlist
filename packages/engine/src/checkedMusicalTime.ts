@@ -2,6 +2,7 @@ import {
   TempoMap,
   meterEntriesProblem,
   meterProblem,
+  ppqnProblem,
   shownValue,
   type MusicalTime,
 } from '@waveform-playlist/core';
@@ -15,11 +16,15 @@ const fail = (problem: string): RangeError =>
 /**
  * A copy of what the app gave `setMusicalTime()`, or a throw: a `TypeError` for
  * something that is not two lists, a `RangeError` for a list that cannot be
- * played. `ppqn` is `null` before the first engine: whether a time signature is
- * on a bar line cannot be said then, and the first engine checks it.
+ * played. The copy names the ppqn it is counted in: its own, else `enginePpqn`.
+ * That is `null` before the first engine: whether a time signature is on a bar
+ * line cannot be said then, and the first engine checks it.
  */
-export function checkedMusicalTime(time: unknown, ppqn: number | null): MusicalTime {
-  const { tempos, meters } = Object(time) as Partial<MusicalTime>;
+export function checkedMusicalTime(time: unknown, enginePpqn: number | null): MusicalTime {
+  const { ppqn: given, tempos, meters } = Object(time) as Partial<MusicalTime>;
+  const problem = given === undefined ? null : ppqnProblem(given);
+  if (problem !== null) throw fail(problem);
+  const ppqn = given ?? enginePpqn;
   for (const [name, list] of [
     ['tempos', tempos],
     ['meters', meters],
@@ -31,6 +36,7 @@ export function checkedMusicalTime(time: unknown, ppqn: number | null): MusicalT
     }
   }
   return {
+    ...(ppqn !== null && { ppqn }),
     tempos: checkedTempos(tempos as MusicalTime['tempos'], ppqn ?? ANY_PPQN),
     meters: checkedMeters(meters as MusicalTime['meters'], ppqn),
   };

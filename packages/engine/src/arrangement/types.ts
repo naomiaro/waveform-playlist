@@ -451,15 +451,19 @@ export interface Arrangement {
    * never written to. A list is empty while none was set, which is 120 bpm or
    * 4/4 (core's `tempoOf` converts with it).
    *
-   * The ticks are counted in the ppqn of the engine that plays the arrangement,
-   * or of the last one that did, as the `startTick` of its clips is. Before the
-   * first engine they are taken as that engine's.
+   * The ticks are counted in its `ppqn`: that of the engine that plays the
+   * arrangement, or of the last one that did, as the `startTick` of its clips is.
+   * Before the first engine it is the one the lists were given in, and `undefined`
+   * when they named none: their ticks are then taken as that engine's.
    */
   readonly musicalTime: MusicalTime;
   /**
    * Replace every tempo and time signature. To change one of the two lists,
    * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
    * An empty list is 120 bpm or 4/4. Not an undo step.
+   *
+   * `ppqn` says what the ticks of both lists are counted in, a MIDI file's for
+   * example; the engine reads them in its own. Left out, they are the engine's.
    *
    * The tempos change only at rest (for now: #1384). While something plays, a
    * play waits to start or a take is not saved yet, other tempos throw an
@@ -474,7 +478,7 @@ export interface Arrangement {
    *
    * Also throws, and changes nothing: a list that cannot be played (`RangeError`;
    * a list starts at tick 0 and its ticks increase, a time signature begins on
-   * a bar line), a tempo that would move a clip or the loop to 2^22 s or
+   * a bar line, at the engine's ppqn too), a `ppqn` that is not a whole number from 1 (`RangeError`), a tempo that would move a clip or the loop to 2^22 s or
    * past it (`RangeError`), a call made from inside the `setMusicalTime()` of an
    * adapter, and whatever that method throws. When the adapter throws later, on a
    * track or a loop it is sent at its new time, the change stands, as with any

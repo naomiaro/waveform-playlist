@@ -156,7 +156,6 @@ import {
   announceArrangement,
   announceFailure,
   attachPlayback,
-  musicalTimePpqn,
   callPastAdapter,
   clipFacts,
   clipRows,
@@ -1221,7 +1220,7 @@ export class DawEditorElement
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
   private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
     const arrangement = this._arrangementToSet;
-    const counted = musicalTimePpqn(arrangement) ?? this._ppqn;
+    const counted = arrangement.musicalTime.ppqn ?? this._ppqn;
     const meters = metersIn(entries, this._ppqn, counted);
     if (!this._setMusicalTime({ meters }, name, value)) return;
     // A listener may have put another list there by now.
@@ -1236,10 +1235,10 @@ export class DawEditorElement
    *  ppqn keeps its ticks and falls on other bars (maintainer, 2026-12-27: warn). */
   private _warnOfShiftedMeters(): void {
     const ppqn = this._ppqn;
-    const { meters } = this._arrangement.musicalTime;
+    const { ppqn: counted, meters } = this._arrangement.musicalTime;
     const given = this._metersGivenAt.get(meters);
     if (given === undefined || given === ppqn || meters.length < 2) return;
-    if (musicalTimePpqn(this._arrangement) !== null) return; // counted: they are converted
+    if (counted !== undefined) return; // they are converted
     if (meterPpqnProblem(ppqn, meters) !== null) return; // left out, which the engine says
     console.warn(
       `[dawcore] daw-editor: meterEntries were set at ppqn ${given} and are counted at ppqn ` +
@@ -1250,8 +1249,8 @@ export class DawEditorElement
   /** The arrangement's time signatures in ticks of `ppqn`. Between two engines
    *  it counts in those of the last one, and the page may have set another. */
   private _metersAt(ppqn: number, arrangement = this._arrangement): readonly MeterEntry[] {
-    const counted = musicalTimePpqn(arrangement) ?? ppqn;
-    return metersIn(arrangement.musicalTime.meters, counted, ppqn);
+    const { ppqn: counted = ppqn, meters } = arrangement.musicalTime;
+    return metersIn(meters, counted, ppqn);
   }
   /** For the grid and the ruler: also a single time signature, as a list. */
   get _meterEntries(): readonly MeterEntry[] {
@@ -2697,18 +2696,9 @@ export class DawEditorElement
     const ppqn = this._ppqn;
     const read = this._tempoRead;
     if (read?.time === time && read.ppqn === ppqn) return read.tempo;
-    const tempo = this._tempoAt(ppqn);
+    const tempo = tempoOf(time, ppqn);
     this._tempoRead = { time, ppqn, tempo };
     return tempo;
-  }
-  private _tempoAt(ppqn: number): TempoConversions {
-    const counted = musicalTimePpqn(this._arrangement) ?? ppqn;
-    const tempo = tempoOf(this._arrangement.musicalTime, counted);
-    if (counted === ppqn) return tempo;
-    return {
-      ticksToSeconds: (ticks) => tempo.ticksToSeconds((ticks * counted) / ppqn),
-      secondsToTicks: (seconds) => (tempo.secondsToTicks(seconds) * ppqn) / counted,
-    };
   }
   /** Read for every annotation of a sweep: a long list of tempos is prepared once. */
   private _tempoRead: {

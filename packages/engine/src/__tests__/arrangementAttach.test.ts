@@ -437,15 +437,15 @@ describe('an arrangement made by another copy of the package', () => {
   // the latency of a take as one number to v8; `takeTrackIds` to v9;
   // the start of a take's capture to v10; the `removedTrackIds` of a change to v11;
   // the arrangement's own tempos to v12.
-  it('the key strings end in /v13', () => {
+  it('the key strings end in /v14', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v13'
+      '@waveform-playlist/engine/arrangement/attach-decode/v14'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v13'
+      '@waveform-playlist/engine/arrangement/time-base/v14'
     );
     expect(ARRANGEMENT_PLAYBACK.description).toBe(
-      '@waveform-playlist/engine/arrangement/playback/v13'
+      '@waveform-playlist/engine/arrangement/playback/v14'
     );
   });
 

@@ -3512,7 +3512,7 @@ interface Arrangement {
 // plus the src of a loaded clip that carries BOTH src and audioBuffer (its buffer is used; nothing is fetched).
 // A loaded clip with src and no audioBuffer is not fetched and not in `sources` (it never gets audio from the arrangement). A source no state names any more is dropped
 // (its load aborted); named again, it is fetched again.
-// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v13'),
+// The engine recognises an arrangement by a versioned Symbol.for key ('@waveform-playlist/engine/arrangement/time-base/v14'),
 // not by instanceof, so an arrangement made by another installed copy of the package is accepted when both use the same
 // key version (v1 until the mixer became undoable, v2 until addTrack took an index, v3 until addTrack became no undo step by default and addClip
 // was added, v4 until clip times became seconds, v5 until the clip methods took a clip id and no track id, v6 until the
@@ -3629,8 +3629,6 @@ interface RecordingTake {
 //   plays, its view's rate and zoom included; returns the detach function.
 //   playbackSampleRate(arrangement): number | null and playbackSamplesPerPixel(arrangement): number | null —
 //   that rate and zoom, for the preview of a take; null with no editor.
-//   musicalTimePpqn(arrangement): number | null — the ppqn the ticks of `arrangement.musicalTime` are counted in: that
-//   of the engine that plays it, or of the last one; null before the first.
 //   endTakes(arrangement, takes?: readonly RecordingTake[]): void — ends and saves every running take, or those of
 //   `takes` that still run.
 //   announceArrangement(arrangement, announcer: Announcer): () => void — says the arrangement's edits, loads and
@@ -6660,12 +6658,15 @@ interface TempoChange {
  *  The arrangement owns it (arrangement.musicalTime, setMusicalTime()); an engine
  *  tells it to its adapter (PlayoutAdapter.setMusicalTime). */
 interface MusicalTime {
+  /** The ticks of a quarter note in both lists: a whole number from 1. Left out:
+   *  those of whoever reads them (for an arrangement, of the engine that plays it). */
+  readonly ppqn?: number;
   readonly tempos: readonly TempoChange[];
   readonly meters: readonly Readonly<MeterEntry>[];
 }
 
-/** Converts with `time`, whose ticks are counted in `ppqn`: seconds and ticks, not rounded, and the meters. An
- *  empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
+/** Converts with `time` between seconds and ticks of `ppqn`, not rounded, and gives the meters in those ticks. The
+ *  lists are counted in their own `ppqn`, or in this one when they name none. An empty list is 120 bpm or 4/4. Throws for tempos TempoMap.fromTempos refuses; the meters are not checked. */
 function tempoOf(time: MusicalTime, ppqn: number): SnapTempo;
 
 /** The tempos of a timeline, immutable: an edit returns a new map. From core (it was in @dawcore/transport). */

@@ -629,16 +629,30 @@ export class TempoMap {
 const FOUR_FOUR = [{ tick: 0, numerator: 4, denominator: 4 }];
 
 /**
- * The tempo of a `MusicalTime` whose ticks are counted in `ppqn`: between
- * seconds and ticks, not rounded, and its meters. An empty list is 120 bpm or
- * 4/4. Throws for tempos `TempoMap.fromTempos` refuses; the meters are not checked.
+ * The tempo of a `MusicalTime` in ticks of `ppqn`: between seconds and ticks,
+ * not rounded, and its meters, each on the nearest tick. The lists are counted in
+ * their own `ppqn`, or in this one when they name none. An empty list is 120 bpm
+ * or 4/4. Throws for tempos `TempoMap.fromTempos` refuses; the meters are not checked.
  */
-export function tempoOf({ tempos, meters }: MusicalTime, ppqn: number): SnapTempo {
-  const map = tempos.length > 0 ? TempoMap.fromTempos(ppqn, tempos) : new TempoMap(ppqn);
+export function tempoOf(time: MusicalTime, ppqn: number): SnapTempo {
+  const { tempos, meters, ppqn: counted = ppqn } = time;
+  const map = tempos.length > 0 ? TempoMap.fromTempos(counted, tempos) : new TempoMap(counted);
+  const meterEntries = meters.length > 0 ? meters : FOUR_FOUR;
+  if (counted === ppqn) {
+    return {
+      ppqn,
+      meterEntries,
+      secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
+      ticksToSeconds: (tick) => map.ticksToSeconds(tick),
+    };
+  }
   return {
     ppqn,
-    meterEntries: meters.length > 0 ? meters : FOUR_FOUR,
-    secondsToTicks: (seconds) => map.secondsToTicksExact(seconds),
-    ticksToSeconds: (tick) => map.ticksToSeconds(tick),
+    meterEntries: meterEntries.map((meter) => ({
+      ...meter,
+      tick: Math.round((meter.tick * ppqn) / counted),
+    })),
+    secondsToTicks: (seconds) => (map.secondsToTicksExact(seconds) * ppqn) / counted,
+    ticksToSeconds: (tick) => map.ticksToSeconds((tick * counted) / ppqn),
   };
 }

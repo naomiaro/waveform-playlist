@@ -55,7 +55,7 @@ describe('a new engine', () => {
     const adapter = mapAdapter();
     const engine = new EditorEngine({ adapter, arrangement });
     expect(adapter.log).toEqual(['time', 'tracks 1']);
-    expect(adapter.time).toEqual(TIME);
+    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
     expect(engine.getState().bpm).toBe(90);
     expect(adapter.ticksToSeconds(3840)).toBeCloseTo(startOf(arrangement), 8);
   });
@@ -64,7 +64,7 @@ describe('a new engine', () => {
     const adapter = mapAdapter();
     new EditorEngine({ adapter });
     expect(adapter.log).toEqual(['time']);
-    expect(adapter.time).toEqual({ tempos: [], meters: [] });
+    expect(adapter.time).toEqual({ ppqn: 960, tempos: [], meters: [] });
   });
 
   it('tells it in the ticks of its ppqn, and two tempos stay two', () => {
@@ -99,11 +99,11 @@ describe('a new engine', () => {
     expect(() => new EditorEngine({ adapter, arrangement })).toThrow('no tempo');
     expect(adapter.log).toEqual(['let go']);
     expect(arrangement.getTracks()).toBe(before);
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
     expect(heard).not.toHaveBeenCalled();
     const next = mapAdapter();
     new EditorEngine({ adapter: next, arrangement });
-    expect(next.time).toEqual(TIME);
+    expect(next.time).toEqual({ ...TIME, ppqn: 960 });
     expect(warn).not.toHaveBeenCalled(); // not "a second engine was built"
   });
 
@@ -144,7 +144,7 @@ describe('a `bpm` given to a new engine', () => {
 
   it('does not replace several tempos: it is left out, with a warning', () => {
     const { arrangement, engine } = given(TIME, 100);
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
     expect(engine.getState().bpm).toBe(90);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/bpm 100 is not set.*3 tempos/));
   });
@@ -214,7 +214,7 @@ describe('an engine that lets go', () => {
     const arrangement = createArrangement({ musicalTime: TIME });
     const engine = new EditorEngine({ adapter, arrangement });
     expect(() => new EditorEngine({ adapter, bpm: 100 })).toThrow('no tempo');
-    expect(adapter.time).toEqual(TIME);
+    expect(adapter.time).toEqual({ ...TIME, ppqn: 960 });
     expect(adapter.log).not.toContain('let go');
     engine.dispose();
     expect(adapter.log).toContain('let go');
@@ -224,7 +224,7 @@ describe('an engine that lets go', () => {
     const adapter = mapAdapter();
     new EditorEngine({ adapter, arrangement: playedAt(TIME) }).dispose({ keepAdapter: true });
     new EditorEngine({ adapter });
-    expect(adapter.time).toEqual({ tempos: [], meters: [] });
+    expect(adapter.time).toEqual({ ppqn: 960, tempos: [], meters: [] });
   });
 });
 
@@ -368,7 +368,7 @@ describe('engine.setTempo()', () => {
     const engine = new EditorEngine({ adapter, arrangement });
     adapter.log.length = 0;
     engine.setTempo(100);
-    expect(arrangement.musicalTime).toEqual(TIME);
+    expect(arrangement.musicalTime).toEqual({ ...TIME, ppqn: 960 });
     expect(adapter.log).toEqual([]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('arrangement.setMusicalTime()'));
     engine.setTempo(100, 0);

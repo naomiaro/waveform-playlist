@@ -20,4 +20,4 @@ New in core: `createMidiClip`, `CreateMidiClipOptions`, `validMidiNotes` (leaves
 
 **`@dawcore/components`, breaking:** `<daw-clip>` is now `<daw-audio-clip>`, or `<daw-midi-clip>` in a `<daw-track kind="midi">` (`DawAudioClipElement`, `DawMidiClipElement`). A `<daw-clip>` left in a page adds no clip and is warned about once per editor, in production builds too. `addTrack` and `addClip` take an `AudioClipConfig` or a `MidiClipConfig`, as the track's kind asks, and refuse a field of the other kind with an error that names it; `updateClip` with one changes nothing and warns. `addClip` takes MIDI clips. `editor.tracks` lists a clip with the fields of its kind only. A clip's messages name its file without the URL's query string.
 
-The peer ranges on `@waveform-playlist/core` are now `>=15.0.0-next.50 <16.0.0-0` (engine, components) and on `@waveform-playlist/engine` `>=16.0.0-next.24 <17.0.0-0` (components).
+The peer ranges on `@waveform-playlist/core` are now `>=15.0.0-next.51 <16.0.0-0` (engine, components) and on `@waveform-playlist/engine` `>=16.0.0-next.25 <17.0.0-0` (components).

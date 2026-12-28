@@ -44,10 +44,15 @@ export const NOTHING_SET: KeptTime = {
 
 export const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** `kept` as an engine that counts in `ppqn` plays it; `null`: no engine yet. */
+/**
+ * `kept` as an engine that counts in `ppqn` plays it; `null`: no engine yet, and
+ * both lists are in the ticks they were given in, which are the same (`keptWith`).
+ */
 export function timeIn({ tempos, meters }: KeptTime, ppqn: number | null): MusicalTime {
   const inTicks = metersIn(meters, ppqn);
+  const counted = ppqn ?? tempos.ppqn;
   return freezeTimeInDevelopment({
+    ...(counted !== null && { ppqn: counted }),
     tempos: temposIn(tempos, ppqn),
     meters: meterProblemIn(inTicks, ppqn) === null ? inTicks : [],
   });
@@ -73,7 +78,7 @@ const meterProblemIn = (meters: MusicalTime['meters'], ppqn: number | null): str
   meters.length === 0 || ppqn === null ? null : meterEntriesProblem(meters, ppqn);
 
 /** Why the time signatures cannot be counted in `ppqn`, and are left out of `timeIn`. */
-export function metersLeftOut({ meters }: KeptTime, ppqn: number): string | null {
+export function metersLeftOut({ meters }: KeptTime, ppqn: number | null): string | null {
   return meterProblemIn(metersIn(meters, ppqn), ppqn);
 }
 
@@ -86,28 +91,31 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
 }
 
 /**
- * `kept` with what the app asks for. A list that is what it was keeps the ticks
- * it was given in. Time signatures that `ppqn` left out read as an empty list:
- * `areMetersPassedOn` says that the app gave that very list back, and did not
- * ask for none.
+ * `kept`, which reads as `had`, with what the app asks for. A list that is what it
+ * was, in the same ppqn, keeps the ticks it was given in. Time signatures that the
+ * engine's ppqn left out read as an empty list: `areMetersPassedOn` says that the
+ * app gave that very list back, and did not ask for none.
  */
 export function keptWith(
   kept: KeptTime,
+  had: MusicalTime,
   asked: MusicalTime,
-  ppqn: number | null,
   areMetersPassedOn: boolean
 ): KeptTime {
-  const had = timeIn(kept, ppqn);
+  const ppqn = asked.ppqn ?? null;
+  const isSamePpqn = asked.ppqn === had.ppqn;
   const areMetersKept =
-    areMetersPassedOn ||
-    (isSame(asked.meters, had.meters) && had.meters.length === kept.meters.list.length);
+    isSamePpqn &&
+    (areMetersPassedOn ||
+      (isSame(asked.meters, had.meters) && had.meters.length === kept.meters.list.length));
   return {
-    tempos: isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
+    tempos:
+      isSamePpqn && isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
     meters: areMetersKept ? kept.meters : { ppqn, list: asked.meters },
   };
 }
 
-/** How `time` converts for an engine that counts in `ppqn`. */
+/** How `time` converts for clips whose ticks are counted in `ppqn`. */
 export const conversionsOf = (time: MusicalTime, ppqn: number | null): SnapTempo =>
   tempoOf(time, ppqn ?? DEFAULT_PPQN);
 
@@ -174,16 +182,23 @@ export const isSameTempo = (a: MusicalTime, b: MusicalTime): boolean =>
 export const playsSame = (a: MusicalTime, b: MusicalTime): boolean =>
   isSameTempo(a, b) && isSame(playedMeters(a), playedMeters(b));
 
-function playedTempos({ tempos }: MusicalTime) {
+/** Tick 0 is the same place at every ppqn. */
+function playedTempos({ ppqn, tempos }: MusicalTime) {
   const list = tempos.length > 0 ? tempos : [{ tick: 0, bpm: DEFAULT_BPM }];
   return list.map(({ tick, bpm, interpolation }) => [
     tick,
+    tick > 0 && ppqn,
     bpm,
     (tick > 0 && interpolation) || 'step',
   ]);
 }
 
-const playedMeters = ({ meters }: MusicalTime) =>
+const playedMeters = ({ ppqn, meters }: MusicalTime) =>
   meters.length > 0
-    ? meters.map(({ tick, numerator, denominator }) => [tick, numerator, denominator])
-    : [[0, 4, 4]];
+    ? meters.map(({ tick, numerator, denominator }) => [
+        tick,
+        tick > 0 && ppqn,
+        numerator,
+        denominator,
+      ])
+    : [[0, false, 4, 4]];
