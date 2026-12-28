@@ -9,8 +9,15 @@
 import type { ArrangementTrack, ClipId, TrackId } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
+import { countedIn, type KeptTime } from '../musicalTime';
 
 export type Tracks = readonly ArrangementTrack[];
+
+/** The tempos and time signatures an undo step has set: those before it, and its own. */
+export interface TimeChange {
+  readonly from: KeptTime;
+  readonly to: KeptTime;
+}
 
 /** The tracks and the mix from one moment: an undo or redo step, a transaction's base. */
 export interface SavedState {
@@ -28,6 +35,11 @@ export interface SavedState {
    * than the current one says that the edit was made at another tempo.
    */
   readonly tempoMoves?: number;
+  /**
+   * On an undo or redo step: the tempos the edit set, when it set any. The
+   * clips of every saved state are at the tempo of now, so this alone says it.
+   */
+  readonly time?: TimeChange;
 }
 
 export interface History {
@@ -51,6 +63,8 @@ export interface TransactionBase {
    * (`sameStateByContent`), as the purge itself does not.
    */
   readonly lawFree?: ReadonlySet<string>;
+  /** The tempos that were set inside it as a part of its step. */
+  readonly time?: TimeChange;
 }
 
 /** The base with these tracks added to its `lawFree`; the same object when it has them all. */
@@ -67,9 +81,14 @@ export function pushStep(history: History, state: SavedState, limit: number): Hi
 }
 
 /** `state` as the step on the other side of the edit that `step` was saved for. */
-const asStep = (state: SavedState, { moved, tempoMoves }: SavedState): SavedState => {
-  if (moved === undefined && tempoMoves === state.tempoMoves) return state;
-  return { ...state, tempoMoves, ...(moved === undefined ? {} : { moved }) };
+const asStep = (state: SavedState, { moved, tempoMoves, time }: SavedState): SavedState => {
+  if (moved === undefined && time === undefined && tempoMoves === state.tempoMoves) return state;
+  return {
+    ...state,
+    tempoMoves,
+    ...(moved === undefined ? {} : { moved }),
+    ...(time === undefined ? {} : { time }),
+  };
 };
 
 /** Step back. `current` becomes the state to redo. Null when there is nothing to undo. */
@@ -113,6 +132,16 @@ export function beginBase(state: SavedState): TransactionBase {
 export function withStateTracks(state: SavedState, tracks: Tracks): SavedState {
   return tracks === state.tracks ? state : { ...state, tracks };
 }
+
+/** The tempos of an edit, those that were given before any engine counted in the first one's ppqn. */
+export function withTimeIn<T extends { readonly time?: TimeChange }>(edit: T, ppqn: number): T {
+  if (!edit.time) return edit;
+  const { from, to } = edit.time;
+  return { ...edit, time: { from: countedIn(from, ppqn), to: countedIn(to, ppqn) } };
+}
+
+export const withTimesIn = (history: History, ppqn: number): History =>
+  mapHistoryStates(history, (state) => withTimeIn(state, ppqn));
 
 /** Every step with its tracks passed through `map` (the mixes are kept). */
 export function mapHistoryTracks(history: History, map: (tracks: Tracks) => Tracks): History {
@@ -192,7 +221,8 @@ export function sameStateByContent(
  * leave two equal steps holding a track or a clip in different objects
  * (#1242). The same `history` object when no step goes. A difference in the
  * pan law of a track named in `lawFree` that holds no clips in either state
- * does not count: the purge passes the tracks it took the clip from.
+ * does not count: the purge passes the tracks it took the clip from. A step that
+ * set the tempos is never dropped.
  */
 export function dropRepeats(
   history: History,
@@ -203,9 +233,15 @@ export function dropRepeats(
   // Oldest first, towards the current state: keep a step only where it differs from the one after it.
   const undo: SavedState[] = [];
   for (const step of history.undo) {
-    if (undo.length === 0 || !sameState(undo[undo.length - 1], step)) undo.push(step);
+    const last = undo[undo.length - 1];
+    if (!last || last.time || !sameState(last, step)) undo.push(step);
+    // The edit of `last` changed nothing, and the one of `step` is next: its tempos go along.
+    else if (step.time) undo[undo.length - 1] = step;
   }
-  while (undo.length > 0 && sameState(undo[undo.length - 1], current)) undo.pop();
+  for (let last = undo[undo.length - 1]; last && !last.time; last = undo[undo.length - 1]) {
+    if (!sameState(last, current)) break;
+    undo.pop();
+  }
 
   // The redo stack is stored with the next state to redo LAST: walk it away from the current state.
   const redoFromCurrent: SavedState[] = [];
@@ -213,7 +249,7 @@ export function dropRepeats(
     const step = history.redo[i];
     const before =
       redoFromCurrent.length > 0 ? redoFromCurrent[redoFromCurrent.length - 1] : current;
-    if (!sameState(before, step)) redoFromCurrent.push(step);
+    if (step.time || !sameState(before, step)) redoFromCurrent.push(step);
   }
 
   if (undo.length === history.undo.length && redoFromCurrent.length === history.redo.length) {

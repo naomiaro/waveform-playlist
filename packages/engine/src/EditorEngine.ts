@@ -700,7 +700,7 @@ export class EditorEngine {
       return;
     }
     const tempos = temposWith(time, this._ppqn, bpm, tick);
-    this._arrangement.setMusicalTime({ ...time, tempos }, `setTempo(${bpm})`);
+    this._arrangement.setMusicalTime({ ...time, tempos }, {}, `setTempo(${bpm})`);
   }
 
   /**
@@ -1067,6 +1067,7 @@ export class EditorEngine {
     if (problem === null) {
       this._arrangement.setMusicalTime(
         { ...time, tempos: temposWith(time, this._ppqn, bpm) },
+        {},
         `EditorEngine: bpm ${bpm}`,
         false
       );

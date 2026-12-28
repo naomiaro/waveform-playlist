@@ -33,6 +33,7 @@ export type {
   LoadSource,
   MixerChangeOptions,
   RemoveClipOptions,
+  SetMusicalTimeOptions,
   RemoveTrackOptions,
   AddClipOptions,
   ArrangementUpdateTrackOptions,

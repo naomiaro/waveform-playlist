@@ -66,7 +66,7 @@
  * v14: `musicalTime` says its own `ppqn`, and the playback key has none.
  *
  * v15: MIDI clips hold their window in ticks (`durationTicks`, `offsetTicks`) and
- * their notes in beats, and `startOverLimitWith()` takes the whole tempo.
+ * their notes in beats, and `startOverLimitWith()` takes the whole tempo. `setMusicalTime()` has its options second.
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument

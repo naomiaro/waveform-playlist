@@ -12,6 +12,7 @@ export type {
   CreateArrangementOptions,
   MixerChangeOptions,
   RemoveClipOptions,
+  SetMusicalTimeOptions,
   RemoveTrackOptions,
   AddClipOptions,
   ArrangementUpdateTrackOptions,

@@ -39,6 +39,16 @@ export interface RemoveTrackOptions {
   undoable?: boolean;
 }
 
+/** Options of `setMusicalTime`. */
+export interface SetMusicalTimeOptions {
+  /**
+   * `true`: an undo step, or a part of the open transaction's (a MIDI file that
+   * brings its tempos with its tracks). The undo brings back the tempos and time
+   * signatures from before, unless others were set since. Left out: no step.
+   */
+  undoable?: boolean;
+}
+
 /** Options of `removeClip`. */
 export interface RemoveClipOptions {
   /**
@@ -467,7 +477,7 @@ export interface Arrangement {
   /**
    * Replace every tempo and time signature. To change one of the two lists,
    * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
-   * An empty list is 120 bpm or 4/4. Not an undo step.
+   * An empty list is 120 bpm or 4/4. Not an undo step, unless `undoable` says so.
    *
    * `ppqn` says what the ticks of both lists are counted in, a MIDI file's for
    * example; the engine reads them in its own. Left out, they are the engine's.
@@ -492,7 +502,7 @@ export interface Arrangement {
    * track or a loop it is sent at its new time, the change stands, as with any
    * other edit.
    */
-  setMusicalTime(time: MusicalTime): void;
+  setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void;
   /**
    * Keep the first ready back until the returned function is called: for
    * tracks that are on their way (a project being fetched, files being

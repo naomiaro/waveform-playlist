@@ -99,6 +99,9 @@ import {
   sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
+  withTimeIn,
+  withTimesIn,
+  type TimeChange,
   stateWithMixerValues,
   stateWithTrack,
   undoStep,
@@ -176,6 +179,7 @@ import type {
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
+  SetMusicalTimeOptions,
   RemoveTrackOptions,
 } from './types';
 
@@ -631,13 +635,13 @@ export class ArrangementImpl implements Arrangement {
         : this._audioTimebase
     );
     const tracks = prepare(this._tracks);
-    const history = mapHistoryTracks(this._history, prepare);
+    const history = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
     const gesture = this._gesture && {
       ...this._gesture,
-      before: mapHistoryTracks(this._gesture.before, prepare),
+      before: withTimesIn(mapHistoryTracks(this._gesture.before, prepare), ppqn),
     };
     const transaction = this._transaction && {
-      ...this._transaction,
+      ...withTimeIn(this._transaction, ppqn),
       state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
     };
 
@@ -721,7 +725,8 @@ export class ArrangementImpl implements Arrangement {
   }
 
   undo(): void {
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('undo');
+    if (!this._stepTime(this._history.undo[this._history.undo.length - 1], 'undo')) return;
     this._dropGesture();
     const undone = this._currentState();
     const step = undoStep(this._history, undone);
@@ -734,7 +739,8 @@ export class ArrangementImpl implements Arrangement {
   }
 
   redo(): void {
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('redo');
+    if (!this._stepTime(this._history.redo[this._history.redo.length - 1], 'redo')) return;
     this._dropGesture();
     const before = this._currentState();
     const step = redoStep(this._history, before);
@@ -780,12 +786,18 @@ export class ArrangementImpl implements Arrangement {
     // Only push undo entry if mutations actually occurred during the transaction.
     // Without this, no-op drags (e.g., against a boundary) create phantom undo entries.
     // ... and only if the tracks and the mix are not back where the transaction began.
+    const { state, moved, lawFree = NO_LAW_FREE } = transaction;
+    const { time: set } = transaction;
+    const time = set && this._plays(set.to) && !this._plays(set.from) ? set : null;
     if (
       transaction.changed &&
-      !sameStateByContent(transaction.state, this._currentState(), transaction.lawFree ?? new Set())
+      (time !== null || !sameStateByContent(state, this._currentState(), lawFree))
     ) {
-      const { state, moved } = transaction;
-      this._pushStep(moved === undefined ? state : { ...state, moved });
+      this._pushStep({
+        ...state,
+        ...(moved === undefined ? {} : { moved }),
+        ...(time === null ? {} : { time }),
+      });
       this._emit({ type: 'history' }, this._editFrom(state, 'made', this._currentState(), moved));
     }
   }
@@ -796,7 +808,7 @@ export class ArrangementImpl implements Arrangement {
       console.warn('[waveform-playlist/engine] abortTransaction: no active transaction to abort');
       return;
     }
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('abortTransaction');
   }
 
   // ---------------------------------------------------------------------------
@@ -1247,7 +1259,12 @@ export class ArrangementImpl implements Arrangement {
    * throws stops the change. `isEngineBuilt` is false for the tempo an engine
    * starts with: it may be built because Play was pressed, and nothing plays yet.
    */
-  setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime', isEngineBuilt = true): void {
+  setMusicalTime(
+    asked: MusicalTime,
+    options: SetMusicalTimeOptions = {},
+    caller = 'setMusicalTime',
+    isEngineBuilt = true
+  ): void {
     const ppqn = this._tickPpqn;
     this._assertNotTelling(caller);
     const checked = checkedMusicalTime(asked, ppqn);
@@ -1265,20 +1282,34 @@ export class ArrangementImpl implements Arrangement {
       this._kept = kept;
       return;
     }
-    const tempo = this._countableTempo(time, caller);
+    const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
+    if (refusal !== null) throw refusal;
+    this._changeTime(kept, time, caller, options.undoable === true);
+  }
+
+  /** Why the tempos cannot become those of `time` now; time signatures always can. */
+  private _timeRefusal(time: MusicalTime, caller: string): Error | null {
+    return isSameTempo(time, this._time) ? null : tempoRefusal(this, caller);
+  }
+
+  /** `tracks`: the ones that are there from then on, whose clips have to stay within the limit. */
+  private _changeTime(
+    kept: KeptTime,
+    time: MusicalTime,
+    caller: string,
+    isStep = false,
+    tracks: readonly ArrangementTrack[] = this._tracks
+  ): void {
+    const ppqn = this._tickPpqn;
+    this._countableTempo(time, caller);
     const isTempoChange = !isSameTempo(time, this._time);
-    if (isTempoChange && isEngineBuilt) {
-      const refusal = tempoRefusal(this, caller);
-      if (refusal !== null) throw refusal;
-    }
     // Without an engine nothing says which tick an audio clip is on: it moves when the next one attaches.
     const isMoving = this._timeBase !== null && isTempoChange;
-    if (isTempoChange) {
-      const overLimit = this.startOverLimitWith(tempo, isMoving);
-      if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
-    }
+    const overLimit = this._overLimitAt(time, caller, tracks);
+    if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
     this._tell(this._timeBase, time, caller);
+    if (isStep && isHeard) this._recordTimeChange({ from: this._kept, to: kept });
     this._keep(kept, time);
     if (isTempoChange) this._recomputeTimes(isMoving);
     try {
@@ -1286,6 +1317,55 @@ export class ArrangementImpl implements Arrangement {
     } finally {
       if (isHeard) this._emit({ type: 'recompute' });
     }
+  }
+
+  /** The error of a tempo that would put a clip of `tracks` past the limit of clip times. */
+  private _overLimitAt(
+    time: MusicalTime,
+    caller: string,
+    tracks: readonly ArrangementTrack[]
+  ): RangeError | null {
+    if (isSameTempo(time, this._time)) return null;
+    const tempo = this._countableTempo(time, caller);
+    const problem = this.startOverLimitWith(tempo, this._timeBase !== null, tracks);
+    return problem === null ? null : new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
+  }
+
+  /** The undo step of tempos about to be set, or their part of the open transaction's. */
+  private _recordTimeChange(change: TimeChange): void {
+    if (!this._transaction) {
+      this._pushStep({ ...this._currentState(), time: change });
+      return;
+    }
+    const was = this._transaction.time;
+    // Others that were set in between are not the transaction's to take back.
+    const from = was && this._plays(was.to) ? was.from : change.from;
+    this._transaction = { ...this._transaction, changed: true, time: { from, to: change.to } };
+  }
+
+  /** Whether the song has these tempos and time signatures. */
+  private _plays(kept: KeptTime): boolean {
+    return playsSame(timeIn(kept, this._tickPpqn), this._time);
+  }
+
+  /**
+   * An undo or a redo of `step`, before its tracks come back: the tempos from
+   * the other side of its edit, when the song still has those of this side.
+   * False, with a warning: they cannot be set now, and the step is not made.
+   */
+  private _stepTime(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
+    if (!step?.time) return true;
+    const { from, to } = step.time;
+    const [here, there] = caller === 'undo' ? [to, from] : [from, to];
+    if (!this._plays(here)) return true;
+    const time = timeIn(there, this._tickPpqn);
+    const refusal = this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
+    if (refusal !== null) {
+      console.warn(refusal.message);
+      return false;
+    }
+    this._changeTime(there, time, caller, false, step.tracks);
+    return true;
   }
 
   /**
@@ -1351,8 +1431,12 @@ export class ArrangementImpl implements Arrangement {
    * the reason a tempo change is refused, or null when there is none.
    * `isAudioMoving`: false while no engine counts the ticks of the audio clips.
    */
-  startOverLimitWith(tempo: SnapTempo, isAudioMoving = true): string | null {
-    for (const track of this._tracks) {
+  startOverLimitWith(
+    tempo: SnapTempo,
+    isAudioMoving = true,
+    tracks: readonly ArrangementTrack[] = this._tracks
+  ): string | null {
+    for (const track of tracks) {
       if (timebaseOf(track, this._audioTimebase) === 'seconds') continue;
       for (const clip of track.clips) {
         const times = this._timesAt(tempo, clip, isAudioMoving);
@@ -1993,7 +2077,10 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /** Ends an open transaction, restoring the state it began from if it changed anything. */
-  private _abortOpenTransaction(): void {
+  private _abortOpenTransaction(caller: string): void {
+    if (!this._transaction) return;
+    this._abortTime(this._transaction.time, caller);
+    // Its tracks are at the tempo of now.
     const transaction = this._transaction;
     if (!transaction) return;
     this._transaction = null;
@@ -2001,6 +2088,19 @@ export class ArrangementImpl implements Arrangement {
     // Only restore if mutations occurred — avoids full adapter rebuild on click
     if (transaction.changed) {
       this._restoreState(transaction.state);
+    }
+  }
+
+  /** The tempos from before a transaction. Its tracks go back also when these cannot be set now. */
+  private _abortTime(change: TimeChange | undefined, caller: string): void {
+    if (!change || !this._plays(change.to)) return;
+    const time = timeIn(change.from, this._tickPpqn);
+    try {
+      const refusal = this._timeRefusal(time, caller);
+      if (refusal !== null) throw refusal;
+      this._changeTime(change.from, time, caller, false, this._transaction?.state.tracks);
+    } catch (error) {
+      console.warn((error as Error).message);
     }
   }
 
