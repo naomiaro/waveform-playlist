@@ -7,6 +7,7 @@ Working document: removed from the branch before the merge. "Read" is read in th
 1. One PR splits the elements and the data types, and merges before 1c.
 2. The track decides the kind of a clip given to `addClip`. The config is two types, and one with fields of the other kind is refused with an error that names the field.
 3. `<daw-midi-clip src>` loads notes from a file, with an attribute that picks the track of the file. See "Notes from a file".
+4. A MIDI clip has no `gain`: nothing plays it today (the Tone and SoundFont tracks read the gain of the track, and the adapter hands on a clip's gain for audio clips only; read).
 
 From the issue: `<daw-clip>` goes with no alias, no general element above the two, `<daw-track kind>` stays, a clip of the other kind is refused with `daw-clip-error`.
 
@@ -23,18 +24,19 @@ No `kind` field is added to a clip: it would be a second place beside `midiNotes
 
 ## Data types (core)
 
-- `AudioClip` loses `midiNotes`, `midiChannel`, `midiProgram`. `MidiClip` has them, `midiNotes` required, and has no `audioBuffer`, `waveformData`, `src`, `fadeIn`, `fadeOut`. What both have is one unexported base.
+- `AudioClip` loses `midiNotes`, `midiChannel`, `midiProgram`. `MidiClip` has them, `midiNotes` required, and has no `audioBuffer`, `waveformData`, `src`, `gain`, `fadeIn`, `fadeOut`. What both have is one unexported base.
 - `Clip = AudioClip | MidiClip`. Each side declares the other's telling field as `?: undefined`, so a mixed clip does not compile and `clip.midiNotes != null` narrows. `clipKind` stays the one rule; `isMidiClip(clip)` is its type guard, and dawcore's private one goes.
 - Fades go from MIDI clips: they are stored today and no player applies them (read: README of dawcore, `MidiToneTrack`).
 - `createClipFromSeconds` and `createClipFromTicks` make audio clips. `createMidiClip` makes MIDI clips; its times are optional, and 1c gives them their beats and ticks.
+- `gain`, `fadeIn` or `fadeOut` on a MIDI clip from plain JavaScript is not stored, and `_ingest` no longer fills `gain` for one.
 - The runtime refusal of a clip with both (`validate.ts`, #1125) stays for plain JavaScript.
 - `ClipTrack` stays one type with `clips: readonly Clip[]`, and `assertTrackKind` stays the check that they are of the track's kind. A union on `kind` was tried in a small file (run, TypeScript 5.9.3): a rename of any track compiles, `{ ...track, clips: track.clips.map(…) }` and `{ ...track, clips }` do not, which is how every edit is written. In the same file a mixed clip is refused and `midiNotes != null` narrows.
 
 ## Elements (dawcore)
 
-| `<daw-audio-clip>`                                                         | both                                                   | `<daw-midi-clip>`                                                                               |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `src`, `peaks-src`, `fade-in`, `fade-out`, `fade-in-type`, `fade-out-type` | `start`, `duration`, `offset`, `gain`, `name`, `color` | `midi-channel`, `midi-program`, the `midiNotes` property; later `src` and the track of the file |
+| `<daw-audio-clip>`                                                                 | both                                           | `<daw-midi-clip>`                                                                               |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `src`, `peaks-src`, `fade-in`, `fade-out`, `fade-in-type`, `fade-out-type`, `gain` | `start`, `duration`, `offset`, `name`, `color` | `midi-channel`, `midi-program`, the `midiNotes` property; later `src` and the track of the file |
 
 - One base class holds the common properties, the link to the arrangement and the announcement; it is not a tag and not exported.
 - The editor finds clip elements with `querySelectorAll('daw-clip')`, `localName` and `tagName` in some twenty places, and one more in `element-links.ts` (read). They go through one selector and one test, or a kind is missed in one of them: a removal, a move or a reconnect.
@@ -77,8 +79,4 @@ A clip with controllers only has `midiNotes: []`, so `midiNotes != null` stays t
 - Types: 211 lines name `AudioClip` outside tests, most in engine (73), dawcore (70), core (36) and browser (26). The audio-only ones do not change.
 - Every writer of a clip that copies fields by name: `splitClip`, `resolveLoadingClip.ts`, `_applyClipUpdate`, `clip-rehome.ts`, `recording-clip.ts`.
 - dawcore's tests: 92 files make a `daw-clip`. Examples, e2e pages, README, `COMPONENTS.md`, `llms.txt`, `llm-reference.md`, the guides, the theme's comments, the pending changesets.
-- Upgrade entries: React's page for the types, `createMidiClip` and the fades; dawcore's README for the elements, `addClip` and the fades. `--daw-clip-*` theme names stay.
-
-## Open
-
-A MIDI clip's `gain` does nothing: the Tone and SoundFont tracks read the gain of the track, and the adapter hands on a clip's gain for audio clips only (read). It goes from `MidiClip` like the fades, or it is made to work.
+- Upgrade entries: React's page for the types, `createMidiClip`, the gain and the fades; dawcore's README for the elements, `addClip`, the gain and the fades. `--daw-clip-*` theme names stay.
