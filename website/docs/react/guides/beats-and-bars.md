@@ -199,6 +199,16 @@ const [timeSig, setTimeSig] = useState<[number, number]>([4, 4]);
 </BeatsAndBarsProvider>;
 ```
 
+## Audio That Follows the Tempo
+
+A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats. Audio clips stay where they are, and the bar lines move past them. For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
+
+```tsx
+audioTrack({ src: '/audio/loop.wav', start: 2, timebase: 'ticks' });
+```
+
+The audio itself is not stretched: only its start moves. [What Places a Clip](/docs/framework-agnostic/engine#what-places-a-clip) has the rules.
+
 ## Temporal Mode Fallback
 
 The `SmartScale` component (used internally by `Waveform`) checks for `BeatsAndBarsProvider`. Without it, or with `scaleMode="temporal"`, the timescale renders in temporal mode (`m:ss`, `h:mm:ss` from an hour, with decimals when zoomed in far enough that its minor step has a fraction of a second). You can also let users switch between modes — see the [Beats & Bars example](/examples/beats-and-bars) for a complete implementation with a mode selector.

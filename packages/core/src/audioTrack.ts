@@ -18,6 +18,7 @@ import type {
   ClipSource,
   LoadingClip,
   ArrangementTrack,
+  Timebase,
   WaveformDataObject,
 } from './types/clip';
 
@@ -51,6 +52,8 @@ export interface AudioTrackOptions {
   pan?: number;
   /** The pan law the track enters with. Default: 'auto', decided by its first decoded audio. */
   panLaw?: PanLaw;
+  /** What places its clips. Default: see `ClipTrack.timebase`. */
+  timebase?: Timebase;
   renderMode?: RenderMode;
   spectrogramConfig?: SpectrogramConfig;
   spectrogramColorMap?: ColorMapValue;
@@ -186,6 +189,7 @@ export function audioTrack(options: AudioTrackOptions): ArrangementTrack {
   const clip = buildClip(options, name);
   const base = createTrack({
     name,
+    timebase: options.timebase,
     muted: options.muted,
     soloed: options.soloed,
     volume: options.volume,

@@ -11,6 +11,7 @@ import type {
   ClipTrack,
   Fade,
   FadeType,
+  Timebase,
   TrackKind,
   LoadingClip,
   MidiClip,
@@ -316,6 +317,7 @@ import {
   TRACK_NUMBERS,
   withValidNumbers,
 } from '../utils/number-specs';
+import { declaredTimebase } from '../utils/declared-timebase';
 import type { DataNumberSpec, DrawnNumberSpec } from '../utils/html-numbers';
 
 /** The scroll area's height before its first render: its default `min-height`. */
@@ -947,8 +949,27 @@ export class DawEditorElement
       durationSamples,
     });
   }
-  @property({ type: String, attribute: 'scale-mode' })
-  scaleMode: 'temporal' | 'beats' = 'temporal';
+  /**
+   * What the timeline draws evenly: time (`'temporal'`) or bars (`'beats'`).
+   * Audio tracks without a `timebase` go by it at a tempo change: in even time
+   * they stay where they are, in even bars they stay on their beats. Changing it
+   * moves nothing.
+   */
+  @property({ attribute: 'scale-mode', noAccessor: true })
+  get scaleMode(): 'temporal' | 'beats' {
+    return this._scaleMode;
+  }
+  set scaleMode(value: 'temporal' | 'beats') {
+    const old = this._scaleMode;
+    this._scaleMode = value;
+    // At once: a tempo set next in the same task goes by it.
+    this._engine?.setAudioTimebase(this._audioTimebase);
+    this.requestUpdate('scaleMode', old);
+  }
+  private _scaleMode: 'temporal' | 'beats' = 'temporal';
+  private get _audioTimebase(): Timebase {
+    return this._scaleMode === 'beats' ? 'ticks' : 'seconds';
+  }
   /** The zoom in beats mode, in ticks per pixel; read as `samplesPerPixel`
    *  is (default 24). */
   @property({ attribute: 'ticks-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
@@ -2939,6 +2960,7 @@ export class DawEditorElement
       name: track.name ?? '',
       src: extras?.src ?? '',
       kind: trackKind(track),
+      timebase: track.timebase ?? null,
       renderMode: this._renderModeOf(track.id),
       spectrogramConfig: extras?.spectrogramConfig ?? null,
       clips,
@@ -3106,7 +3128,7 @@ export class DawEditorElement
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     const mix = this._arrangement.getMixer().get(trackId);
     if (!track || !mix) return null;
-    return { ...mix, name: track.name ?? '' };
+    return { ...mix, name: track.name ?? '', timebase: track.timebase ?? null };
   }
   /** @internal */
   _clipValues(trackId: TrackId, clipId: ClipId): AudioClipLinkValues | MidiClipLinkValues | null {
@@ -3126,11 +3148,12 @@ export class DawEditorElement
   }
   /** @internal A property or attribute set on a live `<daw-track>`: one undo step per field kind. */
   _requestTrackChange(trackId: TrackId, partial: Partial<TrackLinkValues>): void {
-    const { name, ...mix } = partial;
+    const { name, timebase, ...mix } = partial;
     if (Object.keys(mix).length > 0) {
       this._writeMixFields(trackId, mix, this._taskGesture(trackId));
     }
     if (name !== undefined) this._renameTrack(trackId, name);
+    if (timebase !== undefined) this._setTimebase(trackId, timebase, '<daw-track>');
     this._adapterErrors.flush();
   }
   /** One gesture id per track for the rest of this task: mix sets made together are one step (#843). */
@@ -4462,6 +4485,20 @@ export class DawEditorElement
     );
   }
 
+  /** Set what places a track's clips (an undo step); the same changes nothing. */
+  private _setTimebase(trackId: TrackId, given: Timebase | null, caller: string): void {
+    const track = this._arrangement.getTracks().find((t) => t.id === trackId);
+    if (!track) return;
+    const timebase = declaredTimebase(given, caller, trackKind(track));
+    if (timebase === undefined || timebase === (track.timebase ?? null)) return;
+    this._hearAdapter(this._arrangement, 'track "' + trackId + '" changed', () =>
+      this._arrangement.updateTrack(trackId, (current) => ({
+        ...current,
+        timebase: timebase ?? undefined,
+      }))
+    );
+  }
+
   /**
    * A track's render mode changed (its `<daw-track>`, or `updateTrack`): a
    * switch into or out of spectrogram mode registers or releases the track's
@@ -5129,6 +5166,7 @@ export class DawEditorElement
       name: storedTrackName(trackEl.name),
       src: trackEl.src,
       kind: trackEl.kind,
+      timebase: trackEl.timebase,
       renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),
       clips,
     };
@@ -5624,6 +5662,7 @@ export class DawEditorElement
       name,
       src: '',
       kind: 'audio',
+      timebase: null,
       renderMode: trackDescriptorRenderMode('audio', 'waveform'),
       clips: [
         {
@@ -5914,6 +5953,7 @@ export class DawEditorElement
         sampleRate: adapter.audioContext.sampleRate,
         samplesPerPixel: this.samplesPerPixel,
         ppqn: this._ppqn,
+        audioTimebase: this._audioTimebase,
         zoomLevels: [...DEFAULT_ZOOM_LEVELS, this.samplesPerPixel]
           .filter((v, i, a) => a.indexOf(v) === i)
           .sort((a, b) => a - b),
@@ -6201,6 +6241,7 @@ export class DawEditorElement
       name: storedTrackName(config.name),
       src: '',
       kind,
+      timebase: declaredTimebase(config.timebase, 'editor.addTrack', kind) ?? null,
       renderMode,
       spectrogramConfig: config.spectrogramConfig ?? null,
       clips: clipConfigs
@@ -6399,6 +6440,9 @@ export class DawEditorElement
     // An empty name is stored as it is given (#484); what is drawn for it is
     // `untitledTrack`. A name that is not a string is stored as ''.
     if (partial.name !== undefined) this._renameTrack(trackId, partial.name);
+    if (partial.timebase !== undefined) {
+      this._setTimebase(trackId, partial.timebase, 'editor.updateTrack');
+    }
     this._updateTrackView(trackId, partial);
     this._adapterErrors.flush();
   }
@@ -6437,6 +6481,7 @@ export class DawEditorElement
       // Before entry an element's properties are its declaration (P9).
       const el = pending.element;
       if (partial.name !== undefined) el.name = storedTrackName(partial.name);
+      if (partial.timebase !== undefined) el.timebase = partial.timebase;
       if (partial.volume !== undefined) el.volume = partial.volume;
       if (partial.pan !== undefined) el.pan = partial.pan;
       if (partial.panLaw !== undefined) el.panLaw = partial.panLaw;
@@ -6449,6 +6494,10 @@ export class DawEditorElement
       return;
     }
     const { descriptor, mix } = pending;
+    const timebase =
+      partial.timebase === undefined
+        ? undefined
+        : declaredTimebase(partial.timebase, 'editor.updateTrack', descriptor.kind);
     this._pending = new Map(this._pending).set(trackId, {
       descriptor: {
         ...descriptor,
@@ -6456,6 +6505,7 @@ export class DawEditorElement
           spectrogramConfig: partial.spectrogramConfig,
         }),
         ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
+        ...(timebase !== undefined && { timebase }),
         ...(partial.renderMode !== undefined && {
           renderMode: drawnRenderMode(partial.renderMode, descriptor.kind),
         }),

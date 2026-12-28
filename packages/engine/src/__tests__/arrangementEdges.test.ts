@@ -6,7 +6,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { EditorEngine, createArrangement } from '../index';
+import { createArrangement } from '../index';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { Arrangement } from '../index';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import type { RecordingAdapter } from './helpers/recordingAdapter';

@@ -94,7 +94,7 @@ const PROBE = `
       kind === 'midi'
         ? createMidiClip({ midiNotes, duration: 0.05, start: beat / 2 })
         : createClipFromSeconds({ audioBuffer, duration: 0.02, start: beat / 2 }));
-    editor.arrangement.setTracks([createTrack({ name: 't', kind, clips })]);
+    editor.arrangement.setTracks([createTrack({ name: 't', kind, timebase: 'ticks', clips })]);
     editor.arrangement.setMusicalTime({ tempos, meters: [] });
     const starts = editor.arrangement.getTracks()[0].clips.map((clip) => clip.start);
 

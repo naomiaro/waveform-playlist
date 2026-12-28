@@ -925,8 +925,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     const { editor } = await mountClips([clip]);
     editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
     changingTempo(editor, 2, 1);
-    // Tick 1920 is at 0.75 s of this tempo, and at 1 s of the arrangement's.
-    updateClips(editor, { startTick: 480, start: 0.4 });
+    updateClips(editor, { startTick: 480 });
     await settled(editor);
     const change = 12000; // tick 960, half a second: 0.25 s into the clip
     expect(tall(editor, clip.id)).toEqual(

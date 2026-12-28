@@ -1032,7 +1032,7 @@ interface TrackReorderPreviewContextValue {
 
 ```typescript
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves the clips. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
 interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -1136,6 +1136,7 @@ type ClipId = string & { readonly __idOf?: 'clip' };
 // page served over plain HTTP, where crypto.randomUUID() does not exist.
 
 type TrackKind = 'audio' | 'midi';
+type Timebase = 'seconds' | 'ticks'; // isTimebase(value); timebaseOf(track, audioDefault): what places the clips of a track
 
 interface ClipTrack {
   readonly id: TrackId;
@@ -1147,6 +1148,8 @@ interface ClipTrack {
   readonly volume: number;         // 0.0 to 1.0+
   readonly pan: number;            // -1.0 to 1.0
   readonly panLaw?: PanLaw;        // The law the track ENTERS with (default 'auto'); the arrangement's mixer holds the live value
+  readonly timebase?: Timebase;    // What places its clips at a tempo change: 'seconds' (they stay) or 'ticks' (they stay on their beats).
+                                   // Default: 'ticks' for a MIDI track (which refuses 'seconds'), the engine's audioTimebase for an audio track
   readonly color?: string;
   readonly height?: number;
   readonly renderMode?: RenderMode;  // Audio tracks only. A MIDI track is always drawn as a piano roll
@@ -1163,8 +1166,8 @@ type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : AudioClip
 interface AudioClip {                // Make one with createClipFromSeconds / createClipFromTicks
   readonly id: ClipId;
   readonly audioBuffer?: AudioBuffer;
-  readonly start: number;            // Where it starts on the timeline (a cached projection of startTick when that is present)
-  readonly startTick?: number;       // Timeline position in ticks; authoritative when present
+  readonly start: number;            // Where it starts on the timeline (on a track placed by ticks, worked out from startTick)
+  readonly startTick?: number;       // The same in ticks. Decides the place on a track placed by ticks; else worked out from start
   readonly duration: number;         // How much of its audio plays
   readonly offset: number;           // Where in its audio playing starts
   readonly sourceDuration: number;   // Length of the whole source (the bound of a right trim): the buffer's duration when there is one
@@ -1336,6 +1339,7 @@ interface AudioTrackOptions {
   color?: string;                       // On the track and on the clip
   muted?: boolean; soloed?: boolean; volume?: number; pan?: number;
   panLaw?: PanLaw;                      // The law the track enters with. Default: decided by its first decoded audio
+  timebase?: Timebase;                  // As ClipTrack's
   renderMode?: RenderMode; spectrogramConfig?: SpectrogramConfig; spectrogramColorMap?: ColorMapValue;
 }
 
@@ -3232,10 +3236,11 @@ interface EditorEngineOptions {
   undoLimit?: number; // Default: 100. Only when the engine makes its own arrangement
   attachDecodeContext?: boolean; // Default: true: an engine with an adapter gives its arrangement adapter.audioContext to decode with, and takes it away in dispose().
   // false: the host calls attachDecodeContext() itself. An engine without an adapter attaches nothing
-  bpm?: number; // Set as setTempo(bpm) sets it: the clips of a passed arrangement move to their beats at it; refused when
+  bpm?: number; // Set as setTempo(bpm) sets it: the clips a passed arrangement places by ticks move to their beats at it; refused when
   // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
   // asked for one (PlayoutAdapter.setMusicalTime).
   // Throws unless a positive finite number; null takes the default
+  audioTimebase?: Timebase; // Default: 'seconds'. What places the clips of an audio track without a timebase at a tempo change; setAudioTimebase()
   ppqn?: number; // Used when there is no adapter, or its ppqn is not a whole number from 1 to 2^53 - 1 (default 960); a given invalid one is ignored with a warning, null without one
 }
 
@@ -3552,7 +3557,7 @@ interface EngineState {
   selectionStart: number; // Guaranteed: selectionStart <= selectionEnd
   selectionEnd: number;
   masterVolume: number; // linear gain, 0 or more (default 1.0)
-  loopStart: number; // Seconds; setTempo() moves both, as the clips. Guaranteed: loopStart <= loopEnd
+  loopStart: number; // Seconds; setTempo() moves both, as clips placed by ticks. Guaranteed: loopStart <= loopEnd
   loopEnd: number;
   isLoopEnabled: boolean;
   bpm: number; // The tempo at the start of the timeline; one set at a later tick does not change it
@@ -3594,11 +3599,11 @@ interface RecordingTake {
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setTempo() (throws a TypeError for a
 //   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
-//   before anything changes, when the tempo would move a clip with a startTick, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
+//   before anything changes, when the tempo would move a clip placed by ticks, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. atTick is a whole number of 0 or more; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
 //   Another tempo throws an Error while something plays or waits to, and during a take: pause or stop first.
-//   setTempo() moves the clips that have a startTick, the loop region, the selection, the position at rest and where
+//   setTempo() moves the clips placed by ticks, the loop region, the selection, the position at rest and where
 //   stop() returns: all stay on their beats.
 //   A play with an end does not loop, also when the loop is set or switched on during it.
 // Zoom: zoomIn(), zoomOut(), setZoomLevel()

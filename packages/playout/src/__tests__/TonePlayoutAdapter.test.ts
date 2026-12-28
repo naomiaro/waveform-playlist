@@ -782,7 +782,11 @@ describe('createToneAdapter', () => {
 
     it('several tempos: the clips and the loop are given to Tone.js in the seconds of their beats', () => {
       const arrangement = createArrangement();
-      const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
+      const engine = new EditorEngine({
+        adapter: createToneAdapter(),
+        arrangement,
+        audioTimebase: 'ticks',
+      });
       arrangement.setTracks([
         makeTrack('t1', [
           makeClip({ id: 'c1', startSample: 44100, durationSamples: 4410 }), // beat 2
@@ -820,7 +824,11 @@ describe('createToneAdapter', () => {
       const pick = (below: number) => (state = (state * 48271) % 2147483647) % below;
       for (let run = 0; run < 60; run++) {
         const arrangement = createArrangement();
-        const engine = new EditorEngine({ adapter: createToneAdapter(), arrangement });
+        const engine = new EditorEngine({
+          adapter: createToneAdapter(),
+          arrangement,
+          audioTimebase: 'ticks',
+        });
         const { results } = vi.mocked(TonePlayout).mock;
         const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
         const beats = [0, 1 + pick(8), 12 + pick(30)];

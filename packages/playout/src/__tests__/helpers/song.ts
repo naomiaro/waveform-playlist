@@ -61,6 +61,7 @@ export async function newEditor(
     createTrack({
       name: `track ${track}`,
       kind: 'audio',
+      timebase: 'ticks',
       clips: Array.from({ length: beats }, (_, beat) => {
         const length = Math.round(clipSeconds * page.raw.sampleRate);
         const audioBuffer = Object.assign(page.raw.createBuffer(1, length, page.raw.sampleRate), {

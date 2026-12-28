@@ -597,7 +597,8 @@ export class ArrangementImpl implements Arrangement {
       this._places,
       found,
       this._placer(tempo.ticksToSeconds),
-      audio
+      // A tempo set since the last engine moves the clips as that one would have.
+      this._tickPpqn === null ? audio : this._audioTimebase
     );
     const tracks = prepare(this._tracks);
     const history = mapHistoryTracks(this._history, prepare);
@@ -1460,7 +1461,8 @@ export class ArrangementImpl implements Arrangement {
         if (isInSeconds) return this._placeBySeconds(clip, was);
         const next = this._placeByTick(clip, was);
         // Of a new clip only its tick tells a copy from one that was made of ticks.
-        if (next !== clip && heldTicks.has(clip.startTick)) ignored.push(clip);
+        const isStartChanged = was ? isOnSameTick(was, clip) : heldTicks.has(clip.startTick);
+        if (next !== clip && isStartChanged) ignored.push(clip);
         return next;
       });
       if (placed !== track) assertValidTrackNumbers(placed);
@@ -1510,8 +1512,8 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * A copy of a track on its way in, with a `startTick` on every clip when
-   * an engine is attached (and none added when there is no engine). The track and each clip are copied, so the
-   * arrangement holds no object its caller can still write to; a clip in
+   * an engine is attached (and none added when there is no engine). The track
+   * and each clip are copied, so the arrangement holds no object its caller can still write to; a clip in
    * `held` is one the arrangement already holds and is kept as it is.
    */
   private _ingest(

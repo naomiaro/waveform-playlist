@@ -673,7 +673,7 @@ function MyPlayhead(props: PlayheadProps) {
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-`engine.setTempo()` moves the loop region with the clips. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. `<daw-editor>` does the same. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved.
+`engine.setTempo()` moves the loop region, which stays on its beats. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. `<daw-editor>` does the same. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved.
 
 A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end. The next play that has no end and starts before the loop's end loops; Play after a pause of that play still has the end.
 
@@ -814,7 +814,7 @@ grep -rnw "beforeChange" src
 - **A native transport that an engine plays refuses your changes.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw. In v18 the transport played the clips at their new places while the editor drew them at the old ones. A transport without an engine is as before.
 - **What you set on an adapter before its engine is replaced** by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or `transport.setMeter()` in `createAdapter`.
 - **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own Transport runs at them too ([its own entry](#tonejss-transport-runs-at-the-tempos-of-the-arrangement)).
-- **A `bpm` you give the engine moves the clips** to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
+- **A `bpm` you give the engine moves the clips** that are [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
 - **`engine.setTempo(bpm)` without a tick is ignored on a timeline with several tempos,** with a warning. A tick that is not a whole number throws a `RangeError`.
 - `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
 - An adapter that throws on the tempos while an engine is built stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine.
@@ -875,6 +875,32 @@ await play(); // from the same beat
 ```
 
 A paused play of a tick-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
+
+## Audio clips stay where they are when the tempo changes
+
+**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core`.
+
+`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'ticks'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'ticks'`, and one with `'seconds'` throws a `TypeError`.
+
+On a track placed by ticks only the ticks count: `updateTrack` with a clip whose `start` changed and whose `startTick` did not leaves the clip where it was, with a warning in development. On a track placed by seconds, `start` places the clip and the `startTick` beside it is worked out, also when you give another. `moveClip(clipId, seconds)` works on both.
+
+**Find:** tempo changes, and clips placed in ticks:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromTicks|startTick" src
+```
+
+**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo:
+
+```tsx
+// Before
+const track = createTrack({ name: 'Drum loop', clips });
+
+// After
+const track = createTrack({ name: 'Drum loop', timebase: 'ticks', clips });
+```
+
+With an engine of your own, `new EditorEngine({ adapter, audioTimebase: 'ticks' })` keeps all audio on its beats, as before.
 
 ## Tone.js's Transport runs at the tempos of the arrangement
 
@@ -1032,7 +1058,7 @@ npm install @waveform-playlist/playout@^15.0.0 @waveform-playlist/engine@^16.0.0
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-A tempo change is not an undo step. An undo, a redo or an aborted transaction after one now puts each clip on the beat it had, at the tempo there is. Move a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
+A tempo change is not an undo step. An undo, a redo or an aborted transaction after one now puts each clip that is [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'ticks'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
 
 **Find:**
 

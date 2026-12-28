@@ -36,6 +36,7 @@ const adapterAt = (ppqn: number) => Object.assign(recordingAdapter(), { ppqn });
 const clipAt = (start: number) =>
   createTrack({
     name: 'a',
+    timebase: 'ticks',
     clips: [createClipFromSeconds({ start, duration: 1, sourceDuration: 1 })],
   });
 

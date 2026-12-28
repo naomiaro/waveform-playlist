@@ -2,7 +2,7 @@
 // back to are at the tempo there is, each clip on its beat.
 import { describe, expect, it, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '../arrangement';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import { fakeTake } from './helpers/fakeTake';
 import type { PlayoutAdapter } from '../types';
 

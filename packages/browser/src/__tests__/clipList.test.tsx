@@ -571,7 +571,7 @@ describe('the keys that move and trim', () => {
   it('a tempo change ends the held key when it moves the clip, and not when it does not', async () => {
     const onBeat = (id: string, start: number) => ({ ...clip(id, start), startTick: start * 1920 });
     const { arrangement } = await mount({
-      given: [track('one', [onBeat('a', 0), onBeat('b', 4)])],
+      given: [{ ...track('one', [onBeat('a', 0), onBeat('b', 4)]), timebase: 'ticks' }],
     });
     const tempo = (bpm: number) => act(() => engineRefs.playoutRef.current!.setTempo(bpm));
     focus('b');

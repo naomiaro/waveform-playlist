@@ -114,8 +114,8 @@ function isWherePlaced(nearest: number, placedOn: CountedTick, ppqn: number): bo
 
 /**
  * What an engine that attaches does to every state. A clip in seconds, and one
- * without a tick, gets the tick nearest to its `start`. In ticks, one that is where it was placed keeps
- * its seconds: counted in another ppqn than the last engine's (`fromPpqn`;
+ * without a tick, gets the tick nearest to its `start`. In ticks, one that is
+ * where it was placed keeps its seconds: counted in another ppqn than the last engine's (`fromPpqn`;
  * null when no engine has attached yet) its tick is the one nearest to them.
  * `place` gives any other clip the times of its tick.
  */
@@ -149,7 +149,9 @@ export function tickPreparer(
     if (start === undefined) return clip;
     const nearest = timeBase.secondsToTicks(start);
     const tick = places.tickOf(clip);
-    if (timebase === 'seconds') return tick === nearest ? clip : onOwnTick(clip, nearest);
+    if (timebase === 'seconds') {
+      return tick === nearest && from === ppqn ? clip : onOwnTick(clip, nearest);
+    }
     if (tick === undefined) return onTick(clip, nearest);
     const placedOn = places.placedOn(clip) ?? { tick, ppqn: from };
     if (from === ppqn) {

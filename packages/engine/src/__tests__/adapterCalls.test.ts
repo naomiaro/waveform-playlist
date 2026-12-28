@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
-import { EditorEngine } from '../EditorEngine';
+import { TicksEngine as EditorEngine } from './helpers/ticksEngine';
 import type { EngineState } from '../types';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { withoutViewFields } from './helpers/viewFields';

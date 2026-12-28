@@ -647,7 +647,7 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     const refused = vi.fn();
     editor.addEventListener('daw-clip-error', refused);
     const clipEl = a.querySelector('daw-midi-clip');
-    own.updateTrack(a.trackId, (t: Any) => ({ ...t, clips: [{ ...t.clips[0], start: 8 }] }));
+    own.moveClip(clipEl.clipId, 8);
     // The clip announces itself before the element it is in.
     b.append(clipEl);
     editor.append(b);
