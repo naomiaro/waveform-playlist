@@ -172,7 +172,8 @@ describe('<daw-annotation-track height>', () => {
       'height="40"',
       'height="60"',
     ]);
-    editor.append(c, b, a);
+    editor.insertBefore(c, a);
+    editor.insertBefore(b, a);
     await flush();
     await flush();
     await editor.updateComplete;
