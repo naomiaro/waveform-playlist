@@ -14,13 +14,13 @@ export function declaredTimebase(
   if (given == null) return null;
   if (!isTimebase(given)) {
     console.warn(
-      `[dawcore] ${caller}: timebase must be 'seconds' or 'ticks', got ${shownValue(given)}; ignored`
+      `[dawcore] ${caller}: timebase must be 'seconds' or 'beats', got ${shownValue(given)}; ignored`
     );
     return undefined;
   }
   if (given === 'seconds' && kind === 'midi') {
     console.warn(
-      `[dawcore] ${caller}: a MIDI track's timebase is 'ticks', since its notes follow the tempo; 'seconds' is ignored`
+      `[dawcore] ${caller}: a MIDI track's timebase is 'beats', since its notes follow the tempo; 'seconds' is ignored`
     );
     return undefined;
   }

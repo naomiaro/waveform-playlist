@@ -12,9 +12,13 @@ import {
   type AnnotationStore,
   type SnapTo,
 } from '@waveform-playlist/core';
+import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** A beat a second. */
+const TEMPO = songTempo(60);
 
 function makeHost() {
   return {
@@ -25,11 +29,8 @@ function makeHost() {
     ticksPerPixel: 10,
     snapTo: 'off' as SnapTo,
     touchOptimized: false,
-    _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
-    ppqn: 960,
-    _secondsToTicks: (s: number) => Math.round(s * 960),
-    _ticksToSeconds: (t: number) => t / 960,
-    _hasAnnotationTempo: true,
+    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+    _songTempo: () => TEMPO,
     _annotationDragEnded: () => {},
   };
 }
@@ -55,8 +56,8 @@ function fakePointer(
 type AnnotationEl = HTMLElement & {
   start: number;
   end: number;
-  startTick: number | null;
-  endTick: number | null;
+  startBeat: number | null;
+  endBeat: number | null;
 };
 
 /** A track and a fake lane with one boundary per [id, edge] (only what the handler reads). */
@@ -457,22 +458,22 @@ describe('AnnotationDragHandler', () => {
 
   it('a move back to the start restores the edges', async () => {
     host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
-    // Both tick-based (a track is one kind, #960); b's start is linked to a's
+    // Both beat-based (a track is one kind, #960); b's start is linked to a's
     // end (both 2880 ticks), and its seconds (3.0004 s) are a stale cache.
     const t = await trackWithLane(
-      '<daw-annotation id="a" start="1" end="3" start-tick="960" end-tick="2880">A</daw-annotation>' +
-        '<daw-annotation id="b" start="3.0004" end="5" start-tick="2880" end-tick="4800">B</daw-annotation>',
+      '<daw-annotation id="a" start="1" end="3" start-beat="1" end-beat="3">A</daw-annotation>' +
+        '<daw-annotation id="b" start="3.0004" end="5" start-beat="3" end-beat="5">B</daw-annotation>',
       [['a', 'end']]
     );
     t.track.linkEndpoints = true;
     handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
-    expect(t.data('a')?.endTick).toBe(3360);
-    expect(t.data('b')?.startTick).toBe(3360);
+    expect(t.data('a')?.endBeat).toBe(3.5);
+    expect(t.data('b')?.startBeat).toBe(3.5);
     handler._onPointerMove(fakePointer(t.boundary('a'), 288)); // back
-    expect(t.data('a')).toMatchObject({ start: 1, end: 3, startTick: 960, endTick: 2880 });
+    expect(t.data('a')).toMatchObject({ start: 1, end: 3, startBeat: 1, endBeat: 3 });
     // Written back from the store's values at drag start, not through ticks.
-    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startTick: 2880, endTick: 4800 });
+    expect(t.data('b')).toMatchObject({ start: 3.0004, end: 5, startBeat: 3, endBeat: 5 });
     handler._onPointerUp(fakePointer(t.boundary('a'), 288));
   });
 
@@ -494,12 +495,12 @@ describe('AnnotationDragHandler', () => {
     host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
     // Ticks above 2^22, at seconds far below the limit (5000 s).
     const t = await trackWithLane(
-      '<daw-annotation id="a" start="5000" end="5001" start-tick="4800000" end-tick="4800960">A</daw-annotation>',
+      '<daw-annotation id="a" start="5000" end="5001" start-beat="5000" end-beat="5001">A</daw-annotation>',
       [['a', 'end']]
     );
     handler.onPointerDown(fakePointer(t.boundary('a'), 288), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 336)); // +480 ticks
-    expect(t.data('a')?.endTick).toBe(4801440);
+    expect(t.data('a')?.endBeat).toBe(5001.5);
     handler._onPointerUp(fakePointer(t.boundary('a'), 336));
   });
 
@@ -559,7 +560,7 @@ describe('AnnotationDragHandler', () => {
       ['the dragged edge, short of its old place', { end: 2.8 }, 3],
       ['the dragged edge, where the neighbour was: that one stays', { end: 3.2 }, 3.5],
       ['the other edge', { start: 1.5 }, 3],
-      ['a tick', { startTick: 0 }, 3],
+      ['a beat', { startBeat: 0 }, 3],
     ])('%s', async (_, change, startOfB) => {
       const t = await drag();
       Object.assign(t.element('a'), change);
@@ -586,15 +587,15 @@ describe('AnnotationDragHandler', () => {
       }
     });
 
-    it('to ticks, the whole list', async () => {
+    it('to beats, the whole list', async () => {
       const t = await drag();
-      Object.assign(t.element('a'), { startTick: 960, endTick: 3360 });
-      Object.assign(t.element('b'), { startTick: 3360, endTick: 4800 });
+      Object.assign(t.element('a'), { startBeat: 1, endBeat: 3.5 });
+      Object.assign(t.element('b'), { startBeat: 3.5, endBeat: 5 });
       const written = t.track.annotations;
       expect(handler.isActive).toBe(false);
       handler.cancel();
       expect(t.track.annotations).toEqual(written);
-      expect(t.data('a')).toMatchObject({ startTick: 960, endTick: 3360 });
+      expect(t.data('a')).toMatchObject({ startBeat: 1, endBeat: 3.5 });
     });
 
     it('with a boundary key or its method, as well', async () => {
@@ -869,21 +870,21 @@ describe('AnnotationDragHandler', () => {
       expect(t.data('n')).toMatchObject({ start: 3.2, end: 5 });
     });
 
-    it('in a list in ticks', async () => {
+    it('in a list in beats', async () => {
       const t = await trackWithLane(
-        '<daw-annotation id="a" start-tick="960" end-tick="2880">A</daw-annotation>' +
-          '<daw-annotation id="b" start-tick="2880" end-tick="4800">B</daw-annotation>',
+        '<daw-annotation id="a" start-beat="1" end-beat="3">A</daw-annotation>' +
+          '<daw-annotation id="b" start-beat="3" end-beat="5">B</daw-annotation>',
         [['a', 'end']]
       );
       t.track.linkEndpoints = true;
       handler.onPointerDown(fakePointer(t.boundary('a'), 300), t.track);
       handler._onPointerMove(fakePointer(t.boundary('a'), 350));
-      expect(t.data('b')).toMatchObject({ startTick: 3360, endTick: 4800 });
-      Object.assign(t.element('b'), { startTick: 5760, endTick: 6720 });
-      expect(t.data('b')).toMatchObject({ startTick: 5760, endTick: 6720 });
+      expect(t.data('b')).toMatchObject({ startBeat: 3.5, endBeat: 5 });
+      Object.assign(t.element('b'), { startBeat: 6, endBeat: 7 });
+      expect(t.data('b')).toMatchObject({ startBeat: 6, endBeat: 7 });
       handler.cancel();
-      expect(t.data('a')).toMatchObject({ startTick: 960, endTick: 2880 });
-      expect(t.data('b')).toMatchObject({ startTick: 5760, endTick: 6720 });
+      expect(t.data('a')).toMatchObject({ startBeat: 1, endBeat: 3 });
+      expect(t.data('b')).toMatchObject({ startBeat: 6, endBeat: 7 });
     });
   });
 
@@ -1512,12 +1513,12 @@ describe('AnnotationDragHandler', () => {
 
   it('a write of the tempo sweep between a rename and its news does not end the drag: a cancel under the new id', async () => {
     const t = await trackWithLane(
-      '<daw-annotation id="a" start-tick="960" end-tick="1920" start="1" end="2">A</daw-annotation>',
+      '<daw-annotation id="a" start-beat="1" end-beat="2" start="1" end="2">A</daw-annotation>',
       [['a', 'end']]
     );
     handler.onPointerDown(fakePointer(t.boundary('a'), 200), t.track);
     handler._onPointerMove(fakePointer(t.boundary('a'), 250));
-    expect(t.data('a')?.endTick).toBe(2400);
+    expect(t.data('a')?.endBeat).toBe(2.5);
     const owner = trackOwner(t.track);
     let isSwept = false;
     const { store } = owner as unknown as { store: AnnotationStore };
@@ -1532,16 +1533,16 @@ describe('AnnotationDragHandler', () => {
     stop();
     expect(isSwept).toBe(true);
     expect(handler.isActive).toBe(false);
-    expect(t.data('z')).toMatchObject({ startTick: 960, endTick: 1920 });
+    expect(t.data('z')).toMatchObject({ startBeat: 1, endBeat: 2 });
   });
 
   it('tick annotation drag edits ticks via beats-mode pixel math', async () => {
     host.scaleMode = 'beats';
-    const tickTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    tickTrack.editable = true;
-    tickTrack.innerHTML =
-      '<daw-annotation id="ta" start-tick="0" end-tick="960" start="0" end="1">A</daw-annotation>';
-    document.body.appendChild(tickTrack);
+    const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    beatTrack.editable = true;
+    beatTrack.innerHTML =
+      '<daw-annotation id="ta" start-beat="0" end-beat="1" start="0" end="1">A</daw-annotation>';
+    document.body.appendChild(beatTrack);
     await flush();
     const lane2 = document.createElement('div');
     lane2.innerHTML =
@@ -1552,16 +1553,16 @@ describe('AnnotationDragHandler', () => {
     boundary.setPointerCapture = vi.fn();
     boundary.releasePointerCapture = vi.fn();
 
-    handler.onPointerDown(fakePointer(boundary, 96), tickTrack); // end at 960/10=96px
+    handler.onPointerDown(fakePointer(boundary, 96), beatTrack); // end at 960/10=96px
     handler._onPointerMove(fakePointer(boundary, 144)); // +48px × 10 = +480 ticks
-    const el = tickTrack.querySelector('#ta') as HTMLElement & {
-      endTick: number | null;
+    const el = beatTrack.querySelector('#ta') as HTMLElement & {
+      endBeat: number | null;
       end: number;
     };
-    expect(el.endTick).toBe(1440);
+    expect(el.endBeat).toBe(1.5);
     expect(el.end).toBeCloseTo(1.5); // seconds cache re-derived
     handler._onPointerUp(fakePointer(boundary, 144));
-    tickTrack.remove();
+    beatTrack.remove();
     lane2.remove();
   });
 
@@ -1581,30 +1582,30 @@ describe('AnnotationDragHandler', () => {
     it('a tick edge snaps to the beat in time mode (2.7 s to tick 2880)', async () => {
       host.snapTo = 'beat';
       const lone = await trackWithLane(
-        '<daw-annotation id="t" start-tick="0" end-tick="960" start="0" end="1">T</daw-annotation>',
+        '<daw-annotation id="t" start-beat="0" end-beat="1" start="0" end="1">T</daw-annotation>',
         [['t', 'end']]
       );
       handler.onPointerDown(fakePointer(lone.boundary('t'), 100), lone.track);
       handler._onPointerMove(fakePointer(lone.boundary('t'), 270));
-      expect(lone.element('t').endTick).toBe(2880);
+      expect(lone.element('t').endBeat).toBe(3);
       handler._onPointerUp(fakePointer(lone.boundary('t'), 270));
     });
 
     it('a tick edge snaps to a time unit and lands on a whole tick (2.63 s to 2.6 s, tick 2496)', async () => {
       host.snapTo = 'decisecond';
       const lone = await trackWithLane(
-        '<daw-annotation id="t" start-tick="0" end-tick="960" start="0" end="1">T</daw-annotation>',
+        '<daw-annotation id="t" start-beat="0" end-beat="1" start="0" end="1">T</daw-annotation>',
         [['t', 'end']]
       );
       handler.onPointerDown(fakePointer(lone.boundary('t'), 100), lone.track);
       handler._onPointerMove(fakePointer(lone.boundary('t'), 263));
-      expect(lone.element('t').endTick).toBe(2496);
+      expect(lone.element('t').endBeat).toBe(2.6);
       handler._onPointerUp(fakePointer(lone.boundary('t'), 263));
     });
 
     it.each([
       ['seconds', 'start="1" end="2.33"', 'start="2.33" end="4"'],
-      ['ticks', 'start-tick="960" end-tick="2237"', 'start-tick="2237" end-tick="3840"'],
+      ['beats', 'start-beat="1" end-beat="2.33"', 'start-beat="2.33" end-beat="4"'],
     ])(
       '%s: an edge off the grid stays there when the pointer is back at its press, a linked neighbour too (#1264)',
       async (_name, a, b) => {
@@ -1639,14 +1640,14 @@ describe('AnnotationDragHandler', () => {
     });
   });
 
-  it('snapTo snaps the dragged tick edge to the grid', async () => {
+  it('snapTo snaps the dragged edge of a beat-based annotation to the grid', async () => {
     host.scaleMode = 'beats';
     host.snapTo = 'beat';
-    const tickTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    tickTrack.editable = true;
-    tickTrack.innerHTML =
-      '<daw-annotation id="ta" start-tick="0" end-tick="960" start="0" end="1">A</daw-annotation>';
-    document.body.appendChild(tickTrack);
+    const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    beatTrack.editable = true;
+    beatTrack.innerHTML =
+      '<daw-annotation id="ta" start-beat="0" end-beat="1" start="0" end="1">A</daw-annotation>';
+    document.body.appendChild(beatTrack);
     await flush();
     const lane2 = document.createElement('div');
     lane2.innerHTML =
@@ -1657,29 +1658,24 @@ describe('AnnotationDragHandler', () => {
     boundary.setPointerCapture = vi.fn();
     boundary.releasePointerCapture = vi.fn();
 
-    handler.onPointerDown(fakePointer(boundary, 96), tickTrack);
-    // raw: 960 + (190-96)*10 = 960 + 940 = 1900 ticks.
-    // snapTickToGrid(1900, 'beat', [{tick:0,numerator:4,denominator:4}], 960):
-    // gridSize = ticksPerBeat([4,4], 960) = 960 * (4/4) = 960; offset = 1900 - 0 = 1900;
-    // Math.round(1900 / 960) = Math.round(1.979...) = 2 -> snapped tick = 0 + 2*960 = 1920.
-    // 1920 differs from BOTH the initial end-tick (960, catches a no-op
-    // regression) and the unsnapped raw value (1900, catches a snap-skipped
-    // regression) — a discriminating assertion on both axes.
+    handler.onPointerDown(fakePointer(boundary, 96), beatTrack);
+    // 94 px of 10 ticks are 0.98 beats: from beat 1 to 1.98, and beat 2 is the
+    // nearest line, which is neither the old end nor the end not snapped.
     handler._onPointerMove(fakePointer(boundary, 190));
-    const el = tickTrack.querySelector('#ta') as HTMLElement & { endTick: number | null };
-    expect(el.endTick).toBe(1920);
+    const el = beatTrack.querySelector('#ta') as HTMLElement & { endBeat: number | null };
+    expect(el.endBeat).toBe(2);
     handler._onPointerUp(fakePointer(boundary, 190));
-    tickTrack.remove();
+    beatTrack.remove();
     lane2.remove();
   });
 
-  it('pointercancel restores tick snapshot in both units', async () => {
+  it('pointercancel restores the beats and the seconds', async () => {
     host.scaleMode = 'beats';
-    const tickTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    tickTrack.editable = true;
-    tickTrack.innerHTML =
-      '<daw-annotation id="ta" start-tick="0" end-tick="960" start="0" end="1">A</daw-annotation>';
-    document.body.appendChild(tickTrack);
+    const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    beatTrack.editable = true;
+    beatTrack.innerHTML =
+      '<daw-annotation id="ta" start-beat="0" end-beat="1" start="0" end="1">A</daw-annotation>';
+    document.body.appendChild(beatTrack);
     await flush();
     const lane2 = document.createElement('div');
     lane2.innerHTML =
@@ -1690,21 +1686,21 @@ describe('AnnotationDragHandler', () => {
     boundary.setPointerCapture = vi.fn();
     boundary.releasePointerCapture = vi.fn();
 
-    handler.onPointerDown(fakePointer(boundary, 96), tickTrack);
-    // +104px × 10 ticks/px = +1040 ticks -> end moves 960 -> 2000 (snapTo off).
+    handler.onPointerDown(fakePointer(boundary, 96), beatTrack);
+    // 104 px of 10 ticks are 13/12 of a beat: beat 1 to 25/12 (snapTo off).
     handler._onPointerMove(fakePointer(boundary, 200));
-    const el = tickTrack.querySelector('#ta') as HTMLElement & {
-      endTick: number | null;
+    const el = beatTrack.querySelector('#ta') as HTMLElement & {
+      endBeat: number | null;
       end: number;
     };
     // Interim assertion: the move must have actually changed the element —
     // otherwise the post-cancel "restoration" would pass vacuously.
-    expect(el.endTick).toBe(2000);
-    expect(el.end).toBeCloseTo(2000 / 960);
+    expect(el.endBeat).toBe(25 / 12);
+    expect(el.end).toBeCloseTo(25 / 12);
     handler._onPointerCancel(fakePointer(boundary, 200));
-    expect(el.endTick).toBe(960);
+    expect(el.endBeat).toBe(1);
     expect(el.end).toBeCloseTo(1);
-    tickTrack.remove();
+    beatTrack.remove();
     lane2.remove();
   });
 });

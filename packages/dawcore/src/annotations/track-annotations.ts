@@ -10,7 +10,7 @@
 import {
   annotationEntryProblem,
   annotationProblemMessage,
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
@@ -64,10 +64,10 @@ export function requestOnStash(el: Element, change: AnnotationRequest): void {
   changeStash(el, stash, (data) => applyRequest(data, change));
 }
 
-/** Elements already warned that their seconds follow their ticks in an editor. */
+/** Elements already warned that their seconds follow their beats in an editor. */
 const warnedDerivedSeconds = new WeakSet<Element>();
 
-/** A track an editor draws: there a tick-based annotation's seconds follow its ticks. */
+/** A track an editor draws: there a beat-based annotation's seconds follow its beats. */
 interface DrawnTrack extends HTMLElement {
   _isDrawnByEditor?: boolean;
 }
@@ -185,7 +185,7 @@ export class TrackAnnotations extends TrackFlush {
   /**
    * Called, with the list, after a write of the store that is no flush of the markup: the
    * page's sets on the elements, a boundary key, a drag's own move. Not the
-   * tempo sweep: it changes no tick, and it can write before a rename is told. A drag
+   * tempo sweep: it changes no beat, and it can write before a rename is told. A drag
    * sees here that the times of its annotation were changed (#1099); an
    * element that left or was renamed is told by the two hooks above.
    */
@@ -381,9 +381,9 @@ export class TrackAnnotations extends TrackFlush {
   }
 
   /**
-   * In an editor the seconds of a tick-based annotation follow its ticks: the
+   * In an editor the seconds of a beat-based annotation follow its beats: the
    * request's `start`/`end` are dropped, with one warning per element, when the
-   * annotation is tick-based once the whole request is applied, judged at the end
+   * annotation is beat-based once the whole request is applied, judged at the end
    * of the task (`final`), so the order of the element's sets does not matter;
    * before it, null: the request waits.
    */
@@ -396,8 +396,8 @@ export class TrackAnnotations extends TrackFlush {
     if (change.start === undefined && change.end === undefined) return change;
     if ((this.host as DrawnTrack)._isDrawnByEditor !== true) return change;
     const held = this.store.getAnnotations().find((a) => a.id === id);
-    if (!held || !isTickBasedAnnotation(applyRequest(held, change))) return change;
-    // Before the end of the task a later set (a tick set to null) may still make the
+    if (!held || !isBeatBasedAnnotation(applyRequest(held, change))) return change;
+    // Before the end of the task a later set (a beat set to null) may still make the
     // seconds the annotation's own: the whole request waits.
     if (!final) return null;
     if (!warnedDerivedSeconds.has(el)) {
@@ -405,13 +405,13 @@ export class TrackAnnotations extends TrackFlush {
       console.warn(
         '[dawcore] daw-annotation "' +
           id +
-          '": start/end of a tick-based annotation are derived from start-tick/end-tick in an editor — set startTick/endTick'
+          '": start/end of a beat-based annotation are derived from start-beat/end-beat in an editor — set startBeat/endBeat'
       );
     }
-    const ticks: AnnotationRequest = { ...change };
-    delete ticks.start;
-    delete ticks.end;
-    return ticks;
+    const beats: AnnotationRequest = { ...change };
+    delete beats.start;
+    delete beats.end;
+    return beats;
   }
 
   /**

@@ -2,6 +2,7 @@ import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { clipFadeLengths, clipFadePixelWidths, fadeCurvePaths } from '@waveform-playlist/core';
 import type { Fade } from '@waveform-playlist/core';
+import { pixelAtSeconds, type BeatView } from '../utils/beat-view';
 
 /**
  * A clip's fade drawings (`<daw-editor fades>`, #1267): one `<svg>` per fade
@@ -14,7 +15,7 @@ import type { Fade } from '@waveform-playlist/core';
  * Each draws a see-through fill above the fade curve and a 1 px line along
  * it: the path data is core's `fadeCurvePaths`; the widths are core's
  * `clipFadePixelWidths` in time mode (the widths React draws), else the
- * ticks of each fade's ends at its `clipFadeLengths` length (the lengths the
+ * beats of each fade's ends at its `clipFadeLengths` length (the lengths the
  * players play: fades that together run longer than the clip are
  * shortened). Colours, and the forced colours rule, are in the editor's
  * stylesheet (`clipStyles`).
@@ -24,12 +25,10 @@ import type { Fade } from '@waveform-playlist/core';
 const FADE_PATH_HEIGHT = 100;
 
 /** How the editor turns timeline seconds into pixels (the `ClipPointerHost` fields). */
-export interface FadePixelScale {
+export interface FadePixelScale extends BeatView {
   readonly scaleMode: 'temporal' | 'beats';
-  readonly ticksPerPixel: number;
   readonly effectiveSampleRate: number;
   readonly renderSamplesPerPixel: number;
-  readonly _secondsToTicks: (seconds: number) => number;
 }
 
 /** What a clip's fades are drawn from. */
@@ -46,18 +45,18 @@ export interface ClipFadeSource {
 
 /**
  * In beats mode, the drawn width in pixels of the time from `from` to `to`
- * (seconds): the difference of the two edges' rounded tick pixels, as the
+ * (seconds): the difference of the two edges' rounded pixels, as the
  * editor places a clip.
  */
 function beatsPixelsBetween(scale: FadePixelScale, from: number, to: number): number {
-  const left = Math.round(scale._secondsToTicks(from) / scale.ticksPerPixel);
-  return Math.round(scale._secondsToTicks(to) / scale.ticksPerPixel) - left;
+  const left = Math.round(pixelAtSeconds(from, scale));
+  return Math.round(pixelAtSeconds(to, scale)) - left;
 }
 
 /**
  * In beats mode, where a tempo that changes inside a fade spreads its time
  * unevenly over the pixels: the x of `fraction` of the fade's time, from the
- * ticks, held to the drawn width.
+ * beats, held to the drawn width.
  */
 function beatsXAt(
   scale: FadePixelScale,
@@ -66,17 +65,17 @@ function beatsXAt(
   width: number
 ): ((fraction: number) => number) | undefined {
   if (scale.scaleMode !== 'beats') return undefined;
-  const first = scale._secondsToTicks(from);
-  const span = scale._secondsToTicks(to) - first;
+  const { secondsToBeat } = scale._songTempo();
+  const first = secondsToBeat(from);
+  const span = secondsToBeat(to) - first;
   if (!(span > 0)) return undefined;
-  return (fraction) =>
-    ((scale._secondsToTicks(from + fraction * (to - from)) - first) / span) * width;
+  return (fraction) => ((secondsToBeat(from + fraction * (to - from)) - first) / span) * width;
 }
 
 /**
  * The drawn widths of the clip's fades, at the lengths they play at: in time
  * mode core's `clipFadePixelWidths`, the widths React's `Clip` draws; in beats
- * mode from the ticks of each fade's two ends.
+ * mode from the beats of each fade's two ends.
  */
 export function clipFadeWidths(
   scale: FadePixelScale,

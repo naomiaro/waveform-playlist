@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
+import { songTempo } from './helpers/song-tempo';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import '../elements/daw-annotation-list';
@@ -618,28 +619,26 @@ describe('<daw-annotation-list>', () => {
   });
 
   describe('time-display="bars"', () => {
+    const FOUR_FOUR = [{ beat: 0, numerator: 4, denominator: 4 }];
+
     it("time-display absent renders today's m:ss.mmm format (no change)", () => {
       const times = list.shadowRoot!.querySelectorAll('.annotation-row-times');
       expect(times[0].textContent).toContain('0:00.000 – 0:02.500');
       expect(times[1].textContent).toContain('0:02.500 – 0:05.000');
     });
 
-    it("converts a tick-based annotation's edges to bar.beat via a host editor", async () => {
+    it("converts a beat-based annotation's edges to bar.beat via a host editor", async () => {
       const barsTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-      barsTrack.id = 'bars-ticks';
+      barsTrack.id = 'bars-beats';
       barsTrack.innerHTML =
-        '<daw-annotation id="t" start-tick="3840" end-tick="7680">Tick-based</daw-annotation>';
+        '<daw-annotation id="t" start-beat="4" end-beat="8">Beat-based</daw-annotation>';
       const editor = document.createElement('daw-editor');
-      (editor as unknown as { _secondsToTicks: unknown })._secondsToTicks = vi.fn();
-      (editor as unknown as { _meterEntries: unknown })._meterEntries = [
-        { tick: 0, numerator: 4, denominator: 4 },
-      ];
-      (editor as unknown as { ppqn: unknown }).ppqn = 960;
+      Object.assign(editor, { _songTempo: () => songTempo(60), _meters: FOUR_FOUR });
       document.body.appendChild(editor);
       editor.appendChild(barsTrack);
 
       const barsList = document.createElement('daw-annotation-list') as DawAnnotationListElement;
-      barsList.setAttribute('for', 'bars-ticks');
+      barsList.setAttribute('for', 'bars-beats');
       barsList.setAttribute('time-display', 'bars');
       document.body.appendChild(barsList);
       await flush();
@@ -652,18 +651,13 @@ describe('<daw-annotation-list>', () => {
       barsList.remove();
     });
 
-    it('converts a seconds-based annotation via editor._secondsToTicks', async () => {
+    it('converts a seconds-based annotation by the tempo of its editor', async () => {
       const barsTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
       barsTrack.id = 'bars-seconds';
       barsTrack.innerHTML =
         '<daw-annotation id="s" start="4" end="8">Seconds-based</daw-annotation>';
       const editor = document.createElement('daw-editor');
-      const secondsToTicks = vi.fn((seconds: number) => seconds * 1920);
-      (editor as unknown as { _secondsToTicks: unknown })._secondsToTicks = secondsToTicks;
-      (editor as unknown as { _meterEntries: unknown })._meterEntries = [
-        { tick: 0, numerator: 4, denominator: 4 },
-      ];
-      (editor as unknown as { ppqn: unknown }).ppqn = 960;
+      Object.assign(editor, { _songTempo: () => songTempo(120), _meters: FOUR_FOUR });
       document.body.appendChild(editor);
       editor.appendChild(barsTrack);
 
@@ -674,8 +668,9 @@ describe('<daw-annotation-list>', () => {
       await flush();
       await barsList.updateComplete;
 
-      expect(secondsToTicks).toHaveBeenCalledWith(4);
-      expect(secondsToTicks).toHaveBeenCalledWith(8);
+      // 4 s and 8 s at 120 bpm: beats 8 and 16.
+      const times = barsList.shadowRoot!.querySelector('.annotation-row-times');
+      expect(times!.textContent).toContain('3.1 – 5.1');
 
       editor.remove();
       barsList.remove();

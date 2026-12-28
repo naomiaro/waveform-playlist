@@ -122,7 +122,6 @@ describe('<daw-grid> follows a change of the root font size', () => {
     Object.assign(el, {
       scaleMode: 'beats',
       height: 100,
-      ppqn: 960,
       ticksPerPixel: 9.6,
       length: 1000,
       visibleStart: 0,
@@ -143,7 +142,6 @@ describe('<daw-grid> follows a change of the root font size', () => {
     Object.assign(el, {
       scaleMode: 'beats',
       height: 100,
-      ppqn: 960,
       ticksPerPixel: 9.6,
       length: 1000,
       visibleStart: 0,

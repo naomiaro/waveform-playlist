@@ -15,7 +15,6 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
-import { songTempoOf } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { toSamples } from './helpers/samples';
 import { isLoadingClip } from '@waveform-playlist/core';
@@ -199,34 +198,26 @@ describe('a clip moved over a tempo change in beats mode', () => {
   }
 
   /** Clip B (2 to 3 s, beats 4 to 6) under 120 bpm, and 60 bpm from beat 8 (4 s), at 10 ticks per pixel. */
-  async function setupBeats(hasCallbacks = false) {
+  async function setupBeats() {
     const { editor, b } = await setup();
     editor.setAttribute('scale-mode', 'beats');
     editor.setAttribute('ticks-per-pixel', '10');
     editor.setAttribute('snap-to', 'off');
     editor._arrangement.setMusicalTime({
-      ppqn: 960,
       tempos: [
-        { tick: 0, bpm: 120 },
-        { tick: 8 * 960, bpm: 60 },
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 60 },
       ],
       meters: [],
     });
-    const { secondsToTicks, ticksToSeconds } = songTempoOf(editor._arrangement);
-    if (hasCallbacks) Object.assign(editor, { secondsToTicks, ticksToSeconds });
     await settle(editor as never);
     await editor.updateComplete;
     return { editor, b };
   }
 
   // From 384 px: across the change at 768 px, and past it.
-  it.each([
-    [300, 'by the tempos of the song', false],
-    [600, 'by the tempos of the song', false],
-    [300, 'with tick callbacks', true],
-    [600, 'with tick callbacks', true],
-  ])('is drawn %i px on as the drop leaves it, %s', async (dx, _name, hasCallbacks) => {
-    const { editor, b } = await setupBeats(hasCallbacks);
+  it.each([300, 600])('is drawn %i px on as the drop leaves it', async (dx) => {
+    const { editor, b } = await setupBeats();
     // Two beats of 96 px.
     expect(drawn(editor, b)).toMatchObject({ left: 384, width: 192 });
     expect(drawn(editor, b).waves).not.toEqual([]);

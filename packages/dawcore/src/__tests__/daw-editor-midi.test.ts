@@ -49,7 +49,6 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     setMusicalTime: vi.fn(),
@@ -170,7 +169,7 @@ describe('<daw-editor> MIDI loading', () => {
     document.body.removeChild(editor);
   });
 
-  it('a MIDI clip is on its ticks whatever rate the adapter runs at (#913)', async () => {
+  it('a MIDI clip is on the beat grid whatever rate the adapter runs at (#913)', async () => {
     const editor = document.createElement('daw-editor') as any;
     const adapter = makeMockAdapter();
     (adapter.audioContext as { sampleRate: number }).sampleRate = 44100;
@@ -191,17 +190,18 @@ describe('<daw-editor> MIDI loading', () => {
     });
 
     const held = () => editor._arrangement.getTracks()[0].clips[0];
-    // On the ticks nearest to them: 1920 and 960.
-    expect(held()).toMatchObject({ start: 1, duration: 0.5, offset: 0 });
+    // To within a unit of the grid, a 322,560th of a beat.
+    const times = { start: expect.closeTo(1.000011, 5), duration: expect.closeTo(0.500077, 5) };
+    expect(held()).toMatchObject({ ...times, offset: 0 });
     expect(held()).not.toHaveProperty('sampleRate');
-    expect(editor.tracks[0].clips[0]).toMatchObject({ start: 1, duration: 0.5 });
+    expect(editor.tracks[0].clips[0]).toMatchObject(times);
 
     // A change from the element is stored as declared too.
     clip.setAttribute('start', '1.5');
     await editor.updateComplete;
     await new Promise((r) => setTimeout(r, 0));
     expect(held().start).toBe(1.5);
-    expect(held().duration).toBe(0.5);
+    expect(held().duration).toBeCloseTo(0.500077, 5);
     document.body.removeChild(editor);
   });
 

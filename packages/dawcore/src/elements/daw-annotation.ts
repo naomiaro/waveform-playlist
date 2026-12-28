@@ -1,17 +1,16 @@
 import { LitElement, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import type { AnnotationData } from '@waveform-playlist/core';
-import {
-  STRICT_NON_NEGATIVE,
-  requestedNumber,
-  strictIntegerFrom,
-  type DataNumberSpec,
-} from '../utils/html-numbers';
+import { STRICT_NON_NEGATIVE, requestedNumber, type DataNumberSpec } from '../utils/html-numbers';
 import { setCustomState } from '../interactions/element-links';
 import { ownerForHost, ownerOf, requestOnStash } from '../annotations/track-annotations';
 import type { AnnotationRequest } from '../annotations/track-annotations';
 import { copyAnnotation, textToLines } from '../annotations/track-patch';
-import { isTickBasedAnnotation as hasBothTicks, createAnnotationId } from '@waveform-playlist/core';
+import {
+  isBeatBasedAnnotation as hasBothBeats,
+  createAnnotationId,
+  warnOfOldTicks,
+} from '@waveform-playlist/core';
 
 const time = (attribute: string): DataNumberSpec => ({
   element: 'daw-annotation',
@@ -19,35 +18,35 @@ const time = (attribute: string): DataNumberSpec => ({
   fallback: 0,
   rule: STRICT_NON_NEGATIVE,
 });
-const tick = (attribute: string): DataNumberSpec => ({
+const beat = (attribute: string): DataNumberSpec => ({
   element: 'daw-annotation',
   attribute,
   fallback: null,
-  rule: strictIntegerFrom(0),
+  rule: STRICT_NON_NEGATIVE,
 });
 
-type TickKey = 'startTick' | 'endTick';
-type DataKey = 'start' | 'end' | TickKey;
+type BeatKey = 'startBeat' | 'endBeat';
+type DataKey = 'start' | 'end' | BeatKey;
 
-const DATA_KEYS: readonly DataKey[] = ['start', 'end', 'startTick', 'endTick'];
+const DATA_KEYS: readonly DataKey[] = ['start', 'end', 'startBeat', 'endBeat'];
 
 const SPECS: Readonly<Record<DataKey, DataNumberSpec>> = {
   start: time('start'),
   end: time('end'),
-  startTick: tick('start-tick'),
-  endTick: tick('end-tick'),
+  startBeat: beat('start-beat'),
+  endBeat: beat('end-beat'),
 };
 
 /** The data attributes, read by `attributeChangedCallback` itself. */
 const KEY_OF_ATTRIBUTE: Readonly<Record<string, DataKey | undefined>> = {
   start: 'start',
   end: 'end',
-  'start-tick': 'startTick',
-  'end-tick': 'endTick',
+  'start-beat': 'startBeat',
+  'end-beat': 'endBeat',
 };
 
-/** Ticks as the store holds them (optional) or as the declaration does (null). */
-type Ticks = { [K in TickKey]?: number | null };
+/** Beats as the store holds them (optional) or as the declaration does (null). */
+type Beats = { [K in BeatKey]?: number | null };
 
 /** A request of one field (a valid value: seconds are never null). */
 function requestOf(key: DataKey, value: number | null): AnnotationRequest {
@@ -56,16 +55,16 @@ function requestOf(key: DataKey, value: number | null): AnnotationRequest {
       return { start: value as number };
     case 'end':
       return { end: value as number };
-    case 'startTick':
-      return { startTick: value };
-    case 'endTick':
-      return { endTick: value };
+    case 'startBeat':
+      return { startBeat: value };
+    case 'endBeat':
+      return { endBeat: value };
   }
 }
 
 /**
- * Declarative annotation. Its attributes (`start`, `end`, `start-tick`,
- * `end-tick`, `id`) and text content are the page's declaration, as an
+ * Declarative annotation. Its attributes (`start`, `end`, `start-beat`,
+ * `end-beat`, `id`) and text content are the page's declaration, as an
  * `<input>`'s `value` attribute is its default value: the library never
  * writes them (#983). A direct child of a `<daw-annotation-track>` enters that
  * track's store; while it is live, its properties read the store, and a
@@ -80,8 +79,8 @@ export class DawAnnotationElement extends LitElement {
    *  not "12.5s"), as `<input type=range>` does; an invalid value (not a
    *  number, negative) is ignored with a warning: nothing changes and the
    *  attribute keeps the page's text (#980). A set never writes the
-   *  attribute. In an editor, the seconds of a live tick-based annotation are
-   *  derived from its ticks: a set is refused with a warning. */
+   *  attribute. In an editor, the seconds of a live beat-based annotation are
+   *  derived from its beats: a set is refused with a warning. */
   // Not a Lit @property: Lit's first update reads every property's getter,
   // and these getters flush the track. The attributes are observed and read
   // by attributeChangedCallback; a value set before the upgrade is replayed
@@ -105,29 +104,30 @@ export class DawAnnotationElement extends LitElement {
   }
   private _end = 0;
 
-  /** Musical start position (ticks). Authoritative when an end tick is also
-   * set: in an editor, start/end seconds are then derived from the ticks.
+  /** Musical start position, in beats: quarter notes from 0, whatever the time
+   * signature. Authoritative when an end beat is also
+   * set: in an editor, start/end seconds are then derived from the beats.
    * `null` removes it (a live annotation then keeps its current seconds). A
-   * value that is not a whole number of 0 or more ("480.5" and "480x" too) is
+   * value that is not a number of 0 or more ("2.5x" too) is
    * ignored with a warning. A set never writes the attribute. */
-  get startTick(): number | null {
+  get startBeat(): number | null {
     const live = this._live();
-    return live ? (live.startTick ?? null) : this._startTick;
+    return live ? (live.startBeat ?? null) : this._startBeat;
   }
-  set startTick(given: number | string | null) {
-    this._setNumber('startTick', given, false);
+  set startBeat(given: number | string | null) {
+    this._setNumber('startBeat', given, false);
   }
-  private _startTick: number | null = null;
+  private _startBeat: number | null = null;
 
-  /** Musical end position (ticks). See startTick. */
-  get endTick(): number | null {
+  /** Musical end position (beats). See startBeat. */
+  get endBeat(): number | null {
     const live = this._live();
-    return live ? (live.endTick ?? null) : this._endTick;
+    return live ? (live.endBeat ?? null) : this._endBeat;
   }
-  set endTick(given: number | string | null) {
-    this._setNumber('endTick', given, false);
+  set endBeat(given: number | string | null) {
+    this._setNumber('endBeat', given, false);
   }
-  private _endTick: number | null = null;
+  private _endBeat: number | null = null;
 
   static get observedAttributes(): string[] {
     return [...super.observedAttributes, ...Object.keys(KEY_OF_ATTRIBUTE)];
@@ -213,28 +213,28 @@ export class DawAnnotationElement extends LitElement {
     if (key === 'start') this._start = value as number;
     else if (key === 'end') this._end = value as number;
     else {
-      if (key === 'startTick') this._startTick = value;
-      else this._endTick = value;
+      if (key === 'startBeat') this._startBeat = value;
+      else this._endBeat = value;
       // updated() warns about a half-declared pair.
       this.requestUpdate();
     }
   }
 
-  /** Tick-based iff both ticks are set (authority rule). */
-  get isTickBased(): boolean {
-    return hasBothTicks(this._live() ?? { startTick: this._startTick, endTick: this._endTick });
+  /** Beat-based iff both beats are set (authority rule). */
+  get isBeatBased(): boolean {
+    return hasBothBeats(this._live() ?? { startBeat: this._startBeat, endBeat: this._endBeat });
   }
 
-  private _warnedHalfTick = false;
+  private _warnedHalfBeat = false;
 
-  private _warnIfHalfTick(ticks: Ticks, id: string): void {
-    const halfTick = (ticks.startTick != null) !== (ticks.endTick != null);
-    if (!halfTick || this._warnedHalfTick) return;
-    this._warnedHalfTick = true;
+  private _warnIfHalfBeat(beats: Beats, id: string): void {
+    const halfBeat = (beats.startBeat != null) !== (beats.endBeat != null);
+    if (!halfBeat || this._warnedHalfBeat) return;
+    this._warnedHalfBeat = true;
     console.warn(
       '[dawcore] daw-annotation "' +
         id +
-        '": only one of start-tick/end-tick is set — treated as seconds-based until both are present'
+        '": only one of start-beat/end-beat is set — treated as seconds-based until both are present'
     );
   }
 
@@ -250,28 +250,41 @@ export class DawAnnotationElement extends LitElement {
     return this.id || this._generatedId;
   }
 
-  /** Live: a fresh copy of its annotation in the store (a lone tick included).
-   *  Otherwise the declaration, with ticks only when both are set. */
+  /** Live: a fresh copy of its annotation in the store (a lone beat included).
+   *  Otherwise the declaration, with beats only when both are set. */
   toAnnotationData(): AnnotationData {
     const live = this._live();
     if (live) return copyAnnotation(live);
     const data = this.declaredData();
-    if (hasBothTicks(data)) return data;
+    if (hasBothBeats(data)) return data;
     const { id, start, end, lines } = data;
     return { id, start, end, lines };
   }
 
   /** @internal The declaration the track enters (`id`: the id it asks for). */
   declaredData(): AnnotationData {
+    this._warnOfOldTicks();
     const data: AnnotationData = {
       id: this._declaredId(),
       start: this._start,
       end: this._end,
       lines: textToLines(this.textContent ?? ''),
     };
-    if (this._startTick !== null) data.startTick = this._startTick;
-    if (this._endTick !== null) data.endTick = this._endTick;
+    if (this._startBeat !== null) data.startBeat = this._startBeat;
+    if (this._endBeat !== null) data.endBeat = this._endBeat;
     return data;
+  }
+
+  /** A page written for ticks: `start-tick`, or `startTick` set from code. */
+  private _warnOfOldTicks(): void {
+    const { startTick, endTick } = this as { startTick?: unknown; endTick?: unknown };
+    warnOfOldTicks(
+      {
+        startTick: startTick ?? this.getAttribute('start-tick'),
+        endTick: endTick ?? this.getAttribute('end-tick'),
+      },
+      'annotation'
+    );
   }
 
   // Guarded: happy-dom and older browsers have no attachInternals.
@@ -344,15 +357,15 @@ export class DawAnnotationElement extends LitElement {
   }
 
   protected updated(): void {
-    // A half tick pair warns once, checked after the task's sets (as two sets
+    // A half beat pair warns once, checked after the task's sets (as two sets
     // in a row pass through one). Lifecycle code never reads the getters
     // (they flush the track): the store's values without a flush while live,
     // else the private declaration.
     const live = ownerOf(this)?.requestTarget(this) ?? null;
-    if (live) this._warnIfHalfTick(live, live.id);
+    if (live) this._warnIfHalfBeat(live, live.id);
     else {
-      const ticks = { startTick: this._startTick, endTick: this._endTick };
-      this._warnIfHalfTick(ticks, this._declaredId());
+      const beats = { startBeat: this._startBeat, endBeat: this._endBeat };
+      this._warnIfHalfBeat(beats, this._declaredId());
     }
   }
 }

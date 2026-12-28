@@ -5,7 +5,14 @@ import {
   storedSelection,
   timelinePointerPosition,
 } from '@waveform-playlist/core';
-import type { SnapTo, MeterEntry, StoredSelection, TrackId } from '@waveform-playlist/core';
+import type {
+  SnapTo,
+  MeterChange,
+  SongTempo,
+  StoredSelection,
+  TrackId,
+} from '@waveform-playlist/core';
+import { beatAtPixel, pixelAtSeconds, secondsAtPixel } from '../utils/beat-view';
 import { listenForPress } from './press-listeners';
 import { snapSecondsAt } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
@@ -63,12 +70,9 @@ export interface PointerHandlerHost {
   } | null;
   readonly scaleMode: 'temporal' | 'beats';
   readonly ticksPerPixel: number;
-  readonly bpm: number;
-  readonly ppqn: number;
-  readonly _meterEntries: readonly MeterEntry[];
+  readonly _meters: readonly MeterChange[];
   readonly snapTo: SnapTo;
-  readonly _secondsToTicks: (seconds: number) => number;
-  readonly _ticksToSeconds: (ticks: number) => number;
+  _songTempo(): SongTempo;
 }
 
 export class PointerHandler {
@@ -108,7 +112,7 @@ export class PointerHandler {
   private _pxToSeconds(px: number): number {
     const h = this._host;
     return h.scaleMode === 'beats'
-      ? h._ticksToSeconds(px * h.ticksPerPixel)
+      ? secondsAtPixel(px, h)
       : pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate);
   }
 
@@ -121,17 +125,14 @@ export class PointerHandler {
     const width = this._timelineRect?.width ?? 0;
     const px = Math.min(Math.max(0, this._pxFromPointer(e)), width);
     const seconds = this._pxToSeconds(px);
-    const tick = h.scaleMode === 'beats' ? px * h.ticksPerPixel : undefined;
-    const snapped = snapSecondsAt(h, seconds, tick);
+    const beat = h.scaleMode === 'beats' ? beatAtPixel(px, h) : undefined;
+    const snapped = snapSecondsAt(h, seconds, beat);
     return timelinePointerPosition(seconds, snapped, this._pxToSeconds(width));
   }
 
   private _timeToPx(time: number): number {
     const h = this._host;
-    if (h.scaleMode === 'beats') {
-      const tick = h._secondsToTicks(time);
-      return tick / h.ticksPerPixel;
-    }
+    if (h.scaleMode === 'beats') return pixelAtSeconds(time, h);
     return (time * h.effectiveSampleRate) / h.samplesPerPixel;
   }
 

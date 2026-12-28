@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { probeListeners } from './helpers/listener-probe';
-import { CLIP_TIME_LIMIT_UNITS, clipTimeSeconds } from '@waveform-playlist/core';
+import { songTempo } from './helpers/song-tempo';
+import {
+  beatOfUnits,
+  beatUnits,
+  CLIP_TIME_LIMIT_UNITS,
+  clipTimeSeconds,
+} from '@waveform-playlist/core';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -38,14 +44,14 @@ describe('<daw-annotation-track>', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     // z starts with a on the clip-time grid (0.1 + 0.2 is 0.30000000000000004)
-    // and is zero-length, so the store holds it first. t and p are tick-based
+    // and is zero-length, so the store holds it first. t and p are beat-based
     // in a seconds track: refused, and placed after the track's kind, by their
-    // ticks (compared with the others' grid units, t's 0 ticks would sort first).
+    // beats (compared with the others' grid units, t's 0 beats would sort first).
     other.innerHTML = `
       <daw-annotation id="b" start="2" end="3">b</daw-annotation>
-      <daw-annotation id="p" start-tick="9600" end-tick="10560">p</daw-annotation>
+      <daw-annotation id="p" start-beat="10" end-beat="11">p</daw-annotation>
       <daw-annotation id="a" start="0.3" end="1">a</daw-annotation>
-      <daw-annotation id="t" start-tick="0" end-tick="480">t</daw-annotation>
+      <daw-annotation id="t" start-beat="0" end-beat="0.5">t</daw-annotation>
     `;
     const z = document.createElement('daw-annotation');
     z.id = 'z';
@@ -60,12 +66,12 @@ describe('<daw-annotation-track>', () => {
     warn.mockRestore();
   });
 
-  it('annotationElements on a tick-based track: the tick children first, then a seconds child (#960)', async () => {
+  it('annotationElements on a beat-based track: the beat-based children first, then a seconds child (#960)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const other = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     other.innerHTML = `
-      <daw-annotation id="y" start-tick="1920" end-tick="2880">y</daw-annotation>
-      <daw-annotation id="x" start-tick="0" end-tick="960">x</daw-annotation>
+      <daw-annotation id="y" start-beat="2" end-beat="3">y</daw-annotation>
+      <daw-annotation id="x" start-beat="0" end-beat="1">x</daw-annotation>
       <daw-annotation id="s" start="0" end="0.5">s</daw-annotation>
     `;
     document.body.appendChild(other);
@@ -263,116 +269,98 @@ describe('<daw-annotation-track>', () => {
     t2.remove();
   });
 
-  it('moveEndBoundary on a tick annotation has no limit in ticks: only its seconds are judged (#1141)', async () => {
+  it('moveEndBoundary on a beat-based annotation has no limit in beats: only its seconds are judged (#1141)', async () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
-    Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
-      ppqn: 960,
-    });
+    Object.assign(editor, { _songTempo: () => songTempo(60) });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
-    // Ticks above 2^22, at seconds far below the limit (5000 s).
+    // Beat 5000, at seconds far below the limit.
     track2.innerHTML =
-      '<daw-annotation id="ta" start-tick="4800000" end-tick="4800960" start="5000" end="5001"></daw-annotation>';
+      '<daw-annotation id="ta" start-beat="5000" end-beat="5001" start="5000" end="5001"></daw-annotation>';
     editor.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'ta';
     track2.moveEndBoundary(500);
-    const el = track2.querySelector('#ta') as HTMLElement & { endTick: number | null; end: number };
-    expect(el.endTick).toBe(4801440);
+    const el = track2.querySelector('#ta') as HTMLElement & { endBeat: number | null; end: number };
+    expect(el.endBeat).toBe(5001.5);
     expect(el.end).toBeCloseTo(5001.5);
     editor.remove();
   });
 
-  it('moveEndBoundary on a tick annotation edits in tick space and re-derives seconds', async () => {
+  it('moveEndBoundary on a beat-based annotation edits its beats and re-derives seconds', async () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
-    Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
-      ppqn: 960,
-    });
+    Object.assign(editor, { _songTempo: () => songTempo(60) });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.innerHTML =
-      '<daw-annotation id="ta" start-tick="0" end-tick="960" start="0" end="1"></daw-annotation>';
+      '<daw-annotation id="ta" start-beat="0" end-beat="1" start="0" end="1"></daw-annotation>';
     editor.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'ta';
-    track2.moveEndBoundary(500); // +0.5s at 60 BPM = +480 ticks
+    track2.moveEndBoundary(500); // +0.5s at 60 BPM = +0.5 beats
     const el = track2.querySelector('#ta') as HTMLElement & {
-      endTick: number | null;
+      endBeat: number | null;
       end: number;
     };
-    expect(el.endTick).toBe(1440);
+    expect(el.endBeat).toBe(1.5);
     expect(el.end).toBeCloseTo(1.5); // derived cache updated in the same write
     editor.remove();
   });
 
-  it('tick min duration (ppqn/32) clamps tick-space nudges', async () => {
+  it('the shortest length of a beat-based annotation (1/32 of a beat) stops an edge', async () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
-    Object.assign(editor, {
-      _secondsToTicks: (s: number) => Math.round(s * 960),
-      _ticksToSeconds: (t: number) => t / 960,
-      ppqn: 960,
-    });
+    Object.assign(editor, { _songTempo: () => songTempo(60) });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.innerHTML =
-      '<daw-annotation id="tb" start-tick="0" end-tick="960" start="0" end="1"></daw-annotation>';
+      '<daw-annotation id="tb" start-beat="0" end-beat="1" start="0" end="1"></daw-annotation>';
     editor.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'tb';
-    track2.moveStartBoundary(100000); // way past the end → clamps to end - 30 ticks
-    const el = track2.querySelector('#tb') as HTMLElement & { startTick: number | null };
-    expect(el.startTick).toBe(930);
+    track2.moveStartBoundary(100000); // way past the end → stops 1/32 of a beat before it
+    const el = track2.querySelector('#tb') as HTMLElement & { startBeat: number | null };
+    expect(el.startBeat).toBe(0.96875);
     editor.remove();
   });
 
-  it('an edge carrying a linked neighbour moves both to one whole tick, and the edges meet', async () => {
+  it('an edge carrying a linked neighbour moves both to one beat, and the edges meet', async () => {
     const editor = document.createElement('daw-editor');
     document.body.appendChild(editor);
-    Object.assign(editor, {
-      _secondsToTicks: (s: number) => s * 24,
-      _ticksToSeconds: (t: number) => t / 24,
-      ppqn: 24,
-    });
+    Object.assign(editor, { _songTempo: () => songTempo(60) });
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
     track2.linkEndpoints = true;
     track2.innerHTML =
-      '<daw-annotation id="first" start-tick="0" end-tick="24" start="0" end="1">s</daw-annotation>' +
-      '<daw-annotation id="tick" start-tick="24" end-tick="48" start="1" end="2">t</daw-annotation>';
+      '<daw-annotation id="first" start-beat="0" end-beat="1" start="0" end="1">s</daw-annotation>' +
+      '<daw-annotation id="next" start-beat="1" end-beat="2" start="1" end="2">t</daw-annotation>';
     editor.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'first';
-    track2.moveEndBoundary(10); // 0.24 ticks: one tick at the least (#1099)
-    const [first, tick] = track2.annotations;
-    expect([first.endTick, tick.startTick]).toEqual([25, 25]);
-    expect(first.end).toBe(tick.start);
-    track2.moveEndBoundary(70); // 1.68 ticks: tick 27
-    const [first2, tick2] = track2.annotations;
-    expect([first2.endTick, tick2.startTick]).toEqual([27, 27]);
-    expect(tick2.start).toBe(27 / 24);
-    expect(first2.end).toBe(tick2.start);
-    expect(track2.querySelector('#tick')!.getAttribute('start-tick')).toBe('24');
+    // No beat, and no time, of its own: the grid unit nearest to it.
+    track2.moveEndBoundary(1000 / 7);
+    const [first, next] = track2.annotations;
+    expect(first.endBeat).toBeCloseTo(8 / 7, 5);
+    expect(first.endBeat).toBe(beatOfUnits(beatUnits(8 / 7)));
+    expect(next.startBeat).toBe(first.endBeat);
+    expect(first.end).toBe(next.start);
+    expect(track2.querySelector('#next')!.getAttribute('start-beat')).toBe('1');
     editor.remove();
   });
 
-  it('tick-based boundary edits without a host editor warn and no-op', async () => {
+  it('beat-based boundary edits without a host editor warn and no-op', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const track2 = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     track2.editable = true;
-    track2.innerHTML = '<daw-annotation id="tc" start-tick="0" end-tick="960"></daw-annotation>';
+    track2.innerHTML = '<daw-annotation id="tc" start-beat="0" end-beat="1"></daw-annotation>';
     document.body.appendChild(track2);
     await flush();
     track2.activeAnnotationId = 'tc';
     track2.moveEndBoundary(100);
-    const el = track2.querySelector('#tc') as HTMLElement & { endTick: number | null };
-    expect(el.endTick).toBe(960);
+    const el = track2.querySelector('#tc') as HTMLElement & { endBeat: number | null };
+    expect(el.endBeat).toBe(1);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
     track2.remove();
@@ -548,8 +536,8 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
   type Probe = HTMLElement & {
     start: number;
     end: number;
-    startTick: number | null;
-    endTick: number | null;
+    startBeat: number | null;
+    endBeat: number | null;
   };
   let host: DawAnnotationTrackElement;
   let warn: ReturnType<typeof vi.spyOn>;
@@ -701,15 +689,15 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a track turns tick-based when every annotation gets its ticks in one task', () => {
+  it('a track turns beat-based when every annotation gets its beats in one task', () => {
     els().forEach((el, i) => {
-      el.startTick = i * 960;
-      el.endTick = (i + 1) * 960;
+      el.startBeat = i;
+      el.endBeat = i + 1;
     });
-    expect(host.annotations.map((a) => [a.id, a.startTick, a.endTick])).toEqual([
-      ['a', 0, 960],
-      ['b', 960, 1920],
-      ['c', 1920, 2880],
+    expect(host.annotations.map((a) => [a.id, a.startBeat, a.endBeat])).toEqual([
+      ['a', 0, 1],
+      ['b', 1, 2],
+      ['c', 2, 3],
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -780,18 +768,18 @@ describe('<daw-annotation-track>: page sets on live annotations are judged toget
     ]);
   });
 
-  it("in an editor, the seconds of a tick-based annotation are judged with the task's tick sets, in either order", () => {
-    for (const order of ['seconds first', 'tick first']) {
+  it("in an editor, the seconds of a beat-based annotation are judged with the task's beat sets, in either order", () => {
+    for (const order of ['seconds first', 'beat first']) {
       const t = make(
-        '<daw-annotation id="t" start="0" end="1" start-tick="0" end-tick="960">T</daw-annotation>'
+        '<daw-annotation id="t" start="0" end="1" start-beat="0" end-beat="1">T</daw-annotation>'
       );
       (t as unknown as { _isDrawnByEditor: boolean })._isDrawnByEditor = true;
       const el = t.querySelector('daw-annotation') as Probe;
       if (order === 'seconds first') {
         el.start = 0.5;
-        el.startTick = null;
+        el.startBeat = null;
       } else {
-        el.startTick = null;
+        el.startBeat = null;
         el.start = 0.5;
       }
       expect([order, t.annotations[0].start, t.annotations[0].end]).toEqual([order, 0.5, 1]);

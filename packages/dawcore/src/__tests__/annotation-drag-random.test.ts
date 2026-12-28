@@ -16,11 +16,12 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { songTempo } from './helpers/song-tempo';
 import {
   EDGE_DRAG_EVENTS,
   EDGE_ENGINE_EVENTS,
   EDGE_LIST,
-  EDGE_TICK_LIST,
+  EDGE_BEAT_LIST,
   EDGE_VIEW,
   edgeDragOf,
   runEdgeDrag,
@@ -40,6 +41,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const TEMPO = songTempo(60);
 const host: AnnotationDragHost = {
   effectiveSampleRate: EDGE_VIEW.sampleRate,
   renderSamplesPerPixel: EDGE_VIEW.samplesPerPixel,
@@ -48,11 +50,8 @@ const host: AnnotationDragHost = {
   ticksPerPixel: 10,
   snapTo: 'off',
   touchOptimized: false,
-  _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
-  ppqn: 960,
-  _secondsToTicks: (s) => Math.round(s * 960),
-  _ticksToSeconds: (t) => t / 960,
-  _hasAnnotationTempo: true,
+  _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+  _songTempo: () => TEMPO,
   _annotationDragEnded: () => {},
 };
 
@@ -61,8 +60,8 @@ const annotationElement = (a: core.AnnotationData) => {
   el.id = a.id;
   el.setAttribute('start', String(a.start));
   el.setAttribute('end', String(a.end));
-  if (a.startTick != null) el.setAttribute('start-tick', String(a.startTick));
-  if (a.endTick != null) el.setAttribute('end-tick', String(a.endTick));
+  if (a.startBeat != null) el.setAttribute('start-beat', String(a.startBeat));
+  if (a.endBeat != null) el.setAttribute('end-beat', String(a.endBeat));
   el.textContent = a.lines[0];
   return el;
 };
@@ -119,11 +118,11 @@ function pressOn(handler: AnnotationDragHandler, track: DawAnnotationTrackElemen
       else if (step.do === 'rename') element(id).id = step.to!;
       else if (step.do === 'text') element(id).textContent = step.text!;
       else {
-        for (const a of step.do === 'ticks' ? next : next.filter((n) => n.id === id)) {
-          const { start, end, startTick, endTick } = a;
-          const isInTicks = startTick != null;
-          Object.assign(element(a.id), isInTicks ? { startTick, endTick } : { start, end });
-          if (isInTicks) Object.assign(element(a.id), { start, end });
+        for (const a of step.do === 'beats' ? next : next.filter((n) => n.id === id)) {
+          const { start, end, startBeat, endBeat } = a;
+          const isInBeats = startBeat != null;
+          Object.assign(element(a.id), isInBeats ? { startBeat, endBeat } : { start, end });
+          if (isInBeats) Object.assign(element(a.id), { start, end });
         }
       }
       void track.annotations; // the read lands it
@@ -137,7 +136,7 @@ function pressOn(handler: AnnotationDragHandler, track: DawAnnotationTrackElemen
 
 it.each([
   ['seconds', EDGE_LIST],
-  ['ticks', EDGE_TICK_LIST],
+  ['beats', EDGE_BEAT_LIST],
 ] as const)(
   'random edge drags with changes by the page go as core says, and end when it changes the times or the id, or removes it (%s)',
   async (unit, list) => {
@@ -147,14 +146,14 @@ it.each([
       const drag = edgeDragOf(seed);
       const run = await runEdgeDrag(core, drag, startDrag(drag, list), {
         showsOnly: false,
-        isInTicks: unit === 'ticks',
+        isInBeats: unit === 'beats',
       });
       expect(run.difference).toBeNull();
       for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);
       document.body.innerHTML = '';
     }
     for (const event of EDGE_DRAG_EVENTS) {
-      if (event === 'ticks' && unit === 'ticks') continue;
+      if (event === 'beats' && unit === 'beats') continue;
       expect(met.get(event), event).toBeGreaterThan(20);
     }
   }
@@ -172,25 +171,25 @@ async function startInEditor(drag: EngineEdgeDrag, list: readonly core.Annotatio
   editor.snapTo = drag.snapTo;
   const audioBuffer = makeAudioBuffer(9);
   const made = core.createClipFromSeconds({ audioBuffer, start: 2, duration: 1 });
-  editor.arrangement.setTracks([core.createTrack({ name: 't', timebase: 'ticks', clips: [made] })]);
+  editor.arrangement.setTracks([core.createTrack({ name: 't', timebase: 'beats', clips: [made] })]);
   await tick(2);
-  for (const { bpm, tick: at } of drag.tempos) editor.engine.setTempo(bpm, at);
+  for (const { bpm, beat } of drag.tempos) editor.engine.setTempo(bpm, beat);
   const track = annotationTrack(drag, list);
   editor.append(track);
   await tick(2);
   const clip = () => editor.arrangement.getTracks()[0].clips[0];
-  const at = clip().startTick;
+  const at = clip().startBeat;
   editor.engine.moveClip(clip().id, 1);
   const press = pressOn(editor._annotationDrag, track, drag);
   return {
     ...press,
     async app(step: AppStep, next: readonly core.AnnotationData[]) {
       press.app(step, next);
-      // In an editor, seconds set beside ticks are judged at the end of the task.
+      // In an editor, seconds set beside beats are judged at the end of the task.
       await tick(1);
     },
     async engine(step: Parameters<NonNullable<EdgeDragEditor['engine']>>[0]) {
-      if (step.do === 'tempo') editor.engine.setTempo(step.bpm, step.tick);
+      if (step.do === 'tempo') editor.engine.setTempo(step.bpm, step.beat);
       else if (step.do === 'swap') {
         editor.remove();
         await tick(2);
@@ -200,10 +199,10 @@ async function startInEditor(drag: EngineEdgeDrag, list: readonly core.Annotatio
         await tick(3);
         expect(editor.engine).not.toBeNull();
       } else {
-        const isMoved = clip().startTick !== at;
+        const isMoved = clip().startBeat !== at;
         if (isMoved) editor.undo();
         else editor.redo();
-        expect(clip().startTick !== at).toBe(!isMoved);
+        expect(clip().startBeat !== at).toBe(!isMoved);
       }
     },
     remove: () => editor.remove(),
@@ -212,17 +211,17 @@ async function startInEditor(drag: EngineEdgeDrag, list: readonly core.Annotatio
 
 it.each([
   ['seconds', EDGE_LIST],
-  ['ticks', EDGE_TICK_LIST],
+  ['beats', EDGE_BEAT_LIST],
 ] as const)(
   'random edge drags go as core says through tempo changes, engine swaps and an undo of a clip (%s)',
   async (unit, list) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const met = new Map<string, number>();
-    const isInTicks = unit === 'ticks';
+    const isInBeats = unit === 'beats';
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const drag = withEngineSteps(edgeDragOf(seed), { isInTicks });
+      const drag = withEngineSteps(edgeDragOf(seed), { isInBeats });
       const editor = await startInEditor(drag, list);
-      const options = { showsOnly: false, isInTicks, hasEngine: true };
+      const options = { showsOnly: false, isInBeats, hasEngine: true };
       const run = await runEdgeDrag(core, drag, editor, options);
       expect(run.difference).toBeNull();
       for (const event of run.met) met.set(event, (met.get(event) ?? 0) + 1);

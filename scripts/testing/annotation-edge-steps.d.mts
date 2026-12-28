@@ -5,7 +5,7 @@ type List = readonly AnnotationData[];
 
 /** A change the app makes during a drag. */
 export interface AppStep {
-  readonly do: 'set' | 'ticks' | 'text' | 'add' | 'remove' | 'rename';
+  readonly do: 'set' | 'beats' | 'text' | 'add' | 'remove' | 'rename';
   readonly id: string;
   readonly start?: number;
   readonly end?: number;
@@ -16,7 +16,7 @@ export interface AppStep {
 
 /** What happens in the engine during a drag. */
 export type EngineStep =
-  | { readonly do: 'tempo'; readonly bpm: number; readonly tick: number }
+  | { readonly do: 'tempo'; readonly bpm: number; readonly beat: number }
   | { readonly do: 'swap' }
   | { readonly do: 'undo' };
 
@@ -46,7 +46,7 @@ export type EdgeDragEvent =
   | 'neighbour'
   | 'other'
   | 'dragged'
-  | 'ticks'
+  | 'beats'
   | 'text'
   | 'add'
   | 'removed'
@@ -61,20 +61,20 @@ export type EdgeDragEvent =
 
 export const EDGE_DRAG_EVENTS: readonly EdgeDragEvent[];
 export const EDGE_LIST: List;
-export const EDGE_TICK_LIST: List;
+export const EDGE_BEAT_LIST: List;
 export const EDGE_VIEW: { readonly sampleRate: number; readonly samplesPerPixel: number };
 export function edgeDragOf(seed: number): EdgeDrag;
 export const EDGE_ENGINE_EVENTS: readonly EdgeDragEvent[];
 export interface EngineEdgeDrag extends EdgeDrag {
   readonly snapTo: 'off' | 'decisecond' | 'beat';
   /** The tempos that are set when the drag begins. */
-  readonly tempos: readonly { readonly bpm: number; readonly tick: number }[];
+  readonly tempos: readonly { readonly bpm: number; readonly beat: number }[];
 }
-export function withEngineSteps(drag: EdgeDrag, options: { isInTicks: boolean }): EngineEdgeDrag;
+export function withEngineSteps(drag: EdgeDrag, options: { isInBeats: boolean }): EngineEdgeDrag;
 export function applyAppStep(list: List, step: AppStep): List;
 export function runEdgeDrag(
   core: typeof Core,
   drag: EdgeDrag,
   editor: EdgeDragEditor,
-  options: { showsOnly: boolean; isInTicks?: boolean; hasEngine?: boolean }
+  options: { showsOnly: boolean; isInBeats?: boolean; hasEngine?: boolean }
 ): Promise<{ difference: string | null; met: EdgeDragEvent[] }>;

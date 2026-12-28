@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const HTML =
-  '<daw-track name="T" timebase="ticks">' +
+  '<daw-track name="T" timebase="beats">' +
   '<daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
   '<daw-audio-clip src="/a.wav" start="1" duration="1"></daw-audio-clip>' +
   '<daw-audio-clip src="/a.wav" start="8" duration="1"></daw-audio-clip>' +

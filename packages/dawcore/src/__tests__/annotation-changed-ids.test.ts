@@ -23,9 +23,11 @@ describe('changedIds', () => {
   });
 
   it('a lone tick change counts', () => {
-    expect(changedIds([a('1', { startTick: 1 })], [a('1', { startTick: 2 })])).toEqual(['1']);
-    expect(changedIds([a('1')], [a('1', { endTick: 4 })])).toEqual(['1']);
-    expect(changedIds([a('1')], [a('1', { startTick: undefined })])).toEqual([]);
+    expect(changedIds([a('1', { startBeat: 1 / 960 })], [a('1', { startBeat: 2 / 960 })])).toEqual([
+      '1',
+    ]);
+    expect(changedIds([a('1')], [a('1', { endBeat: 4 / 960 })])).toEqual(['1']);
+    expect(changedIds([a('1')], [a('1', { startBeat: undefined })])).toEqual([]);
   });
 
   it('ids only in one list are not changed', () => {

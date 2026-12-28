@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PointerHandler } from '../interactions/pointer-handler';
 import type { PointerHandlerHost, PointerEngineContract } from '../interactions/pointer-handler';
 import { DRAG_THRESHOLD } from '@waveform-playlist/core';
+import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
 
 // ---------------------------------------------------------------------------
@@ -94,12 +95,9 @@ function createMockHost(
     _clipHandler: null,
     scaleMode: 'temporal' as const,
     ticksPerPixel: 4,
-    bpm: 120,
-    ppqn: 960,
-    _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
     snapTo: 'off' as const,
-    _secondsToTicks: (s: number) => (s * 120 * 960) / 60,
-    _ticksToSeconds: (t: number) => (t * 60) / (120 * 960),
+    _songTempo: () => songTempo(120),
     events,
     ...overrides,
   };
@@ -181,7 +179,7 @@ describe('PointerHandler', () => {
     it.each([
       ['decisecond', 'temporal', 2.1],
       ['smart', 'temporal', 2],
-      ['decisecond', 'beats', 0.2], // pixel 100 is tick 400, 0.2083 s
+      ['decisecond', 'beats', 0.2], // pixel 100 is beat 5/12, 0.2083 s
     ] as const)('snaps the seek time with %s in %s mode', (snapTo, scaleMode, expected) => {
       host = createMockHost({ snapTo, scaleMode });
       handler = new PointerHandler(host);
@@ -1365,7 +1363,7 @@ describe('PointerHandler: the end of the timeline (#1287)', () => {
     // The timeline of the mock is 500 px wide: 10.67 s, or 1.04 s in beats
     // mode; the second, or the bar of 2 s, nearest to its end is past it.
     const host = createMockHost({ scaleMode, snapTo });
-    const end = scaleMode === 'beats' ? host._ticksToSeconds(500 * 4) : (500 * 1024) / 48000;
+    const end = scaleMode === 'beats' ? (500 * 4) / 1920 : (500 * 1024) / 48000;
     const handler = new PointerHandler(host);
     const timeline = timelineOf(host);
     handler.onPointerDown(pointerEvent('pointerdown', { clientX: 499 }));

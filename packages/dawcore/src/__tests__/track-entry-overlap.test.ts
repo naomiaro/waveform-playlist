@@ -5,7 +5,7 @@ import { buildArrangementTrack } from '../interactions/track-entry';
 import type { DeclaredDomClipDescriptor, StoredTrackDescriptor } from '../types';
 
 const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
-const TEMPO = tempoOf({ tempos: [], meters: [], ppqn: 960 }, 960);
+const TEMPO = tempoOf({ tempos: [] });
 const MIX = { volume: 1, pan: 0, muted: false, soloed: false, panLaw: 'auto' as const };
 
 function midiClip(clipId: string, start: number, duration = 1): DeclaredDomClipDescriptor {

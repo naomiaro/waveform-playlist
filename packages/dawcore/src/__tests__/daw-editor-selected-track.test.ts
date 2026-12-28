@@ -590,11 +590,9 @@ describe('a selected track whose entry ends before it has entered is not selecte
   it('the engine build throws', async () => {
     const { editor, ended } = await selectedWaiting();
     const { adapter } = makeFakeAdapter();
-    Object.defineProperty(adapter, 'ppqn', {
-      get() {
-        throw new Error('no ppqn');
-      },
-    });
+    adapter.setMusicalTime = () => {
+      throw new Error('no tempo');
+    };
     let atError: string | null | undefined;
     editor.addEventListener('daw-error', () => (atError = editor.selectedTrackId));
     editor.adapter = adapter;

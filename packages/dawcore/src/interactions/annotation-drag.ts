@@ -15,16 +15,17 @@ import type {
   AnnotationEdgeDrag,
   AnnotationEdgeDragMove,
   AnnotationProblem,
-  AnnotationTempo,
+  SongTempo,
   SnapTo,
-  MeterEntry,
+  MeterChange,
 } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { listProblem } from '../annotations/track-patch';
 import { watchZoom, type ZoomHost } from './drag-watch';
 import { listenForPress } from './press-listeners';
-import { isSnapping, snapSecondsAt, tickSnapOf } from './snap-position';
+import { beatAtPixel } from '../utils/beat-view';
+import { isSnapping, snapSecondsAt, beatSnapOf } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface AnnotationDragHost extends ZoomHost {
@@ -34,12 +35,8 @@ export interface AnnotationDragHost extends ZoomHost {
   snapTo: SnapTo;
   /** A finger holds before it drags an edge. */
   readonly touchOptimized: boolean;
-  _meterEntries: readonly MeterEntry[];
-  ppqn: number;
-  _secondsToTicks(seconds: number): number;
-  _ticksToSeconds(ticks: number): number;
-  /** False while no tempo says where a tick is: a tick-based edge is not dragged. */
-  readonly _hasAnnotationTempo: boolean;
+  readonly _meters: readonly MeterChange[];
+  _songTempo(): SongTempo;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
   _annotationDragEnded(track: DawAnnotationTrackElement): void;
 }
@@ -135,17 +132,9 @@ export class AnnotationDragHandler {
     of: readonly AnnotationData[];
     list: readonly AnnotationData[];
   } | null = null;
-  private readonly _tempo: AnnotationTempo;
 
   constructor(host: AnnotationDragHost) {
     this._host = host;
-    this._tempo = {
-      get ppqn() {
-        return host.ppqn;
-      },
-      ticksToSeconds: (ticks) => this._host._ticksToSeconds(ticks),
-      secondsToTicks: (seconds) => this._host._secondsToTicks(seconds),
-    };
   }
 
   onPointerDown = (e: PointerEvent, track: DawAnnotationTrackElement): void => {
@@ -174,15 +163,6 @@ export class AnnotationDragHandler {
     const edge = boundary.getAttribute('data-edge') as AnnotationEdge;
     const edges = startAnnotationEdgeDrag(list, annotationId, edge);
     if (!edges) return;
-    if (edges.from.tick !== null && !this._host._hasAnnotationTempo) {
-      console.warn(
-        '[dawcore] daw-annotation-track: annotation "' +
-          annotationId +
-          '" is tick-based, and the editor has no engine to say where its ticks are' +
-          ' — its edge is not dragged'
-      );
-      return;
-    }
     const captureEl = boundary;
 
     // A press while another drag is in progress (a second touch) replaces
@@ -353,13 +333,13 @@ export class AnnotationDragHandler {
     const move: AnnotationEdgeDragMove = {
       by: {
         seconds: (deltaPx * host.renderSamplesPerPixel) / host.effectiveSampleRate,
-        // Beats mode is even in ticks; time mode goes through the seconds.
-        ticks: host.scaleMode === 'beats' ? deltaPx * host.ticksPerPixel : undefined,
+        // Beats mode is even in beats; time mode goes through the seconds.
+        beats: host.scaleMode === 'beats' ? beatAtPixel(deltaPx, host) : undefined,
       },
-      tempo: this._tempo,
+      tempo: this._host._songTempo(),
       // Snapped in both modes. The timeline has no end (#851): no `duration`.
       snap: isSnapping(host)
-        ? { seconds: (at) => snapSecondsAt(host, at), tick: tickSnapOf(host) }
+        ? { seconds: (at) => snapSecondsAt(host, at), beat: beatSnapOf(host) }
         : undefined,
       linkEndpoints: drag.track.linkEndpoints,
     };
@@ -389,7 +369,7 @@ export class AnnotationDragHandler {
       (current) => {
         const back = moveAnnotationEdgeDrag(edges, current, {
           by: { seconds: 0 },
-          tempo: this._tempo,
+          tempo: this._host._songTempo(),
           linkEndpoints: drag.track.linkEndpoints,
         });
         if (!back) return current;

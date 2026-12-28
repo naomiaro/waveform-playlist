@@ -12,6 +12,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
+import { temposOf } from './helpers/song-tempo';
 
 function makeMockAdapter() {
   return {
@@ -20,7 +21,6 @@ function makeMockAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
@@ -275,8 +275,7 @@ describe('daw-editor recording live-preview clip chrome', () => {
     await setup(false);
     Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 1 });
     // 25 samples a pixel, then 12.5 from half a second on.
-    editor.secondsToTicks = (s: number) => (s < 0.5 ? s * 1920 : 960 + (s - 0.5) * 3840);
-    editor.ticksToSeconds = (t: number) => (t < 960 ? t / 1920 : 0.5 + (t - 960) / 3840);
+    editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 240]), meters: [] });
     const preview = async (session: Record<string, unknown>) => {
       stubSession(fakeSession(trackId, { start: 0, ...session }));
       editor.requestUpdate();
@@ -306,9 +305,7 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(late.segments[late.segments.length - 1].end).toBeCloseTo(1728, 9);
 
     // The tempo changes inside a step: it is cut there, for bars and for the line.
-    const change = 1003 / 1920;
-    editor.secondsToTicks = (s: number) => (s < change ? s * 1920 : 1003 + (s - change) * 3840);
-    editor.ticksToSeconds = (t: number) => (t < 1003 ? t / 1920 : change + (t - 1003) / 3840);
+    editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1003 / 960, 240]), meters: [] });
     const starts = (row: Awaited<ReturnType<typeof preview>>, ticksPerPixel: number) =>
       row.segments.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
     const bars = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });

@@ -138,8 +138,8 @@ export class DawTrackElement extends LitElement {
 
   /**
    * What places the track's clips: in `'seconds'` they stay where they are when
-   * the tempo changes, in `'ticks'` they stay on their beats. `null` without
-   * one: ticks for a MIDI track, and for an audio track ticks in
+   * the tempo changes, in `'beats'` they stay on their beats. `null` without
+   * one: beats for a MIDI track, and for an audio track beats in
    * `scale-mode="beats"`, else seconds. Setting it moves nothing; the next
    * tempo change goes by it. Live: the arrangement's value, and a set is an
    * undo step. A value that is none, and `'seconds'` on a MIDI track, is

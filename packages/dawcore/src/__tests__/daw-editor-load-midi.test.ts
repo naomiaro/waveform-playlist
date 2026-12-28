@@ -31,9 +31,8 @@ function makeLoaded(
 ): LoadedMidi {
   return {
     musicalTime: {
-      ppqn: 480,
-      tempos: [{ tick: 0, bpm: opts.bpm ?? 120 }],
-      meters: [{ tick: 0, numerator: 4, denominator: 4 }],
+      tempos: [{ beat: 0, bpm: opts.bpm ?? 120 }],
+      meters: [{ beat: 0, numerator: 4, denominator: 4 }],
     },
     durationBeats: opts.beats ?? 8,
     name: opts.name ?? '',
@@ -80,7 +79,6 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
     removeTrack: vi.fn(),
@@ -698,7 +696,7 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   describe('the tempos of the file', () => {
-    const FOUR = { tick: 0, numerator: 4, denominator: 4 };
+    const FOUR = { beat: 0, numerator: 4, denominator: 4 };
     const bpms = () => editor.arrangement!.musicalTime.tempos.map(({ bpm }) => bpm);
     const names = () => editor.tracks.map((t) => t.name);
     const load = (options?: MidiLoadOptions) => {
@@ -722,7 +720,7 @@ describe('<daw-editor>.loadMidi', () => {
     });
 
     it('do not go to a song that has a track or a tempo', async () => {
-      editor.arrangement!.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] });
+      editor.arrangement!.setMusicalTime({ tempos: [{ beat: 0, bpm: 100 }], meters: [] });
       await load();
       expect(bpms()).toEqual([100]);
       editor.arrangement = createArrangement({ tracks: [createTrack({ name: 'V', clips: [] })] });
@@ -758,7 +756,7 @@ describe('<daw-editor>.loadMidi', () => {
     ])('the page set %s: the file brings only the rest', async (_name, set, bpm, meter) => {
       set();
       const loaded = makeLoaded({ bpm: 90 });
-      const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+      const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
       const musicalTime = { ...loaded.musicalTime, meters };
       mockLoad.mockResolvedValueOnce({ ...loaded, musicalTime });
       await editor.loadMidi('/midi/slow.mid');
@@ -808,7 +806,7 @@ describe('<daw-editor>.loadMidi', () => {
     });
 
     it('of a load that failed leave the steps of the tempos before it', async () => {
-      const tempos = [{ tick: 0, bpm: 70 }];
+      const tempos = [{ beat: 0, bpm: 70 }];
       editor.arrangement!.setMusicalTime({ tempos, meters: [] }, { undoable: true });
       const original = editor._addTrack.bind(editor);
       let calls = 0;
@@ -832,7 +830,7 @@ describe('<daw-editor>.loadMidi', () => {
         const arrangement = editor.arrangement!;
         const step = (bpm: number) =>
           arrangement.setMusicalTime(
-            { tempos: [{ tick: 0, bpm }], meters: [] },
+            { tempos: [{ beat: 0, bpm }], meters: [] },
             { undoable: true }
           );
         step(60);
@@ -885,7 +883,7 @@ describe('<daw-editor>.loadMidi', () => {
         calls += 1;
         if (calls === 1) return original(config, options, group);
         await new Promise((r) => setTimeout(r, 20));
-        editor.arrangement!.setMusicalTime({ tempos: [{ tick: 0, bpm: 70 }], meters: [] });
+        editor.arrangement!.setMusicalTime({ tempos: [{ beat: 0, bpm: 70 }], meters: [] });
         throw new Error('track 2 failed');
       });
       await expect(load()).rejects.toThrow('track 2 failed');

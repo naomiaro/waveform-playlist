@@ -119,7 +119,7 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     await editor.updateComplete;
 
     // 48000 * 60 / 97 samples a beat, of 960 ticks, 0.25 of them a pixel.
-    const zoom = (48000 * 60 * 0.25) / (97 * editor.ppqn);
+    const zoom = (48000 * 60 * 0.25) / (97 * 960);
     expect(editor.shadowRoot.querySelector('daw-spectrogram').samplesPerPixel).toBeCloseTo(zoom, 9);
     const sent = vi.mocked(SpectrogramController.prototype.setViewport).mock.lastCall!;
     expect(sent[0].samplesPerPixel).toBeCloseTo(zoom, 9);
@@ -175,39 +175,13 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
     expect(editor._peaksData.get(clip.id).length).toBe(1875);
   });
 
-  it('refits mixed-rate peaks when a new adapter changes only ppqn in beats mode (#1279)', async () => {
-    const { editor, clip } = await mountMixedRate();
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 12;
-    await editor.updateComplete;
-    expect(editor.ppqn).toBe(960);
-    expect(boxWidth(editor)).toBe('3200px');
-    expect(editor._peaksData.get(clip.id).length).toBe(3200);
-
-    const parent = editor.parentElement!;
-    editor.remove();
-    const next = makeFakeAdapter({ sampleRate: 48000 }).adapter;
-    next.ppqn = 480;
-    editor.adapter = next;
-    parent.appendChild(editor);
-    await editor.updateComplete;
-
-    expect(editor.ppqn).toBe(480);
-    expect(editor.renderSamplesPerPixel).toBe(600);
-    expect(boxWidth(editor)).toBe('1600px');
-    const wave = editor.shadowRoot.querySelector('daw-waveform');
-    expect(editor._peaksData.get(clip.id).length).toBe(1600);
-    expect(wave.length).toBe(1600);
-    expect(wave.peaks.length / 2).toBe(1600);
-  });
-
   it('refits mixed-rate peaks in beats mode when only a later tempo changes', async () => {
     const { editor, clip } = await mountMixedRate();
     Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 12 });
     const setLater = async (bpm: number) => {
       const tempos = [
-        { tick: 0, bpm: 120 },
-        { tick: 19200, bpm },
+        { beat: 0, bpm: 120 },
+        { beat: 20, bpm },
       ];
       editor.arrangement.setMusicalTime({ tempos, meters: [] });
       await editor.updateComplete;

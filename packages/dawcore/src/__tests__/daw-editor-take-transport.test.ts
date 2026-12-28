@@ -756,7 +756,7 @@ describe('a swap of the arrangement during a take', () => {
 
   it('the tempo may change from daw-recording-clip-add on, not at daw-recording-complete', async () => {
     const s = await setup();
-    s.editor.updateTrack(s.trackId, { timebase: 'ticks' });
+    s.editor.updateTrack(s.trackId, { timebase: 'beats' });
     const own = await take(s, false);
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const heard: [string, number][] = [];

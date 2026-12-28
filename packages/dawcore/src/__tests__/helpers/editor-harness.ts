@@ -52,7 +52,6 @@ interface Held {
 export interface FakeAdapter {
   adapter: {
     audioContext: AudioContext;
-    ppqn: number;
     [method: string]: unknown;
   } & Record<string, Mock | unknown>;
   /** The buffer (or the error) the bytes of `tag` decode to. */
@@ -95,7 +94,6 @@ export function makeFakeAdapter(
       decodeAudioData,
       resume: vi.fn().mockResolvedValue(undefined),
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     addTrack: vi.fn(),

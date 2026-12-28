@@ -74,7 +74,6 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     transport: {
       connectTrackEffects: vi.fn(),
       disconnectTrackEffects: vi.fn(),

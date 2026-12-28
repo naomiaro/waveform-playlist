@@ -1,188 +1,145 @@
 import { describe, expect, it } from 'vitest';
+import { BEAT_UNITS_PER_QUARTER } from '@waveform-playlist/core';
 import { segmentPixel } from './helpers/segment-pixel';
 import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
 
 const RATE = 48000;
-type Change = [tick: number, ticksPerSecond: number];
-/** Seconds at a tick, for tempos from the ticks they start at. */
-const mapOf = (changes: Change[]) => (tick: number) =>
+/** The units of a step, close by. */
+const STEP = BEAT_UNITS_PER_QUARTER / 12;
+type Change = [units: number, unitsPerSecond: number];
+/** Seconds at a unit, for tempos from the units they start at. */
+const mapOf = (changes: Change[]) => (units: number) =>
   changes.reduce((seconds, [from, speed], i) => {
-    const to = Math.min(tick, changes[i + 1]?.[0] ?? Infinity);
+    const to = Math.min(units, changes[i + 1]?.[0] ?? Infinity);
     return to > from ? seconds + (to - from) / speed : seconds;
   }, 0);
+/** 120 bpm, in units a second. */
+const SPEED = 2 * BEAT_UNITS_PER_QUARTER;
 
 /** Steps over a tempo that can be changed behind them, and how often they asked for it. */
 function steps(changes: Change[]) {
-  const tempo = { secondsAt: mapOf(changes), calls: 0 };
-  const made = new TempoSteps((tick) => {
+  const tempo = { secondsAt: mapOf(changes), calls: 0, tempos: {} };
+  const made = new TempoSteps((units) => {
     tempo.calls++;
-    return tempo.secondsAt(tick);
+    return tempo.secondsAt(units);
   });
-  const refresh = (view: Partial<Parameters<TempoSteps['refresh']>[0]> = {}) =>
-    made.refresh({ callbacks: [], ticksPerPixel: 1, from: 0, to: 1000, ...view });
+  const refresh = (unitsPerPixel = STEP / 80) =>
+    made.refresh({ tempos: tempo.tempos, unitsPerPixel });
   refresh();
   return { made, tempo, refresh };
 }
 
 describe('TempoSteps', () => {
   it('has the edges of its steps where the tempo is even', () => {
-    const { made } = steps([[0, 1920]]);
-    expect(made.edges(0, 400).map(({ tick }) => tick)).toEqual([0, 80, 160, 240, 320, 400]);
-    expect(made.edges(100, 170).map(({ tick }) => tick)).toEqual([100, 160, 170]);
+    const { made } = steps([[0, SPEED]]);
+    const at = (from: number, to: number) =>
+      made.edges(from * STEP, to * STEP).map(({ units }) => units / STEP);
+    expect(at(0, 5)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(at(1.25, 2.125)).toEqual([1.25, 2, 2.125]);
   });
 
   it.each([
-    [[101, 3840]],
+    [[STEP + 1, 2 * SPEED]],
     [
-      [100, 3840],
-      [140, 1920],
+      [1.25 * STEP, 2 * SPEED],
+      [1.75 * STEP, SPEED],
     ], // and back, around the middle of a step
     [
-      [7, 1000],
-      [233, 1001],
-      [399, 4000],
+      [2351, 0.5 * SPEED],
+      [78287, 0.5003 * SPEED],
+      [134063, 2 * SPEED],
     ],
   ] as Change[][])('has an edge at every tempo change, from %o on', (...changes) => {
-    const secondsAt = mapOf([[0, 1920], ...changes]);
-    const { made } = steps([[0, 1920], ...changes]);
-    // A clip can start between two ticks.
-    for (const startTick of [0, 3.4]) {
-      const edges = made.edges(startTick, 400);
-      expect(edges[0].tick).toBe(startTick);
-      expect(edges[edges.length - 1].tick).toBe(400);
-      for (let tick = 4; tick <= 400; tick += 0.25) {
-        const i = edges.findIndex((edge) => edge.tick >= tick);
+    const secondsAt = mapOf([[0, SPEED], ...changes]);
+    const { made } = steps([[0, SPEED], ...changes]);
+    const end = 5 * STEP;
+    for (const start of [0, 1143]) {
+      const edges = made.edges(start, end);
+      expect(edges[0].units).toBe(start);
+      expect(edges[edges.length - 1].units).toBe(end);
+      for (let units = 1344; units <= end; units += 97) {
+        const i = edges.findIndex((edge) => edge.units >= units);
         const [a, b] = [edges[i - 1], edges[i]];
-        const seconds = a.seconds + ((tick - a.tick) / (b.tick - a.tick)) * (b.seconds - a.seconds);
-        expect(Math.abs(seconds - secondsAt(tick)) * RATE).toBeLessThan(0.01);
+        const seconds =
+          a.seconds + ((units - a.units) / (b.units - a.units)) * (b.seconds - a.seconds);
+        expect(Math.abs(seconds - secondsAt(units)) * RATE).toBeLessThan(0.01);
       }
     }
   });
 
   it('asks for a tempo that stays once, however many clips there are', () => {
-    const { made, tempo, refresh } = steps([[0, 1920]]);
-    made.edges(0, 80000);
+    const { made, tempo, refresh } = steps([[0, SPEED]]);
+    made.edges(0, 1000 * STEP);
     tempo.calls = 0;
-    for (let clip = 0; clip < 6; clip++) made.edges(0, 80000);
+    for (let clip = 0; clip < 6; clip++) made.edges(0, 1000 * STEP);
     expect(tempo.calls).toBe(12); // where each starts and ends
     tempo.calls = 0;
     const { stamp } = made;
     refresh();
-    // Each start, and the 13 steps on screen.
-    expect(tempo.calls).toBeLessThan(1001 + 20);
+    expect(tempo.calls).toBe(0);
     expect(made.stamp).toBe(stamp);
   });
 
-  it('asks for fewer ticks where a pixel is longer than a step', () => {
-    const { made, tempo, refresh } = steps([[0, 1920]]);
-    refresh({ ticksPerPixel: 1000 }); // steps of 640
+  it('asks for fewer places where a pixel is longer than a step', () => {
+    const { made, tempo, refresh } = steps([[0, SPEED]]);
+    refresh(12.5 * STEP); // steps of 8
     tempo.calls = 0;
-    expect(made.edges(0, 64000)).toHaveLength(101);
+    expect(made.edges(0, 800 * STEP)).toHaveLength(101);
     expect(tempo.calls).toBeLessThan(210);
   });
 
-  // Speeds whose seconds are exact, so that the ends of a step can stay the same.
-  it.each([
-    ['at a later step', [[4000, 4096]]],
-    [
-      'inside a step whose ends stay',
-      [
-        [510, 1024],
-        [520, 2048],
-      ],
-    ],
-  ] as [string, Change[]][])('finds a change behind the same callbacks %s', (name, changes) => {
-    const blip: Change[] = [
-      [490, 1024],
-      [500, 2048],
-    ];
-    const { made, tempo, refresh } = steps([[0, 2048], ...blip]);
-    made.edges(0, 8000);
-    const { stamp } = made;
-    refresh();
-    expect(made.stamp).toBe(stamp);
-    const isMoved = name.startsWith('inside');
-    const after: Change[] = [[0, 2048], ...(isMoved ? [] : blip), ...changes];
-    if (isMoved) expect(mapOf(after)(560)).toBe(tempo.secondsAt(560));
-    tempo.secondsAt = mapOf(after);
-    refresh();
-    expect(made.stamp).not.toBe(stamp);
-    expect(made.edges(0, 8000)).toEqual(steps(after).made.edges(0, 8000));
-  });
-
-  it('finds a change in a step that was even, and whose ends stay', () => {
-    const { made, tempo, refresh } = steps([[0, 2048]]);
-    made.edges(0, 8000);
+  it('is cut again for another list of tempos, and not for the same one', () => {
+    const { made, tempo, refresh } = steps([[0, SPEED]]);
+    made.edges(0, 100 * STEP);
     const { stamp } = made;
     const after: Change[] = [
-      [0, 2048],
-      [500, 1024],
-      [516, 4096],
-      [548, 2048],
+      [0, SPEED],
+      [50.3 * STEP, 2 * SPEED],
     ];
-    expect(mapOf(after)(560)).toBe(tempo.secondsAt(560));
     tempo.secondsAt = mapOf(after);
+    tempo.tempos = {};
     refresh();
     expect(made.stamp).not.toBe(stamp);
-    expect(made.edges(0, 8000)).toEqual(steps(after).made.edges(0, 8000));
-  });
-
-  it('finds a change inside a step off screen in the render that shows it', () => {
-    const blipAt = (tick: number): Change[] => [
-      [0, 2048],
-      [tick, 1024],
-      [tick + 10, 2048],
-    ];
-    const { made, tempo, refresh } = steps(blipAt(4010));
-    made.edges(0, 8000);
-    const { stamp } = made;
-    tempo.secondsAt = mapOf(blipAt(4030));
-    refresh();
-    expect(made.stamp).toBe(stamp); // ticks 0 to 1000 are on screen
-    refresh({ from: 3000, to: 4001 });
-    expect(made.stamp).not.toBe(stamp);
-    expect(made.edges(0, 8000)).toEqual(steps(blipAt(4030)).made.edges(0, 8000));
+    expect(made.edges(0, 100 * STEP)).toEqual(steps(after).made.edges(0, 100 * STEP));
   });
 
   it('has none past the end, where the tempo changes later in that step', () => {
     const { made } = steps([
-      [0, 1920],
-      [510, 960],
+      [0, SPEED],
+      [6.375 * STEP, SPEED / 2],
     ]);
-    expect(made.edges(400, 505).map(({ tick }) => tick)).toEqual(
-      expect.arrayContaining([400, 480, 505])
-    );
-    const ticks = made.edges(400, 505).map(({ tick }) => tick);
-    expect(ticks).toEqual([...new Set(ticks)].sort((a, b) => a - b));
-    expect(ticks[ticks.length - 1]).toBe(505);
-  });
-
-  it('starts again with other callbacks', () => {
-    const { made, refresh } = steps([[0, 1920]]);
-    made.edges(0, 8000);
-    const { stamp } = made;
-    refresh({ callbacks: [() => 0] });
-    expect(made.stamp).not.toBe(stamp);
+    const at = made.edges(5 * STEP, 6.3125 * STEP).map(({ units }) => units / STEP);
+    expect(at).toEqual(expect.arrayContaining([5, 6, 6.3125]));
+    expect(at).toEqual([...new Set(at)].sort((a, b) => a - b));
+    expect(at[at.length - 1]).toBe(6.3125);
   });
 });
 
 describe('TempoSteps over a tempo that glides', () => {
-  /** From 1000 ticks a second, twice as fast after 40000 ticks. */
-  const glide = (tick: number) => 40 * Math.log(1 + tick / 40000);
+  /** The units of a thousandth of a beat, near enough: the zooms are given in them. */
+  const TICK = BEAT_UNITS_PER_QUARTER / 960;
+  const END = 40000 * TICK;
+  /** From 1000 ticks a second, twice as fast at the end. */
+  const glide = (units: number) => 40 * Math.log(1 + units / END);
   function gliding(ticksPerPixel: number) {
-    const { made, tempo, refresh } = steps([[0, 1000]]);
+    const { made, tempo, refresh } = steps([[0, SPEED]]);
     tempo.secondsAt = glide;
-    refresh({ ticksPerPixel });
-    return { made, refresh, edges: () => made.edges(0, 40000) };
+    tempo.tempos = {};
+    refresh(ticksPerPixel * TICK);
+    return {
+      made,
+      refresh: (ticks: number) => refresh(ticks * TICK),
+      edges: () => made.edges(0, END),
+    };
   }
 
   it.each([0.01, 1, 20, 1000])('at %d ticks a pixel is right to a part of a pixel', (zoom) => {
     const edges = gliding(zoom).edges();
     for (let i = 1; i < edges.length; i++) {
       const [a, b] = [edges[i - 1], edges[i]];
-      const tick = (a.tick + b.tick) / 2;
-      const pixel = zoom * (glide(tick + 0.5) - glide(tick - 0.5));
-      const off = Math.abs((a.seconds + b.seconds) / 2 - glide(tick));
+      const units = (a.units + b.units) / 2;
+      const pixel = zoom * (glide(units + TICK / 2) - glide(units - TICK / 2));
+      const off = Math.abs((a.seconds + b.seconds) / 2 - glide(units));
       expect(off).toBeLessThan(1.2 * Math.max(1e-4 * pixel, 2e-8));
     }
   });
@@ -201,11 +158,11 @@ describe('TempoSteps over a tempo that glides', () => {
     const { made, refresh, edges } = gliding(20);
     edges();
     const { stamp } = made;
-    refresh({ ticksPerPixel: 79 });
+    refresh(79);
     expect(made.stamp).toBe(stamp);
-    refresh({ ticksPerPixel: 20 });
+    refresh(20);
     expect(made.stamp).toBe(stamp);
-    refresh({ ticksPerPixel: 1 });
+    refresh(1);
     expect(edges()).toEqual(gliding(1).edges());
   });
 });

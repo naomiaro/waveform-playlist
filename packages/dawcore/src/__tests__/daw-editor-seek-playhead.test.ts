@@ -12,7 +12,6 @@ function makeMockAdapter() {
       state: 'running',
       outputLatency: 0.01,
     } as unknown as AudioContext,
-    ppqn: 960,
     lookAhead: 0.1,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),

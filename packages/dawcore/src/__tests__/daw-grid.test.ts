@@ -48,10 +48,9 @@ const kindOf = (type: string) => (type === 'major' ? 'major' : 'minor');
 /** The element's styles as one line of text. */
 const styleText = () => String(DawGrid.styles).replace(/\s+/g, ' ');
 
-/** 960 ppqn at 9.6 ticks per pixel: 100 px a quarter-note beat. */
+/** 960 ticks a beat at 9.6 ticks per pixel: 100 px a quarter-note beat. */
 const AT_100_PX = {
   scaleMode: 'beats' as const,
-  ppqn: 960,
   ticksPerPixel: 9.6,
   length: 1000,
   visibleStart: 0,
@@ -80,7 +79,7 @@ describe('DawGridElement', () => {
       scaleMode: 'beats',
       length: 2000,
       ticksPerPixel: 4,
-      meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+      meterEntries: [{ beat: 0, numerator: 4, denominator: 4 }],
     });
     expect(chunksOf(el).length).toBeGreaterThan(0);
     expect(lines(el).length).toBeGreaterThan(0);
@@ -94,8 +93,7 @@ describe('DawGridElement', () => {
   it('has expected default property values', () => {
     const el = document.createElement('daw-grid');
     expect(el.ticksPerPixel).toBe(24);
-    expect(el.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
-    expect(el.ppqn).toBe(960);
+    expect(el.meterEntries).toEqual([{ beat: 0, numerator: 4, denominator: 4 }]);
     expect(el.visibleStart).toBe(0);
     expect(el.visibleEnd).toBe(window.innerWidth * 2.5);
     expect(el.length).toBe(0);
@@ -170,7 +168,7 @@ describe('<daw-grid> time mode', () => {
   });
 
   it('redraws when scaleMode changes', async () => {
-    const el = await mountGrid({ ...TIME, scaleMode: 'beats', ticksPerPixel: 9.6, ppqn: 960 });
+    const el = await mountGrid({ ...TIME, scaleMode: 'beats', ticksPerPixel: 9.6 });
     el.scaleMode = 'temporal';
     await el.updateComplete;
     expect(lines(el)).toEqual(timeTicks(2000, 0, 1000).map((t) => [t.pixel, kindOf(t.type)]));
@@ -191,7 +189,6 @@ describe('<daw-grid> lines and stripes', () => {
     const ruler = getCachedMusicalTicks({
       meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
       ticksPerPixel: 9.6,
-      ppqn: 960,
       startPixel: 0,
       endPixel: 1000,
       labelCharWidth: labelCharWidth(),
@@ -227,7 +224,6 @@ describe('<daw-grid> lines and stripes', () => {
     // 2.4 ticks per pixel: 400 px a beat. Only chunk 1 (1000 to 2000 px) is visible.
     const el = await mountGrid({
       scaleMode: 'beats',
-      ppqn: 960,
       ticksPerPixel: 2.4,
       length: 3000,
       visibleStart: 1000,
@@ -293,7 +289,7 @@ describe('<daw-grid> rebuilds a chunk only when its lines change', () => {
     const el = await mountGrid({ ...AT_100_PX, length: 3000 });
     const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
     el.height = 150;
-    el.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
+    el.meterEntries = [{ beat: 0, numerator: 4, denominator: 4 }];
     el.visibleStart = 10;
     await el.updateComplete;
     expect(build).not.toHaveBeenCalled();

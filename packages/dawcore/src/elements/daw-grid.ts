@@ -2,8 +2,9 @@ import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { guard } from 'lit/directives/guard.js';
-import type { MusicalTick, MeterEntry, BeatStripeRange, TimeTick } from '@waveform-playlist/core';
+import type { MusicalTick, MeterChange, BeatStripeRange, TimeTick } from '@waveform-playlist/core';
 import {
+  BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
@@ -14,6 +15,7 @@ import {
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
+import { meterUnits, unitsPerPixel } from '../utils/beat-view';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';
@@ -26,7 +28,7 @@ import { RootFontSizeController } from '../controllers/root-font-size-controller
  *     ticks (bar lines, or every few bars when zoomed out; the labelled time
  *     ticks in time mode) in the major colour, the other ticks in the minor
  *     colour. Time mode reads `samplesPerPixel` and `sampleRate`; beats mode
- *     reads `ticksPerPixel`, `ppqn` and `meterEntries`.
+ *     reads `ticksPerPixel` and `meterEntries`.
  *   - **Stripes** (beats mode only) on every other beat, counted from each
  *     meter segment's first beat, in segments whose beat is 12 px or more and
  *     under 512 px.
@@ -61,10 +63,9 @@ export class DawGridElement extends LitElement {
   @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
   @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
   @property({ type: Number, attribute: false }) ticksPerPixel = 24;
-  @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [
-    { tick: 0, numerator: 4, denominator: 4 },
+  @property({ attribute: false }) meterEntries: readonly MeterChange[] = [
+    { beat: 0, numerator: 4, denominator: 4 },
   ];
-  @property({ type: Number, attribute: false }) ppqn = 960;
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   @property({ type: Number, attribute: false }) length = 0;
@@ -154,9 +155,9 @@ export class DawGridElement extends LitElement {
       return;
     }
     const range = {
-      meterEntries: this.meterEntries,
-      ticksPerPixel: this.ticksPerPixel,
-      ppqn: this.ppqn,
+      meterEntries: meterUnits(this.meterEntries),
+      ticksPerPixel: unitsPerPixel(this),
+      ppqn: BEAT_UNITS_PER_QUARTER,
       startPixel,
       endPixel,
     };
@@ -174,8 +175,7 @@ export class DawGridElement extends LitElement {
       this.sampleRate,
       this.ticksPerPixel,
       // By value: the editor derives a new list from its time signature on every render.
-      this.meterEntries.map((m) => `${m.tick}:${m.numerator}/${m.denominator}`).join(),
-      this.ppqn,
+      this.meterEntries.map((m) => `${m.beat}:${m.numerator}/${m.denominator}`).join(),
       this.length,
     ];
     return html`

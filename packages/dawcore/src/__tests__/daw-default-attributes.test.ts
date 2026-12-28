@@ -49,12 +49,12 @@ describe("a refused value keeps the page's text (#976)", () => {
     expect(el.getAttribute('start')).toBe('abc');
   });
 
-  it.each(['start-tick', 'end-tick'])('<daw-annotation %s="abc">', async (attribute) => {
+  it.each(['start-beat', 'end-beat'])('<daw-annotation %s="abc">', async (attribute) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const el = await connect<HTMLElement & Record<string, unknown>>(
       `<daw-annotation start="1" end="2" ${attribute}="abc"></daw-annotation>`
     );
-    expect(el[attribute === 'start-tick' ? 'startTick' : 'endTick']).toBeNull();
+    expect(el[attribute === 'start-beat' ? 'startBeat' : 'endBeat']).toBeNull();
     expect(el.getAttribute(attribute)).toBe('abc');
   });
 
@@ -98,43 +98,43 @@ describe('removing the attribute goes back to the default (#976)', () => {
   });
 });
 
-describe('<daw-annotation start-tick> / end-tick: no default, never written (#976, #983)', () => {
+describe('<daw-annotation start-beat> / end-beat: no default, never written (#976, #983)', () => {
   type Annotation = HTMLElement & {
-    startTick: number | null;
-    endTick: number | null;
+    startBeat: number | null;
+    endBeat: number | null;
     updateComplete: Promise<unknown>;
   };
 
   it("a value from the attribute keeps the page's text as written", async () => {
     const el = await connect<Annotation>(
-      '<daw-annotation start="1" end="2" start-tick="0960" end-tick="1920"></daw-annotation>'
+      '<daw-annotation start="1" end="2" start-beat="1.0" end-beat="2"></daw-annotation>'
     );
-    expect(el.startTick).toBe(960);
-    expect(el.getAttribute('start-tick')).toBe('0960');
+    expect(el.startBeat).toBe(1);
+    expect(el.getAttribute('start-beat')).toBe('1.0');
   });
 
   it('removing the attribute after a value goes back to null', async () => {
     const el = await connect<Annotation>(
-      '<daw-annotation start="1" end="2" start-tick="960" end-tick="1920"></daw-annotation>'
+      '<daw-annotation start="1" end="2" start-beat="1" end-beat="2"></daw-annotation>'
     );
-    expect(el.startTick).toBe(960);
-    el.removeAttribute('start-tick');
+    expect(el.startBeat).toBe(1);
+    el.removeAttribute('start-beat');
     await el.updateComplete;
-    expect(el.startTick).toBeNull();
-    expect(el.endTick).toBe(1920);
+    expect(el.startBeat).toBeNull();
+    expect(el.endBeat).toBe(2);
   });
 
   it.each([
-    ['startTick', 'start-tick'],
-    ['endTick', 'end-tick'],
+    ['startBeat', 'start-beat'],
+    ['endBeat', 'end-beat'],
   ] as const)(
     'a set of %s changes the declaration and writes no %s',
     async (property, attribute) => {
-      vi.spyOn(console, 'warn').mockImplementation(() => {}); // a lone tick
+      vi.spyOn(console, 'warn').mockImplementation(() => {}); // a lone beat
       const el = await connect<Annotation>('<daw-annotation start="1" end="2"></daw-annotation>');
-      el[property] = 480;
+      el[property] = 0.5;
       await el.updateComplete;
-      expect(el[property]).toBe(480);
+      expect(el[property]).toBe(0.5);
       expect(el.hasAttribute(attribute)).toBe(false);
       el[property] = null;
       await el.updateComplete;
@@ -145,27 +145,27 @@ describe('<daw-annotation start-tick> / end-tick: no default, never written (#97
 
   it("a set from code to the value held keeps the page's text, as input.value does", async () => {
     const el = await connect<Annotation>(
-      '<daw-annotation start="1" end="2" start-tick="0960" end-tick="1920"></daw-annotation>'
+      '<daw-annotation start="1" end="2" start-beat="1.0" end-beat="2"></daw-annotation>'
     );
-    el.startTick = 960;
+    el.startBeat = 1;
     await el.updateComplete;
-    expect(el.startTick).toBe(960);
-    expect(el.getAttribute('start-tick')).toBe('0960');
+    expect(el.startBeat).toBe(1);
+    expect(el.getAttribute('start-beat')).toBe('1.0');
   });
 
   it('an attribute change is one daw-annotation-update', async () => {
     // The update event is the track's: the element is live in a track.
     const track = await connect<HTMLElement>(
-      '<daw-annotation-track><daw-annotation start="1" end="2" start-tick="960" end-tick="1920"></daw-annotation></daw-annotation-track>'
+      '<daw-annotation-track><daw-annotation start="1" end="2" start-beat="1" end-beat="2"></daw-annotation></daw-annotation-track>'
     );
     const el = track.firstElementChild as Annotation;
     let updates = 0;
     el.addEventListener('daw-annotation-update', () => updates++);
-    el.setAttribute('start-tick', '240');
+    el.setAttribute('start-beat', '0.25');
     await el.updateComplete;
     await tick();
-    expect(el.startTick).toBe(240);
-    expect(el.getAttribute('start-tick')).toBe('240');
+    expect(el.startBeat).toBe(0.25);
+    expect(el.getAttribute('start-beat')).toBe('0.25');
     expect(updates).toBe(1);
   });
 });

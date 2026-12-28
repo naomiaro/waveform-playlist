@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import { AnnotationController } from '../controllers/annotation-controller';
-import { DEFAULT_ANNOTATION_LANE_HEIGHT } from '@waveform-playlist/core';
+import { DEFAULT_ANNOTATION_LANE_HEIGHT, type SongTempo } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
+import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -18,8 +19,7 @@ function makeHost() {
     removeController: ReturnType<typeof vi.fn>;
     requestUpdate: ReturnType<typeof vi.fn>;
     updateComplete: Promise<boolean>;
-    _hasAnnotationTempo: boolean;
-    _ticksToSeconds: ReturnType<typeof vi.fn>;
+    _songTempo: () => SongTempo;
     _annotationTrackDropped: ReturnType<typeof vi.fn>;
     _isAnnotationEdgeHeld: boolean;
     _annotationsChanged: ReturnType<typeof vi.fn>;
@@ -33,8 +33,7 @@ function makeHost() {
     removeController: vi.fn(),
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
-    _hasAnnotationTempo: true,
-    _ticksToSeconds: vi.fn((t: number) => t / 960), // 60 BPM at ppqn 960 → 1 beat = 1 second
+    _songTempo: () => songTempo(60), // a beat a second
     _annotationTrackDropped: vi.fn(),
     _isAnnotationEdgeHeld: false,
     _annotationsChanged: vi.fn(),
@@ -69,30 +68,30 @@ describe('AnnotationController', () => {
 
   it("the tempo sweep's write leaves the page's waiting sets waiting for the end of the task (#960)", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const ticks = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
-    ticks.innerHTML =
-      '<daw-annotation id="a" start="0" end="1" start-tick="0" end-tick="960">A</daw-annotation>' +
-      '<daw-annotation id="b" start="1" end="2" start-tick="960" end-tick="1920">B</daw-annotation>' +
-      '<daw-annotation id="c" start="2" end="3" start-tick="1920" end-tick="2880">C</daw-annotation>';
-    host.appendChild(ticks);
+    const inBeats = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
+    inBeats.innerHTML =
+      '<daw-annotation id="a" start="0" end="1" start-beat="0" end-beat="1">A</daw-annotation>' +
+      '<daw-annotation id="b" start="1" end="2" start-beat="1" end-beat="2">B</daw-annotation>' +
+      '<daw-annotation id="c" start="2" end="3" start-beat="2" end-beat="3">C</daw-annotation>';
+    host.appendChild(inBeats);
     await flush();
-    controller.handleTrackConnected(ticks);
+    controller.handleTrackConnected(inBeats);
     await flush();
     const el = (id: string) =>
-      ticks.querySelector('#' + id) as HTMLElement & { startTick: number; endTick: number };
-    el('a').endTick = 1440; // waits for b to move
-    el('c').startTick = 2880; // lands, and the sweep writes its seconds
-    el('c').endTick = 3840;
+      inBeats.querySelector('#' + id) as HTMLElement & { startBeat: number; endBeat: number };
+    el('a').endBeat = 1.5; // waits for b to move
+    el('c').startBeat = 3; // lands, and the sweep writes its seconds
+    el('c').endBeat = 4;
     await Promise.resolve();
     await Promise.resolve();
-    el('b').startTick = 1920; // makes room for a, later in the same task
-    el('b').endTick = 2880;
+    el('b').startBeat = 2; // makes room for a, later in the same task
+    el('b').endBeat = 3;
     await flush();
     await flush();
-    expect(ticks.annotations.map((x) => [x.id, x.startTick, x.endTick, x.end])).toEqual([
-      ['a', 0, 1440, 1.5],
-      ['b', 1920, 2880, 3],
-      ['c', 2880, 3840, 4],
+    expect(inBeats.annotations.map((x) => [x.id, x.startBeat, x.endBeat, x.end])).toEqual([
+      ['a', 0, 1.5, 1.5],
+      ['b', 2, 3, 3],
+      ['c', 3, 4, 4],
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -175,9 +174,12 @@ describe('AnnotationController', () => {
 
   it('the sweep skips NaN with a warning and does not loop', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // 960 ticks give NaN, 4800 give -1; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 960 ? NaN : t === 4800 ? -1 : t / 960));
-    const tickEl = (id: string, startTick: number, endTick: number) => {
+    // Beat 1 gives NaN, beat 5 gives -1; any other beat is as many seconds.
+    host._songTempo = () => ({
+      ...songTempo(60),
+      beatToSeconds: (beat) => (beat === 1 ? NaN : beat === 5 ? -1 : beat),
+    });
+    const beatEl = (id: string, startBeat: number, endBeat: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
         end: number;
@@ -185,12 +187,12 @@ describe('AnnotationController', () => {
       el.id = id;
       el.setAttribute('start', '2');
       el.setAttribute('end', '4');
-      el.setAttribute('start-tick', String(startTick));
-      el.setAttribute('end-tick', String(endTick));
+      el.setAttribute('start-beat', String(startBeat));
+      el.setAttribute('end-beat', String(endBeat));
       return el;
     };
-    const t = tickEl('t', 0, 960); // only the end is unusable
-    const u = tickEl('u', 4800, 5760); // only the start is unusable
+    const t = beatEl('t', 0, 1); // only the end is unusable
+    const u = beatEl('u', 5, 6); // only the start is unusable
     // In place of the seconds-based fixture: a track is all of one kind (#960).
     track.replaceChildren(t, u);
     await flush();
@@ -201,29 +203,32 @@ describe('AnnotationController', () => {
     off();
     expect(commits).not.toHaveBeenCalled();
     expect([t.start, t.end, u.start, u.end]).toEqual([2, 4, 2, 4]);
-    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
+    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('beat'));
     expect(messages).toEqual([
-      '[dawcore] daw-annotation "t": tick-to-seconds gave NaN — seconds left as they are',
-      '[dawcore] daw-annotation "u": tick-to-seconds gave -1 — seconds left as they are',
+      '[dawcore] daw-annotation "t": beat-to-seconds gave NaN — seconds left as they are',
+      '[dawcore] daw-annotation "u": beat-to-seconds gave -1 — seconds left as they are',
     ]);
   });
 
   it('the sweep leaves out a result at or past the clip-time limit; the others still get theirs (#1141)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    // 9600 ticks give the limit itself; anything else is 960 ticks per second.
-    host._ticksToSeconds = vi.fn((t: number) => (t === 9600 ? 2 ** 22 : t / 960));
-    const tickEl = (id: string, startTick: number, endTick: number) => {
+    // Beat 10 gives the limit itself; any other beat is as many seconds.
+    host._songTempo = () => ({
+      ...songTempo(60),
+      beatToSeconds: (beat) => (beat === 10 ? 2 ** 22 : beat),
+    });
+    const beatEl = (id: string, startBeat: number, endBeat: number) => {
       const el = document.createElement('daw-annotation') as HTMLElement & {
         start: number;
         end: number;
       };
       el.id = id;
-      el.setAttribute('start-tick', String(startTick));
-      el.setAttribute('end-tick', String(endTick));
+      el.setAttribute('start-beat', String(startBeat));
+      el.setAttribute('end-beat', String(endBeat));
       return el;
     };
-    const ok = tickEl('ok', 960, 1920);
-    const over = tickEl('over', 4800, 9600);
+    const ok = beatEl('ok', 1, 2);
+    const over = beatEl('over', 5, 10);
     track.replaceChildren(ok, over);
     await flush();
     const overBefore = [over.start, over.end];
@@ -231,26 +236,26 @@ describe('AnnotationController', () => {
     expect([ok.start, ok.end]).toEqual([1, 2]);
     // Both of its seconds are left as they were, the start too.
     expect([over.start, over.end]).toEqual(overBefore);
-    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('tick'));
+    const messages = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('beat'));
     expect(messages).toEqual([
-      `[dawcore] daw-annotation "over": tick-to-seconds gave ${2 ** 22} — seconds left as they are`,
+      `[dawcore] daw-annotation "over": beat-to-seconds gave ${2 ** 22} — seconds left as they are`,
     ]);
   });
 
-  it('derives seconds caches for tick-based annotations (write-only-on-change)', async () => {
-    const tickEl = document.createElement('daw-annotation') as HTMLElement & {
-      startTick: number | null;
-      endTick: number | null;
+  it('derives seconds caches for beat-based annotations (write-only-on-change)', async () => {
+    const beatEl = document.createElement('daw-annotation') as HTMLElement & {
+      startBeat: number | null;
+      endBeat: number | null;
       start: number;
       end: number;
     };
-    tickEl.setAttribute('start-tick', '960');
-    tickEl.setAttribute('end-tick', '2880');
-    track.replaceChildren(tickEl); // a track is all of one kind (#960)
+    beatEl.setAttribute('start-beat', '1');
+    beatEl.setAttribute('end-beat', '3');
+    track.replaceChildren(beatEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
-    expect(tickEl.start).toBe(1); // 960 / 960
-    expect(tickEl.end).toBe(3);
+    expect(beatEl.start).toBe(1);
+    expect(beatEl.end).toBe(3);
     // Second sweep with unchanged tempo: no writes → no update events.
     const spy = vi.fn();
     host.addEventListener('daw-annotation-update', spy);
@@ -261,24 +266,24 @@ describe('AnnotationController', () => {
   });
 
   it('re-derives when the conversion changes (BPM change)', async () => {
-    const tickEl = document.createElement('daw-annotation') as HTMLElement & {
+    const beatEl = document.createElement('daw-annotation') as HTMLElement & {
       start: number;
       end: number;
     };
-    tickEl.setAttribute('start-tick', '960');
-    tickEl.setAttribute('end-tick', '1920');
-    track.replaceChildren(tickEl); // a track is all of one kind (#960)
+    beatEl.setAttribute('start-beat', '1');
+    beatEl.setAttribute('end-beat', '2');
+    track.replaceChildren(beatEl); // a track is all of one kind (#960)
     await flush();
     controller.deriveSecondsCaches();
-    expect(tickEl.start).toBe(1);
-    host._ticksToSeconds = vi.fn((t: number) => t / 1920); // 120 BPM
+    expect(beatEl.start).toBe(1);
+    host._songTempo = () => songTempo(120);
     controller.deriveSecondsCaches();
-    expect(tickEl.start).toBe(0.5);
-    expect(tickEl.end).toBe(1);
+    expect(beatEl.start).toBe(0.5);
+    expect(beatEl.end).toBe(1);
   });
 
-  it('boxGeometry uses tick math when ticksPerPixel is provided and data is tick-based', () => {
-    const a = { id: 'x', start: 1, end: 3, lines: [''], startTick: 960, endTick: 3840 };
+  it('boxGeometry uses the beats when ticksPerPixel is provided and data is beat-based', () => {
+    const a = { id: 'x', start: 1, end: 3, lines: [''], startBeat: 1, endBeat: 4 };
     // ticksPerPixel 10 → left round(96), width round(384) - 96 = 288.
     expect(controller.boxGeometry(a, 1024, 48000, 10)).toEqual({ left: 96, width: 288 });
     // Seconds-based data ignores ticksPerPixel (falls back to seconds math).

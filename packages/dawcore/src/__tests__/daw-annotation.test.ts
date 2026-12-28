@@ -115,51 +115,51 @@ describe('<daw-annotation> pending (not in a track)', () => {
     expect(events).toEqual(['connected']);
   });
 
-  it('parses start-tick/end-tick and reports isTickBased', async () => {
-    el.setAttribute('start-tick', '960');
-    el.setAttribute('end-tick', '1920');
+  it('parses start-beat/end-beat and reports isBeatBased', async () => {
+    el.setAttribute('start-beat', '1');
+    el.setAttribute('end-beat', '2');
     document.body.appendChild(el);
     await flush();
-    expect(el.startTick).toBe(960);
-    expect(el.endTick).toBe(1920);
-    expect(el.isTickBased).toBe(true);
-    expect(el.toAnnotationData().startTick).toBe(960);
-    expect(el.toAnnotationData().endTick).toBe(1920);
+    expect(el.startBeat).toBe(1);
+    expect(el.endBeat).toBe(2);
+    expect(el.isBeatBased).toBe(true);
+    expect(el.toAnnotationData().startBeat).toBe(1);
+    expect(el.toAnnotationData().endBeat).toBe(2);
   });
 
-  it('is not tick-based without tick attributes, and omits tick fields', async () => {
+  it('is not beat-based without beat attributes, and omits the beats', async () => {
     document.body.appendChild(el);
     await flush();
-    expect(el.isTickBased).toBe(false);
-    expect('startTick' in el.toAnnotationData()).toBe(false);
+    expect(el.isBeatBased).toBe(false);
+    expect('startBeat' in el.toAnnotationData()).toBe(false);
   });
 
-  it('rejects invalid tick values with a warning', async () => {
+  it('rejects invalid beats with a warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     document.body.appendChild(el);
     await flush();
-    el.startTick = 960;
-    el.endTick = 1920;
-    el.startTick = -5; // rejected
-    el.startTick = 1.5; // rejected (non-integer)
-    el.startTick = NaN; // rejected
-    expect(el.startTick).toBe(960);
+    el.startBeat = 1;
+    el.endBeat = 2;
+    el.startBeat = -5; // rejected
+    el.startBeat = Infinity; // rejected
+    el.startBeat = NaN; // rejected
+    expect(el.startBeat).toBe(1);
     expect(warn).toHaveBeenCalledTimes(3);
   });
 
-  it('warns once when exactly one tick attribute is set', async () => {
+  it('warns once when exactly one beat attribute is set', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    el.setAttribute('start-tick', '960');
+    el.setAttribute('start-beat', '1');
     document.body.appendChild(el);
     await flush();
     await (el as unknown as Updating).updateComplete;
-    expect(el.isTickBased).toBe(false);
-    expect('startTick' in el.toAnnotationData()).toBe(false); // seconds-based until both
+    expect(el.isBeatBased).toBe(false);
+    expect('startBeat' in el.toAnnotationData()).toBe(false); // seconds-based until both
     expect(warn).toHaveBeenCalledTimes(1);
-    // Setting the second tick clears the half-configured state; no repeat warn.
-    el.endTick = 1920;
+    // Setting the second beat clears the half-configured state; no repeat warn.
+    el.endBeat = 2;
     await (el as unknown as Updating).updateComplete;
-    expect(el.isTickBased).toBe(true);
+    expect(el.isBeatBased).toBe(true);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -175,27 +175,27 @@ describe('<daw-annotation> pending (not in a track)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {}); // a lone tick
     el.start = 4;
     el.end = 5;
-    el.startTick = 10;
+    el.startBeat = 10 / 960;
     await (el as unknown as Updating).updateComplete;
     expect(el.start).toBe(4);
     expect(el.end).toBe(5);
-    expect(el.startTick).toBe(10);
+    expect(el.startBeat).toBe(10 / 960);
     // The declaration changed, the markup did not.
     expect(el.getAttribute('start')).toBe('1');
     expect(el.getAttribute('end')).toBe('2');
-    expect(el.hasAttribute('start-tick')).toBe(false);
+    expect(el.hasAttribute('start-beat')).toBe(false);
     // It enters with what it declares now.
     const track = await makeTrack('');
     track.appendChild(el);
     expect(track.annotations).toEqual([
-      { id: 'p', start: 4, end: 5, startTick: 10, lines: ['one'] },
+      { id: 'p', start: 4, end: 5, startBeat: 10 / 960, lines: ['one'] },
     ]);
   });
 });
 
 describe('<daw-annotation> live (entered in its track)', () => {
   let track: DawAnnotationTrackElement;
-  /** A tick-based track: a track's annotations are all of one kind (#960). */
+  /** A beat-based track: a track's annotations are all of one kind (#960). */
   let ticks: DawAnnotationTrackElement;
   let a: DawAnnotationElement;
   let warn: MockInstance<typeof console.warn>;
@@ -207,7 +207,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
         '<daw-annotation id="s" start="3" end="4">second</daw-annotation>'
     );
     ticks = await makeTrack(
-      '<daw-annotation id="t" start="3" end="4" start-tick="2880" end-tick="3840">tick</daw-annotation>'
+      '<daw-annotation id="t" start="3" end="4" start-beat="3" end-beat="4">tick</daw-annotation>'
     );
     a = child(track, 'a');
   });
@@ -245,30 +245,30 @@ describe('<daw-annotation> live (entered in its track)', () => {
   it("a refused value changes nothing and keeps the page's text", async () => {
     a.start = -1;
     a.setAttribute('end', 'abc');
-    a.startTick = 1.5;
+    a.startBeat = -1.5;
     await (a as unknown as Updating).updateComplete;
     expect(warn).toHaveBeenCalledTimes(3);
     expect(a.start).toBe(1);
     expect(a.end).toBe(2);
-    expect(a.startTick).toBeNull();
+    expect(a.startBeat).toBeNull();
     expect(track.annotations[0]).toEqual({ id: 'a', start: 1, end: 2, lines: ['one'] });
     expect(a.getAttribute('start')).toBe('1');
     expect(a.getAttribute('end')).toBe('abc');
-    expect(a.hasAttribute('start-tick')).toBe(false);
+    expect(a.hasAttribute('start-beat')).toBe(false);
   });
 
-  it('seconds set on a tick-based annotation in an editor is refused with a warning; outside an editor it is a request', async () => {
+  it('seconds set on a beat-based annotation in an editor is refused with a warning; outside an editor it is a request', async () => {
     const t = child(ticks, 't');
     ticks._isDrawnByEditor = true;
     t.start = 3.5;
     t.setAttribute('end', '5');
-    // Until the end of the task a tick set may still make the seconds its own.
+    // Until the end of the task a beat set may still make the seconds its own.
     expect(t.start).toBe(3.5);
     await flush();
     expect(t.start).toBe(3);
     expect(t.end).toBe(4);
     const derived = warn.mock.calls.filter((call) =>
-      String(call[0]).includes('derived from start-tick/end-tick in an editor')
+      String(call[0]).includes('derived from start-beat/end-beat in an editor')
     );
     expect(derived).toHaveLength(1); // once per element
     expect(String(derived[0][0])).toContain('daw-annotation "t"');
@@ -280,48 +280,48 @@ describe('<daw-annotation> live (entered in its track)', () => {
     ticks._isDrawnByEditor = false;
     t.start = 3.5;
     expect(t.start).toBe(3.5);
-    expect(t.startTick).toBe(2880);
+    expect(t.startBeat).toBe(3);
   });
 
-  it('clearing a tick makes it seconds-based at its current seconds', async () => {
+  it('clearing a beat makes it seconds-based at its current seconds', async () => {
     // The only annotation of its track: it may change kind (#960).
     const t = child(ticks, 't');
-    expect(t.isTickBased).toBe(true);
-    t.startTick = null;
+    expect(t.isBeatBased).toBe(true);
+    t.startBeat = null;
     await (t as unknown as Updating).updateComplete; // the half state is checked after the task's sets
-    expect(t.isTickBased).toBe(false);
-    expect(t.startTick).toBeNull();
+    expect(t.isBeatBased).toBe(false);
+    expect(t.startBeat).toBeNull();
     expect(t.start).toBe(3);
     expect(t.end).toBe(4);
     const data = ticks.annotations.find((x) => x.id === 't')!;
-    expect('startTick' in data).toBe(false);
-    expect(data.endTick).toBe(3840); // the store keeps a lone tick
+    expect('startBeat' in data).toBe(false);
+    expect(data.endBeat).toBe(4); // the store keeps a lone beat
     const half = warn.mock.calls.filter((call) => String(call[0]).includes('only one of'));
     expect(half).toHaveLength(1);
     expect(String(half[0][0])).toContain('daw-annotation "t"');
-    t.removeAttribute('end-tick');
+    t.removeAttribute('end-beat');
     expect(ticks.annotations.find((x) => x.id === 't')).toEqual({
       id: 't',
       start: 3,
       end: 4,
       lines: ['tick'],
     });
-    expect(t.getAttribute('start-tick')).toBe('2880');
+    expect(t.getAttribute('start-beat')).toBe('3');
   });
 
-  it('a two-step tick set in one task passes through the half state without a warning', async () => {
+  it('a two-step beat set in one task passes through the half state without a warning', async () => {
     // Each the only annotation of its track: it may change kind (#960).
     const solo = await makeTrack('<daw-annotation id="o" start="1" end="2">o</daw-annotation>');
     const o = child(solo, 'o');
     const t = child(ticks, 't');
-    o.startTick = 100;
-    o.endTick = 200; // seconds-based -> tick-based
-    t.startTick = null;
-    t.endTick = null; // tick-based -> seconds-based
+    o.startBeat = 0.1;
+    o.endBeat = 0.2; // seconds-based -> beat-based
+    t.startBeat = null;
+    t.endBeat = null; // beat-based -> seconds-based
     await (o as unknown as Updating).updateComplete;
     await (t as unknown as Updating).updateComplete;
-    expect(o.isTickBased).toBe(true);
-    expect(t.isTickBased).toBe(false);
+    expect(o.isBeatBased).toBe(true);
+    expect(t.isBeatBased).toBe(false);
     expect(warn.mock.calls.filter((c) => String(c[0]).includes('only one of'))).toEqual([]);
   });
 
@@ -342,7 +342,7 @@ describe('<daw-annotation> live (entered in its track)', () => {
     t.end = 4.5;
     other.append(fragment);
     expect(other.annotations).toEqual([
-      { id: 't', start: 3.25, end: 4.5, startTick: 2880, endTick: 3840, lines: ['tick'] },
+      { id: 't', start: 3.25, end: 4.5, startBeat: 3, endBeat: 4, lines: ['tick'] },
     ]);
     expect(t.getAttribute('end')).toBe('4');
   });
@@ -369,15 +369,15 @@ describe('<daw-annotation> live (entered in its track)', () => {
     expect((spy.mock.calls[0][0] as CustomEvent).target).toBe(a);
   });
 
-  it('dispatches daw-annotation-update on a live tick change', async () => {
+  it('dispatches daw-annotation-update on a live beat change', async () => {
     const t = child(ticks, 't');
     const spy = vi.fn();
     ticks.addEventListener('daw-annotation-update', spy);
-    t.endTick = 4800;
+    t.endBeat = 5;
     await flush();
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(t.endTick).toBe(4800);
-    expect(t.getAttribute('end-tick')).toBe('3840');
+    expect(t.endBeat).toBe(5);
+    expect(t.getAttribute('end-beat')).toBe('4');
   });
 
   it('a live element removed and added back in a later task enters from its declaration', async () => {
@@ -467,7 +467,7 @@ describe('<daw-annotation> writes no attribute (#983)', () => {
     host.innerHTML =
       '<daw-annotation-track editable link-endpoints>' +
       '<daw-annotation id="a" start="0" end="2">A</daw-annotation>' +
-      '<daw-annotation id="b" start="2" end="4" start-tick="1920" end-tick="3840">B</daw-annotation>' +
+      '<daw-annotation id="b" start="2" end="4" start-beat="2" end-beat="4">B</daw-annotation>' +
       '<daw-annotation start="5" end="abc">C</daw-annotation>' +
       '</daw-annotation-track>';
     const before = host.innerHTML;
@@ -478,9 +478,9 @@ describe('<daw-annotation> writes no attribute (#983)', () => {
     const b = child(track, 'b');
     a.start = 0.5;
     a.end = 1.5;
-    b.startTick = 2000;
-    b.endTick = null;
-    b.startTick = null;
+    b.startBeat = 2000 / 960;
+    b.endBeat = null;
+    b.startBeat = null;
     a.id = 'a';
     track.activeAnnotationId = 'a';
     track.moveEndBoundary(100);
