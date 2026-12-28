@@ -1103,6 +1103,11 @@ export class DawEditorElement
     timeSignature: DEFAULT_TIME_SIGNATURE,
     meterEntries: undefined,
   };
+  /** `bpm` is the first of these only: a change of a later one is drawn too. */
+  private get _songTempos(): MusicalTime['tempos'] {
+    return this._arrangement.musicalTime.tempos;
+  }
+  private _heardTempos: MusicalTime['tempos'] | null = null;
   /** The arrangement's musical time may be another: what reads it is drawn
    *  again, and the seconds of tick-based annotations follow the tempo (#983). */
   private _hearMusicalTime(): void {
@@ -1120,6 +1125,9 @@ export class DawEditorElement
       this.requestUpdate('meterEntries', old.meterEntries);
     }
     this.requestUpdate('bpm', old.bpm);
+    const tempos = this._heardTempos;
+    this._heardTempos = this._songTempos;
+    if (tempos !== this._heardTempos) this.requestUpdate('_songTempos', tempos);
   }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
@@ -2676,7 +2684,10 @@ export class DawEditorElement
     if (this.scaleMode !== 'beats') return this.samplesPerPixel;
     return (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm);
   }
-  /** Convert seconds to ticks — uses callback if provided, otherwise single-BPM fallback. */
+  /**
+   * Seconds to ticks of what is drawn, played and snapped to: by the page's callback,
+   * else by the song's tempos. (By `bpm` where the page gave only the other callback.)
+   */
   _secondsToTicks(seconds: number): number {
     if (this.secondsToTicks) {
       if (!this.ticksToSeconds && !this._warnedMissingTicksToSeconds) {
@@ -2687,9 +2698,9 @@ export class DawEditorElement
       }
       return this.secondsToTicks(seconds);
     }
-    return (seconds * this.bpm * this.ppqn) / 60;
+    return this._songTempo?.secondsToTicks(seconds) ?? (seconds * this.bpm * this.ppqn) / 60;
   }
-  /** Convert ticks to seconds — uses callback if provided, otherwise single-BPM fallback. */
+  /** The other way round. */
   _ticksToSeconds(ticks: number): number {
     if (this.ticksToSeconds) {
       if (!this.secondsToTicks && !this._warnedMissingSecondsToTicks) {
@@ -2700,20 +2711,7 @@ export class DawEditorElement
       }
       return this.ticksToSeconds(ticks);
     }
-    return (ticks * 60) / (this.bpm * this.ppqn);
-  }
-  /**
-   * The conversions of tick-based annotations (#1099): the page's callbacks,
-   * else the arrangement's tempos, which place the clips, else one bpm. While there is no
-   * `_hasAnnotationTempo` that bpm serves only an annotation that has no
-   * seconds yet. The rest of the editor draws and snaps by `_secondsToTicks` /
-   * `_ticksToSeconds`, which know one bpm without callbacks.
-   */
-  _annotationSecondsToTicks(seconds: number): number {
-    return this._playedTempo?.secondsToTicks(seconds) ?? this._secondsToTicks(seconds);
-  }
-  _annotationTicksToSeconds(ticks: number): number {
-    return this._playedTempo?.ticksToSeconds(ticks) ?? this._ticksToSeconds(ticks);
+    return this._songTempo?.ticksToSeconds(ticks) ?? (ticks * 60) / (this.bpm * this.ppqn);
   }
   /**
    * There is a tempo for tick-based annotations. None between two engines, unless
@@ -2726,7 +2724,7 @@ export class DawEditorElement
     return !this._isBetweenEngines || this._hasTickCallbacks;
   }
   /** The arrangement's tempo in ticks of `ppqn`: none while the page gives a callback. */
-  private get _playedTempo(): TempoConversions | null {
+  private get _songTempo(): TempoConversions | null {
     if (this.secondsToTicks || this.ticksToSeconds) return null;
     const time = this._arrangement.musicalTime;
     const ppqn = this._ppqn;
@@ -2736,7 +2734,7 @@ export class DawEditorElement
     this._tempoRead = { time, ppqn, tempo };
     return tempo;
   }
-  /** Read for every annotation of a sweep: a long list of tempos is prepared once. */
+  /** Read for every clip of a render: a long list of tempos is prepared once. */
   private _tempoRead: {
     readonly time: MusicalTime;
     readonly ppqn: number;
@@ -3884,7 +3882,8 @@ export class DawEditorElement
       (changedProperties.has('samplesPerPixel') ||
         changedProperties.has('ticksPerPixel') ||
         changedProperties.has('bpm') ||
-        changedProperties.has('secondsToTicks')) &&
+        changedProperties.has('secondsToTicks') ||
+        changedProperties.has('_songTempos')) &&
       this._playback.getSnapshot().kind === 'playing'
     ) {
       this._startPlayhead();
@@ -3910,6 +3909,7 @@ export class DawEditorElement
       changedProperties.has('bpm') ||
       changedProperties.has('scaleMode') ||
       changedProperties.has('secondsToTicks') ||
+      changedProperties.has('_songTempos') ||
       changedProperties.has('mono') ||
       regenerateChanged;
     if (peaksInputChanged) this._peaksFiles.recut();
@@ -7810,17 +7810,18 @@ export class DawEditorElement
 
   /** Whether the pixels of one clip can be of different lengths. */
   private get _hasTempoSegments(): boolean {
-    return this.scaleMode === 'beats' && Boolean(this.secondsToTicks);
+    const isSteady = this._songTempos.length < 2 && !this.secondsToTicks;
+    return this.scaleMode === 'beats' && !isSteady;
   }
 
-  /** Where the tempo changes, asked of the page's callbacks once for all clips. */
+  /** Where the tempo changes, asked once for all clips. */
   private readonly _tempoSteps = new TempoSteps((tick) => this._ticksToSeconds(tick));
 
   private _refreshTempoSteps(): void {
     if (!this._hasTempoSegments) return;
     const { ticksPerPixel, secondsToTicks, ticksToSeconds } = this;
     this._tempoSteps.refresh({
-      callbacks: [secondsToTicks, ticksToSeconds],
+      callbacks: [secondsToTicks, ticksToSeconds, this._songTempo],
       ticksPerPixel,
       from: this._viewport.visibleStart * ticksPerPixel,
       to: this._viewport.visibleEnd * ticksPerPixel,
@@ -7923,8 +7924,7 @@ export class DawEditorElement
   }
 
   /**
-   * What to draw of a clip under a tempo that can change (`secondsToTicks`, in
-   * beats mode), as wide as its box: the pixels of it are of different lengths, so
+   * What to draw of a clip under a tempo that can change, in beats mode, as wide as its box: the pixels of it are of different lengths, so
    * it is cut in stretches of even tempo. Undefined in another mode, and where there
    * is nothing to cut.
    */

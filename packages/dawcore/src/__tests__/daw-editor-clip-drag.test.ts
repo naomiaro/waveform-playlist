@@ -195,7 +195,7 @@ describe('a clip moved over a tempo change in beats mode', () => {
   }
 
   /** Clip B (2 to 3 s, beats 4 to 6) under 120 bpm, and 60 bpm from beat 8 (4 s), at 10 ticks per pixel. */
-  async function setupBeats() {
+  async function setupBeats(hasCallbacks = false) {
     const { editor, b } = await setup();
     editor.setAttribute('scale-mode', 'beats');
     editor.setAttribute('ticks-per-pixel', '10');
@@ -208,17 +208,21 @@ describe('a clip moved over a tempo change in beats mode', () => {
       ],
       meters: [],
     });
-    // The view draws several tempos with the callbacks of the page.
     const { secondsToTicks, ticksToSeconds } = songTempoOf(editor._arrangement);
-    Object.assign(editor, { secondsToTicks, ticksToSeconds });
+    if (hasCallbacks) Object.assign(editor, { secondsToTicks, ticksToSeconds });
     await settle(editor as never);
     await editor.updateComplete;
     return { editor, b };
   }
 
   // From 384 px: across the change at 768 px, and past it.
-  it.each([300, 600])('is drawn %i px on as the drop leaves it', async (dx) => {
-    const { editor, b } = await setupBeats();
+  it.each([
+    [300, 'by the tempos of the song', false],
+    [600, 'by the tempos of the song', false],
+    [300, 'with tick callbacks', true],
+    [600, 'with tick callbacks', true],
+  ])('is drawn %i px on as the drop leaves it, %s', async (dx, _name, hasCallbacks) => {
+    const { editor, b } = await setupBeats(hasCallbacks);
     // Two beats of 96 px.
     expect(drawn(editor, b)).toMatchObject({ left: 384, width: 192 });
     expect(drawn(editor, b).waves).not.toEqual([]);

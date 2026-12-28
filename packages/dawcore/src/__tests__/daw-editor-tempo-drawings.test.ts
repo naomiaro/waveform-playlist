@@ -233,12 +233,35 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     expect([0, 1, 2].map(roll().pixelAtBeat!)).toEqual([0, 50, 150]);
   });
 
-  it.each([
-    ['in time mode', { scaleMode: 'temporal' }],
-    ['with no tick callbacks', { secondsToTicks: undefined, ticksToSeconds: undefined }],
-  ])('have no segments %s', async (_name, props) => {
+  it('have no segments in time mode', async () => {
     const { editor, spectrogram, settled } = await mounted();
-    Object.assign(editor, props);
+    Object.assign(editor, { scaleMode: 'temporal' });
+    await settled();
+    expect(spectrogram().segments).toBeUndefined();
+  });
+
+  it('are the same by the tempos of the song as by tick callbacks that say the same', async () => {
+    const { editor, spectrogram, settled } = await mounted();
+    const byCallbacks = spectrogram().segments;
+    expect(byCallbacks).toBeDefined();
+    Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
+    await settled();
+    expect(spectrogram().segments).toEqual(byCallbacks);
+  });
+
+  it('follow a tempo after the first, which leaves bpm as it is, and have no segments with one', async () => {
+    const { editor, spectrogram, settled } = await mounted();
+    Object.assign(editor, { secondsToTicks: undefined, ticksToSeconds: undefined });
+    await settled();
+    const [before, { bpm }] = [spectrogram().segments, editor];
+    const [first, second, ...rest] = TEMPOS;
+    const changed = [first, { ...second, bpm: second.bpm * 2 }, ...rest];
+    editor.arrangement.setMusicalTime({ tempos: changed, meters: [] });
+    await settled();
+    expect(editor.bpm).toBe(bpm);
+    expect(spectrogram().segments).not.toEqual(before);
+
+    editor.arrangement.setMusicalTime({ tempos: [first], meters: [] });
     await settled();
     expect(spectrogram().segments).toBeUndefined();
   });
