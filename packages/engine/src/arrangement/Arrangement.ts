@@ -101,6 +101,7 @@ import {
   stateWithClip,
   withTimeIn,
   withTimesIn,
+  withoutTimes,
   type TimeChange,
   stateWithMixerValues,
   stateWithTrack,
@@ -353,6 +354,14 @@ const isCopyOf = (clip: TrackClip, held: TrackClip): boolean =>
 // The `try` at the site is for a page with no `process` (./devFreeze.ts).
 declare const process: { env: { NODE_ENV?: string } };
 
+const topOf = (steps: readonly SavedState[]): SavedState | undefined => steps[steps.length - 1];
+
+/** The tempos the song has once the step is made. */
+const goalOf = ({ from, to }: TimeChange, caller: 'undo' | 'redo') =>
+  caller === 'undo' ? from : to;
+
+const TEMPO_EDIT = { kind: 'tempoChange', count: 1 } as const;
+
 export class ArrangementImpl implements Arrangement {
   private _tracks: readonly ArrangementTrack[] = [];
   private _tracksVersion = 0;
@@ -520,8 +529,10 @@ export class ArrangementImpl implements Arrangement {
       this._playbacks = [...this._playbacks, playback];
       return () => {
         this._playbacks = this._playbacks.filter((held) => held !== playback);
+        this._playStateChanged();
       };
     },
+    changed: () => this._playStateChanged(),
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => {
       const position = this._players()[0]?.position() ?? 0;
@@ -537,6 +548,12 @@ export class ArrangementImpl implements Arrangement {
       return now ? playbackLatencySeconds(now) : 0;
     },
   };
+
+  /** A step that sets another tempo can be made at rest only. */
+  private _playStateChanged(): void {
+    const { undo, redo } = this._history;
+    if (topOf(undo)?.time || topOf(redo)?.time) this._emit({ type: 'history' });
+  }
 
   private _latencyNow(): PlaybackLatency | null {
     return this._timeBase?.playback?.latency?.() ?? null;
@@ -713,7 +730,7 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   get canUndo(): boolean {
-    return this._history.undo.length > 0;
+    return this._canStep(topOf(this._history.undo), 'undo');
   }
 
   get inTransaction(): boolean {
@@ -721,26 +738,33 @@ export class ArrangementImpl implements Arrangement {
   }
 
   get canRedo(): boolean {
-    return this._history.redo.length > 0;
+    return this._canStep(topOf(this._history.redo), 'redo');
+  }
+
+  /** Another tempo needs the song at rest: until then its step is not to be made. */
+  private _canStep(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
+    if (!step?.time) return step !== undefined;
+    if (tempoRefusal(this, caller) === null) return true;
+    return isSameTempo(timeIn(goalOf(step.time, caller), this._tickPpqn), this._time);
   }
 
   undo(): void {
     this._abortOpenTransaction('undo');
-    if (!this._stepTime(this._history.undo[this._history.undo.length - 1], 'undo')) return;
+    if (!this._stepTime(topOf(this._history.undo), 'undo')) return;
     this._dropGesture();
     const undone = this._currentState();
     const step = undoStep(this._history, undone);
     // A gesture always has its undo step, so there is a step whenever one was dropped.
     if (!step) return;
     this._history = step.history;
-    const edit = this._editFrom(step.state, 'undone', undone, step.state.moved);
+    const edit = this._editFrom(step.state, 'undone', undone, step.state);
     // A step that equals the current state still moved the history.
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
+    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' }, edit);
   }
 
   redo(): void {
     this._abortOpenTransaction('redo');
-    if (!this._stepTime(this._history.redo[this._history.redo.length - 1], 'redo')) return;
+    if (!this._stepTime(topOf(this._history.redo), 'redo')) return;
     this._dropGesture();
     const before = this._currentState();
     const step = redoStep(this._history, before);
@@ -750,12 +774,12 @@ export class ArrangementImpl implements Arrangement {
       return;
     }
     this._history = step.history;
-    const edit = this._editFrom(before, 'redone', step.state, step.state.moved);
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
+    const edit = this._editFrom(before, 'redone', step.state, step.state);
+    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' }, edit);
   }
 
   clearHistory(): void {
-    const hadHistory = this.canUndo || this.canRedo;
+    const hadHistory = this._history.undo.length + this._history.redo.length > 0;
     this._history = EMPTY_HISTORY;
     this._gesture = null;
     if (hadHistory) this._emit({ type: 'history' });
@@ -787,19 +811,26 @@ export class ArrangementImpl implements Arrangement {
     // Without this, no-op drags (e.g., against a boundary) create phantom undo entries.
     // ... and only if the tracks and the mix are not back where the transaction began.
     const { state, moved, lawFree = NO_LAW_FREE } = transaction;
+    const isStateChanged = !sameStateByContent(state, this._currentState(), lawFree);
     const { time: set } = transaction;
-    const time = set && this._plays(set.to) && !this._plays(set.from) ? set : null;
-    if (
-      transaction.changed &&
-      (time !== null || !sameStateByContent(state, this._currentState(), lawFree))
-    ) {
+    const time = set && this._plays(set.to) && !isSame(set.from, set.to) ? set : null;
+    const isHeard = time !== null && !this._plays(time.from);
+    if (!transaction.changed || !(isStateChanged || isHeard)) return;
+    // Two steps (maintainer, 2026-12-28): the tempo, which can be taken back only at rest,
+    // and what was done to the tracks, which can be taken back while they play.
+    if (isHeard) this._pushStep({ ...state, time });
+    if (isStateChanged) {
       this._pushStep({
         ...state,
         ...(moved === undefined ? {} : { moved }),
-        ...(time === null ? {} : { time }),
+        // A list that plays as none does is no step of its own, and still goes.
+        ...(time === null || isHeard ? {} : { time }),
       });
-      this._emit({ type: 'history' }, this._editFrom(state, 'made', this._currentState(), moved));
     }
+    this._emit(
+      { type: 'history' },
+      this._editFrom(state, 'made', this._currentState(), { moved, time })
+    );
   }
 
   abortTransaction(): void {
@@ -1001,7 +1032,10 @@ export class ArrangementImpl implements Arrangement {
     const without = this._tracks.filter((t) => t.id !== trackId);
     this._tracks = [...without.slice(0, clamped), track, ...without.slice(clamped)];
     this._tracksVersion++;
-    this._emit({ type: 'reorder' }, this._editFrom(from, 'made', this._currentState(), trackId));
+    this._emit(
+      { type: 'reorder' },
+      this._editFrom(from, 'made', this._currentState(), { moved: trackId })
+    );
   }
 
   /**
@@ -1284,7 +1318,7 @@ export class ArrangementImpl implements Arrangement {
     }
     const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
     if (refusal !== null) throw refusal;
-    this._changeTime(kept, time, caller, options.undoable === true);
+    this._changeTime(kept, time, caller, options.undoable === true ? 'step' : 'app');
   }
 
   /** Why the tempos cannot become those of `time` now; time signatures always can. */
@@ -1297,7 +1331,7 @@ export class ArrangementImpl implements Arrangement {
     kept: KeptTime,
     time: MusicalTime,
     caller: string,
-    isStep = false,
+    by: 'app' | 'step' | 'history',
     tracks: readonly ArrangementTrack[] = this._tracks
   ): void {
     const ppqn = this._tickPpqn;
@@ -1309,13 +1343,21 @@ export class ArrangementImpl implements Arrangement {
     if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
     this._tell(this._timeBase, time, caller);
-    if (isStep && isHeard) this._recordTimeChange({ from: this._kept, to: kept });
+    if (by === 'step' && (isHeard || this._transaction))
+      this._recordTimeChange({ from: this._kept, to: kept });
     this._keep(kept, time);
     if (isTempoChange) this._recomputeTimes(isMoving);
+    if (by === 'app') this._forgetSetTimes(isHeard);
     try {
       if (isMoving) this._followTempo(placedTempo(time, ppqn), this._timeBase);
     } finally {
-      if (isHeard) this._emit({ type: 'recompute' });
+      if (isHeard) {
+        const isOwnStep = by === 'step' && !this._transaction;
+        const edit = isOwnStep
+          ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const })
+          : undefined;
+        this._emit({ type: 'recompute' }, edit);
+      }
     }
   }
 
@@ -1343,6 +1385,22 @@ export class ArrangementImpl implements Arrangement {
     this._transaction = { ...this._transaction, changed: true, time: { from, to: change.to } };
   }
 
+  /**
+   * Others are there now, set as no step: no undo or redo brings back those of the
+   * steps. Ones that play the same (`isHeard` is false) leave the steps that are heard.
+   */
+  private _forgetSetTimes(isHeard: boolean): void {
+    const ppqn = this._tickPpqn;
+    const history = withoutTimes(
+      this._history,
+      ({ from, to }) => isHeard || playsSame(timeIn(from, ppqn), timeIn(to, ppqn))
+    );
+    if (history === this._history) return;
+    this._history = dropRepeats(history, this._currentState());
+    this._dropGesture();
+    this._resyncSourcesQuietly();
+  }
+
   /** Whether the song has these tempos and time signatures. */
   private _plays(kept: KeptTime): boolean {
     return playsSame(timeIn(kept, this._tickPpqn), this._time);
@@ -1350,21 +1408,19 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * An undo or a redo of `step`, before its tracks come back: the tempos from
-   * the other side of its edit, when the song still has those of this side.
+   * the other side of its edit.
    * False, with a warning: they cannot be set now, and the step is not made.
    */
   private _stepTime(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
     if (!step?.time) return true;
-    const { from, to } = step.time;
-    const [here, there] = caller === 'undo' ? [to, from] : [from, to];
-    if (!this._plays(here)) return true;
+    const there = goalOf(step.time, caller);
     const time = timeIn(there, this._tickPpqn);
     const refusal = this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
     if (refusal !== null) {
       console.warn(refusal.message);
       return false;
     }
-    this._changeTime(there, time, caller, false, step.tracks);
+    this._changeTime(there, time, caller, 'history', step.tracks);
     return true;
   }
 
@@ -1786,7 +1842,8 @@ export class ArrangementImpl implements Arrangement {
     const before = this._history;
     this._pushStep(this._currentState());
     // An undo limit of 0 keeps no step for the gesture to join.
-    if (gesture !== undefined && this.canUndo) this._gesture = { id: gesture, before };
+    if (gesture !== undefined && this._history.undo.length > 0)
+      this._gesture = { id: gesture, before };
   }
 
   /**
@@ -2012,9 +2069,9 @@ export class ArrangementImpl implements Arrangement {
     before: SavedState | null,
     step: ArrangementEdit['step'] = 'made',
     after: SavedState = this._currentState(),
-    moved?: TrackId
+    { moved, time }: { moved?: TrackId; time?: TimeChange | null } = {}
   ): ArrangementEdit | undefined {
-    const edit = before && describeEdit(before, after, moved);
+    const edit = (before && describeEdit(before, after, moved)) ?? (time ? TEMPO_EDIT : null);
     return edit ? Object.freeze({ ...edit, step }) : undefined;
   }
 
@@ -2098,7 +2155,7 @@ export class ArrangementImpl implements Arrangement {
     try {
       const refusal = this._timeRefusal(time, caller);
       if (refusal !== null) throw refusal;
-      this._changeTime(change.from, time, caller, false, this._transaction?.state.tracks);
+      this._changeTime(change.from, time, caller, 'history', this._transaction?.state.tracks);
     } catch (error) {
       console.warn((error as Error).message);
     }

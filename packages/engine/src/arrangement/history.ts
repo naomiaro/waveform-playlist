@@ -140,6 +140,15 @@ export function withTimeIn<T extends { readonly time?: TimeChange }>(edit: T, pp
   return { ...edit, time: { from: countedIn(from, ppqn), to: countedIn(to, ppqn) } };
 }
 
+/** The steps without the tempos `isGone` picks; the same `history` when it picks none. */
+export function withoutTimes(history: History, isGone: (time: TimeChange) => boolean): History {
+  const picks = ({ time }: SavedState) => time !== undefined && isGone(time);
+  if (![...history.undo, ...history.redo].some(picks)) return history;
+  return mapHistoryStates(history, (state) =>
+    picks(state) ? { ...state, time: undefined } : state
+  );
+}
+
 export const withTimesIn = (history: History, ppqn: number): History =>
   mapHistoryStates(history, (state) => withTimeIn(state, ppqn));
 

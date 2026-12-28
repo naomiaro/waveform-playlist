@@ -49,6 +49,7 @@ export { EditorEngine } from './EditorEngine';
 // A running take and the playback around it: for the two editors
 export {
   attachPlayback,
+  playStateChanged,
   endTakes,
   playbackSampleRate,
   playbackSamplesPerPixel,

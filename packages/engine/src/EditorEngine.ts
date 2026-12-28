@@ -36,6 +36,7 @@ import {
   attachDecodeContext,
   attachTimeBase,
   isArrangement,
+  playStateChanged,
   OTHER_VERSION_REFUSED,
   type MoveWithTempo,
 } from './arrangement/attach';
@@ -455,6 +456,7 @@ export class EditorEngine {
     this._isPlaying = true;
     // Before anyone is told: a latency the app gives from here is for the next take.
     this._arrangement.beginTakeSkip();
+    playStateChanged(this._arrangement);
     this._emit('play');
     this._emitStateChange();
   }
@@ -600,7 +602,9 @@ export class EditorEngine {
   /** A take is saved after its playback, whose latency it has to skip. */
   private _endPlaying(): void {
     this._arrangement.readTakeSkip();
+    if (!this._isPlaying) return;
     this._isPlaying = false;
+    playStateChanged(this._arrangement);
   }
 
   stop(): void {

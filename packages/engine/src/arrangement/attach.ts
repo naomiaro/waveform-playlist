@@ -66,7 +66,8 @@
  * v14: `musicalTime` says its own `ppqn`, and the playback key has none.
  *
  * v15: MIDI clips hold their window in ticks (`durationTicks`, `offsetTicks`) and
- * their notes in beats, and `startOverLimitWith()` takes the whole tempo. `setMusicalTime()` has its options second.
+ * their notes in beats, `startOverLimitWith()` takes the whole tempo, and
+ * `setMusicalTime()` has its options second.
  *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
@@ -120,6 +121,8 @@ export interface ArrangementPlaybackPoint
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
   skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
+  /** A player began to play or has stopped: what can be undone may be another. */
+  changed(): void;
 }
 
 /** Something went wrong that the arrangement itself does not hold. */
@@ -230,6 +233,14 @@ export function attachPlayback(
   playback: ArrangementPlayback
 ): () => void {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.attach(playback) ?? (() => {});
+}
+
+/**
+ * For who plays an arrangement: `isPlaying()` says something else now. An undo
+ * that sets another tempo is there at rest only.
+ */
+export function playStateChanged(arrangement: Arrangement): void {
+  attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.changed?.();
 }
 
 /**

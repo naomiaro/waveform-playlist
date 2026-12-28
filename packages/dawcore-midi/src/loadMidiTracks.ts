@@ -1,70 +1,64 @@
 import {
-  type ClipTrack,
-  type MidiNoteData,
+  type MusicalTime,
+  type NewTrack,
   assertTimeLimit,
   createMidiClip,
   refuseSignalAsOptions,
   createTrack,
   shownValue,
 } from '@waveform-playlist/core';
+import { startingAt } from './fileTime';
 import { parseMidiFile, parseMidiUrl, type ParsedMidi } from './parseMidiFile';
 
-/** What a MIDI track needs besides its notes. */
-export interface MidiTrackShape {
-  /** Clip position on the timeline, in seconds (default 0). */
-  start?: number;
-  /** Clip duration in seconds; default is the track's own duration. */
-  duration?: number;
+/** What `loadMidiTracks` gives: `addMidiTracks(arrangement, loaded)` adds it to a song. */
+export interface LoadedMidi {
+  /** One track per MIDI track that has notes, in file order. */
+  readonly tracks: readonly NewTrack[];
+  /**
+   * The tempos and time signatures of the file, for a song that has none of its
+   * own. With a `start` they are moved along with the clips: the first tempo also
+   * covers the time before them.
+   */
+  readonly musicalTime: MusicalTime;
+  /** Where the last note of the file ends, in quarter notes from its beginning. */
+  readonly durationBeats: number;
+  /** The name in the file's header, or an empty string. */
+  readonly name: string;
 }
 
-/**
- * The one place a MIDI track is built: one clip holding `notes`, on a
- * `kind: 'midi'` track. Every call makes new track and clip ids.
- * Not exported from the package.
- */
-export function createMidiTrack(
-  shape: MidiTrackShape,
-  notes: readonly MidiNoteData[],
-  name: string,
-  noteDuration: number,
-  midiChannel?: number,
-  midiProgram?: number
-): ClipTrack {
-  const clip = createMidiClip({
-    start: shape.start,
-    duration: shape.duration ?? noteDuration,
-    midiNotes: notes,
-    midiChannel,
-    midiProgram,
-    name,
-  });
-  return createTrack({
-    name,
-    kind: 'midi',
-    clips: [clip],
-  });
-}
-
-/** One track per parsed MIDI track, in file order. Does not change `parsed`. */
-export function buildMidiTracks(parsed: ParsedMidi, shape: MidiTrackShape): ClipTrack[] {
-  return parsed.tracks.map((track) =>
-    createMidiTrack(
-      shape,
-      track.notes,
-      track.name,
-      track.duration,
-      track.channel,
-      track.programNumber
-    )
+/** One track per parsed MIDI track, each with one clip. Every call makes new track and clip ids. */
+function buildMidiTracks(
+  parsed: ParsedMidi,
+  start: number,
+  duration: number | undefined
+): NewTrack[] {
+  return parsed.tracks.map(({ name, notes, channel, programNumber }) =>
+    createTrack({
+      name,
+      kind: 'midi',
+      clips: [
+        createMidiClip({
+          start,
+          duration,
+          midiNotes: notes,
+          midiChannel: channel,
+          midiProgram: programNumber,
+          name,
+        }),
+      ],
+    })
   );
 }
 
 export interface LoadMidiTracksOptions {
   /** Merge all MIDI tracks of the file into one track (default false). */
   flatten?: boolean;
-  /** Where the clips start on the timeline, in seconds: 0 or more (default 0). */
+  /**
+   * Where the clips start on the timeline, in seconds: 0 or more (default 0). They
+   * start on the nearest tick of the file, which is within a few milliseconds.
+   */
   start?: number;
-  /** Clip duration in seconds, above 0 (default: the end of the track's last note). */
+  /** Clip duration in seconds, above 0 (default: to the end of the track's last note, at the song's tempo). */
   duration?: number;
   /**
    * Names the track and its clip when the file yields exactly one (a
@@ -126,17 +120,24 @@ async function parseSource(
   stallTimeout: number | undefined
 ): Promise<ParsedMidi> {
   if (typeof src === 'string') return parseMidiUrl(src, { flatten, signal, stallTimeout });
-  const bytes = await src.arrayBuffer();
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await src.arrayBuffer();
+  } catch (error) {
+    signal?.throwIfAborted();
+    const file = 'name' in src ? `the file "${src.name}"` : 'the Blob';
+    throw new Error(`${PREFIX}${file} (${src.size} bytes) could not be read: ${String(error)}`);
+  }
   signal?.throwIfAborted();
   return parseMidiFile(bytes, { flatten });
 }
 
 /**
  * Load a MIDI file (a URL, a `File` or a `Blob`) as `kind: 'midi'` tracks,
- * one per MIDI track of the file (one in all with `flatten`). Each clip holds
- * the notes in `midiNotes`, positioned at `start` seconds and as long as
- * `duration` seconds (default: the track's last note). A clip's times are
- * seconds, so no sample rate is needed and the tracks play on any device.
+ * one per MIDI track of the file (one in all with `flatten`), with its tempos and
+ * time signatures. Each clip holds its notes in `midiNotes`, in quarter notes, so
+ * how long they sound follows from the tempos of the song they are added to.
+ * `addMidiTracks` adds them, and gives an empty song the tempos of the file.
  * Each call makes new track and clip ids, so two calls on one file never
  * share an id.
  *
@@ -153,24 +154,35 @@ async function parseSource(
  * named `'TimeoutError'`.
  *
  * @example
- * const tracks = await loadMidiTracks('/song.mid');
+ * addMidiTracks(arrangement, await loadMidiTracks('/song.mid'));
  */
 export async function loadMidiTracks(
   src: string | File | Blob,
   options: LoadMidiTracksOptions = {}
-): Promise<ClipTrack[]> {
+): Promise<LoadedMidi> {
   refuseSignalAsOptions(options, 'loadMidiTracks', 'loadMidiTracks(src, { signal })');
   // `null` from plain JavaScript is options not given, as `undefined` is.
   const given = options ?? {};
   assertPlacement(given);
-  // A null `start` or `duration` was not given: `createMidiTrack` reads both with `??`.
   const { flatten, start, duration, name, signal, stallTimeout } = given;
   signal?.throwIfAborted();
   const parsed = await parseSource(src, flatten, signal, stallTimeout);
   // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
-  const tracks = buildMidiTracks(parsed, { start, duration });
-  if (name === undefined || tracks.length !== 1) return tracks;
-  const [only] = tracks;
-  return [{ ...only, name, clips: only.clips.map((clip) => ({ ...clip, name })) }];
+  // A null `start` or `duration` was not given.
+  const placed = startingAt(parsed.musicalTime, start ?? 0);
+  const built = buildMidiTracks(parsed, placed.start, duration ?? undefined);
+  const tracks = name !== undefined && built.length === 1 ? [renamed(built[0], name)] : built;
+  return {
+    tracks,
+    musicalTime: placed.musicalTime,
+    durationBeats: parsed.durationBeats,
+    name: parsed.name,
+  };
 }
+
+const renamed = (track: NewTrack, name: string): NewTrack => ({
+  ...track,
+  name,
+  clips: track.clips.map((clip) => ({ ...clip, name })),
+});

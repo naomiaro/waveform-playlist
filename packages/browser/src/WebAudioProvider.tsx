@@ -692,6 +692,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // moves the playhead while there is one.
   const { holdsPlayhead, isTakeRunning } = useRunningTake(arrangement, {
     isPlayingOrStarting: () => isPlayingOrStarting(playback.getSnapshot()),
+    subscribe: playback.subscribe,
     position: () =>
       playback.getSnapshot().kind === 'playing' ? getPlaybackTime() : currentTimeRef.current,
     sampleRate,

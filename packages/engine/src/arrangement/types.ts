@@ -42,8 +42,9 @@ export interface RemoveTrackOptions {
 /** Options of `setMusicalTime`. */
 export interface SetMusicalTimeOptions {
   /**
-   * `true`: an undo step, or a part of the open transaction's (a MIDI file that
-   * brings its tempos with its tracks). The undo brings back the tempos and time
+   * `true`: an undo step. In an open transaction (a MIDI file that brings its
+   * tempos with its tracks) it comes before the step of the tracks, and an abort
+   * takes back both. The undo brings back the tempos and time
    * signatures from before, unless others were set since. Left out: no step.
    */
   undoable?: boolean;
@@ -181,7 +182,7 @@ export interface ArrangementEdit {
   readonly step: 'made' | 'undone' | 'redone';
   /**
    * The track, or the clip's track, as the edit left it; one that was removed,
-   * as it was. The first of `count`. Absent for `'several'`.
+   * as it was. The first of `count`. Absent for `'several'` and `'tempoChange'`.
    */
   readonly track?: ArrangementTrack;
   /** The clip, likewise, for the kinds that name a clip. A split: the first
@@ -422,14 +423,23 @@ export interface Arrangement {
    * change; when the limit is reached the oldest step is dropped.
    */
   readonly undoLimit: number;
+  /**
+   * Whether `undo()` does something now. A step that brings back another tempo is
+   * made only at rest: false while the song plays or records, and true again after.
+   */
   readonly canUndo: boolean;
+  /** Whether `redo()` does something now; see `canUndo`. */
   readonly canRedo: boolean;
   /** With a transaction open: aborts it first. */
   undo(): void;
   /** With a transaction open: aborts it first. */
   redo(): void;
   clearHistory(): void;
-  /** Changes made until `commitTransaction` are one undo step. */
+  /**
+   * Changes made until `commitTransaction` are one undo step, and the tempos set in
+   * it (`setMusicalTime(time, { undoable: true })`) one of their own before it: an
+   * undo takes back the tracks first, which it can while they play, and another the tempos.
+   */
   beginTransaction(): void;
   /**
    * Whether a transaction is open (between `beginTransaction` and its commit

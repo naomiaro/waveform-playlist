@@ -25,6 +25,7 @@ export {
   announceFailure,
   attachDecodeContext,
   attachPlayback,
+  playStateChanged,
   isArrangement,
   playbackSampleRate,
   playbackSamplesPerPixel,

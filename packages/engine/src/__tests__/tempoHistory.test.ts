@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMidiClip, type MidiClip, type MusicalTime } from '@waveform-playlist/core';
 import { createArrangement } from '../arrangement';
 import { EditorEngine } from '../EditorEngine';
+import { attachPlayback, playStateChanged } from '../arrangement/attach';
+import { fakeTake } from './helpers/fakeTake';
 import { mapAdapter } from './helpers/mapAdapter';
 
 /** Tempos that are an undo step, or a part of one: those of a MIDI file that is loaded. */
@@ -66,6 +68,8 @@ function setup() {
 }
 
 const BEFORE = { bpm: 120, tracks: [['A', 1]] };
+/** After one undo of the load: its tracks are gone, its tempo is there. */
+const TRACKS_UNDONE = { bpm: 60, tracks: [['A', 2]] };
 const LOADED = {
   bpm: 60,
   tracks: [
@@ -81,18 +85,59 @@ describe('tempos in the undo history', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
-  it('with a track in one transaction: one step takes back both, and a redo sets both', () => {
+  it('with a track in one transaction: the tempo is a step of its own, before the track', () => {
     const { arrangement, load, now } = setup();
     load();
     expect(now()).toEqual(LOADED);
+    const can = () => [arrangement.canUndo, arrangement.canRedo];
     for (let i = 0; i < 3; i++) {
       arrangement.undo();
-      expect(now()).toEqual(BEFORE);
-      expect([arrangement.canUndo, arrangement.canRedo]).toEqual([false, true]);
+      expect([now(), can()]).toEqual([TRACKS_UNDONE, [true, true]]);
+      arrangement.undo();
+      expect([now(), can()]).toEqual([BEFORE, [false, true]]);
       arrangement.redo();
-      expect(now()).toEqual(LOADED);
-      expect([arrangement.canUndo, arrangement.canRedo]).toEqual([true, false]);
+      expect([now(), can()]).toEqual([TRACKS_UNDONE, [true, true]]);
+      arrangement.redo();
+      expect([now(), can()]).toEqual([LOADED, [true, false]]);
     }
+  });
+
+  it('is told as an edit: tempoChange, when it is made, undone and redone', () => {
+    const { arrangement, load } = setup();
+    const edits: unknown[] = [];
+    arrangement.subscribe(({ edit }) => edit && edits.push([edit.kind, edit.step, edit.count]));
+    arrangement.setMusicalTime(time(90), { undoable: true });
+    arrangement.undo();
+    arrangement.redo();
+    expect(edits.splice(0)).toEqual(
+      ['made', 'undone', 'redone'].map((step) => ['tempoChange', step, 1])
+    );
+    // A load is told as the tracks it adds.
+    load();
+    arrangement.undo();
+    arrangement.undo();
+    expect(edits.splice(0)).toEqual([
+      ['trackAdd', 'made', 1],
+      ['trackAdd', 'undone', 1],
+      ['tempoChange', 'undone', 1],
+    ]);
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(30), { undoable: true });
+    arrangement.commitTransaction();
+    expect(edits).toEqual([['tempoChange', 'made', 1]]);
+  });
+
+  it('a list that plays as none does goes with the tracks, in one step', () => {
+    const arrangement = createArrangement();
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(120), { undoable: true });
+    arrangement.addTrack(track('B', 0), { undoable: true });
+    arrangement.commitTransaction();
+    expect(arrangement.musicalTime.tempos).toHaveLength(1);
+    arrangement.undo();
+    expect([arrangement.musicalTime.tempos, arrangement.canUndo]).toEqual([[], false]);
+    arrangement.redo();
+    expect(arrangement.musicalTime.tempos).toHaveLength(1);
   });
 
   it('on its own: a step that changes no track', () => {
@@ -126,6 +171,7 @@ describe('tempos in the undo history', () => {
     const { arrangement, load } = setup();
     load();
     arrangement.undo();
+    arrangement.undo();
     arrangement.setMusicalTime(time(120), { undoable: true });
     expect([arrangement.canUndo, arrangement.canRedo]).toEqual([false, true]);
   });
@@ -150,14 +196,41 @@ describe('tempos in the undo history', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 
-  it('a tempo set after the load is left by its undo and its redo', () => {
+  it('a tempo set after the load, as no step, takes the steps of the tempo out', () => {
     const { arrangement, load, now } = setup();
+    const heard: boolean[] = [];
     load();
+    arrangement.subscribe(() => heard.push(arrangement.canUndo));
     arrangement.setMusicalTime(time(240));
+    const only = { bpm: 240, tracks: [['A', 0.5]] };
     arrangement.undo();
-    expect(now()).toEqual({ bpm: 240, tracks: [['A', 0.5]] });
+    expect([now(), arrangement.canUndo]).toEqual([only, false]);
+    expect(heard).toEqual([true, false]);
     arrangement.redo();
-    expect(now().bpm).toBe(240);
+    expect([now().bpm, arrangement.canRedo]).toEqual([240, false]);
+  });
+
+  it('a tempo set between an undo and a redo, too', () => {
+    const { arrangement, load, bpm } = setup();
+    load();
+    arrangement.undo();
+    arrangement.undo();
+    arrangement.setMusicalTime(time(240));
+    arrangement.redo();
+    expect([bpm(), arrangement.getTracks().length, arrangement.canRedo]).toEqual([240, 2, false]);
+  });
+
+  it('a gesture goes on in a new step after such a tempo', () => {
+    const { arrangement } = setup();
+    const volume = () => arrangement.getMixer().get('A' as never)!.volume;
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
+    arrangement.setMusicalTime(time(90));
+    arrangement.setTrackVolume('A', 0.2, { gesture: 'g' });
+    arrangement.undo();
+    expect(volume()).toBe(0.5);
+    arrangement.undo();
+    expect([volume(), arrangement.canUndo]).toEqual([1, false]);
   });
 
   it('one set in the transaction without the option is not taken back', () => {
@@ -214,28 +287,89 @@ describe('tempos in the undo history', () => {
     load();
     expect(engine.getCurrentTime()).toBe(2);
     arrangement.undo();
+    arrangement.undo();
     expect(engine.getCurrentTime()).toBe(1);
     expect(told.mock.lastCall![0].tempos[0].bpm).toBe(120);
   });
 
   describe('while something plays', () => {
-    it('a step that would change the tempo stays, with a warning, both ways', () => {
+    it('the tracks of a load can be undone and redone', () => {
       const { arrangement, load, now, engine } = setup();
       load();
       engine.play();
       arrangement.undo();
-      expect(takeWarning()).toContain('undo: the tempo cannot be changed while the arrangement');
+      expect(now()).toEqual(TRACKS_UNDONE);
+      arrangement.redo();
       expect(now()).toEqual(LOADED);
-      expect([arrangement.canUndo, arrangement.canRedo]).toEqual([true, false]);
+    });
+
+    it('a step that would change the tempo is not there until it is over, both ways', () => {
+      const { arrangement, now, engine } = setup();
+      const at60 = { bpm: 60, tracks: [['A', 2]] };
+      const can = () => [arrangement.canUndo, arrangement.canRedo];
+      const told: unknown[] = [];
+      arrangement.setMusicalTime(time(60), { undoable: true });
+      arrangement.subscribe(({ type }) => told.push([type, ...can()]));
+      const engineTold: boolean[] = [];
+      engine.on('statechange', (state) => engineTold.push(state.canUndo));
+
+      engine.play();
+      expect(told.splice(0)).toEqual([['history', false, false]]);
+      expect(engineTold[engineTold.length - 1]).toBe(false);
+      arrangement.undo();
+      expect(takeWarning()).toContain('undo: the tempo cannot be changed while the arrangement');
+      expect(now()).toEqual(at60);
+      engine.pause();
+      expect(told.splice(0)).toEqual([['history', true, false]]);
+      expect(engineTold[engineTold.length - 1]).toBe(true);
+      // At rest already: nothing to tell.
       engine.stop();
+      expect(told).toEqual([]);
+
       arrangement.undo();
       engine.play();
+      expect(can()).toEqual([false, false]);
       arrangement.redo();
       expect(takeWarning()).toContain('redo: the tempo cannot be changed');
       expect(now()).toEqual(BEFORE);
       engine.stop();
+      expect(can()).toEqual([false, true]);
       arrangement.redo();
-      expect(now()).toEqual(LOADED);
+      expect(now()).toEqual(at60);
+    });
+
+    it('nor during a take', () => {
+      const { arrangement } = setup();
+      arrangement.setMusicalTime(time(60), { undoable: true });
+      const can: boolean[] = [];
+      arrangement.subscribe(() => can.push(arrangement.canUndo));
+      const end = arrangement.addTake(fakeTake('A'));
+      expect(can[can.length - 1]).toBe(false);
+      end();
+      expect(can[can.length - 1]).toBe(true);
+    });
+
+    it('an editor that plays it says so itself, and is no longer asked once it has let go', () => {
+      const { arrangement } = setup();
+      arrangement.setMusicalTime(time(60), { undoable: true });
+      let isPlaying = false;
+      const detach = attachPlayback(arrangement, { isPlaying: () => isPlaying, position: () => 0 });
+      const can: boolean[] = [];
+      arrangement.subscribe(() => can.push(arrangement.canUndo));
+      isPlaying = true;
+      playStateChanged(arrangement);
+      detach();
+      expect(can).toEqual([false, true]);
+    });
+
+    it('a play says nothing to an arrangement without such a step', () => {
+      const { arrangement, engine } = setup();
+      const told = vi.fn();
+      arrangement.setTrackVolume('A', 0.5);
+      arrangement.subscribe(told);
+      engine.play();
+      engine.stop();
+      expect(told).not.toHaveBeenCalled();
     });
 
     it('every other step is made', () => {
@@ -244,6 +378,7 @@ describe('tempos in the undo history', () => {
       arrangement.addTrack(track('B', 0), { undoable: true });
       arrangement.setMusicalTime(time(120, { meters }), { undoable: true });
       engine.play();
+      expect(arrangement.canUndo).toBe(true);
       arrangement.undo();
       expect(arrangement.musicalTime.meters).toEqual([]);
       arrangement.undo();
@@ -265,18 +400,19 @@ describe('tempos in the undo history', () => {
   it('an adapter that refuses the tempo leaves everything as it was', () => {
     const { arrangement, adapter, load, now } = setup();
     load();
+    arrangement.undo();
     adapter.setMusicalTime = () => {
       throw new Error('no such tempo');
     };
     expect(() => arrangement.undo()).toThrow('no such tempo');
-    expect(now()).toEqual(LOADED);
-    expect([arrangement.canUndo, arrangement.canRedo]).toEqual([true, false]);
+    expect(now()).toEqual(TRACKS_UNDONE);
+    expect([arrangement.canUndo, arrangement.canRedo]).toEqual([true, true]);
   });
 
   it('a step whose tracks its tempo would put past the limit of clip times stays, with a warning', () => {
-    const { arrangement, load, bpm } = setup();
+    const { arrangement, bpm } = setup();
     arrangement.setMusicalTime(time(2 ** 10));
-    load(2 ** 14);
+    arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
     // 3 * 2^21 s at 1024 bpm; the undo would go back to that tempo.
     const beats = (3 * 2 ** 21 * 2 ** 10) / 60;
     const far = track('far', Math.round(beats) * 960);
@@ -286,19 +422,15 @@ describe('tempos in the undo history', () => {
     expect([bpm(), arrangement.canUndo]).toEqual([2 ** 14, true]);
   });
 
-  it.each(['undo', 'abortTransaction'] as const)(
-    '%s: a clip that goes with the tempo may be past the limit at the one before',
-    (back) => {
-      const { arrangement, now } = setup();
-      arrangement.beginTransaction();
-      arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
-      const beats = (3 * 2 ** 21 * 120) / 60; // 3 * 2^21 s at 120 bpm
-      arrangement.addTrack(track('far', beats * 960), { undoable: true });
-      if (back === 'undo') arrangement.commitTransaction();
-      arrangement[back]();
-      expect(now()).toEqual(BEFORE);
-    }
-  );
+  it('an abort: a clip that goes with the tempo may be past the limit at the one before', () => {
+    const { arrangement, now } = setup();
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
+    const beats = (3 * 2 ** 21 * 120) / 60; // 3 * 2^21 s at 120 bpm
+    arrangement.addTrack(track('far', beats * 960), { undoable: true });
+    arrangement.abortTransaction();
+    expect(now()).toEqual(BEFORE);
+  });
 
   it('given before any engine, it is counted by the first one from then on', () => {
     const arrangement = createArrangement();
