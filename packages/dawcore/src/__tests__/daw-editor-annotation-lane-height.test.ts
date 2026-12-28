@@ -121,6 +121,19 @@ function spacers(editor: DawEditorElement): HTMLElement[] {
   return Array.from(editor.shadowRoot!.querySelectorAll('.annotation-lane-spacer'));
 }
 
+/**
+ * `parent.moveBefore(track, next)` (happy-dom has none): the same records for
+ * an observer, and `connectedMoveCallback` in place of the connect, whose mark
+ * is taken back. The real one: e2e/dawcore-annotation-lane-move.spec.ts.
+ */
+function moveBefore(parent: HTMLElement, track: HTMLElement, next: Node | null): void {
+  const el = track as any;
+  const { _isConnectedAnew } = el;
+  parent.insertBefore(track, next);
+  Object.assign(el, { _isConnectedAnew });
+  el.connectedMoveCallback();
+}
+
 describe('<daw-annotation-track height>', () => {
   it('draws the lane and its controls-column spacer at the declared height', async () => {
     const editor = await makeEditor();
@@ -162,6 +175,44 @@ describe('<daw-annotation-track height>', () => {
 
     expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '20px']);
     expect(spacers(editor).map((s) => s.style.height)).toEqual(['60px', '20px']);
+    editor.remove();
+  });
+
+  it('keeps the lane of a track moved with moveBefore(), and makes a new one at insertBefore()', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    const lane = lanes(editor)[0];
+    const draw = async () => {
+      await flush();
+      await flush();
+      await editor.updateComplete;
+      return lanes(editor).map((l) => l.style.height);
+    };
+    moveBefore(editor, first, null);
+    expect(await draw()).toEqual(['60px', '20px']);
+    expect(lanes(editor)[1]).toBe(lane);
+    // Out and back in one task, a moveBefore() after it or not.
+    editor.insertBefore(first, second);
+    moveBefore(editor, first, null);
+    expect(await draw()).toEqual(['60px', '20px']);
+    expect(lanes(editor)[1]).not.toBe(lane);
+    editor.remove();
+  });
+
+  it('draws the new order of tracks in a page element of the editor', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    const wrapper = document.createElement('div');
+    editor.append(wrapper);
+    wrapper.append(first, second);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    moveBefore(wrapper, second, first);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '20px']);
     editor.remove();
   });
 
