@@ -93,6 +93,7 @@ vi.mock('tone', () => ({
 import { SoundFontToneTrack, envelopeValueAt } from '../SoundFontToneTrack';
 import type { SoundFontCache } from '../SoundFontCache';
 import { song } from './helpers/fakeSong';
+import { timed } from './helpers/notes';
 
 function makeTrack(id = 'sf1'): Track {
   return {
@@ -129,10 +130,9 @@ describe('SoundFontToneTrack events', () => {
     new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
           startTime: 0,
           duration: 1,
-          offset: 0,
         },
       ],
       track: makeTrack(),
@@ -157,10 +157,9 @@ describe('SoundFontToneTrack events', () => {
     } as unknown as SoundFontCache;
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const clip = {
-      notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+      notes: [timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
       startTime: 0,
       duration: 1,
-      offset: 0,
     };
 
     new SoundFontToneTrack({ clips: [clip], track: makeTrack('sf-a'), soundFontCache: nullCache });
@@ -249,10 +248,9 @@ describe('note-off envelope scheduling (truncated AHD — no click)', () => {
     new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0, duration, velocity: 0.8 })],
           startTime: 0,
           duration: Math.max(3, duration + 0.5),
-          offset: 0,
         },
       ],
       track: makeTrack(),
@@ -335,12 +333,12 @@ describe('SoundFontToneTrack duration', () => {
       isLoaded: true,
       getAudioBuffer: vi.fn(() => null),
     } as unknown as SoundFontCache;
-    const note = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 };
+    const note = timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 });
 
     const track = new SoundFontToneTrack({
       clips: [
-        { notes: [note], startTime: 0, duration: 10, offset: 0 },
-        { notes: [note], startTime: 2, duration: 2, offset: 0 }, // array-last ends at 4
+        { notes: [note], startTime: 0, duration: 10 },
+        { notes: [note], startTime: 2, duration: 2 }, // array-last ends at 4
       ],
       track: makeTrack(),
       soundFontCache: cache,
@@ -356,10 +354,10 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     song.reset();
   });
 
-  const notes = [
-    { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
-    { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
-    { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+  const notesFrom = (offset: number) => [
+    timed({ midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 }, offset),
+    timed({ midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 }, offset),
+    timed({ midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 }, offset),
   ];
   const cache = { isLoaded: true, getAudioBuffer: vi.fn(() => null) } as unknown as SoundFontCache;
 
@@ -367,8 +365,8 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
   function halves() {
     const track = new SoundFontToneTrack({
       clips: [
-        { notes, startTime: 0, duration: 1, offset: 0 },
-        { notes, startTime: 1, duration: 1, offset: 1 },
+        { notes: notesFrom(0), startTime: 0, duration: 1 },
+        { notes: notesFrom(1), startTime: 1, duration: 1 },
       ],
       track: makeTrack(),
       soundFontCache: cache,
@@ -406,10 +404,9 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     const track = new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 })],
           startTime: 0,
           duration: 1,
-          offset: 0,
         },
       ],
       track: makeTrack(),

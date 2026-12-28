@@ -24,7 +24,7 @@ function dropped(a: AudioClip, b: AudioClip, rate: number, samplesPerPixel: numb
   const arrangement = createArrangement();
   arrangement.setTracks([track]);
   const modifier = new ClipCollisionModifier({} as never, {
-    tracks: () => arrangement.getTracks(),
+    arrangement,
     samplesPerPixel,
     sampleRate: rate,
   });

@@ -33,6 +33,7 @@ export type {
   LoadSource,
   MixerChangeOptions,
   RemoveClipOptions,
+  SetMusicalTimeOptions,
   RemoveTrackOptions,
   AddClipOptions,
   ArrangementUpdateTrackOptions,
@@ -48,6 +49,7 @@ export { EditorEngine } from './EditorEngine';
 // A running take and the playback around it: for the two editors
 export {
   attachPlayback,
+  playStateChanged,
   endTakes,
   playbackSampleRate,
   playbackSamplesPerPixel,
@@ -67,6 +69,9 @@ export type {
   ClipFacts,
   ClipStepView,
 } from './arrangement';
+
+// Where a MIDI clip is at the tempo of a song: for the two editors
+export { midiClipAt, songTempoOf } from './arrangement';
 
 // The MIDI tracks of an export: for the two editors
 export { prepareExportMidi, warnMidiLeftOut } from './exportMidi';

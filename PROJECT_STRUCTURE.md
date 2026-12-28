@@ -16,7 +16,7 @@ waveform-playlist/
 │   ├── core/              # Core types and interfaces
 │   ├── dawcore/           # Web Components (Lit) — framework-agnostic DAW UI (@dawcore/components)
 │   ├── dawcore-faust/     # @dawcore/faust — in-browser Faust DSP → WAM compilation
-│   ├── dawcore-midi/      # @dawcore/midi — framework-agnostic MIDI parsing and loadMidiTracks (optional peer of dawcore)
+│   ├── dawcore-midi/      # @dawcore/midi — framework-agnostic MIDI parsing, loadMidiTracks and addMidiTracks (optional peer of dawcore)
 │   ├── dawcore-spectrogram/  # Framework-agnostic FFT computation, worker, viewport orchestrator
 │   ├── dawcore-wam/       # @dawcore/wam — WAM 2.0 plugin hosting (host, loader, GUI, library, transport bridge)
 │   ├── engine/            # Framework-agnostic timeline engine
@@ -131,7 +131,9 @@ waveform-playlist/
   - `sampleLine.ts` — the line through the samples that both editors draw at the closest zooms: `sampleLineZoom` (where), `generatedPeaksScale` and `sampleLinePeaks` (its peaks), `addSampleLineToPath` and `SAMPLE_LINE_STYLE` (its path)
   - `clipSegments.ts` — `ClipSegment` and `segmentPosition` (`segmentPixel`, the way back, is internal): a clip whose pixels are of different lengths (dawcore under a tempo that changes inside it), and the way from a pixel to its position
   - `tempoMap.ts` — `tempoOf` (seconds and ticks of a `MusicalTime`) and `TempoMap`, with several tempos and ramps
-  - `noteBoxes.ts` — `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
+  - `midiClip.ts` — `createMidiClip` (a `NewMidiClip`, whose times may be missing), `validMidiNotes`, `assertMidiClipTicks`
+  - `midiClipTime.ts` — where the notes of a MIDI clip are in time: `timedNotes` (their seconds at the song's tempos), `secondsAtTick`, `clipAndNotesTick`, `midiNotesEndBeat`
+  - `noteBoxes.ts` — `beatPixels`: the pixel of a clip for a beat of its notes (`PixelAtBeat`); `placeNotes`: which notes a canvas of a piano roll draws, and where, for both editors
   - `audioPeaks.ts` — `cutAudioPeaks`: the exact bars (or, at the closest zooms, the samples) of a clip drawn from its audio, from generated peaks of 128 samples each and the audio's samples at the edges of a pixel; `audioBars` and `audioSamples` are its two halves
   - `drawnChannels.ts` — `drawnChannelCount`, how many channels a clip is drawn with (React's waveform and spectrogram)
   - `monoMix.ts` — `mixPeaksToMono`, the mono mix of a clip's channel peaks, which every view draws for a clip drawn with one channel
@@ -192,7 +194,7 @@ interface AudioClip {
 
 - Clip times are compared in whole units of one grid (`clipTime.ts`: `clipTimeUnits`, 282,240,000 units per second, which every common sample rate divides). An edit computes in units and stores the result, so clips that touch keep touching.
 - A sample count is derived where one is needed, at the rate of the thing being indexed: `clipTimelineSamples(clip, rate)` for a timeline at a view's or an engine's rate, `clipSourceSamples(clip, rate)` for the clip's own buffer or peaks.
-- Audio clips are made with `createClipFromSeconds()` or `createClipFromTicks()`, MIDI clips with `createMidiClip()`. A `MidiClip` has `midiNotes` in place of the audio, the gain and the fades; `TrackClip` is either of the two.
+- Audio clips are made with `createClipFromSeconds()` or `createClipFromTicks()`, MIDI clips with `createMidiClip()`. A `MidiClip` has `midiNotes` (in quarter notes) in place of the audio, the gain and the fades, and its start, length and offset in ticks (`startTick`, `durationTicks`, `offsetTicks`), from which the arrangement works out its seconds; `TrackClip` is either of the two.
 
 **Location:** `packages/core/src/types/clip.ts`
 
@@ -207,7 +209,8 @@ interface AudioClip {
 
 - **Purpose:** Framework-agnostic timeline engine — stateful `EditorEngine` class with event emitter
 - **Architecture:** Three layers — pure operations functions, the arrangement (owner of the tracks, the mix and the undo history), and the stateful class that plays an arrangement
-  - `operations/clipOperations.ts` — Drag constraints, boundary trim, split
+  - `operations/clipOperations.ts` — Drag constraints, boundary trim, split, and where a clip is after an edit (`timesAfterMove`, `timesAfterTrim`)
+  - `operations/midiClipOperations.ts` — The same rules for a MIDI clip, judged in ticks
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
   - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the running takes (`takes`, `addTake`) the tracks they mute (`recordingTrackIds`) and keep (`takeTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
@@ -219,9 +222,11 @@ interface AudioClip {
   - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeSkip()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
   - `arrangement/takeSkip.ts` — `TakeSkip`, `PlaybackLatency`: how much of a take comes before its playback and how late that is heard, one value per take
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
-  - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map)
+  - `arrangement/history.ts` — Undo/redo as pure functions over references to earlier states (each a tracks array and a mixer Map, and the tempos when the step set them)
   - `arrangement/clipEdits.ts` — Move, trim and split as pure functions over a tracks array
   - `arrangement/ticks.ts` — Clip mapping across states (`clipMapper`), what an attaching engine does to every state (`tickPreparer`) and tick rescaling between ppqn values (`rescaleTick`)
+  - `arrangement/midiPlaces.ts` — `MidiPlaces`: where a MIDI clip and its notes are, in quarter notes; its ticks and seconds are worked out from it (`projectMidiClip`, `midiClipAt`)
+  - `arrangement/midiClips.ts` — `MidiClipPlaces`: those records by clip object, and a MIDI track on its way in
   - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the ticks of clips that are still loading, the tick before a conversion to another ppqn, where each started before a tempo change, which an arriving clip is cut by)
   - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
@@ -431,6 +436,7 @@ interface AudioClip {
   │   ├── useAnnotationsWithPreview.ts  # The annotations to draw while an edge drag is in progress
   │   ├── useArrangementSources.ts      # Where each audio source of an Arrangement is (pending, loaded, failed)
   │   ├── useArrangementTracks.ts       # The tracks of an Arrangement, loading clips included
+  │   ├── useMusicalTime.ts             # The tempos and time signatures of an Arrangement
   │   ├── useAudioEffects.ts            # Audio effects management
   │   ├── useSlidersThatFit.ts          # Which sliders the default panel has room for (internal; core's trackSliderMinHeights)
   │   ├── useClipDragHandlers.ts        # Clip drag/move/trim on the provider's arrangement (a trim is a view-only preview, one call on release)
@@ -806,6 +812,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
   - `announcement-regions.ts` — the two live regions of `<daw-editor>` and `<daw-player>`, drawn from core's announcer apart from the element's own render. `elements/announcing-element.ts` (`AnnouncingElement`) is the base of both elements: the announcer, `announcementText`, `announce()` and the regions' CSS
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
+  - `entry-group.ts` — `EntryGroup`: the queued tracks of one call (a drop, `loadFiles()`, `loadMidi()`), which enter together, and what runs before the first (a file's tempos)
   - `clip-rehome.ts` — A clip element the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)
   - `drag-watch.ts` — During a clip or track drag, a change to the arrangement made elsewhere cancels the drag when it changed what is dragged (#848), and so does another tempo under the clip
@@ -851,11 +858,13 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 #### `@dawcore/midi`
 
-- **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`) and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
-- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `ClipTrack[]` (`kind: 'midi'`, notes in `clip.midiNotes`), whose tracks a React app adds to the arrangement `WebAudioProvider` plays. One file gives one `ClipTrack` per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Clip times are seconds, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
+- **Purpose:** Framework-agnostic MIDI file loading and parsing — no React, no DOM, no Lit. Houses `parseMidiFile()`/`parseMidiUrl()`, `loadMidiTracks()` (with `LoadMidiTracksOptions`), `addMidiTracks()` and the `MidiLoadOptions`/`MidiLoadResult` types. Separates `@tonejs/midi` into an opt-in package so audio-only users don't pay the bundle cost.
+- **`loadMidiTracks()`** (`src/loadMidiTracks.ts`): loads a URL, a `File` or a `Blob` and resolves to `{ tracks, musicalTime, durationBeats, name }` (`tracks`: `NewTrack[]` of `kind: 'midi'`, notes in `clip.midiNotes`). One file gives one track per MIDI track; `flatten: true` merges them into one, keeping per-note channel identity via `MidiNoteData.channel`. Notes are in quarter notes, so no sample rate is needed. Moved here from `@waveform-playlist/midi`, which is no longer in the workspace (#807).
+- **`addMidiTracks()`** (`src/addMidiTracks.ts`): puts what was loaded into an arrangement, all or nothing. `takeMidiTempos()`, which `<daw-editor>` asks too, says what the song takes of the file's tempos and time signatures: by default, in a song with no tracks, those it has not set (`musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`).
+- **`src/fileTime.ts`:** the tempos and time signatures of a file, in its own ticks.
 - **Data pipeline only:** MIDI synthesis (PolySynth, SoundFont, Transport scheduling) lives in `@waveform-playlist/playout` via `MidiToneTrack`.
-- **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call and builds its tracks from the parser) and React apps (`loadMidiTracks()`).
-- **Dependencies:** `@waveform-playlist/core` (`MidiNoteData`, `ClipTrack`, `createClipFromSeconds`, `createTrack`, `fetchArrayBuffer`, `assertTimeLimit`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
+- **Consumers:** `@dawcore/components` (optional peer — `editor.loadMidi()` dynamic-imports this package on first call, loads with `loadMidiTracks()` and adds the tracks itself) and React apps (`loadMidiTracks()`, `addMidiTracks()`).
+- **Dependencies:** `@waveform-playlist/core` (`createMidiClip`, `createTrack`, `fetchArrayBuffer`, `meterEntriesProblem`, `assertTimeLimit`, `refuseSignalAsOptions`, `shownValue`), `@tonejs/midi`. No peer dependencies — truly framework-agnostic.
 - **Location:** `packages/dawcore-midi/`
 
 #### `@dawcore/wam`
@@ -1021,7 +1030,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
 
 17. **SelectedClipIdContext** (`useSelectedClipId()`) - The selected clip, always one of the selected track
 
-18. **UndoRedoContext** (`useUndoRedo()`) - Whether undo and redo are available
+18. **UndoRedoContext** (`useUndoRedo()`) - Whether undo and redo do something now
 
 19. **TimelineContext** (`useTimeline()`) - Tracks (loaded clips), peaks (with placeholder records), duration (loaded audio), `isReady`
     - Changes on every clip operation (a trim once, on release) and on a zoom (peaks are computed per zoom level)
@@ -1300,8 +1309,8 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 
 - `useAnimationFrameLoop` - Shared rAF lifecycle for both playlist providers
 - `useCreateArrangement` - Makes the Arrangement (tracks, mix, undo history, audio loading) once per component instance
-- `useArrangementTracks` / `useArrangementSources` - An arrangement's tracks (loading clips included) / where each audio source is
-- `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim is previewed in the view while dragged)
+- `useArrangementTracks` / `useArrangementSources` / `useMusicalTime` - An arrangement's tracks (loading clips included) / where each audio source is / its tempos and time signatures
+- `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim and the move of a MIDI clip are previewed in the view while dragged)
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(clipId, splitTime)` finds the clip by its id (arrangement.splitClip)
 - `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)

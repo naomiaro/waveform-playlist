@@ -264,7 +264,7 @@ describe('review round 2 of #848 PR 3', () => {
     m.setAttribute('name', 'M');
     m.setAttribute('kind', 'midi');
     const clip: El = document.createElement('daw-midi-clip');
-    clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    clip.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     m.appendChild(clip);
     ed.appendChild(m);
     await settle(ed);

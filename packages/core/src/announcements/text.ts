@@ -16,6 +16,7 @@ import { spokenTime } from './spokenTime';
  *
  * - `'trackChange'`: a field of a track (its name, how it is drawn).
  * - `'clipChange'`: a clip's fields other than its times (name, gain, fades).
+ * - `'tempoChange'`: the song's tempos or time signatures.
  * - `'several'`: changes of more than one kind.
  */
 export type ArrangementEditKind =
@@ -34,6 +35,7 @@ export type ArrangementEditKind =
   | 'solo'
   | 'pan'
   | 'panLaw'
+  | 'tempoChange'
   | 'several';
 
 /** A clip as it is after the edit (one that was removed: as it was). */
@@ -73,7 +75,7 @@ export interface TrackMoveAnnouncement {
 /** The edit an undo took back, or a redo made again. */
 export interface UndoAnnouncement {
   readonly edit: ArrangementEditKind;
-  /** The track, or the clip's track; `''` for `'several'`. */
+  /** The track, or the clip's track; `''` for `'several'` and `'tempoChange'`. */
   readonly track: string;
   /** The clip; `''` for an edit of tracks or of the mix. */
   readonly clip: string;
@@ -200,6 +202,8 @@ const editName = ({ edit, track, clip, count }: UndoAnnouncement): string => {
       return `${edit}, ${count > 1 ? `${count} tracks` : track}`;
     case 'panLaw':
       return `pan law, ${count > 1 ? `${count} tracks` : track}`;
+    case 'tempoChange':
+      return 'tempo or time signature';
     case 'several':
       return 'several changes';
   }

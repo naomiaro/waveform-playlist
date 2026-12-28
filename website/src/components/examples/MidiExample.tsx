@@ -35,7 +35,7 @@ import {
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack, ignoreHeldEnter } from '@waveform-playlist/core';
-import { loadMidiTracks } from '@dawcore/midi';
+import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
 import {
@@ -272,16 +272,16 @@ export function MidiExample() {
   } = useSoundFontCache(soundFontUrl);
   const createAdapter = useToneAdapter({ soundFontCache });
 
-  // A dropped .mid is added as it is (an undo step, like any added track)
+  // A dropped .mid is one undo step, like any added track, and follows the page's tempos
   const addMidiFiles = React.useCallback(
     (files: File[]) => {
       const signal = dropsAbortRef.current?.signal;
       files.forEach((file) => {
         const name = fileBaseName(file);
         loadMidiTracks(file, { name, signal })
-          .then((tracks) => {
+          .then((midi) => {
             if (signal?.aborted) return;
-            tracks.forEach((track) => arrangement.addTrack(track));
+            addMidiTracks(arrangement, midi);
           })
           .catch((err: unknown) => {
             if (signal?.aborted) return;

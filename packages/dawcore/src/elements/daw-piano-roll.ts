@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import type { ClipSegment, MidiNoteData } from '@waveform-playlist/core';
+import type { MidiNoteData, PixelAtBeat } from '@waveform-playlist/core';
 import {
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
@@ -10,42 +10,14 @@ import {
   initialVisibleRange,
   placeNotes,
   DEFAULT_WAVE_HEIGHT,
-  DEFAULT_SAMPLE_RATE,
-  DEFAULT_SAMPLES_PER_PIXEL,
-  POSITIVE_RULE,
 } from '@waveform-playlist/core';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
-import { ATTRIBUTE_TEXT, drawnNumber } from '../utils/html-numbers';
 import { CANVAS_THEME_DEFAULTS, themeVar } from '../styles/theme';
-import { segmentsChanged } from '../workers/segments';
-import type { DrawnNumberSpec } from '../utils/html-numbers';
-
-/** Drawn numbers (#980): an invalid value draws the default, with a warning. */
-const SAMPLES_PER_PIXEL: DrawnNumberSpec = {
-  element: 'daw-piano-roll',
-  attribute: 'samples-per-pixel',
-  fallback: DEFAULT_SAMPLES_PER_PIXEL,
-  rule: POSITIVE_RULE,
-};
-const SAMPLE_RATE: DrawnNumberSpec = {
-  element: 'daw-piano-roll',
-  attribute: 'sample-rate',
-  fallback: DEFAULT_SAMPLE_RATE,
-  rule: POSITIVE_RULE,
-};
 
 /** Layout/data properties that require a full redraw when changed. */
-const LAYOUT_PROPS = new Set([
-  'length',
-  'waveHeight',
-  'samplesPerPixel',
-  'sampleRate',
-  'clipOffsetSeconds',
-  'midiNotes',
-  'segments',
-]);
+const LAYOUT_PROPS = new Set(['length', 'waveHeight', 'midiNotes', 'pixelAtBeat']);
 
 @customElement('daw-piano-roll')
 export class DawPianoRollElement extends LitElement {
@@ -56,33 +28,9 @@ export class DawPianoRollElement extends LitElement {
   @property({ attribute: false }) midiNotes: readonly MidiNoteData[] = [];
   @property({ type: Number, attribute: false }) length = 0;
   @property({ type: Number, attribute: false }) waveHeight = DEFAULT_WAVE_HEIGHT;
-  @property({ attribute: 'samples-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get samplesPerPixel(): number {
-    return this._samplesPerPixel;
-  }
-  set samplesPerPixel(given: number | string | null) {
-    const old = this._samplesPerPixel;
-    this._samplesPerPixel = drawnNumber(given, SAMPLES_PER_PIXEL);
-    this.requestUpdate('samplesPerPixel', old);
-  }
-  private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-
-  @property({ attribute: 'sample-rate', noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get sampleRate(): number {
-    return this._sampleRate;
-  }
-  set sampleRate(given: number | string | null) {
-    const old = this._sampleRate;
-    this._sampleRate = drawnNumber(given, SAMPLE_RATE);
-    this.requestUpdate('sampleRate', old);
-  }
-  private _sampleRate = DEFAULT_SAMPLE_RATE;
-  @property({ type: Number, attribute: false }) clipOffsetSeconds = 0;
-  /** The stretches of the clip, each drawn at a zoom of its own: under a tempo
-   *  that changes inside it, a second is wider in one than in another. Their
-   *  positions are seconds from the clip's start. Omitted: one zoom, of
-   *  `samplesPerPixel` and `sampleRate`. A list with the same values draws nothing new. */
-  @property({ attribute: false, hasChanged: segmentsChanged }) segments?: readonly ClipSegment[];
+  /** The pixel, from the clip's left edge, of a beat of `midiNotes`: core's
+   *  `beatPixels()`. Another function draws the notes again. Without one, no notes. */
+  @property({ attribute: false }) pixelAtBeat?: PixelAtBeat;
   /** Visible viewport start in pixels (relative to timeline origin). */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   /** Visible viewport end in pixels (relative to timeline origin). */
@@ -178,10 +126,10 @@ export class DawPianoRollElement extends LitElement {
     const { minMidi, maxMidi } = this._getPitchRange();
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, this.waveHeight / noteRange);
-    const notesIn = placeNotes(this.midiNotes, {
-      clipOffsetSeconds: this.clipOffsetSeconds,
-      pixelsPerSecond: this.sampleRate / this.samplesPerPixel,
-      segments: this.segments,
+    const { pixelAtBeat, length: clipWidth } = this;
+    const notesIn = placeNotes(pixelAtBeat ? this.midiNotes : [], {
+      pixelAtBeat: pixelAtBeat ?? Number,
+      clipWidth,
     });
     const color = this._getNoteColor();
     // Velocity is shown as opacity, but not in forced colours, where a faded

@@ -74,6 +74,7 @@ function createMockHost(
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
+      musicalTime: { ppqn: 960, tempos: [], meters: [] },
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
@@ -89,7 +90,15 @@ function createMockHost(
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
+    _hasTempoSegments: false,
     _secondsSegments: () => undefined,
+    _pixelAtBeat: () => Number,
+    // The mock clip, from 0 s and 1 s long, is drawn in the tests' box: 200px, 400px wide.
+    _drawnStart: ({ start }) => start,
+    _drawnBox: ({ start, duration }) => ({
+      clipLeft: 200 + Math.round((start * 48000) / 1024),
+      width: 400 + Math.round(((duration - 1) * 48000) / 1024),
+    }),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _tempoUnder: () => [],
     _pressClip: vi.fn(),
@@ -861,11 +870,10 @@ describe('ClipPointerHandler', () => {
         makeBoundaryEl('clip-1', 'track-1', 'right'),
         pointerEvent('pointerdown', { clientX: 100 })
       );
-      vi.mocked(engine.getClipBounds).mockReturnValue({
-        offset: 0,
-        duration: 2,
-        start: 0,
-        sourceDuration: 4,
+      const undone = { offset: 0, duration: 2, start: 0, sourceDuration: 4 };
+      vi.mocked(engine.getClipBounds).mockReturnValue(undone);
+      engine.getState.mockReturnValue({
+        tracks: [{ id: 'track-1', clips: [{ ...undone, id: 'clip-1', gain: 1 }] }],
       });
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       expect(reextract).toHaveBeenCalledWith('clip-1', {
@@ -1057,6 +1065,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     const engine = createMockEngine();
     const host = createMockHost(engine, {
       arrangement: {
+        musicalTime: { ppqn: 960, tempos: [], meters: [] },
         getTracks: () => current as readonly ArrangementTrack[],
         subscribe: (listener: () => void) => {
           listeners.add(listener);

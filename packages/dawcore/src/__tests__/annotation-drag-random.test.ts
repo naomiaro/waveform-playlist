@@ -52,8 +52,6 @@ const host: AnnotationDragHost = {
   ppqn: 960,
   _secondsToTicks: (s) => Math.round(s * 960),
   _ticksToSeconds: (t) => t / 960,
-  _annotationSecondsToTicks: (s) => Math.round(s * 960),
-  _annotationTicksToSeconds: (t) => t / 960,
   _hasAnnotationTempo: true,
   _annotationDragEnded: () => {},
 };

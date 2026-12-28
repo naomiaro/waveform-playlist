@@ -10,13 +10,15 @@
  *   state asks for it (#1341).
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { attachPlayback } from '@waveform-playlist/engine';
+import { attachPlayback, playStateChanged } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 /** The provider's playback, as the arrangement's takes see it. */
 export interface PlaybackOfProvider {
   /** Also true for a play that waits for an engine or the audio context. */
   isPlayingOrStarting(): boolean;
+  /** Told after every change of the play state; the same function on every render. */
+  subscribe(listener: () => void): () => void;
   /** The playback position, or the resting cursor. */
   position(): number;
   /** The rate the provider counts samples at (`useAudioSettings().sampleRate`). */
@@ -46,6 +48,13 @@ export function useRunningTake(arrangement: Arrangement, playback: PlaybackOfPro
         followTempo: (moved) => playbackRef.current.followTempo(moved),
       }),
     [arrangement]
+  );
+
+  // An undo that brings back another tempo is there at rest only.
+  const { subscribe: subscribePlayback } = playback;
+  useLayoutEffect(
+    () => subscribePlayback(() => playStateChanged(arrangement)),
+    [arrangement, subscribePlayback]
   );
 
   useLayoutEffect(() => {

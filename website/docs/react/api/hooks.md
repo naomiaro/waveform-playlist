@@ -54,6 +54,7 @@ import {
   useCreateArrangement,
   useArrangementTracks,
   useArrangementSources,
+  useMusicalTime,
   // Drag & drop
   useClipDragHandlers,
   // Clip editing
@@ -125,7 +126,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
 | [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
-| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
+| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit, and when playback or a take begins or ends while the next step brings back another tempo                                               |
 
 **`MediaElementProvider` only:**
 
@@ -244,6 +245,7 @@ interface TimelineContextValue {
 
 - **One entry per track.** `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track of the arrangement, also while its audio loads.
 - **Clips: by id, not by position.** A clip still loading is not in `tracks[i].clips`; when it has a `duration` or `waveformData` its placeholder record is in `peaksDataArray[i]`, so the two arrays of a row do not line up. Look a record up by `clipId`.
+- **A MIDI clip's record** has `midiNotes` and `pixelAtBeat(beat)`: the pixel of the clip, from its left edge, for a beat of its notes, at the song's tempos and the current zoom. A piano roll of your own passes both to `SmartChannel` or `PianoRollChannel` (`@waveform-playlist/ui-components`), or places the notes with core's `placeNotes(midiNotes, { pixelAtBeat, clipWidth })`. It is the same function until the clip, the tempo or the zoom changes.
 - **Do not write to them.** A track whose clips are all loaded is the arrangement's own object (frozen outside production builds); a track that holds a clip still loading is a copy without it. Change tracks through the arrangement.
 - **`duration`** counts loaded audio only. The view is drawn wide enough for a placeholder that ends later.
 - **`isReady`** is false until the first time an engine is attached and no source of the arrangement is pending (a failed source counts as settled); from then on it is false only while a later engine is being built (a new `createAdapter` function, which `useToneAdapter` makes when its `effects` change, or a `zoomLevels` change), whatever is still loading then. `play()` does nothing until the first `true`. See [Loading Audio](/docs/react/guides/loading-audio#ready).
@@ -375,7 +377,7 @@ interface SelectedClipIdContextValue {
 
 ### useUndoRedo
 
-`WebAudioProvider` only. Whether undo and redo are available. The value changes after an edit. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
+`WebAudioProvider` only. Whether undo and redo do something now. The value changes after an edit, and when playback or a take begins or ends while the next step brings back another tempo. A step that brings back another tempo (a MIDI file that set the song's) is made only while nothing plays or records: until then `canUndo` or `canRedo` is `false`, and the call does nothing. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
 
 ```typescript
 function useUndoRedo(): UndoRedoContextValue;
@@ -568,7 +570,7 @@ An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack edito
 
 ```typescript
 function useCreateArrangement(
-  init?: () => readonly ArrangementTrack[],
+  init?: () => readonly NewTrack[], // from core: a MIDI clip's times may be missing
   options?: UseCreateArrangementOptions
 ): Arrangement;
 
@@ -646,6 +648,23 @@ function useArrangementTracks(arrangement: Arrangement): readonly ArrangementTra
 ```
 
 Returns `arrangement.getTracks()`, loading clips included (narrow a clip with `isLoadingClip` from `@waveform-playlist/core`). `useTimeline().tracks` is the same tracks without the clips still loading. The component re-renders when the tracks change, not when the mix changes (a volume, mute, solo or pan). Do not write to what it returns. The argument is required, so the hook also works above the provider.
+
+### useMusicalTime
+
+```typescript
+function useMusicalTime(arrangement: Arrangement): MusicalTime;
+```
+
+Returns `arrangement.musicalTime`: every tempo and time signature of the song, with or without tracks in it. It is the same object until one of them changes (`arrangement.setMusicalTime()`, a MIDI file that brings its own, an undo of either), so an edit of the tracks does not re-render the component. An empty list is 120 bpm or 4/4. Do not write to what it returns. The argument is required, so the hook also works above the provider.
+
+```tsx
+import { useArrangement, useMusicalTime } from '@waveform-playlist/browser/web-audio';
+
+function TempoReadout() {
+  const { tempos } = useMusicalTime(useArrangement());
+  return <span>{tempos[0]?.bpm ?? 120} bpm</span>;
+}
+```
 
 ### useArrangementSources
 
@@ -1578,12 +1597,12 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ### useClipDragHandlers
 
-Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
+Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. The move of a MIDI clip is previewed the same way, since its width can change over another tempo; for that pass `onDragMove` to `DragDropProvider` as it is, or hand on both of its arguments. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
 
 ```typescript
 function useClipDragHandlers(options?: UseClipDragHandlersOptions): {
   onDragStart: (event: DragStartEvent) => void;
-  onDragMove: (event: DragMoveEvent) => void;
+  onDragMove: (event: DragMoveEvent, manager?: DragDropManager) => void; // dnd-kit passes the manager
   onDragEnd: (event: DragEndEvent) => void;
 };
 ```
@@ -1617,7 +1636,6 @@ import {
 } from '@waveform-playlist/browser/web-audio';
 
 function EditablePlaylist() {
-  // The arrangement's tracks: a move stops at a clip still loading, as moveClip does.
   const arrangement = useArrangement();
   const { samplesPerPixel } = useZoom();
   const { sampleRate } = useAudioSettings();
@@ -1628,11 +1646,8 @@ function EditablePlaylist() {
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({
-        tracks: () => arrangement.getTracks(),
-        samplesPerPixel,
-        sampleRate,
-      }),
+      // Reads the arrangement's tracks and tempo: a move stops where moveClip does
+      ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
     ],
     [arrangement, samplesPerPixel, sampleRate]
   );

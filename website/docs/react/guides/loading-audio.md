@@ -510,7 +510,7 @@ function LoadingStatus() {
 
 After the first ready, `isReady` is false only while a later engine is being built (when `createAdapter` changes identity, which `useToneAdapter` does when its `effects` option changes, or `zoomLevels` changes content), and true again as soon as that engine is attached, whatever is still loading; and after a change of the `arrangement` prop, until an engine is attached to the new one and it has had its first ready. `onReady` and the event are not repeated after a later engine build, a StrictMode remount or an `<Activity>` hide and reveal.
 
-A page that has to load something before its tracks exist (MIDI with `loadMidiTracks`, peaks files) adds the tracks and renders the provider after that, as in [Using Pre-computed Waveforms](#using-pre-computed-waveforms). The tracks it adds are not undo steps, so no `clearHistory()` is needed.
+A page that has to load something before its tracks exist (MIDI with `loadMidiTracks`, peaks files) adds the tracks and renders the provider after that, as in [Using Pre-computed Waveforms](#using-pre-computed-waveforms) and [MIDI Playback](/docs/react/guides/midi#basic-usage). The tracks it adds with `arrangement.addTrack()` are not undo steps, so no `clearHistory()` is needed; `addMidiTracks()` makes none with `{ undoable: false }`.
 
 ### Custom Event
 

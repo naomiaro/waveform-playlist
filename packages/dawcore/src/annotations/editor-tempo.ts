@@ -3,16 +3,16 @@ import type { AnnotationTempo } from '@waveform-playlist/core';
 /** What an editor gives for tempo conversion; any of it may be missing. */
 interface TempoSource {
   readonly ppqn?: number;
-  _annotationSecondsToTicks?: unknown;
-  _annotationTicksToSeconds?: unknown;
+  _secondsToTicks?: unknown;
+  _ticksToSeconds?: unknown;
   _hasAnnotationTempo?: unknown;
 }
 
 /** The tempo of the host editor's annotations; null for an editor not defined yet, or without a tempo. */
 export function editorTempo(editor: TempoSource | null): AnnotationTempo | null {
   if (editor?._hasAnnotationTempo === false) return null;
-  const toTicks = editor?._annotationSecondsToTicks;
-  const toSeconds = editor?._annotationTicksToSeconds;
+  const toTicks = editor?._secondsToTicks;
+  const toSeconds = editor?._ticksToSeconds;
   if (typeof toTicks !== 'function' || typeof toSeconds !== 'function') return null;
   return {
     ppqn: editor?.ppqn ?? 0,

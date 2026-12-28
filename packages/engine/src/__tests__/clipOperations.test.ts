@@ -9,6 +9,7 @@ import {
 } from '../operations/clipOperations';
 import { sampleClip, toSamples } from './helpers/samples';
 import type { SampleClipOptions } from './helpers/samples';
+import { steadyTempo } from './helpers/tempo';
 
 // The cases count in whole samples at RATE; the functions take seconds.
 const RATE = 44100;
@@ -18,7 +19,7 @@ const constrainClipDrag = (
   delta: number,
   sorted: Parameters<typeof dragSeconds>[2],
   index: number
-) => toSamples(dragSeconds(clip, at(delta), sorted, index), RATE);
+) => toSamples(dragSeconds(clip, at(delta), sorted, index, steadyTempo()), RATE);
 const constrainBoundaryTrim = (
   clip: Parameters<typeof trimSeconds>[0],
   delta: number,
@@ -26,10 +27,15 @@ const constrainBoundaryTrim = (
   sorted: Parameters<typeof trimSeconds>[3],
   index: number,
   minDuration: number
-) => toSamples(trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration)), RATE);
-const splitClip = (clip: TrackClip, sample: number) => splitSeconds(clip, at(sample));
+) =>
+  toSamples(
+    trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration), steadyTempo()),
+    RATE
+  );
+const splitClip = (clip: TrackClip, sample: number) =>
+  splitSeconds(clip, at(sample), steadyTempo());
 const canSplitAt = (clip: TrackClip, sample: number, minDuration: number) =>
-  canSplitSeconds(clip, at(sample), at(minDuration));
+  canSplitSeconds(clip, at(sample), at(minDuration), steadyTempo());
 
 function makeClip(overrides: SampleClipOptions & { id: string }): AudioClip {
   const { id, ...times } = overrides;
@@ -243,17 +249,19 @@ describe('splitClip', () => {
 
 describe('splitClip of a MIDI clip (#838)', () => {
   const notes = [
-    { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
+    { midi: 60, name: 'C4', startBeat: 0.5, durationBeats: 1, velocity: 0.8 },
     // Crosses the cut at 1 s: each half plays the part inside its window.
-    { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
-    { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+    { midi: 64, name: 'E4', startBeat: 1.5, durationBeats: 1, velocity: 0.6 },
+    { midi: 67, name: 'G4', startBeat: 3, durationBeats: 0.5, velocity: 1 },
   ];
   const midi: MidiClip = {
     id: 'm1',
     start: 1,
     startTick: 1920,
     duration: 2,
+    durationTicks: 3840,
     offset: 0,
+    offsetTicks: 0,
     sourceDuration: 2,
     name: 'Bass',
     color: '#123456',
@@ -280,13 +288,16 @@ describe('splitClip of a MIDI clip (#838)', () => {
     ]).toEqual([88200, 44100, 44100]);
   });
 
-  it('the halves are whole MIDI clips: named, coloured, with no audio field and no tick', () => {
+  it('the halves are whole MIDI clips: named, coloured, with no audio field, on ticks that touch', () => {
     const { left, right } = splitClip(midi, 88200);
     expect([left.id, left.name, right.name]).toEqual(['m1', 'Bass (1)', 'Bass (2)']);
     expect(right.id).not.toBe('m1');
+    expect([left, right].map((h) => [h.startTick, h.durationTicks, h.offsetTicks])).toEqual([
+      [1920, 1920, 0],
+      [3840, 1920, 1920],
+    ]);
     for (const half of [left, right]) {
       expect(half).toMatchObject({ color: '#123456', sourceDuration: 2 });
-      expect(half.startTick).toBeUndefined();
       for (const field of ['gain', 'fadeIn', 'fadeOut', 'audioBuffer', 'waveformData', 'src']) {
         expect(field in half).toBe(false);
       }

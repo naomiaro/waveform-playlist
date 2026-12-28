@@ -41,9 +41,10 @@ function placeholderOpacity(theme: Partial<WaveformTheme> | undefined): number {
 // so it works inside ANY DragDropProvider, and because in 0.5 an entity that
 // carries its own Feedback config resets the provider-level Feedback options.
 const CLIP_MOVE_PLUGINS = [Feedback.configure({ dropAnimation: null })];
-// Trim handles: 'none' disables the Feedback plugin for the handle — trim
-// visual feedback comes from React state resizing the clip, not CSS translate.
-const TRIM_HANDLE_PLUGINS = [Feedback.configure({ feedback: 'none' })];
+// 'none' disables the Feedback plugin: a trim handle, and a clip that draws its
+// own move, are shown where they go by React resizing or placing the clip, not
+// by a CSS translate.
+const NO_FEEDBACK_PLUGINS = [Feedback.configure({ feedback: 'none' })];
 
 interface ClipDraggableIds {
   move: string;
@@ -202,6 +203,12 @@ export interface ClipProps {
   // Optional header (for multi-clip editing with drag-to-move)
   showHeader?: boolean;
   disableHeaderDrag?: boolean; // Disable drag on header (for presentation-only rendering)
+  /**
+   * While the clip is dragged, dnd-kit does not move its box: whoever renders the
+   * clip draws it where it goes (`startSample`, `durationSamples`). For a clip
+   * whose length changes on the way, as a MIDI clip's does over another tempo.
+   */
+  drawsOwnMove?: boolean;
   // Track selection
   isSelected?: boolean; // Whether the track is selected
   onMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void; // Called when clip is pressed (for track selection - fires before drag)
@@ -278,6 +285,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   samplesPerPixel,
   showHeader = false,
   disableHeaderDrag = false,
+  drawsOwnMove = false,
   isSelected = false,
   onMouseDown,
   trackId,
@@ -321,7 +329,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
     id: ids.move,
     data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
     disabled: !enableDrag,
-    plugins: CLIP_MOVE_PLUGINS,
+    plugins: drawsOwnMove ? NO_FEEDBACK_PLUGINS : CLIP_MOVE_PLUGINS,
   });
 
   // Left boundary draggable (for trimming start)
@@ -337,7 +345,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       durationSamples,
     },
     disabled: !enableDrag,
-    plugins: TRIM_HANDLE_PLUGINS,
+    plugins: NO_FEEDBACK_PLUGINS,
   });
 
   // Right boundary draggable (for trimming end)
@@ -353,7 +361,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       durationSamples,
     },
     disabled: !enableDrag,
-    plugins: TRIM_HANDLE_PLUGINS,
+    plugins: NO_FEEDBACK_PLUGINS,
   });
 
   // The parts reach dnd-kit only under a DragDropProvider: without one they

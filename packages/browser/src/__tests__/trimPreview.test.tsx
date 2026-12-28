@@ -40,7 +40,7 @@ const counts = vi.hoisted(() => ({
   // with since `log` was last cleared.
   clipProps: {} as Record<string, { startSample: number; durationSamples: number }>,
   log: [] as Array<{ clipId: string; startSample: number; durationSamples: number }>,
-  channel: {} as Record<string, { data: unknown; clipOffsetSeconds: number | undefined }>,
+  channel: {} as Record<string, { data: unknown }>,
   dnd: {} as Record<string, unknown>,
 }));
 
@@ -58,7 +58,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
     },
     SmartChannel: (props: React.ComponentProps<typeof actual.SmartChannel>) => {
       const id = props.spectrogramClipId ?? '?';
-      counts.channel[id] = { data: props.data, clipOffsetSeconds: props.clipOffsetSeconds };
+      counts.channel[id] = { data: props.data };
       return createElement(actual.SmartChannel, props);
     },
     Track: (props: React.ComponentProps<typeof actual.Track>) => {
@@ -104,6 +104,7 @@ import {
 } from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
+import { MUSICAL_TIME, TEMPO } from './helpers/tempo';
 import { clipPeaksFor } from '../utils/derivePeaks';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import * as publicApi from '../index';
@@ -460,6 +461,7 @@ describe('a trim previews in the view (#812)', () => {
       {
         samplesPerPixel: SPP,
         sampleRate: SAMPLE_RATE,
+        tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
       }
@@ -469,7 +471,6 @@ describe('a trim previews in the view (#812)', () => {
       startSample: inSamples(preview).startSample,
       durationSamples: inSamples(preview).durationSamples,
     });
-    expect(counts.channel.b.clipOffsetSeconds).toBe(preview.offset);
     expect(counts.channel.b.data).toEqual(expected.peaks.data[0]);
     expect(counts.channel.b.data).not.toEqual(committedPeaks);
   });
@@ -680,6 +681,7 @@ function renderHandlers(
   // the tracks and records the edits.
   const engine = {
     getTracks: () => tracks,
+    musicalTime: MUSICAL_TIME,
     constrainTrimDelta: vi.fn((_c: string, _b: Boundary, delta: number) => constrain(delta)),
     trimClip: vi.fn(),
     moveClip: vi.fn(),

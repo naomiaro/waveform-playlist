@@ -14,6 +14,7 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { useTheme } from 'styled-components';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { TEMPO } from './helpers/tempo';
 import { record } from './helpers/fakeTake';
 import {
   usePlaybackControls,
@@ -456,6 +457,7 @@ describe('the trim preview values keep their identity (#812)', () => {
     const PEAKS_OPTIONS = {
       samplesPerPixel: 1000,
       sampleRate: SAMPLE_RATE,
+      tempo: TEMPO,
       mono: false,
       regeneratePeaks: false,
       getGeneratedWaveformData: () => undefined,

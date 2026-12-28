@@ -10,6 +10,8 @@ import type {
   DecidedPanLaw,
   LoadingClip,
   MusicalTime,
+  NewMidiClip,
+  NewTrack,
   ValueSource,
   ClipId,
   TrackId,
@@ -33,6 +35,17 @@ export interface RemoveTrackOptions {
    * out of every undo and redo state, so no undo or redo brings it back.
    * For a track that should never have been there (a dropped file that could
    * not be decoded).
+   */
+  undoable?: boolean;
+}
+
+/** Options of `setMusicalTime`. */
+export interface SetMusicalTimeOptions {
+  /**
+   * `true`: an undo step. In an open transaction (a MIDI file that brings its
+   * tempos with its tracks) it comes before the step of the tracks, and an abort
+   * takes back both. The undo brings back the tempos and time
+   * signatures from before, unless others were set since. Left out: no step.
    */
   undoable?: boolean;
 }
@@ -120,14 +133,17 @@ export interface MixerChangeOptions {
  * - `'update'`: one track changed (`updateTrack`, a clip added, removed,
  *   moved, trimmed or split).
  * - `'restore'`: an undo, a redo or an abort changed the tracks (and maybe
- *   the mix); `'restoreMix'`: it changed the mix only.
+ *   the mix); `'restoreMix'`: it changed the mix only. One that also brings
+ *   back other tempos or time signatures is a `'recompute'`.
  * - `'load'`: audio arrived and loading clips became loaded clips.
  * - `'mixer'`: one of the mixer setters changed a volume, mute, solo, pan
  *   or pan law.
  * - `'recording'`: a take was added or removed (`takes`), or it began to
  *   record or is stopping.
  * - `'recompute'`: `musicalTime` is another, and clips moved with their
- *   beats after a tempo change; or an engine gave clips their ticks.
+ *   beats after a tempo change; or an engine gave clips their ticks. Also by
+ *   an undo, a redo or an abort: one change, with any tracks and mix it
+ *   brings back.
  * - `'history'`: only what can be undone or redone changed.
  */
 export type ArrangementChangeType =
@@ -169,7 +185,7 @@ export interface ArrangementEdit {
   readonly step: 'made' | 'undone' | 'redone';
   /**
    * The track, or the clip's track, as the edit left it; one that was removed,
-   * as it was. The first of `count`. Absent for `'several'`.
+   * as it was. The first of `count`. Absent for `'several'` and `'tempoChange'`.
    */
   readonly track?: ArrangementTrack;
   /** The clip, likewise, for the kinds that name a clip. A split: the first
@@ -199,7 +215,7 @@ export interface ArrangementChangeInfo {
   /**
    * The ids this change took away: no track has them right after it. On a
    * `'remove'`, the track's; on an `'update'` that gave the track a new id,
-   * the old one; on a `'restore'` (an undo, a redo or an abort), every track
+   * the old one; on an undo, a redo or an abort, every track
    * the state it brought back does not hold. Absent when there are none, and
    * on every other type: also on a `'set'`, whatever `setTracks` left out,
    * since an app may empty the tracks and add them again (compare
@@ -266,21 +282,25 @@ export interface Arrangement {
    * Replace every track. Clears the undo history and ends an open
    * transaction. An id that is in the tracks being replaced keeps its mix.
    */
-  setTracks(tracks: readonly ArrangementTrack[]): void;
+  setTracks(tracks: readonly NewTrack[]): void;
 
   // tracks
   /**
    * Add a track. Not an undo step unless `{ undoable: true }` (see
    * `AddTrackOptions`). Throws for an `index` that is not a finite number.
    */
-  addTrack(track: ArrangementTrack, options?: AddTrackOptions): void;
+  addTrack(track: NewTrack, options?: AddTrackOptions): void;
   /**
    * Add a clip at the end of a track's clips. Not an undo step unless
    * `{ undoable: true }` (see `AddClipOptions`). Changes nothing for an id no
    * track has; throws, changing nothing, for a clip of the other kind, a
    * clip id any track holds, or a clip that overlaps one of the track's.
    */
-  addClip(trackId: TrackId, clip: TrackClip | LoadingClip, options?: AddClipOptions): void;
+  addClip(
+    trackId: TrackId,
+    clip: TrackClip | LoadingClip | NewMidiClip,
+    options?: AddClipOptions
+  ): void;
   /**
    * Remove a track: an undo step (see `RemoveTrackOptions`). Changes nothing
    * for an id no track has; throws, changing nothing, while a take is on the
@@ -306,7 +326,7 @@ export interface Arrangement {
    */
   updateTrack(
     trackId: TrackId,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    next: NewTrack | ((track: ArrangementTrack) => NewTrack),
     options?: ArrangementUpdateTrackOptions
   ): void;
   /**
@@ -406,14 +426,23 @@ export interface Arrangement {
    * change; when the limit is reached the oldest step is dropped.
    */
   readonly undoLimit: number;
+  /**
+   * Whether `undo()` does something now. A step that brings back another tempo is
+   * made only at rest: false while the song plays or records, and true again after.
+   */
   readonly canUndo: boolean;
+  /** Whether `redo()` does something now; see `canUndo`. */
   readonly canRedo: boolean;
   /** With a transaction open: aborts it first. */
   undo(): void;
   /** With a transaction open: aborts it first. */
   redo(): void;
   clearHistory(): void;
-  /** Changes made until `commitTransaction` are one undo step. */
+  /**
+   * Changes made until `commitTransaction` are one undo step, and the tempos set in
+   * it (`setMusicalTime(time, { undoable: true })`) one of their own before it: an
+   * undo takes back the tracks first, which it can while they play, and another the tempos.
+   */
   beginTransaction(): void;
   /**
    * Whether a transaction is open (between `beginTransaction` and its commit
@@ -461,7 +490,7 @@ export interface Arrangement {
   /**
    * Replace every tempo and time signature. To change one of the two lists,
    * pass the other as it is: `setMusicalTime({ ...arrangement.musicalTime, meters })`.
-   * An empty list is 120 bpm or 4/4. Not an undo step.
+   * An empty list is 120 bpm or 4/4. Not an undo step, unless `undoable` says so.
    *
    * `ppqn` says what the ticks of both lists are counted in, a MIDI file's for
    * example; the engine reads them in its own. Left out, they are the engine's.
@@ -486,7 +515,7 @@ export interface Arrangement {
    * track or a loop it is sent at its new time, the change stands, as with any
    * other edit.
    */
-  setMusicalTime(time: MusicalTime): void;
+  setMusicalTime(time: MusicalTime, options?: SetMusicalTimeOptions): void;
   /**
    * Keep the first ready back until the returned function is called: for
    * tracks that are on their way (a project being fetched, files being
@@ -504,7 +533,7 @@ export interface Arrangement {
 
 export interface CreateArrangementOptions {
   /** The first tracks. Not an undo step. */
-  tracks?: readonly ArrangementTrack[];
+  tracks?: readonly NewTrack[];
   /** The first tempos and time signatures, as `setMusicalTime()` takes them. Default: none set. */
   musicalTime?: MusicalTime;
   /** Maximum number of undo steps (default 100). */

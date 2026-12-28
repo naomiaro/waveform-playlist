@@ -13,24 +13,61 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` (`useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
 
+## MIDI notes are in quarter notes: `startBeat` and `durationBeats`
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `ui-components`, `playout`; `@dawcore/midi`.
+
+A note said when it sounds in seconds, `time` and `duration`. It now says it in quarter notes, counted from where the notes of its clip begin: `startBeat` and `durationBeats`. One quarter note is 1 in every time signature. How long a note sounds follows from the tempos of the song, so notes stay on their beats when the tempo changes. In v18 they kept their seconds.
+
+A MIDI clip keeps its beats too. An arrangement holds its place, its length and its offset in ticks (`startTick`, `durationTicks`, `offsetTicks`) and works out `start`, `duration` and `offset`, in seconds, from them. Moved to a stretch with another tempo, the clip has another length in seconds.
+
+**Find:** the notes your app makes, saves or reads:
+
+```bash
+grep -rnE "midiNotes|MidiNoteData|velocity:" src
+```
+
+TypeScript reports each `time` and `duration` of a note. In plain JavaScript a note with `time` and no `startBeat` is left out, with one warning for all of them, so convert saved projects before you load them.
+
+**Replace with:** at one tempo, beats are `seconds * bpm / 60`, with the tempo the notes were timed at:
+
+```ts
+// Before
+const note = { midi: 60, name: 'C4', time: 1, duration: 0.5, velocity: 0.8 };
+
+// After, at 120 bpm
+const note = { midi: 60, name: 'C4', startBeat: 2, durationBeats: 1, velocity: 0.8 };
+
+// A saved project in seconds
+const inBeats = ({ time, duration, ...rest }, bpm) => ({
+  ...rest,
+  startBeat: (time * bpm) / 60,
+  durationBeats: (duration * bpm) / 60,
+});
+```
+
+To know when a note is heard, ask core's `timedNotes(clip, songTempoOf(arrangement))` (`songTempoOf` is from `@waveform-playlist/engine`): it gives each note with its seconds from the start of the clip.
+
 ## A MIDI clip is a `MidiClip`, made with `createMidiClip`
 
 **Packages:** `@waveform-playlist/core`, `engine`, `browser`; `@dawcore/midi`.
 
 `AudioClip` was the type of every clip. Now an `AudioClip` is an audio clip, a `MidiClip` a MIDI clip, and the clips of a track (`ClipTrack.clips`, `ArrangementTrack.clips`) are `TrackClip`: either of the two.
 
-| In v18                                                        | Now                                                                                                                                                                                                                        |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`                                                                                                  |
-| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startTick, start, … })`, with `start` the tick's place in seconds, `(startTick * 60) / (bpm * ppqn)`, or your own `ticksToSeconds(startTick)`; a `startTick` with no `start` is a `TypeError` |
-| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                                                                                                               |
-| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                                                                                                                |
-| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                                                                                                                 |
+| In v18                                                        | Now                                                                                                                                                |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromTicks` throw a `TypeError` for `midiNotes`                          |
+| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startTick, … })`, in ticks of the engine; the length and the offset can be ticks too (`durationTicks`, `offsetTicks`) |
+| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                                       |
+| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                                        |
+| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                                         |
 
+- `createMidiClip` returns a `NewMidiClip`, whose times can be missing: only the song knows its tempo. The arrangement fills them in when the clip enters. To read `start` or `duration`, take the clip from `arrangement.getTracks()`. `createTrack` with such a clip gives a `NewTrack`, which `addTrack`, `setTracks`, `updateTrack` and `useCreateArrangement` take.
+- With no `duration` the clip ends with its last note, and is at least one quarter note long.
 - `clip.midiNotes != null`, or core's `isMidiClip(clip)`, tells the two apart, and TypeScript narrows on it. The fields of the other kind are typed `undefined`.
 - A gain or a fade on a MIDI clip was never heard. The arrangement does not keep one given from plain JavaScript.
-- `createMidiClip` and `loadMidiTracks` leave out a note that cannot be played, with a warning: a time below 0, no length, a `midi` that is not a whole number from 0 to 127, a `velocity` outside 0 to 1.
-- The source of a clip from `loadMidiTracks` spans its notes, the clip and at least 1 s. One loaded with a `duration` shorter than its notes can be trimmed out again to its last note; its `sourceDuration` was the `duration`.
+- `createMidiClip` and `loadMidiTracks` leave out a note that cannot be played, with a warning: a `startBeat` below 0, no length, a `midi` that is not a whole number from 0 to 127, a `velocity` outside 0 to 1.
+- A MIDI clip can be trimmed out past its last note, and one loaded with a `duration` shorter than its notes out again to them.
 
 **Find:** the clips you make with notes, and the code that takes the clips of a track as audio clips:
 
@@ -66,6 +103,145 @@ arrangement.updateTrack(trackId, (track) => ({
 }));
 
 const endOf = (c: TrackClip) => c.start + c.duration;
+```
+
+## `loadMidiTracks` gives the tempos of the file too: add it with `addMidiTracks`
+
+**Package:** `@dawcore/midi`.
+
+`loadMidiTracks` resolved to the tracks. It now resolves to an object: `tracks`, `musicalTime` (every tempo and time signature of the file), `durationBeats` and `name`. `addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo.
+
+- `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`.
+- `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
+- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
+- A `start` is moved to the nearest tick of the file.
+- `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.
+
+**Find:**
+
+```bash
+grep -rnwE "loadMidiTracks|parseMidiFile|parseMidiUrl|ParsedMidi|ParsedMidiTrack" src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const tracks = await loadMidiTracks('/song.mid');
+for (const track of tracks) arrangement.addTrack(track);
+
+// After
+import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
+
+addMidiTracks(arrangement, await loadMidiTracks('/song.mid'), { undoable: false });
+```
+
+To change the tracks on the way in, for example their volume:
+
+```ts
+const loaded = await loadMidiTracks('/song.mid');
+addMidiTracks(arrangement, {
+  ...loaded,
+  tracks: loaded.tracks.map((track) => ({ ...track, volume: 0.8 })),
+});
+```
+
+An app that keeps its own tempo passes the option `{ musicalTime: 'keep' }`. For the first tempo of a file: `loaded.musicalTime.tempos[0]?.bpm ?? 120`.
+
+## An undo can wait until playback stops
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `core`.
+
+`arrangement.setMusicalTime(time, { undoable: true })` is an undo step; without the option it is none. The tempo changes [only while nothing plays](#the-tempo-changes-only-while-nothing-plays), so while the next undo would bring back another tempo, `canUndo` is `false` during playback and a take, and `true` again after. The same holds for `canRedo`. `UndoButton` and `RedoButton` are unavailable then, and `undo()` does nothing.
+
+Such a step is announced with a new kind of edit, `'tempoChange'`: a value of `ArrangementEditKind`, which `UndoAnnouncement.edit` holds.
+
+**Find:** a `switch` or a table over the kinds of edit in your own announcements:
+
+```bash
+grep -rnE "ArrangementEditKind|panLaw" src
+```
+
+**Replace with:** an entry for `'tempoChange'`. TypeScript reports a `Record<ArrangementEditKind, …>` without one.
+
+## `ClipCollisionModifier` takes the arrangement
+
+**Package:** `@waveform-playlist/browser`. For an app with its own [drag setup](/docs/react/guides/custom-drag-setup); `ClipInteractionProvider` needs no change.
+
+The option `arrangement` replaces `tracks`: the modifier needs the tempo as well as the tracks, to stop a MIDI clip where the drop puts it. The arrangement stays the same object, so the array of modifiers does too.
+
+The move of a MIDI clip is now drawn by the view and not by dnd-kit, since its length can change on the way. Pass `onDragMove` of `useClipDragHandlers` to `DragDropProvider` as it is. A handler of your own around it hands on both arguments: with the event alone the clip is drawn one pointer move behind. The drop is right either way.
+
+**Find:**
+
+```bash
+grep -rnE "ClipCollisionModifier|onDragMove" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel, sampleRate });
+<DragDropProvider onDragMove={(event) => onDragMove(event)}>
+
+// After
+ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate });
+<DragDropProvider onDragMove={onDragMove}>
+```
+
+TypeScript reports the option. In plain JavaScript a modifier without `arrangement` leaves the drag free, with a console warning; the drop is still constrained.
+
+## The piano roll takes `pixelAtBeat`
+
+**Package:** `@waveform-playlist/ui-components`. For an app that renders `SmartChannel` or `PianoRollChannel` itself.
+
+A note's place depends on the tempos under its clip, so the piano roll is told where the beats are. `pixelAtBeat` replaces `sampleRate` and `clipOffsetSeconds` on both components, and `samplesPerPixel` on `PianoRollChannel`. The provider gives it with each clip's peaks, as `ClipPeaks.pixelAtBeat`. For a clip of your own, core's `beatPixels(clip, { pixelsPerSecond }, songTempoOf(arrangement), clipLeft)` makes one.
+
+**Find:**
+
+```bash
+grep -rnE "clipOffsetSeconds|<PianoRollChannel|<SmartChannel" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+<SmartChannel midiNotes={clip.midiNotes} sampleRate={sampleRate} clipOffsetSeconds={offset} {...rest} />
+
+// After
+<SmartChannel midiNotes={clip.midiNotes} pixelAtBeat={clip.pixelAtBeat} {...rest} />
+```
+
+`SmartChannel` without `pixelAtBeat` draws an empty piano roll, and a development build warns.
+
+A `<Clip>` you render yourself for a MIDI clip that can be dragged takes the new prop `drawsOwnMove`: dnd-kit then leaves its box alone, and you draw it at the `startSample` and `durationSamples` of its peaks, which follow the drag.
+
+## The clip functions of the engine take the song's tempo
+
+**Package:** `@waveform-playlist/engine`. For an app that calls them itself, without an arrangement.
+
+`constrainClipDrag`, `constrainBoundaryTrim`, `splitClip` and `canSplitAt` have a new last argument, the tempo of the song: `songTempoOf(arrangement)`, or core's `tempoOf(musicalTime, ppqn)`. A MIDI clip is moved, trimmed and split on whole ticks; an audio clip as before.
+
+**Find:**
+
+```bash
+grep -rnwE "constrainClipDrag|constrainBoundaryTrim|splitClip|canSplitAt" src
+```
+
+`arrangement.splitClip()` and `engine.splitClip()` are not these, and do not change.
+
+**Replace with:**
+
+```ts
+// Before
+const { left, right } = splitClip(clip, at);
+
+// After
+import { songTempoOf, splitClip } from '@waveform-playlist/engine';
+
+const { left, right } = splitClip(clip, at, songTempoOf(arrangement));
 ```
 
 ## Pre-computed peaks shorter than their clip fill only their own part
@@ -1076,7 +1252,7 @@ npm install @waveform-playlist/playout@^15.0.0 @waveform-playlist/engine@^16.0.0
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
 
-A tempo change is not an undo step. An undo, a redo or an aborted transaction after one now puts each clip that is [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'ticks'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
+A tempo change is not an undo step, unless you ask for one ([above](#an-undo-can-wait-until-playback-stops)). An undo, a redo or an aborted transaction after one now puts each clip that is [placed by ticks](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'ticks'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same. A clip that has no `startTick` (placed while no engine is attached) keeps its seconds until an engine gives it one.
 
 **Find:**
 

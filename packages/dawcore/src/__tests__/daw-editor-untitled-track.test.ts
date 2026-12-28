@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 async function nameless(): Promise<{ editor: any; id: string }> {
   const editor = (await mountEditor()) as any;

@@ -248,6 +248,10 @@ export class AdapterSync {
         this._restore(change.previous);
         break;
       case 'recompute':
+        if (change.previous && !this._isSameSet(change.previous)) {
+          this.sendAllTracks();
+          break;
+        }
         // Use incremental updates to avoid full playout rebuild during playback
         for (const track of this._arrangement.getTracks()) {
           this.sendTrack(track.id);
@@ -265,6 +269,13 @@ export class AdapterSync {
     }
   }
 
+  /** Whether the tracks that are there now have the ids of `previous`. */
+  private _isSameSet(previous: readonly ArrangementTrack[]): boolean {
+    const ids = new Set(previous.map((t) => t.id));
+    const now = this._arrangement.getTracks();
+    return ids.size === now.length && now.every((t) => ids.has(t.id));
+  }
+
   /**
    * After an undo, a redo or an abort. Use incremental adapter updates when
    * the same tracks are there before and after — avoids full playout rebuild
@@ -274,10 +285,9 @@ export class AdapterSync {
   private _restore(previous: readonly ArrangementTrack[]): void {
     const restored = this._arrangement.getTracks();
     const oldById = new Map(previous.map((t) => [t.id, t]));
-    const sameSet = previous.length === restored.length && restored.every((t) => oldById.has(t.id));
-    if (this._adapter && sameSet) {
+    if (this._adapter && this._isSameSet(previous)) {
       for (const track of restored) {
-        // `sameSet`: every restored track has a track of its id in `previous`.
+        // The same set: every restored track has a track of its id in `previous`.
         const old = oldById.get(track.id) as ArrangementTrack;
         if (!this._playsTheSame(old, track.id)) this.sendTrack(track.id);
       }

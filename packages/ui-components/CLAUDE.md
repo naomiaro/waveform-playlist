@@ -133,7 +133,7 @@ The browser forces the colours of elements in forced colours, never what a canva
 
 **Overscan buffer contract:** The 1.5× container-width buffer in `ViewportStore` (`ScrollViewport.tsx`, read through `ScrollViewportProvider`) is core's `VIEWPORT_OVERSCAN`, which `classifyChunkTiers()` in the spectrogram package (`spectrogram-helpers.ts`, called by `SpectrogramProvider`) reads too, so the two cannot drift.
 
-**dnd-kit:** how the Feedback plugin is configured per draggable (`Clip.tsx`, `AnnotationBox.tsx`) is in the project skill `dnd-kit`, "Feedback is configured per entity".
+**dnd-kit:** how the Feedback plugin is configured per draggable (`Clip.tsx`, `AnnotationBox.tsx`) is in the project skill `dnd-kit`, "Feedback is configured per entity". A `Clip` with `drawsOwnMove` has no Feedback: whoever renders it draws the move by its `startSample` and `durationSamples`, which a clip needs whose width changes on the way (a MIDI clip under a changing tempo).
 
 ## Bar Width Peak Aggregation (Channel.tsx)
 
@@ -157,7 +157,7 @@ With `lineSamplesPerPixel` (`PeakData`'s field) `Channel` draws core's `addSampl
 
 **Pattern:** Follows `Channel.tsx` exactly — chunked canvases via `useVisibleChunkIndices` + `useChunkedCanvasRefs` + `useClipViewportOrigin`. Same styled-components `.attrs()` pattern for frequently changing props.
 
-**Props:** `midiNotes`, `sampleRate`, `clipOffsetSeconds` flow through `SmartChannel`, which draws a piano roll when `midiNotes` is not null (an empty array included: that is a MIDI clip without notes yet). That branch comes FIRST in `SmartChannel`, ahead of the spectrogram branches, so `renderMode` and the spectrogram props are ignored for such a clip; keep it first. `'piano-roll'` is not a `RenderMode`; the clip's notes are the discriminator, the same rule as core's `clipKind`. A consumer must pass the same array while the notes are unchanged: `SmartChannel` substitutes no shared empty array, because a missing `midiNotes` means an audio clip. The wrapper carries `data-piano-roll`.
+**Props:** `midiNotes` and `pixelAtBeat` (core's `PixelAtBeat`: the pixel of the clip for a beat of its notes) flow through `SmartChannel`, which draws a piano roll when `midiNotes` is not null (an empty array included: that is a MIDI clip without notes yet). That branch comes FIRST in `SmartChannel`, ahead of the spectrogram branches, so `renderMode` and the spectrogram props are ignored for such a clip; keep it first. `'piano-roll'` is not a `RenderMode`; the clip's notes are the discriminator, the same rule as core's `clipKind`. A consumer must pass the same array while the notes are unchanged: `SmartChannel` substitutes no shared empty array, because a missing `midiNotes` means an audio clip. Without `pixelAtBeat` the roll is drawn empty, with a warning in development. The wrapper carries `data-piano-roll`.
 
 **Note rendering:** Velocity maps to opacity (0.3–1.0), pitch range auto-fits to actual data (not full 0-127), minimum 2px note width/height.
 

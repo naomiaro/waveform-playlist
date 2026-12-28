@@ -1,5 +1,13 @@
 import type { TrackId } from './ids';
-import type { ClipTrack, LoadingClip, MidiClip, TrackClip, TrackKind } from './types';
+import type {
+  ClipTrack,
+  LoadingClip,
+  MidiClip,
+  NewMidiClip,
+  NewTrack,
+  TrackClip,
+  TrackKind,
+} from './types';
 
 /**
  * What a clip is: MIDI when it carries `midiNotes` (an empty array included),
@@ -10,7 +18,11 @@ export function clipKind(clip: Pick<TrackClip, 'midiNotes'>): TrackKind {
 }
 
 /** `clipKind` as a type guard, also for a clip still loading (which is audio). */
-export function isMidiClip(clip: TrackClip | LoadingClip): clip is MidiClip {
+export function isMidiClip(clip: TrackClip | LoadingClip): clip is MidiClip;
+export function isMidiClip(
+  clip: TrackClip | LoadingClip | NewMidiClip
+): clip is MidiClip | NewMidiClip;
+export function isMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): boolean {
   return clipKind(clip as TrackClip) === 'midi';
 }
 
@@ -31,7 +43,7 @@ function label(named: { id: string; name?: string }): string {
  * audio clips or MIDI clips, never both (#756): the engine calls this wherever
  * a track enters it, so a mixed track cannot reach a playout adapter.
  */
-export function assertTrackKind(track: ClipTrack): void {
+export function assertTrackKind(track: NewTrack): void {
   const kind = trackKind(track);
   if (kind !== 'audio' && kind !== 'midi') {
     throw new Error(
@@ -42,10 +54,12 @@ export function assertTrackKind(track: ClipTrack): void {
         "\"; a track's kind is 'audio' or 'midi'."
     );
   }
-  const stray = track.clips.find((clip) => clipKind(clip) !== kind);
+  const kindOf = (clip: NewTrack['clips'][number]): TrackKind =>
+    isMidiClip(clip) ? 'midi' : 'audio';
+  const stray = track.clips.find((clip) => kindOf(clip) !== kind);
   if (!stray) return;
 
-  const strayKind = clipKind(stray);
+  const strayKind = kindOf(stray);
   const fix =
     track.kind === undefined
       ? "The track has no kind, which is read as 'audio': set kind: 'midi' on a track of MIDI clips."

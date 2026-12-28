@@ -4,6 +4,7 @@ import type { ClipSource, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import { splitClip } from '../operations/clipOperations';
 import { sampleClip, toSamples } from './helpers/samples';
+import { steadyTempo } from './helpers/tempo';
 
 // A clip the provider loaded carries `src`; every operation that makes a clip
 // from another must keep it, or the provider cannot tell the clip is loaded.
@@ -103,7 +104,7 @@ describe('a clip keeps its src through engine operations', () => {
         }),
       ],
     });
-    const { left, right } = splitClip(plain.clips[0], 24000 / 48000);
+    const { left, right } = splitClip(plain.clips[0], 24000 / 48000, steadyTempo());
     expect('src' in left).toBe(false);
     expect('src' in right).toBe(false);
   });
@@ -117,7 +118,7 @@ describe('a clip keeps its src through engine operations', () => {
   });
 
   it('the splitClip operation, called directly', () => {
-    const { left, right } = splitClip(track.clips[0], 25000 / 48000);
+    const { left, right } = splitClip(track.clips[0], 25000 / 48000, steadyTempo());
     expect(left.src).toBe('a.mp3');
     expect(right.src).toBe('a.mp3');
   });

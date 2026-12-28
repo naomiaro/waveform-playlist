@@ -4,15 +4,17 @@ import {
   refuseSignalAsOptions,
   type FetchArrayBufferOptions,
   type MidiNoteData,
+  type MusicalTime,
 } from '@waveform-playlist/core';
+import { musicalTimeOf } from './fileTime';
 
 export interface ParsedMidiTrack {
   /** Track name from the MIDI file */
   name: string;
   /** Parsed notes in MidiNoteData format */
   notes: MidiNoteData[];
-  /** Duration in seconds (end of last note) */
-  duration: number;
+  /** Where its last note ends, in quarter notes */
+  durationBeats: number;
   /** MIDI channel (9/10 = percussion) */
   channel: number;
   /** Instrument name from MIDI program change */
@@ -24,28 +26,24 @@ export interface ParsedMidiTrack {
 export interface ParsedMidi {
   /** Individual MIDI tracks with their notes */
   tracks: ParsedMidiTrack[];
-  /** Total duration in seconds (max of all track durations; 0 if no note-bearing tracks) */
-  duration: number;
+  /** Where the last note of the file ends, in quarter notes (0 with no notes) */
+  durationBeats: number;
   /** Song name from MIDI header (empty string when not set) */
   name: string;
   /**
-   * First tempo in BPM (default 120 if none specified).
-   *
-   * Note: multi-tempo files (e.g., ritardando, tempo automation) have N tempo
-   * events but this field reports only the first. Note timings inside
-   * `tracks[].notes` are already tempo-adjusted by `@tonejs/midi`, so playback
-   * stays correct — but if you set `editor.bpm = parsed.bpm` on a multi-tempo
-   * file the visual grid will not match the audio mid-piece.
+   * Every tempo and time signature of the file, in its own ticks (`ppqn` says how
+   * many make a quarter note), as `arrangement.setMusicalTime()` takes them. A list
+   * is empty when the file has none, which plays at 120 bpm or in 4/4. Time
+   * signatures a song cannot count in (one off the bar line of the one before) are
+   * left out, all of them, with a warning.
    */
-  bpm: number;
-  /** Time signature as [numerator, denominator] (default [4, 4]) */
-  timeSignature: [number, number];
+  musicalTime: MusicalTime & { readonly ppqn: number };
 }
 
 export interface ParseMidiOptions {
   /**
    * When true, merges all note-bearing MIDI tracks into a single
-   * ParsedMidiTrack (notes sorted by time, per-note `channel` preserved for
+   * ParsedMidiTrack (notes in the order they start, per-note `channel` preserved for
    * downstream routing). The result has at most one track — and ZERO tracks
    * when the file has no note-bearing tracks, so don't index `tracks[0]`
    * unconditionally. The merged track's track-level `channel`, `instrument`,
@@ -64,28 +62,28 @@ function titleCase(str: string): string {
   return str.replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function mapNotes(track: Midi['tracks'][number]): MidiNoteData[] {
+function mapNotes(track: Midi['tracks'][number], ppqn: number): MidiNoteData[] {
   return track.notes.map((note) => ({
     midi: note.midi,
     name: note.name,
-    time: note.time,
-    duration: note.duration,
+    startBeat: note.ticks / ppqn,
+    durationBeats: note.durationTicks / ppqn,
     velocity: note.velocity,
     channel: track.channel,
   }));
 }
 
 /**
- * End time (seconds) of the last-ending note. Exported for direct unit
+ * Where the last note ends, in quarter notes. Exported for direct unit
  * testing (large-array regression); NOT part of the public API — do not
  * re-export from index.ts.
  */
-export function getTrackDuration(notes: readonly MidiNoteData[]): number {
+export function getEndBeat(notes: readonly MidiNoteData[]): number {
   // No spread into Math.max — dense files (black MIDI, long captures) have
   // enough notes to overflow the argument stack (RangeError at ~130k args).
   let max = 0;
   for (const n of notes) {
-    const end = n.time + n.duration;
+    const end = n.startBeat + n.durationBeats;
     if (end > max) max = end;
   }
   return max;
@@ -94,8 +92,8 @@ export function getTrackDuration(notes: readonly MidiNoteData[]): number {
 /**
  * Parse a MIDI file from an ArrayBuffer.
  *
- * Returns structured data with tracks, notes, tempo, and time signature.
- * Notes are already in seconds (tempo-adjusted by @tonejs/midi).
+ * Returns its tracks, whose notes are in quarter notes, and its tempos and time
+ * signatures. How long a note sounds follows from the tempos of the song it is in.
  */
 export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {}): ParsedMidi {
   // @tonejs/midi throws raw internal errors ("Bad MIDI file. Expected
@@ -110,16 +108,13 @@ export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {})
     );
   }
 
-  const bpm = midi.header.tempos.length > 0 ? midi.header.tempos[0].bpm : 120;
-
-  const timeSig =
-    midi.header.timeSignatures.length > 0 ? midi.header.timeSignatures[0].timeSignature : [4, 4];
+  const musicalTime = musicalTimeOf(midi);
 
   // Parse all tracks that have notes
   const parsedTracks: ParsedMidiTrack[] = midi.tracks
     .filter((track) => track.notes.length > 0)
     .map((track) => {
-      const notes = mapNotes(track);
+      const notes = mapNotes(track, musicalTime.ppqn);
       const instrument = track.instrument.name;
       const programNumber = track.instrument.number;
       // Channel 9 = GM percussion. Use "Drums" for clarity.
@@ -137,7 +132,7 @@ export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {})
       return {
         name,
         notes,
-        duration: getTrackDuration(notes),
+        durationBeats: getEndBeat(notes),
         channel: track.channel,
         instrument,
         programNumber,
@@ -146,35 +141,33 @@ export function parseMidiFile(data: ArrayBuffer, options: ParseMidiOptions = {})
 
   if (options.flatten && parsedTracks.length > 0) {
     const allNotes = parsedTracks.flatMap((t) => t.notes);
-    allNotes.sort((a, b) => a.time - b.time);
-    const duration = getTrackDuration(allNotes);
+    allNotes.sort((a, b) => a.startBeat - b.startBeat);
+    const durationBeats = getEndBeat(allNotes);
 
     return {
       tracks: [
         {
           name: midi.name || 'MIDI',
           notes: allNotes,
-          duration,
+          durationBeats,
           channel: parsedTracks[0].channel,
           instrument: parsedTracks[0].instrument,
           programNumber: parsedTracks[0].programNumber,
         },
       ],
-      duration,
+      durationBeats,
       name: midi.name || '',
-      bpm,
-      timeSignature: timeSig as [number, number],
+      musicalTime,
     };
   }
 
-  const duration = parsedTracks.reduce((max, t) => (t.duration > max ? t.duration : max), 0);
+  const durationBeats = parsedTracks.reduce((max, t) => Math.max(max, t.durationBeats), 0);
 
   return {
     tracks: parsedTracks,
-    duration,
+    durationBeats,
     name: midi.name || '',
-    bpm,
-    timeSignature: timeSig as [number, number],
+    musicalTime,
   };
 }
 
@@ -193,9 +186,8 @@ export interface ParseMidiUrlOptions extends ParseMidiOptions, FetchArrayBufferO
  *
  * The signal goes in the options: a signal passed in the options' place,
  * `parseMidiUrl(url, signal)`, rejects with a `TypeError`. A third argument
- * is ignored (the old `parseMidiUrl(url, options, signal)`, which
- * `@dawcore/components` 0.0.39 still makes: its MIDI URLs load, without the
- * abort). `null` options are options not given.
+ * is ignored (the old `parseMidiUrl(url, options, signal)`: the file loads,
+ * without the abort). `null` options are options not given.
  */
 export async function parseMidiUrl(
   url: string,

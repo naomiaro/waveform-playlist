@@ -48,6 +48,7 @@ export type { UseWaveformDataCacheReturn } from './useWaveformDataCache';
 export { useCreateArrangement } from './useCreateArrangement';
 export type { UseCreateArrangementOptions } from './useCreateArrangement';
 export { useArrangementTracks } from './useArrangementTracks';
+export { useMusicalTime } from './useMusicalTime';
 export { useArrangementSources } from './useArrangementSources';
 export { useCreateAnnotationStore } from './useCreateAnnotationStore';
 export { useStoredAnnotations } from './useStoredAnnotations';

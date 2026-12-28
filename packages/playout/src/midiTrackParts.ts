@@ -1,4 +1,5 @@
-import type { ClipTrack, MidiNoteData } from '@waveform-playlist/core';
+import { isMidiClip, timedNotes } from '@waveform-playlist/core';
+import type { ClipTrack, MidiClip, MidiNoteData, SnapTempo } from '@waveform-playlist/core';
 import { synthChannels, synthReleaseSeconds, type MidiClipInfo } from './MidiToneTrack';
 import { soundFontPreset, soundFontRingSeconds } from './SoundFontToneTrack';
 import type { SoundFontCache } from './SoundFontCache';
@@ -22,11 +23,11 @@ export interface MidiTrackParts {
 
 type MidiTrack = Pick<ClipTrack, 'id' | 'clips'>;
 
-const clipsWithNotes = (track: MidiTrack) =>
-  track.clips.filter((clip) => clip.midiNotes != null && clip.midiNotes.length > 0);
+const clipsWithNotes = (track: MidiTrack): MidiClip[] =>
+  track.clips.filter((clip): clip is MidiClip => isMidiClip(clip) && clip.midiNotes.length > 0);
 
 /** The first clip with notes names the instrument of the whole track. */
-const instrumentOf = (clip: ClipTrack['clips'][number]) => ({
+const instrumentOf = (clip: MidiClip) => ({
   programNumber: clip.midiProgram ?? 0,
   isPercussion: clip.midiChannel === 9,
 });
@@ -35,10 +36,12 @@ const instrumentOf = (clip: ClipTrack['clips'][number]) => ({
  * How a MIDI track is voiced, for playback (`createToneAdapter`) and for an
  * offline render of it (the WAV export), so the two cannot choose differently:
  * the SoundFont when `soundFontCache` is loaded, else the built-in synths, with
- * a warning when a cache was given. `null` when no clip holds a note.
+ * a warning when a cache was given. `null` when no clip holds a note. The notes
+ * are at their seconds in `tempo`, the song's.
  */
 export function midiTrackParts(
   track: MidiTrack,
+  tempo: SnapTempo,
   soundFontCache: SoundFontCache | undefined
 ): MidiTrackParts | null {
   const clips = clipsWithNotes(track);
@@ -52,10 +55,9 @@ export function midiTrackParts(
   const startTime = Math.min(...clips.map((clip) => clip.start));
   return {
     clips: clips.map((clip) => ({
-      notes: clip.midiNotes!,
+      notes: timedNotes(clip, tempo),
       startTime: clip.start - startTime,
       duration: clip.duration,
-      offset: clip.offset,
     })),
     startTime,
     endTime: Math.max(...clips.map((clip) => clip.start + clip.duration)),
@@ -78,6 +80,7 @@ export interface SoundingNote {
 /** The notes of a MIDI track that are heard; one the SoundFont has no sample for is not. */
 export function soundingNotes(
   track: MidiTrack,
+  tempo: SnapTempo,
   soundFontCache: SoundFontCache | undefined
 ): SoundingNote[] {
   const clips = clipsWithNotes(track);
@@ -101,9 +104,9 @@ export function soundingNotes(
   };
 
   return clips.flatMap((clip) =>
-    clip.midiNotes!.flatMap((note) => {
-      const sounding = noteInWindow(note, clip);
-      const voice = sounding && voiceOf(note, sounding.duration);
+    timedNotes(clip, tempo).flatMap((timed) => {
+      const sounding = noteInWindow(timed, clip.duration);
+      const voice = sounding && voiceOf(timed.note, sounding.duration);
       if (!voice) return [];
       const start = clip.start + sounding.start;
       return [{ start, end: start + voice.seconds, channels: voice.channels }];

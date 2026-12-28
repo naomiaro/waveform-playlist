@@ -13,7 +13,7 @@ import { Clip } from '../components/Clip';
 
 afterEach(cleanup);
 
-function mountClip() {
+function mountClip(props: { drawsOwnMove?: boolean } = {}) {
   const manager = new DragDropManager();
   render(
     <DragDropProvider manager={manager}>
@@ -26,6 +26,7 @@ function mountClip() {
         durationSamples={48000}
         samplesPerPixel={100}
         showHeader
+        {...props}
       />
     </DragDropProvider>
   );
@@ -48,5 +49,12 @@ describe('Clip per-entity Feedback plugin config (@dnd-kit 0.5)', () => {
     const move = manager.registry.draggables.get('clip-0-0');
     expect(move).toBeDefined();
     expect(move!.pluginConfig(Feedback)?.dropAnimation).toBeNull();
+  });
+
+  it('a clip that draws its own move is not moved by dnd-kit, and still drags', () => {
+    const manager = mountClip({ drawsOwnMove: true });
+    const move = manager.registry.draggables.get('clip-0-0');
+    expect(move!.pluginConfig(Feedback)?.feedback).toBe('none');
+    expect(move!.disabled).toBe(false);
   });
 });

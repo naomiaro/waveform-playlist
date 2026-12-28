@@ -53,6 +53,7 @@ vi.mock('../SoundFontToneTrack', () => ({
 import { newPage } from './helpers/song';
 import { createToneAdapter } from '../TonePlayoutAdapter';
 import type { SoundFontCache } from '../SoundFontCache';
+import { inBeats } from './helpers/notes';
 
 const clip = { id: 'c', name: '', start: 0, duration: 1, offset: 0, sourceDuration: 1, gain: 1 };
 const mixer = { muted: false, soloed: false, volume: 1, pan: 0 };
@@ -76,7 +77,7 @@ const midiTrack = (id: string, mix: Partial<typeof mixer> = {}) =>
       {
         ...clip,
         id: `${id}-clip`,
-        midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }],
+        midiNotes: [inBeats({ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 })],
       },
     ],
   }) as unknown as ClipTrack;

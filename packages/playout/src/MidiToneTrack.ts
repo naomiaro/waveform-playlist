@@ -17,7 +17,7 @@ import {
   Track,
   gainToDb,
   createPanStage,
-  type MidiNoteData,
+  type TimedNote,
   type PanStage,
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
@@ -47,10 +47,10 @@ export interface PlayableTrack {
 }
 
 export interface MidiClipInfo {
-  notes: readonly MidiNoteData[];
+  /** The notes at their seconds from the start of the clip (core's `timedNotes`). */
+  notes: readonly TimedNote[];
   startTime: number; // When this clip starts relative to track start (seconds)
   duration: number; // Clip duration (seconds)
-  offset: number; // Trim offset into the MIDI data (seconds)
 }
 
 export interface MidiToneTrackOptions {

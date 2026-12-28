@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Midi } from '@tonejs/midi';
 import type { MidiNoteData } from '@waveform-playlist/core';
-import { parseMidiFile, parseMidiUrl, getTrackDuration } from '../src/parseMidiFile';
+import { parseMidiFile, parseMidiUrl, getEndBeat } from '../src/parseMidiFile';
 
 /**
  * Helper: create a minimal MIDI ArrayBuffer using @tonejs/midi's Midi constructor.
@@ -90,8 +90,8 @@ describe('parseMidiFile', () => {
 
     expect(result.name).toBe('Test Song');
     // BPM has minor precision loss from MIDI's microseconds-per-beat integer format
-    expect(result.bpm).toBeCloseTo(140, 0);
-    expect(result.timeSignature).toEqual([4, 4]);
+    expect(result.musicalTime.tempos).toEqual([{ tick: 0, bpm: expect.closeTo(140, 0) }]);
+    expect(result.musicalTime.meters).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
     expect(result.tracks).toHaveLength(1);
 
     const track = result.tracks[0];
@@ -100,16 +100,17 @@ describe('parseMidiFile', () => {
     expect(track.channel).toBe(0);
 
     // Check note mapping — MIDI serialization introduces precision loss:
-    // velocity is stored as 0-127 integer, duration/time use tick quantization
+    // velocity is stored as 0-127 integer, notes in ticks
     const note = track.notes[0];
     expect(note.midi).toBe(60);
     expect(note.name).toBe('C4');
-    expect(note.time).toBeCloseTo(0, 2);
-    expect(note.duration).toBeCloseTo(0.5, 2);
+    expect(note.startBeat).toBe(0);
+    expect(note.durationBeats).toBeCloseTo((0.5 * 140) / 60, 2);
+    expect(note).not.toHaveProperty('time');
     expect(note.velocity).toBeCloseTo(0.9, 1);
 
-    // Duration should be end of last note
-    expect(track.duration).toBeCloseTo(2.0, 2); // 1.0 + 1.0
+    // To the end of the last note, 2 s at 140 bpm
+    expect(track.durationBeats).toBeCloseTo((2 * 140) / 60, 2);
   });
 
   it('parses multi-track MIDI files', () => {
@@ -133,7 +134,7 @@ describe('parseMidiFile', () => {
     expect(result.tracks).toHaveLength(2);
     expect(result.tracks[0].name).toBe('Lead');
     expect(result.tracks[1].name).toBe('Bass');
-    expect(result.duration).toBe(2.0); // max of all tracks
+    expect(result.durationBeats).toBe(4); // the longest track
   });
 
   it('filters out tracks with no notes', () => {
@@ -175,9 +176,7 @@ describe('parseMidiFile', () => {
     expect(result.tracks).toHaveLength(1);
     expect(result.tracks[0].name).toBe('Flattened');
     expect(result.tracks[0].notes).toHaveLength(2);
-    // Notes should be sorted by time
-    expect(result.tracks[0].notes[0].time).toBe(0);
-    expect(result.tracks[0].notes[1].time).toBe(0.25);
+    expect(result.tracks[0].notes.map(({ startBeat }) => startBeat)).toEqual([0, 0.5]);
   });
 
   it('uses defaults for missing metadata', () => {
@@ -193,8 +192,8 @@ describe('parseMidiFile', () => {
     const result = parseMidiFile(buffer);
 
     expect(result.name).toBe('');
-    expect(result.bpm).toBe(120); // MIDI default
-    expect(result.timeSignature).toEqual([4, 4]); // MIDI default
+    // None: 120 bpm in 4/4
+    expect(result.musicalTime).toEqual({ ppqn: 480, tempos: [], meters: [] });
   });
 
   it('handles empty MIDI file with no tracks', () => {
@@ -203,7 +202,7 @@ describe('parseMidiFile', () => {
     const result = parseMidiFile(buffer);
 
     expect(result.tracks).toHaveLength(0);
-    expect(result.duration).toBe(0);
+    expect(result.durationBeats).toBe(0);
   });
 
   it('assigns default name for unnamed tracks', () => {
@@ -270,7 +269,7 @@ describe('parseMidiFile', () => {
     });
 
     const result = parseMidiFile(buffer);
-    expect(result.duration).toBe(8.0); // 5.0 + 3.0
+    expect(result.durationBeats).toBe(16); // 5 s + 3 s at 120 bpm
   });
 
   it('returns zero tracks when flatten is set and the file has no note-bearing tracks', () => {
@@ -281,7 +280,7 @@ describe('parseMidiFile', () => {
     const result = parseMidiFile(buffer, { flatten: true });
 
     expect(result.tracks).toHaveLength(0);
-    expect(result.duration).toBe(0);
+    expect(result.durationBeats).toBe(0);
   });
 
   it('throws a contextual error for non-MIDI data', () => {
@@ -297,9 +296,9 @@ describe('parseMidiFile', () => {
   });
 });
 
-describe('getTrackDuration', () => {
+describe('getEndBeat', () => {
   it('returns 0 for an empty note array', () => {
-    expect(getTrackDuration([])).toBe(0);
+    expect(getEndBeat([])).toBe(0);
   });
 
   it('computes the max end time without crashing on very large note arrays', () => {
@@ -310,14 +309,14 @@ describe('getTrackDuration', () => {
     const notes: MidiNoteData[] = Array.from({ length: count }, (_, i) => ({
       midi: 60,
       name: 'C4',
-      time: i * 0.01,
-      duration: 0.05,
+      startBeat: i * 0.01,
+      durationBeats: 0.05,
       velocity: 0.8,
       channel: 0,
     }));
 
     const expected = (count - 1) * 0.01 + 0.05;
-    expect(getTrackDuration(notes)).toBeCloseTo(expected, 6);
+    expect(getEndBeat(notes)).toBeCloseTo(expected, 6);
   });
 });
 
@@ -401,7 +400,10 @@ describe('parseMidiUrl', () => {
 
   it('a response that is not ok names the status, and the URL without its query or credentials', async () => {
     // statusText is frequently empty on HTTP/2: the status code is in the message.
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 }))
+    );
     await expect(
       parseMidiUrl('https://alice:pw@example.com/missing.mid?token=SECRET')
     ).rejects.toThrowError(/^Failed to fetch https:\/\/example\.com\/missing\.mid: 404$/);

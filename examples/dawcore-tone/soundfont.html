@@ -93,9 +93,7 @@
         const result = await editor.loadMidi('/media/midi/RedHotChiliPeppers-Otherside.mid', {
           undoable: false,
         });
-        addLog('loaded ' + result.trackIds.length + ' track(s); bpm=' + result.bpm.toFixed(1) + ' ts=' + result.timeSignature.join('/'));
-        editor.bpm = result.bpm;
-        editor.timeSignature = result.timeSignature;
+        addLog('loaded ' + result.trackIds.length + ' track(s) of ' + result.durationBeats.toFixed(0) + ' beats; tempos in the file: ' + result.musicalTime.tempos.length);
       } catch (err) {
         if (err && err.name === 'AbortError') return; // navigation away mid-load
         console.error('[loadMidi]', err);

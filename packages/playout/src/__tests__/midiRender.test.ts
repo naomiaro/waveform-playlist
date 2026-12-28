@@ -116,12 +116,14 @@ vi.mock('../exportOfflineContext', () => ({
 }));
 
 import { song } from './helpers/fakeSong';
+import { inBeats, STEADY } from './helpers/notes';
 import { prepareMidiRender } from '../midiRender';
 
 const RATE = 1000;
 /** 192 ticks a beat at 120 beats a minute, as in Tone's offline context. */
 const TICKS_PER_SECOND = 384;
-const NOTE = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
+const SECONDS = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.9, channel: 0 };
+const NOTE = inBeats(SECONDS);
 const live = { id: 'live' };
 
 const midiTrack = (clipFields: Partial<MidiClip> = {}) =>
@@ -176,16 +178,16 @@ afterEach(() => {
 
 describe('prepareMidiRender (#759)', () => {
   it('a track without notes has nothing to render', () => {
-    expect(prepareMidiRender(midiTrack({ midiNotes: [] }), undefined)).toBeNull();
+    expect(prepareMidiRender(midiTrack({ midiNotes: [] }), STEADY, undefined)).toBeNull();
   });
 
   it('ends when the last note has faded out', () => {
     // From 2 s, 0.5 s long, and the synth's release of 1 s.
-    expect(prepareMidiRender(midiTrack(), undefined)?.endTime).toBeCloseTo(3.5, 9);
+    expect(prepareMidiRender(midiTrack(), STEADY, undefined)?.endTime).toBeCloseTo(3.5, 9);
   });
 
   it('builds the voices on the offline context, at unity, before any mix', async () => {
-    const buffer = await prepareMidiRender(midiTrack(), undefined)!.render(window);
+    const buffer = await prepareMidiRender(midiTrack(), STEADY, undefined)!.render(window);
     expect(buffer.length).toBe(4000);
     expect(state.contexts).toHaveLength(1);
     expect(state.built).toHaveLength(1);
@@ -204,7 +206,7 @@ describe('prepareMidiRender (#759)', () => {
   });
 
   it('gives the live context back before it renders, and when the build fails', async () => {
-    const prepared = prepareMidiRender(midiTrack(), undefined)!;
+    const prepared = prepareMidiRender(midiTrack(), STEADY, undefined)!;
     const rendering = prepared.render(window);
     expect(state.current).toBe(live);
     await rendering;
@@ -215,7 +217,7 @@ describe('prepareMidiRender (#759)', () => {
 
   it('disposes the voices when the render fails', async () => {
     state.renderError = new Error('no render');
-    await expect(prepareMidiRender(midiTrack(), undefined)!.render(window)).rejects.toThrow(
+    await expect(prepareMidiRender(midiTrack(), STEADY, undefined)!.render(window)).rejects.toThrow(
       'no render'
     );
     expect(state.disposed).toBe(1);
@@ -226,11 +228,11 @@ describe('prepareMidiRender (#759)', () => {
     const BLOCK = 0.128;
     /** Twice as early as the clock (`EARLY_SAMPLES`). */
     const EARLY = 2 / 1024 / RATE;
-    const note = (time: number, fields = {}) => ({ ...NOTE, time, ...fields });
+    const note = (time: number, fields = {}) => inBeats({ ...SECONDS, time, ...fields });
     const notesAt = (...midiNotes: (typeof NOTE)[]) =>
       midiTrack({ start: 0, duration: 100, midiNotes });
     const renderOf = async (track: ClipTrack, startTime: number, duration: number) => {
-      const buffer = await prepareMidiRender(track, undefined)!.render({
+      const buffer = await prepareMidiRender(track, STEADY, undefined)!.render({
         startTime,
         duration,
         sampleRate: RATE,
@@ -269,7 +271,7 @@ describe('prepareMidiRender (#759)', () => {
       // 125 blocks at 48 kHz are tick 128: a hair before it lies in the past.
       const track = notesAt(note(0.344));
       const window48 = { startTime: 0, duration: 1, sampleRate: 48000 };
-      await prepareMidiRender(track, undefined)!.render(window48);
+      await prepareMidiRender(track, STEADY, undefined)!.render(window48);
       const [[time, offset]] = state.contexts[0].started;
       expect(state.contexts[0].args[1]).toBe(48000 - 125 * 128);
       expect(Math.round(offset * TICKS_PER_SECOND)).toBe(129);
@@ -336,7 +338,7 @@ describe('prepareMidiRender (#759)', () => {
 
       // A SoundFont plays any number.
       state.contexts.length = 0;
-      const sampled = prepareMidiRender(notesAt(...chord, note(31)), soundFont())!;
+      const sampled = prepareMidiRender(notesAt(...chord, note(31)), STEADY, soundFont())!;
       await sampled.render({ startTime: 31.5, duration: 0.25, sampleRate: RATE });
       expect(state.contexts[0].args[1]).toBe(31750 - 30976);
     });
@@ -357,9 +359,9 @@ describe('prepareMidiRender (#759)', () => {
   it('plays the SoundFont that was loaded when it was prepared', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = soundFont(false);
-    const synths = prepareMidiRender(midiTrack(), cache)!;
+    const synths = prepareMidiRender(midiTrack(), STEADY, cache)!;
     cache.isLoaded = true;
-    const sampled = prepareMidiRender(midiTrack({ midiProgram: 42 }), cache)!;
+    const sampled = prepareMidiRender(midiTrack({ midiProgram: 42 }), STEADY, cache)!;
     await synths.render(window);
     await sampled.render(window);
     expect((state.built as Built[]).map(({ kind }) => kind)).toEqual(['synth', 'soundFont']);

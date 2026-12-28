@@ -2,10 +2,12 @@ import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { ReactiveController } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type {
   AnnotationData,
   ArrangementTrack,
+  NewTrack,
   AudioClip,
   ClipSegment,
   ClipTrack,
@@ -15,6 +17,8 @@ import type {
   TrackKind,
   LoadingClip,
   MidiClip,
+  NotesPlace,
+  PixelAtBeat,
   PeakData,
   SnapTo,
   MeterEntry,
@@ -78,8 +82,7 @@ import {
   isSnapTo,
   isValidPpqn,
   isValidTempo,
-  midiSourceSeconds,
-  validMidiNotes,
+  beatPixels,
   latencySamples,
   microphoneRefusal,
   refuseSignalAsOptions,
@@ -158,6 +161,9 @@ import {
   announceArrangement,
   announceFailure,
   attachPlayback,
+  playStateChanged,
+  songTempoOf,
+  midiClipAt,
   callPastAdapter,
   clipFacts,
   clipRows,
@@ -220,6 +226,7 @@ import {
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
 import { AnnouncingElement, announcementStyles } from './announcing-element';
+import type { EntryGroup } from '../interactions/entry-group';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
@@ -497,6 +504,9 @@ const clipHeaderName = (name: string) => html`<span title=${name}>${name}</span>
 /** The tempo of a timeline that was given none. */
 const DEFAULT_BPM = 120;
 const firstBpm = (tempos: MusicalTime['tempos']): number => tempos[0]?.bpm ?? DEFAULT_BPM;
+
+/** The times a clip's box is drawn from. A MIDI clip's length in ticks counts before its seconds. */
+type DrawnTimes = Pick<TrackClip, 'start' | 'duration' | 'startTick' | 'durationTicks'>;
 
 type TempoConversions = Pick<SnapTempo, 'secondsToTicks' | 'ticksToSeconds'>;
 
@@ -986,9 +996,10 @@ export class DawEditorElement
   private _ticksPerPixel = 24;
   // Declared before bpm: Lit sets values given before the element upgraded in
   // declaration order, and with both of these `bpm` is only a number to show.
-  /** Optional tempo-aware conversion: seconds → PPQN ticks. When provided
-   *  together with ticksToSeconds, enables variable tempo AND makes `bpm`
-   *  display/grid-only (it is not given to the engine, #407). */
+  /** Seconds to ticks, for a page that keeps its tempos outside the arrangement.
+   *  With `ticksToSeconds` set too, the editor draws and snaps by the two, and `bpm`
+   *  is only a number to show (#407). Without them it goes by every tempo of the
+   *  arrangement (`arrangement.setMusicalTime()`), as the notes of MIDI clips always do. */
   @property({ attribute: false, noAccessor: true })
   get secondsToTicks(): ((seconds: number) => number) | undefined {
     return this._secondsToTicksFn;
@@ -1000,9 +1011,7 @@ export class DawEditorElement
     if (fn !== old) this._onTempoCallbackSet();
   }
   private _secondsToTicksFn: ((seconds: number) => number) | undefined = undefined;
-  /** Optional tempo-aware conversion: PPQN ticks → seconds. Required alongside
-   *  secondsToTicks — see that property for the variable-tempo and bpm
-   *  display-only semantics enabled when both are set (#407). */
+  /** Ticks to seconds, the other half of `secondsToTicks`: set both, or neither. */
   @property({ attribute: false, noAccessor: true })
   get ticksToSeconds(): ((ticks: number) => number) | undefined {
     return this._ticksToSecondsFn;
@@ -1041,11 +1050,14 @@ export class DawEditorElement
       return;
     }
     const { tempos } = this._arrangementToSet.musicalTime;
-    if (value === firstBpm(tempos)) return;
+    // 120 in a song with no tempo is one that is set: a file that is loaded keeps it.
+    const isSet = tempos.length > 0 || given === null;
+    const isOther = value !== firstBpm(tempos);
+    if (isSet && !isOther) return;
     if (tempos.length > 1) {
       this._ignored('bpm', value, `the timeline has ${tempos.length} tempos. ${SET_THEM_ALL}`);
     } else {
-      this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value);
+      this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value, isOther);
     }
   }
   /** The number the page gave while its tick callbacks are the tempo; `null`: none. */
@@ -1069,8 +1081,14 @@ export class DawEditorElement
   }
   /** Asks the arrangement for one of its two lists. A change it refuses, or
    *  the adapter, leaves everything as it was; one the adapter threw on while it
-   *  was sent the tracks again stands. False when it was refused. */
-  private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): boolean {
+   *  was sent the tracks again stands. False when it was refused. `isHeard`: false
+   *  for 120 or 4/4 in a song that has none set, which moves nothing. */
+  private _setMusicalTime(
+    change: Partial<MusicalTime>,
+    name: string,
+    value: unknown,
+    isHeard = true
+  ): boolean {
     const arrangement = this._arrangementToSet;
     try {
       this._hearAdapter(arrangement, `${name} changed`, () =>
@@ -1081,7 +1099,8 @@ export class DawEditorElement
       return false;
     }
     // Out of the page the arrangement tells the editor of nothing.
-    this._hearMusicalTime();
+    if (isHeard) this._hearMusicalTime();
+    else this._updateMusicalTime();
     this._adapterErrors.flush();
     return true;
   }
@@ -1094,6 +1113,11 @@ export class DawEditorElement
     timeSignature: DEFAULT_TIME_SIGNATURE,
     meterEntries: undefined,
   };
+  /** `bpm` is the first of these only: a change of a later one is drawn too. */
+  private get _songTempos(): MusicalTime['tempos'] {
+    return this._arrangement.musicalTime.tempos;
+  }
+  private _heardTempos: MusicalTime['tempos'] | null = null;
   /** The arrangement's musical time may be another: what reads it is drawn
    *  again, and the seconds of tick-based annotations follow the tempo (#983). */
   private _hearMusicalTime(): void {
@@ -1111,6 +1135,9 @@ export class DawEditorElement
       this.requestUpdate('meterEntries', old.meterEntries);
     }
     this.requestUpdate('bpm', old.bpm);
+    const tempos = this._heardTempos;
+    this._heardTempos = this._songTempos;
+    if (tempos !== this._heardTempos) this.requestUpdate('_songTempos', tempos);
   }
   /** Ticks per quarter note: a whole number from 1 to 2^53 - 1, written as digits;
    *  anything else is ignored with a warning, as for `bpm` (it places
@@ -1201,12 +1228,15 @@ export class DawEditorElement
       return;
     }
     const { meters } = this._arrangementToSet.musicalTime;
-    if (shownValue(read.value) === shownValue(firstTimeSignature(meters))) return;
+    // As `bpm`: 4/4 in a song with no time signature is one that is set.
+    const isSet = meters.length > 0 || given == null;
+    const isOther = shownValue(read.value) !== shownValue(firstTimeSignature(meters));
+    if (isSet && !isOther) return;
     if (meters.length > 1) {
       const problem = `the timeline has ${meters.length} time signatures. Set meterEntries to replace or clear them`;
       this._ignored('timeSignature', read.value, problem);
     } else {
-      this._setMeters([meterFrom(read.value)], 'timeSignature', read.value);
+      this._setMeters([meterFrom(read.value)], 'timeSignature', read.value, isOther);
     }
   }
   /** The time signatures of the timeline when there are several, else
@@ -1232,18 +1262,28 @@ export class DawEditorElement
     const inUse = this._metersAt(this._ppqn, arrangement);
     const first = [meterFrom(firstTimeSignature(inUse))];
     const entries = read.value ?? first;
-    if (sameMeters(entries, inUse.length > 0 ? inUse : first)) {
+    if (inUse.length > 0 ? sameMeters(entries, inUse) : !read.value) {
       this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
       return;
     }
-    this._setMeters(entries, 'meterEntries', given);
+    this._setMeters(
+      entries,
+      'meterEntries',
+      given,
+      !sameMeters(entries, inUse.length > 0 ? inUse : first)
+    );
   }
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
-  private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
+  private _setMeters(
+    entries: readonly MeterEntry[],
+    name: string,
+    value: unknown,
+    isHeard: boolean
+  ): void {
     const arrangement = this._arrangementToSet;
     const counted = arrangement.musicalTime.ppqn ?? this._ppqn;
     const meters = metersIn(entries, this._ppqn, counted);
-    if (!this._setMusicalTime({ meters }, name, value)) return;
+    if (!this._setMusicalTime({ meters }, name, value, isHeard)) return;
     // A listener may have put another list there by now.
     const taken = arrangement.musicalTime.meters;
     if (sameMeters(taken, meters)) this._metersGivenAt.set(taken, this._ppqn);
@@ -1421,6 +1461,8 @@ export class DawEditorElement
     this._follow(this._ownArrangement);
     this._playback.subscribe(() => {
       this._followPlayState();
+      // An undo that brings back another tempo is there at rest only.
+      playStateChanged(this._arrangement);
       this.requestUpdate();
     });
     // The scroll area's tabindex by core's rule: a Tab stop while it
@@ -1651,6 +1693,10 @@ export class DawEditorElement
   private _waitingQueue(): readonly string[] {
     return this._entryQueue.filter((id) => this._pending.has(id));
   }
+  /** @internal Whether tracks are on their way into the arrangement played, ahead of a load made now. */
+  get _hasWaitingTracks(): boolean {
+    return this._entriesWaitingForEngine() > this._midiLoadsOnArrangement();
+  }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
    * the next flush, `<daw-track>` children not registered yet (a child
@@ -1734,7 +1780,7 @@ export class DawEditorElement
    * The queued tracks of one user call (a drop, `loadFiles()`, `loadMidi()`)
    * share a token: they enter together as one undo step (#994).
    */
-  private _entryGroups = new Map<string, object>();
+  private _entryGroups = new Map<string, EntryGroup>();
   /**
    * `<daw-track>` elements the editor's `removeTrack()` took out of the
    * page while connected: their removal is the user's edit, one undo step.
@@ -2309,6 +2355,10 @@ export class DawEditorElement
     const edit = this._clips.edit;
     if (edit?.clipId !== clip.id) return clip;
     const { part, start, duration, offset } = edit;
+    if (isMidiClip(clip)) {
+      const { startTick, durationTicks, offsetTicks } = edit;
+      return { ...clip, start, duration, offset, startTick, durationTicks, offsetTicks };
+    }
     // The tick is of the start the clip had.
     const startTick = part === 'right' ? clip.startTick : undefined;
     return { ...clip, start, duration, offset, startTick };
@@ -2666,44 +2716,36 @@ export class DawEditorElement
     if (this.scaleMode !== 'beats') return this.samplesPerPixel;
     return (60 * this.effectiveSampleRate * this.ticksPerPixel) / (this.ppqn * this.bpm);
   }
-  /** Convert seconds to ticks — uses callback if provided, otherwise single-BPM fallback. */
+  /**
+   * Seconds to ticks of what is drawn, played and snapped to: by the page's callback,
+   * else by the song's tempos. (By `bpm` where the page gave only the other callback.)
+   */
   _secondsToTicks(seconds: number): number {
     if (this.secondsToTicks) {
       if (!this.ticksToSeconds && !this._warnedMissingTicksToSeconds) {
         this._warnedMissingTicksToSeconds = true;
         console.warn(
-          '[waveform-playlist] daw-editor: secondsToTicks is set but ticksToSeconds is missing. Both callbacks are required for variable tempo.'
+          '[waveform-playlist] daw-editor: secondsToTicks is set but ticksToSeconds is missing. Set both callbacks, or neither: ' +
+            'without them the editor uses the tempos of the arrangement.'
         );
       }
       return this.secondsToTicks(seconds);
     }
-    return (seconds * this.bpm * this.ppqn) / 60;
+    return this._songTempo?.secondsToTicks(seconds) ?? (seconds * this.bpm * this.ppqn) / 60;
   }
-  /** Convert ticks to seconds — uses callback if provided, otherwise single-BPM fallback. */
+  /** The other way round. */
   _ticksToSeconds(ticks: number): number {
     if (this.ticksToSeconds) {
       if (!this.secondsToTicks && !this._warnedMissingSecondsToTicks) {
         this._warnedMissingSecondsToTicks = true;
         console.warn(
-          '[waveform-playlist] daw-editor: ticksToSeconds is set but secondsToTicks is missing. Both callbacks are required for variable tempo.'
+          '[waveform-playlist] daw-editor: ticksToSeconds is set but secondsToTicks is missing. Set both callbacks, or neither: ' +
+            'without them the editor uses the tempos of the arrangement.'
         );
       }
       return this.ticksToSeconds(ticks);
     }
-    return (ticks * 60) / (this.bpm * this.ppqn);
-  }
-  /**
-   * The conversions of tick-based annotations (#1099): the page's callbacks,
-   * else the arrangement's tempos, which place the clips, else one bpm. While there is no
-   * `_hasAnnotationTempo` that bpm serves only an annotation that has no
-   * seconds yet. The rest of the editor draws and snaps by `_secondsToTicks` /
-   * `_ticksToSeconds`, which know one bpm without callbacks.
-   */
-  _annotationSecondsToTicks(seconds: number): number {
-    return this._playedTempo?.secondsToTicks(seconds) ?? this._secondsToTicks(seconds);
-  }
-  _annotationTicksToSeconds(ticks: number): number {
-    return this._playedTempo?.ticksToSeconds(ticks) ?? this._ticksToSeconds(ticks);
+    return this._songTempo?.ticksToSeconds(ticks) ?? (ticks * 60) / (this.bpm * this.ppqn);
   }
   /**
    * There is a tempo for tick-based annotations. None between two engines, unless
@@ -2716,8 +2758,11 @@ export class DawEditorElement
     return !this._isBetweenEngines || this._hasTickCallbacks;
   }
   /** The arrangement's tempo in ticks of `ppqn`: none while the page gives a callback. */
-  private get _playedTempo(): TempoConversions | null {
-    if (this.secondsToTicks || this.ticksToSeconds) return null;
+  private get _songTempo(): TempoConversions | null {
+    return this.secondsToTicks || this.ticksToSeconds ? null : this._tempoInTicks;
+  }
+  /** The arrangement's tempo in ticks of `ppqn`. */
+  private get _tempoInTicks(): SnapTempo {
     const time = this._arrangement.musicalTime;
     const ppqn = this._ppqn;
     const read = this._tempoRead;
@@ -2726,11 +2771,11 @@ export class DawEditorElement
     this._tempoRead = { time, ppqn, tempo };
     return tempo;
   }
-  /** Read for every annotation of a sweep: a long list of tempos is prepared once. */
+  /** Read for every clip of a render: a long list of tempos is prepared once. */
   private _tempoRead: {
     readonly time: MusicalTime;
     readonly ppqn: number;
-    readonly tempo: TempoConversions;
+    readonly tempo: SnapTempo;
   } | null = null;
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
@@ -3251,9 +3296,9 @@ export class DawEditorElement
    */
   private _takeOverMovedClips(
     trackId: TrackId,
-    track: ArrangementTrack
+    track: NewTrack
   ): {
-    track: ArrangementTrack;
+    track: NewTrack;
     from: Map<TrackId, Set<ClipId>>;
     movedIds: Set<ClipId>;
     refused: Array<{ clipId: ClipId; error: Error }>;
@@ -3263,12 +3308,14 @@ export class DawEditorElement
     const refused: Array<{ clipId: ClipId; error: Error }> = [];
     const others = this._arrangement.getTracks().filter((t) => t.id !== trackId);
     const kind = trackKind(track);
-    const clips: (TrackClip | LoadingClip)[] = [];
+    const clips: NewTrack['clips'][number][] = [];
+    const tempo = songTempoOf(this._arrangement);
+    const placed = (c: NewTrack['clips'][number]) => (isMidiClip(c) ? midiClipAt(c, tempo) : c);
     // Where each later clip will be: the held clip for one that moves in; one
     // held of the other kind is refused and will be nowhere on this track.
-    const finalOf = (c: TrackClip | LoadingClip): (TrackClip | LoadingClip)[] => {
+    const finalOf = (c: NewTrack['clips'][number]): (TrackClip | LoadingClip)[] => {
       const held = this._heldElsewhere(trackId, c.id);
-      if (!held) return [c];
+      if (!held) return [placed(c)];
       return isMidiClip(held) === (kind === 'midi') ? [held] : [];
     };
     for (const [i, clip] of track.clips.entries()) {
@@ -3278,7 +3325,7 @@ export class DawEditorElement
         clips.push(clip);
         continue;
       }
-      const neighbours = [...clips, ...track.clips.slice(i + 1).flatMap(finalOf)];
+      const neighbours = [...clips.map(placed), ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
         clipKindError(track.name || 'Untitled', kind, isMidiClip(held), held.name || held.id) ??
         clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
@@ -3898,6 +3945,7 @@ export class DawEditorElement
       changedProperties.has('bpm') ||
       changedProperties.has('scaleMode') ||
       changedProperties.has('secondsToTicks') ||
+      changedProperties.has('_songTempos') ||
       changedProperties.has('mono') ||
       regenerateChanged;
     if (peaksInputChanged) this._peaksFiles.recut();
@@ -4935,20 +4983,17 @@ export class DawEditorElement
     ) {
       return;
     }
-    const midiNotes = validMidiNotes(values.midiNotes ?? []);
     // Duration 0 (the attribute removed) keeps the clip's length, as for
     // an audio clip: the default length is taken only when a clip enters.
     const duration = values.duration > 0 ? values.duration : clip.duration;
+    // Ticks count before seconds: a time that is given leaves its ticks.
     this._replaceClip(trackId, clip.id, {
       ...clip,
       ...placeFrom(clip, start),
-      offset,
-      duration,
-      // The source covers the clip's window, so an offset change never runs
-      // a MIDI clip past it (#1093); an audio clip's source is its audio.
-      sourceDuration: midiSourceSeconds(midiNotes, { start, offset, duration }),
+      ...(!sameTime(offset, clip.offset) && { offset, offsetTicks: undefined }),
+      ...(!sameTime(duration, clip.duration) && { duration, durationTicks: undefined }),
       name: values.name || clip.name,
-      midiNotes,
+      midiNotes: values.midiNotes ?? [],
       midiChannel: values.midiChannel ?? undefined,
       midiProgram: values.midiProgram ?? undefined,
     });
@@ -5271,7 +5316,7 @@ export class DawEditorElement
     for (const id of ordered.filter(isPageTrack)) this._enterTrack(id);
     // The others in queue order; a call's group enters at its first track, as one step.
     const others = ordered.filter((id) => !isPageTrack(id));
-    const enteredGroups = new Set<object>();
+    const enteredGroups = new Set<EntryGroup>();
     for (const id of others) {
       const group = this._entryGroups.get(id);
       if (!group) {
@@ -5281,8 +5326,15 @@ export class DawEditorElement
       if (enteredGroups.has(group)) continue;
       enteredGroups.add(group);
       const members = others.filter((other) => this._entryGroups.get(other) === group);
-      this._inOneStep([this._arrangement], () => {
-        for (const member of members) this._enterTrack(member, true);
+      const undoable = group.undoable !== false;
+      this._inOneStep(undoable ? [this._arrangement] : [], () => {
+        try {
+          group.beforeEntry?.(this._arrangement);
+        } catch (error) {
+          for (const member of members) this._abortEntry(member, error);
+          return;
+        }
+        for (const member of members) this._enterTrack(member, undoable);
       });
     }
     for (const id of others) this._entryGroups.delete(id);
@@ -5349,8 +5401,12 @@ export class DawEditorElement
     if (declared && 'element' in declared && bothOnAudioTrack(declared.element)) {
       warnBothDrawnAsSpectrogram();
     }
-    const built = buildArrangementTrack(trackId, descriptor, this._mixOf(trackId), (clipId) =>
-      this._heldElsewhere(trackId, clipId)
+    const built = buildArrangementTrack(
+      trackId,
+      descriptor,
+      this._mixOf(trackId),
+      songTempoOf(this._arrangement),
+      (clipId) => this._heldElsewhere(trackId, clipId)
     );
     // From here the arrangement holds it; the editor keeps only what the
     // arrangement has no field for (#848 PR 3).
@@ -5446,7 +5502,12 @@ export class DawEditorElement
   private _replaceShorthandClips(trackId: TrackId, trackEl: DawTrackElement): void {
     const descriptor = this._readTrackDescriptor(trackEl);
     if (!this._isEntered(trackId) || descriptor.clips.some(isDomClip)) return;
-    const built = buildArrangementTrack(trackId, descriptor, DEFAULT_TRACK_MIX);
+    const built = buildArrangementTrack(
+      trackId,
+      descriptor,
+      DEFAULT_TRACK_MIX,
+      songTempoOf(this._arrangement)
+    );
     const extras = this._extras.get(trackId);
     if (extras) {
       this._extras = new Map(this._extras).set(trackId, {
@@ -5665,7 +5726,7 @@ export class DawEditorElement
    * it has entered. The files of one `group` (one drop, one `loadFiles()`
    * call) are one undo step together (#994); without a group, no step.
    */
-  _addDroppedFile(file: File, group?: object): DroppedFileEntry {
+  _addDroppedFile(file: File, group?: EntryGroup): DroppedFileEntry {
     const trackId = createTrackId();
     const name = file.name.replace(/\.\w+$/, '');
     const descriptor: StoredTrackDescriptor = {
@@ -6205,8 +6266,8 @@ export class DawEditorElement
   }
   /**
    * `addTrack`, and for `loadMidi()` the tracks of one call: with a `group`
-   * they are one undo step together (#994); without one, no step.
-   * `adapterErrorRejects` (addTrack only): a track that entered while the
+   * they enter together, as one undo step (#994) unless it says otherwise; without
+   * one, no step. `adapterErrorRejects` (addTrack only): a track that entered while the
    * playout adapter threw rejects with the adapter's error and stays.
    * `loadMidi()` leaves it out and takes the error with
    * `_takeEntryAdapterError`: it removes every track of the call then.
@@ -6214,7 +6275,7 @@ export class DawEditorElement
   _addTrack(
     given: TrackConfig = {},
     options: EditorCallOptions = {},
-    group?: object,
+    group?: EntryGroup,
     adapterErrorRejects = false
   ): Promise<TrackId> {
     // A volume or pan the rules refuse is left out, with a warning (#980).
@@ -7765,11 +7826,7 @@ export class DawEditorElement
 
   /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
    *  the grid uses ticks directly, before the zoom is rounded to whole samples. */
-  private _clipBox(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
-    rate: number,
-    spp: number
-  ) {
+  private _clipBox(clip: DrawnTimes, rate: number, spp: number) {
     if (this.scaleMode === 'beats') {
       const { startTick, endTick } = this._playedTicks(clip);
       const clipLeft = Math.round(startTick / this.ticksPerPixel);
@@ -7783,16 +7840,27 @@ export class DawEditorElement
   }
 
   /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
-  _clipWidth(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>, spp: number): number {
+  _clipWidth(clip: DrawnTimes, spp: number): number {
     return this._clipBox(clip, this.effectiveSampleRate, spp).width;
   }
 
-  /** Whether the pixels of one clip can be of different lengths. */
-  private get _hasTempoSegments(): boolean {
-    return this.scaleMode === 'beats' && Boolean(this.secondsToTicks);
+  /** @internal The box of a clip at these times, at the zoom that is drawn. */
+  _drawnBox(clip: DrawnTimes) {
+    return this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
   }
 
-  /** Where the tempo changes, asked of the page's callbacks once for all clips. */
+  /** @internal Where a clip is drawn to start, in seconds: in beats mode on its tick. */
+  _drawnStart(clip: DrawnTimes): number {
+    return this.scaleMode === 'beats' ? this._playedTicks(clip).start : clip.start;
+  }
+
+  /** @internal Whether the pixels of one clip can be of different lengths. */
+  get _hasTempoSegments(): boolean {
+    const isSteady = this._songTempos.length < 2 && !this.secondsToTicks;
+    return this.scaleMode === 'beats' && !isSteady;
+  }
+
+  /** Where the tempo changes, asked once for all clips. */
   private readonly _tempoSteps = new TempoSteps((tick) => this._ticksToSeconds(tick));
 
   private _refreshTempoSteps(): void {
@@ -7806,15 +7874,35 @@ export class DawEditorElement
     });
   }
 
-  /** From where to where a clip plays: in ticks, and the seconds of the first. */
-  private _playedTicks(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>) {
-    const startTick = clip.startTick ?? this._secondsToTicks(clip.start);
-    const start = clip.startTick !== undefined ? this._ticksToSeconds(startTick) : clip.start;
-    return { startTick, start, endTick: this._secondsToTicks(start + clip.duration) };
+  /** From where to where a clip plays: in ticks of the editor, and the seconds of the first. */
+  private _playedTicks(clip: DrawnTimes) {
+    const given = this._startTickOf(clip);
+    const startTick = given ?? this._secondsToTicks(clip.start);
+    const start = given === undefined ? clip.start : this._ticksToSeconds(given);
+    const endTick =
+      clip.startTick !== undefined && clip.durationTicks !== undefined
+        ? startTick + this._inOwnTicks(clip.durationTicks)
+        : this._secondsToTicks(start + clip.duration);
+    return { startTick, start, endTick };
+  }
+
+  /** An audio clip that is held has no tick yet: the drop gives it the nearest. */
+  private _startTickOf({ start, startTick }: DrawnTimes): number | undefined {
+    if (startTick !== undefined) return this._inOwnTicks(startTick);
+    return this._engine ? Math.round(this._secondsToTicks(start)) : undefined;
+  }
+
+  /**
+   * A count of the arrangement's ticks in those of the editor: before an adapter
+   * says the ppqn they can be two.
+   */
+  private _inOwnTicks(ticks: number): number {
+    const { ppqn } = songTempoOf(this._arrangement);
+    return this._engine || ppqn === this._ppqn ? ticks : (ticks * this._ppqn) / ppqn;
   }
 
   /** @internal The times of the ticks under a clip (`ClipBoxHost`). */
-  _tempoUnder(clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>): readonly TempoEdge[] {
+  _tempoUnder(clip: DrawnTimes): readonly TempoEdge[] {
     if (this.scaleMode !== 'beats') return [];
     const { startTick, endTick } = this._playedTicks(clip);
     if (this._hasTempoSegments) return this._tempoSteps.edges(startTick, endTick);
@@ -7824,7 +7912,7 @@ export class DawEditorElement
   /** The stretches of even tempo of a clip under a changing one, and the pixels each
    *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
   private _segmentsOf(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'>,
+    clip: DrawnTimes,
     positionAt: (seconds: number) => number,
     length: number
   ): ClipSegment[] {
@@ -7850,20 +7938,40 @@ export class DawEditorElement
   private readonly _keptSegments = new KeptByClip<ClipSegment[]>();
 
   /**
-   * The segments of a clip counted in seconds from its start, for its notes and its
-   * spectrogram: the same list until the clip, the zoom or the tempo is another one.
+   * The segments of a clip counted in seconds from its start, for its spectrogram:
+   * the same list until the clip, the zoom or the tempo is another one.
    * Undefined where one zoom does for the whole clip. The times of a trim drag have no id
    * (`ClipPointerHost`).
    * @internal
    */
   _secondsSegments(
-    clip: Pick<TrackClip, 'start' | 'duration' | 'startTick'> & Partial<Pick<TrackClip, 'id'>>
+    clip: DrawnTimes & Partial<Pick<TrackClip, 'id'>>
   ): readonly ClipSegment[] | undefined {
     if (!this._hasTempoSegments) return undefined;
     const key = [this._tempoSteps.stamp, this.ticksPerPixel];
     return this._keptSegments.get(clip, key, () =>
       this._segmentsOf(clip, (seconds) => seconds, clip.duration)
     );
+  }
+
+  private readonly _keptBeats = new KeptByClip<PixelAtBeat>();
+
+  /**
+   * Where the beats of a MIDI clip are drawn, for its notes: the same function until
+   * the clip or the zoom is another one (a tempo change makes every MIDI clip a new
+   * object). The times of a drag have no id.
+   * @internal
+   */
+  _pixelAtBeat(clip: NotesPlace & DrawnTimes & { readonly id?: ClipId }): PixelAtBeat {
+    const { scaleMode, ticksPerPixel } = this;
+    const pixelsPerSecond = this.effectiveSampleRate / this._exactSpp;
+    const axis = scaleMode === 'beats' ? { ticksPerPixel } : { pixelsPerSecond };
+    return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () => {
+      // In the ticks its box is counted in: before an adapter says the ppqn, those
+      // of the editor and of the arrangement can be two.
+      const tempo = scaleMode === 'beats' ? this._tempoInTicks : songTempoOf(this._arrangement);
+      return beatPixels(clip, axis, tempo, this._drawnBox(clip).clipLeft);
+    });
   }
 
   /** Those the trim gave the clip's spectrogram, kept through a render while the edge is held. */
@@ -7876,12 +7984,12 @@ export class DawEditorElement
   private _keepDrawingsOf(tracks: readonly { track: ClipTrack }[]): void {
     const ids = new Set(tracks.flatMap(({ track }) => track.clips.map((clip) => clip.id)));
     this._keptSegments.keepOnly(ids);
+    this._keptBeats.keepOnly(ids);
     this._peakPipeline.keepOnly(ids);
   }
 
   /**
-   * What to draw of a clip under a tempo that can change (`secondsToTicks`, in
-   * beats mode), as wide as its box: the pixels of it are of different lengths, so
+   * What to draw of a clip under a tempo that can change, in beats mode, as wide as its box: the pixels of it are of different lengths, so
    * it is cut in stretches of even tempo. Undefined in another mode, and where there
    * is nothing to cut.
    */
@@ -8103,12 +8211,15 @@ export class DawEditorElement
                           const option = this._clipOption(committed, t.track, tabStopId);
                           const { clipLeft, width } = this._clipBox(clip, sr, spp);
                           const source = this._clipSources.get(clip.id);
-                          const tempoPeaks = source && this._tempoPeaks(clip, source);
-                          // The part a held key has trimmed the clip to, of the peaks there are.
-                          const isTrimmed = clip.duration !== committed.duration;
+                          // Where a drag shows it: the drag sets the box, and a render
+                          // for something else hands the notes and peaks over again.
+                          const shown = this._clipPointer.trimmedTimes(clip.id) ?? clip;
+                          const tempoPeaks = source && this._tempoPeaks(shown, source);
+                          // The part it is trimmed to, of the peaks there are.
+                          const isTrimmed = shown.duration !== committed.duration;
                           const trimmedPeaks =
                             isTrimmed && !tempoPeaks
-                              ? this._reextractClipPeaks(clip.id, clip)
+                              ? this._reextractClipPeaks(clip.id, shown)
                               : null;
                           const peakData =
                             trimmedPeaks ??
@@ -8162,12 +8273,9 @@ export class DawEditorElement
                               ? html`<daw-piano-roll
                                   style="position:absolute;left:0;top:${hdrH}px;"
                                   .midiNotes=${clip.midiNotes ?? []}
-                                  .length=${peakData?.length ?? width}
+                                  .length=${width}
                                   .waveHeight=${chH * channels.length}
-                                  .samplesPerPixel=${this._exactSpp}
-                                  .sampleRate=${this.effectiveSampleRate}
-                                  .clipOffsetSeconds=${clip.offset ?? 0}
-                                  .segments=${this._secondsSegments(clip)}
+                                  .pixelAtBeat=${this._pixelAtBeat(shown)}
                                   .visibleStart=${this._viewport.visibleStart}
                                   .visibleEnd=${this._viewport.visibleEnd}
                                   .originX=${clipLeft}
@@ -8198,14 +8306,18 @@ export class DawEditorElement
                                       class="placeholder-body"
                                       style="top:${hdrH}px;"
                                     ></div>`
-                                  : channels.map(
+                                  : // `live`: a drag writes on the elements itself, and the value to
+                                    // compare with is the one there, not the last render's.
+                                    channels.map(
                                       (chPeaks, chIdx) =>
                                         html` <daw-waveform
                                           style="position:absolute;left:${waveShift}px;top:${hdrH +
                                           chIdx * chH}px;"
                                           .peaks=${chPeaks}
-                                          .lineSamplesPerPixel=${drawnPeaks?.lineSamplesPerPixel}
-                                          .length=${drawnPeaks?.length ?? width}
+                                          .lineSamplesPerPixel=${live(
+                                            drawnPeaks?.lineSamplesPerPixel
+                                          )}
+                                          .length=${live(drawnPeaks?.length ?? width)}
                                           .waveHeight=${chH}
                                           .barWidth=${this.barWidth}
                                           .barGap=${this.barGap}
@@ -8214,15 +8326,12 @@ export class DawEditorElement
                                           .visibleStart=${this._viewport.visibleStart}
                                           .visibleEnd=${this._viewport.visibleEnd}
                                           .originX=${clipLeft}
-                                          .segments=${tempoPeaks?.segments}
+                                          .segments=${live(tempoPeaks?.segments)}
                                         ></daw-waveform>`
                                     )}
                             ${this._clipFades(
                               {
-                                start:
-                                  this.scaleMode === 'beats' && clip.startTick !== undefined
-                                    ? this._ticksToSeconds(clip.startTick)
-                                    : clip.start,
+                                start: this._drawnStart(clip),
                                 duration: clip.duration,
                                 fadeIn: clip.fadeIn,
                                 fadeOut: clip.fadeOut,

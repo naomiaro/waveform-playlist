@@ -14,12 +14,16 @@ function audioClip(name = 'audio'): AudioClip {
 }
 
 function midiClip(name = 'midi'): MidiClip {
-  return createMidiClip({
+  return {
+    ...createMidiClip({
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
+      name,
+    }),
     start: 0,
     duration: 1,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-    name,
-  });
+    offset: 0,
+    sourceDuration: 1,
+  };
 }
 
 describe('clipKind', () => {

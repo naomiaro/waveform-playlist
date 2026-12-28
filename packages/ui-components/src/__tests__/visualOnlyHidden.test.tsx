@@ -30,10 +30,8 @@ describe('drawn parts are hidden from assistive technology (#481)', () => {
         key="p"
         {...size}
         midiNotes={[]}
-        clipOffsetSeconds={0}
+        pixelAtBeat={(beat) => beat * 100}
         devicePixelRatio={1}
-        samplesPerPixel={480}
-        sampleRate={48000}
       />,
     ],
     [

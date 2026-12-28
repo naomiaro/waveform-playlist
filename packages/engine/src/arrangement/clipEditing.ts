@@ -5,11 +5,11 @@
  * released, as a drag is by its handler.
  */
 import {
-  clipDurationUnits,
   clipStepOf,
   clipTimeSeconds,
   clipTimeUnits,
   isLoadingClip,
+  isMidiClip,
   loadingClipSpan,
   nextSnapPosition,
   shownClipName,
@@ -23,9 +23,17 @@ import type {
   ClipListRow,
   ClipShortcutAction,
   ClipStep,
+  SnapTempo,
   TrackId,
 } from '@waveform-playlist/core';
-import { constrainClipDrag, trackClipSpans } from '../operations/clipOperations';
+import {
+  constrainClipDrag,
+  timesAfterMove,
+  timesAfterTrim,
+  trackClipSpans,
+} from '../operations/clipOperations';
+import type { ClipTimes } from '../operations/clipOperations';
+import { songTempoOf } from '../musicalTime';
 import { isClipInPlace, trackOfClip } from './clipEdits';
 import type { Arrangement } from './types';
 
@@ -70,17 +78,13 @@ export function clipFacts(tracks: Tracks, clipId: ClipId, untitled: string): Cli
 }
 
 /** A move or a trim of a clip: what a held key has made so far, or one that is being made. */
-export interface ClipEdit {
+export interface ClipEdit extends ClipTimes {
   readonly trackId: TrackId;
   readonly clipId: ClipId;
   /** `'move'`, or the edge that is trimmed. */
   readonly part: ClipStep['part'];
   /** What `moveClip` and `trimClip` are given, in seconds. */
   readonly delta: number;
-  /** The clip's times with the edit made. */
-  readonly start: number;
-  readonly duration: number;
-  readonly offset: number;
 }
 
 /** How far one step goes in the view: times in seconds. */
@@ -161,7 +165,18 @@ function allowedUnits(
 ): number {
   if (part !== 'move') return clipTimeUnits(arrangement.constrainTrimDelta(clip.id, part, delta));
   const spans = trackClipSpans(track.clips);
-  return clipTimeUnits(constrainClipDrag(clip, delta, spans, spans.indexOf(clip)));
+  return clipTimeUnits(
+    constrainClipDrag(clip, delta, spans, spans.indexOf(clip), songTempoOf(arrangement))
+  );
+}
+
+/**
+ * A step of a MIDI clip, whose edges are on ticks: at least a tick for each
+ * step. A pixel can be less than half a tick, and the key would do nothing.
+ */
+function atLeastTicks(from: number, to: number, ticks: number, tempo: SnapTempo): number {
+  const least = tempo.ticksToSeconds(tempo.secondsToTicks(from) + ticks);
+  return ticks > 0 ? Math.max(to, least) : Math.min(to, least);
 }
 
 /** The edit that takes `clip` by `units`. */
@@ -169,19 +184,13 @@ function editOf(
   trackId: TrackId,
   clip: TrackClip,
   part: ClipEdit['part'],
-  units: number
+  units: number,
+  tempo: SnapTempo
 ): ClipEdit {
-  const starts = part === 'right' ? 0 : units;
-  const lengthens = { move: 0, left: -units, right: units }[part];
-  return {
-    trackId,
-    clipId: clip.id,
-    part,
-    delta: clipTimeSeconds(units),
-    start: clipTimeSeconds(clipTimeUnits(clip.start) + starts),
-    duration: clipTimeSeconds(clipDurationUnits(clip) + lengthens),
-    offset: clipTimeSeconds(clipTimeUnits(clip.offset) + (part === 'left' ? units : 0)),
-  };
+  const delta = clipTimeSeconds(units);
+  const times =
+    part === 'move' ? timesAfterMove(clip, delta, tempo) : timesAfterTrim(clip, part, delta, tempo);
+  return { trackId, clipId: clip.id, part, delta, ...times };
 }
 
 /** Which key it is, also when Shift comes up before it. */
@@ -229,9 +238,12 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     const { pixel, snap } = host.view(at);
     let to = at;
     for (let i = 0; i < count; i++) to = nextSnapPosition(to, direction, pixel, snap);
+    if (isMidiClip(found.clip)) {
+      to = atLeastTicks(at, to, direction * count, songTempoOf(arrangement));
+    }
     const units = allowedUnits(arrangement, found, part, from.delta + (to - at));
     if (units === clipTimeUnits(from.delta)) return from;
-    return editOf(from.trackId, found.clip, part, units);
+    return editOf(from.trackId, found.clip, part, units, songTempoOf(arrangement));
   };
 
   const make = (arrangement: Arrangement, edit: ClipEdit) => {
@@ -276,7 +288,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     const { trackId, part, delta } = held.edit;
     const units = allowedUnits(held.arrangement, found, part, delta);
     if (units === clipTimeUnits(delta)) return;
-    const edit = editOf(trackId, found.clip, part, units);
+    const edit = editOf(trackId, found.clip, part, units, songTempoOf(held.arrangement));
     held = { ...held, edit };
     host.follow?.(edit);
     host.preview(edit);
@@ -287,7 +299,11 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     const arrangement = host.arrangement();
     const found = editableClip(arrangement.getTracks(), clipId);
     if (!found) return null;
-    return { arrangement, ...found, edit: editOf(found.track.id, found.clip, part, 0) };
+    return {
+      arrangement,
+      ...found,
+      edit: editOf(found.track.id, found.clip, part, 0, songTempoOf(arrangement)),
+    };
   };
 
   const begin = (key: string, clipId: ClipId, action: ClipShortcutAction, step: ClipStep) => {
@@ -327,7 +343,7 @@ export function createClipEditing(host: ClipEditingHost): ClipEditing {
     if (clipTimeUnits(delta) === 0) return;
     const units = allowedUnits(arrangement, start, part, delta);
     if (units === 0) sayAtLimit(start.edit);
-    else make(arrangement, editOf(track.id, clip, part, units));
+    else make(arrangement, editOf(track.id, clip, part, units, songTempoOf(arrangement)));
   };
 
   return {

@@ -90,9 +90,31 @@ export function countedIn({ tempos, meters }: KeptTime, ppqn: number): KeptTime 
   };
 }
 
+const countedBy = <T extends { readonly tick: number }>(list: readonly T[], factor: number): T[] =>
+  list.map((entry) => ({ ...entry, tick: entry.tick * factor }));
+
+/**
+ * Whether two lists are the same, each counted in its own ppqn. In another ppqn
+ * only where an engine shows other ticks than the ones that are `kept`: elsewhere
+ * nothing is lost by taking the new ones, and without an engine both lists have to
+ * be in the same ticks. So a tempo asked for a few ticks from the kept one, on the very
+ * tick that the engine shows, is the kept one: a list says no more than that.
+ */
+function isSameList(
+  asked: readonly { readonly tick: number }[],
+  askedPpqn: number | undefined,
+  had: readonly { readonly tick: number }[],
+  hadPpqn: number | undefined,
+  keptPpqn: number | null
+): boolean {
+  if (askedPpqn === hadPpqn) return isSame(asked, had);
+  if (askedPpqn === undefined || hadPpqn === undefined || keptPpqn === hadPpqn) return false;
+  return isSame(countedBy(asked, hadPpqn), countedBy(had, askedPpqn));
+}
+
 /**
  * `kept`, which reads as `had`, with what the app asks for. A list that is what it
- * was, in the same ppqn, keeps the ticks it was given in. Time signatures that the
+ * was keeps the ticks it was given in. Time signatures that the
  * engine's ppqn left out read as an empty list: `areMetersPassedOn` says that the
  * app gave that very list back, and did not ask for none. No ppqn changes that.
  */
@@ -106,19 +128,34 @@ export function keptWith(
   const isSamePpqn = asked.ppqn === had.ppqn;
   const areMetersKept = areMetersPassedOn
     ? isSamePpqn || had.meters.length === 0
-    : isSamePpqn &&
-      isSame(asked.meters, had.meters) &&
+    : isSameList(asked.meters, asked.ppqn, had.meters, had.ppqn, kept.meters.ppqn) &&
       had.meters.length === kept.meters.list.length;
   return {
-    tempos:
-      isSamePpqn && isSame(asked.tempos, had.tempos) ? kept.tempos : { ppqn, list: asked.tempos },
+    tempos: isSameList(asked.tempos, asked.ppqn, had.tempos, had.ppqn, kept.tempos.ppqn)
+      ? kept.tempos
+      : { ppqn, list: asked.tempos },
     meters: areMetersKept ? kept.meters : { ppqn, list: asked.meters },
   };
 }
 
 /** How `time` converts for clips whose ticks are counted in `ppqn`. */
 export const conversionsOf = (time: MusicalTime, ppqn: number | null): SnapTempo =>
-  tempoOf(time, ppqn ?? DEFAULT_PPQN);
+  tempoOf(time, ppqn ?? time.ppqn ?? DEFAULT_PPQN);
+
+const songTempos = new WeakMap<MusicalTime, SnapTempo>();
+
+/**
+ * The tempo an arrangement's edits are judged with, from what it shows: its
+ * `musicalTime` is counted in the ticks its clips are. Made once for each
+ * object, since a drag asks at every move.
+ */
+export function songTempoOf({ musicalTime }: { readonly musicalTime: MusicalTime }): SnapTempo {
+  const known = songTempos.get(musicalTime);
+  if (known) return known;
+  const tempo = conversionsOf(musicalTime, null);
+  songTempos.set(musicalTime, tempo);
+  return tempo;
+}
 
 /** In quarter notes, which mean the same at every ppqn. */
 type Beat = number;
@@ -182,6 +219,16 @@ export const isSameTempo = (a: MusicalTime, b: MusicalTime): boolean =>
 /** Whether nothing is heard, drawn or counted elsewhere: an empty list is 120 bpm or 4/4. */
 export const playsSame = (a: MusicalTime, b: MusicalTime): boolean =>
   isSameTempo(a, b) && isSame(playedMeters(a), playedMeters(b));
+
+/** Whether the two are the same at every ppqn; each is counted in one it names (`countedIn`). */
+export function isSameEverywhere(a: KeptTime, b: KeptTime): boolean {
+  // Whole numbers, exactly: each list times the ppqn of the other.
+  const against = ({ tempos, meters }: KeptTime, other: KeptTime): MusicalTime => ({
+    tempos: countedBy(tempos.list, other.tempos.ppqn ?? 1),
+    meters: countedBy(meters.list, other.meters.ppqn ?? 1),
+  });
+  return playsSame(against(a, b), against(b, a));
+}
 
 /** A tick says its ppqn: the same beat read in other ticks is a change to announce. */
 const placeOf = (tick: number, ppqn: number | undefined) => (tick === 0 ? 0 : [tick, ppqn]);

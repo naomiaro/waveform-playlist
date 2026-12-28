@@ -36,6 +36,7 @@ import {
   attachDecodeContext,
   attachTimeBase,
   isArrangement,
+  playStateChanged,
   OTHER_VERSION_REFUSED,
   type MoveWithTempo,
 } from './arrangement/attach';
@@ -455,6 +456,7 @@ export class EditorEngine {
     this._isPlaying = true;
     // Before anyone is told: a latency the app gives from here is for the next take.
     this._arrangement.beginTakeSkip();
+    playStateChanged(this._arrangement);
     this._emit('play');
     this._emitStateChange();
   }
@@ -600,7 +602,9 @@ export class EditorEngine {
   /** A take is saved after its playback, whose latency it has to skip. */
   private _endPlaying(): void {
     this._arrangement.readTakeSkip();
+    if (!this._isPlaying) return;
     this._isPlaying = false;
+    playStateChanged(this._arrangement);
   }
 
   stop(): void {
@@ -700,7 +704,7 @@ export class EditorEngine {
       return;
     }
     const tempos = temposWith(time, this._ppqn, bpm, tick);
-    this._arrangement.setMusicalTime({ ...time, tempos }, `setTempo(${bpm})`);
+    this._arrangement.setMusicalTime({ ...time, tempos }, {}, `setTempo(${bpm})`);
   }
 
   /**
@@ -1059,14 +1063,15 @@ export class EditorEngine {
   private _startAtTempo(bpm: number, refusal: string | null): void {
     const time = this._arrangement.musicalTime;
     if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
-    const { ticksToSeconds } = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
+    const tempo = conversionsOf({ ...time, tempos: [{ tick: 0, bpm }] }, this._ppqn);
     const problem =
       time.tempos.length > 1
         ? `the arrangement has ${time.tempos.length} tempos`
-        : (refusal ?? this._arrangement.startOverLimitWith(ticksToSeconds));
+        : (refusal ?? this._arrangement.startOverLimitWith(tempo));
     if (problem === null) {
       this._arrangement.setMusicalTime(
         { ...time, tempos: temposWith(time, this._ppqn, bpm) },
+        {},
         `EditorEngine: bpm ${bpm}`,
         false
       );
@@ -1152,7 +1157,9 @@ export class EditorEngine {
         this._adapterSync.follow(change, at);
         // A track call does not carry the mix to every adapter (Tone's
         // updateTrack replaces clips only): the setters for what differs.
-        if (change.type === 'restore') this._adapterSync.sendMixerDiff(change.previousMixer);
+        if ('previousMixer' in change && change.previousMixer) {
+          this._adapterSync.sendMixerDiff(change.previousMixer);
+        }
     }
   }
 

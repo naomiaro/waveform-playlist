@@ -169,6 +169,8 @@ const ClipView = React.memo(function ClipView({
       samplesPerPixel={samplesPerPixel}
       showHeader={showClipHeaders}
       disableHeaderDrag={!interactiveClips}
+      // Over another tempo it has another length: `useClipDragHandlers` previews its move.
+      drawsOwnMove={clip.midiNotes != null}
       isPlaceholder={clip.isPlaceholder}
       isSelected={isSelected}
       trackId={trackId}
@@ -202,10 +204,7 @@ const ClipView = React.memo(function ClipView({
           clipDurationSamples={clip.durationSamples}
           renderMode={renderMode}
           midiNotes={clip.midiNotes}
-          clipSampleRate={sampleRate}
-          clipOffsetSeconds={
-            clip.offsetSamples != null ? clip.offsetSamples / (clip.sampleRate || sampleRate) : 0
-          }
+          pixelAtBeat={clip.pixelAtBeat}
           spectrogramClipId={clip.clipId}
           spectrogramOnCanvasRegister={registerSpectrogramCanvas}
           spectrogramOnCanvasUnregister={unregisterSpectrogramCanvas}

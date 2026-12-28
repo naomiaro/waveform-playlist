@@ -6,6 +6,7 @@ import type { SoundFontCache } from '../SoundFontCache';
 import { TonePlayout } from '../TonePlayout';
 import type { ClipInfo, ToneTrack } from '../ToneTrack';
 import { newPage, type Page } from './helpers/song';
+import { timed } from './helpers/notes';
 
 /**
  * The Transport runs the lookahead ahead of what is heard, so it goes back to
@@ -206,15 +207,10 @@ describe('a loop pass is heard to its end', () => {
       isLoaded: true,
       getAudioBuffer: () => sample,
     } as unknown as SoundFontCache;
-    const note = (time: number, duration: number) => ({
-      midi: 60,
-      name: 'C4',
-      time,
-      duration,
-      velocity: 1,
-    });
+    const note = (time: number, duration: number) =>
+      timed({ midi: 60, name: 'C4', time, duration, velocity: 1 });
     playout.addSoundFontTrack({
-      clips: [{ notes: [note(1.9, 5), note(1.95, 0.4)], startTime: 0, duration: 30, offset: 0 }],
+      clips: [{ notes: [note(1.9, 5), note(1.95, 0.4)], startTime: 0, duration: 30 }],
       track: { ...track, id: 'sf' },
       soundFontCache,
     });

@@ -31,7 +31,10 @@ import type {
   ClipSource,
   DecidedPanLaw,
   LoadingClip,
+  MidiClip,
   MusicalTime,
+  NewMidiClip,
+  NewTrack,
   SnapTempo,
   Timebase,
   ValueSource,
@@ -96,6 +99,11 @@ import {
   sameStateByContent,
   stateWithDecidedPanLaws,
   stateWithClip,
+  withTimeIn,
+  withTimesIn,
+  withoutTimes,
+  withoutUnheard,
+  type TimeChange,
   stateWithMixerValues,
   stateWithTrack,
   undoStep,
@@ -114,6 +122,8 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
+import { MidiClipPlaces, type IgnoredTime } from './midiClips';
+import type { CountingTempo } from './midiPlaces';
 import { ClipPlaces, isOnSameTick, isSameStart } from './places';
 import { checkedMusicalTime } from '../checkedMusicalTime';
 import {
@@ -124,6 +134,7 @@ import {
   isSameTempo,
   keptWith,
   metersLeftOut,
+  isSameEverywhere,
   playsSame,
   timeIn,
   type KeptTime,
@@ -171,6 +182,7 @@ import type {
   ClipBounds,
   MixerChangeOptions,
   RemoveClipOptions,
+  SetMusicalTimeOptions,
   RemoveTrackOptions,
 } from './types';
 
@@ -190,6 +202,13 @@ function clipFits(track: ArrangementTrack, before: ArrangementTrack): boolean {
     return false;
   }
   return findAddedClipOverlap(track.clips, before.clips) === null;
+}
+
+/** Tempos that are set and not announced yet. `to`: where they put the clips, for what an engine holds in seconds. */
+interface TimeSet {
+  readonly to: PlacedTempo | null;
+  /** An undo step holds it, or the open transaction's will. */
+  readonly isStep: boolean;
 }
 
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
@@ -215,7 +234,8 @@ export type ArrangementChange =
    * began or ceased to be recorded onto (`recordingTrackIds` is another Set).
    */
   | { type: 'recording'; trackId: TrackId; muteChanged: boolean }
-  | { type: 'recompute' }
+  /** With `previous`, an undo, a redo or an abort that set the tempos back along with the rest. */
+  | { type: 'recompute'; previous?: readonly ArrangementTrack[]; previousMixer?: Mixer }
   | { type: 'history' };
 
 export type { ArrangementTimeBase };
@@ -226,7 +246,7 @@ export interface ArrangementOptions {
   /** Left out: no engine is attached yet (see `attachEngine`). */
   timeBase?: ArrangementTimeBase;
   /** The first tracks. Not an undo step. */
-  tracks?: readonly ArrangementTrack[];
+  tracks?: readonly NewTrack[];
   /** The first tempos and time signatures. Default: none set. */
   musicalTime?: MusicalTime;
   /** How a clip's source becomes an AudioBuffer. Default: fetch (or read) and decode. */
@@ -338,12 +358,19 @@ function clipsByTick(
 const isCopyOf = (clip: TrackClip, held: TrackClip): boolean =>
   held.audioBuffer === clip.audioBuffer &&
   held.waveformData === clip.waveformData &&
-  held.midiNotes === clip.midiNotes &&
   held.offset === clip.offset &&
   held.duration === clip.duration;
 
 // The `try` at the site is for a page with no `process` (./devFreeze.ts).
 declare const process: { env: { NODE_ENV?: string } };
+
+const topOf = (steps: readonly SavedState[]): SavedState | undefined => steps[steps.length - 1];
+
+/** The tempos the song has once the step is made. */
+const goalOf = ({ from, to }: TimeChange, caller: 'undo' | 'redo') =>
+  caller === 'undo' ? from : to;
+
+const TEMPO_EDIT = { kind: 'tempoChange', count: 1 } as const;
 
 export class ArrangementImpl implements Arrangement {
   private _tracks: readonly ArrangementTrack[] = [];
@@ -361,10 +388,12 @@ export class ArrangementImpl implements Arrangement {
   );
   /** Where the clips were placed, for what a clip does not say itself. */
   private readonly _places = new ClipPlaces();
+  /** Where the MIDI clips are, which follow the tempo in all their times. */
+  private readonly _midi = new MidiClipPlaces();
   /** What the audio of the engine that left went by. */
   private _lastAudioTimebase: Timebase = 'seconds';
-  /** The clips `_warnOfIgnoredStarts` has named. */
-  private readonly _warnedOfStart = new Set<ClipId>();
+  /** The clips and fields `_warnOfIgnoredTimes` has named. */
+  private readonly _warnedOfTime = new Set<string>();
   /** How many times a tempo moved clips: whether an edit was made at the tempo of now. */
   private _tempoMoves = 0;
   /** How many changes were announced: whether there was one since. */
@@ -510,8 +539,10 @@ export class ArrangementImpl implements Arrangement {
       this._playbacks = [...this._playbacks, playback];
       return () => {
         this._playbacks = this._playbacks.filter((held) => held !== playback);
+        this._playStateChanged();
       };
     },
+    changed: () => this._playStateChanged(),
     isPlaying: () => this._players().some((playback) => playback.isPlaying()),
     position: () => {
       const position = this._players()[0]?.position() ?? 0;
@@ -527,6 +558,12 @@ export class ArrangementImpl implements Arrangement {
       return now ? playbackLatencySeconds(now) : 0;
     },
   };
+
+  /** A step that sets another tempo can be made at rest only. */
+  private _playStateChanged(): void {
+    const { undo, redo } = this._history;
+    if (topOf(undo)?.time || topOf(redo)?.time) this._emit({ type: 'history' });
+  }
 
   private _latencyNow(): PlaybackLatency | null {
     return this._timeBase?.playback?.latency?.() ?? null;
@@ -618,19 +655,28 @@ export class ArrangementImpl implements Arrangement {
       this._places,
       found,
       this._placer(tempo.ticksToSeconds),
+      (clip) => this._midi.counted(clip, { tempo, isCounted: true }),
       // A tempo set since the last engine moves the clips as that one would have.
       this._tickPpqn === null
         ? (timeBase.audioTimebase?.() ?? this._lastAudioTimebase)
         : this._audioTimebase
     );
     const tracks = prepare(this._tracks);
-    const history = mapHistoryTracks(this._history, prepare);
+    // A ppqn that moved clips while nothing said what a tick is moves none from now on.
+    // Not one whose tempos this engine alone shows on one tick: the next can tell them apart.
+    const counted = withTimesIn(mapHistoryTracks(this._history, prepare), ppqn);
+    const history =
+      this._tickPpqn === null
+        ? withoutUnheard(counted, { ...this._currentState(), tracks }, ({ from, to }) =>
+            isSameEverywhere(from, to)
+          )
+        : counted;
     const gesture = this._gesture && {
       ...this._gesture,
-      before: mapHistoryTracks(this._gesture.before, prepare),
+      before: withTimesIn(mapHistoryTracks(this._gesture.before, prepare), ppqn),
     };
     const transaction = this._transaction && {
-      ...this._transaction,
+      ...withTimeIn(this._transaction, ppqn),
       state: withStateTracks(this._transaction.state, prepare(this._transaction.state.tracks)),
     };
 
@@ -702,7 +748,7 @@ export class ArrangementImpl implements Arrangement {
   // ---------------------------------------------------------------------------
 
   get canUndo(): boolean {
-    return this._history.undo.length > 0;
+    return this._canStep(topOf(this._history.undo), 'undo');
   }
 
   get inTransaction(): boolean {
@@ -710,24 +756,44 @@ export class ArrangementImpl implements Arrangement {
   }
 
   get canRedo(): boolean {
-    return this._history.redo.length > 0;
+    return this._canStep(topOf(this._history.redo), 'redo');
+  }
+
+  /** Another tempo needs the song at rest: until then its step is not to be made. */
+  private _canStep(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
+    return step !== undefined && this._stepRefusal(step, caller) === null;
+  }
+
+  /** Why the tempos an undo or a redo of `step` brings back cannot be set now. */
+  private _stepRefusal(step: SavedState, caller: 'undo' | 'redo'): Error | null {
+    if (!step.time) return null;
+    const time = timeIn(goalOf(step.time, caller), this._tickPpqn);
+    try {
+      return this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
+    } catch (error) {
+      return error as Error;
+    }
   }
 
   undo(): void {
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('undo');
+    const time = this._stepTime(topOf(this._history.undo), 'undo');
+    if (time === 'refused') return;
     this._dropGesture();
     const undone = this._currentState();
     const step = undoStep(this._history, undone);
     // A gesture always has its undo step, so there is a step whenever one was dropped.
     if (!step) return;
     this._history = step.history;
-    const edit = this._editFrom(step.state, 'undone', undone, step.state.moved);
+    const edit = this._editFrom(step.state, 'undone', undone, step.state);
     // A step that equals the current state still moved the history.
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
+    if (!this._restoreState(step.state, edit, time)) this._emit({ type: 'history' }, edit);
   }
 
   redo(): void {
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('redo');
+    const time = this._stepTime(topOf(this._history.redo), 'redo');
+    if (time === 'refused') return;
     this._dropGesture();
     const before = this._currentState();
     const step = redoStep(this._history, before);
@@ -737,12 +803,12 @@ export class ArrangementImpl implements Arrangement {
       return;
     }
     this._history = step.history;
-    const edit = this._editFrom(before, 'redone', step.state, step.state.moved);
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' });
+    const edit = this._editFrom(before, 'redone', step.state, step.state);
+    if (!this._restoreState(step.state, edit, time)) this._emit({ type: 'history' }, edit);
   }
 
   clearHistory(): void {
-    const hadHistory = this.canUndo || this.canRedo;
+    const hadHistory = this._history.undo.length + this._history.redo.length > 0;
     this._history = EMPTY_HISTORY;
     this._gesture = null;
     if (hadHistory) this._emit({ type: 'history' });
@@ -773,14 +839,27 @@ export class ArrangementImpl implements Arrangement {
     // Only push undo entry if mutations actually occurred during the transaction.
     // Without this, no-op drags (e.g., against a boundary) create phantom undo entries.
     // ... and only if the tracks and the mix are not back where the transaction began.
-    if (
-      transaction.changed &&
-      !sameStateByContent(transaction.state, this._currentState(), transaction.lawFree ?? new Set())
-    ) {
-      const { state, moved } = transaction;
-      this._pushStep(moved === undefined ? state : { ...state, moved });
-      this._emit({ type: 'history' }, this._editFrom(state, 'made', this._currentState(), moved));
+    const { state, moved, lawFree = NO_LAW_FREE } = transaction;
+    const isStateChanged = !sameStateByContent(state, this._currentState(), lawFree);
+    const { time: set } = transaction;
+    const time = set && this._plays(set.to) && !isSame(set.from, set.to) ? set : null;
+    const isHeard = time !== null && this._isChangeFrom(time.from, state.tracks);
+    if (!transaction.changed || !(isStateChanged || isHeard)) return;
+    // Two steps (maintainer, 2026-12-28): the tempo, which can be taken back only at rest,
+    // and what was done to the tracks, which can be taken back while they play.
+    if (isHeard) this._pushStep({ ...state, time });
+    if (isStateChanged) {
+      this._pushStep({
+        ...state,
+        ...(moved === undefined ? {} : { moved }),
+        // A list that plays as none does is no step of its own, and still goes.
+        ...(time === null || isHeard ? {} : { time }),
+      });
     }
+    this._emit(
+      { type: 'history' },
+      this._editFrom(state, 'made', this._currentState(), { moved, time })
+    );
   }
 
   abortTransaction(): void {
@@ -789,7 +868,7 @@ export class ArrangementImpl implements Arrangement {
       console.warn('[waveform-playlist/engine] abortTransaction: no active transaction to abort');
       return;
     }
-    this._abortOpenTransaction();
+    this._abortOpenTransaction('abortTransaction');
   }
 
   // ---------------------------------------------------------------------------
@@ -802,7 +881,7 @@ export class ArrangementImpl implements Arrangement {
   // that can be played (#985). The three methods that take a track, and addClip, check
   // it before they change anything, so a throw leaves the tracks, the undo
   // history, the mixer and every subscriber untouched.
-  setTracks(given: readonly ArrangementTrack[]): void {
+  setTracks(given: readonly NewTrack[]): void {
     given.forEach(assertClipsOfTrackKind);
     assertUniqueTrackIds(given);
     given.forEach(assertUniqueClipIds);
@@ -819,7 +898,7 @@ export class ArrangementImpl implements Arrangement {
     // Map holds the current tracks only); a new id is seeded, and the entry of
     // an id that is not in the new tracks is dropped.
     const ingested = tracks.map((track) => this._ingest(track));
-    this._warnOfIgnoredStarts(ignored);
+    this._warnOfIgnoredTimes(ignored);
     for (const track of ingested) {
       const before = this._tracks.find((t) => t.id === track.id);
       if (before) this._places.copyTrack(before, track);
@@ -835,7 +914,7 @@ export class ArrangementImpl implements Arrangement {
    * the page or the app puts in is written into every saved state too, so no
    * undo, redo or abort takes it out.
    */
-  addTrack(given: ArrangementTrack, options?: AddTrackOptions): void {
+  addTrack(given: NewTrack, options?: AddTrackOptions): void {
     const index = insertIndex(options?.index, this._tracks.length);
     assertClipsOfTrackKind(given);
     assertUniqueClipIds(given);
@@ -846,7 +925,7 @@ export class ArrangementImpl implements Arrangement {
     assertNoOverlappingClips(track);
     if (this._tracks.some((t) => t.id === track.id)) throw duplicateTrackId(track.id);
     assertClipIdsNotHeldElsewhere(track, this._tracks);
-    this._warnOfIgnoredStarts(ignored);
+    this._warnOfIgnoredTimes(ignored);
     const undoable = options?.undoable === true;
     let from: SavedState | null = null;
     if (undoable) from = this._pushUndoSnapshot();
@@ -877,7 +956,11 @@ export class ArrangementImpl implements Arrangement {
    * `{ undoable: true }` (#994): it is written into every saved state that
    * holds the track and where it fits (D5).
    */
-  addClip(trackId: TrackId, given: TrackClip | LoadingClip, options?: AddClipOptions): void {
+  addClip(
+    trackId: TrackId,
+    given: TrackClip | LoadingClip | NewMidiClip,
+    options?: AddClipOptions
+  ): void {
     // Numbers are refused for an id no track has too, as the mixer setters do.
     if (isLoadingClip(given)) assertNoOldClipFields(trackId, given);
     else assertValidLoadedClipNumbers(trackId, given);
@@ -896,7 +979,7 @@ export class ArrangementImpl implements Arrangement {
       next,
       this._tracks.filter((t) => t.id !== trackId)
     );
-    this._warnOfIgnoredStarts(ignored);
+    this._warnOfIgnoredTimes(ignored);
     if (options?.undoable === true) {
       this.updateTrack(trackId, next);
       return;
@@ -978,7 +1061,10 @@ export class ArrangementImpl implements Arrangement {
     const without = this._tracks.filter((t) => t.id !== trackId);
     this._tracks = [...without.slice(0, clamped), track, ...without.slice(clamped)];
     this._tracksVersion++;
-    this._emit({ type: 'reorder' }, this._editFrom(from, 'made', this._currentState(), trackId));
+    this._emit(
+      { type: 'reorder' },
+      this._editFrom(from, 'made', this._currentState(), { moved: trackId })
+    );
   }
 
   /**
@@ -999,7 +1085,7 @@ export class ArrangementImpl implements Arrangement {
    */
   updateTrack(
     trackId: TrackId,
-    next: ArrangementTrack | ((track: ArrangementTrack) => ArrangementTrack),
+    next: NewTrack | ((track: ArrangementTrack) => NewTrack),
     options?: ArrangementUpdateTrackOptions
   ): void {
     // The list is checked first, so that a bad one throws in every form.
@@ -1043,7 +1129,7 @@ export class ArrangementImpl implements Arrangement {
     );
     if (!current) return;
     if (track.id !== trackId) this._assertNoTakeOn(trackId, 'new id');
-    this._warnOfIgnoredStarts(ignored);
+    this._warnOfIgnoredTimes(ignored);
     const from = this._pushUndoSnapshot();
     // A clip object this track already holds is kept, in either form.
     const enriched = this._ingest(track, new Set(current.clips));
@@ -1099,7 +1185,7 @@ export class ArrangementImpl implements Arrangement {
         next.filter((t) => t.id !== trackId)
       );
     }
-    this._replaceTrack(trackId, next);
+    this._replaceTrack(trackId, next, clipId);
   }
 
   trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number): void {
@@ -1236,7 +1322,12 @@ export class ArrangementImpl implements Arrangement {
    * throws stops the change. `isEngineBuilt` is false for the tempo an engine
    * starts with: it may be built because Play was pressed, and nothing plays yet.
    */
-  setMusicalTime(asked: MusicalTime, caller = 'setMusicalTime', isEngineBuilt = true): void {
+  setMusicalTime(
+    asked: MusicalTime,
+    options: SetMusicalTimeOptions = {},
+    caller = 'setMusicalTime',
+    isEngineBuilt = true
+  ): void {
     const ppqn = this._tickPpqn;
     this._assertNotTelling(caller);
     const checked = checkedMusicalTime(asked, ppqn);
@@ -1254,26 +1345,150 @@ export class ArrangementImpl implements Arrangement {
       this._kept = kept;
       return;
     }
-    const tempo = this._countableTempo(time, caller);
-    const isTempoChange = !isSameTempo(time, this._time);
-    if (isTempoChange && isEngineBuilt) {
-      const refusal = tempoRefusal(this, caller);
-      if (refusal !== null) throw refusal;
-    }
+    const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
+    if (refusal !== null) throw refusal;
+    const by = options.undoable === true ? 'step' : 'app';
+    const change = this._setTime(kept, time, caller, by);
+    const isOwnStep = change?.isStep === true && !this._transaction;
+    const edit = isOwnStep ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const }) : undefined;
+    if (change) this._announceTime(change, { type: 'recompute' }, edit);
+  }
+
+  /** Why the tempos cannot become those of `time` now; time signatures always can. */
+  private _timeRefusal(time: MusicalTime, caller: string): Error | null {
+    return isSameTempo(time, this._time) ? null : tempoRefusal(this, caller);
+  }
+
+  /**
+   * Sets the tempos and puts the clips of every state where they are at them,
+   * and tells nobody but the adapter, which can throw before anything changes.
+   * Returns what `_announceTime` needs once the rest of the change is made, or
+   * null when nothing is heard or moved. `tracks`: the ones that are there from
+   * then on, whose clips have to stay within the limit.
+   */
+  private _setTime(
+    kept: KeptTime,
+    time: MusicalTime,
+    caller: string,
+    by: 'app' | 'step' | 'history',
+    tracks: readonly ArrangementTrack[] = this._tracks
+  ): TimeSet | null {
+    const { ppqn } = this._countableTempo(time, caller);
+    // Before the first engine another ppqn, at the same tempo, moves what is given in ticks.
+    const isTempoChange = !isSameTempo(time, this._time) || ppqn !== this._tempo.ppqn;
+    // Without an engine nothing says which tick an audio clip is on: it moves when the next one attaches.
     const isMoving = this._timeBase !== null && isTempoChange;
-    if (isMoving) {
-      const overLimit = this.startOverLimitWith(tempo.ticksToSeconds);
-      if (overLimit !== null) throw new RangeError(`[waveform-playlist] ${caller}: ${overLimit}`);
-    }
+    const overLimit = this._overLimitAt(time, caller, tracks);
+    if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
+    const { _tracksVersion: version } = this;
+    const isStep = by === 'step' && (isHeard || !!this._transaction || this._isMovedBy(ppqn));
     this._tell(this._timeBase, time, caller);
+    if (isStep) this._recordTimeChange({ from: this._kept, to: kept });
     this._keep(kept, time);
-    if (isMoving) this._recomputeStarts();
+    if (isTempoChange) this._recomputeTimes(isMoving);
+    if (by === 'app') this._forgetSetTimes(isHeard);
+    if (!isHeard && this._tracksVersion === version) return null;
+    return { to: isMoving ? placedTempo(time, this._tickPpqn) : null, isStep };
+  }
+
+  /** Before the first engine another ppqn alone moves the clips whose times are in ticks. */
+  private _isMovedBy(ppqn: number, tracks: readonly ArrangementTrack[] = this._tracks): boolean {
+    if (ppqn === this._tempo.ppqn) return false;
+    return tracks.some(({ clips }) =>
+      clips.some((clip) => isMidiClip(clip) && this._midi.isUncounted(clip))
+    );
+  }
+
+  /** The one announcement of a change that set the tempos: all of it is made. */
+  private _announceTime({ to }: TimeSet, change: ArrangementChange, edit?: ArrangementEdit): void {
     try {
-      if (isMoving) this._followTempo(placedTempo(time, ppqn), this._timeBase);
+      if (to) this._followTempo(to, this._timeBase);
     } finally {
-      if (isHeard) this._emit({ type: 'recompute' });
+      this._emit(change, edit);
     }
+  }
+
+  /** The error of a tempo that would put a clip of `tracks` past the limit of clip times. */
+  private _overLimitAt(
+    time: MusicalTime,
+    caller: string,
+    tracks: readonly ArrangementTrack[]
+  ): RangeError | null {
+    const tempo = this._countableTempo(time, caller);
+    if (isSameTempo(time, this._time) && tempo.ppqn === this._tempo.ppqn) return null;
+    const problem = this.startOverLimitWith(tempo, this._timeBase !== null, tracks);
+    return problem === null ? null : new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
+  }
+
+  /** The undo step of tempos about to be set, or their part of the open transaction's. */
+  private _recordTimeChange(change: TimeChange): void {
+    if (!this._transaction) {
+      this._pushStep({ ...this._currentState(), time: change });
+      return;
+    }
+    const was = this._transaction.time;
+    // Others that were set in between are not the transaction's to take back.
+    const from = was && this._plays(was.to) ? was.from : change.from;
+    this._transaction = { ...this._transaction, changed: true, time: { from, to: change.to } };
+  }
+
+  /**
+   * Others are there now, set as no step: no undo or redo brings back those of the
+   * steps. Ones that play the same (`isHeard` is false) leave the steps that are heard,
+   * and the ones the last step replaced take back that step alone: the steps before
+   * it lead to them.
+   */
+  private _forgetSetTimes(isHeard: boolean): void {
+    const ppqn = this._tickPpqn;
+    const open = this._transaction?.time;
+    const times = [
+      ...this._history.undo.flatMap(({ time }) => time ?? []),
+      ...(open ? [open] : []),
+    ];
+    const last = times[times.length - 1];
+    const stay = new Set(last && this._plays(last.from) ? times.slice(0, -1) : []);
+    const history = withoutTimes(
+      this._history,
+      (time) =>
+        (isHeard && !stay.has(time)) || playsSame(timeIn(time.from, ppqn), timeIn(time.to, ppqn))
+    );
+    if (history === this._history) return;
+    // The state next to the newest step is the one an open transaction began at.
+    this._history = dropRepeats(history, this._transaction?.state ?? this._currentState());
+    this._dropGesture();
+    this._resyncSourcesQuietly();
+  }
+
+  /** Whether the song sounds other than at these, or its clips would be elsewhere. */
+  private _isChangeFrom(kept: KeptTime, tracks: readonly ArrangementTrack[]): boolean {
+    if (!this._plays(kept)) return true;
+    const { ppqn } = conversionsOf(timeIn(kept, this._tickPpqn), this._tickPpqn);
+    return this._isMovedBy(ppqn, tracks);
+  }
+
+  /** Whether the song has these tempos and time signatures. */
+  private _plays(kept: KeptTime): boolean {
+    return playsSame(timeIn(kept, this._tickPpqn), this._time);
+  }
+
+  /**
+   * An undo or a redo of `step`, before its tracks come back: the tempos from
+   * the other side of its edit.
+   * `'refused'`, with a warning: they cannot be set now, and the step is not made.
+   */
+  private _stepTime(
+    step: SavedState | undefined,
+    caller: 'undo' | 'redo'
+  ): TimeSet | null | 'refused' {
+    if (!step?.time) return null;
+    const refusal = this._stepRefusal(step, caller);
+    if (refusal !== null) {
+      console.warn(refusal.message);
+      return 'refused';
+    }
+    const there = goalOf(step.time, caller);
+    return this._setTime(there, timeIn(there, this._tickPpqn), caller, 'history', step.tracks);
   }
 
   /**
@@ -1335,17 +1550,20 @@ export class ArrangementImpl implements Arrangement {
   }
 
   /**
-   * The first clip whose start, re-derived from its tick by `ticksToSeconds`,
-   * would put one of its times at or past the limit of clip times: the reason
-   * a tempo change is refused, or null when there is none.
+   * The first clip that `tempo` would put at or past the limit of clip times:
+   * the reason a tempo change is refused, or null when there is none.
+   * `isAudioMoving`: false while no engine counts the ticks of the audio clips.
    */
-  startOverLimitWith(ticksToSeconds: (tick: number) => number): string | null {
-    for (const track of this._tracks) {
+  startOverLimitWith(
+    tempo: SnapTempo,
+    isAudioMoving = true,
+    tracks: readonly ArrangementTrack[] = this._tracks
+  ): string | null {
+    for (const track of tracks) {
       if (timebaseOf(track, this._audioTimebase) === 'seconds') continue;
       for (const clip of track.clips) {
-        const tick = this._places.tickOf(clip);
-        if (tick === undefined) continue;
-        const times = timesOnTick(clip, tick, ticksToSeconds);
+        const times = this._timesAt(tempo, clip, isAudioMoving);
+        if (times === null) continue;
         const which = clipTimeOverLimit(times);
         if (which !== null) {
           return `Track "${track.id}", clip "${clip.id}": ${clipTimeLimitMessage(which, times)}`;
@@ -1355,27 +1573,49 @@ export class ArrangementImpl implements Arrangement {
     return null;
   }
 
+  /** The times of a clip in ticks at another tempo; null for one that does not follow it now. */
+  private _timesAt(
+    tempo: SnapTempo,
+    clip: TrackClip | LoadingClip,
+    isAudioMoving: boolean
+  ): { start: number; duration: number; offset: number } | null {
+    if (isMidiClip(clip)) {
+      return this._midi.retimed(clip, { tempo, isCounted: this._tickPpqn !== null });
+    }
+    const tick = isAudioMoving ? this._places.tickOf(clip) : undefined;
+    return tick === undefined ? null : timesOnTick(clip, tick, tempo.ticksToSeconds);
+  }
+
   /**
-   * After a tempo change: a clip in ticks gets its `start` from its tick, one in
-   * seconds its tick from its `start`, one that is still loading included. A clip that moves gets its length on
+   * After a tempo change: a MIDI clip gets all its times from its beats, an
+   * audio clip in ticks its `start` from its tick, one in
+   * seconds its tick from its `start`, one that is still loading included. An audio clip that moves gets its length on
    * the grid (`startFromTick`): `duration` can change by less than a grid unit.
    * In every state the arrangement holds, as `attachEngine` does: a tempo change
    * is no undo step, so what an undo, a redo or an abort goes back to is at the
    * tempo of now.
    */
-  private _recomputeStarts(): void {
+  private _recomputeTimes(isAudioMoving: boolean): void {
     const place = this._placer(this._tempo.ticksToSeconds);
     const moves = noMappedClips();
     const change: PlaceChange = (clip, timebase) => {
-      const tick = this._places.tickOf(clip);
+      if (isMidiClip(clip)) return this._midi.retimed(clip, this._counting);
+      const tick = isAudioMoving ? this._places.tickOf(clip) : undefined;
       if (tick === undefined) return clip;
       return timebase === 'ticks' ? place(clip, tick) : this._onNearestTick(clip, tick);
     };
     const derive = clipMapper(change, this._audioTimebase, moves);
-    this._tracks = derive(this._tracks);
+    const tracks = derive(this._tracks);
+    const isChanged = isAudioMoving || tracks !== this._tracks;
+    this._tracks = tracks;
     this._mapStoredTracks(derive);
     this._tempoChanged(movesOf(moves));
-    this._tracksVersion++;
+    if (isChanged) this._tracksVersion++;
+  }
+
+  /** What the MIDI clips are counted with now. */
+  private get _counting(): CountingTempo {
+    return { tempo: this._tempo, isCounted: this._tickPpqn !== null };
   }
 
   /** A clip in seconds that had `tick` at the tempo before: where it is, on the tick that is there now. */
@@ -1431,10 +1671,20 @@ export class ArrangementImpl implements Arrangement {
   // Private helpers
   // ---------------------------------------------------------------------------
 
-  /** The tracks after an edit of one track: an undo step, the new array, the announcement. */
-  private _replaceTrack(trackId: TrackId, tracks: readonly ArrangementTrack[]): void {
+  /**
+   * The tracks after an edit of one track: an undo step, the new array, the
+   * announcement. `splitId`: the clip that was cut in two.
+   */
+  private _replaceTrack(
+    trackId: TrackId,
+    asked: readonly ArrangementTrack[],
+    splitId?: ClipId
+  ): void {
     // The edit found the track, so it is there.
     const previous = this._tracks.find((t) => t.id === trackId) as ArrangementTrack;
+    const tracks = asked.map((t) =>
+      t.id === trackId ? this._editedTrack(t, previous, splitId) : t
+    );
     const from = this._pushUndoSnapshot();
     this._tracks = tracks;
     const edited = tracks.find((t) => t.id === trackId);
@@ -1443,11 +1693,28 @@ export class ArrangementImpl implements Arrangement {
     this._emit({ type: 'update', trackId, previous }, this._editFrom(from));
   }
 
-  /** How the clip edits convert time: through the attached engine, or not at all. */
-  private readonly _clipTime: ClipEditTime = {
-    tickAt: (start) => this._tickAt(start),
-    minDuration: MIN_CLIP_DURATION_SECONDS,
-  };
+  /** A MIDI track after an edit, with the places of the clips the edit made; any other track as it is. */
+  private _editedTrack(
+    track: ArrangementTrack,
+    previous: ArrangementTrack,
+    splitId: ClipId | undefined
+  ): ArrangementTrack {
+    if (trackKind(track) !== 'midi') return track;
+    const held = new Map(previous.clips.map((clip) => [clip.id, clip]));
+    const split = splitId === undefined ? undefined : held.get(splitId);
+    // The right half ends where the clip ended, and has its notes.
+    for (const { id } of track.clips) if (split && !held.has(id)) held.set(id, split);
+    return this._midi.enter(track, held, this._counting);
+  }
+
+  /** How the clip edits convert time. An audio clip has a tick while an engine is attached. */
+  private get _clipTime(): ClipEditTime {
+    return {
+      tickAt: (start) => this._tickAt(start),
+      minDuration: MIN_CLIP_DURATION_SECONDS,
+      tempo: this._tempo,
+    };
+  }
 
   /**
    * The tick of a time in seconds. Without an engine there is no tempo to
@@ -1461,20 +1728,27 @@ export class ArrangementImpl implements Arrangement {
 
   /**
    * Tracks on their way in, each clip where its track's timebase puts it, for
-   * the rules that compare clips. `ignored` are those whose changed `start` is
-   * passed over (`_warnOfIgnoredStarts`). Throws for a number that cannot be
+   * the rules that compare clips. `ignored` are the changed times in seconds that are
+   * passed over (`_warnOfIgnoredTimes`). Throws for a number that cannot be
    * played, given or worked out here.
    */
-  private _placeTracks(given: readonly ArrangementTrack[]): {
+  private _placeTracks(given: readonly NewTrack[]): {
     tracks: readonly ArrangementTrack[];
-    ignored: readonly TrackClip[];
+    ignored: readonly IgnoredTime[];
   } {
     given.forEach(assertValidTrackNumbers);
     const held = this._tracks.flatMap((track) => track.clips);
     const byId = new Map(held.map((clip) => [clip.id, clip]));
     const byTick = clipsByTick(held);
-    const ignored: TrackClip[] = [];
-    const tracks = given.map((track) => {
+    const ignored: IgnoredTime[] = [];
+    const tracks = given.map((asked) => {
+      if (trackKind(asked) === 'midi') {
+        const entered = this._midi.enter(asked, byId, this._counting, (time) => ignored.push(time));
+        assertValidTrackNumbers(entered);
+        return entered;
+      }
+      // Its clips are of its kind (`assertClipsOfTrackKind`).
+      const track = asked as ArrangementTrack;
       const isInSeconds = timebaseOf(track, this._audioTimebase) === 'seconds';
       const placed = withClips(track, (clip) => {
         if (isLoadingClip(clip) || clip.startTick == null) return clip;
@@ -1485,7 +1759,16 @@ export class ArrangementImpl implements Arrangement {
           const isStartChanged = was
             ? isOnSameTick(was, clip)
             : byTick.get(clip.startTick)?.some((h) => isCopyOf(clip, h));
-          if (isStartChanged) ignored.push(clip);
+          if (isStartChanged) {
+            const { start, startTick } = clip;
+            ignored.push({
+              clip,
+              field: 'start',
+              seconds: start,
+              tickField: 'startTick',
+              ticks: startTick,
+            });
+          }
         }
         return next;
       });
@@ -1515,19 +1798,20 @@ export class ArrangementImpl implements Arrangement {
     return { ...clip, ...startFromTick(clip, clip.startTick!, this._tempo.ticksToSeconds) };
   }
 
-  /** In development, once for each clip: a `start` changed alone does nothing on a track in ticks. */
-  private _warnOfIgnoredStarts(clips: readonly TrackClip[]): void {
+  /** In development, once for each clip: a `start` changed alone does nothing on a track in ticks, nor does a MIDI clip's `duration`. */
+  private _warnOfIgnoredTimes(times: readonly IgnoredTime[]): void {
     try {
       if (process.env.NODE_ENV !== 'production') {
-        for (const clip of clips) {
-          const { id, start, startTick } = clip;
-          if (this._warnedOfStart.has(id)) continue;
-          this._warnedOfStart.add(id);
+        for (const { clip, field, seconds, tickField, ticks } of times) {
+          const key = JSON.stringify([clip.id, field]);
+          if (this._warnedOfTime.has(key)) continue;
+          this._warnedOfTime.add(key);
+          const does = field === 'start' ? 'places it' : 'is its length';
           console.warn(
-            `[waveform-playlist] Clip "${id}": its track is in ticks, so its startTick ${startTick} ` +
-              `places it and the start of ${start} s is ignored. Set startTick, or leave it out to ` +
-              'place the clip by its start' +
-              (isMidiClip(clip) ? '' : ". Or set the track's timebase to 'seconds'") +
+            `[waveform-playlist] Clip "${clip.id}": its track is in ticks, so its ${tickField} ${ticks} ` +
+              `${does} and the ${field} of ${seconds} s is ignored. Set ${tickField}, or leave it out to ` +
+              (field === 'start' ? 'place the clip by its start' : 'give the length in seconds') +
+              (clip.midiNotes != null ? '' : ". Or set the track's timebase to 'seconds'") +
               '. A clip object from before a tempo change has an old start'
           );
         }
@@ -1554,21 +1838,16 @@ export class ArrangementImpl implements Arrangement {
 
   /** A copy of a loaded clip with the fields a clip may lack. */
   private _ingestLoaded(clip: TrackClip): TrackClip {
+    if (isMidiClip(clip)) return this._ingestMidi(clip);
     // The source length is always the one its owner gives (the buffer, else
     // the declared length, else the peaks, else the part it plays), so
     // the stored sourceDuration never disagrees with the audio (#1096).
-    const filled = {
+    // The window of an audio clip is seconds: ticks for it, from plain JavaScript, are not kept.
+    const { durationTicks: _durationTicks, offsetTicks: _offsetTicks, ...audio } = clip;
+    return {
+      ...audio,
       sourceDuration: sourceLengthOf(clip),
       startTick: clip.startTick ?? this._tickAt(clip.start),
-    };
-    if (isMidiClip(clip)) {
-      // A gain or a fade given from plain JavaScript is not kept: nothing plays it.
-      const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...midi } = clip;
-      return { ...midi, ...filled };
-    }
-    return {
-      ...clip,
-      ...filled,
       // Required by AudioClip, but a clip built without the clip factory may
       // lack it (undefined or null): it gets 1 (#985).
       gain: clip.gain ?? 1,
@@ -1576,6 +1855,13 @@ export class ArrangementImpl implements Arrangement {
       ...(clip.fadeIn === null ? { fadeIn: undefined } : {}),
       ...(clip.fadeOut === null ? { fadeOut: undefined } : {}),
     };
+  }
+
+  /** A copy of a MIDI clip, which has all its times from `_placeTracks`. */
+  private _ingestMidi(clip: MidiClip): MidiClip {
+    const next = { ...clip };
+    this._midi.copy(clip, next);
+    return next;
   }
 
   /** A copy of a loading clip, on a beat when an engine is attached (`_places`). */
@@ -1623,7 +1909,8 @@ export class ArrangementImpl implements Arrangement {
     const before = this._history;
     this._pushStep(this._currentState());
     // An undo limit of 0 keeps no step for the gesture to join.
-    if (gesture !== undefined && this.canUndo) this._gesture = { id: gesture, before };
+    if (gesture !== undefined && this._history.undo.length > 0)
+      this._gesture = { id: gesture, before };
   }
 
   /**
@@ -1849,9 +2136,9 @@ export class ArrangementImpl implements Arrangement {
     before: SavedState | null,
     step: ArrangementEdit['step'] = 'made',
     after: SavedState = this._currentState(),
-    moved?: TrackId
+    { moved, time }: { moved?: TrackId; time?: TimeChange | null } = {}
   ): ArrangementEdit | undefined {
-    const edit = before && describeEdit(before, after, moved);
+    const edit = (before && describeEdit(before, after, moved)) ?? (time ? TEMPO_EDIT : null);
     return edit ? Object.freeze({ ...edit, step }) : undefined;
   }
 
@@ -1893,10 +2180,15 @@ export class ArrangementImpl implements Arrangement {
    * mix from before, which may differ too), `'restoreMix'` when only mixer
    * values differ. `mixerVersion` counts it when a track that is in both
    * states has other values; an entry that comes or goes with its track is
-   * not a mixer change. Returns false when nothing differed and nothing was
-   * announced.
+   * not a mixer change. `time`: the tempos were set back with it, and the one
+   * announcement is `'recompute'`. Returns false when nothing differed and
+   * nothing was announced.
    */
-  private _restoreState(state: SavedState, edit?: ArrangementEdit): boolean {
+  private _restoreState(
+    state: SavedState,
+    edit?: ArrangementEdit,
+    time: TimeSet | null = null
+  ): boolean {
     const previous = this._tracks;
     const previousMixer = this._mixer;
     const tracksChanged = state.tracks !== previous;
@@ -1904,24 +2196,44 @@ export class ArrangementImpl implements Arrangement {
     this._tracks = state.tracks;
     this._mixer = state.mixer;
     if (mixChanged) this._mixerVersion++;
-    if (tracksChanged) {
-      this._tracksVersion++;
+    if (tracksChanged) this._tracksVersion++;
+    if (time) {
+      this._announceTime(time, { type: 'recompute', previous, previousMixer }, edit);
+    } else if (tracksChanged) {
       this._emit({ type: 'restore', previous, previousMixer }, edit);
     } else if (mixChanged) {
       this._emit({ type: 'restoreMix', previousMixer }, edit);
     }
-    return tracksChanged || mixChanged;
+    return time !== null || tracksChanged || mixChanged;
   }
 
   /** Ends an open transaction, restoring the state it began from if it changed anything. */
-  private _abortOpenTransaction(): void {
+  private _abortOpenTransaction(caller: string): void {
+    if (!this._transaction) return;
+    const time = this._abortTime(this._transaction.time, caller);
+    // Its tracks are at the tempo of now.
     const transaction = this._transaction;
     if (!transaction) return;
     this._transaction = null;
     this._gesture = null;
     // Only restore if mutations occurred — avoids full adapter rebuild on click
     if (transaction.changed) {
-      this._restoreState(transaction.state);
+      this._restoreState(transaction.state, undefined, time);
+    }
+  }
+
+  /** The tempos from before a transaction. Its tracks go back also when these cannot be set now. */
+  private _abortTime(change: TimeChange | undefined, caller: string): TimeSet | null {
+    if (!change || !this._plays(change.to)) return null;
+    const time = timeIn(change.from, this._tickPpqn);
+    try {
+      const refusal = this._timeRefusal(time, caller);
+      if (refusal !== null) throw refusal;
+      const { tracks } = this._transaction?.state ?? this._currentState();
+      return this._setTime(change.from, time, caller, 'history', tracks);
+    } catch (error) {
+      console.warn((error as Error).message);
+      return null;
     }
   }
 
@@ -2092,10 +2404,11 @@ export class ArrangementImpl implements Arrangement {
 
   /** `removedTrackIds` of a change that was just made: see `ArrangementChangeInfo`. */
   private _removedTrackIds(change: ArrangementChange): TrackId[] {
-    if (change.type !== 'restore' && change.type !== 'remove' && change.type !== 'update') {
-      return [];
+    let before: readonly TrackId[] = [];
+    if (change.type === 'remove' || change.type === 'update') before = [change.trackId];
+    else if (change.type === 'restore' || change.type === 'recompute') {
+      before = (change.previous ?? []).map((t) => t.id);
     }
-    const before = change.type === 'restore' ? change.previous.map((t) => t.id) : [change.trackId];
     const now = new Set(this._tracks.map((t) => t.id));
     return before.filter((id) => !now.has(id));
   }

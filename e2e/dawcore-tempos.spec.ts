@@ -31,7 +31,8 @@ const TOLERANCE = 0.003;
 
 interface What {
   adapter: string;
-  kind: 'audio' | 'midi';
+  /** `notes`: one MIDI clip with a note on each beat, else a clip on each beat. */
+  kind: 'audio' | 'midi' | 'notes';
   tempos: object[];
   /** Playback from `from` to `to` for `seconds`, in seconds. */
   play?: { from: number; to?: number; seconds: number };
@@ -88,13 +89,15 @@ const PROBE = `
     await editor.ready();
     const audioBuffer = adapter.audioContext.createBuffer(1, 960, adapter.audioContext.sampleRate);
     audioBuffer.getChannelData(0).fill(0.8);
-    const midiNotes = [{ midi: 72, name: 'C5', time: 0, duration: 0.02, velocity: 1 }];
+    const note = (startBeat) => ({ midi: 72, name: 'C5', startBeat, durationBeats: 0.04, velocity: 1 });
+    const midiNotes = [note(0)];
     // Beats 1 to 6 at 120 bpm: the tempos below move them.
-    const clips = [1, 2, 3, 4, 5, 6].map((beat) =>
+    const beats = [1, 2, 3, 4, 5, 6];
+    const clips = kind === 'notes' ? [createMidiClip({ midiNotes: beats.map(note), duration: 4 })] : beats.map((beat) =>
       kind === 'midi'
         ? createMidiClip({ midiNotes, duration: 0.05, start: beat / 2 })
         : createClipFromSeconds({ audioBuffer, duration: 0.02, start: beat / 2 }));
-    editor.arrangement.setTracks([createTrack({ name: 't', kind, timebase: 'ticks', clips })]);
+    editor.arrangement.setTracks([createTrack({ name: 't', kind: kind === 'audio' ? kind : 'midi', timebase: 'ticks', clips })]);
     editor.arrangement.setMusicalTime({ tempos, meters: [] });
     const starts = editor.arrangement.getTracks()[0].clips.map((clip) => clip.start);
 
@@ -163,6 +166,7 @@ test.describe('<daw-editor>: several tempos', TAGS, () => {
       ['native', 'audio'],
       ['Tone.js', 'audio'],
       ['Tone.js', 'midi'],
+      ['Tone.js', 'notes'],
     ] as const) {
       const what = { adapter, kind, tempos: [...tempos] };
 
@@ -170,7 +174,8 @@ test.describe('<daw-editor>: several tempos', TAGS, () => {
         const heard = await hear(page, { ...what, play: { from: 0, seconds: 3 } });
         expect(heard.times).toHaveLength(6);
         expectTimes(heard.times, afterFirst(times));
-        heard.starts.forEach((start, i) => expect(start).toBeCloseTo(times[i], 8));
+        const starts = kind === 'notes' ? [0] : times;
+        heard.starts.forEach((start, i) => expect(start).toBeCloseTo(starts[i], 8));
       });
 
       test(`${name}, ${kind}, ${adapter}: exported on the beats`, async ({ page }) => {

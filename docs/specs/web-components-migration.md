@@ -396,8 +396,8 @@ editor.spectrogramColorMap: ColorMapValue | null    // Colour map of every spect
 editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires daw-time-format-change and never writes the attribute
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
 editor.meterEntries?: readonly MeterEntry[] // A meter map for the ruler and grid (from tick 0, increasing, each on a bar line of the one before: core's meterEntriesProblem; anything else ignored with a warning). It is the arrangement's (musicalTime), undefined when that has fewer than two; the ruler and grid then draw timeSignature
-editor.secondsToTicks / ticksToSeconds  // Optional tempo-map callbacks; with BOTH set the tempo is variable and bpm is display-only (#407)
-editor.canUndo: boolean              // Has undo history
+editor.secondsToTicks / ticksToSeconds  // Optional, for a page that keeps its tempos outside the arrangement; with BOTH set the editor draws and snaps by them and bpm is display-only (#407). Several tempos need no callbacks: arrangement.setMusicalTime()
+editor.canUndo: boolean              // Whether undo() does something now (a step with another tempo waits for rest)
 editor.canRedo: boolean              // Has redo history
 editor.arrangement.undoLimit: number // Read-only max undo steps (default 100)
 editor.engine: EditorEngine | null // Direct engine access; null until the editor is connected with an adapter
@@ -713,7 +713,7 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 
 **The keys belong to the widgets (#723):** the track listens for no key. Its lane in the editor and each `<daw-annotation-list>` of it handle a key pressed on one of their boxes or cells and hand it to the track, which runs core's `annotationWidgetAction` for the annotation that has focus. A key pressed elsewhere is not an annotation key. Before taking a key the track asks core's registry for the checks of the `<daw-keyboard-shortcuts>` in its own editor (`takenByShortcutsFirst`, #1170) whether one takes it first: a custom shortcut on the combination, or the Stop key of the `playback` preset while its editor is playing (so the first Escape of a playing editor stops it). A key it takes is prevented and stopped (the widget is in the shadow tree, below `<daw-keyboard-shortcuts>`' `document` listener). Keys it does not take (those, `Escape` with no selection, boundary keys when not `editable` or nothing selected) go on to `<daw-keyboard-shortcuts>`.
 
-**Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (consumer-supplied `secondsToTicks`/`ticksToSeconds` callbacks with tempo changes), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
+**Beats-mode variable-tempo limitation (seconds-based annotations only):** a **seconds-based** annotation (no `start-tick`/`end-tick`) positions its lane box with `left = floor(start_seconds * sampleRate / spp)` — using the same `spp` (`_renderSpp`) the beats grid uses. Clip positions in beats mode instead derive pixels from `startTick / ticksPerPixel` directly. Under a **fixed** tempo the two mappings agree, but under **variable tempo** (several tempos in the arrangement, or the page's `secondsToTicks`/`ticksToSeconds` callbacks), a seconds-based annotation's box drifts out of alignment with the tick-positioned clips and grid. A **tick-based** annotation (both `start-tick` and `end-tick` set) does not have this limitation: its lane box uses the same clip-identical tick math as clips (`round(tick / ticksPerPixel)`), so it stays pixel-exact under variable tempo. Give drifting annotations first-class tick positions (`start-tick`/`end-tick`) to eliminate the limitation.
 
 The editor keeps a tick-based annotation's seconds cache fresh via a sweep (`AnnotationController.deriveSecondsCaches`) that runs after every change of a registered track's store, when a track is registered, and when the editor's `bpm`, `ppqn` or tempo callbacks change (not on a `bpm` change while the two tempo callbacks are both set), when an engine is built, and on every tempo change of the engine, one set at a tick included; it writes the store once, and only when a seconds value differs. The sweep is core's `createAnnotationSecondsSweep`, which React's `WebAudioProvider` runs too. It converts with the page's tempo callbacks, else with the arrangement's tempos (120 bpm when it has none), as the clips are placed. Temporal-mode rendering reads these seconds.
 
@@ -1396,27 +1396,22 @@ interface MidiLoadOptions {
   signal?: AbortSignal;
   /** A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with a TimeoutError */
   stallTimeout?: number;
-  /** Left out: the call is one undo step for all its tracks. false: no step, for content the page loads itself (#994) */
+  /** Left out: one undo step for all the call's tracks, and one before it for tempos the song takes. false: no step, for content the page loads itself (#994) */
   undoable?: boolean;
 }
 
 interface MidiLoadResult {
   trackIds: TrackId[];                  // IDs of the tracks added (no <daw-track> element is created, #848)
-  bpm: number;                          // Tempo from MIDI header (or 120)
-  timeSignature: [number, number];      // e.g., [4, 4]
-  duration: number;                     // Total duration in seconds
+  musicalTime: MusicalTime;             // Every tempo and time signature of the file, whether the song took them or not
+  durationBeats: number;                // Where the last note ends, in quarter notes from the beginning of the file
   name: string;                         // Song name from header (empty if absent)
 }
 ```
 
 ```javascript
 // Load multi-track MIDI: one track per MIDI track, with no <daw-track> element (#848)
-const { trackIds, bpm, timeSignature } = await editor.loadMidi('/midi/song.mid');
+const { trackIds } = await editor.loadMidi('/midi/song.mid');
 console.log('Created tracks:', trackIds);
-
-// Apply tempo from MIDI file (caller decides — loadMidi never mutates editor state implicitly)
-editor.bpm = bpm;
-editor.timeSignature = timeSignature;
 
 // Position on timeline
 await editor.loadMidi('/midi/bridge.mid', { startTime: 30.0 });
@@ -1424,13 +1419,14 @@ await editor.loadMidi('/midi/bridge.mid', { startTime: 30.0 });
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls. Each track's clip carries `midiNotes` data for the piano-roll renderer. Track names are derived from the MIDI file (instrument name, channel, or GM program name).
 
+**Tempos:** a song with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default. The notes follow the song's tempo, since they are in quarter notes. The tempos are an undo step of their own, before the one of the tracks.
+
 **Cleanup-on-failure:** if any of the N track creations fails, `loadMidi` removes all successfully-created tracks, with no undo step, before rejecting — the editor returns to its pre-call state. An abort of `options.signal` (or a swap of `editor.arrangement`) in any phase does the same and rejects with the signal's reason (#848).
 
 **Deferred to future versions:**
 
 - `flatten` option (needs a "hidden audio-only track" primitive in dawcore)
 - `name` override (ambiguous semantics with multi-track files)
-- Auto-applied tempo / time signature (currently caller does `editor.bpm = result.bpm`)
 
 For programmatic MIDI (no file), give the notes to `addTrack`, and change them with `updateClip`:
 
@@ -1439,8 +1435,8 @@ const trackId = await editor.addTrack({
   name: 'Synth Lead',
   midi: {
     notes: [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
     ],
   },
 }); // a MIDI track (kind: 'midi'), with no element

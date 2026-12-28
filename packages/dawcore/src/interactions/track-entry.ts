@@ -1,8 +1,8 @@
 /**
  * How a track the page (or an editor method) declared becomes a track of the
  * editor's arrangement (#848): each audio clip a `LoadingClip` that the
- * arrangement loads, each MIDI clip a loaded clip with its times in seconds
- * as declared, a clip of the wrong kind or one that overlaps another refused.
+ * arrangement loads, each MIDI clip one with its times in seconds as declared,
+ * a clip of the wrong kind or one that overlaps another refused.
  * Pure functions; the editor
  * calls the arrangement.
  */
@@ -16,18 +16,19 @@ import {
   sourceLabel,
 } from '@waveform-playlist/core';
 import type {
-  ArrangementTrack,
+  NewTrack,
   ClipSource,
   Fade,
   FadeType,
   LoadingClip,
-  MidiClip,
+  NewMidiClip,
+  SnapTempo,
   TrackClip,
   TrackKind,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
-import { findAddedClipOverlap } from '@waveform-playlist/engine';
+import { findAddedClipOverlap, midiClipAt } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
 import type {
   AudioClipConfig,
@@ -160,11 +161,11 @@ export function declaredFades(clipDesc: DeclaredAudioClipDescriptor): {
 
 /**
  * A MIDI clip from its descriptor, its times in seconds as declared. Without
- * a declared duration it plays the rest of its notes after its offset. Core's
- * factory throws a `RangeError` for an offset at or past the notes' end then,
- * and for a time at the clip-time limit.
+ * a declared duration it ends where its last note does, at the tempo of the
+ * song it enters. Core's factory throws a `RangeError` for a time at the
+ * clip-time limit.
  */
-export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): MidiClip {
+export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): NewMidiClip {
   const clip = createMidiClip({
     midiNotes: clipDesc.midiNotes,
     start: clipDesc.start,
@@ -236,7 +237,7 @@ export function clipOverlapError(
 }
 
 export interface BuiltTrack {
-  track: ArrangementTrack;
+  track: NewTrack;
   /** The descriptor with an id on every clip (the same object when none was missing). */
   descriptor: StoredTrackDescriptor;
   refused: RefusedClip[];
@@ -244,8 +245,8 @@ export interface BuiltTrack {
 
 /**
  * The arrangement track for a declared track: `trackId`, its name, kind and
- * the mix it enters with; a loading clip per audio clip and a loaded clip per
- * MIDI clip. A clip of the wrong kind, or one that overlaps an earlier clip
+ * the mix it enters with; a loading clip per audio clip and a clip that needs
+ * no loading per MIDI clip. A clip of the wrong kind, or one that overlaps an earlier clip
  * of the descriptor (#859), is left out and listed in `refused` (the
  * arrangement throws for a track that holds both kinds or overlapping clips).
  */
@@ -253,6 +254,8 @@ export function buildArrangementTrack(
   trackId: TrackId,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
+  /** The song's: how long a MIDI clip is depends on it. */
+  tempo: SnapTempo,
   /**
    * The clip another track holds under this id, when the page moved its
    * element here: the editor takes that clip over as it is, so the
@@ -260,7 +263,7 @@ export function buildArrangementTrack(
    */
   heldOf: (clipId: ClipId) => TrackClip | LoadingClip | undefined = () => undefined
 ): BuiltTrack {
-  const clips: (TrackClip | LoadingClip)[] = [];
+  const clips: (TrackClip | LoadingClip | NewMidiClip)[] = [];
   // Where each accepted clip will be: the held clip for one taken over.
   const placed: (TrackClip | LoadingClip)[] = [];
   const refused: RefusedClip[] = [...(descriptor.refusedClips ?? [])];
@@ -273,13 +276,13 @@ export function buildArrangementTrack(
       refused.push({ clipId: identified.clipId, error: refusal });
       return identified;
     }
-    let clip: TrackClip | LoadingClip;
+    let clip: LoadingClip | NewMidiClip;
     try {
       clip = isMidiDescriptor(identified)
         ? buildMidiClip(identified)
         : buildLoadingClip(identified);
     } catch (error) {
-      // A MIDI clip the factory refuses (a time at the limit, an offset past its notes).
+      // A MIDI clip the factory refuses (a time at the limit).
       refused.push({ clipId: identified.clipId, error: error as Error });
       return identified;
     }
@@ -290,7 +293,7 @@ export function buildArrangementTrack(
       clips.push(clip);
       return identified;
     }
-    const where = held ?? clip;
+    const where = held ?? (isMidiClip(clip) ? midiClipAt(clip, tempo) : clip);
     const overlapError = clipOverlapError(
       descriptor.name || 'Untitled',
       placed,
@@ -313,7 +316,7 @@ export function buildArrangementTrack(
     ...(isDecidedPanLaw(panLaw) && { panLaw }),
     ...(timebase && { timebase }),
   };
-  const track: ArrangementTrack = { ...base, id: trackId, clips };
+  const track: NewTrack = { ...base, id: trackId, clips };
   return { track, descriptor: changed ? { ...descriptor, clips: descClips } : descriptor, refused };
 }
 

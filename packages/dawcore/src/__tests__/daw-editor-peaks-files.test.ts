@@ -661,7 +661,7 @@ describe('<daw-editor>: what the peaks files give the drawing', () => {
     const clipEl = document.createElement('daw-midi-clip');
     clipEl.setAttribute('peaks-src', '/m.dat');
     (clipEl as unknown as { midiNotes: unknown[] }).midiNotes = [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
     ];
     trackEl.appendChild(clipEl);
     for (let i = 0; i < 50 && editor._arrangement.getTracks()[0].clips.length === 0; i++) {

@@ -1170,9 +1170,9 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     drag.tryHandle(edge, { clientX: 100 } as PointerEvent);
     drag.onPointerMove({ clientX: 120 } as PointerEvent);
     const { width, rows } = drawn(editor, clip.id);
-    expect(width).toBe(before - 20);
-    // The preview starts from the seconds: the two can round to other pixels.
-    expect(Math.abs(rows[0].length - width)).toBeLessThanOrEqual(1);
+    // Each edge of the box is on its own pixel.
+    expect(Math.abs(width - (before - 20))).toBeLessThanOrEqual(1);
+    expect(rows[0].length).toBe(width);
   });
 
   it('under a changing tempo the bars are cut again only when something changes', async () => {

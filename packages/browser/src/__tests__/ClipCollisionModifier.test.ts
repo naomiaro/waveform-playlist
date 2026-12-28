@@ -9,6 +9,7 @@ vi.mock('@waveform-playlist/engine', async (importOriginal) => ({
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { constrainClipDrag } from '@waveform-playlist/engine';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { MUSICAL_TIME, TEMPO } from './helpers/tempo';
 
 const mockedConstrainClipDrag = vi.mocked(constrainClipDrag);
 
@@ -48,9 +49,16 @@ function makeTrack(clips: AudioClip[]): ClipTrack {
   } satisfies ClipTrack;
 }
 
+/** What the modifier reads of an arrangement. */
+const arrangementOf = (getTracks: () => ClipTrack[]) => ({ getTracks, musicalTime: MUSICAL_TIME });
+
 /** Creates a modifier instance with the given options. */
 function createModifier(options?: { tracks: ClipTrack[]; samplesPerPixel: number }) {
-  const withRate = options && { ...options, sampleRate: RATE };
+  const withRate = options && {
+    arrangement: arrangementOf(() => options.tracks),
+    samplesPerPixel: options.samplesPerPixel,
+    sampleRate: RATE,
+  };
   // ClipCollisionModifier extends Modifier which requires a manager.
   // We only test apply(), so pass a minimal stub as the manager.
   const manager = {} as ConstructorParameters<typeof ClipCollisionModifier>[0];
@@ -150,7 +158,13 @@ describe('ClipCollisionModifier', () => {
       const result = modifier.apply(op);
 
       // deltaSamples = 50 * 500 = 25000
-      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 25000, expect.any(Array), 0);
+      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(
+        clip,
+        25000,
+        expect.any(Array),
+        0,
+        TEMPO
+      );
 
       // result.x = 25000 / 500 = 50
       expect(result.x).toBe(50);
@@ -182,7 +196,8 @@ describe('ClipCollisionModifier', () => {
         clip,
         -2000, // -20 * 100
         expect.any(Array),
-        0
+        0,
+        TEMPO
       );
 
       // Constrained: -1000 / 100 = -10
@@ -252,13 +267,13 @@ describe('ClipCollisionModifier', () => {
   });
 
   describe('edge cases', () => {
-    it('accepts tracks as a getter and reads it on every call', () => {
+    it('reads the tracks of the arrangement on every call', () => {
       const first = makeTrack([makeClip({ id: 'c1' })]);
       const second = makeTrack([makeClip({ id: 'c1', startSample: 500 })]);
       let current = [first];
       const modifier = new ClipCollisionModifier(
         {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
-        { tracks: () => current, samplesPerPixel: 100, sampleRate: RATE }
+        { arrangement: arrangementOf(() => current), samplesPerPixel: 100, sampleRate: RATE }
       );
       mockedConstrainClipDrag.mockReturnValue(0);
       const operation = makeOperation({
@@ -398,7 +413,7 @@ describe('ClipCollisionModifier', () => {
 
       const result = modifier.apply(op);
 
-      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 0, [clip], 0);
+      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 0, [clip], 0, TEMPO);
       expect(result).toEqual({ x: 0, y: 0 });
     });
 
@@ -427,13 +442,15 @@ describe('ClipCollisionModifier', () => {
       expect(result.y).toBe(0);
     });
 
-    // Plain JavaScript written for the options before `sampleRate` existed.
-    it('without a sampleRate it leaves the transform alone and warns once', () => {
+    // Plain JavaScript written for the options of an earlier release.
+    it.each([
+      ['a sampleRate', { arrangement: arrangementOf(() => [makeTrack([])]) }],
+      ['an arrangement', { tracks: [makeTrack([])], sampleRate: RATE }],
+    ])('without %s it leaves the transform alone and warns once', (_name, given) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const clip = { id: 'c1', start: 0, duration: 1, offset: 0 } as AudioClip;
       const modifier = new ClipCollisionModifier(
         {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
-        { tracks: [makeTrack([clip])], samplesPerPixel: 1000 } as never
+        { ...given, samplesPerPixel: 1000 } as never
       );
       const op = makeOperation({
         transform: { x: 48, y: 0 },
@@ -444,7 +461,8 @@ describe('ClipCollisionModifier', () => {
       expect(modifier.apply(op)).toEqual({ x: 48, y: 0 });
       expect(mockedConstrainClipDrag).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('sampleRate'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('`arrangement`'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('`sampleRate`'));
       warn.mockRestore();
     });
 
@@ -455,7 +473,7 @@ describe('ClipCollisionModifier', () => {
       mockedConstrainClipDrag.mockReturnValue(0.5);
       const modifier = new ClipCollisionModifier(
         {} as ConstructorParameters<typeof ClipCollisionModifier>[0],
-        { tracks: [track], samplesPerPixel: 1000, sampleRate: 48000 }
+        { arrangement: arrangementOf(() => [track]), samplesPerPixel: 1000, sampleRate: 48000 }
       );
 
       const result = modifier.apply(
@@ -465,7 +483,7 @@ describe('ClipCollisionModifier', () => {
         })
       );
 
-      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 1, [clip], 0);
+      expect(mockedConstrainClipDrag).toHaveBeenCalledWith(clip, 1, [clip], 0, TEMPO);
       expect(result.x).toBeCloseTo(24, 9);
     });
   });

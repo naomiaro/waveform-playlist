@@ -96,6 +96,8 @@ const UI_COMPONENTS_WARNINGS = [
   'there is no tempo: the beats ruler draws no ticks',
   // SegmentedVUMeter
   'does not match levels length',
+  // SmartChannel
+  'midiNotes are drawn only with pixelAtBeat',
 ];
 const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 

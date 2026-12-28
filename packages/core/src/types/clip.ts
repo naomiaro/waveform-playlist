@@ -151,6 +151,8 @@ export interface AudioClip extends BaseClip {
   readonly midiNotes?: undefined;
   readonly midiChannel?: undefined;
   readonly midiProgram?: undefined;
+  readonly durationTicks?: undefined;
+  readonly offsetTicks?: undefined;
 }
 
 /**
@@ -159,8 +161,18 @@ export interface AudioClip extends BaseClip {
  * no fades. Make one with `createMidiClip`.
  */
 export interface MidiClip extends BaseClip {
-  /** The notes, timed from the start of the source (not of the clip's window). May be empty. */
+  /** The notes, in beats from where they begin (not from the clip's window). May be empty. */
   readonly midiNotes: readonly MidiNoteData[];
+
+  /**
+   * How long the clip is, in ticks: a MIDI clip keeps its beats when the tempo
+   * changes, and `duration` is worked out from this. Missing until an engine
+   * has given the clip its ticks, as `startTick` can be.
+   */
+  readonly durationTicks?: number;
+
+  /** Where in the notes the clip begins, in ticks; `offset` is worked out from it. */
+  readonly offsetTicks?: number;
 
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. */
   readonly midiChannel?: number;
@@ -176,6 +188,15 @@ export interface MidiClip extends BaseClip {
   readonly fadeIn?: undefined;
   readonly fadeOut?: undefined;
 }
+
+/**
+ * A MIDI clip on its way into an arrangement (`createMidiClip`, a MIDI file):
+ * its times may be missing. The arrangement fills them in at the song's tempo
+ * when the clip enters: no start is 0, no offset is 0, and one with no length
+ * ends where its last note ends (at least one quarter note long).
+ */
+export type NewMidiClip = Omit<MidiClip, 'start' | 'duration' | 'offset' | 'sourceDuration'> &
+  Partial<Pick<MidiClip, 'start' | 'duration' | 'offset'>>;
 
 /**
  * A clip on a track: audio or MIDI. `clip.midiNotes != null` (`isMidiClip`)
@@ -253,11 +274,19 @@ export type ArrangementTrack = Omit<ClipTrack, 'clips'> & {
 };
 
 /**
+ * A track on its way into an arrangement: its MIDI clips may be ones that have
+ * no times yet (`NewMidiClip`). `getTracks()` gives an `ArrangementTrack`.
+ */
+export type NewTrack = Omit<ClipTrack, 'clips'> & {
+  readonly clips: readonly (TrackClip | LoadingClip | NewMidiClip)[];
+};
+
+/**
  * True for a clip whose audio is still to be loaded: it names a `src` and
  * has neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio
  * and no `src` is a loaded clip without audio.
  */
-export function isLoadingClip(clip: TrackClip | LoadingClip): clip is LoadingClip {
+export function isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip {
   const held = clip as Partial<TrackClip>;
   return clip.src != null && held.audioBuffer == null && held.midiNotes == null;
 }
@@ -438,6 +467,10 @@ export interface CreateTrackOptions {
   spectrogramColorMap?: ColorMapValue;
 }
 
+/** `CreateTrackOptions` with clips of any kind an arrangement takes. */
+export type CreateNewTrackOptions = Omit<CreateTrackOptions, 'clips'> &
+  Partial<Pick<NewTrack, 'clips'>>;
+
 /**
  * Creates a new AudioClip. Times are seconds and are kept as given.
  *
@@ -533,9 +566,12 @@ function buildClip(options: CreateClipOptionsSeconds, caller: string): AudioClip
 }
 
 /**
- * Creates a new ClipTrack with sensible defaults
+ * Creates a new track with sensible defaults: a `ClipTrack`, or a `NewTrack`
+ * with MIDI clips that have no times yet (`createMidiClip`), for an arrangement.
  */
-export function createTrack(options: CreateTrackOptions): ClipTrack {
+export function createTrack(options: CreateTrackOptions): ClipTrack;
+export function createTrack(options: CreateNewTrackOptions): NewTrack;
+export function createTrack(options: CreateNewTrackOptions): NewTrack {
   const {
     name,
     kind = 'audio',
@@ -574,10 +610,13 @@ export interface MidiNoteData {
   readonly midi: number;
   /** Note name in scientific pitch notation ("C4", "G#3") */
   readonly name: string;
-  /** Start time in seconds, relative to clip start */
-  readonly time: number;
-  /** Duration in seconds */
-  readonly duration: number;
+  /**
+   * Where it starts, in quarter notes from where the notes of its clip begin
+   * (not from the clip's window). Its seconds follow the song's tempo (`timedNotes`).
+   */
+  readonly startBeat: number;
+  /** How long it lasts, in quarter notes */
+  readonly durationBeats: number;
   /** Velocity (0-1 normalized) */
   readonly velocity: number;
   /** MIDI channel (0-indexed). Channel 9 = GM percussion. Enables per-note routing in flattened tracks. */

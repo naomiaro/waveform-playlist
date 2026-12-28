@@ -62,7 +62,7 @@ describe('a tempo change', () => {
   });
 
   it('a MIDI clip stays on its beat whatever the audio does', () => {
-    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 1 }];
     const midi = { ...createTrack({ name: 'M', kind: 'midi' }), id: 'M' };
     const arrangement = createArrangement({
       tracks: [{ ...midi, clips: [createMidiClip({ midiNotes: notes, start: 4 })] }],
@@ -293,7 +293,7 @@ describe('a clip given with another place', () => {
 
   it('the warning offers seconds only to a track that takes them', () => {
     const { arrangement } = setup('ticks');
-    const notes = [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }];
+    const notes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 1 }];
     arrangement.addTrack({
       ...createTrack({ name: 'M', kind: 'midi' }),
       id: 'M',

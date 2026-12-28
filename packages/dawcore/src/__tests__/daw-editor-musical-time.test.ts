@@ -508,8 +508,8 @@ describe('<daw-editor bpm> and the tempo of what it plays', () => {
     editor.remove();
     await tick(2);
     editor.ppqn = 480;
-    expect(editor._annotationTicksToSeconds(960)).toBe(2);
-    expect(editor._annotationSecondsToTicks(2)).toBe(960);
+    expect(editor._ticksToSeconds(960)).toBe(2);
+    expect(editor._secondsToTicks(2)).toBe(960);
   });
 
   it('before the first engine an arrangement put in has the annotations at its tempo', async () => {

@@ -46,8 +46,8 @@ afterEach(() => {
 });
 
 const NOTES: MidiNoteData[] = [
-  { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.1 },
-  { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.9 },
+  { midi: 60, name: 'C4', startBeat: 0.1, durationBeats: 0.2, velocity: 0.1 },
+  { midi: 64, name: 'E4', startBeat: 0.4, durationBeats: 0.2, velocity: 0.9 },
 ];
 
 const props = {
@@ -56,9 +56,7 @@ const props = {
   length: 100,
   waveHeight: 80,
   devicePixelRatio: 1,
-  samplesPerPixel: 480,
-  sampleRate: 48000,
-  clipOffsetSeconds: 0,
+  pixelAtBeat: (beat: number) => beat * 100,
   noteColor: '#2a7070',
 };
 
@@ -161,6 +159,7 @@ describe('a selected PianoRollChannel', () => {
           bits={16}
           length={100}
           midiNotes={NOTES}
+          pixelAtBeat={props.pixelAtBeat}
           isSelected={isSelected}
         />
       </ThemeProvider>

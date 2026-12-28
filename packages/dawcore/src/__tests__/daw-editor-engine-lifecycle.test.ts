@@ -34,7 +34,7 @@ function midiTrack(id: string) {
     durationSamples: 48000,
     offsetSamples: 0,
     sampleRate: 48000,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
   });
   return { ...createTrack({ name: id, kind: 'midi', clips: [clip] }), id };
 }

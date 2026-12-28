@@ -20,6 +20,7 @@ import type { DawFilesLoadErrorDetail, LoadFilesResult } from '../events';
 import { reasonOf, untilAborted } from './abort';
 import { refuseSignalAsOptions } from '@waveform-playlist/core';
 import type { EditorCallOptions } from '../types';
+import type { EntryGroup } from './entry-group';
 import { announceFailure } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -37,7 +38,7 @@ export interface FileLoaderHost {
    * Queue the file as a track. The files of one `group` enter as one undo
    * step; without a group, no step.
    */
-  _addDroppedFile(file: File, group?: object): DroppedFileEntry;
+  _addDroppedFile(file: File, group?: EntryGroup): DroppedFileEntry;
   /** The signal of the arrangement played now: aborted when it is swapped out. */
   _operationSignal(): AbortSignal;
   /**

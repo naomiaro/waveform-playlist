@@ -109,12 +109,11 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
     expect(a()).toMatchObject({ endTick: 6720, end: 6.5 });
   });
 
-  // As in React (`annotationTickEdits.test.tsx`): the clips, the selection and a seek snap to
-  // the beats of `bpm`, the tempo at the start of the timeline.
+  // `bpm` is the tempo at the start of the timeline, and no beat after it need lie on its beats.
   it.each([
-    ['a tempo set at a tick', { tempoAt: 1920, bpm: 120, edge: 5, clip: 3.5 }],
+    ['a tempo set at a tick', { tempoAt: 1920, bpm: 120, edge: 5, clip: 3 }],
     ['one tempo, set on the engine: bpm follows it', { tempoAt: 0, bpm: 60, edge: 6, clip: 4 }],
-  ])('%s: an edge snaps to the beats of the engine, a clip to those of bpm', async (_, at) => {
+  ])('%s: an edge and a clip snap to its beats', async (_, at) => {
     const { editor, lane, a, clipStart } = await mount({
       tempoAt: at.tempoAt,
       before: (e) =>
@@ -173,11 +172,11 @@ describe('tick-based annotations of <daw-editor> with several tempos and no tick
 
   it('read the exact tick, also with an adapter that is not told the tempo', async () => {
     const { editor } = await mount();
-    expect(editor._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
+    expect(editor._secondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
     const adapter = makeFakeAdapter().adapter as any;
     delete adapter.setMusicalTime;
     const { editor: other, a } = await mount({ adapter });
-    expect(other._annotationSecondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
+    expect(other._secondsToTicks(3.5005)).toBeCloseTo(3840.48, 6);
     expect(a()).toMatchObject({ start: 3.5, end: 5.5 });
   });
 });

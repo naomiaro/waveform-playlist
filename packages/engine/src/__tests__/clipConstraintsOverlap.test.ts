@@ -7,6 +7,7 @@ import {
   trackClipSpans,
 } from '../operations/clipOperations';
 import { sampleClip, toSamples } from './helpers/samples';
+import { steadyTempo } from './helpers/tempo';
 
 // The cases count in whole samples at RATE; the functions take seconds.
 const RATE = 48000;
@@ -16,7 +17,7 @@ const constrainClipDrag = (
   delta: number,
   sorted: Parameters<typeof dragSeconds>[2],
   index: number
-) => toSamples(dragSeconds(clip, at(delta), sorted, index), RATE);
+) => toSamples(dragSeconds(clip, at(delta), sorted, index, steadyTempo()), RATE);
 const constrainBoundaryTrim = (
   clip: Parameters<typeof trimSeconds>[0],
   delta: number,
@@ -24,7 +25,11 @@ const constrainBoundaryTrim = (
   sorted: Parameters<typeof trimSeconds>[3],
   index: number,
   minDuration: number
-) => toSamples(trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration)), RATE);
+) =>
+  toSamples(
+    trimSeconds(clip, at(delta), boundary, sorted, index, at(minDuration), steadyTempo()),
+    RATE
+  );
 
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
   return {

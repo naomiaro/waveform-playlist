@@ -1,4 +1,5 @@
-import type { TrackId } from '@waveform-playlist/core';
+import type { MusicalTime, TrackId } from '@waveform-playlist/core';
+import type { MidiMusicalTimeChoice } from './addMidiTracks';
 
 /**
  * Options accepted by `editor.loadMidi(source, options)` on `<daw-editor>`.
@@ -26,11 +27,17 @@ export interface MidiLoadOptions {
    */
   stallTimeout?: number;
   /**
-   * Whether the call is one undo step for all the tracks it adds (#994).
-   * Left out: one step (a user's load). `false`: no step, for content the
-   * page loads itself.
+   * Left out: the tracks the call adds are one undo step (a user's load, #994),
+   * and the tempos of the file one of their own before it, in a song that takes
+   * them. `false`: no step, for content the page loads itself.
    */
   undoable?: boolean;
+  /**
+   * Whether the song takes the tempos and time signatures of the file. `'ifUnset'`
+   * (default): a song with no tracks takes those it has not set. `'replace'`: any
+   * song takes both. `'keep'`: none does, and the notes follow the song's tempo.
+   */
+  musicalTime?: MidiMusicalTimeChoice;
 }
 
 /**
@@ -40,12 +47,13 @@ export interface MidiLoadOptions {
 export interface MidiLoadResult {
   /** IDs of the tracks added (no `<daw-track>` element is created), in MIDI track order. */
   readonly trackIds: readonly TrackId[];
-  /** Tempo from the MIDI header (defaults to 120 if absent). */
-  readonly bpm: number;
-  /** Time signature [numerator, denominator] (defaults to [4, 4] if absent). */
-  readonly timeSignature: readonly [number, number];
-  /** Total duration of the loaded MIDI in seconds (max across tracks; 0 if the file has no note-bearing tracks). */
-  readonly duration: number;
+  /**
+   * The tempos and time signatures of the file, in its own ticks, moved along with
+   * `startTime`. `musicalTime` in the options says whether the song took them.
+   */
+  readonly musicalTime: MusicalTime;
+  /** Where the last note of the file ends, in quarter notes (0 with no notes). */
+  readonly durationBeats: number;
   /** Song name from the MIDI header — empty string when not set. */
   readonly name: string;
 }

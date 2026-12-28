@@ -43,8 +43,8 @@ interface AnnotationHostEditor extends HTMLElement {
   /** Before the first ready a play does nothing: true then. */
   _refusePlayBeforeReady(): boolean;
   readonly _playheadHeld: boolean;
-  _annotationSecondsToTicks(seconds: number): number;
-  _annotationTicksToSeconds(ticks: number): number;
+  _secondsToTicks(seconds: number): number;
+  _ticksToSeconds(ticks: number): number;
   readonly _hasAnnotationTempo: boolean;
   ppqn: number;
 }
@@ -311,7 +311,7 @@ export class DawAnnotationTrackElement extends LitElement {
     const id = this._owner.selectedId;
     if (id === null) return;
     // The tempo a tick-based edit needs of the editor.
-    const editor = this._hostEditor('_annotationTicksToSeconds');
+    const editor = this._hostEditor('_ticksToSeconds');
     const move: AnnotationEdgeMove = {
       id,
       edge: isStart ? 'start' : 'end',

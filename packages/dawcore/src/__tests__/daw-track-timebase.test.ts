@@ -27,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 const CLIP = '<daw-audio-clip src="/a.wav" start="2" duration="1"></daw-audio-clip>';
 
 async function mount({ track = '', editor: attributes = {}, adapter = true } = {}) {

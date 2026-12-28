@@ -1,109 +1,97 @@
 // Where the notes of a MIDI clip are drawn, in both editors.
 import { describe, expect, it } from 'vitest';
-import { placeNotes } from '../noteBoxes';
-import type { ClipSegment } from '../clipSegments';
-import type { MidiNoteData } from '../types';
+import { beatPixels, placeNotes, tempoOf } from '../index';
+import type { MidiNoteData, NotesAxis } from '../index';
 
-const note = (time: number, duration: number): MidiNoteData => ({
+const PPQN = 960;
+const note = (startBeat: number, durationBeats: number): MidiNoteData => ({
   midi: 60,
   name: 'C4',
-  time,
-  duration,
+  startBeat,
+  durationBeats,
   velocity: 1,
 });
-/** A second over 100 pixels, then one over 50. */
-const SEGMENTS: readonly ClipSegment[] = [
-  { start: 0, end: 1, pixelStart: 0, pixelEnd: 100 },
-  { start: 1, end: 2, pixelStart: 100, pixelEnd: 150 },
-];
-const ONE_ZOOM = { clipOffsetSeconds: 0, pixelsPerSecond: 100 };
-const boxes = (
-  notes: MidiNoteData[],
-  view: Partial<Parameters<typeof placeNotes>[1]>,
-  from = 0,
-  to = 1000
-) =>
-  placeNotes(notes, { ...ONE_ZOOM, ...view })(from, to).map(({ x, width }) =>
-    [x, width].map((n) => +n.toFixed(6))
-  );
+/** A beat over 100 pixels. */
+const VIEW = { pixelAtBeat: (beat: number) => beat * 100, clipWidth: 1000 };
+const boxes = (notes: MidiNoteData[], view = VIEW, from = 0, to = 1000) =>
+  placeNotes(notes, view)(from, to).map(({ x, width }) => [x, width].map((n) => +n.toFixed(6)));
 
 describe('placeNotes', () => {
-  it('puts a note where it plays in the clip, counted from the first pixel asked for', () => {
-    expect(boxes([note(3, 0.5)], {})).toEqual([[300, 50]]);
-    expect(boxes([note(3, 0.5)], { clipOffsetSeconds: 1 }, 150)).toEqual([[50, 50]]);
-    const [placed] = placeNotes([note(3, 0.5)], ONE_ZOOM)(0, 1000);
+  it('puts a note on its beats, counted from the first pixel asked for', () => {
+    expect(boxes([note(3, 0.5)])).toEqual([[300, 50]]);
+    expect(boxes([note(3, 0.5)], VIEW, 150)).toEqual([[150, 50]]);
+    const [placed] = placeNotes([note(3, 0.5)], VIEW)(0, 1000);
     expect(placed.note).toEqual(note(3, 0.5));
   });
 
-  it('puts it where its segments do, as wide as the pixels it lasts', () => {
-    const notes = [note(0.5, 0.2), note(0.9, 0.3), note(1.5, 0.2)];
-    expect(boxes(notes, { segments: SEGMENTS })).toEqual([
-      [50, 20],
-      [90, 20],
-      [125, 10],
+  it('gives a note under 2 pixels wide 2, on each canvas it reaches', () => {
+    const view = { ...VIEW, clipWidth: 2000 };
+    const notes = [note(9.99, 0.001)];
+    expect(boxes(notes, view)).toEqual([[999, 2]]);
+    expect(boxes(notes, view, 1000, 2000)).toEqual([[-1, 2]]);
+    expect(boxes(notes, view, 1001, 2000)).toEqual([]);
+    expect(boxes(notes, view, 0, 999)).toEqual([]);
+  });
+
+  it('leaves out what ends before the clip or starts where it ends, and lets a cut note run on', () => {
+    const view = { pixelAtBeat: (beat: number) => (beat - 1) * 100, clipWidth: 200 };
+    expect(boxes([note(0, 1), note(1 - 1 / 128, 1 / 128), note(3, 1), note(5, 1)], view)).toEqual(
+      []
+    );
+    expect(boxes([note(0.5, 1), note(2.5, 2)], view)).toEqual([
+      [-50, 100],
+      [150, 200],
     ]);
   });
+});
 
-  it.each([undefined, [{ start: 0, end: 20, pixelStart: 0, pixelEnd: 2000 }]])(
-    'gives a note under 2 pixels wide 2, on each canvas it reaches (segments: %j)',
-    (segments) => {
-      const notes = [note(9.99, 0.001)];
-      expect(boxes(notes, { segments })).toEqual([[999, 2]]);
-      expect(boxes(notes, { segments }, 1000, 2000)).toEqual([[-1, 2]]);
-      expect(boxes(notes, { segments }, 1001, 2000)).toEqual([]);
-      expect(boxes(notes, { segments }, 0, 999)).toEqual([]);
-    }
+describe('beatPixels', () => {
+  const tempo = tempoOf(
+    {
+      tempos: [
+        { tick: 0, bpm: 120 },
+        { tick: 1920, bpm: 60 },
+      ],
+      meters: [],
+    },
+    PPQN
   );
+  const clip = { start: 0.5, startTick: 960, offset: 0, offsetTicks: 0 };
+  /** From where the box of a clip at `place` is drawn: on a whole pixel. */
+  const pixels = (axis: NotesAxis, clipLeft: number, place = clip, at = tempo) =>
+    [0, 1, 2, 3].map((beat) => beatPixels(place, axis, at, clipLeft)(beat));
 
-  it.each([undefined, SEGMENTS])(
-    'leaves out what ends before the clip (segments: %#)',
-    (segments) => {
-      expect(
-        boxes([note(0, 1), note(1 - 1 / 128, 1 / 128)], { segments, clipOffsetSeconds: 1 })
-      ).toEqual([]);
-    }
-  );
-
-  it('leaves out a note that starts where the segments end, or later', () => {
-    expect(boxes([note(2, 1), note(5, 1)], { segments: SEGMENTS })).toEqual([]);
+  it('is a straight line on an axis of even bars, and converts nothing', () => {
+    const noTime = {
+      ...tempo,
+      ticksToSeconds: () => {
+        throw new Error('converted');
+      },
+    };
+    const axis = { ticksPerPixel: 10 };
+    expect(pixels(axis, 96, clip, noTime)).toEqual([0, 96, 192, 288]);
+    expect(pixels(axis, 96, { ...clip, offsetTicks: 480 }, noTime)).toEqual([-48, 48, 144, 240]);
   });
 
-  it('lets a note the clip cuts run on past the edge, at the tempo there', () => {
-    const view = { segments: SEGMENTS, clipOffsetSeconds: 1 };
-    expect(boxes([note(0.5, 1)], view)).toEqual([[-50, 100]]);
-    expect(boxes([note(2.5, 2)], view)).toEqual([[125, 100]]);
-    // Under 2 pixels are left inside, of a wider note: nothing to widen.
-    expect(boxes([note(0.51, 0.5)], view)).toEqual([[-49, 50]]);
+  it('follows the tempos on an axis of even time', () => {
+    const axis = { pixelsPerSecond: 100 };
+    expect(pixels(axis, 50)).toEqual([0, 50, 150, 250]);
+    // The notes begin half a second before the clip, at the first tempo.
+    const trimmed = { start: 0, startTick: 0, offset: 0.5, offsetTicks: 960 };
+    expect(pixels(axis, 0, trimmed)).toEqual([-50, 0, 50, 100]);
   });
 
-  it('takes that tempo from the nearest segment that has a length', () => {
-    const [first, last] = SEGMENTS;
-    // Pixels and no length, at both ends: a zoom of its own would be infinite.
-    const segments = [
-      { start: 0, end: 0, pixelStart: 0, pixelEnd: 1 },
-      { ...first, pixelStart: 1, pixelEnd: 101 },
-      { ...last, pixelStart: 101, pixelEnd: 151 },
-      { start: 2, end: 2, pixelStart: 151, pixelEnd: 152 },
-    ];
-    const view = { segments, clipOffsetSeconds: 1 };
-    expect(boxes([note(0.5, 1)], view)).toEqual([[-50, 101]]);
-    expect(boxes([note(2.5, 2)], view)).toEqual([[126, 101]]);
+  it('keeps the notes on their pixels of the timeline when a part of the clip is drawn from another one', () => {
+    // The second half of a split at tick 1503, whose notes still begin at tick 960.
+    const half = { start: 1503 / 1920, startTick: 1503, offset: 543 / 1920, offsetTicks: 543 };
+    const onTimeline = (axis: NotesAxis, left: number, place = clip) =>
+      pixels(axis, left, place).map((x) => x + left);
+    expect(onTimeline({ ticksPerPixel: 10 }, 150, half)).toEqual([96, 192, 288, 384]);
+    expect(onTimeline({ pixelsPerSecond: 100 }, 78, half)).toEqual([50, 100, 200, 300]);
   });
 
-  it('stops at the edges when no segment has a length', () => {
-    const none = (pixelEnd: number) => [{ start: 1, end: 1, pixelStart: 0, pixelEnd }];
-    expect(boxes([note(0.5, 2)], { segments: none(3) })).toEqual([[0, 3]]);
-    expect(boxes([note(0.5, 2)], { segments: none(0) })).toEqual([[0, 2]]);
-  });
-
-  it('is the same with one segment as with one zoom', () => {
-    const notes = [note(0.5, 1), note(1.3, 0.004), note(2.7, 3)];
-    const segments = [{ start: 0, end: 2, pixelStart: 0, pixelEnd: 200 }];
-    const view = { clipOffsetSeconds: 1 };
-    expect(boxes(notes, { ...view, segments }, 0, 200)).toEqual(boxes(notes, view, 0, 200));
-  });
-
-  it('gives none for an empty list of segments', () => {
-    expect(boxes([note(0, 1)], { segments: [] })).toEqual([]);
+  it('reads the seconds of a clip that has no ticks yet', () => {
+    const place = { start: 0.5, offset: 0.25 };
+    expect(pixels({ ticksPerPixel: 10 }, 96, place as typeof clip)).toEqual([-48, 48, 144, 240]);
   });
 });

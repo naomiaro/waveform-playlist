@@ -42,6 +42,7 @@ import { useClipSplitting } from '../hooks/useClipSplitting';
 import { ArrangementContext, TrimPreviewContext } from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
+import { MUSICAL_TIME } from './helpers/tempo';
 
 afterEach(() => {
   cleanup();
@@ -87,6 +88,7 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
   const fake = {
     tracks: initial,
     getTracks: () => fake.tracks,
+    musicalTime: MUSICAL_TIME,
     // An open trim follows changes of the tracks (#859); none are announced here.
     subscribe: () => () => {},
     constrainTrimDelta: vi.fn((_c: string, _b: string, delta: number) => delta),
@@ -357,7 +359,7 @@ describe('ClipCollisionModifier by id', () => {
   it('constrains the clip named by clipId, not the one at clipIndex', () => {
     const tracks = makeTracks();
     const modifier = new ClipCollisionModifier({} as never, {
-      tracks,
+      arrangement: fakeArrangement(tracks) as unknown as Arrangement,
       samplesPerPixel: 1000,
       sampleRate: SAMPLE_RATE,
     });

@@ -1,9 +1,6 @@
 import React, { useId, useRef, useEffect } from 'react';
 import styled from 'styled-components';
-import {
-  clipPixelWidth as computeClipPixelWidth,
-  type MidiNoteData,
-} from '@waveform-playlist/core';
+import { clipPixelWidth as computeClipPixelWidth } from '@waveform-playlist/core';
 import {
   SmartChannel,
   type SmartChannelProps,
@@ -83,12 +80,6 @@ export interface ChannelWithProgressProps extends SmartChannelProps {
   clipStartSample: number;
   /** Duration in samples of the clip */
   clipDurationSamples: number;
-  /** MIDI note data for piano-roll rendering */
-  midiNotes?: readonly MidiNoteData[];
-  /** The view's sample rate, the one `samplesPerPixel` counts in (for MIDI note positioning) */
-  clipSampleRate?: number;
-  /** Clip offset in seconds (for MIDI note positioning) */
-  clipOffsetSeconds?: number;
 }
 
 interface ClipProgressProps {
@@ -196,9 +187,6 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
 export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   clipStartSample,
   clipDurationSamples,
-  midiNotes,
-  clipSampleRate,
-  clipOffsetSeconds,
   ...smartChannelProps
 }) => {
   const theme = useTheme() as WaveformTheme;
@@ -224,7 +212,7 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
 
   // A clip with notes is a MIDI clip and is drawn as a piano roll; the render
   // mode applies to audio clips only (black background for a spectrogram).
-  const isPianoRollMode = midiNotes != null;
+  const isPianoRollMode = smartChannelProps.midiNotes != null;
   const isSpectrogramMode =
     !isPianoRollMode &&
     (smartChannelProps.renderMode === 'spectrogram' || smartChannelProps.renderMode === 'both');
@@ -290,13 +278,7 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
       )}
       {/* Waveform canvas with transparent background */}
       <ChannelContainer>
-        <SmartChannel
-          {...smartChannelProps}
-          transparentBackground
-          midiNotes={midiNotes}
-          sampleRate={clipSampleRate}
-          clipOffsetSeconds={clipOffsetSeconds}
-        />
+        <SmartChannel {...smartChannelProps} transparentBackground />
       </ChannelContainer>
     </ChannelWrapper>
   );

@@ -11,9 +11,13 @@ import {
   createMidiClip,
   type AudioClip,
   type ClipTrack,
+  type SnapTempo,
   type TrackClip,
 } from '@waveform-playlist/core';
+import { midiClipAt, songTempoOf } from '@waveform-playlist/engine';
+import { TEMPO } from './helpers/tempo';
 import { derivePeaks, EMPTY_PEAKS_CACHE, extractClipPeaks } from '../utils/derivePeaks';
+import type { DerivePeaksOptions, PeaksCache } from '../utils/derivePeaks';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
 
 const SAMPLE_RATE = 48000;
@@ -76,7 +80,7 @@ function makeTrack(id: string, clips: TrackClip[]): ClipTrack {
   } satisfies ClipTrack;
 }
 
-const OPTIONS = { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, mono: false };
+const OPTIONS = { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, tempo: TEMPO, mono: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -291,7 +295,13 @@ describe('derivePeaks', () => {
 
     const zoomed = derivePeaks(
       tracks,
-      { samplesPerPixel: 2048, sampleRate: SAMPLE_RATE, mono: false, getGeneratedWaveformData },
+      {
+        samplesPerPixel: 2048,
+        sampleRate: SAMPLE_RATE,
+        tempo: TEMPO,
+        mono: false,
+        getGeneratedWaveformData,
+      },
       first
     );
     expect(zoomed.result[0][0].peaks).not.toBe(first.result[0][0].peaks);
@@ -299,7 +309,13 @@ describe('derivePeaks', () => {
 
     const mono = derivePeaks(
       tracks,
-      { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, mono: true, getGeneratedWaveformData },
+      {
+        samplesPerPixel: 1024,
+        sampleRate: SAMPLE_RATE,
+        tempo: TEMPO,
+        mono: true,
+        getGeneratedWaveformData,
+      },
       first
     );
     expect(mono.result[0][0].peaks).not.toBe(first.result[0][0].peaks);
@@ -547,6 +563,7 @@ describe('derivePeaks', () => {
       {
         samplesPerPixel: 1024,
         sampleRate: SAMPLE_RATE,
+        tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
       },
@@ -576,10 +593,13 @@ describe('derivePeaks', () => {
   });
 
   it('gives a MIDI clip empty peaks as wide as the clip', () => {
-    const clip = createMidiClip({
-      duration: 10240 / SAMPLE_RATE,
-      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.1, velocity: 1 }],
-    });
+    const clip = midiClipAt(
+      createMidiClip({
+        duration: 0.2, // 9.4 px
+        midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 0.25, velocity: 1 }],
+      }),
+      TEMPO
+    );
     const { result } = derivePeaks(
       [makeTrack('t1', [clip])],
       { ...OPTIONS, getGeneratedWaveformData: () => undefined },
@@ -587,6 +607,78 @@ describe('derivePeaks', () => {
     );
     expect(result[0][0].peaks.length).toBe(10);
     expect(result[0][0].midiNotes).toBe(clip.midiNotes);
+  });
+
+  describe('where the notes of a MIDI clip are drawn', () => {
+    const tempoOf = (bpm: number) =>
+      songTempoOf({ musicalTime: { ppqn: 960, tempos: [{ tick: 0, bpm }], meters: [] } });
+    // From beat 2, with the first beat of its notes hidden.
+    const midi = (tempo: SnapTempo) =>
+      midiClipAt(
+        {
+          id: 'm',
+          midiNotes: [{ midi: 60, name: 'C4', startBeat: 1, durationBeats: 1, velocity: 1 }],
+          startTick: 1920,
+          offsetTicks: 960,
+          durationTicks: 1920,
+        },
+        tempo
+      );
+    const none = () => undefined;
+    const derived = (clip: TrackClip, options: Partial<DerivePeaksOptions>, cache?: PeaksCache) =>
+      derivePeaks(
+        [makeTrack('t1', [clip])],
+        { ...OPTIONS, getGeneratedWaveformData: none, ...options },
+        cache ?? EMPTY_PEAKS_CACHE
+      );
+
+    it("counts from the whole pixel the clip's box begins on, at the tempo there", () => {
+      const [slow, fast] = [tempoOf(60), tempoOf(120)];
+      const at = (tempo: SnapTempo) => {
+        const clip = midi(tempo);
+        const { pixelAtBeat, startSample } = derived(clip, { tempo }).result[0][0];
+        const left = Math.floor(startSample / 1024);
+        const beat = clip.start * (tempo === slow ? 1 : 2);
+        return { left, start: beat, notes: [0, 1, 2].map((n) => pixelAtBeat!(n) + left) };
+      };
+      // 46.875 px in a second at 1024 samples per pixel and 48000 Hz; the notes begin a beat
+      // before the clip.
+      for (const [tempo, beatPx] of [
+        [slow, 46.875],
+        [fast, 23.4375],
+      ] as const) {
+        const { start, notes } = at(tempo);
+        const expected = [0, 1, 2].map((n) => (start - 1 + n) * beatPx);
+        expect(notes).toEqual(expected.map((px) => expect.closeTo(px, 9)));
+      }
+    });
+
+    it('is the same function, in the same record, until the clip, the tempo or the zoom changes', () => {
+      const tempo = tempoOf(120);
+      const clip = midi(tempo);
+      const first = derived(clip, { tempo });
+      const record = first.result[0][0];
+      expect(derived(clip, { tempo }, first).result[0][0]).toBe(record);
+
+      const changes: Array<[TrackClip, Partial<DerivePeaksOptions>]> = [
+        [{ ...clip }, { tempo }],
+        [clip, { tempo: tempoOf(120) }],
+        [clip, { tempo, samplesPerPixel: 512 }],
+        [clip, { tempo, sampleRate: 44100 }],
+      ];
+      for (const [changed, options] of changes) {
+        const next = derived(changed, options, first).result[0][0];
+        expect(next.pixelAtBeat).toBeTypeOf('function');
+        expect(next.pixelAtBeat).not.toBe(record.pixelAtBeat);
+      }
+    });
+
+    it('an audio clip has none, and a tempo change leaves its record as it is', () => {
+      const clip = makeClip('a', {});
+      const first = derived(clip, { tempo: tempoOf(120) });
+      expect(first.result[0][0].pixelAtBeat).toBeUndefined();
+      expect(derived(clip, { tempo: tempoOf(60) }, first).result[0][0]).toBe(first.result[0][0]);
+    });
   });
 
   it('forgets clips that are gone', () => {

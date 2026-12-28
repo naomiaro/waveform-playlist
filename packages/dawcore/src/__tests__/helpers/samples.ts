@@ -9,7 +9,7 @@ import type {
   AudioClip,
   CreateClipOptionsSeconds,
   CreateMidiClipOptions,
-  MidiClip,
+  NewMidiClip,
 } from '@waveform-playlist/core';
 
 export const TEST_RATE = 48000;
@@ -56,7 +56,7 @@ type SampleMidiClipOptions = Omit<CreateMidiClipOptions, 'start' | 'duration' | 
   Pick<SampleClipOptions, 'startSample' | 'durationSamples' | 'offsetSamples' | 'sampleRate'>;
 
 /** A `MidiClip` whose times are the given sample counts at `sampleRate`. */
-export function sampleMidiClip(options: SampleMidiClipOptions): MidiClip {
+export function sampleMidiClip(options: SampleMidiClipOptions): NewMidiClip {
   const { startSample, durationSamples, offsetSamples, sampleRate = TEST_RATE, ...rest } = options;
   return createMidiClip({
     ...rest,

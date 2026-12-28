@@ -36,7 +36,7 @@ export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLEl
   readonly currentTime: number;
   effectiveSampleRate: number;
   /** The seconds of an annotation's tick, by the tempos that place the clips. */
-  _annotationTicksToSeconds(ticks: number): number;
+  _ticksToSeconds(ticks: number): number;
   /** False between two engines: the seconds an annotation has stay. */
   readonly _hasAnnotationTempo: boolean;
   /** A registered track left the editor: the editor cancels a drag on it. */
@@ -328,7 +328,7 @@ export class AnnotationController implements ReactiveController {
         this._host._hasAnnotationTempo ? owner.list() : owner.list().filter(hasNoSeconds),
       // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
       update: (fn) => void owner.write(fn, undefined, { userEdit: false }),
-      tempo: () => (ticks) => this._host._annotationTicksToSeconds(ticks),
+      tempo: () => (ticks) => this._host._ticksToSeconds(ticks),
       warn: (message) => console.warn('[dawcore] daw-' + message),
     });
     this._sweeps.set(track, sweep);

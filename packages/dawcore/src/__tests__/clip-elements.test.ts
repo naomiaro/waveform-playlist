@@ -144,7 +144,7 @@ describe('DawMidiClipElement', () => {
       detail = e.detail;
     });
 
-    clipEl.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    clipEl.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     await clipEl.updateComplete;
 
     expect(detail).toEqual({ trackId: trackEl.trackId, clipId: clipEl.clipId });

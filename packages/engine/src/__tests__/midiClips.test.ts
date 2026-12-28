@@ -8,10 +8,11 @@ import {
 import type { AudioClip, ClipTrack, MidiClip, TrackClip } from '@waveform-playlist/core';
 import { createArrangement } from '../arrangement';
 import { splitClip } from '../operations';
+import { steadyTempo } from './helpers/tempo';
 
 const NOTES = [
-  { midi: 60, name: 'C4', time: 0, duration: 1, velocity: 0.8 },
-  { midi: 64, name: 'E4', time: 3, duration: 1, velocity: 0.6 },
+  { midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 0.8 },
+  { midi: 64, name: 'E4', startBeat: 6, durationBeats: 2, velocity: 0.6 },
 ];
 
 const midiClip = (id: string, fields: object = {}): MidiClip =>
@@ -70,11 +71,16 @@ describe('a MIDI clip in the arrangement', () => {
 
 describe('splitClip', () => {
   it('gives halves of the kind of the clip', () => {
-    const audio = splitClip(createClipFromSeconds({ start: 0, duration: 2, sourceDuration: 2 }), 1);
-    const midi = splitClip(midiClip('m'), 1);
+    const whole = midiClip('m', { start: 0, duration: 2, offset: 0 });
+    const audio = splitClip(
+      createClipFromSeconds({ start: 0, duration: 2, sourceDuration: 2 }),
+      1,
+      steadyTempo()
+    );
+    const midi = splitClip(whole, 1, steadyTempo());
     expectTypeOf(audio.left).toEqualTypeOf<AudioClip>();
     expectTypeOf(midi.right).toEqualTypeOf<MidiClip>();
-    expectTypeOf(splitClip(midiClip('m') as TrackClip, 1).left).toEqualTypeOf<TrackClip>();
+    expectTypeOf(splitClip(whole as TrackClip, 1, steadyTempo()).left).toEqualTypeOf<TrackClip>();
     expect([audio.left, audio.right].some(isMidiClip)).toBe(false);
     expect([midi.left, midi.right].every(isMidiClip)).toBe(true);
   });

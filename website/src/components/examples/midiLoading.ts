@@ -5,7 +5,7 @@
 
 import React from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { loadMidiTracks } from '@dawcore/midi';
+import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
 import { SoundFontCache } from '@waveform-playlist/playout';
 
 /**
@@ -80,7 +80,8 @@ export type BaseMidiState =
 
 /**
  * Loads the page's own .mid file (`src`) into `arrangement` once: its tracks are
- * added (the page's content, not an undo step: #994), then the status says
+ * added with the tempos of the file (the page's content, not an undo step: #994),
+ * then the status says
  * loaded. A run that is aborted (StrictMode's first run, an unmount) adds
  * nothing.
  */
@@ -94,9 +95,9 @@ export function useBaseMidi(arrangement: Arrangement, src: string): BaseMidiStat
     if (addedRef.current) return undefined;
     const controller = new AbortController();
     loadMidiTracks(src, { signal: controller.signal })
-      .then((tracks) => {
+      .then((midi) => {
         if (controller.signal.aborted) return;
-        tracks.forEach((track) => arrangement.addTrack(track));
+        addMidiTracks(arrangement, midi, { undoable: false });
         addedRef.current = true;
         setState({ status: 'loaded' });
       })

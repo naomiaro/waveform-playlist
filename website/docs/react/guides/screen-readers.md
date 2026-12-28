@@ -78,7 +78,7 @@ const ANNOUNCEMENTS: Partial<AnnouncementText> = {
 
 Times arrive in seconds. Write them as words (`1 minute 4.5 seconds`): a screen reader reads `01:04.500` as single digits, or as a time of day.
 
-`count` is above 1 when one edit changed several clips or tracks; the other fields are then those of the first one. `undone` and `redone` get the kind of edit (`edit`, an `ArrangementEditKind`) with its track and clip. The [LLM reference](/docs/llm-reference#announcements) lists every message with its fields.
+`count` is above 1 when one edit changed several clips or tracks; the other fields are then those of the first one. `undone` and `redone` get the kind of edit (`edit`, an `ArrangementEditKind`) with its track and clip. An undo of tempos (`'tempoChange'`) and one of several kinds of change (`'several'`) name no track: `track` is an empty string. The [LLM reference](/docs/llm-reference#announcements) lists every message with its fields.
 
 The texts are read when a message is said, so a change of language needs nothing more than the new prop. A function that throws, or returns something that is not a string, gives the English message, with a warning in development.
 

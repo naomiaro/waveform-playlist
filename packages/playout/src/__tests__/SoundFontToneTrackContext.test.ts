@@ -82,6 +82,7 @@ vi.mock('tone', () => ({
 import { SoundFontToneTrack } from '../SoundFontToneTrack';
 import type { SoundFontCache } from '../SoundFontCache';
 import { song } from './helpers/fakeSong';
+import { timed } from './helpers/notes';
 
 function makeTrack(): Track {
   return {
@@ -122,10 +123,11 @@ describe('SoundFontToneTrack keeps its construction context (#759)', () => {
     const track = new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.4, velocity: 0.8, channel: 0 }],
+          notes: [
+            timed({ midi: 60, name: 'C4', time: 0, duration: 0.4, velocity: 0.8, channel: 0 }),
+          ],
           startTime: 0,
           duration: 1,
-          offset: 0,
         },
       ],
       track: makeTrack(),

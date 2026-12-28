@@ -7,9 +7,9 @@ import {
   createMidiClip,
   createTrack,
   tempoOf,
-  type ArrangementTrack,
   type MidiNoteData,
   type MusicalTime,
+  type NewTrack,
   type TempoChange,
 } from '@waveform-playlist/core';
 
@@ -167,9 +167,7 @@ const BASS = [
 function bassClip(song: Song) {
   const beats = Math.floor(BARS * song.beatsPerBar);
   const midiNotes = Array.from({ length: beats }, (_, i): MidiNoteData => {
-    const time = song.secondsAt(i * song.ppqn);
-    const end = song.secondsAt((i + 0.6) * song.ppqn);
-    return { ...BASS[i % BASS.length], time, duration: end - time, velocity: 0.45 };
+    return { ...BASS[i % BASS.length], startBeat: i, durationBeats: 0.6, velocity: 0.45 };
   });
   return createMidiClip({
     midiNotes,
@@ -179,7 +177,7 @@ function bassClip(song: Song) {
   });
 }
 
-export function buildTracks(song: Song): ArrangementTrack[] {
+export function buildTracks(song: Song): NewTrack[] {
   return [
     createTrack({ name: 'Clicks', clips: clickClips(song), volume: 0.6 }),
     createTrack({ name: 'Kick', clips: kickClips(song), volume: 0.7 }),
@@ -190,7 +188,7 @@ export function buildTracks(song: Song): ArrangementTrack[] {
 /** The part of an `Arrangement` the demo writes. */
 export interface SongTarget {
   setMusicalTime(time: MusicalTime): void;
-  setTracks(tracks: readonly ArrangementTrack[]): void;
+  setTracks(tracks: readonly NewTrack[]): void;
 }
 
 /** Gives the arrangement the song. */

@@ -8,6 +8,7 @@ export * from './clipTimeHelpers';
 export * from './trackKind';
 export * from './timebase';
 export * from './midiClip';
+export * from './midiClipTime';
 export * from './spectrogramCanvasId';
 export * from './spectrogramLayers';
 // Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.

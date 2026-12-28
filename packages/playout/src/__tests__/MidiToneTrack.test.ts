@@ -120,6 +120,7 @@ import { song } from './helpers/fakeSong';
 import { MidiToneTrack, synthReleaseSeconds } from '../MidiToneTrack';
 import type { MidiClipInfo, MidiToneTrackOptions } from '../MidiToneTrack';
 import type { Track } from '@waveform-playlist/core';
+import { timed } from './helpers/notes';
 
 function makeTrack(overrides?: Partial<Track>): Track {
   return {
@@ -137,13 +138,12 @@ function makeTrack(overrides?: Partial<Track>): Track {
 function makeMidiClip(overrides?: Partial<MidiClipInfo>): MidiClipInfo {
   return {
     notes: [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.6 },
-      { midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.7 },
+      timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }),
+      timed({ midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.6 }),
+      timed({ midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.7 }),
     ],
     startTime: 0,
     duration: 1.5,
-    offset: 0,
     ...overrides,
   };
 }
@@ -251,11 +251,10 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 1.0, duration: 0.5, velocity: 0.6 },
-              { midi: 67, name: 'G4', time: 2.0, duration: 0.5, velocity: 0.7 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }, 0.8),
+              timed({ midi: 64, name: 'E4', time: 1.0, duration: 0.5, velocity: 0.6 }, 0.8),
+              timed({ midi: 67, name: 'G4', time: 2.0, duration: 0.5, velocity: 0.7 }, 0.8),
             ],
-            offset: 0.8,
             duration: 1.0,
           }),
         ],
@@ -422,17 +421,23 @@ describe('MidiToneTrack', () => {
           makeMidiClip({
             notes: [
               // Channel 9 kick drum (note 36)
-              { midi: 36, name: 'C2', time: 0, duration: 0.1, velocity: 0.9, channel: 9 },
+              timed({ midi: 36, name: 'C2', time: 0, duration: 0.1, velocity: 0.9, channel: 9 }),
               // Channel 9 snare (note 38)
-              { midi: 38, name: 'D2', time: 0.25, duration: 0.1, velocity: 0.8, channel: 9 },
+              timed({ midi: 38, name: 'D2', time: 0.25, duration: 0.1, velocity: 0.8, channel: 9 }),
               // Channel 9 hi-hat (note 42)
-              { midi: 42, name: 'F#2', time: 0.5, duration: 0.06, velocity: 0.7, channel: 9 },
+              timed({
+                midi: 42,
+                name: 'F#2',
+                time: 0.5,
+                duration: 0.06,
+                velocity: 0.7,
+                channel: 9,
+              }),
               // Non-percussion note (channel 0)
-              { midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8, channel: 0 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8, channel: 0 }),
             ],
             startTime: 0,
             duration: 1.0,
-            offset: 0,
           }),
         ],
         track: makeTrack(),
@@ -459,12 +464,11 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 0.5, duration: 1.0, velocity: 0.6 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8 }),
+              timed({ midi: 64, name: 'E4', time: 0.5, duration: 1.0, velocity: 0.6 }),
             ],
             startTime: 0,
             duration: 2.0,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),
@@ -486,12 +490,11 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 2.0, duration: 0.5, velocity: 0.6 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }),
+              timed({ midi: 64, name: 'E4', time: 2.0, duration: 0.5, velocity: 0.6 }),
             ],
             startTime: 0,
             duration: 3.0,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),
@@ -506,16 +509,16 @@ describe('MidiToneTrack', () => {
 
   describe('startMidClipSources keeps to the clip window (#838)', () => {
     // A clip split at 1 s: both halves hold the same notes, each plays its window.
-    const notes = [
-      { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
-      { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+    const notesFrom = (offset: number) => [
+      timed({ midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 }, offset),
+      timed({ midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 }, offset),
+      timed({ midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 }, offset),
     ];
     const halves = () =>
       createTrack({
         clips: [
-          makeMidiClip({ notes, startTime: 0, duration: 1, offset: 0 }),
-          makeMidiClip({ notes, startTime: 1, duration: 1, offset: 1 }),
+          makeMidiClip({ notes: notesFrom(0), startTime: 0, duration: 1 }),
+          makeMidiClip({ notes: notesFrom(1), startTime: 1, duration: 1 }),
         ],
         track: makeTrack({ startTime: 0 }),
       });
@@ -552,10 +555,9 @@ describe('MidiToneTrack', () => {
       const track = createTrack({
         clips: [
           makeMidiClip({
-            notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+            notes: [timed({ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 })],
             startTime: 0,
             duration: 1,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),

@@ -1,4 +1,4 @@
-// The notes of a clip that starts to play inside its notes are drawn from there.
+// The notes are drawn where the view says their beats are.
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('PianoRollChannel draws a note at its time less the offset of the clip', () => {
+it('PianoRollChannel draws a note from the pixel of its first beat to that of its last', () => {
   const rects: number[][] = [];
   const nothing = () => {};
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -24,16 +24,14 @@ it('PianoRollChannel draws a note at its time less the offset of the clip', () =
   render(
     <PianoRollChannel
       index={0}
-      midiNotes={[{ midi: 60, name: 'C4', time: 0.75, duration: 0.25, velocity: 0.5 }]}
+      midiNotes={[{ midi: 60, name: 'C4', startBeat: 0.75, durationBeats: 0.25, velocity: 0.5 }]}
       length={100}
       waveHeight={80}
       devicePixelRatio={1}
-      samplesPerPixel={480}
-      sampleRate={48000}
-      clipOffsetSeconds={0.5}
+      // The clip starts half a beat into its notes.
+      pixelAtBeat={(beat) => (beat - 0.5) * 100}
     />
   );
 
-  // 100 px per second: 0.25 s into the clip.
   expect(rects).toEqual([[25, 25]]);
 });

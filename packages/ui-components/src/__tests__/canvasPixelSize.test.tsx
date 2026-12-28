@@ -118,7 +118,9 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
   });
 
   it('PianoRollChannel rounds width and height', () => {
-    const notes: MidiNoteData[] = [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 1 }];
+    const notes: MidiNoteData[] = [
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 },
+    ];
     const { container } = render(
       <PianoRollChannel
         index={0}
@@ -126,9 +128,7 @@ describe('canvas sizes in device pixels are whole numbers (#998)', () => {
         length={LENGTH}
         waveHeight={HEIGHT}
         devicePixelRatio={1.5}
-        samplesPerPixel={1000}
-        sampleRate={48000}
-        clipOffsetSeconds={0}
+        pixelAtBeat={(beat) => (beat * 48000) / 1000}
       />
     );
     // 1 × 1.5 = 1.5 → 2, 101 × 1.5 = 151.5 → 152
@@ -263,35 +263,37 @@ describe('a drawing fills the rounded bitmap (#998)', () => {
     render(
       <PianoRollChannel
         index={0}
-        midiNotes={[{ midi: 60, name: 'C4', time: 0, duration: 30, velocity: 1 }]}
+        midiNotes={[{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 30, velocity: 1 }]}
         length={LENGTH}
         waveHeight={HEIGHT}
         devicePixelRatio={1.5}
-        samplesPerPixel={1024}
-        sampleRate={48000}
-        clipOffsetSeconds={0}
+        pixelAtBeat={(beat) => (beat * 48000) / 1024}
       />
     );
     expect(scales.get(1)).toEqual([LAST]);
   });
 
   it('PianoRollChannel draws the notes of its CSS width, not of a rounded-up canvas', () => {
-    // 1 px = 1024 / 48000 s. A note starting at pixel 1001.2 is past the
+    // 1 px = 1024 / 48000 beats. A note starting at pixel 1001.2 is past the
     // clip's 1001 px: the last chunk (1000..1001) must not draw it. Rounded up
     // to 2 device px at 1.5, `canvas.width / ratio` would reach pixel 1001.33.
-    const secondsPerPixel = 1024 / 48000;
+    const beatsPerPixel = 1024 / 48000;
     render(
       <PianoRollChannel
         index={0}
         midiNotes={[
-          { midi: 60, name: 'C4', time: 1001.2 * secondsPerPixel, duration: 0.01, velocity: 1 },
+          {
+            midi: 60,
+            name: 'C4',
+            startBeat: 1001.2 * beatsPerPixel,
+            durationBeats: 0.01,
+            velocity: 1,
+          },
         ]}
         length={LENGTH}
         waveHeight={HEIGHT}
         devicePixelRatio={1.5}
-        samplesPerPixel={1024}
-        sampleRate={48000}
-        clipOffsetSeconds={0}
+        pixelAtBeat={(beat) => (beat * 48000) / 1024}
       />
     );
     expect(roundRects.get(1)).toBeUndefined();

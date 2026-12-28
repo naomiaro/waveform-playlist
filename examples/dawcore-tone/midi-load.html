@@ -82,12 +82,9 @@
     async function loadMidi(source) {
       try {
         const result = await editor.loadMidi(source);
-        addLog('loaded ' + result.trackIds.length + ' track(s); bpm=' + result.bpm.toFixed(1) + ' ts=' + result.timeSignature.join('/'));
-        // Apply tempo / time signature from the file (caller decides). The tempo
-        // changes only at rest: a bpm set while the editor plays is ignored.
-        editor.stop();
-        editor.bpm = result.bpm;
-        editor.timeSignature = result.timeSignature;
+        addLog('loaded ' + result.trackIds.length + ' track(s) of ' + result.durationBeats.toFixed(0) + ' beats; tempos in the file: ' + result.musicalTime.tempos.length);
+        // The first file gave the song its tempos and time signatures. One loaded
+        // beside other tracks follows theirs.
       } catch (err) {
         // Cancellation isn't a failure — surface it differently.
         if (err && err.name === 'AbortError') {

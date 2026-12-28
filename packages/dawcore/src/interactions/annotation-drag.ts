@@ -38,9 +38,6 @@ export interface AnnotationDragHost extends ZoomHost {
   ppqn: number;
   _secondsToTicks(seconds: number): number;
   _ticksToSeconds(ticks: number): number;
-  /** The conversions of tick-based annotations: the tempos that place the clips. */
-  _annotationSecondsToTicks(seconds: number): number;
-  _annotationTicksToSeconds(ticks: number): number;
   /** False while no tempo says where a tick is: a tick-based edge is not dragged. */
   readonly _hasAnnotationTempo: boolean;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
@@ -146,8 +143,8 @@ export class AnnotationDragHandler {
       get ppqn() {
         return host.ppqn;
       },
-      ticksToSeconds: (ticks) => this._host._annotationTicksToSeconds(ticks),
-      secondsToTicks: (seconds) => this._host._annotationSecondsToTicks(seconds),
+      ticksToSeconds: (ticks) => this._host._ticksToSeconds(ticks),
+      secondsToTicks: (seconds) => this._host._secondsToTicks(seconds),
     };
   }
 

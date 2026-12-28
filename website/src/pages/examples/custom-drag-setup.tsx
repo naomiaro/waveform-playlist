@@ -65,12 +65,8 @@ const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 const modifiers = useMemo(
   () => [
     RestrictToHorizontalAxis,
-    // The arrangement's tracks: a move stops at a clip still loading
-    ClipCollisionModifier.configure({
-      tracks: () => arrangement.getTracks(),
-      samplesPerPixel,
-      sampleRate,
-    }),
+    // Reads the tracks and the tempo at each move
+    ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
   ],
   [arrangement, samplesPerPixel, sampleRate]
 );
@@ -91,7 +87,7 @@ const modifiers = useMemo(
           </pre>
           <p>
             This is shortened: the page also selects the track of a clip when its drag starts. The collision
-            modifier takes a function for <code>tracks</code>, so the list is not rebuilt each time the tracks change.
+            modifier takes the <code>arrangement</code>, so the list is not rebuilt each time the tracks change.
             The full walkthrough, with snap-to-grid and annotation dragging, is in the{' '}
             <Link to="/docs/react/guides/custom-drag-setup">Custom Drag Setup guide</Link>.
           </p>

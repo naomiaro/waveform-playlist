@@ -65,6 +65,10 @@
  *
  * v14: `musicalTime` says its own `ppqn`, and the playback key has none.
  *
+ * v15: MIDI clips hold their window in ticks (`durationTicks`, `offsetTicks`) and
+ * their notes in beats, `startOverLimitWith()` takes the whole tempo, and
+ * `setMusicalTime()` has its options second.
+ *
  * Not a new key (#826): `subscribe` listeners are called with `{ type }`. The
  * engine does not call `subscribe`, and a listener that takes no argument
  * works with either copy.
@@ -76,15 +80,15 @@ import type { RecordingTake } from './takes';
 import type { Arrangement } from './types';
 
 export const ARRANGEMENT_ATTACH_DECODE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/attach-decode/v14'
+  '@waveform-playlist/engine/arrangement/attach-decode/v15'
 );
 export const ARRANGEMENT_ATTACH_TIME_BASE = Symbol.for(
-  '@waveform-playlist/engine/arrangement/time-base/v14'
+  '@waveform-playlist/engine/arrangement/time-base/v15'
 );
 /** Its own version: an arrangement without the point is played, and fails unannounced. */
 export const ARRANGEMENT_FAILURES = Symbol.for('@waveform-playlist/engine/arrangement/failures/v1');
 export const ARRANGEMENT_PLAYBACK = Symbol.for(
-  '@waveform-playlist/engine/arrangement/playback/v14'
+  '@waveform-playlist/engine/arrangement/playback/v15'
 );
 
 /** Where a place in seconds is once the tempo has changed: on the beat it was on. */
@@ -117,6 +121,8 @@ export interface ArrangementPlaybackPoint
   /** Of a take, or of the newest one on a track (no take on it: of what plays now). */
   skip(of: RecordingTake | TrackId): number;
   attach(playback: ArrangementPlayback): () => void;
+  /** A player began to play or has stopped: what can be undone may be another. */
+  changed(): void;
 }
 
 /** Something went wrong that the arrangement itself does not hold. */
@@ -227,6 +233,14 @@ export function attachPlayback(
   playback: ArrangementPlayback
 ): () => void {
   return attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.attach(playback) ?? (() => {});
+}
+
+/**
+ * For who plays an arrangement: `isPlaying()` says something else now. An undo
+ * that sets another tempo is there at rest only.
+ */
+export function playStateChanged(arrangement: Arrangement): void {
+  attachPoints(arrangement)[ARRANGEMENT_PLAYBACK]?.changed?.();
 }
 
 /**
