@@ -122,7 +122,7 @@ For each state an element can be in (pending, live, detached, the container swap
   }
   ```
 
-- happy-dom has no `moveBefore`: test the real API in Chromium. It also takes an element's callbacks when the element is defined, so a `connectedMoveCallback` spied on afterwards is not the one it calls.
+- happy-dom has no `moveBefore`: test the real API in Chromium. A unit test calls `connectedMoveCallback()` itself. happy-dom also takes an element's `connectedCallback` and `disconnectedCallback` when the element is defined, so one spied on afterwards is not the one it calls.
 
 - **A container that observes removals cannot tell a `moveBefore()` from a remove and a put back by the record:** both list the child as removed, and the child is inside when the callback runs. The child marks itself in `connectedCallback`, which only a real reconnect runs, and the container clears the mark when it registers the child (`_isConnectedAnew`, `<daw-annotation-track>`).
 
