@@ -99,16 +99,100 @@ describe('addMidiTracks', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('a song with a tempo, or with a track, keeps its own', async () => {
-    const withTempo = createArrangement({
-      musicalTime: { tempos: [{ tick: 0, bpm: 100 }], meters: [] },
+  it('a song with a track keeps its own', async () => {
+    const arrangement = createArrangement({ tracks: (await load()).tracks });
+    const before = arrangement.musicalTime;
+    addMidiTracks(arrangement, await load());
+    expect(arrangement.musicalTime).toBe(before);
+  });
+
+  describe('musicalTime: whose tempos and time signatures the song has', () => {
+    const SEVEN = { tick: 0, numerator: 7, denominator: 8 };
+    const FAST = { tick: 0, bpm: 100 };
+    /** `load()` has 60 bpm, 90 from beat 2, in 3/4, at 480 ticks a beat. */
+    const after = async (
+      own: Partial<Arrangement['musicalTime']>,
+      options: Parameters<typeof addMidiTracks>[2] = {}
+    ) => {
+      const arrangement = createArrangement({ musicalTime: { tempos: [], meters: [], ...own } });
+      addMidiTracks(arrangement, await load(), options);
+      const { musicalTime } = arrangement;
+      return [
+        bpms(arrangement),
+        musicalTime.meters.map(({ numerator, denominator }) => `${numerator}/${denominator}`),
+      ];
+    };
+
+    it.each([
+      ['nothing set', {}, [60, 90], '3/4'],
+      ['a time signature', { meters: [SEVEN] }, [60, 90], '7/8'],
+      ['a tempo', { tempos: [FAST] }, [100], '3/4'],
+      ['both', { tempos: [FAST], meters: [SEVEN] }, [100], '7/8'],
+    ])('left out: with %s, the song takes only what it has not set', async (_, own, bpm, meter) => {
+      for (const options of [{}, { musicalTime: undefined }, { musicalTime: 'ifUnset' as const }]) {
+        expect(await after(own, options)).toEqual([bpm, [meter]]);
+      }
     });
-    const withTrack = createArrangement({ tracks: (await load()).tracks });
-    for (const arrangement of [withTempo, withTrack]) {
-      const before = arrangement.musicalTime;
+
+    it("'replace' takes both, and what the file has not is as the file plays: 120, 4/4", async () => {
+      const own = { tempos: [FAST], meters: [SEVEN] };
+      expect(await after(own, { musicalTime: 'replace' })).toEqual([[60, 90], ['3/4']]);
+      const arrangement = createArrangement({ musicalTime: own });
+      const plain = await loadMidiTracks(new Blob([midiBytes()]));
+      addMidiTracks(
+        arrangement,
+        { ...plain, musicalTime: { tempos: [], meters: [] } },
+        {
+          musicalTime: 'replace',
+        }
+      );
+      expect(arrangement.musicalTime).toMatchObject({ tempos: [], meters: [] });
+    });
+
+    it("'replace' also in a song with tracks, as an undo step before the new ones", async () => {
+      const arrangement = createArrangement({
+        musicalTime: { tempos: [FAST], meters: [] },
+        tracks: (await load()).tracks,
+      });
+      addMidiTracks(arrangement, await load(), { musicalTime: 'replace' });
+      expect([bpms(arrangement), ids(arrangement).length]).toEqual([[60, 90], 2]);
+      arrangement.undo();
+      expect([bpms(arrangement), ids(arrangement).length]).toEqual([[60, 90], 1]);
+      arrangement.undo();
+      expect([bpms(arrangement), arrangement.canUndo]).toEqual([[100], false]);
+    });
+
+    it("'keep' takes neither, also in an empty song, and also while it plays", async () => {
+      expect(await after({}, { musicalTime: 'keep' })).toEqual([[], []]);
+      const playing = createArrangement();
+      attachPlayback(playing, { isPlaying: () => true, position: () => 0 });
+      addMidiTracks(playing, await load(), { musicalTime: 'keep' });
+      expect(ids(playing)).toHaveLength(1);
+    });
+
+    it('the lists of the song and of the file stay on their beats, whatever each counts in', async () => {
+      const arrangement = createArrangement({
+        musicalTime: {
+          ppqn: 192,
+          tempos: [],
+          meters: [SEVEN, { tick: 7 * 96, numerator: 5, denominator: 4 }],
+        },
+      });
       addMidiTracks(arrangement, await load());
-      expect(arrangement.musicalTime).toBe(before);
-    }
+      const { ppqn = 0, tempos, meters } = arrangement.musicalTime;
+      expect(tempos.map(({ tick }) => tick / ppqn)).toEqual([0, 2]);
+      expect(meters.map(({ tick }) => tick / ppqn)).toEqual([0, 3.5]);
+    });
+
+    it('any other value is refused, and nothing is added', async () => {
+      const arrangement = createArrangement();
+      const loaded = await load();
+      const options = { musicalTime: 'always' as 'keep' };
+      expect(() => addMidiTracks(arrangement, loaded, options)).toThrow(
+        /musicalTime must be 'ifUnset', 'replace' or 'keep', got .*always/
+      );
+      expect([ids(arrangement), arrangement.canUndo]).toEqual([[], false]);
+    });
   });
 
   describe('all or nothing', () => {

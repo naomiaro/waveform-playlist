@@ -105,11 +105,11 @@ export interface ClipPointerHost extends ClipBoxHost {
   readonly _hasTempoSegments: boolean;
   /** Where the beats of a MIDI clip at these times are drawn. */
   _pixelAtBeat(times: ClipTimes): PixelAtBeat;
-  /** The width of the box of a clip at these times. */
-  _clipWidth(times: ClipTimes, samplesPerPixel: number): number;
+  /** The box of a clip at these times, in pixels of the timeline. */
+  _drawnBox(times: ClipTimes): { readonly clipLeft: number; readonly width: number };
 }
 
-/** Where a trim shows the clip: as `ClipTimes`, with the tick an audio clip keeps. */
+/** Where a drag shows the clip: as `ClipTimes`, with the tick an audio clip keeps. */
 type TrimmedTimes = ClipTimes;
 
 type DragMode = 'move' | 'trim-left' | 'trim-right';
@@ -229,7 +229,7 @@ export class ClipPointerHandler {
   }
   private _committing = false;
 
-  /** Where a trim shows the clip of that id now; null when it shows none of it. */
+  /** Where a drag shows the clip of that id now; null when it is drawn where it is. */
   trimmedTimes(clipId: ClipId): TrimmedTimes | null {
     return clipId === this._clipId ? this._heldTimes : null;
   }
@@ -441,7 +441,7 @@ export class ClipPointerHandler {
         const deltaPx = this._secondsToPx(this._originalStart, delta);
         const left = this._originalLeft + deltaPx;
         this._clipContainer.style.left = left + 'px';
-        if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo), left);
+        if (clip) this._previewMoved(clip, timesAfterMove(clip, delta, this._tempo));
       }
     } else {
       // Trim: constrain delta using engine's full collision/bounds logic,
@@ -454,52 +454,24 @@ export class ClipPointerHandler {
         boundary === 'left' ? this._originalStart : this._originalStart + this._originalDuration;
       const rawDelta = this._snapDeltaToSeconds(totalDeltaPx, anchor);
       const delta = engine.constrainTrimDelta(this._clipId, boundary, rawDelta);
-      const deltaPx = this._secondsToPx(anchor, delta);
 
       this._cumulativeDelta = delta;
 
-      // Visual feedback: update clip container CSS and re-extract peaks
+      // Visual feedback: the box of the drop, to the pixel, with its peaks cut again
+      // from the cached WaveformData. They cover the whole box: the waveforms stay at
+      // left 0.
       if (this._clipContainer) {
-        if (this._mode === 'trim-left') {
-          // Left trim: container shifts and resizes
-          const newLeft = this._originalLeft + deltaPx;
-          const newWidth = this._originalWidth - deltaPx;
-          if (newWidth > 0) {
-            this._clipContainer.style.left = newLeft + 'px';
-            this._clipContainer.style.width = newWidth + 'px';
-            // Re-extract peaks at new offset/duration from cached WaveformData.
-            // New peaks cover the full new bounds, so waveforms stay at left:0
-            // (no shift needed — the container position handles global alignment).
-            const times = this._trimTimes('left', delta);
-            this._previewFades(times.start, times.duration);
-            this._showSpectrograms(times, newLeft, newWidth);
-            this._previewNotes(times, newWidth);
-            if (this._updateWaveformPeaks(times)) {
-              // Peaks updated — reset waveform positions to fill container
-              const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
-              for (const wf of waveforms) {
-                (wf as HTMLElement).style.left = '0px';
-              }
-            } else {
-              // No cached peaks — fall back to shifting waveforms for visual stability
-              const waveforms = this._clipContainer.querySelectorAll('daw-waveform');
-              for (const wf of waveforms) {
-                (wf as HTMLElement).style.left = -deltaPx + 'px';
-              }
-            }
-          }
-        } else {
-          // Right trim: extend/shrink right edge — left stays fixed
-          const newWidth = this._originalWidth + deltaPx;
-          if (newWidth > 0) {
-            this._clipContainer.style.width = newWidth + 'px';
-            // Re-extract peaks at new duration from cached WaveformData
-            const times = this._trimTimes('right', delta);
-            this._previewFades(times.start, times.duration);
-            this._previewNotes(times, newWidth);
-            this._updateWaveformPeaks(times);
-            this._showSpectrograms(times, this._originalLeft, newWidth);
-          }
+        const times = this._trimTimes(boundary, delta);
+        const { clipLeft: left, width } = this._host._drawnBox(times);
+        this._clipContainer.style.left = left + 'px';
+        this._clipContainer.style.width = width + 'px';
+        this._previewFades(times.start, times.duration);
+        this._showSpectrograms(times, left, width);
+        this._previewNotes(times, width);
+        // Without cached peaks the waveforms are shifted, and stay where they are.
+        const shift = this._updateWaveformPeaks(times) ? 0 : this._originalLeft - left;
+        for (const wf of this._clipContainer.querySelectorAll('daw-waveform')) {
+          (wf as HTMLElement).style.left = shift + 'px';
         }
       }
     }
@@ -652,9 +624,11 @@ export class ClipPointerHandler {
    * has another length in seconds, and where even bars are drawn an audio clip has
    * another width. Elsewhere an audio clip needs no new peaks.
    */
-  private _previewMoved(clip: TrackClip, moved: ClipTimes, left: number): void {
+  private _previewMoved(clip: TrackClip, moved: ClipTimes): void {
     if (!this._clipContainer || !(isMidiClip(clip) || this._host._hasTempoSegments)) return;
-    const width = this._host._clipWidth(moved, this._host.renderSamplesPerPixel);
+    // The box of the drop, to the pixel.
+    const { clipLeft: left, width } = this._host._drawnBox(moved);
+    this._clipContainer.style.left = left + 'px';
     this._clipContainer.style.width = width + 'px';
     this._previewFades(moved.start, moved.duration);
     this._previewNotes(moved, width);

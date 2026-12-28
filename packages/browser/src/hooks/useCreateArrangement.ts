@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
-import type { ArrangementTrack, MusicalTime } from '@waveform-playlist/core';
+import type { NewTrack, MusicalTime } from '@waveform-playlist/core';
 
 export interface UseCreateArrangementOptions {
   /**
@@ -37,7 +37,7 @@ export interface UseCreateArrangementOptions {
  * neither arrangement fetches anything, because none has a decode context.
  */
 export function useCreateArrangement(
-  init?: () => readonly ArrangementTrack[],
+  init?: () => readonly NewTrack[],
   options?: UseCreateArrangementOptions
 ): Arrangement {
   // Only the documented options: a stray `tracks` key (plain JS) must not

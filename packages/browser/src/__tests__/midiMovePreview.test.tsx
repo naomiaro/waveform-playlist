@@ -199,6 +199,41 @@ describe('the move of a MIDI clip', () => {
     expect(seen.drawn.b.beats ?? [0, 48, 96]).toEqual([0, 48, 96]);
   });
 
+  it('follows a tempo that changes under the held clip, and the drop changes nothing', async () => {
+    await mount();
+    dispatch('onDragStart', moveEvent(0));
+    await moveBy(0, 1.5 * PIXELS_PER_SECOND);
+    await act(async () => {
+      const tempos = [SLOWER.tempos[0], { tick: 4 * 960, bpm: 30 }];
+      arrangement.setMusicalTime({ ...SLOWER, tempos });
+    });
+    expect(seen.drawn.b).toMatchObject({ startSample: 96000, durationSamples: 192000 });
+    expect(seen.drawn.b.beats).toEqual([0, 96, 192]);
+    const { start, duration } = preview()!;
+    dispatch('onDragEnd', moveEvent(1.5 * PIXELS_PER_SECOND));
+    expect(clipOf('b')).toMatchObject({ start, duration });
+  });
+
+  it('follows a clip that lands beside the held one; another change publishes nothing', async () => {
+    await mount();
+    dispatch('onDragStart', moveEvent(0));
+    await moveBy(0, 1.5 * PIXELS_PER_SECOND);
+    const held = preview();
+    await act(async () => arrangement.setTrackVolume('m', 0.5));
+    expect(preview()).toBe(held);
+    // From beat 3 on: b, at beat 1, cannot go past it.
+    await act(async () =>
+      arrangement.updateTrack('m', (track) => ({
+        ...track,
+        clips: [...track.clips, midi('d', 3.5, 2)],
+      }))
+    );
+    const { start, duration } = preview()!;
+    expect(start).toBeLessThan(held!.start);
+    dispatch('onDragEnd', moveEvent(1.5 * PIXELS_PER_SECOND));
+    expect(clipOf('b')).toMatchObject({ start, duration });
+  });
+
   it('stops where the drop does, also without the collision modifier', async () => {
     await mount();
     dispatch('onDragStart', moveEvent(0));
@@ -289,6 +324,25 @@ describe('the trim of a MIDI clip', () => {
     ) as MidiClip;
     expect(held).toMatchObject({ start, duration, offset, startTick, durationTicks, offsetTicks });
     expect(seen.drawn.b.beats ?? [-24, 0, 24]).toEqual([-24, 0, 24]);
+  });
+});
+
+describe('the trim of a MIDI clip under another tempo', () => {
+  it('draws what the release gives', async () => {
+    await mount();
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(24));
+    await act(async () => {
+      arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+    });
+    const held = preview()!;
+    dispatch('onDragEnd', trimEvent(24));
+    const { start, duration, offset } = clipOf('b') as MidiClip;
+    expect({ start, duration, offset }).toEqual({
+      start: held.start,
+      duration: held.duration,
+      offset: held.offset,
+    });
   });
 });
 

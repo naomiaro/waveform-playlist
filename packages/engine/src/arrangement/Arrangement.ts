@@ -202,6 +202,11 @@ function clipFits(track: ArrangementTrack, before: ArrangementTrack): boolean {
   return findAddedClipOverlap(track.clips, before.clips) === null;
 }
 
+/** Tempos that are set and not announced yet. `to`: where they put the clips, for what an engine holds in seconds. */
+interface TimeSet {
+  readonly to: PlacedTempo | null;
+}
+
 /** What changed, for a subscriber that has to act on it (the engine's adapter sync). */
 export type ArrangementChange =
   | { type: 'set' }
@@ -225,7 +230,8 @@ export type ArrangementChange =
    * began or ceased to be recorded onto (`recordingTrackIds` is another Set).
    */
   | { type: 'recording'; trackId: TrackId; muteChanged: boolean }
-  | { type: 'recompute' }
+  /** With `previous`, an undo, a redo or an abort that set the tempos back along with the rest. */
+  | { type: 'recompute'; previous?: readonly ArrangementTrack[]; previousMixer?: Mixer }
   | { type: 'history' };
 
 export type { ArrangementTimeBase };
@@ -743,14 +749,24 @@ export class ArrangementImpl implements Arrangement {
 
   /** Another tempo needs the song at rest: until then its step is not to be made. */
   private _canStep(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
-    if (!step?.time) return step !== undefined;
-    if (tempoRefusal(this, caller) === null) return true;
-    return isSameTempo(timeIn(goalOf(step.time, caller), this._tickPpqn), this._time);
+    return step !== undefined && this._stepRefusal(step, caller) === null;
+  }
+
+  /** Why the tempos an undo or a redo of `step` brings back cannot be set now. */
+  private _stepRefusal(step: SavedState, caller: 'undo' | 'redo'): Error | null {
+    if (!step.time) return null;
+    const time = timeIn(goalOf(step.time, caller), this._tickPpqn);
+    try {
+      return this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
+    } catch (error) {
+      return error as Error;
+    }
   }
 
   undo(): void {
     this._abortOpenTransaction('undo');
-    if (!this._stepTime(topOf(this._history.undo), 'undo')) return;
+    const time = this._stepTime(topOf(this._history.undo), 'undo');
+    if (time === 'refused') return;
     this._dropGesture();
     const undone = this._currentState();
     const step = undoStep(this._history, undone);
@@ -759,12 +775,13 @@ export class ArrangementImpl implements Arrangement {
     this._history = step.history;
     const edit = this._editFrom(step.state, 'undone', undone, step.state);
     // A step that equals the current state still moved the history.
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' }, edit);
+    if (!this._restoreState(step.state, edit, time)) this._emit({ type: 'history' }, edit);
   }
 
   redo(): void {
     this._abortOpenTransaction('redo');
-    if (!this._stepTime(topOf(this._history.redo), 'redo')) return;
+    const time = this._stepTime(topOf(this._history.redo), 'redo');
+    if (time === 'refused') return;
     this._dropGesture();
     const before = this._currentState();
     const step = redoStep(this._history, before);
@@ -775,7 +792,7 @@ export class ArrangementImpl implements Arrangement {
     }
     this._history = step.history;
     const edit = this._editFrom(before, 'redone', step.state, step.state);
-    if (!this._restoreState(step.state, edit)) this._emit({ type: 'history' }, edit);
+    if (!this._restoreState(step.state, edit, time)) this._emit({ type: 'history' }, edit);
   }
 
   clearHistory(): void {
@@ -1318,7 +1335,11 @@ export class ArrangementImpl implements Arrangement {
     }
     const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
     if (refusal !== null) throw refusal;
-    this._changeTime(kept, time, caller, options.undoable === true ? 'step' : 'app');
+    const by = options.undoable === true ? 'step' : 'app';
+    const change = this._setTime(kept, time, caller, by);
+    const isOwnStep = by === 'step' && !this._transaction;
+    const edit = isOwnStep ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const }) : undefined;
+    if (change) this._announceTime(change, { type: 'recompute' }, edit);
   }
 
   /** Why the tempos cannot become those of `time` now; time signatures always can. */
@@ -1326,38 +1347,45 @@ export class ArrangementImpl implements Arrangement {
     return isSameTempo(time, this._time) ? null : tempoRefusal(this, caller);
   }
 
-  /** `tracks`: the ones that are there from then on, whose clips have to stay within the limit. */
-  private _changeTime(
+  /**
+   * Sets the tempos and puts the clips of every state where they are at them,
+   * and tells nobody but the adapter, which can throw before anything changes.
+   * Returns what `_announceTime` needs once the rest of the change is made, or
+   * null when nothing is heard or moved. `tracks`: the ones that are there from
+   * then on, whose clips have to stay within the limit.
+   */
+  private _setTime(
     kept: KeptTime,
     time: MusicalTime,
     caller: string,
     by: 'app' | 'step' | 'history',
     tracks: readonly ArrangementTrack[] = this._tracks
-  ): void {
-    const ppqn = this._tickPpqn;
-    this._countableTempo(time, caller);
-    const isTempoChange = !isSameTempo(time, this._time);
+  ): TimeSet | null {
+    const { ppqn } = this._countableTempo(time, caller);
+    // Before the first engine another ppqn, at the same tempo, moves what is given in ticks.
+    const isTempoChange = !isSameTempo(time, this._time) || ppqn !== this._tempo.ppqn;
     // Without an engine nothing says which tick an audio clip is on: it moves when the next one attaches.
     const isMoving = this._timeBase !== null && isTempoChange;
     const overLimit = this._overLimitAt(time, caller, tracks);
     if (overLimit !== null) throw overLimit;
     const isHeard = !playsSame(time, this._time);
+    const { _tracksVersion: version } = this;
     this._tell(this._timeBase, time, caller);
     if (by === 'step' && (isHeard || this._transaction))
       this._recordTimeChange({ from: this._kept, to: kept });
     this._keep(kept, time);
     if (isTempoChange) this._recomputeTimes(isMoving);
     if (by === 'app') this._forgetSetTimes(isHeard);
+    if (!isHeard && this._tracksVersion === version) return null;
+    return { to: isMoving ? placedTempo(time, this._tickPpqn) : null };
+  }
+
+  /** The one announcement of a change that set the tempos: all of it is made. */
+  private _announceTime({ to }: TimeSet, change: ArrangementChange, edit?: ArrangementEdit): void {
     try {
-      if (isMoving) this._followTempo(placedTempo(time, ppqn), this._timeBase);
+      if (to) this._followTempo(to, this._timeBase);
     } finally {
-      if (isHeard) {
-        const isOwnStep = by === 'step' && !this._transaction;
-        const edit = isOwnStep
-          ? Object.freeze({ ...TEMPO_EDIT, step: 'made' as const })
-          : undefined;
-        this._emit({ type: 'recompute' }, edit);
-      }
+      this._emit(change, edit);
     }
   }
 
@@ -1367,8 +1395,8 @@ export class ArrangementImpl implements Arrangement {
     caller: string,
     tracks: readonly ArrangementTrack[]
   ): RangeError | null {
-    if (isSameTempo(time, this._time)) return null;
     const tempo = this._countableTempo(time, caller);
+    if (isSameTempo(time, this._time) && tempo.ppqn === this._tempo.ppqn) return null;
     const problem = this.startOverLimitWith(tempo, this._timeBase !== null, tracks);
     return problem === null ? null : new RangeError(`[waveform-playlist] ${caller}: ${problem}`);
   }
@@ -1409,19 +1437,20 @@ export class ArrangementImpl implements Arrangement {
   /**
    * An undo or a redo of `step`, before its tracks come back: the tempos from
    * the other side of its edit.
-   * False, with a warning: they cannot be set now, and the step is not made.
+   * `'refused'`, with a warning: they cannot be set now, and the step is not made.
    */
-  private _stepTime(step: SavedState | undefined, caller: 'undo' | 'redo'): boolean {
-    if (!step?.time) return true;
-    const there = goalOf(step.time, caller);
-    const time = timeIn(there, this._tickPpqn);
-    const refusal = this._timeRefusal(time, caller) ?? this._overLimitAt(time, caller, step.tracks);
+  private _stepTime(
+    step: SavedState | undefined,
+    caller: 'undo' | 'redo'
+  ): TimeSet | null | 'refused' {
+    if (!step?.time) return null;
+    const refusal = this._stepRefusal(step, caller);
     if (refusal !== null) {
       console.warn(refusal.message);
-      return false;
+      return 'refused';
     }
-    this._changeTime(there, time, caller, 'history', step.tracks);
-    return true;
+    const there = goalOf(step.time, caller);
+    return this._setTime(there, timeIn(there, this._tickPpqn), caller, 'history', step.tracks);
   }
 
   /**
@@ -2113,10 +2142,15 @@ export class ArrangementImpl implements Arrangement {
    * mix from before, which may differ too), `'restoreMix'` when only mixer
    * values differ. `mixerVersion` counts it when a track that is in both
    * states has other values; an entry that comes or goes with its track is
-   * not a mixer change. Returns false when nothing differed and nothing was
-   * announced.
+   * not a mixer change. `time`: the tempos were set back with it, and the one
+   * announcement is `'recompute'`. Returns false when nothing differed and
+   * nothing was announced.
    */
-  private _restoreState(state: SavedState, edit?: ArrangementEdit): boolean {
+  private _restoreState(
+    state: SavedState,
+    edit?: ArrangementEdit,
+    time: TimeSet | null = null
+  ): boolean {
     const previous = this._tracks;
     const previousMixer = this._mixer;
     const tracksChanged = state.tracks !== previous;
@@ -2124,19 +2158,21 @@ export class ArrangementImpl implements Arrangement {
     this._tracks = state.tracks;
     this._mixer = state.mixer;
     if (mixChanged) this._mixerVersion++;
-    if (tracksChanged) {
-      this._tracksVersion++;
+    if (tracksChanged) this._tracksVersion++;
+    if (time) {
+      this._announceTime(time, { type: 'recompute', previous, previousMixer }, edit);
+    } else if (tracksChanged) {
       this._emit({ type: 'restore', previous, previousMixer }, edit);
     } else if (mixChanged) {
       this._emit({ type: 'restoreMix', previousMixer }, edit);
     }
-    return tracksChanged || mixChanged;
+    return time !== null || tracksChanged || mixChanged;
   }
 
   /** Ends an open transaction, restoring the state it began from if it changed anything. */
   private _abortOpenTransaction(caller: string): void {
     if (!this._transaction) return;
-    this._abortTime(this._transaction.time, caller);
+    const time = this._abortTime(this._transaction.time, caller);
     // Its tracks are at the tempo of now.
     const transaction = this._transaction;
     if (!transaction) return;
@@ -2144,20 +2180,22 @@ export class ArrangementImpl implements Arrangement {
     this._gesture = null;
     // Only restore if mutations occurred — avoids full adapter rebuild on click
     if (transaction.changed) {
-      this._restoreState(transaction.state);
+      this._restoreState(transaction.state, undefined, time);
     }
   }
 
   /** The tempos from before a transaction. Its tracks go back also when these cannot be set now. */
-  private _abortTime(change: TimeChange | undefined, caller: string): void {
-    if (!change || !this._plays(change.to)) return;
+  private _abortTime(change: TimeChange | undefined, caller: string): TimeSet | null {
+    if (!change || !this._plays(change.to)) return null;
     const time = timeIn(change.from, this._tickPpqn);
     try {
       const refusal = this._timeRefusal(time, caller);
       if (refusal !== null) throw refusal;
-      this._changeTime(change.from, time, caller, 'history', this._transaction?.state.tracks);
+      const { tracks } = this._transaction?.state ?? this._currentState();
+      return this._setTime(change.from, time, caller, 'history', tracks);
     } catch (error) {
       console.warn((error as Error).message);
+      return null;
     }
   }
 
@@ -2328,10 +2366,11 @@ export class ArrangementImpl implements Arrangement {
 
   /** `removedTrackIds` of a change that was just made: see `ArrangementChangeInfo`. */
   private _removedTrackIds(change: ArrangementChange): TrackId[] {
-    if (change.type !== 'restore' && change.type !== 'remove' && change.type !== 'update') {
-      return [];
+    let before: readonly TrackId[] = [];
+    if (change.type === 'remove' || change.type === 'update') before = [change.trackId];
+    else if (change.type === 'restore' || change.type === 'recompute') {
+      before = (change.previous ?? []).map((t) => t.id);
     }
-    const before = change.type === 'restore' ? change.previous.map((t) => t.id) : [change.trackId];
     const now = new Set(this._tracks.map((t) => t.id));
     return before.filter((id) => !now.has(id));
   }

@@ -200,6 +200,15 @@ describe('validMidiNotes', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(field));
   });
 
+  it('refuses what is no array of notes, and leaves out a note that is null', () => {
+    const given = (notes: unknown) => () => validMidiNotes(notes as MidiNoteData[]);
+    expect(given({ 0: note(0, 1) })).toThrow(/midiNotes must be an array of notes, got/);
+    expect(given('notes')).toThrow(/midiNotes must be an array of notes, got .*notes/);
+    expect(given([null, note(0, 1), undefined])()).toEqual([note(0, 1)]);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('MIDI note 0 is left out'));
+  });
+
   it('keeps the edges: midi 0 and 127, velocity 0 and 1', () => {
     const notes = [note(0, 1, { midi: 0, velocity: 0 }), note(0, 1, { midi: 127, velocity: 1 })];
     expect(validMidiNotes(notes)).toEqual(notes);

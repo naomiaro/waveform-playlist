@@ -49,21 +49,29 @@ interface ClipDragData {
   trackIndex: number;
 }
 
-/** A boundary trim in progress: which clip, and the clip when the drag started. */
+/** A boundary trim in progress: which edge of which clip. */
 interface TrimDrag {
   trackId: TrackId;
   clipId: ClipId;
   boundary: Boundary;
-  original: TrackClip;
 }
 
 /** A clip move in progress: the track it was picked up on, by id. */
 interface MoveDrag {
   trackId: TrackId;
   clipId: ClipId;
-  /** The delta (seconds) of the last preview; `null`: none was published. */
-  previewed: number | null;
+  /** The last preview; `null`: none was published. */
+  previewed: TrimPreview | null;
+  /** The clip's way (px) at the last preview: a change under the drag draws it anew from it. */
+  transformX: number;
 }
+
+/** Whether two previews draw the same: the same times of the same clip. */
+const isSamePreview = (a: TrimPreview | null, b: TrimPreview): boolean =>
+  a !== null &&
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].every(
+    (key) => a[key as keyof TrimPreview] === b[key as keyof TrimPreview]
+  );
 
 /** What dnd-kit passes its handlers beside the event: the drag as it is, not a snapshot. */
 interface DragSource {
@@ -83,7 +91,7 @@ function trimOrderFor(track: ArrangementTrack, clip: TrackClip) {
 type TrimOrder = ReturnType<typeof trimOrderFor>;
 
 interface ProposedTrim {
-  drag: TrimDrag;
+  boundary: Boundary;
   clip: TrackClip;
   pixelDelta: number;
   samplesPerPixel: number;
@@ -100,7 +108,7 @@ interface ProposedTrim {
  * snapped to the grid. The snap function works in samples of the view.
  */
 function proposedTrimDelta({
-  drag,
+  boundary,
   clip,
   pixelDelta,
   samplesPerPixel,
@@ -109,9 +117,8 @@ function proposedTrimDelta({
   snap,
   tempo,
 }: ProposedTrim): number {
-  const { original, boundary } = drag;
   const trimmed = calculateBoundaryTrim({
-    originalClip: original,
+    originalClip: clip,
     clip,
     pixelDelta,
     samplesPerPixel,
@@ -127,9 +134,9 @@ function proposedTrimDelta({
       ? clipTimeUnits(snap(Math.round(clipTimeSeconds(units) * sampleRate)) / sampleRate)
       : units;
   if (boundary === 'left') {
-    return clipTimeSeconds(snapped(clipTimeUnits(trimmed.start)) - clipTimeUnits(original.start));
+    return clipTimeSeconds(snapped(clipTimeUnits(trimmed.start)) - clipTimeUnits(clip.start));
   }
-  return clipTimeSeconds(snapped(clipEndUnits(trimmed)) - clipEndUnits(original));
+  return clipTimeSeconds(snapped(clipEndUnits(trimmed)) - clipEndUnits(clip));
 }
 
 /**
@@ -150,8 +157,8 @@ function proposedTrimDelta({
  *
  * **Trim (#812):** each `onDragMove` publishes where the clip would be to the
  * provider's trim preview, which only the dragged clip's view follows; the
- * tracks are not changed. Each move is computed from the clip as it was when
- * the drag started, constrained as the release will be
+ * tracks are not changed. Each move is computed from the clip as the
+ * arrangement has it, constrained as the release will be
  * (`arrangement.constrainTrimDelta`), so the preview shows what the release
  * commits. `onDragEnd` makes one `arrangement.trimClip()` with the delta of
  * the last preview and clears the preview in the same render; Escape clears
@@ -217,8 +224,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // it), it is recomputed. The trimmed clip itself is not changed during the
   // drag: it is a preview.
   const trimOrderRef = React.useRef<TrimOrder | null>(null);
-  // The trim in progress, with the clip's bounds at drag start (each move is
-  // computed from them, never from the previous move).
+  // The trim in progress. Each move is computed from the clip as the arrangement
+  // has it, which a preview does not change, never from the previous move.
   const trimDragRef = React.useRef<TrimDrag | null>(null);
   // The delta (seconds) of the last published preview: what the release sends.
   const lastBoundaryDeltaRef = React.useRef(0);
@@ -226,8 +233,8 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
   // move: a change of the tracks under the drag recomputes the preview from
   // it, so the release commits what is shown without another move (#859).
   const lastPixelDeltaRef = React.useRef<number | null>(null);
-  // Whether this trim has published a preview yet.
-  const publishedRef = React.useRef(false);
+  // The preview this trim has published last.
+  const publishedRef = React.useRef<TrimPreview | null>(null);
   // The move in progress: the clip's track by id, so a reorder before the
   // drop does not move a clip of another track.
   const moveDragRef = React.useRef<MoveDrag | null>(null);
@@ -266,12 +273,17 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
       lastPixelDeltaRef.current = null;
-      publishedRef.current = false;
+      publishedRef.current = null;
       const track = trackOfDragData(arrangement.getTracks(), data);
       if (!track) return;
       // A move needs nothing else until the drop.
       if (!data.boundary) {
-        moveDragRef.current = { trackId: track.id, clipId: data.clipId, previewed: null };
+        moveDragRef.current = {
+          trackId: track.id,
+          clipId: data.clipId,
+          previewed: null,
+          transformX: 0,
+        };
         return;
       }
 
@@ -285,7 +297,6 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         trackId: track.id,
         clipId: clip.id,
         boundary: data.boundary,
-        original: clip,
       };
       trimOrderRef.current = trimOrderFor(track, clip);
     },
@@ -318,7 +329,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         pixelDelta === 0
           ? 0
           : proposedTrimDelta({
-              drag,
+              boundary: drag.boundary,
               clip,
               pixelDelta,
               samplesPerPixel,
@@ -334,28 +345,17 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // The same edge publishes nothing: a change of the tracks that does not
       // move the limit (a mixer change, an edit on another track) must not
       // redraw the dragged clip. The first move always publishes.
-      if (delta === lastBoundaryDeltaRef.current && publishedRef.current) return;
       lastBoundaryDeltaRef.current = delta;
-      publishedRef.current = true;
       const next: TrimPreview = {
         trackId: drag.trackId,
         clipId: drag.clipId,
-        ...timesAfterTrim(drag.original, drag.boundary, delta, songTempoOf(arrangement)),
+        ...timesAfterTrim(clip, drag.boundary, delta, songTempoOf(arrangement)),
       };
+      if (isSamePreview(publishedRef.current, next)) return;
+      publishedRef.current = next;
       preview?.publish(next);
     },
     [samplesPerPixel, sampleRate, arrangement, preview]
-  );
-
-  // Audio that arrives (or any other change of the tracks) under an open trim
-  // can move the limit: the preview follows at once, not at the next move.
-  React.useEffect(
-    () =>
-      arrangement.subscribe(() => {
-        const pixelDelta = lastPixelDeltaRef.current;
-        if (trimDragRef.current && pixelDelta !== null) previewTrim(pixelDelta);
-      }),
-    [arrangement, previewTrim]
   );
 
   /** Publish where a MIDI clip `transformX` px from its place would be dropped. */
@@ -371,12 +371,28 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       // What `moveClip` will apply on release, also without the collision modifier.
       const asked = moveDeltaSeconds(transformX, samplesPerPixel, sampleRate);
       const delta = constrainClipDrag(clip, asked, spans, spans.indexOf(clip), tempo);
-      if (delta === drag.previewed) return;
-      drag.previewed = delta;
       const { trackId, clipId } = drag;
-      preview.publish({ trackId, clipId, ...timesAfterMove(clip, delta, tempo) });
+      const next = { trackId, clipId, ...timesAfterMove(clip, delta, tempo) };
+      drag.transformX = transformX;
+      if (isSamePreview(drag.previewed, next)) return;
+      drag.previewed = next;
+      preview.publish(next);
     },
     [arrangement, preview, samplesPerPixel, sampleRate]
+  );
+
+  // Audio that arrives, another tempo, or any other change under an open trim or
+  // the move of a MIDI clip can change where it ends: the preview follows at once,
+  // not at the next move.
+  React.useEffect(
+    () =>
+      arrangement.subscribe(() => {
+        const pixelDelta = lastPixelDeltaRef.current;
+        if (trimDragRef.current && pixelDelta !== null) previewTrim(pixelDelta);
+        const move = moveDragRef.current;
+        if (move?.previewed) previewMove(move, move.transformX);
+      }),
+    [arrangement, previewTrim, previewMove]
   );
 
   const onDragMove = React.useCallback(
@@ -439,7 +455,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       moveDragRef.current = null;
       lastBoundaryDeltaRef.current = 0;
       lastPixelDeltaRef.current = null;
-      publishedRef.current = false;
+      publishedRef.current = null;
 
       // Canceled (Escape, focus loss, unmount), or released where the page has
       // hidden the clip or before another zoom is drawn, as `<daw-editor>` and a

@@ -50,8 +50,8 @@ const installHint = (): string =>
 
 /**
  * Loads a `.mid` file (URL or `File`) and adds N tracks, one per note-bearing
- * MIDI track, and gives a song with no tracks and no tempo set the tempos of the
- * file (`takeMidiTempos`). On any per-track failure or an abort, every track
+ * MIDI track, and gives the song the tempos of the file as `options.musicalTime`
+ * says (`takeMidiTempos`). On any per-track failure or an abort, every track
  * added during this call is removed for good and the tempos go back (no undo
  * step), so the editor is as before the call.
  *
@@ -110,13 +110,19 @@ export async function loadMidiImpl(
   // (3) The tempos go in with the first track: only then is it known whether the
   // song is empty. `undoable: false` is the page's own content (#994).
   const undoable = options.undoable !== false;
-  let taken: { before: MusicalTime; after: MusicalTime } | null = null;
+  let taken: TakenTempos | null = null;
   const group: EntryGroup = {
     undoable,
     beforeEntry: (arrangement) => {
       const before = arrangement.musicalTime;
-      if (takeMidiTempos(arrangement, loaded.musicalTime, { undoable })) {
-        taken = { before, after: arrangement.musicalTime };
+      if (
+        takeMidiTempos(arrangement, loaded.musicalTime, {
+          undoable,
+          musicalTime: options.musicalTime,
+        })
+      ) {
+        const held = new Set(arrangement.getTracks().map(({ id }) => id));
+        taken = { before, after: arrangement.musicalTime, held };
       }
     },
   };
@@ -210,12 +216,20 @@ export async function loadMidiImpl(
   };
 }
 
-/** The tempos from before a load that failed, unless others were set since. No undo step stays. */
-function putBackTempos(
-  arrangement: Arrangement,
-  taken: { before: MusicalTime; after: MusicalTime } | null
-): void {
+/** What a load gave the song, and the song from before it. */
+interface TakenTempos {
+  readonly before: MusicalTime;
+  readonly after: MusicalTime;
+  readonly held: ReadonlySet<TrackId>;
+}
+
+/**
+ * The tempos from before a load that failed, unless others were set since, or a
+ * track has come in at these (another load's). No undo step stays.
+ */
+function putBackTempos(arrangement: Arrangement, taken: TakenTempos | null): void {
   if (!taken || arrangement.musicalTime !== taken.after) return;
+  if (arrangement.getTracks().some(({ id }) => !taken.held.has(id))) return;
   try {
     arrangement.setMusicalTime(taken.before);
   } catch (error) {

@@ -247,19 +247,19 @@ describe('shareEdges', () => {
       [moved.clip, moved.places],
       [held, heldPlaces],
     ]);
-    const shared = shareEdges(records, (clip) => clip === held);
+    const shared = shareEdges(records, (clip) => clip === held, true);
     expect(shared.get(held)).toBe(heldPlaces);
     const [left, right] = [moved.clip, held].map((clip) =>
       projectMidiClip(clip, shared.get(clip)!, engine())
     );
     expect(clipEndUnits(left)).toBe(clipTimeUnits(right.start));
     // The other way round: the new clip starts where the held one ends.
-    const other = shareEdges(records, (clip) => clip === moved.clip);
+    const other = shareEdges(records, (clip) => clip === moved.clip, true);
     expect(other.get(held)!.start).toBe(moved.places.end);
   });
 
   it('leaves clips alone that do not touch', () => {
     const records = new Map([at960(0, 960, 'a'), at960(1920, 960, 'b')]);
-    expect([...shareEdges(records, () => false).values()]).toEqual([...records.values()]);
+    expect([...shareEdges(records, () => false, true).values()]).toEqual([...records.values()]);
   });
 });

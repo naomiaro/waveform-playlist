@@ -8,8 +8,8 @@
  *   ppqn of another engine since: a conversion rounds, and the next one
  *   starts from the tick that was not rounded.
  * - Where the clip started before each tempo change since it was placed. A
- *   tempo change moves starts on a track in ticks and leaves lengths (#1062); audio that arrives
- *   after it is cut as if it had been there before, where the next clip
+ *   tempo change moves starts on a track in ticks and leaves the lengths of
+ *   audio (#1062); audio that arrives after it is cut as if it had been there before, where the next clip
  *   started when the later of the two was placed (`gap`).
  *
  * A clip is placed when it comes in or gets another start by an edit. A copy

@@ -133,14 +133,17 @@ export interface MixerChangeOptions {
  * - `'update'`: one track changed (`updateTrack`, a clip added, removed,
  *   moved, trimmed or split).
  * - `'restore'`: an undo, a redo or an abort changed the tracks (and maybe
- *   the mix); `'restoreMix'`: it changed the mix only.
+ *   the mix); `'restoreMix'`: it changed the mix only. One that also brings
+ *   back other tempos or time signatures is a `'recompute'`.
  * - `'load'`: audio arrived and loading clips became loaded clips.
  * - `'mixer'`: one of the mixer setters changed a volume, mute, solo, pan
  *   or pan law.
  * - `'recording'`: a take was added or removed (`takes`), or it began to
  *   record or is stopping.
  * - `'recompute'`: `musicalTime` is another, and clips moved with their
- *   beats after a tempo change; or an engine gave clips their ticks.
+ *   beats after a tempo change; or an engine gave clips their ticks. An undo,
+ *   a redo or an abort of a tempo is this one change, with the tracks and
+ *   the mix it brings back.
  * - `'history'`: only what can be undone or redone changed.
  */
 export type ArrangementChangeType =
@@ -212,7 +215,7 @@ export interface ArrangementChangeInfo {
   /**
    * The ids this change took away: no track has them right after it. On a
    * `'remove'`, the track's; on an `'update'` that gave the track a new id,
-   * the old one; on a `'restore'` (an undo, a redo or an abort), every track
+   * the old one; on an undo, a redo or an abort, every track
    * the state it brought back does not hold. Absent when there are none, and
    * on every other type: also on a `'set'`, whatever `setTracks` left out,
    * since an app may empty the tracks and add them again (compare

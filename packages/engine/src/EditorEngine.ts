@@ -1157,7 +1157,9 @@ export class EditorEngine {
         this._adapterSync.follow(change, at);
         // A track call does not carry the mix to every adapter (Tone's
         // updateTrack replaces clips only): the setters for what differs.
-        if (change.type === 'restore') this._adapterSync.sendMixerDiff(change.previousMixer);
+        if ('previousMixer' in change && change.previousMixer) {
+          this._adapterSync.sendMixerDiff(change.previousMixer);
+        }
     }
   }
 

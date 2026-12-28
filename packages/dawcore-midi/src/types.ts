@@ -1,4 +1,5 @@
 import type { MusicalTime, TrackId } from '@waveform-playlist/core';
+import type { MidiMusicalTimeChoice } from './addMidiTracks';
 
 /**
  * Options accepted by `editor.loadMidi(source, options)` on `<daw-editor>`.
@@ -31,6 +32,12 @@ export interface MidiLoadOptions {
    * them. `false`: no step, for content the page loads itself.
    */
   undoable?: boolean;
+  /**
+   * Whether the song takes the tempos and time signatures of the file. `'ifUnset'`
+   * (default): a song with no tracks takes those it has not set. `'replace'`: any
+   * song takes both. `'keep'`: none does, and the notes follow the song's tempo.
+   */
+  musicalTime?: MidiMusicalTimeChoice;
 }
 
 /**
@@ -42,7 +49,7 @@ export interface MidiLoadResult {
   readonly trackIds: readonly TrackId[];
   /**
    * The tempos and time signatures of the file, in its own ticks, moved along with
-   * `startTime`. The song has taken them when it had no tracks and no tempo set.
+   * `startTime`. `musicalTime` in the options says whether the song took them.
    */
   readonly musicalTime: MusicalTime;
   /** Where the last note of the file ends, in quarter notes (0 with no notes). */

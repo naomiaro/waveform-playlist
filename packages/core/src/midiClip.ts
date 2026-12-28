@@ -18,15 +18,23 @@ const NOTE_RULES: readonly (readonly [keyof MidiNoteData, (note: MidiNoteData) =
 ];
 
 /** A note as it was before notes were in beats: in seconds. */
-const isInSeconds = (note: MidiNoteData): boolean => note.startBeat == null && 'time' in note;
+const isInSeconds = (note: MidiNoteData & { readonly time?: unknown }): boolean =>
+  note != null && note.startBeat == null && note.time !== undefined;
 
 /**
  * The notes a clip can hold, in a new array: a note with a start below 0, no
  * length, a note number that is not a whole number from 0 to 127, or a
  * velocity outside 0 to 1 is left out with a warning. Notes in seconds (`time`,
  * no `startBeat`) are left out with one warning for all of them.
+ *
+ * @throws TypeError for notes that are no array (plain JavaScript).
  */
 export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
+  if (!Array.isArray(notes)) {
+    throw new TypeError(
+      `[waveform-playlist] midiNotes must be an array of notes, got ${shownValue(notes)}`
+    );
+  }
   const inSeconds = notes.filter(isInSeconds).length;
   if (inSeconds > 0) {
     console.warn(
@@ -37,6 +45,10 @@ export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
   }
   return notes.filter((note, index) => {
     if (isInSeconds(note)) return false;
+    if (note == null) {
+      console.warn(`[waveform-playlist] MIDI note ${index} is left out: it is ${note}`);
+      return false;
+    }
     const broken = NOTE_RULES.find(([, holds]) => !holds(note));
     if (!broken) return true;
     const [field] = broken;
@@ -134,7 +146,7 @@ function assertMidiOptions(options: CreateMidiClipOptions): void {
  * @throws RangeError when a time is at or past `CLIP_TIME_LIMIT_SECONDS`
  * (2^22 s), and for ticks that are no whole number of 0 or more (1 for the
  * length).
- * @throws TypeError with no `midiNotes`, and for an `audioBuffer` or a
+ * @throws TypeError with no array of `midiNotes`, and for an `audioBuffer` or a
  * `sourceDuration` (plain JavaScript).
  */
 export function createMidiClip(options: CreateMidiClipOptions): NewMidiClip {

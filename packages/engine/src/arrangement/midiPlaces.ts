@@ -13,6 +13,7 @@
  */
 
 import {
+  clipEndUnits,
   clipTimeSeconds,
   clipTimeUnits,
   midiNotesEndBeat,
@@ -81,6 +82,18 @@ function placeOfSeconds(seconds: number, { tempo, isCounted }: CountingTempo): P
   return { beat: (isCounted ? wholeTick(tick) : tick) / tempo.ppqn, ticks: 0 };
 }
 
+/**
+ * The place of a time in seconds as far from `from` as it is from the seconds
+ * that one is at. Before the first engine a place given in ticks is where no
+ * ppqn says yet, and all the places of its clip share what is not known.
+ */
+function placeNear(seconds: number, from: Place, at: CountingTempo): Place {
+  const place = placeOfSeconds(seconds, at);
+  if (from.ticks === 0) return place;
+  const known = placeOfSeconds(secondsOf(from, at), at);
+  return { beat: from.beat + place.beat - known.beat, ticks: from.ticks };
+}
+
 /** A clip starts on one tick and ends on a later one. */
 function endAfter(start: Place, end: Place, at: CountingTempo): Place {
   if (!at.isCounted || tickOf(end, at) > tickOf(start, at)) return end;
@@ -107,10 +120,10 @@ export function placesOf(
 ): MidiPlaces {
   const fromTicks = (place: Place, was: Place | undefined): Place =>
     was && tickOf(was, at) === tickOf(place, at) ? was : place;
-  const fromSeconds = (seconds: number, was: Place | undefined): Place =>
-    was && clipTimeUnits(secondsOf(was, at)) === clipTimeUnits(seconds)
-      ? was
-      : placeOfSeconds(seconds, at);
+  const fromSeconds = (seconds: number, was: Place | undefined, near = was): Place => {
+    if (was && clipTimeUnits(secondsOf(was, at)) === clipTimeUnits(seconds)) return was;
+    return near ? placeNear(seconds, near, at) : placeOfSeconds(seconds, at);
+  };
 
   const { startTick, durationTicks, offsetTicks, duration } = clip;
   const asked =
@@ -127,7 +140,7 @@ export function placesOf(
       ? fromTicks(plus(shownStart, placeOfTicks(offsetTicks, at), -1), held?.notes)
       : clipTimeUnits(offset) === 0
         ? asked
-        : fromSeconds(startSeconds - offset, held?.notes);
+        : fromSeconds(startSeconds - offset, held?.notes, asked);
   // A start that comes to the tick its notes begin on is where they begin.
   const isAtNotes =
     at.isCounted && asked !== held?.start && tickOf(asked, at) === tickOf(notesPlace, at);
@@ -138,7 +151,7 @@ export function placesOf(
     if (durationTicks != null) {
       return fromTicks(plus(shownStart, placeOfTicks(durationTicks, at)), held?.end);
     }
-    if (duration != null) return fromSeconds(startSeconds + duration, held?.end);
+    if (duration != null) return fromSeconds(startSeconds + duration, held?.end, asked);
     const lastNote = plus(notes, { beat: midiNotesEndBeat(clip.midiNotes), ticks: 0 });
     const quarter = plus(start, { beat: 1, ticks: 0 });
     return tickOf(lastNote, at) > tickOf(quarter, at) ? lastNote : quarter;
@@ -230,18 +243,22 @@ function givenTicks(clip: NewMidiClip, { notes, start, end }: MidiPlaces) {
  * Clips that touch share the place they touch at: on ticks of a coarse ppqn
  * two places can look the same, and the clips would overlap at a finer one.
  * `isHeld` says which records are not to change (a clip that did not change);
- * a new clip next to one takes its place. In any order.
+ * a new clip next to one takes its place. In any order. Before the first engine
+ * two edges touch at the same time on the grid of clip times.
  */
 export function shareEdges<Clip extends MidiClip>(
   records: Map<Clip, MidiPlaces>,
-  isHeld: (clip: Clip) => boolean
+  isHeld: (clip: Clip) => boolean,
+  isCounted: boolean
 ): Map<Clip, MidiPlaces> {
-  const inOrder = [...records.keys()].sort((a, b) => (a.startTick ?? 0) - (b.startTick ?? 0));
+  const [startOf, endOf] = isCounted
+    ? [(c: Clip) => c.startTick ?? 0, (c: Clip) => (c.startTick ?? 0) + (c.durationTicks ?? 0)]
+    : [(c: Clip) => clipTimeUnits(c.start), (c: Clip) => clipEndUnits(c)];
+  const inOrder = [...records.keys()].sort((a, b) => startOf(a) - startOf(b));
   const shared = new Map(records);
   inOrder.forEach((after, i) => {
     const before = inOrder[i - 1];
-    if (!before || before.startTick == null || before.durationTicks == null) return;
-    if (before.startTick + before.durationTicks !== after.startTick) return;
+    if (!before || endOf(before) !== startOf(after)) return;
     const [left, right] = [shared.get(before)!, shared.get(after)!];
     if (isSamePlace(left.end, right.start)) return;
     if (!isHeld(before)) shared.set(before, { ...left, end: right.start });

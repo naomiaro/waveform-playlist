@@ -52,6 +52,12 @@ export class MidiClipPlaces {
    */
   private readonly _validNotes = new WeakMap<readonly MidiNoteData[], readonly MidiNoteData[]>();
 
+  /**
+   * The clip each one became as an engine counted it: an app can hand back the
+   * object from before the first engine, which is where that one is by now.
+   */
+  private readonly _countedAs = new WeakMap<NewMidiClip, MidiClip>();
+
   /** `to` is a copy of `from` with the same times. */
   copy(from: NewMidiClip, to: MidiClip): void {
     const record = this._records.get(from);
@@ -71,7 +77,9 @@ export class MidiClipPlaces {
 
   /** The clip as an engine with another ppqn, or the first one, counts it. */
   counted(clip: MidiClip, at: CountingTempo): MidiClip {
-    return this._project(clip, countedPlaces(clip, this._recordOf(clip, at), at), at);
+    const next = this._project(clip, countedPlaces(clip, this._recordOf(clip, at), at), at);
+    this._countedAs.set(clip, next);
+    return next;
   }
 
   private _recordOf(clip: MidiClip, at: CountingTempo): MidiPlaces {
@@ -109,7 +117,8 @@ export class MidiClipPlaces {
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
     const checked = { ...clip, midiNotes: this._checked(given.midiNotes) };
     // An object of the arrangement's own, from before a tempo change or an edit: it is where it was.
-    const own = this._records.get(given);
+    const known = (at.isCounted && this._countedAs.get(given)) || given;
+    const own = this._records.get(known);
     const record = own
       ? at.isCounted
         ? countedPlaces(checked, own, at)
@@ -134,14 +143,13 @@ export class MidiClipPlaces {
     isHeld: (clip: MidiClip) => boolean,
     at: CountingTempo
   ): readonly (TrackClip | LoadingClip)[] {
-    if (!at.isCounted) return clips;
     const records = new Map<MidiClip, MidiPlaces>();
     for (const clip of clips) {
       const record = isMidiClip(clip) ? this._records.get(clip) : undefined;
       if (record) records.set(clip as MidiClip, record);
     }
     // The place is on the same tick, so the clip has the times it has.
-    for (const [clip, record] of shareEdges(records, isHeld)) {
+    for (const [clip, record] of shareEdges(records, isHeld, at.isCounted)) {
       if (record !== records.get(clip)) this._records.set(clip, record);
     }
     return clips;

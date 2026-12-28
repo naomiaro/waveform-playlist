@@ -1,4 +1,4 @@
-import type { MusicalTime, NewTrack } from '@waveform-playlist/core';
+import { shownValue, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
 import type { LoadedMidi } from './loadMidiTracks';
 
 interface StepOptions {
@@ -18,36 +18,96 @@ export interface MidiArrangement {
   abortTransaction(): void;
 }
 
+/**
+ * Whether a song takes the tempos and time signatures of a MIDI file:
+ *
+ * - `'ifUnset'`: a song with no tracks takes those it has not set, the tempos and
+ *   the time signatures each on their own. One with tracks keeps its own.
+ * - `'replace'`: any song takes both, in place of its own: 120 bpm or 4/4 where
+ *   the file has none.
+ * - `'keep'`: no song does.
+ */
+export type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'keep';
+
 export interface AddMidiTracksOptions {
   /**
    * Undo steps (default): one for the tracks and, before it, one for the tempos when the
    * song takes them. `false`: none, for the page's own content.
    */
   undoable?: boolean;
+  /** Whether the song takes the file's tempos and time signatures. Default `'ifUnset'`. */
+  musicalTime?: MidiMusicalTimeChoice;
+}
+
+type SongTime = Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>;
+
+const CHOICES: readonly unknown[] = ['ifUnset', 'replace', 'keep'];
+
+/** What the ticks of a list are counted in when nothing says it: as an arrangement reads it. */
+const DEFAULT_PPQN = 960;
+
+const greatestDivisor = (a: number, b: number): number => (b === 0 ? a : greatestDivisor(b, a % b));
+
+const countedBy =
+  (factor: number) =>
+  <T extends { readonly tick: number }>(entry: T): T => ({ ...entry, tick: entry.tick * factor });
+
+/** The tempos of one and the time signatures of another, in ticks that are whole in both. */
+function joined(
+  { tempos, ppqn: ofTempos = DEFAULT_PPQN }: MusicalTime,
+  { meters, ppqn: ofMeters = DEFAULT_PPQN }: MusicalTime
+): MusicalTime {
+  const ppqn = (ofTempos / greatestDivisor(ofTempos, ofMeters)) * ofMeters;
+  return {
+    ppqn,
+    tempos: tempos.map(countedBy(ppqn / ofTempos)),
+    meters: meters.map(countedBy(ppqn / ofMeters)),
+  };
+}
+
+/** The time a song has with a file loaded into it; null when it keeps its own. */
+function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoice) {
+  if (choice === 'keep') return null;
+  if (choice === 'replace') return file;
+  if (song.getTracks().length > 0) return null;
+  const own = song.musicalTime;
+  const takesTempos = own.tempos.length === 0 && file.tempos.length > 0;
+  const takesMeters = own.meters.length === 0 && file.meters.length > 0;
+  if (!takesTempos && !takesMeters) return null;
+  if (own.tempos.length === 0 && own.meters.length === 0) return file;
+  return takesTempos ? joined(file, own) : joined(own, file);
 }
 
 /**
- * Gives a song the tempos and time signatures of a MIDI file, when it has no
- * tracks and no tempo set: any other song keeps its own, and the file's notes
- * follow it. `addMidiTracks` and `<daw-editor>`'s `loadMidi()` both ask here.
+ * Gives a song the tempos and time signatures of a MIDI file, as
+ * `options.musicalTime` says. The notes of the file follow the song's tempo either
+ * way. `addMidiTracks` and `<daw-editor>`'s `loadMidi()` both ask here.
  *
- * @returns whether the song took them.
+ * @returns whether the song took any of them.
  * @throws what `setMusicalTime()` throws: another tempo needs the song at rest.
+ * @throws RangeError for a `musicalTime` that is none of the three.
  */
 export function takeMidiTempos(
-  arrangement: Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>,
+  arrangement: SongTime,
   musicalTime: MusicalTime,
   options: AddMidiTracksOptions = {}
 ): boolean {
-  if (arrangement.getTracks().length > 0 || arrangement.musicalTime.tempos.length > 0) return false;
-  if (musicalTime.tempos.length === 0 && musicalTime.meters.length === 0) return false;
-  arrangement.setMusicalTime(musicalTime, { undoable: options?.undoable !== false });
+  const choice = options?.musicalTime ?? 'ifUnset';
+  if (!CHOICES.includes(choice)) {
+    throw new RangeError(
+      `[waveform-playlist] musicalTime must be 'ifUnset', 'replace' or 'keep', got ${shownValue(choice)}`
+    );
+  }
+  const time = timeWith(arrangement, musicalTime, choice);
+  if (!time) return false;
+  arrangement.setMusicalTime(time, { undoable: options?.undoable !== false });
   return true;
 }
 
 /**
- * Adds what `loadMidiTracks` loaded to an arrangement: its tracks and, in a song
- * with no tracks and no tempo set, its tempos and time signatures. An undo takes back
+ * Adds what `loadMidiTracks` loaded to an arrangement: its tracks and,
+ * as `options.musicalTime` says, its tempos and time signatures (left out: those a
+ * song with no tracks has not set). An undo takes back
  * the tracks, which it can while the song plays, and the next one the tempos.
  * All or nothing: when a track or the tempos are refused (another tempo needs the
  * song at rest), or the playout adapter throws, the arrangement is as before and
@@ -55,6 +115,8 @@ export function takeMidiTempos(
  *
  * @example
  * addMidiTracks(arrangement, await loadMidiTracks('/song.mid'));
+ * // The song keeps its own tempos, whatever it has:
+ * addMidiTracks(arrangement, await loadMidiTracks('/more.mid'), { musicalTime: 'keep' });
  */
 export function addMidiTracks(
   arrangement: MidiArrangement,
@@ -68,7 +130,10 @@ export function addMidiTracks(
   let tookTempos = false;
   if (isOwnStep) arrangement.beginTransaction();
   try {
-    tookTempos = takeMidiTempos(arrangement, loaded.musicalTime, { undoable });
+    tookTempos = takeMidiTempos(arrangement, loaded.musicalTime, {
+      undoable,
+      musicalTime: options?.musicalTime,
+    });
     for (const track of loaded.tracks) arrangement.addTrack(track, { undoable });
   } catch (error) {
     if (isOwnStep) {

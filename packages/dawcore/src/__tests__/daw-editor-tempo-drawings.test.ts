@@ -226,6 +226,154 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     }
   });
 
+  it.each([
+    ['cut at each tempo', true],
+    ['of one zoom', false],
+  ])('stay where a held drag shows them in any render, with peaks %s', async (_, isCut) => {
+    const { editor, notes, audio, roll, spectrogram, settled } = await mounted();
+    Object.assign(editor, { interactiveClips: true, clipHeaders: true });
+    // A waveform beside them: its peaks are cut again too.
+    const wave = createClipFromSeconds({
+      start: 0,
+      duration: 2,
+      sourceDuration: 3,
+      audioBuffer: makeAudioBuffer(3, 48000),
+    });
+    editor.arrangement.addTrack(createTrack({ name: 'w', clips: [wave] }));
+    // Peaks that say which part of the clip they are of.
+    const peaksOf = ({ start, duration }: { start: number; duration: number }) => ({
+      data: [{ bits: 16, length: Math.round(duration * 480), data: [new Int16Array(4)] }],
+      length: Math.round(duration * 480),
+      ...(isCut && { segments: [{ start, duration }] }),
+    });
+    editor._clipSources.set(wave.id, {});
+    editor._peaksData = new Map([[wave.id, peaksOf(wave)]]);
+    vi.spyOn(editor, '_tempoPeaks').mockImplementation((times) =>
+      isCut ? peaksOf(times as AudioClip) : undefined
+    );
+    vi.spyOn(editor, '_cutPeaks').mockImplementation((_id, _source, times) =>
+      peaksOf(times as AudioClip)
+    );
+    editor.requestUpdate();
+    await settled();
+    const waveform = () => editor.shadowRoot.querySelector('daw-waveform');
+    const pointer = (type: string, clientX: number) =>
+      new PointerEvent(type, {
+        clientX,
+        pointerId: 1,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      });
+    const timeline = editor.shadowRoot.querySelector('.timeline') as HTMLElement;
+    timeline.setPointerCapture ??= () => {};
+    const drawn = (id: string) => {
+      const { style } = editor.shadowRoot.querySelector(`[data-clip-option="${id}"]`);
+      const { pixelAtBeat, length } = roll();
+      return {
+        box: [style.left, style.width],
+        beats: [0, 1, 2].map((beat) => Math.round(pixelAtBeat!(beat))),
+        length,
+        segments: spectrogram().segments,
+        wave: [waveform().length, waveform().segments, waveform().peaks],
+      };
+    };
+    for (const { id } of [notes, audio, wave]) {
+      for (const [grip, by] of [
+        ['.clip-header', 100],
+        ['[data-boundary-edge=left]', 24],
+        ['[data-boundary-edge=right]', -24],
+      ] as const) {
+        const box = editor.shadowRoot.querySelector(`[data-clip-option="${id}"]`);
+        const whole = drawn(id);
+        box.querySelector(grip).dispatchEvent(pointer('pointerdown', 300));
+        timeline.dispatchEvent(pointer('pointermove', 300 + by));
+        const held = drawn(id);
+        expect(held).not.toEqual(whole);
+        editor.requestUpdate();
+        await settled();
+        expect(drawn(id)).toEqual(held);
+        timeline.dispatchEvent(pointer('pointercancel', 300 + by));
+        await settled();
+        expect(drawn(id)).toEqual(whole);
+      }
+    }
+  });
+
+  describe('a held box is the one of the drop', () => {
+    /** Drags the clip at `start` by `px`; its box while it is held, and after the drop. */
+    async function dragged(grip: string, start: number, px: number, samplesPerPixel: number) {
+      const { editor, notes, roll, settled } = await mounted({ start });
+      const time = { scaleMode: 'temporal', samplesPerPixel };
+      Object.assign(editor, { interactiveClips: true, clipHeaders: true, ...time });
+      await settled();
+      const box = () => editor.shadowRoot.querySelector(`[data-clip-option="${notes.id}"]`);
+      const timeline = editor.shadowRoot.querySelector('.timeline') as HTMLElement;
+      timeline.setPointerCapture ??= () => {};
+      const send = (target: Element, type: string, clientX: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            clientX,
+            pointerId: 1,
+            isPrimary: true,
+            bubbles: true,
+            composed: true,
+          })
+        );
+      const drawn = () => ({
+        left: parseFloat(box().style.left),
+        width: parseFloat(box().style.width),
+        beats: [roll().pixelAtBeat!(0), roll().pixelAtBeat!(2)],
+      });
+      send(box().querySelector(grip), 'pointerdown', 500);
+      send(timeline, 'pointermove', 500 + px);
+      const held = drawn();
+      send(timeline, 'pointerup', 500 + px);
+      await settled();
+      const dropped = drawn();
+      document.body.innerHTML = '';
+      return { held, dropped };
+    }
+
+    it('to the pixel, of a MIDI clip that is moved', async () => {
+      for (let i = 1; i <= 12; i++) {
+        const { held, dropped } = await dragged('.clip-header', 0.0137 * i, 7 * i, 437);
+        expect(held).toEqual(dropped);
+      }
+    });
+
+    it.each([
+      ['left', 500],
+      ['right', -500],
+    ])('of a trim of the %s edge past the other one in one step', async (edge, px) => {
+      for (let i = 1; i <= 6; i++) {
+        const grip = `[data-boundary-edge=${edge}]`;
+        const { held, dropped } = await dragged(grip, 0.031 * i, px, i % 2 ? 1000 : 7000);
+        expect(held).toEqual(dropped);
+      }
+    });
+  });
+
+  it.each([
+    [480, 960],
+    [undefined, 480],
+  ])('are on their box before an adapter: song ppqn %s, editor %i', async (ppqn, own) => {
+    const editor: Editor = await mountEditor({
+      adapter: null,
+      before: (e) => void stubPeakPipeline(e),
+    });
+    Object.assign(editor, { scaleMode: 'beats', ppqn: own, ticksPerPixel: 4 });
+    editor.arrangement.setMusicalTime({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }];
+    const clip = createMidiClip({ start: 1, duration: 1, midiNotes });
+    editor.arrangement.addTrack({ ...createTrack({ name: 'm', clips: [clip] }), kind: 'midi' });
+    await tick(3);
+    await editor.updateComplete;
+    const { pixelAtBeat, length } = editor.shadowRoot.querySelector('daw-piano-roll');
+    // A second is two beats.
+    expect([pixelAtBeat(0), pixelAtBeat(2)]).toEqual([0, length]);
+  });
+
   it("draw the beats by the song's tempo in time mode", async () => {
     const { editor, roll, settled } = await mounted();
     Object.assign(editor, { scaleMode: 'temporal', samplesPerPixel: 480 });

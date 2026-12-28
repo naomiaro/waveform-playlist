@@ -93,7 +93,11 @@ function createMockHost(
     _hasTempoSegments: false,
     _secondsSegments: () => undefined,
     _pixelAtBeat: () => Number,
-    _clipWidth: ({ duration }, spp) => Math.round((duration * 48000) / spp),
+    // The mock clip, from 0 s and 1 s long, is drawn in the tests' box: 200px, 400px wide.
+    _drawnBox: ({ start, duration }) => ({
+      clipLeft: 200 + Math.round((start * 48000) / 1024),
+      width: 400 + Math.round(((duration - 1) * 48000) / 1024),
+    }),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
     _tempoUnder: () => [],
     _pressClip: vi.fn(),

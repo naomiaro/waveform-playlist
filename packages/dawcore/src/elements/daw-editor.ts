@@ -1050,11 +1050,14 @@ export class DawEditorElement
       return;
     }
     const { tempos } = this._arrangementToSet.musicalTime;
-    if (value === firstBpm(tempos)) return;
+    // 120 in a song with no tempo is one that is set: a file that is loaded keeps it.
+    const isSet = tempos.length > 0 || given === null;
+    const isOther = value !== firstBpm(tempos);
+    if (isSet && !isOther) return;
     if (tempos.length > 1) {
       this._ignored('bpm', value, `the timeline has ${tempos.length} tempos. ${SET_THEM_ALL}`);
     } else {
-      this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value);
+      this._setMusicalTime({ tempos: [{ tick: 0, bpm: value }] }, 'bpm', value, isOther);
     }
   }
   /** The number the page gave while its tick callbacks are the tempo; `null`: none. */
@@ -1078,8 +1081,14 @@ export class DawEditorElement
   }
   /** Asks the arrangement for one of its two lists. A change it refuses, or
    *  the adapter, leaves everything as it was; one the adapter threw on while it
-   *  was sent the tracks again stands. False when it was refused. */
-  private _setMusicalTime(change: Partial<MusicalTime>, name: string, value: unknown): boolean {
+   *  was sent the tracks again stands. False when it was refused. `isHeard`: false
+   *  for 120 or 4/4 in a song that has none set, which moves nothing. */
+  private _setMusicalTime(
+    change: Partial<MusicalTime>,
+    name: string,
+    value: unknown,
+    isHeard = true
+  ): boolean {
     const arrangement = this._arrangementToSet;
     try {
       this._hearAdapter(arrangement, `${name} changed`, () =>
@@ -1090,7 +1099,8 @@ export class DawEditorElement
       return false;
     }
     // Out of the page the arrangement tells the editor of nothing.
-    this._hearMusicalTime();
+    if (isHeard) this._hearMusicalTime();
+    else this._updateMusicalTime();
     this._adapterErrors.flush();
     return true;
   }
@@ -1218,12 +1228,15 @@ export class DawEditorElement
       return;
     }
     const { meters } = this._arrangementToSet.musicalTime;
-    if (shownValue(read.value) === shownValue(firstTimeSignature(meters))) return;
+    // As `bpm`: 4/4 in a song with no time signature is one that is set.
+    const isSet = meters.length > 0 || given == null;
+    const isOther = shownValue(read.value) !== shownValue(firstTimeSignature(meters));
+    if (isSet && !isOther) return;
     if (meters.length > 1) {
       const problem = `the timeline has ${meters.length} time signatures. Set meterEntries to replace or clear them`;
       this._ignored('timeSignature', read.value, problem);
     } else {
-      this._setMeters([meterFrom(read.value)], 'timeSignature', read.value);
+      this._setMeters([meterFrom(read.value)], 'timeSignature', read.value, isOther);
     }
   }
   /** The time signatures of the timeline when there are several, else
@@ -1249,18 +1262,28 @@ export class DawEditorElement
     const inUse = this._metersAt(this._ppqn, arrangement);
     const first = [meterFrom(firstTimeSignature(inUse))];
     const entries = read.value ?? first;
-    if (sameMeters(entries, inUse.length > 0 ? inUse : first)) {
+    if (inUse.length > 0 ? sameMeters(entries, inUse) : !read.value) {
       this._metersGivenAt.set(arrangement.musicalTime.meters, this._ppqn);
       return;
     }
-    this._setMeters(entries, 'meterEntries', given);
+    this._setMeters(
+      entries,
+      'meterEntries',
+      given,
+      !sameMeters(entries, inUse.length > 0 ? inUse : first)
+    );
   }
   /** `entries` are in ticks of `ppqn`; the arrangement may count in others. */
-  private _setMeters(entries: readonly MeterEntry[], name: string, value: unknown): void {
+  private _setMeters(
+    entries: readonly MeterEntry[],
+    name: string,
+    value: unknown,
+    isHeard: boolean
+  ): void {
     const arrangement = this._arrangementToSet;
     const counted = arrangement.musicalTime.ppqn ?? this._ppqn;
     const meters = metersIn(entries, this._ppqn, counted);
-    if (!this._setMusicalTime({ meters }, name, value)) return;
+    if (!this._setMusicalTime({ meters }, name, value, isHeard)) return;
     // A listener may have put another list there by now.
     const taken = arrangement.musicalTime.meters;
     if (sameMeters(taken, meters)) this._metersGivenAt.set(taken, this._ppqn);
@@ -2698,7 +2721,8 @@ export class DawEditorElement
       if (!this.ticksToSeconds && !this._warnedMissingTicksToSeconds) {
         this._warnedMissingTicksToSeconds = true;
         console.warn(
-          '[waveform-playlist] daw-editor: secondsToTicks is set but ticksToSeconds is missing. Both callbacks are required for variable tempo.'
+          '[waveform-playlist] daw-editor: secondsToTicks is set but ticksToSeconds is missing. Set both callbacks, or neither: ' +
+            'without them the editor uses the tempos of the arrangement.'
         );
       }
       return this.secondsToTicks(seconds);
@@ -2711,7 +2735,8 @@ export class DawEditorElement
       if (!this.secondsToTicks && !this._warnedMissingSecondsToTicks) {
         this._warnedMissingSecondsToTicks = true;
         console.warn(
-          '[waveform-playlist] daw-editor: ticksToSeconds is set but secondsToTicks is missing. Both callbacks are required for variable tempo.'
+          '[waveform-playlist] daw-editor: ticksToSeconds is set but secondsToTicks is missing. Set both callbacks, or neither: ' +
+            'without them the editor uses the tempos of the arrangement.'
         );
       }
       return this.ticksToSeconds(ticks);
@@ -2730,7 +2755,10 @@ export class DawEditorElement
   }
   /** The arrangement's tempo in ticks of `ppqn`: none while the page gives a callback. */
   private get _songTempo(): TempoConversions | null {
-    if (this.secondsToTicks || this.ticksToSeconds) return null;
+    return this.secondsToTicks || this.ticksToSeconds ? null : this._tempoInTicks;
+  }
+  /** The arrangement's tempo in ticks of `ppqn`. */
+  private get _tempoInTicks(): SnapTempo {
     const time = this._arrangement.musicalTime;
     const ppqn = this._ppqn;
     const read = this._tempoRead;
@@ -2743,7 +2771,7 @@ export class DawEditorElement
   private _tempoRead: {
     readonly time: MusicalTime;
     readonly ppqn: number;
-    readonly tempo: TempoConversions;
+    readonly tempo: SnapTempo;
   } | null = null;
   /**
    * The playhead's time the drawn width was last asked to reach: the playing
@@ -7812,6 +7840,11 @@ export class DawEditorElement
     return this._clipBox(clip, this.effectiveSampleRate, spp).width;
   }
 
+  /** @internal The box of a clip at these times, at the zoom that is drawn. */
+  _drawnBox(clip: DrawnTimes) {
+    return this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
+  }
+
   /** @internal Whether the pixels of one clip can be of different lengths. */
   get _hasTempoSegments(): boolean {
     const isSteady = this._songTempos.length < 2 && !this.secondsToTicks;
@@ -7909,8 +7942,10 @@ export class DawEditorElement
     const pixelsPerSecond = this.effectiveSampleRate / this._exactSpp;
     const axis = scaleMode === 'beats' ? { ticksPerPixel } : { pixelsPerSecond };
     return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () => {
-      const { clipLeft } = this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
-      return beatPixels(clip, axis, songTempoOf(this._arrangement), clipLeft);
+      // In the ticks its box is counted in: before an adapter says the ppqn, those
+      // of the editor and of the arrangement can be two.
+      const tempo = scaleMode === 'beats' ? this._tempoInTicks : songTempoOf(this._arrangement);
+      return beatPixels(clip, axis, tempo, this._drawnBox(clip).clipLeft);
     });
   }
 
@@ -8151,12 +8186,15 @@ export class DawEditorElement
                           const option = this._clipOption(committed, t.track, tabStopId);
                           const { clipLeft, width } = this._clipBox(clip, sr, spp);
                           const source = this._clipSources.get(clip.id);
-                          const tempoPeaks = source && this._tempoPeaks(clip, source);
-                          // The part a held key has trimmed the clip to, of the peaks there are.
-                          const isTrimmed = clip.duration !== committed.duration;
+                          // Where a drag shows it: the drag sets the box, and a render
+                          // for something else hands the notes and peaks over again.
+                          const shown = this._clipPointer.trimmedTimes(clip.id) ?? clip;
+                          const tempoPeaks = source && this._tempoPeaks(shown, source);
+                          // The part it is trimmed to, of the peaks there are.
+                          const isTrimmed = shown.duration !== committed.duration;
                           const trimmedPeaks =
                             isTrimmed && !tempoPeaks
-                              ? this._reextractClipPeaks(clip.id, clip)
+                              ? this._reextractClipPeaks(clip.id, shown)
                               : null;
                           const peakData =
                             trimmedPeaks ??
@@ -8212,7 +8250,7 @@ export class DawEditorElement
                                   .midiNotes=${clip.midiNotes ?? []}
                                   .length=${width}
                                   .waveHeight=${chH * channels.length}
-                                  .pixelAtBeat=${this._pixelAtBeat(clip)}
+                                  .pixelAtBeat=${this._pixelAtBeat(shown)}
                                   .visibleStart=${this._viewport.visibleStart}
                                   .visibleEnd=${this._viewport.visibleEnd}
                                   .originX=${clipLeft}

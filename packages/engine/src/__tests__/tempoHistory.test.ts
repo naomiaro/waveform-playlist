@@ -419,8 +419,121 @@ describe('tempos in the undo history', () => {
     arrangement.addTrack(far, { undoable: false });
     arrangement.undo();
     expect(takeWarning()).toContain('undo: Track "far"');
-    expect([bpm(), arrangement.canUndo]).toEqual([2 ** 14, true]);
+    expect([bpm(), arrangement.canUndo]).toEqual([2 ** 14, false]);
+    arrangement.removeTrack('far', { undoable: false });
+    expect(arrangement.canUndo).toBe(true);
   });
+
+  it('an undo, a redo and an abort are told once, with everything in place', () => {
+    const { arrangement, adapter, now, load } = setup();
+    const told: unknown[] = [];
+    arrangement.subscribe(({ type, edit, removedTrackIds }) => {
+      const { canUndo, canRedo } = arrangement;
+      told.push([type, edit?.kind, edit?.step, removedTrackIds, now(), canUndo, canRedo]);
+    });
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.addTrack(track('B', 0), { undoable: true });
+    told.length = 0;
+    arrangement.abortTransaction();
+    expect(told).toEqual([['recompute', undefined, undefined, ['B'], BEFORE, false, false]]);
+    expect(adapter.log.slice(-2)).toEqual(['time', 'tracks 1']);
+
+    load();
+    arrangement.undo();
+    told.length = 0;
+    arrangement.undo();
+    expect(told).toEqual([['recompute', 'tempoChange', 'undone', undefined, BEFORE, false, true]]);
+    told.length = 0;
+    arrangement.redo();
+    expect(told).toEqual([
+      ['recompute', 'tempoChange', 'redone', undefined, TRACKS_UNDONE, true, true],
+    ]);
+  });
+
+  it('an abort of a transaction that set nothing but a tempo is told once', () => {
+    const { arrangement, now } = setup();
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    const told: string[] = [];
+    arrangement.subscribe(({ type }) => told.push(type));
+    arrangement.abortTransaction();
+    expect([told, now()]).toEqual([['recompute'], BEFORE]);
+  });
+
+  it('an adapter that takes one track at a time has the tracks and the mix of an undo', () => {
+    const arrangement = createArrangement({ musicalTime: time(120) });
+    const held = new Set<string>();
+    const volumes = new Map<string, number>();
+    const adapter = {
+      ...mapAdapter(),
+      setTracks: (tracks: readonly { id: string; volume: number }[]) => {
+        held.clear();
+        for (const { id, volume } of tracks) {
+          held.add(id);
+          volumes.set(id, volume);
+        }
+      },
+      addTrack: ({ id }: { id: string }) => void held.add(id),
+      removeTrack: (id: string) => void held.delete(id),
+      updateTrack: (id: string) => {
+        if (!held.has(id)) throw new Error(`told of ${id}, which it does not have`);
+      },
+      setTrackVolume: (id: string, volume: number) => void volumes.set(id, volume),
+    };
+    new EditorEngine({ arrangement, adapter });
+    arrangement.addTrack(track('A'));
+    arrangement.addTrack(track('C', 0));
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.addTrack(track('B', 0), { undoable: true });
+    arrangement.removeTrack('C');
+    arrangement.setTrackVolume('A', 0.25);
+    arrangement.abortTransaction();
+    expect([...held].sort()).toEqual(['A', 'C']);
+    expect(volumes.get('A')).toBe(1);
+
+    arrangement.beginTransaction();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    arrangement.setTrackVolume('A', 0.25);
+    arrangement.abortTransaction();
+    expect(volumes.get('A')).toBe(1);
+  });
+
+  it('an edit made as the undo is told is not what the undo takes back', () => {
+    const { arrangement, bpm } = setup();
+    arrangement.setMusicalTime(time(60), { undoable: true });
+    const stop = arrangement.subscribe(({ type }) => {
+      if (type === 'recompute') arrangement.setTrackVolume('A', 0.5);
+    });
+    arrangement.undo();
+    stop();
+    expect([bpm(), arrangement.getMixer().get('A')?.volume]).toEqual([120, 0.5]);
+    arrangement.undo();
+    expect([bpm(), arrangement.getMixer().get('A')?.volume]).toEqual([120, 1]);
+  });
+
+  it.each(['undo', 'redo'] as const)(
+    'an adapter that throws in an %s: the step is made',
+    (call) => {
+      const { arrangement, adapter, bpm } = setup();
+      arrangement.setMusicalTime(time(60), { undoable: true });
+      if (call === 'redo') arrangement.undo();
+      const send = vi.spyOn(adapter, 'setTracks').mockImplementation(() => {
+        throw new Error('adapter');
+      });
+      expect(() => arrangement[call]()).toThrow('adapter');
+      send.mockRestore();
+      const isUndone = call === 'undo';
+      expect([bpm(), arrangement.canUndo, arrangement.canRedo]).toEqual([
+        isUndone ? 120 : 60,
+        !isUndone,
+        isUndone,
+      ]);
+      arrangement[isUndone ? 'redo' : 'undo']();
+      expect(bpm()).toBe(isUndone ? 60 : 120);
+    }
+  );
 
   it('an abort: a clip that goes with the tempo may be past the limit at the one before', () => {
     const { arrangement, now } = setup();

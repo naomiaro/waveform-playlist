@@ -174,6 +174,91 @@ describe('another engine', () => {
     ]);
   });
 
+  it.each([192, 960])(
+    'a start in ticks and a length in seconds, before a first engine at %i',
+    (ppqn) => {
+      const arrangement = createArrangement({
+        tracks: [track([clip('a', { startTick: 1920, duration: 1, offset: 0.25 })])],
+      });
+      setTempos(arrangement, [{ tick: 0, bpm: 100 }]);
+      new EditorEngine({ arrangement, ppqn });
+      // A second at 120 bpm is two beats.
+      expect(ticks(arrangement)).toEqual([[1920, 2 * ppqn, ppqn / 2]]);
+    }
+  );
+
+  it('a left trim before a first engine cuts what it says', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 1920, durationTicks: 1920 })])],
+    });
+    // Two beats at an assumed 960, of which half a one is cut.
+    arrangement.trimClip('a', 'left', 0.25);
+    setTempos(arrangement, [{ tick: 0, bpm: 100 }]);
+    new EditorEngine({ arrangement, ppqn: 480 });
+    expect(ticks(arrangement)).toEqual([[2160, 1680, 240]]);
+  });
+
+  it('another ppqn at the same tempo moves the clips given in ticks, before any engine', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { startTick: 7680, durationTicks: 960 })])],
+    });
+    const told = vi.fn();
+    arrangement.subscribe(({ type }) => told(type));
+    expect(seconds(arrangement)).toEqual([[4, 0.5, 0]]);
+    arrangement.setMusicalTime({ ppqn: 480, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    expect(seconds(arrangement)).toEqual([[8, 1, 0]]);
+    expect(told.mock.calls).toEqual([['recompute']]);
+    arrangement.updateTrack('M', (held) => ({ ...held, clips: held.clips.map((c) => ({ ...c })) }));
+    expect(seconds(arrangement)).toEqual([[8, 1, 0]]);
+    arrangement.moveClip('a', 0.25);
+    expect(seconds(arrangement)).toEqual([[8.25, 1, 0]]);
+  });
+
+  it('clips that touch in seconds go on touching over tempo changes, before any engine', () => {
+    for (let i = 0; i < 200; i++) {
+      const arrangement = createArrangement({
+        tracks: [track([clip('a', { start: 0.1 + i / 7, duration: 1 + i / 13 })])],
+      });
+      setTempos(arrangement, [{ tick: 0, bpm: 61 + i / 3 }]);
+      const [first] = clipsOf(arrangement);
+      const second = clip('b', { start: first.start + first.duration, duration: 1 });
+      arrangement.updateTrack('M', (held) => ({ ...held, clips: [...held.clips, second] }));
+      setTempos(arrangement, [{ tick: 0, bpm: 171 - i / 3 }]);
+      const [a, b] = clipsOf(arrangement);
+      expect(clipEndUnits(a)).toBe(clipTimeUnits(b.start));
+    }
+  });
+
+  it('clips a gap apart are not joined before any engine, and a ppqn can put none past the limit', () => {
+    const arrangement = createArrangement({
+      tracks: [
+        track([clip('a', { start: 0, duration: 1 }), clip('b', { start: 1.5, duration: 1 })]),
+      ],
+    });
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    expect(seconds(arrangement)).toEqual([
+      [0, 2, 0],
+      [3, 2, 0],
+    ]);
+    const far = clip('far', { startTick: 2 ** 21 * 1920, durationTicks: 960 });
+    const other = createArrangement({ tracks: [track([far])] });
+    const at = (ppqn: number) => ({ ppqn, tempos: [{ tick: 0, bpm: 120 }], meters: [] });
+    expect(() => other.setMusicalTime(at(240))).toThrow(RangeError);
+    expect(seconds(other)[0][0]).toBe(2 ** 21);
+  });
+
+  it('an object from before the first engine, given back after a tempo change, is where that clip is', () => {
+    const arrangement = createArrangement({
+      tracks: [track([clip('a', { start: 2, duration: 1 })])],
+    });
+    const [old] = arrangement.getTracks();
+    new EditorEngine({ arrangement, ppqn: 960 });
+    setTempos(arrangement, [{ tick: 0, bpm: 60 }]);
+    const now = ticks(arrangement);
+    arrangement.updateTrack('M', { ...old, name: 'renamed' });
+    expect(ticks(arrangement)).toEqual(now);
+  });
+
   it('keeps a place between two ticks also for a copy that says it in seconds', () => {
     const { arrangement, engine } = setup([
       clip('a', { startTick: 1003, durationTicks: 777, offsetTicks: 501 }),

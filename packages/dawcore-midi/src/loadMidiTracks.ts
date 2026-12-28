@@ -55,7 +55,7 @@ export interface LoadMidiTracksOptions {
   flatten?: boolean;
   /**
    * Where the clips start on the timeline, in seconds: 0 or more (default 0). They
-   * start on the nearest tick of the file, which is within a few milliseconds.
+   * start on the nearest tick of the file, which is within half a tick of the file.
    */
   start?: number;
   /** Clip duration in seconds, above 0 (default: to the end of the track's last note, at the song's tempo). */

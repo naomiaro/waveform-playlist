@@ -690,6 +690,7 @@ describe('<daw-editor>.loadMidi', () => {
   });
 
   describe('the tempos of the file', () => {
+    const FOUR = { tick: 0, numerator: 4, denominator: 4 };
     const bpms = () => editor.arrangement!.musicalTime.tempos.map(({ bpm }) => bpm);
     const names = () => editor.tracks.map((t) => t.name);
     const load = (options?: MidiLoadOptions) => {
@@ -719,6 +720,64 @@ describe('<daw-editor>.loadMidi', () => {
       editor.arrangement = createArrangement({ tracks: [createTrack({ name: 'V', clips: [] })] });
       await load();
       expect(bpms()).toEqual([]);
+    });
+
+    it("musicalTime: 'replace' in a song that has a tempo, 'keep' in one that has none", async () => {
+      await load({ musicalTime: 'keep' });
+      expect([bpms(), names()]).toEqual([[], ['Track 1', 'Track 2']]);
+      await load({ musicalTime: 'replace' });
+      expect([bpms(), names().length]).toEqual([[90], 4]);
+      editor.undo();
+      expect([bpms(), names().length]).toEqual([[90], 2]);
+      editor.undo();
+      expect([bpms(), names().length]).toEqual([[], 2]);
+    });
+
+    it('a musicalTime that is none of the three rejects, and adds nothing', async () => {
+      const refused = load({ musicalTime: 'always' as 'keep' });
+      await expect(refused).rejects.toThrow(/musicalTime must be .* got .*always/);
+      expect([bpms(), names()]).toEqual([[], []]);
+    });
+
+    it.each([
+      ['bpm 120', () => (editor.bpm = 120), 120, '3/4'],
+      ['4/4', () => (editor.timeSignature = [4, 4]), 90, '4/4'],
+      ['4/4 as a list', () => (editor.meterEntries = [FOUR]), 90, '4/4'],
+      ['no list', () => (editor.meterEntries = null as never), 90, '3/4'],
+      ['no time signature, by null', () => (editor.timeSignature = null as never), 90, '3/4'],
+      ['7/8', () => (editor.timeSignature = [7, 8]), 90, '7/8'],
+      ['no bpm, by null', () => (editor.bpm = null as never), 90, '3/4'],
+    ])('the page set %s: the file brings only the rest', async (_name, set, bpm, meter) => {
+      set();
+      const loaded = makeLoaded({ bpm: 90 });
+      const meters = [{ tick: 0, numerator: 3, denominator: 4 }];
+      const musicalTime = { ...loaded.musicalTime, meters };
+      mockLoad.mockResolvedValueOnce({ ...loaded, musicalTime });
+      await editor.loadMidi('/midi/slow.mid');
+      expect([editor.bpm, editor.timeSignature.join('/')]).toEqual([bpm, meter]);
+    });
+
+    it('stay for the tracks another load has brought in at them, when their own load fails', async () => {
+      const original = editor._addTrack.bind(editor);
+      let calls = 0;
+      let otherIsIn = () => {};
+      const isOtherIn = new Promise<void>((resolve) => (otherIsIn = resolve));
+      editor._addTrack = vi.fn(async (config, options, group) => {
+        calls += 1;
+        const id = original(config, options, group);
+        if (calls !== 2) return id;
+        editor.removeTrack(await id);
+        await isOtherIn;
+        throw new Error('track 2 failed');
+      });
+      const failing = expect(load()).rejects.toThrow('track 2 failed');
+      // Two imports of a mocked module at once: the second gets the real one.
+      await vi.waitFor(() => expect(mockLoad).toHaveBeenCalled());
+      mockLoad.mockResolvedValueOnce(makeLoaded({ bpm: 60, tracks: 1 }));
+      await editor.loadMidi('/midi/other.mid');
+      otherIsIn();
+      await failing;
+      expect([bpms(), names()]).toEqual([[90], ['Track 1']]);
     });
 
     it('of a load with undoable: false make no undo step', async () => {
