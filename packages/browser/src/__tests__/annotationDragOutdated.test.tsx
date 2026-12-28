@@ -2,14 +2,14 @@
 //
 // An annotation's edge held while the zoom changes, or let go where the page has
 // hidden it, goes back as with Escape, as a held clip does (`dragOutdated.ts`), with
-// the neighbour it carried. The same in a list in seconds and in one in ticks.
+// the neighbour it carried. The same in a list in seconds and in one in beats.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
 import React, { use } from 'react';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { useZoom } from '../contexts/providerContexts';
-import { inTicks, mountDragBench } from './helpers/annotationDragBench';
+import { inBeats, mountDragBench } from './helpers/annotationDragBench';
 
 const inSeconds = (id: string, start: number, end: number): AnnotationData => ({
   id,
@@ -19,7 +19,7 @@ const inSeconds = (id: string, start: number, end: number): AnnotationData => ({
 });
 const LISTS = {
   seconds: [inSeconds('a', 1, 2), inSeconds('b', 2, 3)],
-  ticks: [inTicks('a', 960, 1920), inTicks('b', 1920, 2880)],
+  beats: [inBeats('a', 1, 2), inBeats('b', 2, 3)],
 };
 const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
 
@@ -36,7 +36,7 @@ afterEach(async () => {
   document.body.innerHTML = '';
 });
 
-describe.each(['seconds', 'ticks'] as const)('a held edge in a list in %s', (unit) => {
+describe.each(['seconds', 'beats'] as const)('a held edge in a list in %s', (unit) => {
   describe.each([true, false])('(preview: %s)', (hasPreview) => {
     async function held(children?: React.ReactNode) {
       const bench = await mountDragBench({ list: LISTS[unit], hasPreview, children });

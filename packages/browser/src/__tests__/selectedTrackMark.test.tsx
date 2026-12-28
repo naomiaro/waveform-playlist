@@ -48,7 +48,6 @@ const track = (id: string, name: string) =>
 
 const adapter = {
   audioContext: { currentTime: 0, sampleRate: 48000, state: 'running', outputLatency: 0 },
-  ppqn: 960,
   async init() {},
   setTracks() {},
   addTrack() {},

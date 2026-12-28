@@ -78,7 +78,6 @@ export function recordingAdapter(
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {
       calls.push({ method: 'init', args: [] });
     },

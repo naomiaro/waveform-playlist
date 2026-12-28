@@ -2,5 +2,5 @@
 import type { MusicalTime } from '@waveform-playlist/core';
 import { songTempoOf } from '@waveform-playlist/engine';
 
-export const MUSICAL_TIME: MusicalTime = { ppqn: 960, tempos: [], meters: [] };
+export const MUSICAL_TIME: MusicalTime = { tempos: [], meters: [] };
 export const TEMPO = songTempoOf({ musicalTime: MUSICAL_TIME });

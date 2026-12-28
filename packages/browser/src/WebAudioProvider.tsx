@@ -241,7 +241,7 @@ export interface WebAudioProviderProps {
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
    * The provider publishes what it holds and keeps no copy; it writes one
-   * thing, the seconds of tick-based annotations at the engine's tempo
+   * thing, the seconds of beat-based annotations at the arrangement's tempo
    * (#1099). Without it there are no annotations.
    */
   annotationStore?: AnnotationStore;
@@ -579,7 +579,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     isLoopEnabledRef,
     seedLoop,
   } = useLoopState({ engineRef, arrangement });
-  const deriveAnnotationSeconds = useAnnotationSeconds({ annotationStore, arrangement, engineRef });
+  useAnnotationSeconds({ annotationStore, arrangement });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
@@ -807,7 +807,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         // A new engine is at 0: its own play starts at the cursor.
         const { cursor } = playback.getSnapshot();
         if (cursor !== 0) engine.seek(cursor);
-        deriveAnnotationSeconds(engine);
       },
       follow: (engine) => {
         // What the app does with the engine itself (#1297), and the engine's own

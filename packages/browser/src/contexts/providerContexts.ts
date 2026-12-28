@@ -18,8 +18,8 @@ import type {
   AnnotationData,
   AnnotationShortcutMap,
   AnnotationStore,
-  AnnotationTempo,
   DecidedPanLaw,
+  SongTempo,
   TrackId,
   ClipId,
 } from '@waveform-playlist/core';
@@ -476,7 +476,7 @@ export interface EngineRefsContextValue {
 }
 
 /** Loop region in seconds (separate from selection). It stays on its beats:
- *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by ticks. */
+ *  a tempo change on the engine moves loopStart and loopEnd, as it moves clips placed by beats. */
 export interface LoopContextValue {
   isLoopEnabled: boolean;
   loopStart: number;
@@ -607,10 +607,10 @@ export interface PlayoutAdapterSource {
    */
   onLeaves(listener: () => void): () => void;
   /**
-   * The tempo of the engine in place, as it is now: what an edit of a
-   * tick-based annotation counts with. `null` while there is no engine.
+   * The tempos of the arrangement as they are now: what an edit of a beat-based
+   * annotation counts with.
    */
-  tempo(): AnnotationTempo | null;
+  tempo(): SongTempo;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**

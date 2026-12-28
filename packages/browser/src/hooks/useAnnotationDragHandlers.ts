@@ -1,5 +1,5 @@
 import React from 'react';
-import { warnNoTempo } from '../utils/annotationTickBased';
+import { warnNoTempo } from '../utils/annotationBeatBased';
 import { flushSync } from 'react-dom';
 import type { DragStartEvent, DragMoveEvent, DragEndEvent } from '@dnd-kit/abstract';
 import type { DragDropManager } from '@dnd-kit/dom';
@@ -354,7 +354,7 @@ export function useAnnotationDragHandlers({
       // By id: the store can hold another order than the boxes on the screen.
       const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
       if (!edges) return;
-      if (edges.from.tick !== null && !adapters?.tempo()) {
+      if (edges.from.beat !== null && !adapters) {
         warnNoTempo(edges.id);
         stopDrag(manager);
         return;
@@ -399,7 +399,7 @@ export function useAnnotationDragHandlers({
         // The view is even in seconds, in both scale modes.
         by: { seconds: (rawDeltaX * samplesPerPixel) / sampleRate },
         tempo,
-        snap: edgeSnap?.(tempo?.ppqn),
+        snap: edgeSnap,
         linkEndpoints,
         duration,
       });

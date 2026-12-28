@@ -423,17 +423,17 @@ describe('AnnotationText: an id edit keeps the row', () => {
     }
   );
 
-  it('a tick-based list: the edited annotation is found by its ticks', () => {
-    // The seconds of a tick-based list can be the same for every annotation.
-    const ticks = (id: string, startTick: number): AnnotationData => ({
+  it('a beat-based list: the edited annotation is found by its beats', () => {
+    // The seconds of a beat-based list can be the same for every annotation.
+    const beats = (id: string, startBeat: number): AnnotationData => ({
       id,
       start: 0,
       end: 0,
-      startTick,
-      endTick: startTick + 10,
+      startBeat,
+      endBeat: startBeat + 10,
       lines: [id],
     });
-    const store = createAnnotationStore([ticks('A', 0), ticks('B', 10), ticks('c', 20)], {
+    const store = createAnnotationStore([beats('A', 0), beats('B', 10), beats('c', 20)], {
       beforeChange: (next) => next.map(lower),
     });
     const { container } = render(<StoredList store={store} />);

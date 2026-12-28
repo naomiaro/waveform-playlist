@@ -75,10 +75,9 @@ const PIXELS_PER_SECOND = SAMPLE_RATE / SPP;
 
 /** 120 bpm, and 60 from beat 4 (2 s): a beat there is a whole second. */
 const SLOWER = {
-  ppqn: 960,
   tempos: [
-    { tick: 0, bpm: 120 },
-    { tick: 4 * 960, bpm: 60 },
+    { beat: 0, bpm: 120 },
+    { beat: 4, bpm: 60 },
   ],
   meters: [],
 };
@@ -86,8 +85,8 @@ const SLOWER = {
 const midi = (id: string, startBeat: number, beats: number): NewMidiClip => ({
   id,
   midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }],
-  startTick: startBeat * 960,
-  durationTicks: beats * 960,
+  startBeat,
+  durationBeats: beats,
 });
 
 /** `b` is from beat 1 to 3 (0.5 to 1.5 s); `c` begins at beat 10 (8 s). */
@@ -177,21 +176,21 @@ describe('the move of a MIDI clip', () => {
     expect(seen.drawn.b).toMatchObject({ startSample: 96000, durationSamples: 96000 });
     expect(seen.drawn.b.beats).toEqual([0, 48, 96]);
     // Not in the arrangement yet.
-    expect(clipOf('b')).toMatchObject({ startTick: 960, duration: 1 });
+    expect(clipOf('b')).toMatchObject({ startBeat: 1, duration: 1 });
 
     const held = preview()!;
     seen.log.length = 0;
     dispatch('onDragEnd', moveEvent(1.5 * PIXELS_PER_SECOND));
     expect(preview()).toBeNull();
-    const { start, duration, offset, startTick, durationTicks } = clipOf('b') as MidiClip;
-    expect({ start, duration, offset, startTick, durationTicks }).toEqual({
+    const { start, duration, offset, startBeat, durationBeats } = clipOf('b') as MidiClip;
+    expect({ start, duration, offset, startBeat, durationBeats }).toEqual({
       start: held.start,
       duration: held.duration,
       offset: held.offset,
-      startTick: held.startTick,
-      durationTicks: held.durationTicks,
+      startBeat: held.startBeat,
+      durationBeats: held.durationBeats,
     });
-    expect(startTick).toBe(4 * 960);
+    expect(startBeat).toBe(4);
     // No render of the drop drew the clip where it was before, or in another length.
     for (const drawn of seen.log) {
       expect(drawn).toMatchObject({ startSample: 96000, durationSamples: 96000 });
@@ -204,7 +203,7 @@ describe('the move of a MIDI clip', () => {
     dispatch('onDragStart', moveEvent(0));
     await moveBy(0, 1.5 * PIXELS_PER_SECOND);
     await act(async () => {
-      const tempos = [SLOWER.tempos[0], { tick: 4 * 960, bpm: 30 }];
+      const tempos = [SLOWER.tempos[0], { beat: 4, bpm: 30 }];
       arrangement.setMusicalTime({ ...SLOWER, tempos });
     });
     expect(seen.drawn.b).toMatchObject({ startSample: 96000, durationSamples: 192000 });
@@ -268,7 +267,7 @@ describe('the move of a MIDI clip', () => {
     });
     expect(preview()).toBeNull();
     expect(seen.drawn.b).toMatchObject({ startSample: 24000, durationSamples: 48000 });
-    expect(clipOf('b')).toMatchObject({ startTick: 960 });
+    expect(clipOf('b')).toMatchObject({ startBeat: 1 });
   });
 
   it('a handler that hands on the event alone draws the move before', async () => {
@@ -309,20 +308,20 @@ describe('the move of a MIDI clip', () => {
 });
 
 describe('the trim of a MIDI clip', () => {
-  it('previews the ticks and the notes the release gives it', async () => {
+  it('previews the beats and the notes the release gives it', async () => {
     await mount();
     dispatch('onDragStart', trimEvent(0));
     // Half a second: a beat here.
     dispatch('onDragMove', trimEvent(24));
     const held = preview()!;
-    expect(held).toMatchObject({ startTick: 1920, durationTicks: 960, offsetTicks: 960 });
+    expect(held).toMatchObject({ startBeat: 2, durationBeats: 1, offsetBeats: 1 });
     expect(seen.drawn.b.beats).toEqual([-24, 0, 24]);
     dispatch('onDragEnd', trimEvent(24));
     expect(preview()).toBeNull();
-    const { start, duration, offset, startTick, durationTicks, offsetTicks } = clipOf(
+    const { start, duration, offset, startBeat, durationBeats, offsetBeats } = clipOf(
       'b'
     ) as MidiClip;
-    expect(held).toMatchObject({ start, duration, offset, startTick, durationTicks, offsetTicks });
+    expect(held).toMatchObject({ start, duration, offset, startBeat, durationBeats, offsetBeats });
     expect(seen.drawn.b.beats ?? [-24, 0, 24]).toEqual([-24, 0, 24]);
   });
 });
@@ -333,7 +332,7 @@ describe('the trim of a MIDI clip under another tempo', () => {
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(24));
     await act(async () => {
-      arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+      arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
     });
     const held = preview()!;
     dispatch('onDragEnd', trimEvent(24));
@@ -350,7 +349,7 @@ describe('at rest', () => {
   it('a tempo change moves the clip and its notes', async () => {
     await mount();
     await act(async () => {
-      arrangement.setMusicalTime({ ppqn: 960, tempos: [{ tick: 0, bpm: 60 }], meters: [] });
+      arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
     });
     expect(seen.drawn.b).toMatchObject({ startSample: 48000, durationSamples: 96000 });
     expect(seen.drawn.b.beats).toEqual([0, 48, 96]);

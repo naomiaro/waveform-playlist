@@ -28,7 +28,7 @@ import {
 } from '../contexts/providerContexts';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useDragSensors } from '../hooks/useDragSensors';
-import { inTicks, mountDragBench } from './helpers/annotationDragBench';
+import { inBeats, mountDragBench } from './helpers/annotationDragBench';
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager;
@@ -135,8 +135,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const LIST = [inTicks('a', 960, 1920), inTicks('b', 1920, 2880)];
-const ends = (list: readonly AnnotationData[]) => list.map((a) => [a.startTick, a.endTick]);
+const LIST = [inBeats('a', 1, 2), inBeats('b', 2, 3)];
+const ends = (list: readonly AnnotationData[]) => list.map((a) => [a.startBeat, a.endBeat]);
 
 describe.each([
   ['the built-in lane', Lane],
@@ -165,8 +165,8 @@ describe.each([
     await pointer('pointermove', 150, 1, document);
     expect(isDragging()).toBe(true);
     expect(ends(bench.shown())).toEqual([
-      [960, 2400],
-      [2400, 2880],
+      [1, 2.5],
+      [2.5, 3],
     ]);
     return bench;
   }
@@ -226,7 +226,7 @@ describe.each([
       ({ store }) =>
         act(() =>
           store.update((list) =>
-            list.map((a) => (a.id === 'a' ? { ...a, startTick: 480, start: 0.5 } : a))
+            list.map((a) => (a.id === 'a' ? { ...a, startBeat: 0.5, start: 0.5 } : a))
           )
         ),
     ],
@@ -260,7 +260,7 @@ describe.each([
     expect(ends(store.getAnnotations())).toEqual(ends(LIST));
   });
 
-  it('a list in ticks without an engine: no drag, with a warning', async () => {
+  it('a list in beats without an engine is dragged by the tempos of the song', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { view, engine, store } = await mount();
     act(() => view.update({ createAdapter: () => new Promise(() => {}) }));
@@ -269,10 +269,10 @@ describe.each([
     await press();
     await pointer('pointermove', 120, 1, document);
     await pointer('pointermove', 150, 1, document);
-    expect(isDragging()).toBe(false);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(isDragging()).toBe(true);
     await release();
-    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    expect(warn).not.toHaveBeenCalled();
+    expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
   });
 
   it('a second press after a cancelled one drags again', async () => {
@@ -284,7 +284,7 @@ describe.each([
     await pointer('pointermove', 120, 1, document);
     await pointer('pointermove', 150, 1, document);
     await release();
-    expect(ends(store.getAnnotations())[0]).toEqual([960, 2400]);
+    expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
   });
 });
 

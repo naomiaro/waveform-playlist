@@ -137,8 +137,8 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
   });
 
   it.each([
-    ['a tempo', { tempos: [{ tick: 0, bpm: 90 }], meters: [] }],
-    ['a time signature', { tempos: [], meters: [{ tick: 0, numerator: 3, denominator: 4 }] }],
+    ['a tempo', { tempos: [{ beat: 0, bpm: 90 }], meters: [] }],
+    ['a time signature', { tempos: [], meters: [{ beat: 0, numerator: 3, denominator: 4 }] }],
   ])('%s set on the arrangement cancels it too', (_name, time) => {
     const { arrangement, drawn } = mount(true);
     act(() => arrangement.setMusicalTime(time));
@@ -683,14 +683,14 @@ describe('useAnnotationDragHandlers', () => {
       (withPreview) => {
         const put = (fields: Partial<AnnotationData>) => (c: readonly AnnotationData[]) =>
           c.map((a) => (a.id === 'a' ? { ...a, ...fields } : a));
-        const toTicks = (c: readonly AnnotationData[]) =>
-          c.map((a) => ({ ...a, startTick: a.start * 960, endTick: a.end * 960 }));
+        const toBeats = (c: readonly AnnotationData[]) =>
+          c.map((a) => ({ ...a, startBeat: a.start, endBeat: a.end }));
 
         it.each<[string, (c: readonly AnnotationData[]) => readonly AnnotationData[]]>([
           ['its dragged edge', put({ end: 0.7 })],
           ['its other edge', put({ start: 0.2 })],
-          ['a lone tick', put({ startTick: 0 })],
-          ['the list to ticks', toTicks],
+          ['a lone beat', put({ startBeat: 0 })],
+          ['the list to beats', toBeats],
         ])('%s', (_, change) => {
           const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
           for (const canceled of [true, false]) {
@@ -927,13 +927,13 @@ describe('useAnnotationDragHandlers', () => {
       expect(byId(store, 'b')).toMatchObject({ start: 6, end: 7 });
     });
 
-    it('a tick-based annotation shows no preview outside a provider: the drag does not start, one warning', () => {
+    it('a beat-based annotation shows no preview outside a provider: the drag does not start, one warning', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const ticks = [
-        { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
-        { ...annotation('b', 2, 3), startTick: 1920, endTick: 2880 },
+      const beats = [
+        { ...annotation('a', 0, 1), startBeat: 0, endBeat: 1 },
+        { ...annotation('b', 2, 3), startBeat: 2, endBeat: 3 },
       ];
-      const { run, store, preview } = setupStore({ list: ticks, preview: true });
+      const { run, store, preview } = setupStore({ list: beats, preview: true });
       const before = store.getAnnotations();
       run((h) => h.onDragStart(startEvent(0, 'end')));
       run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
@@ -944,21 +944,21 @@ describe('useAnnotationDragHandlers', () => {
       warn.mockRestore();
     });
 
-    it('a tick-based annotation is not dragged outside a provider: one warning, and the store keeps its list', () => {
+    it('a beat-based annotation is not dragged outside a provider: one warning, and the store keeps its list', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const ticks = [
-        { ...annotation('a', 0, 1), startTick: 0, endTick: 960 },
-        { ...annotation('b', 2, 3), startTick: 1920, endTick: 2880 },
+      const beats = [
+        { ...annotation('a', 0, 1), startBeat: 0, endBeat: 1 },
+        { ...annotation('b', 2, 3), startBeat: 2, endBeat: 3 },
       ];
-      const { run, store } = setupStore({ list: ticks });
+      const { run, store } = setupStore({ list: beats });
       const before = store.getAnnotations();
       run((h) => h.onDragStart(startEvent(0, 'end')));
       run((h) => h.onDragMove(moveEvent(0, 'end', 50)));
       run((h) => h.onDragEnd(endEvent(false)));
       expect(store.getAnnotations()).toBe(before);
       expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-        '[waveform-playlist] annotation "a" is tick-based, and there is no tempo to move its ticks ' +
-          'by: that needs a WebAudioProvider whose engine is ready. The change is refused.',
+        '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats ' +
+          'by: that needs a WebAudioProvider. The change is refused.',
       ]);
       warn.mockRestore();
     });

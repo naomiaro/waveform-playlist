@@ -6,7 +6,7 @@ import { useMusicalTime } from '../hooks/useMusicalTime';
 import * as webAudio from '../web-audio';
 import { makeClip, makeTrack } from './trimPreviewFixtures';
 
-const at = (bpm: number) => ({ ppqn: 960, tempos: [{ tick: 0, bpm }], meters: [] });
+const at = (bpm: number) => ({ tempos: [{ beat: 0, bpm }], meters: [] });
 
 describe('useMusicalTime', () => {
   it('gives the tempo of an arrangement with no tracks, and follows it', () => {
@@ -14,7 +14,7 @@ describe('useMusicalTime', () => {
     const { result } = renderHook(() => useMusicalTime(arrangement));
     expect(result.current).toBe(arrangement.musicalTime);
     act(() => arrangement.setMusicalTime(at(90), { undoable: true }));
-    expect(result.current.tempos).toMatchObject([{ tick: 0, bpm: 90 }]);
+    expect(result.current.tempos).toMatchObject([{ beat: 0, bpm: 90 }]);
     act(() => arrangement.undo());
     expect(result.current.tempos).toEqual([]);
   });

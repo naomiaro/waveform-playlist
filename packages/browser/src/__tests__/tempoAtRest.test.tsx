@@ -19,7 +19,7 @@ import {
 } from '../contexts/providerContexts';
 import { SelectionDragContext } from '../hooks/useSelectionDragTarget';
 
-const single = (bpm: number): MusicalTime => ({ tempos: [{ tick: 0, bpm }], meters: [] });
+const single = (bpm: number): MusicalTime => ({ tempos: [{ beat: 0, bpm }], meters: [] });
 
 function useProbe() {
   return {

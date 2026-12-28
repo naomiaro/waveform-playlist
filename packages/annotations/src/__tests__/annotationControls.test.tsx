@@ -49,7 +49,6 @@ type ListProp = {
 const fakeAdapter = () =>
   ({
     audioContext: { currentTime: 0, sampleRate: 44100, state: 'running', outputLatency: 0 },
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},

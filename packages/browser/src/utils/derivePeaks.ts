@@ -51,7 +51,7 @@ import type {
   ClipTrack,
   PeakData,
   PixelAtBeat,
-  SnapTempo,
+  SongTempo,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
@@ -67,7 +67,7 @@ export interface DerivePeaksOptions {
   /** The view's sample rate (the provider's). */
   sampleRate: number;
   /** The arrangement's (engine's `songTempoOf`): where the notes of a MIDI clip are drawn. */
-  tempo: SnapTempo;
+  tempo: SongTempo;
   mono: boolean;
   /** Peaks are generated for a clip that was given some, too (core's `PeaksView`). */
   regeneratePeaks?: boolean;
@@ -122,7 +122,7 @@ export interface ClipPeaksEntry {
 /** The mapping a piano roll is drawn with, and what it was made from. */
 interface PlacedNotes {
   readonly clip: TrackClip;
-  readonly tempo: SnapTempo;
+  readonly tempo: SongTempo;
   readonly pixelsPerSecond: number;
   readonly pixelAtBeat: PixelAtBeat;
 }

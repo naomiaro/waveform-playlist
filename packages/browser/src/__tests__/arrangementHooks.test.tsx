@@ -52,8 +52,8 @@ afterEach(() => {
 describe('useCreateArrangement', () => {
   it('gives the arrangement the tempos and time signatures of its options', () => {
     const musicalTime = {
-      tempos: [{ tick: 0, bpm: 90, interpolation: 'step' as const }],
-      meters: [{ tick: 0, numerator: 3, denominator: 4 }],
+      tempos: [{ beat: 0, bpm: 90, interpolation: 'step' as const }],
+      meters: [{ beat: 0, numerator: 3, denominator: 4 }],
     };
     let made: Arrangement | undefined;
     const Probe: React.FC = () => {

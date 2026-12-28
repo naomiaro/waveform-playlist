@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The seconds of a tick-based annotation follow the tempo (#1099), as in
+// The seconds of a beat-based annotation follow the tempo (#1099), as in
 // `<daw-editor>`: the rule is core's `createAnnotationSecondsSweep`, tested
 // there; here when the provider asks for it, and what it converts with.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
@@ -56,16 +56,16 @@ const Probe: React.FC = () => {
   return null;
 };
 
-/** In ticks, 960 to the beat; its seconds are those at 120 bpm. */
-const inTicks = (id: string, startTick: number, endTick: number): AnnotationData => ({
+/** In beats; its seconds are those at 120 bpm. */
+const inBeats = (id: string, startBeat: number, endBeat: number): AnnotationData => ({
   id,
-  start: startTick / 1920,
-  end: endTick / 1920,
-  startTick,
-  endTick,
+  start: startBeat / 2,
+  end: endBeat / 2,
+  startBeat,
+  endBeat,
   lines: [id],
 });
-const VERSE = inTicks('verse', 3840, 4992); // 2 to 2.6 s
+const VERSE = inBeats('verse', 4, 5.2); // 2 to 2.6 s
 
 interface MountOptions {
   make?: () => RecordingAdapter;
@@ -94,7 +94,7 @@ async function mount({
   const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
   const onError = vi.fn();
   const arrangement = testArrangement([
-    createTrack({ name: 't', timebase: 'ticks', clips: [clip] }),
+    createTrack({ name: 't', timebase: 'beats', clips: [clip] }),
   ]);
   if (musicalTime) arrangement.setMusicalTime(musicalTime);
   const view = renderWithArrangement([], {
@@ -147,22 +147,22 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe('WebAudioProvider: a tick-based annotation at another tempo', () => {
+describe('WebAudioProvider: a beat-based annotation at another tempo', () => {
   it('is where the clip on its beat is', async () => {
     const { store, clipStart } = await mount();
     act(() => engine().setTempo(140));
     expectTimes(store, [[(2 * 120) / 140, (2.6 * 120) / 140]]);
     expect(shown[0].start).toBeCloseTo(clipStart()!, 8);
-    expect(shown[0]).toMatchObject({ startTick: 3840, endTick: 4992 });
+    expect(shown[0]).toMatchObject({ startBeat: 4, endBeat: 5.2 });
     act(() => engine().setTempo(120));
     expectTimes(store, [[2, 2.6]]);
   });
 
-  it('follows a tempo at a tick as the clips do', async () => {
+  it('follows a tempo at a beat as the clips do', async () => {
     const { store } = await mount({
-      list: [inTicks('a', 1920, 3840), inTicks('b', 3840, 5760)],
+      list: [inBeats('a', 2, 4), inBeats('b', 4, 6)],
     });
-    act(() => engine().setTempo(60, 3840));
+    act(() => engine().setTempo(60, 4));
     expectTimes(store, [
       [1, 2],
       [2, 4],
@@ -182,7 +182,7 @@ describe('WebAudioProvider: a tick-based annotation at another tempo', () => {
   it('a refused tempo changes nothing', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { store } = await mount();
-    act(() => engine().setTempo(60, 3840));
+    act(() => engine().setTempo(60, 4));
     const before = store.getAnnotations();
     act(() => engine().setTempo(60)); // would replace two tempos
     expect(store.getAnnotations()).toBe(before);
@@ -190,45 +190,38 @@ describe('WebAudioProvider: a tick-based annotation at another tempo', () => {
 });
 
 describe('WebAudioProvider: when the seconds are derived', () => {
-  it('at the first engine, by the tempo the arrangement has', async () => {
-    const { store } = await mount({ musicalTime: { tempos: [{ tick: 0, bpm: 60 }], meters: [] } });
+  it('at mount, by the tempo the arrangement has', async () => {
+    const { store } = await mount({ musicalTime: { tempos: [{ beat: 0, bpm: 60 }], meters: [] } });
     expectTimes(store, [[4, 5.2]]);
   });
 
   it('at a new engine, by the tempo the arrangement got in between', async () => {
     const { store, view, rebuild, clipStart } = await mount();
     await rebuild(recordingAdapter, () =>
-      view.arrangement.setMusicalTime({ tempos: [{ tick: 0, bpm: 100 }], meters: [] })
+      view.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 100 }], meters: [] })
     );
     expectTimes(store, [[2.4, 3.12]]);
     expect(shown[0].start).toBeCloseTo(clipStart()!, 8);
   });
 
-  it('not between two engines, then by the next one, also in a store given meanwhile', async () => {
+  it('between two engines too, also in a store given meanwhile', async () => {
     const { view } = await mount();
-    let arrive!: () => void;
-    const held = new Promise<void>((resolve) => (arrive = resolve));
-    const createAdapter = async () => {
-      await held;
-      return recordingAdapter();
-    };
-    act(() => view.update({ createAdapter }));
     const next = createAnnotationStore([]);
+    act(() => view.update({ createAdapter: () => new Promise(() => {}) }));
+    expect(playoutRef.current).toBeNull();
     act(() => view.update({ annotationStore: next }));
     act(() => next.set([{ ...VERSE, start: 7, end: 8 }]));
-    expect(times(shown)).toEqual([[7, 8]]);
-    arrive();
-    await waitFor(() => expect(playoutRef.current).not.toBeNull());
-    await act(async () => {});
     expectTimes(next, [[2, 2.6]]);
+    act(() => view.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] }));
+    expectTimes(next, [[4, 5.2]]);
   });
 
-  it('for annotations the app adds or gives other ticks', async () => {
+  it('for annotations the app adds or gives other beats', async () => {
     const { store } = await mount({ list: [] });
     act(() => engine().setTempo(60));
     act(() => store.set([VERSE]));
     expectTimes(store, [[4, 5.2]]);
-    act(() => store.update((list) => list.map((a) => ({ ...a, endTick: 5760 }))));
+    act(() => store.update((list) => list.map((a) => ({ ...a, endBeat: 6 }))));
     expectTimes(store, [[4, 6]]);
   });
 
@@ -262,7 +255,7 @@ describe('WebAudioProvider: when the seconds are derived', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { store } = await mount({
       wrapper: StrictMode,
-      list: [VERSE, inTicks('far', 9600, 2 ** 22 * 960)], // past the limit at 60 bpm
+      list: [VERSE, inBeats('far', 10, 2 ** 22)], // past the limit at 60 bpm
     });
     act(() => engine().setTempo(60));
     act(() => engine().setTempo(50));
@@ -270,9 +263,9 @@ describe('WebAudioProvider: when the seconds are derived', () => {
       [4.8, 6.24],
       [5, 2 ** 21],
     ]);
-    const said = warn.mock.calls.map(String).filter((text) => text.includes('tick-to-seconds'));
+    const said = warn.mock.calls.map(String).filter((text) => text.includes('beat-to-seconds'));
     expect(said).toEqual([
-      '[waveform-playlist] annotation "far": tick-to-seconds gave 4194304 — seconds left as they are',
+      '[waveform-playlist] annotation "far": beat-to-seconds gave 4194304 — seconds left as they are',
     ]);
   });
 
@@ -313,11 +306,11 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     expect(renders).toHaveLength(0);
   });
 
-  it('a change of the app is drawn once, with the seconds of its ticks', async () => {
+  it('a change of the app is drawn once, with the seconds of its beats', async () => {
     const { store } = await mount();
     act(() => engine().setTempo(60));
     renders = [];
-    act(() => store.update((list) => [...list, inTicks('b', 5760, 6720)]));
+    act(() => store.update((list) => [...list, inBeats('b', 6, 7)]));
     expect(renders.map(times)).toEqual([
       [
         [4, 5.2],
@@ -368,7 +361,7 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     'an undo of the app has one step for each edit, under a rule that %s',
     async (_, beforeChange) => {
       const { store } = await mount({
-        list: [VERSE, inTicks('b', 5760, 6720)],
+        list: [VERSE, inBeats('b', 6, 7)],
         storeOptions: { beforeChange },
       });
       act(() => engine().setTempo(140));
@@ -425,14 +418,14 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     expectTimes(store, [[4, 5.2]]);
   });
 
-  it('a lock that compares ticks and text lets the seconds through (the sample of the upgrade guide)', async () => {
+  it('a lock that compares beats and text lets the seconds through (the sample of the upgrade guide)', async () => {
     let isLocked = true;
     const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
       a.id === b?.id &&
-      a.startTick != null &&
-      a.startTick === b.startTick &&
-      a.endTick != null &&
-      a.endTick === b.endTick &&
+      a.startBeat != null &&
+      a.startBeat === b.startBeat &&
+      a.endBeat != null &&
+      a.endBeat === b.endBeat &&
       a.lines.join('\n') === b.lines.join('\n');
     const { store } = await mount({
       storeOptions: {
@@ -446,7 +439,7 @@ describe('WebAudioProvider: what a sweep costs and what it must not break', () =
     act(() => engine().setTempo(60));
     expectTimes(store, [[4, 5.2]]);
     act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
-    act(() => store.update((list) => list.map((a) => ({ ...a, endTick: 5760 }))));
+    act(() => store.update((list) => list.map((a) => ({ ...a, endBeat: 6 }))));
     act(() => store.set([]));
     expectTimes(store, [[4, 5.2]]);
     expect(shown[0].lines).toEqual(VERSE.lines);

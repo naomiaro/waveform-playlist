@@ -22,8 +22,8 @@ import { useClipInteraction, type SnapFunction } from '../contexts/ClipInteracti
 /** Why a value gives no snap, when the app should hear about it. */
 type Problem = 'unknown' | 'no-tempo';
 
-/** The snap of an annotation edge, for ticks of `ppqn` to the beat where the list is in ticks. */
-export type EdgeSnap = (ppqn?: number) => AnnotationEdgeDragMove['snap'];
+/** The snap of an annotation edge. */
+export type EdgeSnap = AnnotationEdgeDragMove['snap'];
 
 interface Resolved {
   snap: SnapFunction | undefined;
@@ -63,28 +63,22 @@ function functionEdgeSnap(snap: SnapFunction, sampleRate: number): EdgeSnap {
     const snapped = snap(at * sampleRate) / sampleRate;
     return Number.isFinite(snapped) ? snapped : at;
   };
-  return () => ({ seconds });
+  return { seconds };
 }
 
 /**
  * An edge on the line itself, not on the nearest sample, as in `<daw-editor>`:
- * a musical value on the ticks of a tick-based list, any other by the seconds.
+ * a musical value on the beats of a beat-based list, any other by the seconds.
  */
-function gridEdgeSnap(
-  value: SnapTo,
-  grid: SampleSnapGrid,
-  beats: BeatsAndBarsContextValue | null
-): EdgeSnap {
-  const { sampleRate, samplesPerPixel, tempo } = grid;
+function gridEdgeSnap(value: SnapTo, grid: SampleSnapGrid): EdgeSnap {
+  const { sampleRate, tempo, ticksPerPixel } = grid;
   const seconds = (at: number) => snapSample(at * sampleRate, value, grid) / sampleRate;
-  return (ppqn) => {
-    if (ppqn === undefined || !tempo || !beats || !snapsInTicks(value, grid.scaleMode)) {
-      return { seconds };
-    }
-    const ticksPerPixel = (samplesPerPixel * beats.bpm * ppqn) / (60 * sampleRate);
-    const ticks = { meterEntries: tempo.meterEntries, ppqn, ticksPerPixel };
-    return { seconds, tick: (at) => snapTick(at, value, ticks) };
-  };
+  if (!tempo || ticksPerPixel === undefined || !snapsInTicks(value, grid.scaleMode)) {
+    return { seconds };
+  }
+  const { meterEntries, ppqn } = tempo;
+  const ticks = { meterEntries, ppqn, ticksPerPixel };
+  return { seconds, beat: (at) => snapTick(at * ppqn, value, ticks) / ppqn };
 }
 
 function resolve(
@@ -109,7 +103,7 @@ function resolve(
   if (value === 'smart' && !smartHasStep(grid, beats)) return NO_SNAP;
   return {
     snap: (position) => Math.round(snapSample(position, value, grid)),
-    edge: gridEdgeSnap(value, grid, beats),
+    edge: gridEdgeSnap(value, grid),
     problem: null,
   };
 }

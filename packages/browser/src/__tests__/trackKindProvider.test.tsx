@@ -53,7 +53,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn(async () => {}),
     setTracks: vi.fn(),
     addTrack: vi.fn(),

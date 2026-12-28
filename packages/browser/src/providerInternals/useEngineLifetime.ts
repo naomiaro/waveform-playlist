@@ -286,7 +286,7 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);
   const onDecodeContext = useDecodeContext(arrangement, adapterRef);
   const waiting = useNextPlayer(engineRef);
-  const adapters = useAdapterSource(adapterRef, engineRef, arrangement);
+  const adapters = useAdapterSource(adapterRef, arrangement);
 
   // Leaves nothing reachable through `engineRef` or `adapterRef`.
   const disposeEngine = useCallback(() => {

@@ -37,7 +37,6 @@ function fakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: async () => {},
     play: (start: number, end?: number) => {
       now = start;
