@@ -17,6 +17,7 @@ import type {
   TrackId,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
+import type { LoadMidiSource } from './loadMidiSource';
 import type { ArrangementSourcesValue } from './sources';
 import type { TrackMixerValues } from './mixer';
 import type { RecordingTake } from './takes';
@@ -534,6 +535,12 @@ export interface CreateArrangementOptions {
    * (fetch a URL or read a Blob, then decode).
    */
   loadSource?: LoadSource;
+  /**
+   * How a MIDI file that a clip names becomes notes: `loadMidiSource` of
+   * `@dawcore/midi`. Without it such a clip fails with an error that says so.
+   * Like audio, a file is loaded once an engine is attached.
+   */
+  loadMidiSource?: LoadMidiSource;
   /**
    * The total time one load of a source may take, in milliseconds, from the
    * call of `loadSource` to its result (the wait for an audio context to

@@ -1,0 +1,369 @@
+// MIDI clips that name a file: the arrangement loads the notes, and every state
+// it holds gets the loaded clip, as for audio.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import type { LoadingMidiClip, MidiClip, NewMidiClip, NewTrack } from '@waveform-playlist/core';
+import { EditorEngine, createArrangement } from '../index';
+import type { Arrangement, LoadMidiSource, MidiSource } from '../index';
+import { recordingAdapter } from './helpers/recordingAdapter';
+
+const note = (startBeat: number, durationBeats = 1) => ({
+  midi: 60,
+  name: 'C4',
+  startBeat,
+  durationBeats,
+  velocity: 1,
+});
+const PIANO = { name: 'Piano', notes: [note(0), note(3)], channel: 0, programNumber: 4 };
+const BASS = { name: 'Bass', notes: [note(0), note(7)], channel: 1, programNumber: 33 };
+const FILE: MidiSource = { tracks: [PIANO, BASS] };
+
+const loading = (id: string, extra: Partial<LoadingMidiClip> = {}): LoadingMidiClip => ({
+  kind: 'midi',
+  id,
+  src: '/song.mid',
+  midiTrack: 0,
+  ...extra,
+});
+const track = (clips: NewTrack['clips'], id = 'M'): NewTrack => ({
+  ...createTrack({ name: id, kind: 'midi' }),
+  id,
+  clips,
+});
+
+/** An engine with an adapter: loads start with it. */
+const newEngine = (arrangement: Arrangement) =>
+  new EditorEngine({ arrangement, adapter: recordingAdapter() });
+
+/** A loader whose loads the test settles, by source. */
+function heldLoads() {
+  const calls: { src: unknown; signal: AbortSignal; stallTimeout?: number }[] = [];
+  const settle = new Map<unknown, { ok(file: MidiSource): void; fail(error: Error): void }>();
+  const loadMidiSource: LoadMidiSource = (src, { signal, stallTimeout }) => {
+    calls.push({ src, signal, stallTimeout });
+    return new Promise((resolve, reject) => settle.set(src, { ok: resolve, fail: reject }));
+  };
+  const flush = () => new Promise<void>((done) => setTimeout(done, 0));
+  return {
+    calls,
+    loadMidiSource,
+    flush,
+    async arrive(file: MidiSource = FILE, src: unknown = '/song.mid') {
+      settle.get(src)!.ok(file);
+      await flush();
+    },
+    async fail(message: string, src: unknown = '/song.mid') {
+      settle.get(src)!.fail(new Error(message));
+      await flush();
+    },
+  };
+}
+
+async function setup(clips: NewTrack['clips'], bpm?: number) {
+  const loads = heldLoads();
+  const arrangement = createArrangement({
+    tracks: [track(clips)],
+    loadMidiSource: loads.loadMidiSource,
+    musicalTime: bpm ? { tempos: [{ beat: 0, bpm }], meters: [] } : undefined,
+  });
+  const engine = newEngine(arrangement);
+  await loads.flush();
+  return { arrangement, engine, ...loads };
+}
+const clipsOf = (arrangement: Arrangement) => arrangement.getTracks()[0].clips as MidiClip[];
+const beatsOf = (arrangement: Arrangement) =>
+  clipsOf(arrangement).map((c) => [c.startBeat, c.durationBeats]);
+const stateOf = (arrangement: Arrangement, src = '/song.mid') =>
+  arrangement.sources.getSnapshot().sources.get(src);
+const setBpm = (arrangement: Arrangement, bpm: number) =>
+  arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm }], meters: [] });
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+const warnings = (): string[] => warn.mock.calls.map((call: unknown[]) => String(call[0]));
+afterEach(() => {
+  warn.mockRestore();
+});
+
+describe('a MIDI clip that names a file', () => {
+  it('is a pending source, and becomes a clip with the notes of its track', async () => {
+    const { arrangement, arrive, calls } = await setup([
+      loading('a', { midiTrack: 1, startBeat: 4, name: 'Low', color: 'red' }),
+    ]);
+    expect(stateOf(arrangement)?.status).toBe('pending');
+    expect(isLoadingClip(clipsOf(arrangement)[0])).toBe(true);
+
+    await arrive();
+    const [clip] = clipsOf(arrangement);
+    expect(clip).toMatchObject({
+      id: 'a',
+      name: 'Low',
+      color: 'red',
+      startBeat: 4,
+      durationBeats: 8,
+      midiChannel: 1,
+      midiProgram: 33,
+      start: 2,
+      duration: 4,
+    });
+    expect(clip.midiNotes).toEqual(BASS.notes);
+    expect('src' in clip || 'kind' in clip || 'midiTrack' in clip).toBe(false);
+    expect(arrangement.sources.getSnapshot().sources.size).toBe(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('keeps its own channel, program and length', async () => {
+    const { arrangement, arrive } = await setup([
+      loading('a', { midiChannel: 0, midiProgram: 0, durationBeats: 2, offsetBeats: 1 }),
+    ]);
+    await arrive();
+    expect(clipsOf(arrangement)[0]).toMatchObject({
+      midiChannel: 0,
+      midiProgram: 0,
+      durationBeats: 2,
+      offsetBeats: 1,
+    });
+  });
+
+  it('is at least a quarter note long', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    await arrive({ tracks: [{ ...PIANO, notes: [note(0, 0.25)] }] });
+    expect(beatsOf(arrangement)).toEqual([[0, 1]]);
+  });
+
+  it('loads a file once for all its clips', async () => {
+    const { arrangement, arrive, calls } = await setup([
+      loading('a'),
+      loading('b', { midiTrack: 1, startBeat: 8 }),
+    ]);
+    await arrive();
+    expect(calls).toHaveLength(1);
+    expect(clipsOf(arrangement).map((c) => c.midiNotes)).toEqual([PIANO.notes, BASS.notes]);
+  });
+
+  it('is refused on an audio track', () => {
+    const arrangement = createArrangement();
+    const wrong = { ...track([loading('a')]), kind: 'audio' as const };
+    expect(() => arrangement.addTrack(wrong)).toThrow(/is a midi clip/);
+  });
+
+  it.each([-1, 1.5, NaN, '1'])('refuses the track number %s', (midiTrack) => {
+    const arrangement = createArrangement();
+    expect(() =>
+      arrangement.addTrack(track([loading('a', { midiTrack: midiTrack as number })]))
+    ).toThrow(/midiTrack must be a whole number/);
+  });
+
+  it('refuses a start that is no beat, as a loaded clip does', () => {
+    const arrangement = createArrangement();
+    expect(() => arrangement.addTrack(track([loading('a', { startBeat: -1 })]))).toThrow(
+      /startBeat/
+    );
+  });
+});
+
+describe('when it loads', () => {
+  it('waits for an engine, and stops when the engine goes', async () => {
+    const loads = heldLoads();
+    const arrangement = createArrangement({
+      tracks: [track([loading('a')])],
+      loadMidiSource: loads.loadMidiSource,
+    });
+    await loads.flush();
+    expect(loads.calls).toHaveLength(0);
+
+    const engine = newEngine(arrangement);
+    await loads.flush();
+    expect(loads.calls).toHaveLength(1);
+    engine.dispose();
+    expect(loads.calls[0].signal.aborted).toBe(true);
+    expect(stateOf(arrangement)?.status).toBe('pending');
+
+    newEngine(arrangement);
+    await loads.flush();
+    expect(loads.calls).toHaveLength(2);
+  });
+
+  it('keeps the first ready back until the notes are there', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    expect(arrangement.canPlay).toBe(false);
+    await arrive();
+    expect(arrangement.canPlay).toBe(true);
+  });
+
+  it('gives the loader the stall limit, and fails a load that takes too long', async () => {
+    const seen: (number | undefined)[] = [];
+    const arrangement = createArrangement({
+      tracks: [track([loading('a')])],
+      sourceTimeout: 5,
+      sourceStallTimeout: 1234,
+      loadMidiSource: (_src, { stallTimeout }) => {
+        seen.push(stallTimeout);
+        return new Promise(() => {});
+      },
+    });
+    newEngine(arrangement);
+    await vi.waitFor(() => expect(stateOf(arrangement)?.status).toBe('failed'));
+    expect(stateOf(arrangement)?.error?.name).toBe('TimeoutError');
+    expect(seen).toEqual([1234]);
+  });
+});
+
+describe('what fails', () => {
+  it('a file: the clip stays, and retry() loads it again', async () => {
+    const { arrangement, fail, arrive, flush } = await setup([loading('a')]);
+    await fail('gone');
+    expect(stateOf(arrangement)).toMatchObject({ status: 'failed', error: { message: 'gone' } });
+    expect(isLoadingClip(clipsOf(arrangement)[0])).toBe(true);
+    expect(arrangement.canPlay).toBe(true);
+
+    arrangement.retry('/song.mid');
+    await flush();
+    await arrive();
+    expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
+  });
+
+  it('a clip with no loader: at once, naming the option', async () => {
+    const arrangement = createArrangement({ tracks: [track([loading('a')])] });
+    newEngine(arrangement);
+    await vi.waitFor(() => expect(stateOf(arrangement)?.status).toBe('failed'));
+    expect(stateOf(arrangement)?.error?.message).toMatch(/loadMidiSource/);
+    expect(arrangement.canPlay).toBe(true);
+  });
+
+  it('a number the file does not have, with the list; its other clips load', async () => {
+    const { arrangement, arrive } = await setup([
+      loading('a', { midiTrack: 5 }),
+      loading('b', { startBeat: 8 }),
+    ]);
+    await arrive();
+    const { status, error } = stateOf(arrangement)!;
+    expect(status).toBe('failed');
+    expect(error?.message).toContain('clip "a"');
+    expect(error?.message).toContain('0 "Piano", 1 "Bass"');
+    expect(isMidiClip(clipsOf(arrangement)[1])).toBe(true);
+  });
+
+  it('a file with no notes', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    await arrive({ tracks: [] });
+    expect(stateOf(arrangement)?.error?.message).toMatch(/has no notes/);
+  });
+});
+
+describe('without a track number', () => {
+  const unnamed = loading('a', { midiTrack: undefined });
+
+  it('takes the first track and warns once with the list', async () => {
+    const { arrangement, arrive } = await setup([unnamed]);
+    // Another object of the clip in the undo state.
+    arrangement.updateTrack('M', (t) => ({ ...t, clips: t.clips.map((c) => ({ ...c })) }));
+    await arrive();
+    expect(clipsOf(arrangement)[0].midiNotes).toEqual(PIANO.notes);
+    const said = warnings().filter((t) => t.includes('Piano'));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain('/song.mid has 2 tracks with notes: 0 "Piano", 1 "Bass"');
+    expect(said[0]).toContain('midi-track');
+  });
+
+  it('says nothing for a file with one track, or when 0 is given', async () => {
+    const one = await setup([unnamed]);
+    await one.arrive({ tracks: [PIANO] });
+    const given = await setup([loading('b', { midiTrack: 0 })]);
+    await given.arrive();
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('while it loads', () => {
+  it('stays on its beats at another tempo, with and without a length', async () => {
+    const { arrangement, arrive } = await setup([
+      loading('a', { start: 1, duration: 1 }),
+      loading('b', { startBeat: 8 }),
+    ]);
+    expect(beatsOf(arrangement)).toEqual([
+      [2, 2],
+      [8, undefined],
+    ]);
+    setBpm(arrangement, 60);
+    expect(clipsOf(arrangement).map((c) => [c.start, c.duration])).toEqual([
+      [2, 2],
+      [8, undefined],
+    ]);
+    await arrive();
+    expect(beatsOf(arrangement)).toEqual([
+      [2, 2],
+      [8, 4],
+    ]);
+    expect(clipsOf(arrangement)[1]).toMatchObject({ start: 8, duration: 4 });
+  });
+
+  it('is cut on the beat where the next clip starts, with one warning', async () => {
+    for (const bpm of [110, 120, 130.7]) {
+      warn.mockClear();
+      const { arrangement, arrive } = await setup(
+        [
+          loading('a', { startBeat: 1 }),
+          { id: 'next', midiNotes: [note(0)], startBeat: 3 } as NewMidiClip,
+        ],
+        bpm
+      );
+      setBpm(arrangement, bpm * 1.37);
+      await arrive();
+      expect(beatsOf(arrangement)).toEqual([
+        [1, 2],
+        [3, 1],
+      ]);
+      expect(warnings().filter((t) => t.includes('cut where it starts'))).toHaveLength(1);
+    }
+  });
+
+  it('is a neighbour an edit cannot cover', async () => {
+    const { arrangement, engine } = await setup([
+      { id: 'first', midiNotes: [note(0)], startBeat: 0 } as NewMidiClip,
+      loading('a', { startBeat: 4 }),
+    ]);
+    engine.moveClip('first', 10);
+    expect(clipsOf(arrangement)[0].startBeat).toBe(3);
+  });
+
+  it('is loaded in the undo states too, and an undo loads nothing again', async () => {
+    const { arrangement, arrive, calls } = await setup([loading('a')]);
+    arrangement.updateTrack('M', (t) => ({ ...t, name: 'Other' }));
+    arrangement.updateTrack('M', (t) => ({ ...t, clips: [] }));
+    await arrive();
+    expect(clipsOf(arrangement)).toHaveLength(0);
+    arrangement.undo();
+    expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
+    arrangement.undo();
+    expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('can be given notes, and an undo brings back the clip that loads', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    arrangement.updateTrack('M', (t) => ({
+      ...t,
+      clips: [{ id: 'a', midiNotes: [note(0)], startBeat: 0 } as never],
+    }));
+    expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
+    arrangement.undo();
+    expect(isLoadingClip(clipsOf(arrangement)[0])).toBe(true);
+    await arrive();
+    expect(clipsOf(arrangement)[0].midiNotes).toEqual(PIANO.notes);
+  });
+
+  it('loads beside a clip that names the same file as audio', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    arrangement.addTrack({
+      ...createTrack({ name: 'A' }),
+      id: 'A',
+      clips: [{ id: 'x', src: '/song.mid' }],
+    });
+    await arrive();
+    expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
+    expect(stateOf(arrangement)?.status).not.toBe('loaded');
+  });
+});

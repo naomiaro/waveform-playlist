@@ -4,7 +4,13 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipTrack,
+  LoadingAudioClip,
+  LoadingClip,
+} from '@waveform-playlist/core';
 import { createArrangement, EditorEngine } from '../index';
 import type { Arrangement, PlayoutAdapter } from '../index';
 import { resolveLoadingClip } from '../arrangement/resolveLoadingClip';
@@ -403,7 +409,7 @@ describe('arrangement track/clip mutations reject invalid loaded-clip and enteri
       duration: 1,
       numberOfChannels: 1,
     } as AudioBuffer;
-    const badCases: Array<[string, Partial<LoadingClip>, string]> = [
+    const badCases: Array<[string, Partial<LoadingAudioClip>, string]> = [
       ['gain NaN', { gain: NaN }, 'gain'],
       ['gain negative', { gain: -1 }, 'gain'],
       ['fadeIn non-object', { fadeIn: 5 as unknown as LoadingClip['fadeIn'] }, 'fadeIn'],

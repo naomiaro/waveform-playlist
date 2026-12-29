@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTrack, withTake } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, LoadingAudioClip, LoadingClip } from '@waveform-playlist/core';
 import { createArrangement } from '../index';
 import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
 import type { ArrangementChangeInfo, ArrangementEdit } from '../index';
@@ -188,7 +188,11 @@ describe('the edit a subscriber is told of', () => {
     act();
     a.commitTransaction();
   };
-  const loading = (id: string, start: number, extra: Partial<LoadingClip> = {}): LoadingClip => ({
+  const loading = (
+    id: string,
+    start: number,
+    extra: Partial<LoadingAudioClip> = {}
+  ): LoadingClip => ({
     id,
     src: 'same.wav',
     start,

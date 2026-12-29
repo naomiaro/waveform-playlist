@@ -2,7 +2,7 @@
  * What an arrangement remembers of where its clips were placed, beside the
  * clips. By clip object: every state that holds a clip object shares it.
  *
- * - The beat of a clip that is still loading. It is not a field of the clip
+ * - The beat of an audio clip that is still loading. It is not a field of the clip
  *   (a `LoadingClip` is what the app gave).
  * - Where the clip started before each tempo change since it was placed. A
  *   tempo change moves starts on a track in beats and leaves the lengths of
@@ -14,7 +14,12 @@
  * again) is the clip that was there: `copy` takes over what is known of it.
  */
 
-import { clipTimeUnits, isLoadingClip, loadingClipSpan } from '@waveform-playlist/core';
+import {
+  clipTimeUnits,
+  isLoadingClip,
+  isLoadingMidiClip,
+  loadingClipSpan,
+} from '@waveform-playlist/core';
 import type { ArrangementTrack, TrackClip, LoadingClip } from '@waveform-playlist/core';
 import { isSameBeat } from './midiClips';
 
@@ -52,7 +57,8 @@ export class ClipPlaces {
 
   /** The beat `clip` starts on; `undefined` for a loading clip whose start is no time. */
   beatOf(clip: AnyClip): number | undefined {
-    return isLoadingClip(clip) ? this._beats.get(clip) : clip.startBeat;
+    // A MIDI clip has its beat as a field, while it loads too.
+    return isLoadingClip(clip) && !isLoadingMidiClip(clip) ? this._beats.get(clip) : clip.startBeat;
   }
 
   set(clip: LoadingClip, beat: number): void {

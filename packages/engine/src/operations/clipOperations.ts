@@ -95,7 +95,14 @@ export function trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): Cli
       span.end === null
         ? UNKNOWN_LENGTH_SECONDS
         : clipTimeSeconds(clipTimeUnits(span.end) - clipTimeUnits(span.start));
-    spans.push({ id: clip.id, start: clipTimeSeconds(clipTimeUnits(span.start)), duration });
+    spans.push({
+      id: clip.id,
+      start: clipTimeSeconds(clipTimeUnits(span.start)),
+      duration,
+      // A MIDI clip's edits are judged on beats, also against one that loads.
+      ...(clip.startBeat != null && { startBeat: clip.startBeat }),
+      ...(clip.durationBeats != null && { durationBeats: clip.durationBeats }),
+    });
   }
   spans.sort((a, b) => clipTimeUnits(a.start) - clipTimeUnits(b.start));
   spansMemo.set(clips, spans);

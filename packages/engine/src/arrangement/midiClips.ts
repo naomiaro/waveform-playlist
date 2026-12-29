@@ -7,11 +7,13 @@
  */
 
 import {
+  beatOfUnits,
   beatUnits,
   clipDurationUnits,
   clipEndUnits,
   clipTimeSeconds,
   clipTimeUnits,
+  isLoadingMidiClip,
   isMidiClip,
   midiNotesEndBeat,
   validMidiNotes,
@@ -20,6 +22,7 @@ import type {
   ArrangementTrack,
   ClipId,
   LoadingClip,
+  LoadingMidiClip,
   MidiClip,
   MidiNoteData,
   NewMidiClip,
@@ -95,6 +98,26 @@ function clipOnSpan(clip: NewMidiClip, span: MidiSpan, tempo: SongTempo): MidiCl
   };
 }
 
+/**
+ * A MIDI clip that is still loading, with its times in a song at this tempo: its
+ * beats count, as for one with notes. Without a length it has none until its
+ * notes are there. Always a new object, as `MidiClips.at` makes.
+ */
+export function loadingMidiClipAt(clip: LoadingMidiClip, tempo: SongTempo): LoadingMidiClip {
+  const { duration: _duration, durationBeats: _durationBeats, ...open } = clip;
+  const hasLength = clip.duration != null || clip.durationBeats != null;
+  const span = spanOfNew({ ...clip, midiNotes: [], src: undefined }, tempo);
+  const { duration, durationBeats, ...place } = timesOfSpan(span, tempo);
+  return { ...open, ...place, ...(hasLength && { duration, durationBeats }) };
+}
+
+/** `clip` ending `durationBeats` after its start, at this tempo. */
+export const midiClipOfLength = (
+  clip: MidiClip,
+  durationBeats: number,
+  tempo: SongTempo
+): MidiClip => midiClipAt({ ...clip, durationBeats: beatOfUnits(beatUnits(durationBeats)) }, tempo);
+
 /** Where a new MIDI clip will be in a song at this tempo, with all its times: what `addTrack` makes of it. */
 export const midiClipAt = (clip: NewMidiClip, tempo: SongTempo): MidiClip =>
   clipOnSpan(clip, spanOfNew(clip, tempo), tempo);
@@ -135,7 +158,9 @@ export class MidiClips {
   ): ArrangementTrack {
     const clips = track.clips.map((clip) => {
       const was = held.get(clip.id);
-      if (!isMidiClip(clip) || was === clip) return clip as TrackClip | LoadingClip;
+      if (was === clip) return was;
+      if (isLoadingMidiClip(clip)) return loadingMidiClipAt(clip, tempo);
+      if (!isMidiClip(clip)) return clip as TrackClip | LoadingClip;
       const next = this._enterClip(clip, tempo);
       if (ignore && !this._own.has(clip)) {
         const source = was && isMidiClip(was) ? was : copiedFrom(clip, held);

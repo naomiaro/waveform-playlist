@@ -18,6 +18,7 @@ import {
   clipTimeUnits,
   fadeProblem,
   isLoadingClip,
+  isLoadingMidiClip,
   isMidiClip,
   isTimebase,
   tempoProblem,
@@ -36,15 +37,10 @@ import type {
 import { trackClipSpans } from '../operations/clipOperations';
 
 /**
- * A track holds audio clips or MIDI clips, never both (#756). A clip that is
- * still loading is an audio clip (its source becomes an AudioBuffer, and it
- * has no `midiNotes`), so a MIDI track that holds one is refused like a MIDI
- * track that holds a loaded audio clip. No state of an arrangement therefore
- * has a loading clip on a MIDI track.
+ * A track holds audio clips or MIDI clips, never both (#756), a clip that is
+ * still loading included: core's `clipKind` says which it will be.
  */
 export function assertClipsOfTrackKind(track: NewTrack): void {
-  // A loading clip has no `midiNotes` (`isLoadingClip`), so it is read as the
-  // audio clip it will become.
   assertTrackKind(track);
   assertTimebase(track);
 }
@@ -460,16 +456,34 @@ export function assertNoOldClipFields(
 }
 
 /**
+ * The numbers of a MIDI clip that is still loading. Unlike a loading audio
+ * clip's they are read at once, since they become beats.
+ */
+export function assertValidLoadingClipNumbers(trackId: TrackId, clip: LoadingClip): void {
+  if (!isLoadingMidiClip(clip)) {
+    assertNoOldClipFields(trackId, clip);
+    return;
+  }
+  const { midiTrack } = clip;
+  if (midiTrack != null && !(Number.isSafeInteger(midiTrack) && midiTrack >= 0)) {
+    throw new RangeError(
+      `[waveform-playlist] Track "${trackId}", clip "${clip.id}": midiTrack must be a whole number of 0 or more, got ${shownValue(midiTrack)}`
+    );
+  }
+  assertValidMidiClipNumbers(trackId, { ...clip, src: undefined, midiNotes: [] });
+}
+
+/**
  * A track's mixer numbers (when given; undefined or null takes the default)
  * and its loaded clips' numbers must be ones that can be played (#985).
- * A loading clip's numbers are checked by `resolveLoadingClip` when its audio
+ * A loading audio clip's numbers are checked by `resolveLoadingClip` when its audio
  * arrives; here it is only refused for fields of the old shape.
  */
 export function assertValidTrackNumbers(track: NewTrack): void {
   if (track.volume != null) assertValidVolume(track.volume, `Track "${track.id}"`);
   if (track.pan != null) assertValidPan(track.pan, `Track "${track.id}"`);
   for (const clip of track.clips) {
-    if (isLoadingClip(clip)) assertNoOldClipFields(track.id, clip);
+    if (isLoadingClip(clip)) assertValidLoadingClipNumbers(track.id, clip);
     else assertValidLoadedClipNumbers(track.id, clip);
   }
 }
