@@ -2919,11 +2919,13 @@ const longer: AnnotationAction = {
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-The release of a drag is one last move, with its snap and limits: a clip, a clip's edge and an annotation's edge end at its position, as a selection did already, and a track is moved there before dnd-kit gives it its place. (A track dragged past another in one or two jumps with no pause can still go back, as before; seen in Playwright's Firefox, and in its WebKit also in a slower drag.) In v18 the pointer's way since the last frame was lost, so a fast drag ended too early, and one let go before its start was drawn was lost whole. A release more than 3 px from the press with no move before it is a drag now; up to 3 px it is a click, as before. The loop region in the timescale does the same, its two markers, the region and a new one drawn on the ruler, also where you render `TimescaleLoopRegion` or `LoopRegionMarkers` yourself. Escape and a `pointercancel` take no position. A `DragDropProvider` of your own has the same with the sensors of `useDragSensors`.
+The release of a drag is one last move, with its snap and limits: a clip, a clip's edge and an annotation's edge end at its position, as a selection did already, and a track is moved there before dnd-kit gives it its place. (A track dragged past another in one or two jumps with no pause can still go back, as before; seen in Playwright's Firefox, and in its WebKit also in a slower drag.) In v18 the pointer's way since the last frame was lost, so a fast drag ended too early, and one let go before its start was drawn was lost whole. A release more than 3 px from the press with no move before it is a drag now; up to 3 px it is a click, as before. Escape and a `pointercancel` take no position. A `DragDropProvider` of your own has the same with the sensors of `useDragSensors`.
 
 A clip drag also ends at once, as with Escape, when an `Activity` hides the `ClipInteractionProvider` around it. Before, it lasted until the provider was shown again, with the grabbing cursor over the page.
 
-**Find:** tests that dispatch a `pointerup` themselves: `grep -rnE "pointerup|pointerUp" src test e2e`
+The loop region in the timescale does the same: its two markers, the region, and a new one drawn on the ruler, also where you render `TimescaleLoopRegion` or `LoopRegionMarkers` yourself. In v18 it stayed at the last `mousemove`. Its drag follows the mouse and not the pointer, and Escape does not cancel it. It also ends where it is when the release is lost: the window loses the focus, or the mouse moves with the button up. The release of another button no longer ends it.
+
+**Find:** tests that dispatch the release themselves, or the moves of a loop region: `grep -rnE "pointerup|pointerUp|mouseup|mouseUp|mousemove|mouseMove" src test e2e`
 
 **Replace with:** the position of the release, which is 0, 0 when it is left out:
 
@@ -2931,8 +2933,16 @@ A clip drag also ends at once, as with Escape, when an `Activity` hides the `Cli
 // Before
 fireEvent.pointerUp(handle, { pointerId: 1 });
 
+// Before, on the loop region
+fireEvent.mouseMove(document, { clientX: 150 });
+fireEvent.mouseUp(document);
+
 // After
 fireEvent.pointerUp(handle, { pointerId: 1, clientX: 160, clientY: 40 });
+
+// After, on the loop region: a move says that the main button is held
+fireEvent.mouseMove(document, { buttons: 1, clientX: 150 });
+fireEvent.mouseUp(document, { clientX: 160 });
 ```
 
 ## A trimmed spectrogram keeps its picture until the new one is drawn; a zoom cancels a clip drag
