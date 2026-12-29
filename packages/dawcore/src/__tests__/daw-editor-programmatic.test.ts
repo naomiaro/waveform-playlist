@@ -1381,7 +1381,7 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
 
   it('clears the spectrogram viewport cache when the controller is disposed', () => {
     const editor = setupEditor();
-    editor._spectrogramController = { dispose: vi.fn() };
+    editor._spectrogramController = { hostDisconnected: vi.fn() };
     editor._lastSpectrogramViewport = { vs: 0, ve: 500, spp: 1024 };
 
     editor._disposeSpectrogramControllerIfEmpty(); // no spectrogram tracks → disposes
@@ -1396,7 +1396,7 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
   it('does not hand a viewport to the spectrogram controller before the scroll container is attached', () => {
     const editor = setupEditor();
     const setViewport = vi.fn();
-    editor._spectrogramController = { dispose: vi.fn(), setViewport };
+    editor._spectrogramController = { hostDisconnected: vi.fn(), setViewport };
     expect(editor._viewport.attached).toBe(false);
     editor.updated(new Map());
     expect(setViewport).not.toHaveBeenCalled();

@@ -443,6 +443,57 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(el.spectrogramConfig).toBeNull();
   });
 
+  it('an editor out of the page asks nothing of the spectrogram, and draws once it is in', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const editor: any = document.createElement('daw-editor');
+    stubPeakPipeline(editor);
+    const track = createTrack({ name: 'S', clips: [clipOf('S', 0)] });
+    editor.arrangement = createArrangement({ tracks: [{ ...track, renderMode: 'spectrogram' }] });
+    expect(orchestrator.registered).toEqual([]);
+    expect(editor._spectrogramController).toBeNull();
+    document.body.appendChild(editor);
+    await settle(editor);
+    expect(orchestrator.registered).toEqual(['S']);
+  });
+
+  it('a controller that is let go leaves nothing on the editor', async () => {
+    const { editor, t1 } = await twoTracks('A', 'B');
+    const added = vi.spyOn(editor, 'addController');
+    const removed = vi.spyOn(editor, 'removeController');
+    for (let i = 0; i < 3; i++) {
+      const controller = editor._spectrogramController;
+      const ended = vi.spyOn(controller, 'hostDisconnected');
+      editor.updateTrack(t1.id, { renderMode: 'waveform' });
+      await settle(editor);
+      expect(removed).toHaveBeenLastCalledWith(controller);
+      expect(ended).toHaveBeenCalledTimes(1);
+      editor.updateTrack(t1.id, { renderMode: 'spectrogram' });
+      await settle(editor);
+    }
+    expect(added).toHaveBeenCalledTimes(3);
+    expect(removed).toHaveBeenCalledTimes(3);
+  });
+
+  it('an adapter that throws on the change is reported, and the change stands', async () => {
+    const { editor, t2 } = await twoTracks('A', 'B');
+    const heard: string[] = [];
+    editor.addEventListener('daw-error', (e: CustomEvent) => heard.push(e.detail.operation));
+    const boom = () => {
+      throw new Error('boom');
+    };
+    // After a change it threw on, the engine sends every track with the next.
+    for (const call of ['setTracks', 'addTrack', 'removeTrack', 'updateTrack']) {
+      if (editor.adapter[call]) vi.spyOn(editor.adapter, call).mockImplementation(boom);
+    }
+    expect(() => editor._arrangement.moveClip('B', 1)).toThrow('boom');
+    await settle(editor);
+    heard.length = 0;
+    expect(() => editor.updateTrack(t2.id, { renderMode: 'spectrogram' })).not.toThrow();
+    expect(heard).toEqual(['adapter']);
+    expect(modeOf(editor, t2.id)).toBe('spectrogram');
+  });
+
   it('a change makes no call on the audio engine', async () => {
     const { editor, t2 } = await twoTracks('A', 'B');
     const update = vi.spyOn(editor.adapter, 'updateTrack').mockClear();

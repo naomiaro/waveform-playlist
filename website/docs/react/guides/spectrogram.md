@@ -149,7 +149,9 @@ Both can be set before the track enters the editor. For a track without an eleme
 
 ### Runtime Mode Switching
 
-Set the `renderMode` property or the `render-mode` attribute any time. The property is not reflected: a set from code writes no attribute, and the attribute stays the page's declaration.
+Set the `renderMode` property or the `render-mode` attribute any time. A set from code writes no attribute: the attribute stays the page's declaration.
+
+On a track that has entered, a set of `renderMode`, `spectrogramConfig` or `spectrogramColorMap` is an undo step, also from the page's own code. Give a track the settings it starts with in the markup, on the element before it is added, or in `editor.addTrack()`.
 
 ```javascript
 track.renderMode = 'spectrogram';
@@ -157,7 +159,7 @@ track.renderMode = 'spectrogram';
 track.setAttribute('render-mode', 'spectrogram');
 ```
 
-`'both'` reads back as set and is drawn as the spectrogram until #491, with one warning when an audio track enters with it or is set to it. A MIDI track is always drawn as its piano roll. Read what is drawn from `editor.tracks[i].renderMode`.
+`'both'` reads back as set and is drawn as the spectrogram until #491, with one warning when an audio track enters with it or is set to it, or an arrangement with it is handed in. A MIDI track is always drawn as its piano roll. Read what is drawn from `editor.tracks[i].renderMode`.
 
 ### `daw-spectrogram-ready` event
 

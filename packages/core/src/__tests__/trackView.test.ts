@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeTrackView, createTrack } from '../index';
+import { changeTrackView, createTrack, isSameTrackView } from '../index';
 
 const audio = { ...createTrack({ name: 'A' }), renderMode: 'spectrogram' as const };
 
@@ -74,5 +74,19 @@ describe('changeTrackView', () => {
   it('a MIDI track has no render mode to change', () => {
     const midi = createTrack({ name: 'M', kind: 'midi' });
     expect(changeTrackView(midi, { renderMode: 'spectrogram' })).toBe(midi);
+  });
+});
+
+describe('isSameTrackView', () => {
+  const own = { spectrogramConfig: { fftSize: 512 }, spectrogramColorMap: 'magma' } as const;
+
+  it.each([
+    ['no mode and waveform', {}, { renderMode: 'waveform' }, true],
+    ['equal settings', own, { ...own, spectrogramConfig: { fftSize: 512 } }, true],
+    ['another mode', {}, { renderMode: 'spectrogram' }, false],
+    ['another config', own, { ...own, spectrogramConfig: { fftSize: 256 } }, false],
+    ['another colour map', own, { ...own, spectrogramColorMap: 'igray' }, false],
+  ] as const)('%s', (_what, a, b, same) => {
+    expect(isSameTrackView(a, b)).toBe(same);
   });
 });

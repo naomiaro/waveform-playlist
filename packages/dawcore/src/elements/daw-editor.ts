@@ -938,8 +938,11 @@ export class DawEditorElement
    * record of a part is the same object while nothing in it changes, so the
    * identity compare sees only real changes. Called on each change of the
    * tracks, one of their render mode included, whoever made it (an Undo too).
+   * Out of the page nothing is drawn, and nothing would end the workers: the
+   * connect's draw registers every part.
    */
   private _syncSpectrogramAudio(tracks: readonly ClipTrack[]): void {
+    if (!this._inPage) return;
     // First, so that what is registered below is drawn once, as it is to be.
     this._spectrogramController?.syncTrackSettings();
     const parts = new Map<string, SpectrogramPart | null>();
@@ -3732,11 +3735,9 @@ export class DawEditorElement
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
     cancelPeaksInProgress(this);
-    this._spectrogramController?.dispose();
-    this._spectrogramController = null;
+    this._endSpectrogramController();
     // Nothing is registered now: the connect's draw registers every part again.
     this._spectrogramParts = new Map();
-    this._lastSpectrogramViewport = null;
     const hadEngine = this._engine !== null;
     try {
       this._disposeEngine();
@@ -4462,7 +4463,7 @@ export class DawEditorElement
 
   /**
    * Change how a track is drawn (one undo step for all that is given); what
-   * draws the same changes nothing. The delivery brings the spectrogram in line.
+   * the track already has changes nothing. The delivery brings the spectrogram in line.
    */
   private _setTrackView(trackId: TrackId, change: TrackViewChange): void {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
@@ -4484,14 +4485,19 @@ export class DawEditorElement
     const stillNeeded = this._arrangement
       .getTracks()
       .some((track) => drawnModeOf(track) === 'spectrogram');
-    if (!stillNeeded) {
-      this._spectrogramController.dispose();
-      this._spectrogramController = null;
-      // A recreated controller diffs new viewports against this cache — a
-      // stale entry suppresses the fresh orchestrator's initial setViewport
-      // and every canvas stays black until a >=100px scroll or zoom change.
-      this._lastSpectrogramViewport = null;
-    }
+    if (!stillNeeded) this._endSpectrogramController();
+  }
+  private _endSpectrogramController(): void {
+    const controller = this._spectrogramController;
+    this._spectrogramController = null;
+    // A recreated controller diffs new viewports against this cache — a
+    // stale entry suppresses the fresh orchestrator's initial setViewport
+    // and every canvas stays black until a >=100px scroll or zoom change.
+    this._lastSpectrogramViewport = null;
+    if (!controller) return;
+    // Off the element too, or each switch would leave one that listens on.
+    this.removeController(controller);
+    controller.hostDisconnected();
   }
 
   // --- Clip lifecycle ---
@@ -6423,7 +6429,7 @@ export class DawEditorElement
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),
-   * the render mode, spectrogram config and colour map (the editor's). The arrangement
+   * the render mode, spectrogram config and colour map (one undo step). The arrangement
    * is changed, never an element's attributes (#848): a `<daw-track>`'s
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with. When the playout adapter throws on the change,

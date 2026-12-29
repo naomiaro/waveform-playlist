@@ -17,9 +17,8 @@ export type TrackView = Pick<
 >;
 
 /**
- * A track with a change of how it is drawn, or the same object when the change
- * draws nothing else (an arrangement makes no undo step of that): in both
- * editors. A config is compared by its fields, a list of colours by its
+ * A track with a change of how it is drawn, or the same object when the track
+ * has that already (an arrangement makes no undo step of it): in both editors. A config is compared by its fields, a list of colours by its
  * colours. A MIDI track is drawn as a piano roll: its render mode stays.
  */
 export function changeTrackView<T extends TrackView>(track: T, change: TrackViewChange): T {
@@ -44,6 +43,19 @@ export function changeTrackView<T extends TrackView>(track: T, change: TrackView
   if (next.spectrogramConfig === null) delete next.spectrogramConfig;
   if (next.spectrogramColorMap === null) delete next.spectrogramColorMap;
   return next as T;
+}
+
+/**
+ * Whether two tracks say the same about how they are drawn: no render mode
+ * counts as `'waveform'`, a config is compared by its fields, a list of colours
+ * by its colours.
+ */
+export function isSameTrackView(a: Omit<TrackView, 'kind'>, b: Omit<TrackView, 'kind'>): boolean {
+  return (
+    (a.renderMode ?? 'waveform') === (b.renderMode ?? 'waveform') &&
+    isSameSpectrogramConfig(a.spectrogramConfig, b.spectrogramConfig) &&
+    sameColorMap(a.spectrogramColorMap, b.spectrogramColorMap)
+  );
 }
 
 function sameColorMap(

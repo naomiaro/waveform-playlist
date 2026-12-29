@@ -1315,7 +1315,7 @@ Spectrogram is a **render mode on `<daw-track>`**, not a standalone element: an 
 <daw-track name="Piano" kind="midi"></daw-track>
 ```
 
-`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` reads back as set and draws the spectrogram, with one warning when an audio track enters with it or is set to it).
+`waveform` and `spectrogram` are shipped, and so is the piano roll of MIDI tracks. `split` is tracked in #491 — today it warns and draws the waveform (`both` reads back as set and draws the spectrogram, with one warning when an audio track enters with it or is set to it, or an arrangement with it is handed in).
 
 Switchable at runtime:
 
@@ -1918,7 +1918,7 @@ await editor.addTrack({
 
 ### Drive tracks through `editor.arrangement`, not `editor.engine`
 
-Since #848 the editor draws and lists what its arrangement holds and keeps no copy of it, so an app or an agent changes tracks through `editor.arrangement` (its `addTrack`, `updateTrack`, `moveClip`, mixer setters, `undo`, …) or the editor's methods, which are calls on it. `editor.arrangement.setTracks(...)` (or `editor.engine.setTracks`) replaces every track and clears the undo history; the tracks are drawn with the default render mode and have no element. Handing in a whole arrangement is `editor.arrangement = createArrangement({ tracks })`. Treat `editor.engine` as read-only from consumer code (analyzers, master taps, effect insertions on `editor.adapter.masterOutputNode` are fine; the engine has no `masterOutputNode`).
+Since #848 the editor draws and lists what its arrangement holds and keeps no copy of it, so an app or an agent changes tracks through `editor.arrangement` (its `addTrack`, `updateTrack`, `moveClip`, mixer setters, `undo`, …) or the editor's methods, which are calls on it. `editor.arrangement.setTracks(...)` (or `editor.engine.setTracks`) replaces every track and clears the undo history; the tracks are drawn with their own `renderMode` and spectrogram settings and have no element. Handing in a whole arrangement is `editor.arrangement = createArrangement({ tracks })`. Treat `editor.engine` as read-only from consumer code (analyzers, master taps, effect insertions on `editor.adapter.masterOutputNode` are fine; the engine has no `masterOutputNode`).
 
 ### Backwards-compat surface
 

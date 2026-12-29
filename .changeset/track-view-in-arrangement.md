@@ -1,5 +1,6 @@
 ---
 '@waveform-playlist/core': minor
+'@waveform-playlist/engine': patch
 '@waveform-playlist/spectrogram': patch
 '@waveform-playlist/browser': patch
 '@dawcore/components': patch
@@ -13,4 +14,6 @@
 
 In the React editor, `setTrackSpectrogramConfig()` with the settings the track already has makes no undo step.
 
-`@waveform-playlist/core`: `changeTrackView(track, change)`, the rule both editors call (the same track back when nothing is drawn otherwise), with the type `TrackViewChange`, and `isSameSpectrogramConfig(a, b)`.
+`@waveform-playlist/core`: `changeTrackView(track, change)`, the rule both editors call (the same track back when it has that already), with the types `TrackViewChange` and `TrackView`, `isSameTrackView(a, b)` and `isSameSpectrogramConfig(a, b)`.
+
+A transaction that changes how a track is drawn and changes it back makes no undo step. `<daw-editor>` ends its spectrogram workers and listeners when the last spectrogram goes, and starts none while it is out of the page.
