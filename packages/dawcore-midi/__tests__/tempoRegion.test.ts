@@ -144,6 +144,15 @@ describe('withRegion', () => {
     expect(withRegion(time([]), file, stretch(8, 8))).toBeNull();
   });
 
+  it('is no change when the song has the tempo of the file twice', () => {
+    const song = time([tempo(0, 120), tempo(20, 120)], [meter(0, 4)]);
+    expect(withRegion(song, time([tempo(0, 120)]), stretch(8, 8))).toBeNull();
+    // It keeps its own list when only the time signatures change.
+    const inThree = withRegion(song, time([tempo(0, 120)], [meter(0, 3)]), stretch(8, 8))!;
+    expect(inThree.tempos).toBe(song.tempos);
+    expect(inThree.meters).toEqual([meter(0, 4), meter(16, 3), meter(25, 4)]);
+  });
+
   it("keeps a tempo the song has twice outside the file's stretch", () => {
     const song = time([tempo(0, 120), tempo(4, 120), tempo(20, 120)]);
     expect(withRegion(song, at90, stretch(4, 4))!.tempos.map(({ beat }) => beat)).toEqual([

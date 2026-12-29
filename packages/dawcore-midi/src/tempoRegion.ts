@@ -93,7 +93,7 @@ function temposFrom(tempos: readonly TempoChange[], end: number): TempoChange[] 
   return [own, { ...next, interpolation: rest }, ...later];
 }
 
-/** Without the tempos from `start` to `end`, all steps, that go on with the one before them. */
+/** Without the tempos from `start` to `end` that go on with the one before them. */
 function withoutRepeats(tempos: readonly TempoChange[], start: number, end: number): TempoChange[] {
   return tempos.reduce<TempoChange[]>((kept, tempo, index) => {
     const last = kept[kept.length - 1];
@@ -214,7 +214,8 @@ export function withRegion(
     fileTempos.length > 0
       ? withoutRepeats([...before(opened, end), ...temposFrom(tempos, end)], start, end)
       : tempos;
-  const isSameTempos = isSameList(placedTempos, tempos);
+  // A repeat of the song's own under the file is no difference either.
+  const isSameTempos = isSameList(placedTempos, withoutRepeats(tempos, start, end));
   if (isSameTempos && newMeters === song.meters) return null;
   return { tempos: isSameTempos ? song.tempos : placedTempos, meters: newMeters };
 }
