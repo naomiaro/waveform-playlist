@@ -17,7 +17,7 @@ A song is counted in beats, quarter notes from 0 in every time signature, and no
 
 **Breaking (engine):** `engine.setTempo(bpm, atBeat)`. `ppqn` is removed from `EngineState` and from the options of `EditorEngine`. A `PlayoutAdapter` has no `ppqn` and no `setPpqn`: `setMusicalTime()` hands it the tempos and time signatures in beats, and an adapter that counts ticks works out its own. Both adapters do; their option `ppqn` stays, their property `ppqn` is removed.
 
-**Breaking (`@dawcore/components`):** `<daw-annotation>` has the attributes `start-beat` and `end-beat`, and `isBeatBased`. `<daw-editor>` has no `ppqn`, `secondsToTicks` or `ticksToSeconds`: give the song its tempos with `editor.arrangement.setMusicalTime()`. Its `meterEntries`, and those of `<daw-ruler>` and `<daw-grid>`, which have no `ppqn` either, are `{ beat, numerator, denominator }`. `ticks-per-pixel` counts 960 to a beat with every adapter: with the Tone.js adapter, which counts 192, the same value draws a beat five times as wide.
+**Breaking (`@dawcore/components`):** `<daw-annotation>` has the attributes `start-beat` and `end-beat`, and `isBeatBased`. `<daw-editor>` has no `ppqn`, `secondsToTicks` or `ticksToSeconds`: give the song its tempos with `editor.arrangement.setMusicalTime()`. Its `meterEntries`, and those of `<daw-ruler>` and `<daw-grid>`, which have no `ppqn` either, are `{ beat, numerator, denominator }`.
 
 An arrangement is complete without an engine. A new tempo moves the clips on their beats, the beat-based annotations and the loop of `useLoop()` at once, before the first engine and between two, and an adapter that counts in other ticks moves nothing. Beat-based annotations can be edited then too.
 

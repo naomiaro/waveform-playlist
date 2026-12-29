@@ -110,6 +110,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
 | [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
 | [`useZoom()`](#usezoom)                           | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                | a zoom                                                                                                                                                                                  |
+| [`useTimelineAxis()`](#usetimelineaxis)           | `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                            | a zoom; a tempo change                                                                                                                                                                  |
 | [`useAnnounce()`](#useannounce)                   | a function that says a message to a screen reader                                                                           | never                                                                                                                                                                                   |
 
 **`WebAudioProvider` only:**
@@ -165,7 +166,7 @@ The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 
 const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = useWaveformViewInfo();
-// also: sampleRate, samplesPerPixel, timeScaleHeight
+// also: axis (useTimelineAxis() of the provider), timeScaleHeight
 ```
 
 Outside a root `useWaveformViewInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above.
@@ -191,11 +192,41 @@ The zoom level. The value changes on a zoom. Under `MediaElementProvider` the le
 function useZoom(): ZoomContextValue;
 
 interface ZoomContextValue {
-  samplesPerPixel: number;
+  samplesPerPixel: number; // with even bars (timelineAxis={beatsAxis}), the zoom at 120 bpm
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
 ```
+
+To turn a time into a pixel, use `useTimelineAxis()` and not this number.
+
+### useTimelineAxis
+
+Where times and beats are drawn. The four functions do not round.
+
+```typescript
+function useTimelineAxis(): TimelineAxis; // from @waveform-playlist/core
+
+interface TimelineAxis {
+  readonly pixelAtSeconds: (seconds: number) => number;
+  readonly secondsAtPixel: (pixel: number) => number;
+  readonly pixelAtBeat: (beat: number) => number; // a beat is a quarter note from 0
+  readonly beatAtPixel: (pixel: number) => number;
+  /** 'seconds' when time is evenly spaced, 'beats' when bars are. */
+  readonly timebase: 'seconds' | 'beats';
+  readonly sampleRate: number;
+  readonly samplesPerPixel: number;
+  // clipBox and clipSegments: see the LLM reference
+}
+```
+
+```tsx
+const { pixelAtSeconds, pixelAtBeat } = useTimelineAxis();
+<div style={{ position: 'absolute', left: pixelAtSeconds(12.5) }} />; // at 12.5 s
+<div style={{ position: 'absolute', left: pixelAtBeat(16) }} />; // at bar 5 in 4/4
+```
+
+What it spaces evenly is the provider's prop `timelineAxis` ([Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars)). The object changes with the zoom, the tempos of the song and that prop. The parts and modifiers of a view of your own take it whole, as their prop or option `axis`.
 
 ### useAnnounce
 
@@ -438,8 +469,8 @@ interface FrameData {
   /** engine.getAudibleTime() while playing, raw time when resting. Use for any DOM
    *  positioning that should match the audible output. */
   readonly visualTime: number;
-  readonly sampleRate: number;
-  readonly samplesPerPixel: number;
+  /** Where that time is drawn: axis.pixelAtSeconds(visualTime). */
+  readonly axis: TimelineAxis;
 }
 
 function usePlaybackRefs(): PlaybackRefsContextValue;
@@ -477,9 +508,9 @@ function AnimatedPlayhead() {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    registerFrameCallback('playhead', ({ visualTime, sampleRate, samplesPerPixel }) => {
+    registerFrameCallback('playhead', ({ visualTime, axis }) => {
       if (!ref.current) return;
-      const pixels = (visualTime * sampleRate) / samplesPerPixel;
+      const pixels = axis.pixelAtSeconds(visualTime);
       ref.current.style.transform = `translateX(${pixels}px)`;
     });
     return () => unregisterFrameCallback('playhead');
@@ -1625,9 +1656,8 @@ import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   ClipCollisionModifier,
   ClipInteractionOptions,
-  useAudioSettings,
   useDragSensors,
-  useZoom,
+  useTimelineAxis,
 } from '@waveform-playlist/browser';
 import {
   WaveformEditor,
@@ -1637,8 +1667,7 @@ import {
 
 function EditablePlaylist() {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
+  const axis = useTimelineAxis();
   const sensors = useDragSensors();
 
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
@@ -1647,9 +1676,9 @@ function EditablePlaylist() {
     () => [
       RestrictToHorizontalAxis,
       // Reads the arrangement's tracks and tempo: a move stops where moveClip does
-      ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
     ],
-    [arrangement, samplesPerPixel, sampleRate]
+    [arrangement, axis]
   );
 
   return (
@@ -1693,8 +1722,7 @@ Drag handlers for the edges of annotation boxes, for `@dnd-kit/react`'s `DragDro
 ```typescript
 function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined; // usePlaybackControls().annotationStore
-  samplesPerPixel: number;
-  sampleRate?: number; // default 48000; pass the provider's
+  axis: TimelineAxis; // useTimelineAxis()
   duration: number; // how far an end may be moved, in seconds; Infinity for no end but the 2^22 s limit
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle;
@@ -1710,7 +1738,7 @@ The drag ends, its preview cleared, when your app gives the dragged annotation o
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
 
-The dragged edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the component that calls the hook, as in the built-in boxes; `sampleRate` and `samplesPerPixel` are what the snap counts in. Without one it follows the pointer.
+The dragged edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the component that calls the hook, as in the built-in boxes; a snap function of your own counts in samples at `axis.sampleRate`. Without one it follows the pointer.
 
 ### useAnnotationsWithPreview
 
@@ -1735,7 +1763,7 @@ Split clips at the playhead position. Each split is one `arrangement.splitClip()
 function useClipSplitting(): UseClipSplittingResult;
 ```
 
-The split point is snapped at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
+The split is at the exact time of the playhead, whatever the zoom.
 
 #### Returns
 

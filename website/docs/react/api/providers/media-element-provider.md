@@ -112,6 +112,21 @@ On a change the view keeps one point in place, as far as the scroll range allows
 
 The time ruler is not a provider prop. It is a part of the view: `<MediaElementWaveform />` draws it, and a composition has it when it renders `<WaveformTimescale />` inside `<MediaElementWaveformRoot>`. There is no controls column for this player. See [Composing the View](/docs/react/guides/composing-the-view).
 
+#### `timelineAxis`
+
+**Type:** `TimelineAxisKind` (from `@waveform-playlist/core`)
+**Default:** `timeAxis`
+
+What the timeline spaces evenly: time, or bars with core's `beatsAxis`. The bars are those of `musicalTime`, and `samplesPerPixel` is then the zoom at 120 bpm. See [Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars). A value that is neither draws even time, with a development warning. The prop is followed.
+
+```tsx
+import { beatsAxis } from '@waveform-playlist/core';
+
+<MediaElementProvider track={track} musicalTime={musicalTime} timelineAxis={beatsAxis}>
+  <MediaElementWaveform />
+</MediaElementProvider>;
+```
+
 #### `musicalTime`
 
 **Type:** `MusicalTime` (from `@waveform-playlist/core`)
@@ -252,6 +267,7 @@ Called when the browser refuses to start a play, most often a play without a use
 | `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                   |
 | `useDisplaySettings()`   | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll`                                                                                                                                                                                                                                                      |
 | `useZoom()`              | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false`                                                                                                                                                                                                                                                |
+| `useTimelineAxis()`      | where times and beats are drawn: `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                                                                                                                                                                                 |
 | `useAnnounce()`          | a function that says a message to a screen reader                                                                                                                                                                                                                                                                 |
 
 Two hooks exist under this provider only:
@@ -317,6 +333,7 @@ interface MediaElementProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  timelineAxis?: TimelineAxisKind; // what is spaced evenly: core's timeAxis (the default) or beatsAxis
   musicalTime?: MusicalTime; // { tempos, meters }, for the beats ruler, a musical snap and beat-based annotations
 
   // Web Audio

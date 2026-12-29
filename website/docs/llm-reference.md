@@ -94,6 +94,7 @@ interface WebAudioProviderProps {
    *  only from its `waveformData`, and is blank at a zoom finer than that reaches. */
   regeneratePeaks?: boolean; // Default: false
   samplesPerPixel?: number; // Default: 1024. Initial value: zoomIn()/zoomOut() change it; a later prop change is not followed. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: 1024 with one warning
+  timelineAxis?: TimelineAxisKind; // Default: core's timeAxis. What is evenly spaced: time, or bars with core's beatsAxis (samplesPerPixel is then the zoom at 120 bpm, and audio tracks without a timebase stay on their beats at a tempo change). Followed. Anything else: even time, with a development warning
   zoomLevels?: number[];
   automaticScroll?: boolean; // Default: false. Initial value: setAutomaticScroll() changes it; a later prop change is not followed. While on, a drag during playback is one seek to the press, no range
   theme?: Partial<WaveformTheme>; // merged over defaultTheme: { ...defaultTheme, ...theme }; a key given as undefined or null keeps the default
@@ -224,16 +225,22 @@ function clipFadeLengths(
   fadeIn: Fade | null | undefined,
   fadeOut: Fade | null | undefined
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
-// The drawn widths in whole pixels of a clip's fades: each clipFadeLengths length in samples over
-// the zoom, rounded down (0 when that is not a finite number). Both editors draw a fade this wide in
-// time mode (dawcore's beats mode measures a fade from the beats of its two ends).
-function clipFadePixelWidths(
-  clipDuration: number,
-  fadeIn: Fade | null | undefined,
-  fadeOut: Fade | null | undefined,
-  sampleRate: number,
-  samplesPerPixel: number
-): ClipFadeLengths;
+// Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
+// pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.
+interface DrawnFade {
+  readonly width: number;
+  readonly xAt?: (fraction: number) => number;
+}
+interface FadedClip {
+  readonly start: number;
+  readonly duration: number;
+  readonly fadeIn?: Fade | null;
+  readonly fadeOut?: Fade | null;
+}
+function drawnClipFades(
+  clip: FadedClip,
+  axis: TimelineAxis
+): { readonly fadeIn: DrawnFade; readonly fadeOut: DrawnFade };
 // The SVG path data of one fade's drawing in a width x height box, left to right as shown (no
 // mirror for a fade-out), from fadeGainAt: `area` (closed, above the curve) and `curve` (open).
 // 20 to 100 segments; xAt(fraction) places a point by the fade's time (beats mode with a tempo
@@ -269,6 +276,7 @@ interface MediaElementProviderProps {
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
   musicalTime?: MusicalTime; // the tempos and time signatures of the audio, by beat ({ tempos, meters }), for the beats ruler, a musical snap and the beat-based annotations (with it they are edited in beats and their seconds follow; without it, or with an invalid one, such an edit is refused); changes nothing about how the audio plays. Default (and for an empty list): 120 bpm in 4/4. Followed, compared by content (an inline object is fine). One that cannot be a song's draws the default with a development warning
+  timelineAxis?: TimelineAxisKind; // Default: core's timeAxis. What is evenly spaced: time, or bars with core's beatsAxis (samplesPerPixel is then the zoom at 120 bpm). Followed. Anything else: even time, with a development warning
   samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
@@ -747,8 +755,8 @@ interface FrameData {
   /** Visually-aligned time for DOM positioning: engine.getAudibleTime() while
    *  playing (matches speaker output), raw time when resting. */
   readonly visualTime: number;
-  readonly sampleRate: number;
-  readonly samplesPerPixel: number;
+  /** Where that time is drawn: `axis.pixelAtSeconds(visualTime)`. */
+  readonly axis: TimelineAxis;
 }
 
 /**
@@ -826,10 +834,21 @@ interface DisplaySettingsContextValue {
  * waveform data); `canZoomIn` and `canZoomOut` are always false.
  */
 interface ZoomContextValue {
-  samplesPerPixel: number;
+  samplesPerPixel: number; // with even bars, the zoom at 120 bpm
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
+```
+
+### useTimelineAxis()
+
+```typescript
+/**
+ * Where times and beats are drawn, under either provider: even time, or even bars
+ * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a
+ * tempo change. Pass it whole as the `axis` of a part, a modifier or a hook.
+ */
+function useTimelineAxis(): TimelineAxis; // core's, under "The timeline axis"
 ```
 
 ### useAnnounce()
@@ -1407,8 +1426,8 @@ interface ClipPeaks {
   trackName: string;
   peaks: PeakData;
   /** Where the clip starts on the timeline, in samples at the provider's rate
-   *  (useAudioSettings().sampleRate): what the pixel math divides by samplesPerPixel.
-   *  The clip itself holds seconds (`start`). */
+   *  (useAudioSettings().sampleRate). A whole number, but not on even bars, where a clip on
+   *  a bar line is drawn on the line's pixel. The clip itself holds seconds (`start`). */
   startSample: number;
   /** How long the clip is on the timeline, in samples at the provider's rate. */
   durationSamples: number;
@@ -2864,8 +2883,7 @@ type AnnotationPreviewHandle = ValueSourceHandle<AnnotationData[] | null>; // fr
 function useAnnotationDragHandlers(options: {
   /** usePlaybackControls().annotationStore. Without a store the handlers do nothing. */
   store: AnnotationStore | undefined;
-  samplesPerPixel: number;
-  sampleRate?: number; // default 48000; pass the provider's
+  axis: TimelineAxis; // where the annotations are drawn: useTimelineAxis()
   /** How far an end may be moved, in seconds; `Infinity` for no end but the
    *  last time below 2^22 s, the limit of an annotation's times (core's
    *  `updateAnnotationBoundaries`, #1141). The multitrack views pass `Infinity`
@@ -2926,8 +2944,7 @@ function useAnnotationKeyboardControls(options: {
    *  (either provider), which selects and plays it with the provider's continuous play.
    *  Without it, Enter selects the annotation. */
   onPlay?: (annotation: AnnotationData) => void;
-  samplesPerPixel?: number; // default: the provider's
-  sampleRate?: number; // default: the provider's
+  axis?: TimelineAxis; // default: the provider's (useTimelineAxis())
 }): {
   /** The widget's key handler; one identity for the hook's life. */
   onKeyDown: (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => void;
@@ -2979,7 +2996,7 @@ interface UseClipDragHandlersOptions {
 }
 ```
 
-Reads the provider's arrangement (`useArrangement()`) and zoom level (`useZoom().samplesPerPixel`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement, so a move stops where the drop does). The move of a MIDI clip is drawn through the same preview: it keeps its beats, so over another tempo it has another length (`<Clip drawsOwnMove>` leaves dnd-kit's own movement off). Pass `onDragMove` to DragDropProvider as it is, or hand on both of its arguments: without the second the preview is one pointer move behind (the drop is not). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
+Reads the provider's arrangement (`useArrangement()`) and axis (`useTimelineAxis()`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement, so a move stops where the drop does). The move of a MIDI clip is drawn through the same preview: it keeps its beats, so over another tempo it has another length (`<Clip drawsOwnMove>` leaves dnd-kit's own movement off). Pass `onDragMove` to DragDropProvider as it is, or hand on both of its arguments: without the second the preview is one pointer move behind (the drop is not). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
 
 ### useDragSensors
 
@@ -3018,13 +3035,12 @@ Hands a draggable's elements to dnd-kit only once a `DragDropProvider` is above 
 class ClipCollisionModifier extends Modifier {
   static configure(options: {
     arrangement: Pick<Arrangement, 'getTracks' | 'musicalTime'>; // Required: useArrangement()
-    samplesPerPixel: number;
-    sampleRate: number; // Required: the provider's (useAudioSettings().sampleRate). A pixel is samplesPerPixel / sampleRate seconds
+    axis: TimelineAxis; // Required: useTimelineAxis()
   }): PluginDescriptor;
 }
 ```
 
-Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `constrainClipDrag`, as `moveClip` does on the drop. It reads the arrangement's tracks and tempo at every move: a clip still loading is a neighbour where its length is known and at its start where it is not, and a MIDI clip is judged in beats. Without an `arrangement` or a `sampleRate` the drag is not constrained, with a console warning. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`; the arrangement keeps its identity, so a memoised `modifiers` array is not rebuilt on every edit.
+Collision detection modifier for clip moves — constrains horizontal drag to prevent overlapping clips, with the engine's `constrainClipDrag`, as `moveClip` does on the drop. It reads the arrangement's tracks and tempo at every move: a clip still loading is a neighbour where its length is known and at its start where it is not, and a MIDI clip is judged in beats. Without an `arrangement` or an `axis` the drag is not constrained, with a console warning. Passed to DragDropProvider's `modifiers` array alongside `RestrictToHorizontalAxis`; the arrangement keeps its identity, so a memoised `modifiers` array is not rebuilt on every edit.
 
 ### SnapToGridModifier
 
@@ -3040,7 +3056,7 @@ interface SnapToGridOptions {
    * not rebuilt on every render.
    */
   snap: (samplePosition: number) => number;
-  samplesPerPixel: number;
+  axis: TimelineAxis; // useTimelineAxis(); the samples of `snap` are at axis.sampleRate
 }
 
 class SnapToGridModifier extends Modifier {
@@ -3070,7 +3086,7 @@ import type { SnapTo } from '@waveform-playlist/core';
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-The function it returns rounds to a whole sample. It reads `useZoom()`, `useAudioSettings()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value goes to the beats of the song, through all its tempos and time signatures, in either `scaleMode`. The warning is given once per value for the page, whichever component reads it, in development builds only.
+The function it returns rounds to a whole sample (not on even bars, where a beat need not be on one). It reads `useTimelineAxis()` and `useBeatsAndBars()`, so it works under `WebAudioProvider` and `MediaElementProvider` alike. A musical value goes to the beats of the song, through all its tempos and time signatures, in either `scaleMode`. The warning is given once per value for the page, whichever component reads it, in development builds only.
 
 ### useClipSplitting
 
@@ -3761,7 +3777,6 @@ import {
   constrainBoundaryTrim,
   canSplitAt,
   splitClip,
-  calculateSplitPoint,
   songTempoOf, // (arrangement: { musicalTime }) => SongTempo: how the song's beats convert
   midiClipAt, // (clip: NewMidiClip, tempo: SongTempo) => MidiClip: the times a new MIDI clip gets in that song
   timesAfterMove, // (clip: TrackClip, delta, tempo) => ClipTimes: where the clip is after a move constrainClipDrag allows
@@ -3772,7 +3787,6 @@ import {
 //   constrainBoundaryTrim(clip, delta, boundary, sortedClips, index, minDuration, tempo):
 //   a bound only stops a change towards it; a delta of 0 always changes nothing (#859)
 //   delta, at and minDuration are seconds (MIN_CLIP_DURATION_SECONDS from core is what the arrangement uses);
-//   calculateSplitPoint(samplePosition, samplesPerPixel) takes and returns samples of the view
 // tempo: SongTempo is the song's, songTempoOf(arrangement). A MIDI clip is judged on the beat grid and lands on it
 // interface ClipTimes { start; duration; offset; startBeat?; durationBeats?; offsetBeats? } — the beat fields are a MIDI
 //   clip's; its length in seconds can change with a move
@@ -5113,8 +5127,9 @@ interface WaveformViewOptionsProps {
 ```typescript
 // packages/ui-components/src/contexts/WaveformViewInfo.tsx
 type WaveformViewInfo = {
-  sampleRate: number;
-  samplesPerPixel: number;
+  /** Where times and beats are drawn: `timeAxis.create(…)` or `beatsAxis.create(…)` of core, for the tempos of
+   *  the MusicalTimeContext above. Keep the object until the tempos, the zoom or the rate change. */
+  axis: TimelineAxis;
   /** Height in pixels of one channel. Default: 100 */
   waveHeight: number;
   /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
@@ -5130,8 +5145,8 @@ type WaveformViewInfo = {
 };
 const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContext)
 // DEFAULT_WAVE_HEIGHT, DEFAULT_BAR_WIDTH, DEFAULT_BAR_GAP and DEFAULT_TIMESCALE_HEIGHT are core's (drawnSizes.ts).
-// Without a root above, WaveformViewInfoContext's default applies: sampleRate 48000,
-// samplesPerPixel 1024, waveHeight 100, timeScaleHeight 30, barWidth 1, barGap 0,
+// Without a root above, WaveformViewInfoContext's default applies: an axis of even time at
+// 48000 Hz and 1024 samples per pixel, waveHeight 100, timeScaleHeight 30, barWidth 1, barGap 0,
 // roundedBars false, progressBarWidth 1.
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
@@ -5223,8 +5238,7 @@ interface PlayheadProps {
   // seek, a pause, a stop and the end of playback. MediaElement: the same ref
   // as usePlaybackRefs().currentTimeRef.
   visualTimeRef: React.RefObject<number>;
-  samplesPerPixel: number; // x = (time * sampleRate) / samplesPerPixel
-  sampleRate: number;
+  axis: TimelineAxis; // x = axis.pixelAtSeconds(time)
 }
 type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 // <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />   (under either provider's root)
@@ -6065,19 +6079,64 @@ interface ClipSegment {
 /** The position a pixel starts at. Outside the segments the nearest end; at a segment of no pixels
  *  the start of the next one; 0 for an empty list. */
 function segmentPosition(segments: readonly ClipSegment[]): (pixel: number) => number;
+// The timeline axis (timelineAxis.ts, beatsAxis.ts): where times and beats are drawn, in both editors.
+
+/** What to space evenly. An app that does not name `beatsAxis` has none of its code in the bundle. */
+const timeAxis: TimelineAxisKind;
+const beatsAxis: TimelineAxisKind;
+interface TimelineAxisKind {
+  readonly timebase: Timebase; // 'seconds' (timeAxis) or 'beats' (beatsAxis)
+  readonly create: (view: TimelineAxisView) => TimelineAxis; // for a view of your own; a provider makes its own
+}
+interface TimelineAxisView {
+  readonly tempos: readonly TempoChange[]; // musicalTime.tempos
+  readonly sampleRate: number;
+  readonly samplesPerPixel: number; // with beatsAxis, the zoom at 120 bpm
+}
+/** For one song at one zoom; it never changes. The four conversions do not round. */
+interface TimelineAxis {
+  readonly sampleRate: number;
+  readonly samplesPerPixel: number;
+  readonly timebase: Timebase;
+  readonly pixelAtSeconds: (seconds: number) => number;
+  readonly secondsAtPixel: (pixel: number) => number;
+  readonly pixelAtBeat: (beat: number) => number;
+  readonly beatAtPixel: (pixel: number) => number;
+  /** The whole pixels a clip is drawn on. */
+  readonly clipBox: (clip: { start: number; duration: number }) => {
+    readonly left: number;
+    readonly width: number;
+  };
+  /** The stretches of a clip whose pixels are of different lengths, on even bars with several tempos; else undefined. */
+  readonly clipSegments: (
+    clip: { start: number; duration: number },
+    positionAt?: (seconds: number) => number,
+    length?: number
+  ) => ClipSegment[] | undefined;
+}
+/** How far `pixels` take something at `from`, in seconds. */
+function secondsMoved(axis: TimelineAxis, from: number, pixels: number): number;
+/** The samples of a pixel: on even bars, where the song has its first tempo. */
+function firstTempoZoom(axis: TimelineAxis, tempos: readonly TempoChange[]): number;
+function isSameZoom(a: TimelineAxis, b: TimelineAxis): boolean;
+/** Whether a clip is drawn elsewhere on `now` than on `before`. */
+function isMovedOnAxis(
+  clip: { start: number; duration: number },
+  before: TimelineAxis,
+  now: TimelineAxis
+): boolean;
+
 // Where the notes of a MIDI clip are drawn and heard (noteBoxes.ts, midiClipTime.ts), in both editors.
 
 /** The pixel of the clip, from its left edge, for a beat counted from where its notes begin. */
 type PixelAtBeat = (beat: number) => number;
 /** What of a clip says where its notes are. */
 type NotesPlace = Pick<MidiClip, 'start' | 'offset' | 'startBeat' | 'offsetBeats'>;
-/** What a view draws evenly: bars or time. */
-type NotesAxis = { readonly pixelsPerBeat: number } | { readonly pixelsPerSecond: number };
 /** Where the beats of a clip are drawn, at the song's tempo (engine's songTempoOf(arrangement)). `clipLeft`: the pixel
  *  of the timeline the clip's box is drawn from. */
 function beatPixels(
   clip: NotesPlace,
-  axis: NotesAxis,
+  axis: Pick<TimelineAxis, 'pixelAtBeat'>,
   tempo: SongTempo,
   clipLeft: number
 ): PixelAtBeat;
@@ -6671,6 +6730,12 @@ function formatRulerTime(seconds: number, digits: number): string;
  * finite number above 0, or a bound is not a finite number.
  */
 function computeTimeTicks(params: TimeTickParams): TimeTick[];
+/** Where seconds are drawn when they are not evenly spaced (`timeGrid` gives it on even bars). In TimeTickParams it is
+ *  optional: `samplesPerPixel` is then the typical zoom, which chooses the steps, and lines closer than 12 px are left out. */
+interface SecondsAxis {
+  readonly pixelAtSeconds: (seconds: number) => number;
+  readonly secondsAtPixel: (pixel: number) => number;
+}
 
 // How both rulers draw a tick
 
@@ -6951,18 +7016,22 @@ interface SongGrid {
   readonly meterEntries: readonly MeterEntry[];
   readonly ppqn: number;
   readonly ticksPerPixel: number; // at the typical tempo: the middle one by size, the faster of two
-  readonly axis?: TickAxis; // for a song of several tempos
+  readonly axis?: TickAxis; // for a song of several tempos on even time
   readonly pixelOf: (tick: number) => number; // that of a clip that starts there
   readonly tempo: SnapTempo;
 }
-/** The musical grid of a song on a timeline that spaces time evenly. A RangeError for tempos
+/** The musical grid of a song on an axis made for its tempos. A RangeError for tempos
  *  that are no song's:
- *  computeMusicalTicks({ ...grid, startPixel, endPixel }),
- *  snapSample(sample, snapTo, { ...grid, scaleMode, sampleRate, samplesPerPixel }). */
-function songGrid(
-  musicalTime: MusicalTime,
-  view: { sampleRate: number; samplesPerPixel: number }
-): SongGrid;
+ *  computeMusicalTicks({ ...songGrid(musicalTime, axis), startPixel, endPixel }),
+ *  snapSample(sample, snapTo, { ...songGrid(musicalTime, axis), ...timeGrid(musicalTime, axis), scaleMode }). */
+function songGrid(musicalTime: MusicalTime, axis: TimelineAxis): SongGrid;
+/** The grid of minutes and seconds, for computeTimeTicks and snapSample. */
+interface TimeGrid {
+  readonly sampleRate: number;
+  readonly samplesPerPixel: number; // on even bars that at the typical tempo
+  readonly secondsAxis?: SecondsAxis; // on even bars
+}
+function timeGrid(musicalTime: Pick<MusicalTime, 'tempos'>, axis: TimelineAxis): TimeGrid;
 /** Time signatures by beat as the MeterEntry[] those functions take, in units of the beat grid. */
 function meterUnits(meters: readonly MeterChange[]): readonly MeterEntry[];
 
@@ -7135,6 +7204,8 @@ interface SampleSnapGrid {
   ticksPerPixel?: number;
   /** Where the ticks are drawn when they are not evenly spaced (`songGrid`): the nearest line is the nearest there. */
   axis?: TickAxis;
+  /** The same for seconds (`timeGrid`), for a time value and `'smart'` with the time ruler. */
+  secondsAxis?: SecondsAxis;
   /** Present when a tempo exists; without it a musical value does not snap. */
   tempo?: SnapTempo;
 }

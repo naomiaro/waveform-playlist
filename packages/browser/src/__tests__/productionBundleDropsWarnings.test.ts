@@ -31,6 +31,8 @@ const WARNINGS = [
   '<WaveformLoopRegion> is drawn among the tracks',
   // WaveformAnnotationBoxes
   'height> must be whole pixels from 1 to',
+  // The providers' timelineAxis
+  " timelineAxis> takes core's timeAxis or beatsAxis, not ",
   // WaveformViewOptions
   'waveHeight> must be whole pixels from 1 to',
   'barWidth> must be a finite number of pixels above 0',

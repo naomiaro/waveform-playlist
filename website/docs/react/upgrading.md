@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`, and the `bpm` and `timeSignature` of [`BeatsAndBarsProvider`](#beatsandbarsprovider-has-no-bpm-and-no-timesignature)). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; [places on the timeline come from an `axis`](#places-on-the-timeline-come-from-an-axis) and not from `samplesPerPixel` and `sampleRate`; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`, and the `bpm` and `timeSignature` of [`BeatsAndBarsProvider`](#beatsandbarsprovider-has-no-bpm-and-no-timesignature)). Upgrade all `@waveform-playlist/*` packages together.
 
 ## The song is counted in beats
 
@@ -286,6 +286,96 @@ grep -rnE "ArrangementEditKind|panLaw" src
 
 **Replace with:** an entry for `'tempoChange'`. TypeScript reports a `Record<ArrangementEditKind, …>` without one.
 
+## Places on the timeline come from an `axis`
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`. For an app with a playhead, a drag setup, annotation boxes or a view of its own. `<Waveform />`, `<WaveformEditor />` and `ClipInteractionProvider` need no change.
+
+The timeline can space bars evenly now ([Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars)). A pixel is then not `samplesPerPixel / sampleRate` seconds everywhere, so what places something on the timeline takes one value, `axis`, in place of these two. An app passes on what the new hook `useTimelineAxis()` returns. It has `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat` and `beatAtPixel`.
+
+| What                                                                                                              | In v18                          | Now    |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------ |
+| `SnapToGridModifier.configure()`                                                                                  | `samplesPerPixel`               | `axis` |
+| `ClipCollisionModifier.configure()`, `useAnnotationDragHandlers()`, `useAnnotationKeyboardControls()`             | `samplesPerPixel`, `sampleRate` | `axis` |
+| `<Clip>`, `<Playhead>`, `<PlayheadWithMarker>`, and what the function `renderPlayhead` is given (`PlayheadProps`) | `samplesPerPixel`, `sampleRate` | `axis` |
+| `useWaveformViewInfo()`, and the value of a `<WaveformViewInfoContext>` of your own                               | `samplesPerPixel`, `sampleRate` | `axis` |
+| `FrameData`, which a callback of `registerFrameCallback()` gets                                                   | `samplesPerPixel`, `sampleRate` | `axis` |
+
+The axis has the two numbers too, as `axis.samplesPerPixel` and `axis.sampleRate`. `useZoom()` and `useAudioSettings()` keep theirs.
+
+**Find:** the parts and hooks, and arithmetic with the two numbers:
+
+```bash
+grep -rnE "SnapToGridModifier|ClipCollisionModifier|useAnnotationDragHandlers|useAnnotationKeyboardControls|renderPlayhead|PlayheadProps|<Playhead|<Clip$|<Clip |[wW]aveformViewInfo|registerFrameCallback|\* *sampleRate|/ *samplesPerPixel|\* *samplesPerPixel" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { samplesPerPixel } = useZoom();
+const { sampleRate } = useAudioSettings();
+SnapToGridModifier.configure({ snap, samplesPerPixel });
+const left = (seconds * sampleRate) / samplesPerPixel;
+
+// After
+const axis = useTimelineAxis();
+SnapToGridModifier.configure({ snap, axis });
+const left = axis.pixelAtSeconds(seconds);
+```
+
+A playhead of your own:
+
+```tsx
+// Before
+function MyPlayhead({ visualTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
+  // …in an animation frame:
+  const x = (visualTimeRef.current * sampleRate) / samplesPerPixel;
+}
+
+// After
+function MyPlayhead({ visualTimeRef, axis }: PlayheadProps) {
+  // …in an animation frame:
+  const x = axis.pixelAtSeconds(visualTimeRef.current);
+}
+```
+
+A view built from ui-components alone makes the axis itself, for the tempos of its `MusicalTimeContext`, and keeps it until they, the zoom or the rate change:
+
+```tsx
+import { timeAxis } from '@waveform-playlist/core';
+
+const axis = useMemo(
+  () => timeAxis.create({ tempos: musicalTime.tempos, sampleRate, samplesPerPixel }),
+  [musicalTime.tempos, sampleRate, samplesPerPixel]
+);
+```
+
+TypeScript reports each place. In plain JavaScript a number that is left is not read: a playhead of your own that computes with it draws at `NaN` pixels, `ClipCollisionModifier` leaves the drag free with a console warning, `useAnnotationKeyboardControls` uses the provider's axis, and the other parts throw when they need the missing one.
+
+Arithmetic with `useZoom()` and `useAudioSettings()` that you leave stays right while time is even, which is the default.
+
+## A clip is split where the playhead is; `calculateSplitPoint` is removed
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`.
+
+`useClipSplitting()` and the split key moved the split to the start of the pixel under the playhead, so how exact a split was depended on the zoom. The split is at the time of the playhead now, as in `<daw-editor>`. The function that did it, `calculateSplitPoint` of the engine, is removed.
+
+**Find:**
+
+```bash
+grep -rnw calculateSplitPoint src
+```
+
+**Replace with:** the time itself. To keep a split on a pixel, round the time with the axis:
+
+```ts
+// Before
+const at = calculateSplitPoint(sample, samplesPerPixel) / sampleRate;
+
+// After
+const at = axis.secondsAtPixel(Math.floor(axis.pixelAtSeconds(seconds)));
+```
+
 ## `ClipCollisionModifier` takes the arrangement
 
 **Package:** `@waveform-playlist/browser`. For an app with its own [drag setup](/docs/react/guides/custom-drag-setup); `ClipInteractionProvider` needs no change.
@@ -307,8 +397,8 @@ grep -rnE "ClipCollisionModifier|onDragMove" src
 ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel, sampleRate });
 <DragDropProvider onDragMove={(event) => onDragMove(event)}>
 
-// After
-ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate });
+// After (`axis` is what `useTimelineAxis()` returns)
+ClipCollisionModifier.configure({ arrangement, axis });
 <DragDropProvider onDragMove={onDragMove}>
 ```
 
@@ -318,7 +408,7 @@ TypeScript reports the option. In plain JavaScript a modifier without `arrangeme
 
 **Package:** `@waveform-playlist/ui-components`. For an app that renders `SmartChannel` or `PianoRollChannel` itself.
 
-A note's place depends on the tempos under its clip, so the piano roll is told where the beats are. `pixelAtBeat` replaces `sampleRate` and `clipOffsetSeconds` on both components, and `samplesPerPixel` on `PianoRollChannel`. The provider gives it with each clip's peaks, as `ClipPeaks.pixelAtBeat`. For a clip of your own, core's `beatPixels(clip, { pixelsPerSecond }, songTempoOf(arrangement), clipLeft)` makes one.
+A note's place depends on the tempos under its clip, so the piano roll is told where the beats are. `pixelAtBeat` replaces `sampleRate` and `clipOffsetSeconds` on both components, and `samplesPerPixel` on `PianoRollChannel`. The provider gives it with each clip's peaks, as `ClipPeaks.pixelAtBeat`. For a clip of your own, core's `beatPixels(clip, axis, songTempoOf(arrangement), clipLeft)` makes one, with the `axis` of `useTimelineAxis()`.
 
 **Find:**
 
@@ -813,7 +903,7 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
   const recording = useIntegratedRecording(arrangement, selectedTrackId);
   ```
 
-- An app that draws `progress.peaks` itself: read their scale from the provider instead of from the option. A pair of values (minimum, maximum) is one pixel of the view, `samplesPerPixel / sampleRate` seconds. To draw at a scale of your own, stretch them from that one.
+- An app that draws `progress.peaks` itself: read their scale from the provider instead of from the option. A pair of values (minimum, maximum) is one pixel of the view, `samplesPerPixel / sampleRate` seconds. With [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars) it is `Math.ceil(firstTempoZoom(axis, tempos))` samples (`firstTempoZoom` is core's), at the first tempo of the song. To draw at a scale of your own, stretch them from that one.
 
   ```tsx
   // Before: the option's scale
@@ -1281,7 +1371,7 @@ import { isValidTempo } from '@waveform-playlist/core';
 
 **Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core`.
 
-`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'beats'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'`; a MIDI track is always `'beats'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
+`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'beats'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'` (`'beats'` under a provider with [`timelineAxis={beatsAxis}`](/docs/react/guides/beats-and-bars#even-time-or-even-bars)); a MIDI track is always `'beats'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
 
 On a track placed by beats only the beats count: `updateTrack` with a clip whose `start` changed and whose `startBeat` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its beat at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startBeat` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
 

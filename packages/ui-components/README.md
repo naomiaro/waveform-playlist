@@ -59,14 +59,13 @@ function PeakReadout({ meter }: { meter: MeterSource }) {
 
 ## The drawing context: `useWaveformViewInfo()`
 
-The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `SmartGrid`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the provider's sample rate, the zoom and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: `sampleRate` 48000, `samplesPerPixel` 1024 (core's `DEFAULT_SAMPLE_RATE` and `DEFAULT_SAMPLES_PER_PIXEL`), `waveHeight` 100, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
+The drawing primitives (`Track`, `SmartChannel`, `SmartScale`, `SmartGrid`, `TimeScale`) read what they need from the view they are drawn in through `WaveformViewInfoContext`. A root of `@waveform-playlist/browser` (`WaveformRoot`, `MediaElementWaveformRoot`) always publishes it for its view: the options of the `<WaveformViewOptions>` above it (the defaults for those not set), the axis of the provider (where times and beats are drawn: its zoom, its sample rate and the song's tempos) and the height of the timescale strip. Only where there is no root above do the context's own defaults apply: an `axis` of even time at 48000 Hz and 1024 samples per pixel (core's `DEFAULT_SAMPLE_RATE` and `DEFAULT_SAMPLES_PER_PIXEL`), `waveHeight` 100, `timeScaleHeight` 30, `barWidth` 1, `barGap` 0, `roundedBars` false, `progressBarWidth` 1.
 
 ```tsx
 import { useWaveformViewInfo, type WaveformViewInfo } from '@waveform-playlist/ui-components';
 
 const {
-  sampleRate,
-  samplesPerPixel,
+  axis, // axis.pixelAtSeconds(seconds), axis.pixelAtBeat(beat), axis.samplesPerPixel, …
   waveHeight, // px of one channel; default 100
   timeScaleHeight, // px of the timescale strip; inside a root, 0 when the view has none
   barWidth, // default 1
@@ -76,7 +75,7 @@ const {
 }: WaveformViewInfo = useWaveformViewInfo();
 ```
 
-If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). The defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0) are exported by `@waveform-playlist/core`.
+If you render `<WaveformViewInfoContext value={…}>` yourself, give it every field of `WaveformViewInfo` (`axis` is core's `timeAxis.create({ tempos, sampleRate, samplesPerPixel })`, made for the tempos of the `MusicalTimeContext` above and kept until one of these changes; `roundedBars` and `progressBarWidth` are required; `controls` and `zoomLevels` are no longer part of it). The defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0) are exported by `@waveform-playlist/core`.
 
 `Channel` steps from one bar to the next by `barWidth + barGap` rounded up to whole pixels, and at least 1 (core's `barStep`): a `barWidth + barGap` under 1 is drawn with a step of 1, and `barWidth={1.5}` draws a 1.5 px bar every 2 px. The bar keeps its `barWidth`.
 

@@ -708,8 +708,7 @@ const {
   shortcuts, // AnnotationShortcutMap | null (optional): another key per action
   getScrollContainers, // () => readonly (HTMLElement | null)[] (optional; usePlaybackControls().getScrollContainers)
   onPlay, // (annotation: AnnotationData) => void (optional)
-  samplesPerPixel, // number (optional; default: the provider's)
-  sampleRate, // number (optional; default: the provider's)
+  axis, // TimelineAxis (optional; default: the provider's, useTimelineAxis())
 });
 ```
 
@@ -747,8 +746,7 @@ import {
   useAnnotations,
   useAnnotationOptions,
   usePlaybackControls,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   useAnnotationDragHandlers,
   useAnnotationsWithPreview,
 } from '@waveform-playlist/browser';
@@ -764,14 +762,12 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
   const { annotations } = useAnnotations();
   const { linkEndpoints } = useAnnotationOptions();
   const { annotationStore, annotationPreview } = usePlaybackControls();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
   const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
     store: annotationStore, // written once, on release, when `preview` is passed
     preview: annotationPreview, // shows the drag without writing to the store per move
-    samplesPerPixel,
-    sampleRate, // default 48000; pass the provider's
+    axis,
     duration, // seconds; an edge does not go past it (Infinity: only the 2^22 s limit)
     linkEndpoints,
   });

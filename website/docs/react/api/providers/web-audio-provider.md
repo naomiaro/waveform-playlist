@@ -106,6 +106,21 @@ The zoom level the provider starts at. Higher values show more audio, lower valu
 | 2048  | Overview         |
 | 4096+ | Long files       |
 
+#### `timelineAxis`
+
+**Type:** `TimelineAxisKind` (from `@waveform-playlist/core`)
+**Default:** `timeAxis`
+
+What the timeline spaces evenly: time, or bars with core's `beatsAxis`. With even bars `samplesPerPixel` is the zoom at 120 bpm, and the clips of audio tracks without a `timebase` stay on their beats when the tempo changes. See [Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars). A value that is neither draws even time, with a development warning. The prop is followed.
+
+```tsx
+import { beatsAxis } from '@waveform-playlist/core';
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} timelineAxis={beatsAxis}>
+  <WaveformEditor />
+</WebAudioProvider>;
+```
+
 `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 The time ruler and the column of track controls are not provider props. They are parts of the view: `<Waveform />` draws both (the column 200 px wide), and a composition has them when it renders `<WaveformTimescale />` and `<WaveformTrackControls width={180} />`. See [Composing the View](/docs/react/guides/composing-the-view).
@@ -666,6 +681,8 @@ interface WebAudioProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  /** What is spaced evenly: time (core's timeAxis, the default) or bars (beatsAxis). */
+  timelineAxis?: TimelineAxisKind;
   /** Draw and analyse every track as one channel. The provider computes the peaks with it. */
   mono?: boolean;
   /** Generate peaks from the audio of clips with `waveformData` at another rate, or too coarse for the zoom. */

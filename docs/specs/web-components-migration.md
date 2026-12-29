@@ -149,13 +149,13 @@ Each line is an element 1 CSS px wide (a 0-wide element with a 1 px left border)
 
 In forced colours the first three are not read: the grid opts out of forcing (`forced-color-adjust: none`) and its rule makes the lines `GrayText`, the major lines solid and the others dashed borders, and hides the stripes. The selected-row tint is a background, which the browser forces like any other.
 
-**Data source:** the editor renders the grid in its shadow root while it is drawn and hands it `scaleMode`, `samplesPerPixel` and `sampleRate` (time mode), `ticksPerPixel`, `meterEntries` (the time signatures of the song, else 4/4 from beat 0; beats mode), the visible range, the timeline width and the height of the track rows (with no tracks: what is left of the scroll area below the annotation lanes) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a mode or meter change), and when the device pixel ratio changes (#998). The tempo does not enter beats mode: the grid is drawn in beats. A `<daw-grid>` used on its own draws time mode unless given `scaleMode = 'beats'`.
+**Data source:** the editor renders the grid in its shadow root while it is drawn and hands it `scaleMode`, `axis` (where times and beats are drawn), `musicalTime` (the song's tempos and time signatures, else 120 bpm and 4/4), the visible range, the timeline width and the height of the track rows (with no tracks: what is left of the scroll area below the annotation lanes) as properties. The grid listens to no editor or transport event: it redraws when the editor's render gives it new values (zoom, scroll, a change of the ruler, the tempos or the time signatures), and when the device pixel ratio changes (#998). A `<daw-grid>` used on its own draws minutes and seconds unless given `scaleMode = 'beats'`.
 
 **Usage:**
 
 ```html
 <!-- The editor draws the grid itself with `grid`: no <daw-grid> child -->
-<daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" snap-to="beat" timescale>
+<daw-editor id="editor" scale-mode="beats" grid snap-to="beat" timescale>
   <daw-keyboard-shortcuts playback splitting></daw-keyboard-shortcuts>
   <daw-track src="/audio/drums.opus" name="Drums"></daw-track>
   <daw-track src="/audio/bass.opus" name="Bass"></daw-track>
@@ -320,7 +320,7 @@ Annotations are declared once as `<daw-annotation>` children. The track keeps th
 
 **Beat authority rule:** an annotation is beat-based iff BOTH `start-beat` and `end-beat` are set. `start`/`end` seconds are then a derived cache the host editor keeps fresh (as those of a clip with a `startBeat`). Setting only one of the two beat attributes is a half-configured state: it's treated as seconds-based and logs a one-time warning per annotation. Beat edits (boundary drag, `moveStartBoundary`/`moveEndBoundary`) require a host `<daw-editor>` for tempo conversion: calling them on a beat-based annotation with no parent editor warns and is ignored.
 
-**`<daw-annotation-list time-display="bars">`:** shows each row's times span as `B.b – B.b` bar.beat ranges instead of clock times. Resolves the host editor via `this.track.closest('daw-editor')`; beat-based annotations use `startBeat`/`endBeat` directly, seconds-based annotations convert with the song's tempos (`editor._songTempo()`). Both edges are converted with `ticksToBarBeat(beatUnits(beat), meterUnits(editor._meters), BEAT_UNITS_PER_QUARTER)` from `@waveform-playlist/core` (1-based bar/beat, multi-meter aware). No host editor → falls back to time display and warns once.
+**`<daw-annotation-list time-display="bars">`:** shows each row's times span as `B.b – B.b` bar.beat ranges instead of clock times. Resolves the host editor via `this.track.closest('daw-editor')`; beat-based annotations use `startBeat`/`endBeat` directly, seconds-based annotations convert with the song's tempos (`editor._songTempo()`). Both edges are converted with `ticksToBarBeat(beatUnits(beat), meterUnits(meters), BEAT_UNITS_PER_QUARTER)` from `@waveform-playlist/core` (1-based bar/beat, multi-meter aware). No host editor → falls back to time display and warns once.
 
 Spectrogram is a render mode on `<daw-track>` (the `render-mode` attribute) and a piano roll is how a MIDI track (`kind="midi"`) is drawn; neither is an element the page writes (the editor draws them with its internal `<daw-spectrogram>` and `<daw-piano-roll>`). See the [Spectrogram & Piano-Roll](#spectrogram--piano-roll) section.
 
@@ -357,7 +357,7 @@ track-reordering     Boolean   false    Enable the grips and move buttons (the s
 file-drop            Boolean   false    Accept dropped audio files (MIDI: #492)
 time-format          String    hh:mm:ss.sss  The starting time display format ('hh:mm:ss.sss' | 'hh:mm:ss' | 'seconds'); editor.timeFormat is live and never writes it
 scale-mode           String    temporal 'temporal' | 'beats': minutes:seconds or bars & beats ruler; the grid (with grid) follows it
-ticks-per-pixel      Number    24       Zoom level in beats mode: 960 ticks to a beat with every adapter
+timeline-axis        String    time     'time' | 'beats': what is evenly spaced, time or bars ('beats' needs import '@dawcore/components/beats-axis'; samples-per-pixel is then the zoom at 120 bpm)
 snap-to              String    off      Snap value of every snap site, in both scale modes (the SnapTo union, see Snap Subdivisions)
 bpm                  Number    120      The tempo of the arrangement played, 120 when it has none (set: changes the arrangement there is; one handed in keeps its own)
 eager-resume         String    —        Resume the AudioContext on the first pointerdown/keydown: bare attribute = on the editor, "document", or a CSS selector
@@ -541,7 +541,7 @@ pan              Number    0        Stereo pan (-1 to 1)
 pan-law          String    —        'mono' | 'stereo': the law the track enters with (default: its first decoded audio decides, #684)
 muted            Boolean   false    Track is muted
 soloed           Boolean   false    Track is soloed
-timebase         String    —        'seconds' | 'beats': what its clips hold on to at a tempo change (default: beats for MIDI; for audio beats in scale-mode="beats", else seconds)
+timebase         String    —        'seconds' | 'beats': what its clips hold on to at a tempo change (default: beats for MIDI; for audio beats with timeline-axis="beats", else seconds)
 record-armed     Boolean   false    Track is armed for recording — not implemented (#469)
 input-device     String    —        MediaDeviceInfo.deviceId for mic input — not implemented (#469)
 kind             String    audio    'audio' | 'midi'. What the track holds; every clip must be of this kind (#756)
@@ -1654,7 +1654,6 @@ annotationTrack.moveEndBoundary(deltaMs: number): void
 - Navigation keys always work in a widget; boundary keys require the `editable` attribute and a selection
 - `selectNext`/`selectPrevious` with no active selection jump to the first/last annotation respectively rather than a no-op (see [Navigation with no active selection](#daw-annotation-track-api))
 - Several tracks: a key acts on the track whose lane or list has focus
-- In `scale-mode="beats"` with variable tempo, the boxes of seconds-based annotations can drift from the clips and the grid (see [Beats-mode variable-tempo limitation](#daw-annotation-track-api))
 
 ---
 
@@ -1687,7 +1686,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 
 No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`, `start-beat="abc"`) keeps the page's text (`<daw-annotation>` reflects nothing since #983: its attributes are the declaration, a set from code writes none, and a property set before the upgrade wins over the attribute); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
-Number attributes (#980): the attribute keeps the page's text whatever it holds. A number that only changes how something is drawn (`wave-height`, `bar-width`, `bar-gap`, `clip-header-height`, `samples-per-pixel`, `ticks-per-pixel`, `<daw-annotation-track height>`) follows `<canvas height>`: an invalid value draws the default, the property reports it, and the text is read leniently (`"64px"` is 64). `<daw-player playback-rate>` falls back to 1 the same way and hands any finite number to the audio element, which decides which rates play (#1185). A number that places, mixes or shapes something (`<daw-annotation>` `start` / `end` / beats, clip element `start` / `duration` / `offset` / `gain` / fades / MIDI, `<daw-track>` `volume` / `pan`, `<daw-editor>` `bpm`) is refused with a warning and keeps its value, and takes only text that is all a number (`<input type=range>`), so a typo moves nothing; `undefined` set from code is refused too; a live element then sends nothing to the arrangement. `editor.addTrack` / `updateTrack` / `addClip` / `updateClip` check the same numbers and leave an invalid field out. Removing an attribute goes back to its default. The table: `packages/dawcore/COMPONENTS.md`, "Number Attributes".
+Number attributes (#980): the attribute keeps the page's text whatever it holds. A number that only changes how something is drawn (`wave-height`, `bar-width`, `bar-gap`, `clip-header-height`, `samples-per-pixel`, `<daw-annotation-track height>`) follows `<canvas height>`: an invalid value draws the default, the property reports it, and the text is read leniently (`"64px"` is 64). `<daw-player playback-rate>` falls back to 1 the same way and hands any finite number to the audio element, which decides which rates play (#1185). A number that places, mixes or shapes something (`<daw-annotation>` `start` / `end` / beats, clip element `start` / `duration` / `offset` / `gain` / fades / MIDI, `<daw-track>` `volume` / `pan`, `<daw-editor>` `bpm`) is refused with a warning and keeps its value, and takes only text that is all a number (`<input type=range>`), so a typo moves nothing; `undefined` set from code is refused too; a live element then sends nothing to the arrangement. `editor.addTrack` / `updateTrack` / `addClip` / `updateClip` check the same numbers and leave an invalid field out. Removing an attribute goes back to its default. The table: `packages/dawcore/COMPONENTS.md`, "Number Attributes".
 
 ### What the page does, and what follows
 
@@ -1851,7 +1850,7 @@ interface TrackConfig {
   volume?: number;     // 0..1, default 1
   pan?: number;        // -1..1, default 0
   panLaw?: PanLaw;     // 'mono' | 'stereo'; default: the first decoded audio decides (#684)
-  timebase?: Timebase | null; // 'seconds' | 'beats'; default: beats for MIDI, for audio by scale-mode
+  timebase?: Timebase | null; // 'seconds' | 'beats'; default: beats for MIDI, for audio by timeline-axis
   muted?: boolean;
   soloed?: boolean;
   kind?: TrackKind;    // 'audio' (default) | 'midi' (default when midi is given). Creation-only (#756)

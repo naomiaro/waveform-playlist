@@ -154,7 +154,11 @@ waveform-playlist/
   - `toggleInput.ts` — whether an event's target is a checkbox or a radio button; both editors select a track after such a click, not during it.
   - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`.
   - `gridStripes.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`)
-  - `songGrid.ts` — `songGrid` (a song's tempos and time signatures as what the beats ruler, the stripes and a musical snap take, on a timeline that spaces time evenly: React's one source for all three) and `meterUnits` (time signatures in units of the beat grid, both editors). `utils/beatLines.ts`, internal: which lines are drawn where a song of several tempos has its beats too close
+  - `songGrid.ts` — `songGrid` (a song's tempos and time signatures as what the beats ruler, the stripes and a musical snap take, on an axis: both editors' one source for all three), `timeGrid` (the same for minutes and seconds) and `meterUnits` (time signatures in units of the beat grid, both editors). `utils/beatLines.ts`, internal: which lines are drawn where a song of several tempos has its beats too close
+  - `timelineAxis.ts` — `TimelineAxis`: where the times and beats of a song are drawn at one zoom, for both editors; `timeAxis`, the kind that spaces time evenly
+  - `beatsAxis.ts`, `tempoSteps.ts` — `beatsAxis`, the kind that spaces bars evenly; no other source file imports them, so that only an app that names `beatsAxis` has them in its bundle
+  - `segmentPeaks.ts` — the peaks of a clip under a changing tempo on even bars, cut and drawn in stretches, for both editors
+  - `drawnFades.ts` — `drawnClipFades`: the widths a clip's fades are drawn in, for both editors
   - `trackControlText.ts` — `DEFAULT_TRACK_CONTROL_TEXT` (the English texts of a track's controls, both editors), `trackControlName` (`Mute, Vocals`), `callTextFunction` (an app's text function, with a fallback on a throw or a non-string), `readableText` (the text trimmed; a blank one is no text) and `shownTrackName` (the untitled word for an empty or blank track name)
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/rulerTickStyle.ts` — how both rulers draw a tick: `rulerTickHeight(type, height)` (major full, minor half, minorMinor a quarter) and `RULER_MINOR_TICK_ALPHA` (0.6)
@@ -936,6 +940,8 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ timeFormat, isAutomaticScroll
     ├─→ ZoomContext (a zoom)
     │   └─→ samplesPerPixel, canZoomIn, canZoomOut
+    ├─→ TimelineAxisContext (a zoom, a tempo change)
+    │   └─→ pixelAtSeconds, secondsAtPixel, pixelAtBeat, beatAtPixel (core's TimelineAxis)
     ├─→ TimelineContext (every clip operation, a zoom, audio arriving)
     │   └─→ tracks (loaded clips), peaksDataArray (with placeholder records), duration, isReady
     ├─→ MixerContext (every mute, solo, volume or pan change; tracks added, removed, renamed or reordered)
@@ -1018,7 +1024,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
 - `timeFormat`, `isAutomaticScroll`
 - Apart from the audio settings value because every clip's progress overlay and the visualization read that one
 
-11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop)
+11. **ZoomContext** (`useZoom()`) - Changes on a zoom (under the MediaElement provider: its `samplesPerPixel` prop). **TimelineAxisContext** (`useTimelineAxis()`), beside it, changes on a tempo change too: where times and beats are drawn
 
 Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eight of them internal):
 
@@ -1282,8 +1288,7 @@ export const Playhead = () => {
   const { isPlaying } = useIsPlaying();
   const { registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs(); // never re-renders
   useCurrentTime(); // re-render on seek/pause/stop so the resting position is redrawn
-  const { sampleRate } = useAudioSettings(); // Static
-  const { samplesPerPixel } = useZoom(); // Changes on a zoom
+  const { pixelAtSeconds } = useTimelineAxis(); // Changes on a zoom and a tempo change
   // ... move the playhead element from the frame callback / an effect
 };
 
