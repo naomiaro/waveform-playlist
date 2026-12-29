@@ -79,7 +79,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const { mono, sampleRate: viewSampleRate } = useAudioSettings();
   const axis = useTimelineAxis();
   const { tempos } = useBeatsAndBars().musicalTime;
-  // For a clip without `segments`, which has one tempo: on even bars not the zoom at 120 bpm.
+  // For a clip without `segments`, whose song has one tempo: on even bars not the zoom at 120 bpm.
   const samplesPerPixel = firstTempoZoom(axis, tempos);
   const { tracks } = useTimeline();
   const { getScrollContainers } = usePlaybackControls();

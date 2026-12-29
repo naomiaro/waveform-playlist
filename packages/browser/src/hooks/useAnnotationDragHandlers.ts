@@ -327,8 +327,15 @@ export function useAnnotationDragHandlers({
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [cancel]);
 
-  // And another zoom.
-  useAxisChange(axis, cancel);
+  // And another zoom, or another spacing: not an axis that was only made again.
+  const cancelMoved = React.useCallback<Parameters<typeof useAxisChange>[1]>(
+    (isMoved) => {
+      const start = dragRef.current?.edges.from.seconds;
+      if (start !== undefined && isMoved({ start, duration: 0 })) cancel();
+    },
+    [cancel]
+  );
+  useAxisChange(axis, cancelMoved);
   const dragGuard = useDragGuardOptional();
   // The provider's, not the option: the guard compares it with the one asked for.
   const drawnZoom = useZoomOptional()?.samplesPerPixel;

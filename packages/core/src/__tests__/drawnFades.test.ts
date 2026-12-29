@@ -62,6 +62,19 @@ describe('drawnClipFades on even bars', () => {
     expect(fadeOut.xAt?.(0.5)).toBeCloseTo(100, 9);
   });
 
+  it('a fade over the whole clip ends with it, wherever between two pixels it starts', () => {
+    for (let i = 0; i < 200; i++) {
+      const clip = { start: 0.6 + i * 0.00137, duration: 0.7313 };
+      const { width } = axis.clipBox(clip);
+      const { fadeIn } = drawnClipFades({ ...clip, ...fades(clip.duration, 0) }, axis);
+      const { fadeOut } = drawnClipFades({ ...clip, ...fades(0, clip.duration) }, axis);
+      for (const fade of [fadeIn, fadeOut]) {
+        expect(fade.width, `start ${clip.start}`).toBe(width);
+        expect(fade.xAt?.(1)).toBeCloseTo(width, 6);
+      }
+    }
+  });
+
   it('is 0 without fades', () => {
     expect(drawnClipFades({ start: 1, duration: 2 }, axis)).toEqual({
       fadeIn: { width: 0 },

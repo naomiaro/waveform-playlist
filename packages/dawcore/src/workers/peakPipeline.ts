@@ -67,13 +67,13 @@ export class PeakPipeline {
    *
    * `regeneratePeaks` is the editor's option of that name, read at each call.
    *
-   * `_clipWidth` gives the exact box the editor draws in time or beats mode.
+   * `_clipWidth` gives the exact box the editor draws on either axis.
    *
    * `_warnCoarse` is told of a clip that is blank because its given peaks end
    * before the zoom, and has no generated ones to wait for.
    *
    * `_exactZoom` gives the zoom on the page before it was rounded up to whole
-   * samples (beats mode): the one the peaks are made fine enough for, and drawn at.
+   * samples (even bars): the one the peaks are made fine enough for, and drawn at.
    */
   constructor(
     private readonly _scale = GENERATED_PEAKS_SCALE,

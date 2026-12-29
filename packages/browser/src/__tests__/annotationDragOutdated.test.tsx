@@ -7,7 +7,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
 import React, { use } from 'react';
-import type { AnnotationData } from '@waveform-playlist/core';
+import { beatsAxis, type AnnotationData } from '@waveform-playlist/core';
 import { useZoom } from '../contexts/providerContexts';
 import { inBeats, mountDragBench } from './helpers/annotationDragBench';
 
@@ -68,6 +68,21 @@ describe.each(['seconds', 'beats'] as const)('a held edge in a list in %s', (uni
       move(25);
       end(false);
       expect(times(store.getAnnotations())[0]).toEqual([1, 2.5]);
+    });
+
+    it('goes back when even bars are drawn, and stays held when those are only made again', async () => {
+      const { setTimelineAxis, start, move, end, store, expectBack } = await held();
+      setTimelineAxis(beatsAxis);
+      expectBack();
+      end(false);
+      start('a', 'end');
+      move(25);
+      setTimelineAxis({ ...beatsAxis });
+      end(false);
+      // A second is one beat, 50 px: the edge went half a second on.
+      const [[from, to]] = times(store.getAnnotations());
+      expect(from).toBe(1);
+      expect(to).toBeCloseTo(2.5, 5);
     });
 
     it('goes back when it is let go before the other zoom is drawn', async () => {

@@ -25,7 +25,7 @@ it('even bars registered by one copy are found by another, in either order', asy
   editors.whenBeatsAxis(notTold)();
   expect(editors.registeredBeatsAxis()).toBeNull();
   entry.registerBeatsAxis(beatsAxis);
-  entry.registerBeatsAxis(beatsAxis);
+  entry.registerBeatsAxis({ ...beatsAxis });
   expect(editors.registeredBeatsAxis()).toBe(beatsAxis);
   expect((await copy()).registeredBeatsAxis()).toBe(beatsAxis);
   expect(told).toHaveBeenCalledTimes(1);

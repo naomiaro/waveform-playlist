@@ -167,6 +167,25 @@ describe('once even bars are imported', () => {
     expect(playhead).toHaveBeenCalled();
   });
 
+  it('a selected annotation is scrolled to where its time is drawn', async () => {
+    const editor = await mounted({ 'timeline-axis': 'beats' });
+    editor.arrangement.setMusicalTime({
+      tempos: [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 60 },
+      ],
+      meters: [],
+    });
+    await editor.updateComplete;
+    const area = editor.shadowRoot!.querySelector<HTMLElement>('.scroll-area')!;
+    const set = vi.spyOn(area, 'scrollLeft', 'set');
+    // Beat 14: 8 beats in 4 s, then 6 s of one beat each.
+    const detail = { annotation: { start: 10 } };
+    editor.dispatchEvent(new CustomEvent('daw-annotation-select', { detail }));
+    const pixel = Math.floor((14 * 24000) / 1024);
+    expect(set).toHaveBeenCalledExactlyOnceWith(pixel - area.clientWidth / 2);
+  });
+
   it('the axis stays one object until the song, the zoom or the rate is another', async () => {
     const editor = await mounted({ 'timeline-axis': 'beats' });
     const axis = editor._axis;

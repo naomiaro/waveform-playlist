@@ -20,9 +20,9 @@ import type {
 
 export interface RecordingClipHost {
   readonly samplesPerPixel: number;
-  /** Render-space samples-per-pixel — tick-derived in beats mode. Finalized
-   * peaks MUST be generated at this scale (containers are laid out in render
-   * space); the temporal samplesPerPixel draws the wrong width. */
+  /** The zoom peaks are cut at: on even bars that at the song's first tempo, rounded up.
+   * Finalized peaks MUST be generated at this scale; `samplesPerPixel` is the zoom at
+   * 120 bpm there and draws the wrong width. */
   readonly renderSamplesPerPixel: number;
   readonly mono: boolean;
   readonly isConnected: boolean;

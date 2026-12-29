@@ -4,7 +4,8 @@
  * none of its code.
  *
  * Kept on the page and not in this module: each entry of the package is built on its own
- * and has a copy of the module.
+ * and has a copy of the module. Two versions of the package share the key too: change it
+ * when the shape of `Registry` or of an axis does.
  */
 import type { TimelineAxisKind } from '@waveform-playlist/core';
 

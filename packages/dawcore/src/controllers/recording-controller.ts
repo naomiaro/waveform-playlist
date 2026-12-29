@@ -727,7 +727,7 @@ export class RecordingController implements ReactiveController {
 
   /** The scale to cut the preview at, at the rate of the capture: a peak for each
    *  sample where the page's exact zoom draws a line, as the finished clip does,
-   *  else the zoom rounded up to whole samples (beats mode), as the bars are. */
+   *  else the zoom rounded up to whole samples (even bars), as the bars are. */
   private _peaksScale(captureRate: number): number {
     const { renderSamplesPerPixel, _exactSpp, effectiveSampleRate } = this._host;
     const isLine = sampleLineZoom(1, _exactSpp, effectiveSampleRate, captureRate) !== undefined;

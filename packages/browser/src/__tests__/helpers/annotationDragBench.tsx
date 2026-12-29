@@ -13,6 +13,7 @@ import {
   type AnnotationStoreOptions,
   type AudioClip,
   type SnapTo,
+  type TimelineAxisKind,
 } from '@waveform-playlist/core';
 import type { EditorEngine } from '@waveform-playlist/engine';
 import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
@@ -52,6 +53,8 @@ export interface BenchOptions {
   bpm?: number;
   /** The app's rule over the store's changes. */
   beforeChange?: AnnotationStoreOptions['beforeChange'];
+  /** What the timeline spaces evenly. */
+  timelineAxis?: TimelineAxisKind;
   children?: React.ReactNode;
 }
 
@@ -64,6 +67,7 @@ export async function mountDragBench({
   tempos = [],
   bpm: firstBpm = 60,
   beforeChange,
+  timelineAxis,
   children,
 }: BenchOptions) {
   const store = createAnnotationStore(list, { beforeChange });
@@ -109,6 +113,7 @@ export async function mountDragBench({
       annotationList: { editable: true, linkEndpoints },
       samplesPerPixel: 480,
       zoomLevels: [480, 960],
+      timelineAxis,
       children: (
         <BeatsAndBarsProvider>
           <ClipInteractionOptions snap={snap}>
@@ -145,6 +150,7 @@ export async function mountDragBench({
       expect(engineRef.current).toBeNull();
     },
     arrived,
+    setTimelineAxis: (kind: TimelineAxisKind) => act(() => view.update({ timelineAxis: kind })),
     /** The provider's option; the edge that is held is not told (`disable`). */
     setEditable: (editable: boolean) =>
       act(() => view.update({ annotationList: { editable, linkEndpoints } })),

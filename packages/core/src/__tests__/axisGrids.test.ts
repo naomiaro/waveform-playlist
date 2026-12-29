@@ -117,6 +117,25 @@ describe('minutes over even bars', () => {
     }
   });
 
+  it('have labels that never run into each other, whatever the tempos', () => {
+    let seed = 11;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+    for (let song = 0; song < 1500; song++) {
+      let beat = 0;
+      const tempos = Array.from({ length: 6 }, () => {
+        const change = { beat, bpm: Math.round(20 * 45 ** random()) };
+        beat += 1 + Math.round(random() * 60);
+        return change;
+      });
+      let labelEnd = -Infinity;
+      for (const { pixel, label } of ticksOf(tempos, Math.round(64 * 140 ** random())).ticks) {
+        if (label === undefined) continue;
+        expect(pixel, JSON.stringify(tempos)).toBeGreaterThanOrEqual(labelEnd - 1);
+        labelEnd = pixel + label.length * 7;
+      }
+    }
+  });
+
   it('are the same drawn in pieces', () => {
     for (const tempos of [SLOWER, FAST_PART, RAMP]) {
       const whole = ticksOf(tempos).ticks;

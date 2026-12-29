@@ -6,6 +6,7 @@ import {
   clipEndUnits,
   clipTimeUnits,
   createClipFromSeconds,
+  secondsMoved,
   tempoOf,
   type TempoChange,
 } from '@waveform-playlist/core';
@@ -50,7 +51,7 @@ describe('a drop on even bars', () => {
     let seed = 20261228;
     const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
     for (const tempos of [STEP, RAMP]) {
-      for (const samplesPerPixel of [80, 333, 1024, 4096]) {
+      for (const samplesPerPixel of [1, 80, 333, 1024, 4096]) {
         const drawn = evenBars(tempos, samplesPerPixel);
         for (let i = 0; i < 100; i++) {
           const a = clip('a', random() * 20, 0.1 + random() * 5);
@@ -59,7 +60,7 @@ describe('a drop on even bars', () => {
           arrangement.setMusicalTime({ tempos, meters: [] });
           arrangement.addTrack({ ...track('t', [a, b]), timebase: 'seconds' });
           const modifier = new ClipCollisionModifier({} as never, { arrangement, axis: drawn });
-          const { x } = modifier.apply(dragOf(1e5, { clipId: 'a', trackId: 't' }));
+          const { x } = modifier.apply(dragOf(1e8, { clipId: 'a', trackId: 't' }));
           arrangement.moveClip('a', moveDeltaSeconds(x, drawn, a.start));
           const [moved, neighbour] = arrangement.getTracks()[0].clips;
           expect(clipEndUnits(moved as typeof a), `${samplesPerPixel} #${i}`).toBe(
@@ -72,6 +73,33 @@ describe('a drop on even bars', () => {
 });
 
 describe('a snapped move on even bars', () => {
+  it('to the line where a neighbour begins or ends touches it', () => {
+    for (const tempos of [[{ beat: 0, bpm: 110 }], STEP, RAMP]) {
+      const tempo = tempoOf({ tempos });
+      for (const samplesPerPixel of [1, 80, 1024, 8192]) {
+        const drawn = evenBars(tempos, samplesPerPixel);
+        for (let beat = 5; beat < 45; beat++) {
+          const line = tempo.beatToSeconds(beat);
+          const at = tempo.beatToSeconds(beat - 2.3);
+          const a = clip('a', at, 0.3);
+          const b = clip('b', line, 1);
+          const arrangement = createArrangement();
+          arrangement.setMusicalTime({ tempos, meters: [] });
+          arrangement.addTrack({ ...track('t', [a, b]), timebase: 'seconds' });
+          const modifier = new ClipCollisionModifier({} as never, { arrangement, axis: drawn });
+          // The end of `a` to the line, as a snap of an app's own asks.
+          const x = drawn.pixelAtSeconds(line - a.duration) - drawn.pixelAtSeconds(a.start);
+          const held = modifier.apply(dragOf(x, { clipId: 'a', trackId: 't' }));
+          arrangement.moveClip('a', moveDeltaSeconds(held.x, drawn, a.start));
+          const [moved, neighbour] = arrangement.getTracks()[0].clips;
+          expect(clipEndUnits(moved as typeof a), `${samplesPerPixel} ${beat}`).toBe(
+            clipTimeUnits(neighbour.start!)
+          );
+        }
+      }
+    }
+  });
+
   it('lands on the beat, which is on no sample', () => {
     // At 110 bpm no beat but every 11th is on a whole sample of 48000 Hz.
     const tempos: TempoChange[] = [{ beat: 0, bpm: 110 }];
@@ -117,7 +145,10 @@ describe('a snapped move on even bars', () => {
               arrangement,
               axis: drawn,
             }).apply(dragOf(snapped.x, source));
-            expect(x).toBe(snapped.x);
+            // Beat 0 holds the clip as a neighbour does: a hair past it.
+            const isAtStart = Math.abs(start + secondsMoved(drawn, start, snapped.x)) < 1e-6;
+            if (isAtStart) expect(Math.abs(x - snapped.x)).toBeLessThan(0.02);
+            else expect(x).toBe(snapped.x);
             arrangement.moveClip('a', moveDeltaSeconds(x, drawn, start));
             const moved = arrangement.getTracks()[0].clips[0].start!;
             const beat = tempo.secondsToBeat(moved);

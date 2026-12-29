@@ -23,7 +23,7 @@ import type { PeaksFiles } from './peaks-files';
 export interface ClipPeakSyncHost {
   /** Whether it is in the page: out of it, nothing would end a worker it starts. */
   readonly _inPage: boolean;
-  /** The effective samplesPerPixel for rendering (tick-derived in beats mode). */
+  /** The effective samplesPerPixel for rendering (on even bars, `_exactSpp` rounded up). */
   readonly renderSamplesPerPixel: number;
   /** The zoom that was rounded up to it. */
   readonly _exactSpp: number;

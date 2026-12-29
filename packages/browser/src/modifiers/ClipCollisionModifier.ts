@@ -6,12 +6,16 @@ import {
 } from '@dnd-kit/abstract';
 import { constrainClipDrag, songTempoOf, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { isLoadingClip, secondsMoved } from '@waveform-playlist/core';
+import { BEAT_UNITS_PER_QUARTER, isLoadingClip, secondsMoved } from '@waveform-playlist/core';
 import type { TimelineAxis, TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { trackOfDragData } from '../utils/clipDragData';
 
-/** In pixels: nothing on the screen, and more than a place on even bars is off. */
-const PAST_NEIGHBOUR = 0.01;
+/**
+ * How far past its neighbour a held clip is put, in pixels: nothing on the screen, and
+ * several times what a place on even bars is off, which is up to a unit of the beat grid.
+ */
+const pastNeighbour = (axis: TimelineAxis): number =>
+  Math.max(0.01, (4 * axis.pixelAtBeat(1)) / BEAT_UNITS_PER_QUARTER);
 
 interface ClipCollisionOptions {
   /**
@@ -81,23 +85,26 @@ export class ClipCollisionModifier extends Modifier<
 
     // Convert pixel delta to seconds, constrain as moveClip will (loading
     // clips are neighbours too), convert back
-    const asked = secondsMoved(axis, clip.start, transform.x);
+    const isEven = axis.timebase === 'seconds';
+    // On even bars a hair farther than asked: a neighbour right there holds the clip too.
+    const past = isEven ? 0 : Math.sign(transform.x) * pastNeighbour(axis);
+    const askedX = transform.x + past;
     const sortedClips = trackClipSpans(track.clips);
     const constrainedDelta = constrainClipDrag(
       clip,
-      asked,
+      secondsMoved(axis, clip.start, askedX),
       sortedClips,
       sortedClips.indexOf(clip),
       songTempoOf(arrangement)
     );
 
-    if (axis.timebase === 'seconds') return { x: axis.pixelAtSeconds(constrainedDelta), y: 0 };
+    if (isEven) return { x: axis.pixelAtSeconds(constrainedDelta), y: 0 };
     const x = axis.pixelAtSeconds(clip.start + constrainedDelta) - axis.pixelAtSeconds(clip.start);
     // A pixel of even bars is not exact. A clip that goes where it is asked to keeps the
     // pixel it was given (a snapped one is on its line); one that is held goes a hair past
     // what holds it, where the drop stops it, never short of it.
-    const isHeld = Math.abs(transform.x - x) > PAST_NEIGHBOUR;
-    return { x: isHeld ? x + Math.sign(transform.x) * PAST_NEIGHBOUR : transform.x, y: 0 };
+    const isHeld = Math.abs(askedX - x) > Math.abs(past) / 2;
+    return { x: isHeld ? x + past : transform.x, y: 0 };
   }
 
   static configure = configurator(ClipCollisionModifier);

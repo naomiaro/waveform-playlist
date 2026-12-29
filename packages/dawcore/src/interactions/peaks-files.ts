@@ -49,7 +49,7 @@ import { isAbortError } from './abort';
 export interface PeaksFilesHost {
   readonly mono: boolean;
   readonly regeneratePeaks: boolean;
-  /** The zoom a preview is cut at (tick-derived in beats mode). */
+  /** The zoom a preview is cut at (on even bars, `_exactSpp` rounded up). */
   readonly renderSamplesPerPixel: number;
   /** The zoom that was rounded up to it. */
   readonly _exactSpp: number;

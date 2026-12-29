@@ -313,10 +313,10 @@ The tracks, the engine and the axis are not options: the hook works on the arran
 
 ### `SnapToGridModifier.configure(options)`
 
-| Option | Type                                 | Description                                                                                                                                                        |
-| ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable |
-| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`                                                                    |
+| Option | Type                                 | Description                                                                                                                                                               |
+| ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable        |
+| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once |
 
 ## See Also
 
