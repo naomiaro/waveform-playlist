@@ -583,7 +583,7 @@ The arrangement's `moveClip()` and `trimClip()` have no `skipAdapter` argument; 
 
 A clip of an arrangement may name its audio instead of carrying it. The arrangement fetches and decodes each source once, reports where each one is, and replaces the clip with a loaded one when the audio arrives.
 
-An arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`): each clip is a `TrackClip` (loaded: an `AudioClip`, or a [`MidiClip`](#midi-clips) with `midiNotes`) or a `LoadingClip` (a `src` and times in seconds; the audio is not loaded yet). `isLoadingClip(clip)` tells them apart. `createArrangement({ tracks })`, `getTracks()`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement use that type; a track that goes in may also hold MIDI clips without times (`NewTrack`). The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`, whose clips are all loaded.
+An arrangement's tracks are `ArrangementTrack` (from `@waveform-playlist/core`): each clip is a `TrackClip` (loaded: an `AudioClip`, or a [`MidiClip`](#midi-clips) with `midiNotes`) or a `LoadingClip` (a `src` and times in seconds; the audio, or with `kind: 'midi'` the notes, are not loaded yet). `isLoadingClip(clip)` tells them apart. `createArrangement({ tracks })`, `getTracks()`, `setTracks()`, `addTrack()` and `updateTrack()` of the arrangement use that type; a track that goes in may also hold MIDI clips without times (`NewTrack`). The engine's own `setTracks()`, `addTrack()` and `updateTrack()` still take `ClipTrack`, whose clips are all loaded.
 
 `audioTrack()` from core builds a track with one clip. With `src` and no `audioBuffer` that clip is a `LoadingClip`:
 
@@ -744,6 +744,30 @@ The error messages `defaultLoadSource` writes itself:
 | `Failed to decode audio: <source>`                | The decoder rejected with something that is not an `Error`                                                                                                                |
 
 In these, `<source>` is the URL without its query string, its fragment and a user name or password before the host (each can hold a secret). A URL in which the browser's URL parser finds a user name or password (also in forms such as one slash after the scheme, backslashes, or white space in front) is named in its parsed, absolute form without them. A malformed URL that the parser refuses loses only its query string and fragment. The browser's `TypeError` is kept in `cause` only when the name in the message is the source unchanged. When anything was left out of the name (a user name or password, a query string, a fragment, a `data:` or `blob:` URL) the error has no `cause`, because the browser's own message can quote the whole URL (Chromium's does for a URL with a user name or password). A `data:` or `blob:` URL is never echoed (`data: URL`, `blob: URL`), a `File` is called by its name and any other `Blob` is `Blob`. An `Error` the browser's decoder rejects with is passed on unchanged: its message is the browser's and does not name the source. An abort is passed on as the `AbortError` it is.
+
+#### Loading MIDI files
+
+A clip `{ kind: 'midi', id, src, midiTrack }` on a MIDI track names a MIDI file. The engine has no MIDI parser, so the arrangement is given one:
+
+```typescript
+import { createTrack } from '@waveform-playlist/core';
+import { loadMidiSource } from '@dawcore/midi';
+
+const arrangement = createArrangement({
+  loadMidiSource,
+  tracks: [
+    {
+      ...createTrack({ name: 'Bass', kind: 'midi' }),
+      clips: [{ kind: 'midi', id: 'bass', src: '/song.mid', midiTrack: 1, startBeat: 4 }],
+    },
+  ],
+});
+```
+
+- `midiTrack` counts the tracks of the file that have notes, from 0, in the order `loadMidiTracks()` gives them. Left out, the clip plays the first, with a warning that lists them when there are several.
+- The clip becomes a [`MidiClip`](#midi-clips) when the file arrives. With no length it ends with its last note, at least a quarter note long; notes that run into the next clip are cut there, with a warning.
+- The tempos of the file are not read. `loadMidiTracks()` and `addMidiTracks()` of `@dawcore/midi` add a whole file, with its tempos.
+- The file is in `sources`, and `retry()` and the limits below apply to it. It is `failed` when it cannot be read, has no notes or no track of that number, or when the arrangement has no `loadMidiSource`.
 
 #### A load that takes too long
 
@@ -1416,6 +1440,7 @@ interface CreateArrangementOptions {
   musicalTime?: MusicalTime; // the first tempos and time signatures. Default: none set, 120 bpm and 4/4
   undoLimit?: number; // default 100
   loadSource?: LoadSource; // default: defaultLoadSource
+  loadMidiSource?: LoadMidiSource; // how a MIDI file becomes notes: loadMidiSource of @dawcore/midi
   sourceTimeout?: number; // ms; the total time of one load. Default: no limit (Infinity)
   sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000
 }

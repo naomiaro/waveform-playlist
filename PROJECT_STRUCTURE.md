@@ -223,12 +223,14 @@ interface AudioClip {
   - `operations/midiClipOperations.ts` — The same rules for a MIDI clip, judged in beats
   - `operations/timelineOperations.ts` — Duration, zoom, seek
   - `arrangement/index.ts` — `createArrangement()` and the public arrangement types
-  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the running takes (`takes`, `addTake`) the tracks they mute (`recordingTrackIds`) and keep (`takeTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `sourceTimeout`, `sourceStallTimeout`)
+  - `arrangement/types.ts` — `Arrangement` (tracks, mix, history, the running takes (`takes`, `addTake`) the tracks they mute (`recordingTrackIds`) and keep (`takeTrackIds`), `sources`, `retry`), `ClipBounds`, `AddTrackOptions`, `AddClipOptions`, `RemoveTrackOptions`, `RemoveClipOptions`, `MixerChangeOptions`, `CreateArrangementOptions` (`tracks`, `undoLimit`, `loadSource`, `loadMidiSource`, `sourceTimeout`, `sourceStallTimeout`)
   - `arrangement/Arrangement.ts` — `ArrangementImpl` (internal): tracks (loaded and loading clips), mix, history, transactions, ordered delivery of changes
   - `arrangement/takes.ts` — `RecordingTake`, `TakePhase`; the takes of one arrangement and the two lists derived from them; `endTakes`
   - `arrangement/sources.ts` — `ArrangementSources`: which sources the states name, the one source loader, the switch of a loading clip to a loaded one, `ArrangementSourcesValue`
   - `arrangement/loadSource.ts` — `LoadSource`, `defaultLoadSource` (core's `fetchArrayBuffer` or a read, then decode; a fetch that receives no data for the stall limit fails)
   - `arrangement/resolveLoadingClip.ts` — A `LoadingClip` and its `AudioBuffer` become an `AudioClip`, or the reason they cannot
+  - `arrangement/loadMidiSource.ts` — `LoadMidiSource`, `MidiSource`: how a MIDI file that a clip names becomes notes (`@dawcore/midi` implements it)
+  - `arrangement/resolveLoadingMidiClip.ts` — A `LoadingMidiClip` and its file become a MIDI clip, or the reason they cannot
   - `arrangement/attach.ts` — The three attach points under `Symbol.for` keys: `attachDecodeContext()`, the engine's time base, and the playback of an editor (`attachPlayback()`, `takePosition()`, `takeSkip()`, `playbackSampleRate()`, `playbackSamplesPerPixel()`)
   - `arrangement/takeSkip.ts` — `TakeSkip`, `PlaybackLatency`: how much of a take comes before its playback and how late that is heard, one value per take
   - `arrangement/mixer.ts` — `TrackMixerValues`; the mix as pure functions over a Map by track id
@@ -237,7 +239,7 @@ interface AudioClip {
   - `arrangement/clipMapper.ts` — Clip mapping across states (`clipMapper`)
   - `arrangement/midiClips.ts` — `MidiClips`: a MIDI clip on its way in, and at another tempo (its beats are the one record of where it is)
   - `arrangement/places.ts` — `ClipPlaces`: what the arrangement remembers of where its clips were placed (the beats of clips that are still loading, where each started before a tempo change, which an arriving clip is cut by)
-  - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
+  - `arrangement/validate.ts` — A track's clips are of its kind (a loading clip is an audio clip unless it has `kind: 'midi'`), unique track ids, unique clip ids within a track, clips that do not overlap, numbers that can be played (#985)
   - `arrangement/devFreeze.ts` — Freezes handed-out tracks outside production builds
   - `arrangement/describeEdit.ts` — what one undo step changed (`ArrangementEdit`), read from the two states it lies between
   - `arrangement/announce.ts` — `announceArrangement()`: an arrangement's edits, loads and takes, said through core's announcer, for both editors
@@ -795,6 +797,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Dev pages:** `pnpm example:dawcore-native` (Vite, `examples/dawcore-native/`), `pnpm example:dawcore-tone` (`examples/dawcore-tone/`), and `pnpm example:dawcore-wam` (`examples/dawcore-wam/`). Resolve workspace packages from source via Vite aliases.
 - **Key Elements:**
   - `<daw-editor>` — Core orchestrator. Builds its engine once it is connected and has an `adapter`. Attributes: `interactive-clips`, `clip-headers`, `clip-header-height`. Methods: `undo()`, `redo()`, `togglePlayPause()`, `seekTo()`. Getters: `canUndo`, `canRedo`.
+  - `<daw-midi-file>` — Declares a whole MIDI file: a track for each of its tracks
   - `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>` — Declarative data elements (children in the light DOM). A `<daw-track>`'s `slot="controls"` content replaces its strip in the controls column (#484): the editor's shadow root uses manual slot assignment (`interactions/controls-rows.ts`: `hasControlsContent`, `assignEditorSlots`, redone after each render), and track elements nested in a `<daw-track>` link to it.
   - `<daw-waveform>` — Chunked canvas rendering with dirty pixel tracking
   - `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>` — Visual overlays. `<daw-ruler>` draws core's time or beats ruler for the visible chunks only (`visibleStart`/`visibleEnd`, from the editor)
@@ -820,6 +823,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `abort.ts` — cancellation: `AbortError`s that name their cause, one `AbortController` per arrangement while it is played (`PlaySignals`; a swap aborts the waits of the one leaving), `untilAborted` (#848)
   - `announcement-regions.ts` — the two live regions of `<daw-editor>` and `<daw-player>`, drawn from core's announcer apart from the element's own render. `elements/announcing-element.ts` (`AnnouncingElement`) is the base of both elements: the announcer, `announcementText`, `announce()` and the regions' CSS
   - `adapter-error-inbox.ts` — the errors the engine's `adaptererror` tells of, each sent once as `daw-error` (`operation: 'adapter'`), in order: where an edit of the editor's own flushes them, else in a microtask
+  - `midi-files.ts` — `MidiFiles`: the one owner of the state of each `<daw-midi-file>` (waiting, loading, parsed, loaded, failed) and of which tracks it added
   - `entry-group.ts` — `EntryGroup`: the queued tracks of one call (a drop, `loadFiles()`, `loadMidi()`), which enter together, and what runs before the first (a file's tempos)
   - `clip-rehome.ts` — A clip element the page moved into another `<daw-track>`: its clip moves there in one undo step (joining an app's open transaction, #995); a track of the other kind (#848) or a clip it would overlap (#859) refuses it
   - Move and trim preview in the view and call the engine once on release (#848: no transaction, nothing written during the drag)

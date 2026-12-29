@@ -1,10 +1,7 @@
 /**
- * MIDI loading logic extracted from daw-editor. Operates on the editor via a
- * narrow host interface (`_addTrack`, `_discardTrack`, `_operationSignal`) —
- * `<daw-editor>` satisfies it.
- *
- * Numbered steps below match the Data Flow diagram in
- * `docs/specs/2026-05-23-dawcore-load-midi-design.md`.
+ * MIDI files in `<daw-editor>`, through a narrow host interface: `parseMidi` and
+ * `enterMidi`, which `editor.loadMidi()` runs in one go and `<daw-midi-file>` in two
+ * (`midi-files.ts`).
  */
 
 import type { MidiClip, MusicalTime, TrackId } from '@waveform-playlist/core';

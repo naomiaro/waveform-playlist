@@ -177,7 +177,7 @@ export abstract class ClipElementBase<Values extends BaseClipLinkValues> extends
     // entry returns early in _onClipConnected.
     // A track that has not entered reads its upgraded clip elements when it
     // enters; _onClipConnected appends the clip to an entered track as a
-    // loading clip (a loaded one for MIDI) (#848), also one that was not
+    // loading clip (a loaded one for MIDI notes) (#848), also one that was not
     // defined yet when its track entered (#981).
     setTimeout(() => {
       this.dispatchEvent(

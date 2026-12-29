@@ -4743,7 +4743,7 @@ export class DawEditorElement
   }
   /**
    * A clip element appended to a track that has entered, or a clip from
-   * `addClip()`: the clip goes in as a loading clip (a loaded one for MIDI),
+   * `addClip()`: the clip goes in as a loading clip (a loaded one for MIDI notes),
    * with no undo step (#994). Its audio loads
    * like any other; `daw-clip-ready` or `daw-clip-error` follows (#848).
    */

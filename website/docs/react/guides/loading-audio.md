@@ -605,7 +605,7 @@ Each kind of failure reaches a different place:
 | The engine refuses to start a play, or throws on a Stop, a Pause, a seek or a selection                                     | A console warning and the provider's `onPlayRefused`, after the play has ended; not `onError`. `play()` resolves                                                                                      |
 | The playout adapter throws on a change that was made, or on audio that arrives later                                        | A console error and the provider's `onAdapterError`; not `onError`. The change stands. An `arrangement` call of your own also throws the error                                                        |
 
-The arrangement refuses a track whose clips do not match its `kind` (a clip still loading on a MIDI track included), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
+The arrangement refuses a track whose clips do not match its `kind` (a clip still loading is an audio clip unless it has `kind: 'midi'`), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
 
 ```tsx
 import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';

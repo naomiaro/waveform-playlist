@@ -158,6 +158,27 @@ const arrangement = useCreateArrangement(() => [
 ]);
 ```
 
+### Clips That Name a MIDI File
+
+A clip of a MIDI track can name a file, as an audio clip does, and play one of its tracks. The arrangement loads it: the provider's first ready waits for it, and `useArrangementSources` and `arrangement.retry(src)` treat it as an audio source. Give the arrangement the loader:
+
+```tsx
+import { createTrack } from '@waveform-playlist/core';
+import { loadMidiSource } from '@dawcore/midi';
+
+const arrangement = useCreateArrangement(
+  () => [
+    {
+      ...createTrack({ name: 'Bass', kind: 'midi' }),
+      clips: [{ kind: 'midi', id: 'bass', src: '/music/song.mid', midiTrack: 1, startBeat: 4 }],
+    },
+  ],
+  { loadMidiSource }
+);
+```
+
+`midiTrack` counts from 0 the tracks that have notes, in the order `loadMidiTracks` gives them. Left out, the clip plays the first, and when the file has several a console warning lists them. The clip has the `start` / `duration` / `offset` of any clip, in seconds or in beats (`startBeat`…); without a length it ends with its last note. The song keeps its own tempo: for a whole file with its tempos, use `loadMidiTracks` and `addMidiTracks`.
+
 ### Flatten Mode
 
 By default, each MIDI track of the file becomes a separate track. Use `flatten: true` to merge them into one:
@@ -284,7 +305,9 @@ Here the MIDI tracks may arrive after the playlist's first ready (which waits fo
 
 ## Web Components
 
-For consumers of `<daw-editor>` (the dawcore Web Components layer), call `editor.loadMidi(source, options)`. This adds one track per note-bearing MIDI track (no `<daw-track>` element since #848), each a MIDI track (`kind: 'midi'`), drawn as a piano roll.
+In the page, `<daw-midi-file src="/music/song.mid">` inside a `<daw-editor>` adds every track of a file, and `<daw-midi-clip src="/music/song.mid" midi-track="1">` inside a `<daw-track kind="midi">` plays one of them ([the elements](https://github.com/naomiaro/waveform-playlist/blob/dev/packages/dawcore/COMPONENTS.md#daw-midi-file)).
+
+From a script, call `editor.loadMidi(source, options)`. This adds one track per note-bearing MIDI track (no `<daw-track>` element since #848), each a MIDI track (`kind: 'midi'`), drawn as a piano roll.
 
 ### Installation
 
@@ -292,7 +315,7 @@ For consumers of `<daw-editor>` (the dawcore Web Components layer), call `editor
 npm install @dawcore/components @dawcore/midi
 ```
 
-`@dawcore/midi` is declared as an optional peer dep on `@dawcore/components` — install it only if you want to use `editor.loadMidi`. The editor dynamic-imports it on first call.
+`@dawcore/midi` is declared as an optional peer dep on `@dawcore/components` — install it only if you load MIDI files. The editor dynamic-imports it for the first one.
 
 ### Basic Usage
 

@@ -92,6 +92,7 @@ Notes are in quarter notes, so no sample rate is passed and the tracks play on a
 - Options: `{ flatten?: boolean }` — merge all MIDI tracks into a single track
 - `addMidiTracks(arrangement, loaded, options?: { undoable?: boolean; musicalTime?: 'ifUnset' | 'replace' | 'keep' })` — add what `loadMidiTracks` loaded, all or nothing
 - `takeMidiTempos(arrangement, musicalTime, options?)` — give the song the file's tempos and time signatures, as `options.musicalTime` says; returns `false` when the song keeps its own; always `true` for `'replace'`. The options are those of `addMidiTracks`. `addMidiTracks` and `editor.loadMidi()` both use it
+- `loadMidiSource(src, { signal, stallTimeout? })` — the `loadMidiSource` option of `createArrangement()` and `useCreateArrangement()`, for clips that name a file: `{ kind: 'midi', id, src, midiTrack }` on a MIDI track plays one of its tracks, counted from 0 as `loadMidiTracks` lists them
 - `loadMidiTracks(src: string | File | Blob, options?: LoadMidiTracksOptions): Promise<LoadedMidi>` — a file as `kind: 'midi'` tracks, with its tempos:
 
 ```typescript

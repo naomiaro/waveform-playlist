@@ -228,6 +228,37 @@ arrangement.updateTrack(trackId, (track) => ({
 const endOf = (c: TrackClip) => c.start + c.duration;
 ```
 
+## A `LoadingClip` can be a MIDI clip
+
+**Package:** `@waveform-playlist/core`.
+
+A clip of a MIDI track can name a MIDI file, `{ kind: 'midi', id, src, midiTrack }`, and the arrangement loads its notes ([MIDI guide](/docs/react/guides/midi#clips-that-name-a-midi-file)). `LoadingClip` is therefore a union: `LoadingAudioClip`, which is what it was, or `LoadingMidiClip`. In v18 the arrangement refused every loading clip on a MIDI track; now it refuses one without `kind: 'midi'`.
+
+Only an app that puts such clips in its arrangement meets one, so nothing changes at run time for the others. In TypeScript an interface cannot extend a union, and code that builds or takes the audio kind alone says so.
+
+**Find:**
+
+```bash
+grep -rnwE "LoadingClip|isLoadingClip" src
+```
+
+**Replace with:** `LoadingAudioClip` where only audio is meant, and `isLoadingMidiClip` to tell them apart:
+
+```ts
+// Before
+interface MyClip extends LoadingClip {
+  take: number;
+}
+if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+
+// After
+interface MyClip extends LoadingAudioClip {
+  take: number;
+}
+if (isLoadingMidiClip(clip)) showNotesSpinner(clip.src);
+else if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+```
+
 ## `loadMidiTracks` gives the tempos of the file too: add it with `addMidiTracks`
 
 **Package:** `@dawcore/midi`.
