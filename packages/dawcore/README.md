@@ -1191,7 +1191,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.59 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.60 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
 
 **Find:**
 
@@ -3167,6 +3167,26 @@ grep -rnE "engine[^ ]?\.getCurrentTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|paus
 An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-button>` pressed it again at every repeat of the key: playback started and paused, and the track was muted and unmuted, for as long as the key was down. An Enter held on `<daw-record-button>` with no track selected wrote a console warning per repeat. One press is one click now, however long the key is held. The buttons whose repeat is a step (`<daw-move-track-button>`) still repeat.
 
 Nothing to change in a page. For a button of your own whose repeat does harm, `@waveform-playlist/core` has the rule: `button.addEventListener('keydown', ignoreHeldEnter)`.
+
+### `<daw-annotation-list>` scrolls itself and not the page
+
+When an annotation is selected, or playback moves on to the next one, the list scrolls to its row. Before, the page scrolled as well, which put the list in the middle of the window and could move the timeline out of it. Now the page stays where it is, as with the React list. Only a newly selected row that has the focus and is partly or wholly out of the window brings the page along, as after an arrow key in the list. With `overflow-y: visible` set on it the list is no scroll box: the nearest one around it is scrolled, or the page.
+
+**Find:** a page that counts on the list coming into view:
+
+```bash
+grep -rn "<daw-annotation-list" src
+```
+
+**Replace with:** nothing for most pages. To bring the list into view on a selection, scroll to it yourself:
+
+```js
+const track = document.querySelector('daw-annotation-track');
+const list = document.querySelector('daw-annotation-list');
+track.addEventListener('daw-annotation-select', (event) => {
+  if (event.detail.annotation) list.scrollIntoView({ block: 'nearest' });
+});
+```
 
 ### From 0.0.39 to 0.0.40
 

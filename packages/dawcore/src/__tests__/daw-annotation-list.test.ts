@@ -34,6 +34,21 @@ describe('<daw-annotation-list>', () => {
     list.remove();
   });
 
+  it('follows the selected row by scrolling itself, and leaves the page alone', async () => {
+    const page = vi.fn();
+    const scrollTo = vi.fn();
+    list.scrollTo = scrollTo;
+    const row = list.shadowRoot!.querySelectorAll('.annotation-row')[1];
+    row.scrollIntoView = page;
+    row.getBoundingClientRect = () => ({ top: 300, height: 40 }) as DOMRect;
+    list.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+    track.activeAnnotationId = 'b';
+    await flush();
+    await list.updateComplete;
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 320, behavior: undefined });
+    expect(page).not.toHaveBeenCalled();
+  });
+
   it('renders one row per annotation with text and times', () => {
     const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
     expect(rows).toHaveLength(2);
@@ -540,6 +555,23 @@ describe('<daw-annotation-list>', () => {
       const rows = list.shadowRoot!.querySelectorAll('.annotation-row');
       expect(rows[0].classList.contains('playing')).toBe(false);
       expect(rows[1].classList.contains('playing')).toBe(true);
+    });
+
+    it('follows the playing row by scrolling itself, and leaves the page alone', async () => {
+      const page = vi.fn();
+      const scrollTo = vi.fn();
+      list.scrollTo = scrollTo;
+      const row = list.shadowRoot!.querySelectorAll('.annotation-row')[1];
+      row.scrollIntoView = page;
+      row.getBoundingClientRect = () => ({ top: 300, height: 40 }) as DOMRect;
+      list.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+      // The focus was left in the row.
+      row.querySelector<HTMLElement>('[role="gridcell"]')!.focus();
+      dispatchTimeUpdate(3.5);
+      await list.updateComplete;
+      await flush();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 320, behavior: undefined });
+      expect(page).not.toHaveBeenCalled();
     });
 
     it('does not re-render for a second timeupdate inside the same annotation', async () => {
