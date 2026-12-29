@@ -93,13 +93,14 @@ function temposFrom(tempos: readonly TempoChange[], end: number): TempoChange[] 
   return [own, { ...next, interpolation: rest }, ...later];
 }
 
-/** Without the tempos at `places`, all steps, that go on with the one before them. */
-function withoutRepeats(tempos: readonly TempoChange[], places: readonly number[]): TempoChange[] {
+/** Without the tempos from `start` to `end`, all steps, that go on with the one before them. */
+function withoutRepeats(tempos: readonly TempoChange[], start: number, end: number): TempoChange[] {
   return tempos.reduce<TempoChange[]>((kept, tempo, index) => {
     const last = kept[kept.length - 1];
     const isRepeat =
       last !== undefined &&
-      places.includes(beatUnits(tempo.beat)) &&
+      beatUnits(tempo.beat) >= start &&
+      beatUnits(tempo.beat) <= end &&
       !isReached(tempos[index + 1]) &&
       last.bpm === tempo.bpm;
     return isRepeat ? kept : [...kept, tempo];
@@ -211,7 +212,7 @@ export function withRegion(
 
   const placedTempos =
     fileTempos.length > 0
-      ? withoutRepeats([...before(opened, end), ...temposFrom(tempos, end)], [start, end])
+      ? withoutRepeats([...before(opened, end), ...temposFrom(tempos, end)], start, end)
       : tempos;
   const isSameTempos = isSameList(placedTempos, tempos);
   if (isSameTempos && newMeters === song.meters) return null;

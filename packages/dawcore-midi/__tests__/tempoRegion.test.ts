@@ -139,6 +139,11 @@ describe('withRegion', () => {
     expect(withRegion(song, at90, stretch(0, 4))).toBeNull();
   });
 
+  it('is no change when the file repeats the tempo of the song', () => {
+    const file = time([tempo(0, 120), tempo(2, 120.004), tempo(3, 120)]);
+    expect(withRegion(time([]), file, stretch(8, 8))).toBeNull();
+  });
+
   it("keeps a tempo the song has twice outside the file's stretch", () => {
     const song = time([tempo(0, 120), tempo(4, 120), tempo(20, 120)]);
     expect(withRegion(song, at90, stretch(4, 4))!.tempos.map(({ beat }) => beat)).toEqual([
