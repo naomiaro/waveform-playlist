@@ -5,10 +5,12 @@ import { installSpecsDefine } from '../../scripts/build/install-specs.mjs';
 const installSpecs = installSpecsDefine('dawcore', ['@waveform-playlist/playout']);
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/beats-axis.ts'],
   format: ['cjs', 'esm'],
   dts: true,
-  splitting: false,
+  // Shared chunks: the registry of `beats-axis` exists once, whichever entry is loaded
+  // first. For `cjs` this is tsup's own splitting (esbuild splits ESM only).
+  splitting: true,
   sourcemap: true,
   clean: true,
   // What the install hints name (src/utils/install-command.ts, scripts/build/install-specs.mjs).

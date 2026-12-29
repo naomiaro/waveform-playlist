@@ -10,6 +10,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -43,7 +44,7 @@ async function mounted(before: Change = () => {}) {
       e.setAttribute('clip-headers', '');
     },
   });
-  Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
+  Object.assign(editor, { bpm: 120, ...evenBars(4) });
   before(editor);
   const clip = createClipFromSeconds({ start: 0, duration: 2, audioBuffer: makeAudioBuffer(3) });
   editor.arrangement.addTrack(createTrack({ name: 't', clips: [clip] }));
@@ -88,19 +89,15 @@ const KEYS = [
 ] as const;
 
 const CHANGES: ReadonlyArray<readonly [string, Change, Change, string]> = [
-  ['a zoom by ticksPerPixel', () => {}, (e) => (e.ticksPerPixel = 8), '480px'],
+  ['a zoom on even bars', () => {}, (e) => (e.samplesPerPixel = ticksZoom(8)), '480px'],
   [
     'a zoom by samplesPerPixel, in time mode',
-    (e) => Object.assign(e, { scaleMode: 'temporal', samplesPerPixel: 100 }),
+    (e) => Object.assign(e, { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel: 100 }),
     (e) => (e.samplesPerPixel = 200),
     '480px',
   ],
-  [
-    'another scale mode',
-    (e) => (e.samplesPerPixel = 200),
-    (e) => (e.scaleMode = 'temporal'),
-    '480px',
-  ],
+  // As wide on both at 120 bpm.
+  ['even time', () => {}, (e) => (e.timelineAxis = 'time'), '960px'],
   ['another bpm', () => {}, (e) => (e.bpm = 60), '480px'],
   ['another second tempo', (e) => setTempo(e, 120), (e) => setTempo(e, 60), '600px'],
 ];
@@ -133,7 +130,7 @@ describe('<daw-editor>: a key holds a clip', () => {
     const { editor, settled, down, repeat, up, edits } = await mounted();
     await down('[');
     expect(editor._clips.edit).toBeNull();
-    editor.ticksPerPixel = 8;
+    editor.samplesPerPixel = ticksZoom(8);
     await settled();
     expect(editor._clips.isHeld).toBe(false);
     await repeat('[');
@@ -144,7 +141,7 @@ describe('<daw-editor>: a key holds a clip', () => {
   it('also when the key repeats before the zoom is drawn', async () => {
     const { editor, box, edits, down, repeat, up } = await mounted();
     await down('ArrowRight');
-    editor.ticksPerPixel = 8;
+    editor.samplesPerPixel = ticksZoom(8);
     await repeat('ArrowRight');
     expect(box()).toEqual({ left: '0px', width: '480px' });
     await up('ArrowRight');
@@ -154,14 +151,14 @@ describe('<daw-editor>: a key holds a clip', () => {
   it('a zoom that changes nothing on the screen leaves the key', async () => {
     const { editor, settled, edits, down, up } = await mounted();
     await down('ArrowRight');
-    editor.ticksPerPixel = 4;
+    editor.samplesPerPixel = ticksZoom(4);
     await settled();
-    // Samples per pixel draw nothing in beats mode.
-    editor.samplesPerPixel = 200;
+    // The ruler of minutes over the same even bars.
+    editor.scaleMode = 'temporal';
     await settled();
     // There and back before it is drawn.
-    editor.ticksPerPixel = 8;
-    editor.ticksPerPixel = 4;
+    editor.samplesPerPixel = ticksZoom(8);
+    editor.samplesPerPixel = ticksZoom(4);
     await settled();
     expect(editor._clips.isHeld).toBe(true);
     await up('ArrowRight');
@@ -183,7 +180,7 @@ describe('<daw-editor>: a key holds a clip', () => {
   it('in time mode, where the tempo moves nothing of the clip, the key goes on', async () => {
     const { editor, settled, down } = await mounted((e) => {
       setTempo(e, 120);
-      e.scaleMode = 'temporal';
+      Object.assign(e, { scaleMode: 'temporal', timelineAxis: 'time' });
     });
     await down('ArrowRight');
     setTempo(editor, 60);
@@ -195,7 +192,7 @@ describe('<daw-editor>: a key holds a clip', () => {
     const { editor, settled, down, up, edits } = await mounted();
     await down('ArrowRight');
     await up('ArrowRight');
-    editor.ticksPerPixel = 8;
+    editor.samplesPerPixel = ticksZoom(8);
     await settled();
     await down('ArrowRight');
     editor.requestUpdate();

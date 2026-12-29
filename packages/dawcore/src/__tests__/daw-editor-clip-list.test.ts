@@ -19,6 +19,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -355,15 +356,15 @@ describe('the keys that move and trim', () => {
     await press(mounted, 'ArrowLeft', { shiftKey: true });
     expect(times(mounted, 'b')).toEqual([2.5, 1]);
     mounted.editor.snapTo = 'off';
-    mounted.editor.scaleMode = 'beats';
+    Object.assign(mounted.editor, evenBars());
     // 120 bpm at 960 ticks a beat: 24 ticks are 12.5 ms.
-    mounted.editor.ticksPerPixel = 24;
+    mounted.editor.samplesPerPixel = ticksZoom(24);
     await mounted.editor.updateComplete;
     await press(mounted, 'ArrowRight', { shiftKey: true });
     expect(times(mounted, 'b')).toEqual([2.5125, 1]);
     // At another tempo a pixel is no whole number of samples.
     mounted.editor.bpm = 110;
-    mounted.editor.ticksPerPixel = 1;
+    mounted.editor.samplesPerPixel = ticksZoom(1);
     await mounted.editor.updateComplete;
     const [before] = times(mounted, 'b');
     await press(mounted, 'ArrowRight', { shiftKey: true });
@@ -439,8 +440,8 @@ describe('the keys that move and trim', () => {
   it('draw a clip placed on a beat where the key has it', async () => {
     const mounted = await setup();
     const { editor, arrangement } = mounted;
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 24;
+    Object.assign(editor, evenBars());
+    editor.samplesPerPixel = ticksZoom(24);
     // One second at 120 bpm.
     arrangement.setTracks(
       arrangement.getTracks().map((t) => ({

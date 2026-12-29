@@ -10,6 +10,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -43,7 +44,7 @@ async function mounted({ hasSecondTempo }: { hasSecondTempo: boolean }) {
       e.setAttribute('clip-headers', '');
     },
   });
-  Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
+  Object.assign(editor, { bpm: 120, ...evenBars(4) });
   if (hasSecondTempo) setTempo(editor, 120);
   const clip = createClipFromSeconds({ start: 0, duration: 2, audioBuffer: makeAudioBuffer(3) });
   editor.arrangement.addTrack(createTrack({ name: 't', clips: [clip] }));
@@ -135,33 +136,32 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   const zooms: Array<[string, (editor: Editor) => void, (editor: Editor) => void, string, string]> =
     [
       [
-        'ticksPerPixel, in beats mode',
+        'samplesPerPixel, on even bars',
         () => {},
-        (editor) => (editor.ticksPerPixel = 8),
+        (editor) => (editor.samplesPerPixel = ticksZoom(8)),
         '960px',
         '480px',
       ],
       [
-        'the attribute ticks-per-pixel',
+        'the attribute samples-per-pixel',
         () => {},
-        (editor) => editor.setAttribute('ticks-per-pixel', '2'),
+        (editor) => editor.setAttribute('samples-per-pixel', String(ticksZoom(2))),
         '960px',
         '1920px',
       ],
       [
         'samplesPerPixel, in time mode',
-        (editor) => Object.assign(editor, { scaleMode: 'temporal', samplesPerPixel: 100 }),
+        (editor) =>
+          Object.assign(editor, {
+            scaleMode: 'temporal',
+            timelineAxis: 'time',
+            samplesPerPixel: 100,
+          }),
         (editor) => (editor.samplesPerPixel = 200),
         '960px',
         '480px',
       ],
-      [
-        'the scale mode',
-        (editor) => (editor.samplesPerPixel = 200),
-        (editor) => (editor.scaleMode = 'temporal'),
-        '960px',
-        '480px',
-      ],
+      ['what is even', () => {}, (editor) => (editor.timelineAxis = 'time'), '960px', '960px'],
     ];
   for (const [name, before, zoom, width, after] of zooms) {
     it.each(['left', 'right'] as const)(
@@ -217,7 +217,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   it('a drag released before the zoom is drawn is cancelled', async () => {
     const page = await mounted({ hasSecondTempo: false });
     page.hold('right', -48);
-    page.editor.ticksPerPixel = 8;
+    page.editor.samplesPerPixel = ticksZoom(8);
     page.release(-48);
     await page.settled();
     expect(page.box()).toEqual({ left: '0px', width: '480px' });
@@ -227,14 +227,14 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
   it('a zoom that changes nothing on the screen leaves the trim', async () => {
     const { editor, settled, box, trims, hold, release } = await mounted({ hasSecondTempo: false });
     hold('right', -48);
-    editor.ticksPerPixel = 4;
+    editor.samplesPerPixel = ticksZoom(4);
     await settled();
-    // Samples per pixel draw nothing in beats mode.
-    editor.samplesPerPixel = 200;
+    // The ruler of minutes over the same even bars.
+    editor.scaleMode = 'temporal';
     await settled();
     // There and back before it is drawn.
-    editor.ticksPerPixel = 8;
-    editor.ticksPerPixel = 4;
+    editor.samplesPerPixel = ticksZoom(8);
+    editor.samplesPerPixel = ticksZoom(4);
     await settled();
     expect(editor._clipPointer.isDragging).toBe(true);
     expect(box().width).toBe('912px');
@@ -243,23 +243,13 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
     expect(trims).toHaveBeenCalledTimes(1);
   });
 
-  it('in time mode, ticks per pixel draw nothing and leave the trim', async () => {
-    const { editor, settled, hold } = await mounted({ hasSecondTempo: false });
-    editor.scaleMode = 'temporal';
-    await settled();
-    hold('right', -20);
-    editor.ticksPerPixel = 8;
-    await settled();
-    expect(editor._clipPointer.isDragging).toBe(true);
-  });
-
   it('a move after a trim is not held to the tempo of the trim', async () => {
     const { editor, settled, hold, release } = await mounted({ hasSecondTempo: true });
     hold('right', -48);
     release(-48);
     await settled();
     setTempo(editor, 60);
-    editor.ticksPerPixel = 8;
+    editor.samplesPerPixel = ticksZoom(8);
     await settled();
     expect(editor._clipPointer.isOutdated).toBe(false);
   });
@@ -284,7 +274,7 @@ describe('<daw-editor>: the tempo changes while an edge is held', () => {
 
   it('in time mode, where the tempo moves nothing of the clip, the trim goes on', async () => {
     const { editor, settled, hold } = await mounted({ hasSecondTempo: true });
-    editor.scaleMode = 'temporal';
+    Object.assign(editor, { scaleMode: 'temporal', timelineAxis: 'time' });
     await settled();
     hold('right', -20);
     setTempo(editor, 60);

@@ -66,7 +66,6 @@ const DRAWN: Array<[string, string, string, number, string, number]> = [
   ['daw-editor', 'bar-gap', 'barGap', 0, '1e0', 1],
   ['daw-editor', 'clip-header-height', 'clipHeaderHeight', DEFAULT_CLIP_HEADER_HEIGHT, '30.9', 30],
   ['daw-editor', 'samples-per-pixel', 'samplesPerPixel', 1024, '512 spp', 512],
-  ['daw-editor', 'ticks-per-pixel', 'ticksPerPixel', 24, '48', 48],
   ['daw-player', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64', 64],
   ['daw-player', 'bar-width', 'barWidth', 1, '3px', 3],
   ['daw-player', 'bar-gap', 'barGap', 0, '.5', 0.5],

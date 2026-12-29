@@ -2,22 +2,25 @@ import { LitElement, html, css, unsafeCSS } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { guard } from 'lit/directives/guard.js';
-import type { MusicalTick, MeterChange, BeatStripeRange, TimeTick } from '@waveform-playlist/core';
+import type {
+  BeatStripeRange,
+  MusicalTick,
+  MusicalTime,
+  TimelineAxis,
+  TimeTick,
+} from '@waveform-playlist/core';
 import {
-  meterUnits,
-  BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
-  DEFAULT_SAMPLE_RATE,
-  DEFAULT_SAMPLES_PER_PIXEL,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   beatStripeRanges,
   computeTimeTicks,
   getVisibleChunkIndices,
   initialVisibleRange,
+  timeGrid,
 } from '@waveform-playlist/core';
-import { unitsPerPixel } from '../utils/beat-view';
-import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import { DEFAULT_AXIS, NO_MUSICAL_TIME } from '../utils/default-axis';
+import { getCachedMusicalTicks, songGridOf } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';
 
@@ -28,8 +31,7 @@ import { RootFontSizeController } from '../controllers/root-font-size-controller
  *   - **Lines** at every ruler tick in the visible chunks, full height: major
  *     ticks (bar lines, or every few bars when zoomed out; the labelled time
  *     ticks in time mode) in the major colour, the other ticks in the minor
- *     colour. Time mode reads `samplesPerPixel` and `sampleRate`; beats mode
- *     reads `ticksPerPixel` and `meterEntries`.
+ *     colour. Both read `axis` and `musicalTime`.
  *   - **Stripes** (beats mode only) on every other beat, counted from each
  *     meter segment's first beat, in segments whose beat is 12 px or more and
  *     under 512 px.
@@ -61,12 +63,10 @@ export class DawGridElement extends LitElement {
   }
 
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
-  @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-  @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
-  @property({ type: Number, attribute: false }) ticksPerPixel = 24;
-  @property({ attribute: false }) meterEntries: readonly MeterChange[] = [
-    { beat: 0, numerator: 4, denominator: 4 },
-  ];
+  /** Where the timeline's places are: the zoom, and what is evenly spaced. */
+  @property({ attribute: false }) axis: TimelineAxis = DEFAULT_AXIS;
+  /** The song's tempos and time signatures. The axis is made for the same ones. */
+  @property({ attribute: false }) musicalTime: MusicalTime = NO_MUSICAL_TIME;
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
   @property({ type: Number, attribute: false }) visibleEnd = initialVisibleRange().visibleEnd;
   @property({ type: Number, attribute: false }) length = 0;
@@ -145,8 +145,7 @@ export class DawGridElement extends LitElement {
     const endPixel = Math.min(this.length, (last + 1) * MAX_CANVAS_WIDTH);
     if (this.scaleMode === 'temporal') {
       this._ticks = computeTimeTicks({
-        samplesPerPixel: this.samplesPerPixel,
-        sampleRate: this.sampleRate,
+        ...timeGrid(this.musicalTime, this.axis),
         width: this.length,
         startPixel,
         endPixel,
@@ -155,13 +154,7 @@ export class DawGridElement extends LitElement {
       this._stripes = [];
       return;
     }
-    const range = {
-      meterEntries: meterUnits(this.meterEntries),
-      ticksPerPixel: unitsPerPixel(this),
-      ppqn: BEAT_UNITS_PER_QUARTER,
-      startPixel,
-      endPixel,
-    };
+    const range = { ...songGridOf(this.musicalTime, this.axis), startPixel, endPixel };
     this._ticks = getCachedMusicalTicks({ ...range, labelCharWidth: labelCharWidth() }).ticks;
     this._stripes = beatStripeRanges(range);
   }
@@ -172,11 +165,9 @@ export class DawGridElement extends LitElement {
     // of these (a scroll, a height, a root font size) keeps the chunk's elements.
     const inputs = [
       this.scaleMode,
-      this.samplesPerPixel,
-      this.sampleRate,
-      this.ticksPerPixel,
+      this.axis,
       // By value: the editor derives a new list from its time signature on every render.
-      this.meterEntries.map((m) => `${m.beat}:${m.numerator}/${m.denominator}`).join(),
+      this.musicalTime.meters.map((m) => `${m.beat}:${m.numerator}/${m.denominator}`).join(),
       this.length,
     ];
     return html`

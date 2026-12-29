@@ -10,6 +10,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
+    },
+    "./beats-axis": {
+      "types": "./dist/beats-axis.d.ts",
+      "import": "./dist/beats-axis.mjs",
+      "require": "./dist/beats-axis.js"
     }
   },
   "sideEffects": true,

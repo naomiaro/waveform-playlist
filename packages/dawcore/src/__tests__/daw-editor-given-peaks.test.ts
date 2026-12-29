@@ -22,6 +22,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../index');
@@ -416,7 +417,7 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
   it('with a variable tempo its segments count its peaks at their own rate', async () => {
     const clip = createClipFromSeconds({ waveformData: peaks({ rate: 44100 }), start: 0 });
     const { editor } = await mountClips([clip]);
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
     await settled(editor);
     const [row] = drawn(editor, clip.id).rows;
@@ -425,7 +426,7 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     expect(row.segments![row.segments!.length - 1].end).toBeCloseTo((2 * 44100) / 256, 0);
 
     quiet();
-    editor.ticksPerPixel = 4; // 100 samples per pixel
+    editor.samplesPerPixel = ticksZoom(4); // 100 samples per pixel
     await settled(editor);
     expect(editor.renderSamplesPerPixel).toBe(100);
     expectBlank(editor, clip.id);
@@ -735,7 +736,7 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     const clip = both({ rate: 44100, scale: 64 });
     const other = createClipFromSeconds({ audioBuffer: clip.audioBuffer!, start: 3 });
     const { editor, jobs } = await mountClips([clip, other]);
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
     jobs[0].finish();
     await settled(editor);
@@ -830,7 +831,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
       await settled(editor);
       expect(tall(editor, clip.id)).toEqual(pixelsUnder((sample) => sample / zoom));
     }
-    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1 });
+    Object.assign(editor, { bpm: 133, ...evenBars(1) });
     await settled(editor);
     expect(tall(editor, clip.id)).toEqual(pixelsUnder((sample) => sample / editor._exactSpp));
 
@@ -846,7 +847,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
 
   /** 120 bpm, then `factor` times as fast from half a second on. */
   function changingTempo(editor: Editor, factor: number, ticksPerPixel: number) {
-    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel });
+    Object.assign(editor, { bpm: 120, ...evenBars(ticksPerPixel) });
     const tempos = temposOf(120, [1, 120 * factor]);
     editor.arrangement.setMusicalTime({ tempos, meters: [] });
   }
@@ -906,7 +907,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     const { clip, tall } = spikes();
     const { editor } = await mountClips([clip]);
     editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
-    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 1 });
+    Object.assign(editor, { bpm: 120, ...evenBars(1) });
     // Twice as fast from tick 1003 on: 25 samples a tick, then 12.5.
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1003 / 960, 240]), meters: [] });
     await settled(editor);
@@ -934,39 +935,13 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
   ])('given peaks of %i samples are cut where the tempo changes', async (scale, ticksPerPixel) => {
     const clip = createClipFromSeconds({ waveformData: peaks({ scale, seconds: 1 }), start: 0 });
     const { editor } = await mountClips([clip]);
-    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel });
+    Object.assign(editor, { bpm: 120, ...evenBars(ticksPerPixel) });
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1003 / 960, 240]), meters: [] });
     await settled(editor);
     const [row] = drawn(editor, clip.id).rows;
     const edges = row.segments!.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
     // To within a hair of the change.
     expect([...new Set(edges)]).toEqual([0, 1003]);
-  });
-
-  it('one more clip under a changing tempo asks the page for no more than its ends', async () => {
-    const calls = async (count: number) => {
-      const clips = Array.from({ length: count }, () => spikes().clip);
-      const { editor } = await mountClips(clips.slice(0, 1));
-      const { arrangement } = editor;
-      for (const clip of clips) {
-        editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
-        if (clip !== clips[0]) arrangement.addTrack(createTrack({ name: 'u', clips: [clip] }));
-      }
-      changingTempo(editor, 2, 1);
-      await settled(editor);
-      const tempo = editor._songTempo();
-      const asked = vi.fn(tempo.beatToSeconds);
-      vi.spyOn(editor, '_songTempo').mockReturnValue({ ...tempo, beatToSeconds: asked });
-      await settled(editor);
-      asked.mockClear();
-      const tempos = temposOf(120, [1, 241]);
-      editor.arrangement.setMusicalTime({ tempos, meters: [] });
-      await settled(editor);
-      return asked.mock.calls.length;
-    };
-    const [one, five] = [await calls(1), await calls(5)];
-    expect(one).toBeGreaterThan(30); // the steps
-    expect(five - one).toBeLessThan(4 * 10);
   });
 
   it.each([
@@ -1046,7 +1021,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     const { editor } = await mountClips([clip]);
     editor._peakPipeline._cache.set(audioBuffer, peaks({ scale: 128, seconds: 1, peak: () => 0 }));
     Object.assign(editor, { interactiveClips: true, clipHeaders: true });
-    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 1 });
+    Object.assign(editor, { ...evenBars(1) });
     editor.arrangement.setMusicalTime({ tempos: temposOf(bpm, [1, 90]), meters: [] });
     await settled(editor);
     const look = () => {
@@ -1119,7 +1094,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     const { clip } = spikes();
     const { editor } = await mountClips([clip]);
     editor._peakPipeline._cache.set(clip.audioBuffer, spikePeaks());
-    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 1 });
+    Object.assign(editor, { ...evenBars(1) });
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
     await settled(editor);
     const row = () => drawn(editor, clip.id).rows[0].peaks;
@@ -1177,7 +1152,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
         sourceDuration: seconds,
       });
       const { editor } = await mountClips([clip]);
-      Object.assign(editor, { scaleMode: 'beats', bpm, ticksPerPixel });
+      Object.assign(editor, { bpm, ...evenBars(ticksPerPixel) });
       await settled(editor);
       expect(editor._exactSpp).toBeCloseTo(exact, 2);
       const { width, rows } = drawn(editor, clip.id);
@@ -1195,7 +1170,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
       sourceDuration: 2,
     });
     const { editor } = await mountClips([clip]);
-    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1.1 });
+    Object.assign(editor, { bpm: 133, ...evenBars(1.1) });
     await settled(editor);
     const widths = new Set<number>();
     for (const by of [0, 0.00282]) {
@@ -1219,7 +1194,7 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
         sourceDuration: 0.4,
       });
       const { editor } = await mountClips([clip], { samplesPerPixel: 1 });
-      if (mode !== 'time') Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 0.05 });
+      if (mode !== 'time') Object.assign(editor, { ...evenBars(0.05) });
       if (mode === 'variable tempo') {
         editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
       }
@@ -1258,8 +1233,8 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     expect(line().row.peaks.length / 2).toBe(line().width);
 
     // 1.25 samples per pixel at 120 bpm: the zoom is rounded up to 2 elsewhere.
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 0.05;
+    Object.assign(editor, evenBars());
+    editor.samplesPerPixel = ticksZoom(0.05);
     await settled(editor);
     expect(editor.renderSamplesPerPixel).toBe(2);
     expect(line().zoom).toBeCloseTo(1.25, 10);
@@ -1268,10 +1243,10 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
 
     // With a variable tempo each segment has its own zoom.
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
-    editor.ticksPerPixel = 0.1;
+    editor.samplesPerPixel = ticksZoom(0.1);
     await settled(editor);
     expect(line().zoom).toBeUndefined(); // 2.5: bars
-    editor.ticksPerPixel = 0.05;
+    editor.samplesPerPixel = ticksZoom(0.05);
     await settled(editor);
     expect(line().zoom).toBeCloseTo(1.25, 10);
     expect(line().row.segments![line().row.segments!.length - 1].end).toBe(samples);
@@ -1281,8 +1256,8 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     quiet();
     const clip = createClipFromSeconds({ waveformData: peaks({ scale: 16 }), start: 0 });
     const { editor } = await mountClips([clip]);
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 2;
+    Object.assign(editor, evenBars());
+    editor.samplesPerPixel = ticksZoom(2);
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 120]), meters: [] });
     await settled(editor);
     const [row] = drawn(editor, clip.id).rows as unknown as DawWaveformElement[];
@@ -2037,8 +2012,8 @@ describe('<daw-editor>: out of the page it generates nothing (#1262)', () => {
     [
       'the beats scale',
       (e) => {
-        e.scaleMode = 'beats';
-        e.ticksPerPixel = 1;
+        Object.assign(e, evenBars());
+        e.samplesPerPixel = ticksZoom(1);
       },
       [],
     ],

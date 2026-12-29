@@ -4,6 +4,7 @@ import type { PointerHandlerHost, PointerEngineContract } from '../interactions/
 import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
+import { drawnHost } from './helpers/even-bars';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -65,11 +66,9 @@ function createMockHost(
   shadow.appendChild(timeline);
 
   const host = {
-    samplesPerPixel: 1024,
     _engine: null as PointerHandlerHost['_engine'],
     isPlaying: false,
     touchOptimized: false,
-    effectiveSampleRate: 48000,
     _selectionStartTime: 0,
     _selectionEndTime: 0,
     _selectionPreview: null,
@@ -94,8 +93,7 @@ function createMockHost(
     requestUpdate: vi.fn(),
     _clipHandler: null,
     scaleMode: 'temporal' as const,
-    ticksPerPixel: 4,
-    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+    ...drawnHost({ timebase: 'seconds', samplesPerPixel: 1024 }),
     snapTo: 'off' as const,
     _songTempo: () => songTempo(120),
     events,
@@ -181,7 +179,11 @@ describe('PointerHandler', () => {
       ['smart', 'temporal', 2],
       ['decisecond', 'beats', 0.2], // pixel 100 is beat 5/12, 0.2083 s
     ] as const)('snaps the seek time with %s in %s mode', (snapTo, scaleMode, expected) => {
-      host = createMockHost({ snapTo, scaleMode });
+      host = createMockHost({
+        snapTo,
+        scaleMode,
+        ...(scaleMode === 'beats' ? drawnHost({ ticksPerPixel: 4 }) : {}),
+      });
       handler = new PointerHandler(host);
       handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
       const timeline = host.shadowRoot!.querySelector('.timeline')!;
@@ -362,7 +364,7 @@ describe('PointerHandler', () => {
 
     it(`a press that moved core's DRAG_THRESHOLD is a click, one more pixel a drag (#1264)`, () => {
       // Zoomed out, so a few pixels are longer than a click's 0.1 s.
-      host = createMockHost({ samplesPerPixel: 8192 });
+      host = createMockHost(drawnHost({ timebase: 'seconds', samplesPerPixel: 8192 }));
       handler = new PointerHandler(host);
       const dragBy = (px: number) => {
         handler.onPointerDown(pointerEvent('pointerdown', { clientX: 100 }));
@@ -1362,7 +1364,11 @@ describe('PointerHandler: the end of the timeline (#1287)', () => {
   ] as const)('a pointer near or past it is at it, also snapped (%s, %s)', (scaleMode, snapTo) => {
     // The timeline of the mock is 500 px wide: 10.67 s, or 1.04 s in beats
     // mode; the second, or the bar of 2 s, nearest to its end is past it.
-    const host = createMockHost({ scaleMode, snapTo });
+    const host = createMockHost({
+      scaleMode,
+      snapTo,
+      ...(scaleMode === 'beats' ? drawnHost({ ticksPerPixel: 4 }) : {}),
+    });
     const end = scaleMode === 'beats' ? (500 * 4) / 1920 : (500 * 1024) / 48000;
     const handler = new PointerHandler(host);
     const timeline = timelineOf(host);

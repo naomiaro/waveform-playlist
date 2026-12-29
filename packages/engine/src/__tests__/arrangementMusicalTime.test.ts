@@ -37,6 +37,20 @@ describe('arrangement.musicalTime without an engine', () => {
     expect(Object.isFrozen(arrangement.musicalTime.tempos[0])).toBe(true);
   });
 
+  it('keeps the object of a list that a change leaves as it is', () => {
+    const arrangement = createArrangement({ musicalTime: TIME });
+    const { tempos, meters } = arrangement.musicalTime;
+    arrangement.setMusicalTime({ tempos: [step(0, 120), step(2, 60)], meters: [] });
+    expect(arrangement.musicalTime.tempos).toBe(tempos);
+    expect(arrangement.musicalTime.meters).toEqual([]);
+    arrangement.setMusicalTime({ tempos: [step(0, 90)], meters: [THREE_FOUR] });
+    const now = arrangement.musicalTime;
+    expect(now.tempos).toEqual([step(0, 90)]);
+    expect(now.meters).toEqual(meters);
+    arrangement.setMusicalTime({ tempos: [], meters: [{ ...THREE_FOUR }] });
+    expect(arrangement.musicalTime.meters).toBe(now.meters);
+  });
+
   it('can be given when the arrangement is made; null is not given', () => {
     expect(createArrangement({ musicalTime: TIME }).musicalTime).toEqual(TIME);
     expect(createArrangement({ musicalTime: null as never }).musicalTime.tempos).toEqual([]);

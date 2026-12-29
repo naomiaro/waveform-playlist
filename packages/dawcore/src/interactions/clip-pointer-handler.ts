@@ -5,6 +5,7 @@ import {
   isLoadingClip,
   isMidiClip,
   isPastDragThreshold,
+  type MusicalTime,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -12,7 +13,6 @@ import type {
   ClipSegment,
   PixelAtBeat,
   SnapTo,
-  MeterChange,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';
@@ -26,7 +26,6 @@ import type { Arrangement, ClipSpan, ClipTimes } from '@waveform-playlist/engine
 import { watchClipBox, type ClipBoxHost } from './drag-watch';
 import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
-import { beatAtPixel } from '../utils/beat-view';
 import { snapSecondsAt } from './snap-position';
 import { waitsForHold } from './touch-hold';
 import { previewClipFades, restoreClipFades } from './clip-fade-overlay';
@@ -60,8 +59,8 @@ export interface ClipPeakSlice {
 
 /** Host interface required by ClipPointerHandler. */
 export interface ClipPointerHost extends ClipBoxHost {
-  readonly samplesPerPixel: number;
-  readonly effectiveSampleRate: number;
+  readonly scaleMode: 'temporal' | 'beats';
+  readonly _musicalTime: MusicalTime;
   readonly interactiveClips: boolean;
   readonly engine: ClipEngineContract | null;
   /**
@@ -70,7 +69,6 @@ export interface ClipPointerHost extends ClipBoxHost {
    */
   readonly arrangement: Pick<Arrangement, 'getTracks' | 'subscribe' | 'musicalTime'>;
   readonly shadowRoot: ShadowRoot | null;
-  readonly _meters: readonly MeterChange[];
   readonly snapTo: SnapTo;
   dispatchEvent(event: Event): boolean;
   readonly touchOptimized: boolean;
@@ -160,23 +158,24 @@ export class ClipPointerHandler {
    * The anchor is the absolute time being moved (e.g., clip start for
    * move/left-trim, clip end for right-trim). Snapping the absolute
    * position — not just the delta — ensures clips land exactly on grid lines
-   * even if they started off-grid. In beats mode the pointer moves in beats;
-   * in temporal mode the delta is a whole number of samples at the editor's
+   * even if they started off-grid. On even bars the pointer moves in beats;
+   * on even time the delta is a whole number of samples at the editor's
    * rate, as a pixel is. With no snap the delta is the pointer's. A pointer
    * at its press moves nothing, also a clip or an edge that is off the grid.
    */
   private _snapDeltaToSeconds(totalDeltaPx: number, anchor: number): number {
     if (totalDeltaPx === 0) return 0;
     const h = this._host;
-    if (h.scaleMode === 'beats') {
+    const { timebase, sampleRate, samplesPerPixel, beatAtPixel } = h._axis;
+    if (timebase === 'beats') {
       const tempo = h._songTempo();
-      const beat = tempo.secondsToBeat(anchor) + beatAtPixel(totalDeltaPx, h);
+      const beat = tempo.secondsToBeat(anchor) + beatAtPixel(totalDeltaPx);
       const snapped = snapSecondsAt(h, tempo.beatToSeconds(beat), beat);
       return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
     }
     // A whole sample is a whole grid unit at every common rate (core's
     // clipTime), so with no snap the delta is the pointer's exactly.
-    const delta = Math.round(totalDeltaPx * h.renderSamplesPerPixel) / h.effectiveSampleRate;
+    const delta = Math.round(totalDeltaPx * samplesPerPixel) / sampleRate;
     const snapped = snapSecondsAt(h, anchor + delta);
     return clipTimeSeconds(clipTimeUnits(snapped) - clipTimeUnits(anchor));
   }

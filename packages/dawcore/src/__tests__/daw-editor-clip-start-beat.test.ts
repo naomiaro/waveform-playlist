@@ -15,6 +15,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import '../beats-axis';
 
 beforeAll(async () => {
   await import('../index');
@@ -45,7 +46,8 @@ async function setup(kind: 'audio' | 'midi') {
     adapter: fake.adapter,
     before: (e) => {
       stubPeakPipeline(e);
-      e.setAttribute('scale-mode', 'beats');
+      e.setAttribute('timeline-axis', 'beats');
+      e.setAttribute('samples-per-pixel', '600');
     },
     html:
       kind === 'audio'
@@ -101,8 +103,8 @@ describe.each(['audio', 'midi'] as const)(
 
       editor.updateClip(clip().id, { start: 0.5 });
 
-      // Beat 1, at 24 ticks a pixel by default and 960 to a beat.
-      expect(await drawnLeft()).toBe(960 / 24);
+      // Beat 1: half a second at 120 bpm.
+      expect(await drawnLeft()).toBe(40);
     });
 
     it('an Undo and a Redo bring back the beat with the start', async () => {

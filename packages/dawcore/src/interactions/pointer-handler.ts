@@ -1,18 +1,12 @@
 import {
   isClickRange,
   isPastDragThreshold,
-  pixelsToSeconds,
   storedSelection,
   timelinePointerPosition,
+  type MusicalTime,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
-import type {
-  SnapTo,
-  MeterChange,
-  SongTempo,
-  StoredSelection,
-  TrackId,
-} from '@waveform-playlist/core';
-import { beatAtPixel, pixelAtSeconds, secondsAtPixel } from '../utils/beat-view';
+import type { SnapTo, SongTempo, StoredSelection, TrackId } from '@waveform-playlist/core';
 import { listenForPress } from './press-listeners';
 import { snapSecondsAt } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
@@ -25,14 +19,12 @@ export interface PointerEngineContract {
 
 /** Manages pointer interactions on the timeline: click-to-seek and drag-to-select. */
 export interface PointerHandlerHost {
-  readonly samplesPerPixel: number;
   readonly _engine: PointerEngineContract | null;
   /** False while the editor is inside another `<daw-editor>`: its shell is inert. */
   readonly _inPage: boolean;
   readonly isPlaying: boolean;
   /** A finger holds before it drags a clip or a trim handle. */
   readonly touchOptimized: boolean;
-  readonly effectiveSampleRate: number;
   _selectionStartTime: number;
   _selectionEndTime: number;
   /** The range drawn by a drag during playback, not the selection yet (#1270). */
@@ -69,8 +61,8 @@ export interface PointerHandlerHost {
     isActive: boolean;
   } | null;
   readonly scaleMode: 'temporal' | 'beats';
-  readonly ticksPerPixel: number;
-  readonly _meters: readonly MeterChange[];
+  readonly _axis: TimelineAxis;
+  readonly _musicalTime: MusicalTime;
   readonly snapTo: SnapTo;
   _songTempo(): SongTempo;
 }
@@ -110,10 +102,7 @@ export class PointerHandler {
 
   /** The time of a pixel, not snapped. */
   private _pxToSeconds(px: number): number {
-    const h = this._host;
-    return h.scaleMode === 'beats'
-      ? secondsAtPixel(px, h)
-      : pixelsToSeconds(px, h.samplesPerPixel, h.effectiveSampleRate);
+    return this._host._axis.secondsAtPixel(px);
   }
 
   /**
@@ -125,15 +114,13 @@ export class PointerHandler {
     const width = this._timelineRect?.width ?? 0;
     const px = Math.min(Math.max(0, this._pxFromPointer(e)), width);
     const seconds = this._pxToSeconds(px);
-    const beat = h.scaleMode === 'beats' ? beatAtPixel(px, h) : undefined;
+    const beat = h._axis.timebase === 'beats' ? h._axis.beatAtPixel(px) : undefined;
     const snapped = snapSecondsAt(h, seconds, beat);
     return timelinePointerPosition(seconds, snapped, this._pxToSeconds(width));
   }
 
   private _timeToPx(time: number): number {
-    const h = this._host;
-    if (h.scaleMode === 'beats') return pixelAtSeconds(time, h);
-    return (time * h.effectiveSampleRate) / h.samplesPerPixel;
+    return this._host._axis.pixelAtSeconds(time);
   }
 
   /** The timeline's listeners of the seek / selection press in progress. */

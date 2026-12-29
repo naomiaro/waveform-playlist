@@ -33,6 +33,7 @@ import type {
   EdgeDragEditor,
   EngineEdgeDrag,
 } from '../../../../scripts/testing/annotation-edge-steps.mjs';
+import { drawnHost } from './helpers/even-bars';
 
 const SEEDS = 150;
 
@@ -43,14 +44,10 @@ afterEach(() => {
 
 const TEMPO = songTempo(60);
 const host: AnnotationDragHost = {
-  effectiveSampleRate: EDGE_VIEW.sampleRate,
-  renderSamplesPerPixel: EDGE_VIEW.samplesPerPixel,
-  samplesPerPixel: EDGE_VIEW.samplesPerPixel,
   scaleMode: 'temporal',
-  ticksPerPixel: 10,
   snapTo: 'off',
   touchOptimized: false,
-  _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+  ...drawnHost({ ...EDGE_VIEW, bpm: 60, timebase: 'seconds' }),
   _songTempo: () => TEMPO,
   _annotationDragEnded: () => {},
 };

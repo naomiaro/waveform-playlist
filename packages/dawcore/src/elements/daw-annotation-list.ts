@@ -28,14 +28,14 @@ import {
   isBeatBasedAnnotation,
   meterUnits,
 } from '@waveform-playlist/core';
-import type { MeterChange, SongTempo } from '@waveform-playlist/core';
+import type { MusicalTime, SongTempo } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
 interface AnnotationListHostEditor extends HTMLElement {
   _songTempo(): SongTempo;
-  _meters: readonly MeterChange[];
+  readonly _musicalTime: MusicalTime;
 }
 
 /** What the playing mark reads of the host editor. */
@@ -450,7 +450,11 @@ export class DawAnnotationListElement extends LitElement {
           ? [a.startBeat as number, a.endBeat as number]
           : [secondsToBeat(a.start), secondsToBeat(a.end)];
         const [start, end] = beats.map((beat) =>
-          ticksToBarBeat(beatUnits(beat), meterUnits(editor._meters), BEAT_UNITS_PER_QUARTER)
+          ticksToBarBeat(
+            beatUnits(beat),
+            meterUnits(editor._musicalTime.meters),
+            BEAT_UNITS_PER_QUARTER
+          )
         );
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
       }

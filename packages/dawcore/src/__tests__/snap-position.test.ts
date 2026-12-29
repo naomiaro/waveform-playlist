@@ -7,20 +7,28 @@ import {
   type SnapHost,
 } from '../interactions/snap-position';
 import { songTempo } from './helpers/song-tempo';
+import { drawnHost, ticksZoom } from './helpers/even-bars';
 
 /** 48000 Hz, 120 bpm, 4/4. */
-function host(overrides: Partial<SnapHost> = {}): SnapHost {
+function host({ song = {}, ...overrides }: Partial<SnapHost> & { song?: Song } = {}): SnapHost {
+  const drawn = drawnHost({ timebase: 'seconds', samplesPerPixel: 1024, ...song });
   return {
     snapTo: 'off',
     scaleMode: 'temporal',
-    effectiveSampleRate: 48000,
-    samplesPerPixel: 1024,
-    ticksPerPixel: 4,
-    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
-    _songTempo: () => songTempo(120),
+    ...drawn,
+    _songTempo: () => tempoOf(drawn._musicalTime),
     ...overrides,
   };
 }
+
+type Song = NonNullable<Parameters<typeof drawnHost>[0]>;
+/** Bars drawn evenly, with a ruler of them. */
+const beatsHost = ({ song, ...overrides }: Parameters<typeof host>[0] = {}): SnapHost =>
+  host({
+    scaleMode: 'beats',
+    song: { timebase: 'beats', samplesPerPixel: ticksZoom(4), ...song },
+    ...overrides,
+  });
 
 describe('isSnapping', () => {
   it('is false for off, null and an unknown value', () => {
@@ -42,12 +50,12 @@ describe('snapSecondsAt', () => {
 
   it('snaps a time unit in beats mode in seconds, not through beats', () => {
     // The beat given is another time: it is not read.
-    const at = host({ scaleMode: 'beats', snapTo: 'millisecond' });
+    const at = beatsHost({ snapTo: 'millisecond' });
     expect(snapSecondsAt(at, 1.2343, 7)).toBeCloseTo(1.234, 12);
   });
 
   it('snaps a musical value in beats mode from the beat given', () => {
-    expect(snapSecondsAt(host({ scaleMode: 'beats', snapTo: 'beat' }), 1.3, 4.1)).toBe(2);
+    expect(snapSecondsAt(beatsHost({ snapTo: 'beat' }), 1.3, 4.1)).toBe(2);
   });
 
   it('smart follows the time ruler in time mode (1 s at 1024 samples per pixel)', () => {
@@ -57,7 +65,7 @@ describe('snapSecondsAt', () => {
   it('lands exactly on the line, a third of a tick past a beat', () => {
     const line = songTempo(126).beatToSeconds(8);
     const input = ((8 + 0.3 / 960) * 60) / 126;
-    const at126 = { _songTempo: () => songTempo(126) };
+    const at126 = { song: { bpm: 126 } };
     expect(snapSecondsAt(host({ snapTo: 'beat', ...at126 }), input)).toBe(line);
     expect(snapSecondsAt(host({ snapTo: '1/16', ...at126 }), input)).toBe(line);
   });
@@ -68,19 +76,18 @@ describe('snapSecondsAt', () => {
       { beat: 0, bpm: 120 },
       { beat: 2, bpm: 60 },
     ];
-    const at = { snapTo: 'bar' as const, _songTempo: () => tempoOf({ tempos }) };
+    const at = { snapTo: 'bar' as const, song: { tempos } };
     expect(snapSecondsAt(host(at), 1.1)).toBe(0);
     expect(beatSnapOf(host(at))!(2.1)).toBe(0);
     // In beats, 2.1 is past the middle of the bar.
-    expect(snapSecondsAt(host({ ...at, scaleMode: 'beats' }), 1.1)).toBe(3);
-    expect(beatSnapOf(host({ ...at, scaleMode: 'beats' }))!(2.1)).toBe(4);
+    expect(snapSecondsAt(beatsHost(at), 1.1)).toBe(3);
+    expect(beatSnapOf(beatsHost(at))!(2.1)).toBe(4);
   });
 
   it('leaves the time exactly where there is no grid', () => {
     const noGrid = host({
       snapTo: 'beat',
-      _meters: [{ beat: 0, numerator: 4, denominator: 0 }],
-      _songTempo: () => songTempo(126),
+      song: { bpm: 126, meters: [{ beat: 0, numerator: 4, denominator: 0 }] },
     });
     expect(snapSecondsAt(noGrid, 0.12345)).toBe(0.12345);
     expect(snapSecondsAt({ ...noGrid, scaleMode: 'beats', snapTo: 'smart' }, 0.12345)).toBe(
@@ -97,7 +104,7 @@ describe('snapSecondsAt', () => {
 describe('beatSnapOf', () => {
   it('snaps a musical value on the grid of the beats', () => {
     expect(beatSnapOf(host({ snapTo: 'beat' }))!(1.04)).toBe(1);
-    expect(beatSnapOf(host({ snapTo: 'smart', scaleMode: 'beats' }))!(0.995)).toBe(1);
+    expect(beatSnapOf(beatsHost({ snapTo: 'smart' }))!(0.995)).toBe(1);
   });
 
   it('is undefined where the editor snaps in time, or not at all', () => {

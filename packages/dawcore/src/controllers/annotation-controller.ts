@@ -7,6 +7,7 @@ import {
   createAnnotationSecondsSweep,
   readableText,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
@@ -20,7 +21,6 @@ import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { isBeatBasedAnnotation } from '@waveform-playlist/core';
 import type { SongTempo } from '@waveform-playlist/core';
-import { pixelAtBeat } from '../utils/beat-view';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
@@ -328,24 +328,20 @@ export class AnnotationController implements ReactiveController {
     sweep();
   }
 
-  /** Pixel geometry for one annotation box. Beat-based annotations in beats
-   * mode use the clips' own math (the rounded pixel of the beat) so they
-   * align pixel-exactly with <daw-grid>; everything else uses the floor-based
-   * seconds math (temporal mode reads the always-fresh seconds cache). */
+  /** Pixel geometry for one annotation box. On even bars both ends
+   * are on the rounded pixel of their beat, as a clip's and the lines of
+   * <daw-grid> are; on even time the floor of the seconds' pixel, from the
+   * always-fresh seconds cache. */
   boxGeometry(
     a: AnnotationData,
-    spp: number,
-    sampleRate: number,
-    ticksPerPixel: number | null = null
+    { timebase, pixelAtBeat, pixelAtSeconds }: TimelineAxis
   ): { left: number; width: number } {
-    if (ticksPerPixel !== null && ticksPerPixel > 0 && isBeatBasedAnnotation(a)) {
-      const left = Math.round(pixelAtBeat(a.startBeat as number, { ticksPerPixel }));
-      const width = Math.round(pixelAtBeat(a.endBeat as number, { ticksPerPixel })) - left;
-      return { left, width };
-    }
-    const left = Math.floor((a.start * sampleRate) / spp);
-    const width = Math.floor((a.end * sampleRate) / spp) - left;
-    return { left, width };
+    const round = timebase === 'beats' ? Math.round : Math.floor;
+    const [left, right] =
+      timebase === 'beats' && isBeatBasedAnnotation(a)
+        ? [pixelAtBeat(a.startBeat as number), pixelAtBeat(a.endBeat as number)]
+        : [pixelAtSeconds(a.start), pixelAtSeconds(a.end)];
+    return { left: round(left), width: round(right) - round(left) };
   }
 
   /**
@@ -475,10 +471,8 @@ export class AnnotationController implements ReactiveController {
    * annotation when others are added or removed.
    */
   renderLanes(
-    spp: number,
-    sampleRate: number,
+    axis: TimelineAxis,
     pointer: AnnotationLanePointer,
-    ticksPerPixel: number | null = null,
     touchHold = false
   ): ReturnType<typeof repeat> {
     const edge = (which: 'start' | 'end') =>
@@ -512,7 +506,7 @@ export class AnnotationController implements ReactiveController {
               annotations,
               (a) => a.id,
               (a, i) => {
-                const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
+                const geo = this.boxGeometry(a, axis);
                 const label = boxLabelText(track.boxLabel, a, i);
                 return html`
                   <div

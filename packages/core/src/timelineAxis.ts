@@ -93,3 +93,12 @@ export const timeAxis: TimelineAxisKind = {
     };
   },
 };
+
+/**
+ * How far `pixels` take something at `from`, in seconds: on even bars a pixel is longer
+ * where the tempo is slower.
+ */
+export const secondsMoved = (axis: TimelineAxis, from: number, pixels: number): number =>
+  axis.timebase === 'seconds'
+    ? axis.secondsAtPixel(pixels)
+    : axis.secondsAtPixel(axis.pixelAtSeconds(from) + pixels) - from;

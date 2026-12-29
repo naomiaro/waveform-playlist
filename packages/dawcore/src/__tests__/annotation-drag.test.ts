@@ -14,22 +14,23 @@ import {
 } from '@waveform-playlist/core';
 import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
+import { drawnHost } from './helpers/even-bars';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /** A beat a second. */
 const TEMPO = songTempo(60);
 
+/** Bars drawn evenly, a beat over 96 pixels. */
+const BEATS = { scaleMode: 'beats', ...drawnHost({ bpm: 60, ticksPerPixel: 10 }) } as const;
+
 function makeHost() {
   return {
-    effectiveSampleRate: 48000,
-    renderSamplesPerPixel: 480, // 100px per second — round numbers for assertions
-    samplesPerPixel: 480,
     scaleMode: 'temporal' as 'temporal' | 'beats',
-    ticksPerPixel: 10,
     snapTo: 'off' as SnapTo,
     touchOptimized: false,
-    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+    // 100px per second — round numbers for assertions
+    ...drawnHost({ bpm: 60, timebase: 'seconds', samplesPerPixel: 480 }),
     _songTempo: () => TEMPO,
     _annotationDragEnded: () => {},
   };
@@ -406,7 +407,7 @@ describe('AnnotationDragHandler', () => {
     bBoundary.setPointerCapture = vi.fn();
     bBoundary.releasePointerCapture = vi.fn();
 
-    // b.start = 3s at 100px/s (renderSamplesPerPixel 480 / 48000 sampleRate) = 300px.
+    // b.start = 3s at 100px/s (480 samples per pixel at 48000 Hz) = 300px.
     handler.onPointerDown(fakePointer(bBoundary, 300), track);
 
     // Frame 1: drag b's start right, from 300px to 350px -> 3.5 s.
@@ -457,7 +458,7 @@ describe('AnnotationDragHandler', () => {
   });
 
   it('a move back to the start restores the edges', async () => {
-    host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
+    Object.assign(host, BEATS); // 10 ticks per px; 960 ticks per second
     // Both beat-based (a track is one kind, #960); b's start is linked to a's
     // end (both 2880 ticks), and its seconds (3.0004 s) are a stale cache.
     const t = await trackWithLane(
@@ -492,7 +493,7 @@ describe('AnnotationDragHandler', () => {
   });
 
   it('a tick drag has no limit in ticks: only the seconds are judged (#1141)', async () => {
-    host.scaleMode = 'beats'; // 10 ticks per px; 960 ticks per second
+    Object.assign(host, BEATS); // 10 ticks per px; 960 ticks per second
     // Ticks above 2^22, at seconds far below the limit (5000 s).
     const t = await trackWithLane(
       '<daw-annotation id="a" start="5000" end="5001" start-beat="5000" end-beat="5001">A</daw-annotation>',
@@ -1537,7 +1538,7 @@ describe('AnnotationDragHandler', () => {
   });
 
   it('tick annotation drag edits ticks via beats-mode pixel math', async () => {
-    host.scaleMode = 'beats';
+    Object.assign(host, BEATS);
     const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     beatTrack.editable = true;
     beatTrack.innerHTML =
@@ -1641,7 +1642,7 @@ describe('AnnotationDragHandler', () => {
   });
 
   it('snapTo snaps the dragged edge of a beat-based annotation to the grid', async () => {
-    host.scaleMode = 'beats';
+    Object.assign(host, BEATS);
     host.snapTo = 'beat';
     const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     beatTrack.editable = true;
@@ -1670,7 +1671,7 @@ describe('AnnotationDragHandler', () => {
   });
 
   it('pointercancel restores the beats and the seconds', async () => {
-    host.scaleMode = 'beats';
+    Object.assign(host, BEATS);
     const beatTrack = document.createElement('daw-annotation-track') as DawAnnotationTrackElement;
     beatTrack.editable = true;
     beatTrack.innerHTML =

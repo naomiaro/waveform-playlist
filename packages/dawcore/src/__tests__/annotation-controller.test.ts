@@ -6,6 +6,7 @@ import { DEFAULT_ANNOTATION_LANE_HEIGHT, type SongTempo } from '@waveform-playli
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { songTempo } from './helpers/song-tempo';
 import { probeListeners } from './helpers/listener-probe';
+import { drawnSong } from './helpers/even-bars';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -116,7 +117,8 @@ describe('AnnotationController', () => {
   it('computes box pixel geometry from spp and sample rate', () => {
     // start 1s → 1 * 48000 / 1024 = 46.875 → floor 46
     // end 3s → 140.625 → floor 140; width = 94
-    const geo = controller.boxGeometry({ id: 'a', start: 1, end: 3, lines: ['Hi'] }, 1024, 48000);
+    const { axis } = drawnSong({ timebase: 'seconds', samplesPerPixel: 1024 });
+    const geo = controller.boxGeometry({ id: 'a', start: 1, end: 3, lines: ['Hi'] }, axis);
     expect(geo).toEqual({ left: 46, width: 94 });
   });
 
@@ -282,20 +284,19 @@ describe('AnnotationController', () => {
     expect(beatEl.end).toBe(1);
   });
 
-  it('boxGeometry uses the beats when ticksPerPixel is provided and data is beat-based', () => {
+  it('boxGeometry uses the beats on even bars when data is beat-based', () => {
+    const { axis } = drawnSong({ ticksPerPixel: 10 });
     const a = { id: 'x', start: 1, end: 3, lines: [''], startBeat: 1, endBeat: 4 };
-    // ticksPerPixel 10 → left round(96), width round(384) - 96 = 288.
-    expect(controller.boxGeometry(a, 1024, 48000, 10)).toEqual({ left: 96, width: 288 });
+    // 96 px a beat → left round(96), width round(384) - 96 = 288.
+    expect(controller.boxGeometry(a, axis)).toEqual({ left: 96, width: 288 });
     // 0.995 * 96 = 95.52, on the pixel of the grid line there.
-    expect(controller.boxGeometry({ ...a, startBeat: 0.995 }, 1024, 48000, 10)).toEqual({
+    expect(controller.boxGeometry({ ...a, startBeat: 0.995 }, axis)).toEqual({
       left: 96,
       width: 288,
     });
-    // Seconds-based data ignores ticksPerPixel (falls back to seconds math).
+    // Seconds-based data is drawn where its seconds are: at 120 bpm, beats 2 and 6.
     const s = { id: 'y', start: 1, end: 3, lines: [''] };
-    expect(controller.boxGeometry(s, 1024, 48000, 10)).toEqual(
-      controller.boxGeometry(s, 1024, 48000)
-    );
+    expect(controller.boxGeometry(s, axis)).toEqual({ left: 192, width: 384 });
   });
 
   describe('playing highlight (daw-timeupdate)', () => {

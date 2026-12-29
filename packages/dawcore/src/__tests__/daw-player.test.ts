@@ -1648,7 +1648,7 @@ describe('DawPlayerElement — waveform', () => {
     el.timescale = true;
     await el.updateComplete;
     const ruler = el.shadowRoot!.querySelector('daw-ruler')!;
-    expect(ruler.samplesPerPixel).toBeCloseTo(ruler.sampleRate / 701, 9);
+    expect(ruler.axis.samplesPerPixel).toBeCloseTo(ruler.axis.sampleRate / 701, 9);
   });
 
   it('mono attribute collapses to a single waveform', async () => {

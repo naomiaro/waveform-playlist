@@ -107,8 +107,8 @@ export interface SavedTake {
 export interface RecordingHost extends ReactiveControllerHost {
   readonly audioContext: AudioContext;
   readonly samplesPerPixel: number;
-  /** Render-space samples-per-pixel. In beats mode this is derived from
-   * ticksPerPixel/bpm and differs from samplesPerPixel — live-preview peaks
+  /** Render-space samples-per-pixel. On even bars this
+   * follows the tempo and differs from samplesPerPixel — live-preview peaks
    * must be generated at THIS scale or the drawn waveform disagrees with the
    * preview container's width/position. */
   readonly renderSamplesPerPixel: number;

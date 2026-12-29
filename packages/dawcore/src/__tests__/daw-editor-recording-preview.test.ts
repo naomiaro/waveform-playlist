@@ -13,6 +13,7 @@ import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playl
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 function makeMockAdapter() {
   return {
@@ -237,7 +238,7 @@ describe('daw-editor recording live-preview clip chrome', () => {
 
   it('in beats mode the bars end with the take, not before', async () => {
     await setup(false);
-    Object.assign(editor, { scaleMode: 'beats', bpm: 133, ticksPerPixel: 1 });
+    Object.assign(editor, { bpm: 133, ...evenBars(1) });
     const count = Math.ceil(48000 / 23); // 22.556 samples per pixel, rounded up
     stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * count)] }));
     const drawnSegments = async () => {
@@ -259,21 +260,21 @@ describe('daw-editor recording live-preview clip chrome', () => {
     expect(Math.abs(late.segments![0].pixelEnd - late.length)).toBeLessThan(3);
 
     // A line has its own zoom, not whole either.
-    editor.ticksPerPixel = 0.08; // 1.80
+    editor.samplesPerPixel = ticksZoom(0.08); // 1.80
     stubSession(
       fakeSession(trackId, { start: 0, peaksScale: 1, peaks: [new Int16Array(2 * 48000)] })
     );
     expect((await drawnSegments()).segments).toBeUndefined();
 
     stubSession(fakeSession(trackId, { start: 0, peaks: [new Int16Array(2 * 480)] }));
-    editor.ticksPerPixel = 4;
+    editor.samplesPerPixel = ticksZoom(4);
     editor.bpm = 120; // 100: whole
     expect((await drawnSegments()).segments).toBeUndefined();
   });
 
   it('under a changing tempo the take is drawn where its clip will be', async () => {
     await setup(false);
-    Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 1 });
+    Object.assign(editor, { bpm: 120, ...evenBars(1) });
     // 25 samples a pixel, then 12.5 from half a second on.
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [1, 240]), meters: [] });
     const preview = async (session: Record<string, unknown>) => {
@@ -310,7 +311,7 @@ describe('daw-editor recording live-preview clip chrome', () => {
       row.segments.map(({ pixelStart }) => Math.round(pixelStart * ticksPerPixel));
     const bars = await preview({ peaksScale: 25, peaks: [new Int16Array(2 * 1920)] });
     expect(starts(bars, 1)).toContain(1003);
-    editor.ticksPerPixel = 0.05;
+    editor.samplesPerPixel = ticksZoom(0.05);
     const line = await preview({ peaksScale: 1, peaks: [new Int16Array(2 * 48000)] });
     expect(starts(line, 0.05)).toContain(1003);
   });

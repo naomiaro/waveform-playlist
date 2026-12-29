@@ -5,6 +5,7 @@ import { renderClipFades } from '../interactions/clip-fade-overlay';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
 import { songTempo } from './helpers/song-tempo';
 import type { ArrangementTrack } from '@waveform-playlist/core';
+import { drawnHost } from './helpers/even-bars';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -64,9 +65,6 @@ function createMockHost(
   const shadow = shadowHost.attachShadow({ mode: 'open' });
 
   return {
-    samplesPerPixel: 1024,
-    renderSamplesPerPixel: 1024,
-    effectiveSampleRate: 48000,
     interactiveClips: true,
     touchOptimized: false,
     engine,
@@ -79,8 +77,7 @@ function createMockHost(
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
-    ticksPerPixel: 24,
-    _meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+    ...drawnHost({ timebase: 'seconds', samplesPerPixel: 1024 }),
     snapTo: 'off' as const,
     _songTempo: () => songTempo(120),
     dispatchEvent: vi.fn((event: Event) => {
@@ -97,7 +94,6 @@ function createMockHost(
       width: 400 + Math.round(((duration - 1) * 48000) / 1024),
     }),
     _editPastAdapter: (_during: string, edit: () => void) => edit(),
-    _tempoUnder: () => [],
     _pressClip: vi.fn(),
     events,
     ...overrides,
@@ -1154,10 +1150,10 @@ describe('snap-to on clip moves and trims (#1139)', () => {
     expect(lastDelta(engine.moveClip)).toBeCloseTo(1, 9);
   });
 
-  it('a time unit snaps in beats mode in seconds', () => {
+  it('a time unit snaps on even bars in seconds', () => {
     // 50 px of 24 ticks is 1.25 beats, 0.625 s at 120 bpm: to 0.6 s.
     const engine = drag(
-      { scaleMode: 'beats', snapTo: 'decisecond' },
+      { scaleMode: 'beats', snapTo: 'decisecond', ...drawnHost() },
       makeClipEl('clip-1', 'track-1'),
       100,
       150
@@ -1339,6 +1335,12 @@ describe('the fade drawings during a trim preview', () => {
     const host = createMockHost(engine, {
       shadowRoot: shadow,
       scaleMode: 'beats',
+      ...drawnHost({
+        tempos: [
+          { beat: 0, bpm: 120 },
+          { beat: 2, bpm: 60 },
+        ],
+      }),
       _songTempo: () => songTempo(120, [2, 60]),
     });
     const container = document.createElement('div');

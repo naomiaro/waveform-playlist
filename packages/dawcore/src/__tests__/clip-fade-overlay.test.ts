@@ -13,16 +13,11 @@ import {
   restoreClipFades,
   type FadePixelScale,
 } from '../interactions/clip-fade-overlay';
-
-import { songTempo } from './helpers/song-tempo';
+import { drawnHost } from './helpers/even-bars';
 
 /** 100 px a second in time mode. */
 const TIME: FadePixelScale = {
-  scaleMode: 'temporal',
-  ticksPerPixel: 24,
-  effectiveSampleRate: 48000,
-  renderSamplesPerPixel: 480,
-  _songTempo: () => songTempo(120),
+  _axis: drawnHost({ timebase: 'seconds', samplesPerPixel: 480 })._axis,
 };
 
 let containers: HTMLElement[] = [];
@@ -52,9 +47,7 @@ describe('renderClipFades', () => {
     // difference of 16.9 and 15.9 on the timeline, it is a step of the double
     // under 1 s, and its floor 440.
     const scale: FadePixelScale = {
-      ...TIME,
-      effectiveSampleRate: 44100,
-      renderSamplesPerPixel: 100,
+      _axis: drawnHost({ timebase: 'seconds', sampleRate: 44100, samplesPerPixel: 100 })._axis,
     };
     const c = draw(
       { start: 15.9, duration: 5, fadeIn: { duration: 1 }, fadeOut: { duration: 1 } },
@@ -119,14 +112,13 @@ describe('renderClipFades', () => {
     ).toBeNull();
   });
 
-  it("in beats mode, places the curve's points by the tempo (xAt) and the width by the beats", () => {
-    const scale: FadePixelScale = {
-      ...TIME,
-      scaleMode: 'beats',
-      ticksPerPixel: 9.6,
-      // The tempo doubles after 1 s: the beats run twice as fast from there.
-      _songTempo: () => songTempo(60, [1, 120]),
-    };
+  it("on even bars, places the curve's points by the tempo (xAt) and the width by the beats", () => {
+    // The tempo doubles after 1 s: the beats run twice as fast from there.
+    const tempos = [
+      { beat: 0, bpm: 60 },
+      { beat: 1, bpm: 120 },
+    ];
+    const scale: FadePixelScale = { _axis: drawnHost({ tempos, ticksPerPixel: 9.6 })._axis };
     const c = draw({ start: 0, duration: 4, fadeIn: { duration: 2, type: 'linear' } }, scale);
     const svg = drawing(c, 'in')!;
     // 0 → 2 s is 3 beats, 300 px.

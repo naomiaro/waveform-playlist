@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { beatsAxis } from '../beatsAxis';
 import { beatUnits } from '../beatTime';
 import { clipTimelineSamples } from '../clipTime';
 import type { TempoChange } from '../musicalTime';
+import * as tempoMap from '../tempoMap';
 import { tempoOf } from '../tempoMap';
-import { timeAxis } from '../timelineAxis';
+import { secondsMoved, timeAxis } from '../timelineAxis';
+
+vi.mock('../tempoMap', async (original) => ({ ...(await original<typeof tempoMap>()) }));
+const realTempoOf = tempoOf;
 
 const RATE = 48000;
 const SPP = 480; // 100 px to a second
@@ -133,5 +137,37 @@ describe('both axes', () => {
       }
       expect(beatUnits(axis.beatAtPixel(axis.pixelAtBeat(7)))).toBe(beatUnits(7));
     }
+  });
+
+  it('take something by pixels from where it is', () => {
+    // 100 px to a second on even time, also far from 0.
+    expect(secondsMoved(timeAxis.create(view(STEP)), 1e6, 50)).toBe(0.5);
+    const even = beatsAxis.create(view(STEP));
+    // 50 px to a beat: half a second of it before the change at 2 s, a second after.
+    expect(secondsMoved(even, 0, 50)).toBeCloseTo(0.5, 12);
+    expect(secondsMoved(even, 3, 50)).toBeCloseTo(1, 12);
+    expect(secondsMoved(even, 1.5, 100)).toBeCloseTo(1.5, 12);
+    expect(secondsMoved(even, 3, -50)).toBeCloseTo(-1, 12);
+  });
+});
+
+describe('the stretches of many clips', () => {
+  it('ask for the times of the steps once for a song, at every zoom farther out', () => {
+    const asked = vi.fn();
+    vi.spyOn(tempoMap, 'tempoOf').mockImplementation((song) => {
+      const tempo = realTempoOf(song);
+      return { ...tempo, beatToSeconds: (beat) => (asked(), tempo.beatToSeconds(beat)) };
+    });
+    const tempos = [...RAMP];
+    const cut = (spp: number, start: number) => {
+      asked.mockClear();
+      beatsAxis.create(view(tempos, spp)).clipSegments({ start, duration: 4 });
+      return asked.mock.calls.length;
+    };
+    const first = cut(SPP, 0);
+    expect(first).toBeGreaterThan(30);
+    expect(cut(SPP, 0.01)).toBeLessThan(10);
+    expect(cut(SPP * 2, 0)).toBeLessThan(10);
+    vi.restoreAllMocks();
   });
 });

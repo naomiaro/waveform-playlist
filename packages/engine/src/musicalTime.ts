@@ -24,6 +24,16 @@ export const NOTHING_SET: MusicalTime = freezeTimeInDevelopment({ tempos: [], me
 
 export const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * `time` with each of its lists that says what the one of `now` says being that one:
+ * what is worked out from the tempos stays when the time signatures change.
+ */
+export const withListsOf = (time: MusicalTime, now: MusicalTime): MusicalTime =>
+  freezeTimeInDevelopment({
+    tempos: isSame(time.tempos, now.tempos) ? now.tempos : time.tempos,
+    meters: isSame(time.meters, now.meters) ? now.meters : time.meters,
+  });
+
 const songTempos = new WeakMap<MusicalTime, SongTempo>();
 
 /**

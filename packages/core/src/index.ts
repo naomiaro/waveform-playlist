@@ -109,7 +109,7 @@ export * from './peakBars';
 export * from './sampleLine';
 export { segmentPosition } from './clipSegments';
 export type { ClipSegment } from './clipSegments';
-export { timeAxis } from './timelineAxis';
+export { secondsMoved, timeAxis } from './timelineAxis';
 export type { TimelineAxis, TimelineAxisKind, TimelineAxisView } from './timelineAxis';
 export { beatsAxis } from './beatsAxis';
 export * from './noteBoxes';
