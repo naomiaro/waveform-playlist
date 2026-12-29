@@ -170,4 +170,17 @@ describe('a transaction that ends as it began', () => {
     arrangement.commitTransaction();
     expect(arrangement.canUndo).toBe(true);
   });
+
+  it('with a clip moved, the edit is that move alone', () => {
+    const { arrangement } = setup();
+    const told: string[] = [];
+    arrangement.subscribe((change) => change.edit && told.push(change.edit.kind));
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (track) => ({ ...track, spectrogramConfig: { fftSize: 512 } }));
+    arrangement.updateTrack('A', (track) => ({ ...track, spectrogramConfig: { fftSize: 4096 } }));
+    arrangement.moveClip('A-clip', 1);
+    told.length = 0;
+    arrangement.commitTransaction();
+    expect(told).toEqual(['clipMove']);
+  });
 });

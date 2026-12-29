@@ -16,4 +16,6 @@ In the React editor, `setTrackSpectrogramConfig()` with the settings the track a
 
 `@waveform-playlist/core`: `changeTrackView(track, change)`, the rule both editors call (the same track back when it has that already), with the types `TrackViewChange` and `TrackView`, `isSameTrackView(a, b)` and `isSameSpectrogramConfig(a, b)`.
 
+Peer ranges: `@waveform-playlist/engine` and `@dawcore/components` ask for `@waveform-playlist/core` `>=15.0.0-next.59`.
+
 A transaction that changes how a track is drawn and changes it back makes no undo step. `<daw-editor>` ends its spectrogram workers and listeners when the last spectrogram goes, and starts none while it is out of the page.

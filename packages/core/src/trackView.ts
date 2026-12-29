@@ -18,8 +18,9 @@ export type TrackView = Pick<
 
 /**
  * A track with a change of how it is drawn, or the same object when the track
- * has that already (an arrangement makes no undo step of it): in both editors. A config is compared by its fields, a list of colours by its
- * colours. A MIDI track is drawn as a piano roll: its render mode stays.
+ * has that already (an arrangement makes no undo step of it): in both editors.
+ * A config is compared by its fields, a list of colours by its colours. A MIDI
+ * track is drawn as a piano roll: its render mode stays.
  */
 export function changeTrackView<T extends TrackView>(track: T, change: TrackViewChange): T {
   const { renderMode, spectrogramConfig, spectrogramColorMap } = change;
