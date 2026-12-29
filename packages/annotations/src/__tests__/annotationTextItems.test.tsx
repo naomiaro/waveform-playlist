@@ -27,21 +27,17 @@ const ANNOTATIONS: AnnotationData[] = [
   { id: 'd', start: 3, end: 4, lines: ['fourth'] },
 ];
 
-let scrolled: string[];
-let originalScrollIntoView: typeof Element.prototype.scrollIntoView;
+const scrolled = vi.hoisted((): string[] => []);
+vi.mock('@waveform-playlist/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/core')>()),
+  scrollInNearestContainer: (row: Element) => scrolled.push(row.textContent ?? ''),
+}));
 
 beforeEach(() => {
-  scrolled = [];
-  originalScrollIntoView = Element.prototype.scrollIntoView;
-  Element.prototype.scrollIntoView = function (this: Element) {
-    scrolled.push(this.textContent ?? '');
-  };
+  scrolled.length = 0;
 });
 
-afterEach(() => {
-  cleanup();
-  Element.prototype.scrollIntoView = originalScrollIntoView;
-});
+afterEach(cleanup);
 
 describe('AnnotationText items (#740)', () => {
   it('an active-annotation change renders the two items involved and no other', () => {

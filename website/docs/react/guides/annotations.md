@@ -733,6 +733,8 @@ The hook reads the annotations from `store`. Enter calls `onPlay(annotation)` wi
 
 With `getScrollContainers` (pass the provider's, `usePlaybackControls().getScrollContainers`, as the box row and the list do), a navigation key (an arrow key, Home, End) centres the annotation it selects, as far as the scroll range allows, in each view where that annotation is not fully in view. `null` entries are skipped. The function is called when the hook scrolls, and the latest one you passed is the one called, so an inline function rebuilds nothing. The returned `selectPrevious`, `selectNext`, `selectFirst` and `selectLast` do the same when your code calls them. Nothing else scrolls: not playback moving on to the next annotation, not a click on a box or a row, not a boundary key, a change to the store or a zoom. `scrollToAnnotation(id)` scrolls the same way when you call it.
 
+A navigation key also focuses the item it selects. In a widget inside one of those views the hook does the scrolling and the focus scrolls nothing. In any other widget, a list for example, or without `getScrollContainers`, the browser scrolls to the focused item, the page included.
+
 ## A Row of Boxes of Your Own
 
 `<WaveformAnnotationBoxes>` needs none of this. To draw the boxes yourself and keep the edge drag, use the two hooks the part uses.

@@ -49,11 +49,19 @@ function itemIdOf(target: EventTarget | null, widget: HTMLElement): string | nul
   return item && widget.contains(item) ? (item.dataset.annotationId ?? null) : null;
 }
 
-/** Focuses the widget's item for `id`; the hook scrolls the views itself. */
-function focusItem(widget: HTMLElement, id: string): void {
+/**
+ * Focuses the widget's item for `id`. The browser scrolls to it, but for a widget
+ * in one of the views (a lane): the hook scrolls those itself.
+ */
+function focusItem(
+  widget: HTMLElement,
+  id: string,
+  views: readonly (HTMLElement | null)[] | undefined
+): void {
+  const preventScroll = views?.some((view) => view?.contains(widget)) ?? false;
   for (const item of widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
     if (item.dataset.annotationId === id) {
-      item.focus({ preventScroll: true });
+      item.focus({ preventScroll });
       return;
     }
   }
@@ -102,7 +110,9 @@ interface UseAnnotationKeyboardControlsOptions {
    * selects into view in each view it is not fully in, as does a call of the
    * returned `scrollToAnnotation`; nothing else scrolls (#824). `null`
    * entries are skipped. Called when it scrolls; the latest function given is
-   * the one called, so an inline one rebuilds nothing.
+   * the one called, so an inline one rebuilds nothing. In a widget outside
+   * these views, or without the option, the browser scrolls to the item a
+   * navigation key focuses, the page included.
    */
   getScrollContainers?: () => readonly (HTMLElement | null)[];
   /**
@@ -438,7 +448,7 @@ export function useAnnotationKeyboardControls({
     const request = focusRequestRef.current;
     if (!request || request.id !== tabStopId) return;
     focusRequestRef.current = null;
-    focusItem(request.widget, request.id);
+    focusItem(request.widget, request.id, getScrollContainersRef.current?.());
   }, [tabStopId]);
 
   const runWidgetAction = useCallback(
@@ -454,7 +464,7 @@ export function useAnnotationKeyboardControls({
         const id = annotations[next].id;
         if (widget && id === tabStopId) {
           focusRequestRef.current = null;
-          focusItem(widget, id);
+          focusItem(widget, id, getScrollContainersRef.current?.());
         } else {
           focusRequestRef.current = widget ? { widget, id } : null;
         }
@@ -600,7 +610,7 @@ export function useAnnotationKeyboardControls({
     const request = changeFocusRef.current;
     if (!request) return;
     changeFocusRef.current = null;
-    focusItem(request.widget, request.id);
+    focusItem(request.widget, request.id, getScrollContainersRef.current?.());
   });
   useLayoutEffect(() => {
     if (!store) return;
