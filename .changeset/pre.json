@@ -87,6 +87,7 @@
     "engine-resting-position",
     "engine-stopped-directly-dawcore",
     "even-bars-follow-song-tempos",
+    "even-time-or-even-bars",
     "export-effect-tails",
     "export-two-channels",
     "export-wav-button-start",
