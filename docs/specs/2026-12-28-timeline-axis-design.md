@@ -9,7 +9,9 @@ A working document for parts 3 and 4 of #1234, one pull request for both editors
 - `samplesPerPixel` is the only zoom. With even bars it is the zoom at 120 bpm. `ticks-per-pixel` is removed.
 - Code for even bars is in no bundle that does not ask for it. A test bundles an app for each editor.
 - What an audio track without a `timebase` keeps at a tempo change goes by the axis: seconds in even time, beats in even bars. It went by `scale-mode` in `<daw-editor>`.
-- React hook: `useTimelineAxis()`.
+- React hook: `useTimelineAxis()`. The axis has `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat` and `beatAtPixel`.
+- `editor.timelineAxis` takes the words of the attribute, `'time'` and `'beats'`, and no object.
+- An import of `beats-axis` that arrives after the editor is drawn is followed: it draws even time until then. It warns only when none has arrived shortly after the start.
 
 ## Who owns what
 
@@ -34,5 +36,4 @@ Run in Chromium, Firefox and WebKit: with `import '@dawcore/components'` before 
 
 ## To be settled before code
 
-- Names and values asked of the maintainer: the property of `<daw-editor>`, the members of the axis object, the late import.
 - How the exported React parts that take `samplesPerPixel` get the axis (`Clip`, the playheads, `SnapToGridModifier`, `ClipCollisionModifier`, the drag hooks). Goes to the maintainer as names, before it is built.
