@@ -320,7 +320,7 @@
       const clipStartBeat = Math.max(0, firstBeat - naturalFirstBeat);
 
       // Build tempo events — beatBpm from beat 0, per-beat BPMs from first beat
-      const tempoEvents = firstBeat > 0 ? [{ beat: 0, bpm: beatBpm }] : [];
+      const tempoEvents = [];
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
         // setMusicalTime() throws for a tempo no song can have (a gap of over a
@@ -329,6 +329,8 @@
           tempoEvents.push({ beat: firstBeat + i, bpm: 60 / interval });
         }
       }
+      // A song has a tempo from beat 0 on.
+      if (tempoEvents[0]?.beat !== 0) tempoEvents.unshift({ beat: 0, bpm: beatBpm });
 
       const bpms = tempoEvents.map(e => e.bpm).filter(b => b > 30 && b < 300);
       bpms.sort((a, b) => a - b);

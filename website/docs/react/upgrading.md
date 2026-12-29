@@ -1260,7 +1260,7 @@ A tempo was any finite number above 0. It is now a number from 1 to 1000, the sa
 grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm|tempo" src
 ```
 
-**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it. Set it when the field is left, not at each key: on the way to 120 a user types 1 and 12, and both are tempos now.
+**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it. Set it when the field is left, not at each key: on the way to 120 a user types 1 and 12, and both are tempos.
 
 ```tsx
 import { isValidTempo } from '@waveform-playlist/core';
