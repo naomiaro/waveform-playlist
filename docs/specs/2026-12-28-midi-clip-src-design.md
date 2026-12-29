@@ -1,6 +1,6 @@
 # MIDI files in markup: `<daw-midi-clip src>` and `<daw-midi-file>`
 
-Status: corrected after a first review (by reading, nothing run). Nothing is built. Approved (maintainer, 2026-12-28): `midi-track`; the first track with a warning that lists the tracks when none is given; a React app passes `loadMidiSource`; `LoadingClip` covers both kinds; an element for a whole file, in the same PR. The rest is a proposal. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
+Status: corrected after a first review (by reading, nothing run). Nothing is built. Approved (maintainer, 2026-12-28): `midi-track`; the first track with a warning that lists the tracks when none is given; a React app passes `loadMidiSource`; `LoadingClip` covers both kinds; an element for a whole file, in the same PR. Also approved: `<daw-midi-file>` and its names; its tracks go where the element is and move with it; a changed `src` on a loaded one does nothing, with a warning. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
 
 ## Goal
 
@@ -160,10 +160,11 @@ It declares what `editor.loadMidi(src, { undoable: false })` does. Fetch, parse,
 
 - **Attributes:** `src`; `start`, in seconds (`startTime` of `loadMidi()`); `musical-time`, with the values of the option: `ifUnset` (the default), `replace`, `keep`.
 - **Where it may be:** as a `<daw-track>`: anywhere in the editor's own light DOM. In a shadow root or slotted it is ignored with a warning; in a nested editor it is ignored. It draws nothing and is hidden.
+- **A changed `src`, `start` or `musical-time`** does nothing once the file has loaded, with a warning: a replace would drop the user's edits to several tracks.
 - **`trackIds`,** read-only: the tracks it added, empty until then.
 - **Events:** `daw-midi-file-ready` with what `loadMidi()` resolves to, and `daw-midi-file-error` with the error. Nothing of a failed file stays.
 - **`retry()`** loads a failed one again. Otherwise it does nothing.
-- **Place** (question 1): its tracks enter where the element is among the `<daw-track>`s, in the order of the file. `entryIndex` and `_placeMovedTracks` count the tracks of both kinds of element, so a `<daw-track>` added after it later comes after its tracks. Moving the element moves its tracks there together, one undo step, as moving a `<daw-track>` does.
+- **Place:** its tracks enter where the element is among the `<daw-track>`s, in the order of the file. `entryIndex` and `_placeMovedTracks` count the tracks of both kinds of element, so a `<daw-track>` added after it later comes after its tracks. Moving the element moves its tracks there together, one undo step, as moving a `<daw-track>` does.
 - **Several files load side by side and enter in document order.** Which one gives the song its tempos then does not depend on the network. One that fails lets the next in; one that stalls fails after 30 seconds. A `loadMidi()` call of the page's script is not in this order.
 - **Tempo:** the approved rule. A song with no tracks takes what it has not set. A `<daw-track>` in the page is a track of the song, before or after the element: the song then keeps its own tempo (120 if none is set), and `musical-time="replace"` takes the file's. The entry asks `_hasWaitingTracks` too, for a `<daw-track>` that has not announced itself yet.
 - **A file that would set another tempo while the song plays** fails, as `loadMidi()` does; `retry()` after a stop loads it.
@@ -191,9 +192,3 @@ One PR: core types, engine, `@dawcore/midi`, dawcore, React, documentation.
 ## Documentation
 
 `COMPONENTS.md`, dawcore's README (attributes, "Upgrading") and notes, `web-components-migration.md`; `llm-reference.md`, `llms.txt`, the React upgrade guide (`LoadingClip` is in the stable release, so the union is a major for core); the READMEs of core, engine and `@dawcore/midi`; the engine's CLAUDE.md, whose line on the kind check describes an older one.
-
-## Questions for the maintainer
-
-1. **Place.** The tracks go where the element is and move with it, or at the end, as those of `loadMidi()`.
-2. **A changed `src`** on a loaded `<daw-midi-file>`: nothing, with a warning (as `<daw-audio-clip>`), or its tracks are replaced (as `<daw-track src>`), which loses the user's edits to them.
-3. **The names:** `<daw-midi-file>`, `start`, `musical-time`, `trackIds`, `retry()`, the two events.
