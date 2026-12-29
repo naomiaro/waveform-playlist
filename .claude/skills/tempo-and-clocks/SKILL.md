@@ -174,5 +174,5 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - Check seek, loop wrap, pause and resume, and a tempo change, each after the others.
 - Compare a formula with an independent sum of small steps, not only with its own inverse.
 - "Nearest" needs its unit: the nearest line in beats and in time differ where the tempo changes between two lines. Both editors take the nearest on the timeline drawn (core's `nearerLine`).
-- Run a rule that walks lines with a tempo near 0 and near the largest number, with a time limit: the next line can be past every pixel, and the walk does not end.
+- Run a rule that walks lines at 1 and at 1000 bpm, the slowest and fastest a song can have (`tempoProblem`), and at a position far past the view, with a time limit: past 2^53 pixels the walk to the next line does not end.
 - What is heard is measured, not read from the schedule: `e2e/dawcore-tempos.spec.ts` compares both adapters, and the skill `browser-probes` says how to tap the audio.

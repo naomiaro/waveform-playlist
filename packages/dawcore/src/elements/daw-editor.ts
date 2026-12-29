@@ -987,7 +987,7 @@ export class DawEditorElement
    *  editor holds no tempo of its own: setting `bpm` sets the tempo of the
    *  arrangement the editor plays now, and one handed in later keeps its own;
    *  one set before the element is defined keeps its own in either order.
-   *  Only text that is all a number above 0 is taken ("96", not
+   *  Only text that is all a number from 1 to 1000 is taken ("96", not
    *  "96bpm" or "12o"), as `<input type=range>` does; anything else is ignored
    *  with a warning, and the tempo stays as it was (#980: a tempo change moves
    *  the clips). So is a tempo at which a clip would start or end at 2^22 s

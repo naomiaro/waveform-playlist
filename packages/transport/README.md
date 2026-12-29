@@ -239,7 +239,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 |--------|---------|-------------|
 | `sampleRate` | `audioContext.sampleRate` | Sample rate for timeline conversions |
 | `ppqn` | `960` | Ticks per quarter note |
-| `tempo` | `120` | Initial tempo in BPM |
+| `tempo` | `120` | Initial tempo in BPM, from 1 to 1000, else the constructor throws |
 | `numerator` | `4` | Beats per bar (time signature numerator) |
 | `denominator` | `4` | Beat unit (time signature denominator) |
 | `schedulerLookahead` | `0.2` | How far ahead to schedule (seconds) |

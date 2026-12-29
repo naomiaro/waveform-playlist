@@ -3318,7 +3318,7 @@ interface EditorEngineOptions {
   bpm?: number; // Set as setTempo(bpm) sets it: the clips a passed arrangement places by beats move to their beats at it; refused when
   // the timeline has several tempos. Default: the arrangement's tempo, else 120; the adapter is told it, never
   // asked for one (PlayoutAdapter.setMusicalTime).
-  // Throws unless a positive finite number; null takes the default
+  // Throws unless a number from 1 to 1000; null takes the default
   audioTimebase?: Timebase; // Default: 'seconds'. What places the clips of an audio track without a timebase at a tempo change; setAudioTimebase()
 }
 
@@ -7097,8 +7097,8 @@ function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number
  * position goes to ticks without rounding, so a position just under a
  * midpoint between two lines goes to the earlier one. `ppqn` defaults to `PPQN`
  * (192). A value that is not
- * musical returns `samplePos`, and so does a `bpm` or `sampleRate` that is not
- * a finite number above 0, a `ppqn` that `isValidPpqn` refuses, or
+ * musical returns `samplePos`, and so does a `bpm` that `isValidTempo` refuses,
+ * a `sampleRate` that is not a finite number above 0, a `ppqn` that `isValidPpqn` refuses, or
  * `meterEntries` that is not an array. A zero result is `+0`, never `-0`.
  */
 function snapSampleToBeats(
@@ -7190,7 +7190,7 @@ function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number 
  * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
- * tempo or meter that gives no grid (a bpm that `isValidTempo` refuses, a
+ * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
  * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which
  * the ruler draws no step return `sample` unchanged, never `NaN`. So does a
  * `sample` that is not finite.

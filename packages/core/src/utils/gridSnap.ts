@@ -46,7 +46,6 @@ export function nearerLine(
   [previous, next]: readonly [number, number],
   axis?: TickAxis
 ): number {
-  if (tick === previous) return previous;
   const place = (tick: number) => (axis ? axis.pixelAt(tick) : tick);
   const at = place(tick);
   const [before, after] = [at - place(previous), place(next) - at];

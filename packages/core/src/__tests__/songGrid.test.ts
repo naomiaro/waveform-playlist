@@ -237,14 +237,16 @@ describe('the beats ruler of a song of several tempos', () => {
 
   it('draws a stripe wherever a beat has 12 px, by a count of all of them', () => {
     const ends = [1201.5, 1202.5, 1203.25, 1204.5];
-    for (const [bpm, to] of [300, 600, 1000].flatMap((b) => ends.map((e) => [b, e]))) {
+    // From 5 bpm on, a beat of the stretch is under a pixel and many are passed at once.
+    for (const [slow, to] of [120, 20, 5, 1].flatMap((b) => ends.map((e) => [b, e]))) {
+      const bpm = 1000;
       const grid = songGrid(
         song([
-          { beat: 0, bpm: 120 },
+          { beat: 0, bpm: slow },
           { beat: 9.5, bpm },
-          { beat: to, bpm: 100 },
+          { beat: to, bpm: slow },
         ]),
-        VIEW
+        { ...VIEW, samplesPerPixel: (1024 * 60) / slow }
       );
       const [start, end] = [0, Math.ceil(grid.axis!.pixelAt(1220 * UNITS))];
       const expected: { start: number; end: number }[] = [];
@@ -254,9 +256,10 @@ describe('the beats ruler of a song of several tempos', () => {
           expected.push({ start: grid.pixelOf(a), end: grid.pixelOf(b) });
         }
       }
-      expect(beatStripeRanges({ ...grid, startPixel: start, endPixel: end }), `${bpm} bpm`).toEqual(
-        expected
-      );
+      expect(
+        beatStripeRanges({ ...grid, startPixel: start, endPixel: end }),
+        `${slow} bpm`
+      ).toEqual(expected);
     }
   });
 
@@ -267,6 +270,39 @@ describe('the beats ruler of a song of several tempos', () => {
     const grid = songGrid(song(tempos, meters), { ...VIEW, samplesPerPixel: 1024 * 60 });
     expect(snapTick(60.5 * UNITS, 'smart', grid)).toBe(104 * UNITS);
   });
+
+  it(
+    'snaps to the nearest line drawn in a fast stretch where time signatures begin',
+    { timeout: 60_000 },
+    () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        const next = random(seed);
+        const slow = 1 + next() * 4;
+        const [from, to] = [8 + Math.floor(next() * 8), 200 + Math.floor(next() * 200)];
+        const tempos = [slow, 500 + next() * 500, slow].map((bpm, i) => ({
+          beat: [0, from, to][i],
+          bpm,
+        }));
+        // All of them 4/4, so that a bar begins at every fourth beat.
+        const bars = [0, 1, 2, 3].map((i) => i && 4 * (4 + i * 12 + Math.floor(next() * 10)));
+        const meters = bars.map((beat) => ({ beat, numerator: 4, denominator: 4 }));
+        // A slow beat is 23 px: beats and bars are drawn, and nothing between.
+        const view = { sampleRate: 48000, samplesPerPixel: (1024 * 120) / slow };
+        const grid = songGrid(song(tempos, meters), view);
+        const end = Math.ceil(grid.axis!.pixelAt((to + 8) * UNITS));
+        const drawn = linesOf(grid, 0, end).map(
+          ({ barIndex, beat = 0 }) => (barIndex * 4 + (beat % 4)) * UNITS
+        );
+        for (let i = 0; i < 60; i++) {
+          const tick = (from + next() * (to - from)) * UNITS;
+          const at = grid.axis!.pixelAt(tick);
+          const distance = (line: number) => Math.abs(grid.axis!.pixelAt(line) - at);
+          const nearest = drawn.reduce((a, b) => (distance(b) <= distance(a) ? b : a));
+          expect(snapTick(tick, 'smart', grid), `seed ${seed}, tick ${tick}`).toBe(nearest);
+        }
+      }
+    }
+  );
 
   it('leaves a place that is past every view', { timeout: 5000 }, () => {
     const tempos = [120, 1].map((bpm, i) => ({ beat: i * 4, bpm }));

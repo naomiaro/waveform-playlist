@@ -1252,15 +1252,15 @@ A paused play of a beat-based annotation still ends on the annotation's beat; an
 
 **Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@dawcore/transport`, `@dawcore/midi`.
 
-A tempo was any finite number above 0. It is now a number from 1 to 1000, the same rule everywhere (core's `isValidTempo()`, and `tempoProblem()` for the reason). `engine.setTempo()` and `new EditorEngine({ bpm })` throw a `RangeError` for one out of range, as they did for 0. So do `arrangement.setMusicalTime()` and `createClipFromBeats()`. The native transport throws an `Error`. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads.
+A tempo was any finite number above 0. It is now a number from 1 to 1000, the same rule everywhere (core's `isValidTempo()`, and `tempoProblem()` for the reason). `engine.setTempo()` and `new EditorEngine({ bpm })` throw a `RangeError` for one out of range, as they did for 0. So do the new `arrangement.setMusicalTime()` and `createClipFromBeats()`. The native transport throws an `Error`. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads.
 
 **Find:** where a tempo comes from a user or from saved data:
 
 ```bash
-grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm" src
+grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm|tempo" src
 ```
 
-**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it:
+**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it. Set it when the field is left, not at each key: on the way to 120 a user types 1 and 12, and both are tempos now.
 
 ```tsx
 import { isValidTempo } from '@waveform-playlist/core';
@@ -1269,7 +1269,8 @@ import { isValidTempo } from '@waveform-playlist/core';
   type="number"
   min={1}
   max={1000}
-  onChange={(event) => {
+  defaultValue={120}
+  onBlur={(event) => {
     const bpm = Number(event.target.value);
     if (isValidTempo(bpm)) engine.setTempo(bpm);
   }}
