@@ -201,7 +201,7 @@ import { RecordingController } from '../controllers/recording-controller';
 import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
-import { clipAudioChanges } from '@dawcore/spectrogram';
+import { clipAudioChanges, type SpectrogramTrackSettings } from '@dawcore/spectrogram';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { PointerHandler } from '../interactions/pointer-handler';
 import type { ClipControlsHost } from '../interactions/clip-controls-host';
@@ -478,6 +478,7 @@ function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
     kind: descriptor.kind,
     renderMode: descriptor.renderMode,
     spectrogramConfig: descriptor.spectrogramConfig,
+    spectrogramColorMap: descriptor.spectrogramColorMap,
     src: descriptor.src,
     peaksSrc: new Map(
       descriptor.clips.flatMap((c) => (c.clipId ? [[c.clipId, c.peaksSrc ?? ''] as const] : []))
@@ -821,9 +822,8 @@ export class DawEditorElement
   }
   private _trackReordering = false;
   /**
-   * Default spectrogram FFT/render config inherited by tracks with
-   * `render-mode="spectrogram"` that do not set their own. Wired into the
-   * orchestrator by `SpectrogramController`.
+   * The FFT and render config of the tracks with `render-mode="spectrogram"`,
+   * for the fields a track's own `spectrogramConfig` does not give.
    */
   @property({ attribute: false, noAccessor: true })
   get spectrogramConfig(): SpectrogramConfig | null {
@@ -838,8 +838,8 @@ export class DawEditorElement
   private _spectrogramConfig: SpectrogramConfig | null = null;
 
   /**
-   * Default color map for spectrogram tracks. Tracks may override via
-   * their own per-track property in a future iteration. Separate from
+   * The colour map of the spectrogram tracks without a
+   * `spectrogramColorMap` of their own. Separate from
    * `spectrogramConfig` because `ColorMapValue` is not part of the
    * `SpectrogramConfig` shape.
    */
@@ -862,7 +862,8 @@ export class DawEditorElement
         () =>
           new Worker(new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url), {
             type: 'module',
-          })
+          }),
+        () => this._spectrogramTrackSettings()
       );
       if (this._spectrogramConfig) {
         this._spectrogramController.setEditorConfig(this._spectrogramConfig);
@@ -870,12 +871,16 @@ export class DawEditorElement
       if (this._spectrogramColorMap) {
         this._spectrogramController.setEditorColorMap(this._spectrogramColorMap);
       }
-      for (const [trackId, { spectrogramConfig }] of this._extras) {
-        if (spectrogramConfig)
-          this._spectrogramController.setTrackConfig(trackId, spectrogramConfig);
-      }
     }
     return this._spectrogramController;
+  }
+  /** The tracks with a spectrogram config or colour map of their own. */
+  private _spectrogramTrackSettings(): ReadonlyMap<TrackId, SpectrogramTrackSettings> {
+    const settings = new Map<TrackId, SpectrogramTrackSettings>();
+    this._extras.forEach(({ spectrogramConfig: config, spectrogramColorMap: colorMap }, id) => {
+      if (config || colorMap) settings.set(id, { config, colorMap });
+    });
+    return settings;
   }
 
   /** Called by <daw-spectrogram> after transferControlToOffscreen. */
@@ -2861,6 +2866,7 @@ export class DawEditorElement
       timebase: track.timebase ?? null,
       renderMode: this._renderModeOf(track.id),
       spectrogramConfig: extras?.spectrogramConfig ?? null,
+      spectrogramColorMap: extras?.spectrogramColorMap ?? null,
       clips,
       ...this._mixOf(track.id),
     };
@@ -3766,6 +3772,8 @@ export class DawEditorElement
         // No `process` (no bundler): a production page.
       }
     }
+    // Before the canvases of a new track register, which they do after its render.
+    if (changedProperties.has('_extras')) this._spectrogramController?.syncTrackSettings();
     if (changedProperties.has('eagerResume')) {
       this._audioResume.target = this.eagerResume;
     }
@@ -4417,6 +4425,9 @@ export class DawEditorElement
       ...(changed.includes('spectrogramConfig') && {
         spectrogramConfig: trackEl.spectrogramConfig,
       }),
+      ...(changed.includes('spectrogramColorMap') && {
+        spectrogramColorMap: trackEl.spectrogramColorMap,
+      }),
       ...(changed.includes('src') && { src: trackEl.src }),
     };
     this._extras = new Map(this._extras).set(trackId, next);
@@ -4425,9 +4436,6 @@ export class DawEditorElement
     if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
     if (changed.includes('renderMode') && bothOnAudioTrack(trackEl)) warnBothDrawnAsSpectrogram();
     if (next.renderMode !== old.renderMode) this._renderModeChanged(old.renderMode);
-    if (next.spectrogramConfig !== old.spectrogramConfig) {
-      this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
-    }
   };
   /** The arrangement that holds a track: the one played, else the own one (a page track while handed in). */
   private _arrangementOf(trackId: TrackId): Arrangement {
@@ -5200,6 +5208,8 @@ export class DawEditorElement
       kind: trackEl.kind,
       timebase: trackEl.timebase,
       renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),
+      spectrogramConfig: trackEl.spectrogramConfig,
+      spectrogramColorMap: trackEl.spectrogramColorMap,
       clips,
     };
   }
@@ -6245,6 +6255,7 @@ export class DawEditorElement
       timebase: declaredTimebase(config.timebase, 'editor.addTrack', kind) ?? null,
       renderMode,
       spectrogramConfig: config.spectrogramConfig ?? null,
+      spectrogramColorMap: config.spectrogramColorMap ?? null,
       clips: clipConfigs
         .filter((c) => !wrongFieldError(c, kind))
         .map((c) => clipDescriptorOf(c, kind, 'editor.addTrack clip')),
@@ -6415,7 +6426,7 @@ export class DawEditorElement
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),
-   * the render mode and spectrogram config (the editor's). The arrangement
+   * the render mode, spectrogram config and colour map (the editor's). The arrangement
    * is changed, never an element's attributes (#848): a `<daw-track>`'s
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with. When the playout adapter throws on the change,
@@ -6447,7 +6458,7 @@ export class DawEditorElement
     this._updateTrackView(trackId, partial);
     this._adapterErrors.flush();
   }
-  /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram config. */
+  /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram settings. */
   private _updateTrackView(trackId: TrackId, partial: Partial<TrackConfig>): void {
     const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId, this._arrangement);
     if (!extras) return;
@@ -6455,21 +6466,23 @@ export class DawEditorElement
       partial.renderMode === undefined
         ? undefined
         : drawnRenderMode(partial.renderMode, extras.kind);
-    if (renderMode === undefined && partial.spectrogramConfig === undefined) return;
+    const { spectrogramConfig, spectrogramColorMap } = partial;
+    if (
+      renderMode === undefined &&
+      spectrogramConfig === undefined &&
+      spectrogramColorMap === undefined
+    )
+      return;
     const next: TrackExtras = {
       ...extras,
       ...(renderMode !== undefined && { renderMode }),
-      ...(partial.spectrogramConfig !== undefined && {
-        spectrogramConfig: partial.spectrogramConfig,
-      }),
+      ...(spectrogramConfig !== undefined && { spectrogramConfig }),
+      ...(spectrogramColorMap !== undefined && { spectrogramColorMap }),
     };
     this._extras = new Map(this._extras).set(trackId, next);
     // One an Undo brought back is the editor's again.
     if (!this._handedIn) this._noteEntered(trackId, this._ownArrangement);
     if (next.renderMode !== extras.renderMode) this._renderModeChanged(extras.renderMode);
-    if (next.spectrogramConfig !== extras.spectrogramConfig) {
-      this._spectrogramController?.setTrackConfig(trackId, next.spectrogramConfig ?? null);
-    }
   }
   /** `updateTrack` on a track waiting to enter: the values it will enter with. */
   private _updatePendingTrack(trackId: TrackId, partial: Partial<TrackConfig>): void {
@@ -6491,6 +6504,9 @@ export class DawEditorElement
       if (partial.soloed !== undefined) el.soloed = partial.soloed;
       if (partial.renderMode !== undefined) el.renderMode = partial.renderMode;
       if (partial.spectrogramConfig !== undefined) el.spectrogramConfig = partial.spectrogramConfig;
+      if (partial.spectrogramColorMap !== undefined) {
+        el.spectrogramColorMap = partial.spectrogramColorMap;
+      }
       // No arrangement delivery carries a declaration change.
       this._notifyTrackControls();
       return;
@@ -6505,6 +6521,9 @@ export class DawEditorElement
         ...descriptor,
         ...(partial.spectrogramConfig !== undefined && {
           spectrogramConfig: partial.spectrogramConfig,
+        }),
+        ...(partial.spectrogramColorMap !== undefined && {
+          spectrogramColorMap: partial.spectrogramColorMap,
         }),
         ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
         ...(timebase !== undefined && { timebase }),

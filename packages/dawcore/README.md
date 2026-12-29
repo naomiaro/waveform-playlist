@@ -680,7 +680,7 @@ Until the import has run the editor spaces time evenly, and it is drawn again wh
 
 ### `<daw-track>`
 
-Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `timebase` (`'seconds'` or `'beats'`: whether its clips stay where they are or on their beats when the tempo changes; without it beats for a MIDI track, and for an audio track beats with `timeline-axis="beats"`, else seconds), `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll; `'both'` reads back as set and is drawn as `'spectrogram'` until #491 (waveform and spectrogram together), with one warning when an audio track enters with it or is set to it). JS property: `spectrogramConfig` (per-track spectrogram override). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted`, `soloed` and `timebase` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
+Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `timebase` (`'seconds'` or `'beats'`: whether its clips stay where they are or on their beats when the tempo changes; without it beats for a MIDI track, and for an audio track beats with `timeline-axis="beats"`, else seconds), `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll; `'both'` reads back as set and is drawn as `'spectrogram'` until #491 (waveform and spectrogram together), with one warning when an audio track enters with it or is set to it). JS properties: `spectrogramConfig` (the track's own spectrogram settings; a field it does not give comes from the editor's) and `spectrogramColorMap` (its own colour map; `null`: the editor's). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted`, `soloed` and `timebase` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
 
 ### `<daw-audio-clip>` and `<daw-midi-clip>`
 
@@ -2220,9 +2220,27 @@ timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
 timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 160, clientY: 40 }));
 ```
 
+### Each spectrogram track is drawn with its own settings
+
+- Every track is drawn with its own `spectrogramConfig`, and the editor's for the fields it does not give. Before, one track's config was used for all of them.
+- A track's `spectrogramConfig` counts whenever it is given, but for a `<daw-track>` that is set while a handed-in arrangement is played: on a `<daw-track>` before it enters, in `addTrack()`, before the track's first spectrogram is drawn, and after the editor was removed from the page and put back. Before, only one given by `updateTrack()` or on a `<daw-track>` while a spectrogram was drawn was used.
+- The hop size, when neither the track nor the editor gives one, is a quarter of the FFT size, as documented. Before, it was 512 with every FFT size, so with 256 half of the sound was left out. A track that gives an `fftSize` and no `hopSize` does not take the editor's `hopSize` either.
+- New: `spectrogramColorMap` on `<daw-track>`, in `addTrack()` and in `updateTrack()`, a colour map for that track.
+
+**Find:** `grep -rnE "spectrogramConfig|hopSize|fftSize" src`
+
+**Replace with:** nothing has to change. For the picture an FFT size other than 2048 had before, give the hop size too:
+
+```js
+// Before
+editor.spectrogramConfig = { fftSize: 4096 };
+
+// After: only to keep the old hop size
+editor.spectrogramConfig = { fftSize: 4096, hopSize: 512 };
+```
+
 ### A held spectrogram clip shows what its edge uncovers; a tempo or zoom change cancels a held clip
 
-- A track's `spectrogramConfig` is used when it is given before the track's first spectrogram is drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack()` with the config first), and after the editor was removed from the page and put back. Before, the spectrogram was drawn with the editor's own config.
 - While the edge of a spectrogram clip is held, its picture stays in its place on the timeline, and the part that comes free is drawn. Before, the picture slid along with a left edge, and the free part stayed empty until the release.
 - The tempo under a clip, or the zoom (`samplesPerPixel`, `timelineAxis`), changes while the clip is moved or trimmed by the pointer: the drag is cancelled, as with Escape. The clip is drawn where the arrangement has it, and the release sends no `daw-clip-move` or `daw-clip-trim`. Before, its box was drawn at the wrong place or width. A change that draws the clip where it was (a tempo past its end, a meter, the same zoom again) lets the drag go on. An app that sets the zoom by itself, for example to fit the timeline to the page on a resize, cancels a drag in this way too.
 - `interactiveClips` is switched off while a clip is pressed or held by the pointer: the drag is cancelled in the same way. A release while the page hides the clip (`display: none`) cancels it too. Before, the release moved or trimmed the clip.
@@ -2365,7 +2383,7 @@ editor.arrangement = createArrangement({
 });
 ```
 
-What the editor keeps by a track's id (its render mode, its spectrogram config, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
+What the editor keeps by a track's id (its render mode, its spectrogram config and colour map, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
 
 ### A clip removed after its arrangement let it go leaves no loading preview
 

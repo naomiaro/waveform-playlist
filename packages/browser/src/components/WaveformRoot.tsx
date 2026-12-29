@@ -22,8 +22,10 @@ import { useTrimPreviewExtent } from '../hooks/useTrimPreviewView';
 import {
   DEFAULT_EDITOR_LABEL,
   trackKind,
-  type RenderMode,
+  trackSpectrogramConfig,
+  ownSpectrogramConfig,
   type SpectrogramConfig,
+  type RenderMode,
 } from '@waveform-playlist/core';
 import { clipRows, takeSkip } from '@waveform-playlist/engine';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
@@ -38,10 +40,6 @@ import { EndlessTimelineTracker, useEndlessTimeline } from './endlessTimeline';
 
 // Default duration in seconds for empty tracks (used for recording workflow)
 const DEFAULT_EMPTY_TRACK_DURATION = 60;
-
-// Passed to the spectrogram settings modal when no config exists at any level.
-// A module constant, so the prop keeps its identity across renders.
-const EMPTY_SPECTROGRAM_CONFIG: SpectrogramConfig = {};
 
 export interface WaveformRootProps {
   className?: string;
@@ -60,6 +58,10 @@ export interface WaveformRootProps {
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
+
+const isSameConfig = (a: SpectrogramConfig, b: SpectrogramConfig): boolean =>
+  Object.keys(a).length === Object.keys(b).length &&
+  (Object.keys(a) as (keyof SpectrogramConfig)[]).every((key) => a[key] === b[key]);
 
 /**
  * The root of the multitrack view (#685), exported from the package.
@@ -117,10 +119,10 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
     tracks.forEach((track) => {
       if (trackRenderMode(track) === 'waveform') return;
       const cm = track.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis';
-      const cfg = track.spectrogramConfig ?? spectrogram.spectrogramConfig;
+      const cfg = trackSpectrogramConfig(spectrogram.spectrogramConfig, track.spectrogramConfig);
       helpers.set(track.id, {
         colorLUT: spectrogram.getColorMap(cm),
-        frequencyScaleFn: spectrogram.getFrequencyScale(cfg?.frequencyScale ?? 'mel'),
+        frequencyScaleFn: spectrogram.getFrequencyScale(cfg.frequencyScale ?? 'mel'),
         config: cfg,
       });
     });
@@ -316,6 +318,16 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
 
   const settingsTrack =
     settingsModalTrackId !== null ? tracks.find((t) => t.id === settingsModalTrackId) : undefined;
+  const [sharedConfig, ownConfig] = [
+    spectrogram?.spectrogramConfig,
+    settingsTrack?.spectrogramConfig,
+  ];
+  const settingsConfig = useMemo(
+    () => trackSpectrogramConfig(sharedConfig, ownConfig),
+    [sharedConfig, ownConfig]
+  );
+  const settingsColorMap =
+    settingsTrack?.spectrogramColorMap ?? spectrogram?.spectrogramColorMap ?? 'viridis';
 
   return (
     <>
@@ -327,19 +339,18 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
           <spectrogram.SettingsModal
             open={settingsModalTrackId !== null}
             onClose={closeSettingsModal}
-            config={
-              settingsTrack?.spectrogramConfig ??
-              spectrogram.spectrogramConfig ??
-              EMPTY_SPECTROGRAM_CONFIG
-            }
-            colorMap={
-              settingsTrack?.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis'
-            }
+            config={settingsConfig}
+            colorMap={settingsColorMap}
             sampleRate={sampleRate}
             onApply={(newConfig, newColorMap) => {
-              if (settingsModalTrackId !== null) {
-                spectrogram.setTrackSpectrogramConfig(settingsModalTrackId, newConfig, newColorMap);
-              }
+              if (!settingsTrack) return;
+              // The track keeps what it says itself, and follows the provider for the rest.
+              const own = ownSpectrogramConfig(sharedConfig, newConfig);
+              const colorMap = newColorMap === settingsColorMap ? undefined : newColorMap;
+              // Emptying a field the track does not give changes nothing: no undo step.
+              const isSame = isSameConfig(own, ownSpectrogramConfig(null, ownConfig ?? {}));
+              if (isSame && colorMap === undefined) return;
+              spectrogram.setTrackSpectrogramConfig(settingsTrack.id, own, colorMap);
             }}
           />,
           document.body

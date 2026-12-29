@@ -1,6 +1,7 @@
 export { SpectrogramOrchestrator } from './SpectrogramOrchestrator';
 export type {
   SpectrogramOrchestratorOptions,
+  SpectrogramTrackSettings,
   ClipRegistration,
   CanvasRegistration,
   ViewportState,

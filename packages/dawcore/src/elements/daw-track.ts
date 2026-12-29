@@ -5,6 +5,7 @@ import type { PropertyValues } from 'lit';
 import type {
   PanLaw,
   RenderMode,
+  ColorMapValue,
   SpectrogramConfig,
   Timebase,
   TrackKind,
@@ -37,6 +38,7 @@ const TRACK_PROPS: readonly string[] = [
   'kind',
   'renderMode',
   'spectrogramConfig',
+  'spectrogramColorMap',
 ];
 
 /** Structural view of the editor's public per-track effects API (keyed by
@@ -273,7 +275,11 @@ export class DawTrackElement extends LitElement {
   }
   private _renderMode: RenderMode = 'waveform';
 
+  /** This track's spectrogram settings; a field it does not give comes from the editor's. */
   @property({ attribute: false }) spectrogramConfig: SpectrogramConfig | null = null;
+
+  /** This track's spectrogram colour map; `null`: the editor's. */
+  @property({ attribute: false }) spectrogramColorMap: ColorMapValue | null = null;
 
   readonly trackId = createTrackId();
 
@@ -418,7 +424,7 @@ export class DawTrackElement extends LitElement {
     }
 
     // The names go in the event (#843): the editor's _onTrackUpdate takes
-    // renderMode, spectrogramConfig and src only when they are among
+    // renderMode, the two spectrogram settings and src only when they are among
     // them. The mix and the name do not go through this event: their setters
     // ask the editor directly (#848).
     const trackChanged = TRACK_PROPS.filter((p) => changed.has(p as keyof this));

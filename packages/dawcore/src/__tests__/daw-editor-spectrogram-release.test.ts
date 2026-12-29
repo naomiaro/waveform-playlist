@@ -9,7 +9,7 @@
 // stand-in that keeps the registrations it holds and records a release of a
 // clip it does not hold, as the real one warns about it ("unknown clip").
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
-import type { ClipRegistration } from '@dawcore/spectrogram';
+import type { ClipRegistration, SpectrogramTrackSettings } from '@dawcore/spectrogram';
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
@@ -29,6 +29,7 @@ const orchestrator = vi.hoisted(() => ({
   registered: [] as string[],
   released: [] as string[],
   unknown: [] as string[],
+  settings: new Map<string, SpectrogramTrackSettings>(),
 }));
 
 vi.mock('@dawcore/spectrogram', async (importActual) =>
@@ -328,51 +329,118 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       expect(bothWarnings(warn)).toHaveLength(1);
     });
 
-    describe("a track's spectrogramConfig reaches a controller made after it was set", () => {
+    describe("a track's spectrogram settings reach the orchestrator, by track", () => {
       type Editor = Awaited<ReturnType<typeof mounted>>;
-      const fftSize = (editor: Editor) =>
-        editor._spectrogramController.mergedConfig().fftSize as number;
-      const loaded = async (editor: Editor) => {
+      const clips = [{ src: '/a.opus' }];
+      const settings = () => Object.fromEntries(orchestrator.settings);
+      const loaded = async (editor: Editor, tracks = 1) => {
         await settle(editor);
-        for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
+        for (let i = 0; i < 50 && orchestrator.held.size < tracks; i++) await tick();
+        await editor.updateComplete;
       };
-      const config = { fftSize: 256 } as const;
+      const own = {
+        spectrogramConfig: { fftSize: 256 },
+        spectrogramColorMap: 'magma',
+      } as const;
+      const told = { config: own.spectrogramConfig, colorMap: 'magma' };
+      const element = (props: object) =>
+        Object.assign(document.createElement('daw-track'), { src: '/a.opus' }, props);
 
-      it('addTrack with both', async () => {
+      it('addTrack: before the first spectrogram is drawn, and after', async () => {
         const editor = await mounted();
-        const clips = [{ src: '/a.opus' }];
-        await editor.addTrack({ renderMode: 'spectrogram', spectrogramConfig: config, clips });
+        const first = await editor.addTrack({ renderMode: 'spectrogram', ...own, clips });
         await loaded(editor);
-        expect(fftSize(editor)).toBe(256);
+        expect(settings()).toEqual({ [first]: told });
+        const config = { fftSize: 1024 } as const;
+        const second = await editor.addTrack({
+          renderMode: 'spectrogram',
+          spectrogramConfig: config,
+          clips,
+        });
+        const plain = await editor.addTrack({ renderMode: 'spectrogram', clips });
+        await loaded(editor, 3);
+        expect(settings()).toEqual({ [first]: told, [second]: { config, colorMap: null } });
+        expect(settings()).not.toHaveProperty(plain);
       });
 
-      it('updateTrack with the config first, and the editor removed and put back', async () => {
+      it('updateTrack, with null taking each away, and a removed track', async () => {
         const editor = await mounted();
-        const id = await editor.addTrack({ clips: [{ src: '/a.opus' }] });
+        const id = await editor.addTrack({ renderMode: 'spectrogram', clips });
+        await loaded(editor);
+        editor.updateTrack(id, own);
+        await editor.updateComplete;
+        expect(settings()).toEqual({ [id]: told });
+        expect(editor.tracks[0]).toMatchObject(own);
+        editor.updateTrack(id, { spectrogramConfig: null });
+        await editor.updateComplete;
+        expect(settings()).toEqual({ [id]: { config: null, colorMap: 'magma' } });
+        const other = await editor.addTrack({ renderMode: 'spectrogram', ...own, clips });
+        await loaded(editor, 2);
+        editor.removeTrack(id);
+        await editor.updateComplete;
+        expect(settings()).toEqual({ [other]: told });
+        editor.updateTrack(other, { spectrogramConfig: null, spectrogramColorMap: null });
+        await editor.updateComplete;
+        expect(settings()).toEqual({});
+      });
+
+      it('the settings first, and the editor removed and put back', async () => {
+        const editor = await mounted();
+        const id = await editor.addTrack({ clips });
         await settle(editor);
-        editor.updateTrack(id, { spectrogramConfig: config });
+        editor.updateTrack(id, own);
         editor.updateTrack(id, { renderMode: 'spectrogram' });
         await loaded(editor);
-        expect(fftSize(editor)).toBe(256);
-        const [before, page] = [editor._spectrogramController, editor.parentNode];
+        expect(settings()).toEqual({ [id]: told });
+        const page = editor.parentNode;
         editor.remove();
         await tick(3);
+        expect(settings()).toEqual({});
         page.append(editor);
         await loaded(editor);
-        editor._ensureSpectrogramController();
-        expect([editor._spectrogramController === before, fftSize(editor)]).toEqual([false, 256]);
+        editor._ensureSpectrogramController().registerCanvas({});
+        expect(settings()).toEqual({ [id]: told });
       });
 
-      it('a <daw-track> given it after the track entered', async () => {
+      it('a <daw-track> given them before it enters', async () => {
         const editor = await mounted();
-        const track = Object.assign(document.createElement('daw-track'), { src: '/a.opus' });
+        const track = element({ renderMode: 'spectrogram', ...own });
         editor.append(track);
-        await settle(editor);
-        track.spectrogramConfig = config;
-        await track.updateComplete;
-        track.renderMode = 'spectrogram';
         await loaded(editor);
-        expect(fftSize(editor)).toBe(256);
+        expect(settings()).toEqual({ [track.trackId]: told });
+      });
+
+      it('a <daw-track> given them after it entered, one at a time', async () => {
+        const editor = await mounted();
+        const track = element({ renderMode: 'spectrogram' });
+        editor.append(track);
+        await loaded(editor);
+        track.spectrogramColorMap = 'magma';
+        await track.updateComplete;
+        await editor.updateComplete;
+        expect(settings()).toEqual({ [track.trackId]: { config: null, colorMap: 'magma' } });
+        track.spectrogramConfig = own.spectrogramConfig;
+        await track.updateComplete;
+        await editor.updateComplete;
+        expect(settings()).toEqual({ [track.trackId]: told });
+      });
+
+      it('updateTrack on a track waiting to enter, with and without an element', async () => {
+        stubFetch({ '/a.opus': 'ok' });
+        const editor: Editor = await mountEditor({ adapter: null, before: stubPeakPipeline });
+        const entered = editor.addTrack({ renderMode: 'spectrogram', clips });
+        const id = newPendingId(editor, new Set());
+        const track = element({ renderMode: 'spectrogram' });
+        editor.append(track);
+        for (let i = 0; i < 20 && !editor._pending.has(track.trackId); i++) await tick();
+        expect([...editor._pending.keys()], 'fixture: both wait').toEqual([id, track.trackId]);
+        editor.updateTrack(id, own);
+        editor.updateTrack(track.trackId, own);
+        expect(track.spectrogramColorMap).toBe('magma');
+        editor.adapter = makeFakeAdapter().adapter;
+        await entered;
+        await loaded(editor, 2);
+        expect(settings()).toEqual({ [id]: told, [track.trackId]: told });
       });
     });
 

@@ -11,7 +11,12 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import type {
+  WaveformDataObject,
+  ClipTrack,
+  AudioClip,
+  SpectrogramConfig,
+} from '@waveform-playlist/core';
 import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
@@ -914,40 +919,47 @@ describe('WaveformViewOptions (#689)', () => {
     expect(rows.map((row) => row.style.top)).toEqual(['0px', '50px']);
   });
 
-  it('the frequency labels of a spectrogram track are as tall as the row', async () => {
-    const spectrogram = {
-      spectrogramConfig: { labels: true },
-      setTrackRenderMode: () => {},
-      setTrackSpectrogramConfig: () => {},
-      registerSpectrogramCanvas: () => {},
-      unregisterSpectrogramCanvas: () => {},
-      getColorMap: () => new Uint8Array(0),
-      getFrequencyScale: () => (f: number) => f,
-    } as unknown as SpectrogramIntegration;
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    await mountMultitrack(
-      () => (
-        <SpectrogramIntegrationContext value={spectrogram}>
-          <WaveformViewOptions waveHeight={64}>
-            <WaveformRoot>
-              <WaveformTracks />
-            </WaveformRoot>
-          </WaveformViewOptions>
-        </SpectrogramIntegrationContext>
-      ),
-      {
-        tracks: TRACKS.map((t) =>
-          t.id === 't1' ? { ...t, renderMode: 'spectrogram' as const } : t
+  it.each<[string, SpectrogramConfig, SpectrogramConfig, string[]]>([
+    ["with the provider's `labels`", { labels: true }, { gainDb: 3 }, ['64px']],
+    ['with `labels` of its own', { gainDb: 3 }, { labels: true }, ['64px']],
+    ['that switches them off', { labels: true }, { labels: false }, []],
+  ])(
+    'the frequency labels of a spectrogram track %s are as tall as the row',
+    async (_case, shared, own, heights) => {
+      const spectrogram = {
+        spectrogramConfig: shared,
+        setTrackRenderMode: () => {},
+        setTrackSpectrogramConfig: () => {},
+        registerSpectrogramCanvas: () => {},
+        unregisterSpectrogramCanvas: () => {},
+        getColorMap: () => new Uint8Array(0),
+        getFrequencyScale: () => (f: number) => f,
+      } as unknown as SpectrogramIntegration;
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      await mountMultitrack(
+        () => (
+          <SpectrogramIntegrationContext value={spectrogram}>
+            <WaveformViewOptions waveHeight={64}>
+              <WaveformRoot>
+                <WaveformTracks />
+              </WaveformRoot>
+            </WaveformViewOptions>
+          </SpectrogramIntegrationContext>
         ),
-      }
-    );
-    // The labels canvas is the one 72 px wide; the channels' canvases are as
-    // wide as their clip.
-    const labels = [...document.querySelectorAll('canvas')].filter(
-      (canvas) => canvas.style.width === '72px'
-    );
-    expect(labels.map((canvas) => canvas.style.height)).toEqual(['64px']);
-  });
+        {
+          tracks: TRACKS.map((t) =>
+            t.id === 't1' ? { ...t, renderMode: 'spectrogram' as const, spectrogramConfig: own } : t
+          ),
+        }
+      );
+      // The labels canvas is the one 72 px wide; the channels' canvases are as
+      // wide as their clip.
+      const labels = [...document.querySelectorAll('canvas')].filter(
+        (canvas) => canvas.style.width === '72px'
+      );
+      expect(labels.map((canvas) => canvas.style.height)).toEqual(heights);
+    }
+  );
 
   it('the audio settings value follows `mono` on the provider', async () => {
     let props: Record<string, unknown> = { mono: true };

@@ -138,7 +138,7 @@
       const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
       editor.adapter = new NativePlayoutAdapter(audioCtx);
 
-      // Initial defaults (overrides the library defaults inside SpectrogramController).
+      // For every track; a track's own spectrogramConfig and spectrogramColorMap count first.
       editor.spectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
       editor.spectrogramColorMap = 'magma';
 
