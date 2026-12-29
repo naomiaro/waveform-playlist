@@ -79,22 +79,11 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
     editor.remove();
   });
 
-  it('in beats mode is 32 bars wide at least', () => {
+  it('is as wide on even bars with nothing on the timeline', () => {
     const editor = setupEditor({ viewportWidth: 800 });
     Object.assign(editor, evenBars());
     editor._duration = 0;
-    // 128 beats of 960 ticks, 24 to a pixel.
-    expect(editor._totalWidth).toBe(5120);
-    editor.remove();
-  });
-
-  it('in beats mode runs past the 32-bar floor in pixels of the beat scale', () => {
-    const editor = setupEditor({ viewportWidth: 20000 });
-    Object.assign(editor, evenBars());
-    editor._duration = 0;
-    const [num] = editor.timeSignature;
-    const floor = 32 * num * 40; // 40 px a beat
-    expect(editor._totalWidth).toBe(Math.max(floor, 60000));
+    expect(editor._totalWidth).toBe(2400);
     editor.remove();
   });
 

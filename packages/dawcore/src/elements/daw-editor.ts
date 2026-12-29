@@ -486,8 +486,6 @@ const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumb
 const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', DEFAULT_SAMPLES_PER_PIXEL, POSITIVE_RULE);
 /** How long an editor waits for the import of even bars before it says that it is missing. */
 const BEATS_AXIS_WAIT_MS = 5000;
-/** A beats ruler shows at least this many bars, also with nothing on the timeline. */
-const LEAST_BARS = 32;
 const CLIP_HEADER_HEIGHT = drawn(
   'clip-header-height',
   DEFAULT_CLIP_HEADER_HEIGHT,
@@ -2613,12 +2611,7 @@ export class DawEditorElement
     // that reach beyond it, to the endless end. That fills the
     // visible area too, and lets the ruler render before any audio is loaded.
     const contentDuration = Math.max(end, this._annotations.maxAnnotationEndSeconds);
-    const [beats, unit] = this.timeSignature;
-    // So that the bars are always visible.
-    const leastBeats = this.scaleMode === 'beats' ? (LEAST_BARS * beats * 4) / unit : 0;
-    const contentWidth = Math.ceil(
-      Math.max(this._axis.pixelAtSeconds(contentDuration), this._axis.pixelAtBeat(leastBeats))
-    );
+    const contentWidth = Math.ceil(this._axis.pixelAtSeconds(contentDuration));
     return Math.max(contentWidth, endlessEnd);
   }
   /** The beats grid's height with no tracks: what is left of the scroll area

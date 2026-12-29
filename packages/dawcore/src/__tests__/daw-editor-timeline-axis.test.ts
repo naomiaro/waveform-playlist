@@ -137,12 +137,4 @@ describe('once even bars are imported', () => {
     editor.samplesPerPixel = 512;
     expect(editor._axis).not.toBe(axis);
   });
-
-  it('has as many bars at least in every time signature', async () => {
-    const editor = await mounted({ 'timeline-axis': 'beats', 'scale-mode': 'beats' });
-    const width = () => (editor as unknown as { _totalWidth: number })._totalWidth;
-    editor.timeSignature = [6, 8];
-    // 32 bars of 3 quarter notes, 24000 samples each.
-    expect(width()).toBe(Math.ceil((32 * 3 * 24000) / 1024));
-  });
 });
