@@ -216,13 +216,18 @@ arrangement.updateTrack(trackId, (track) => ({
 const endOf = (c: AudioClip) => c.start + c.duration;
 
 // After
-import { createMidiClip, isMidiClip, type TrackClip } from '@waveform-playlist/core';
+import {
+  createMidiClip,
+  isLoadingMidiClip,
+  isMidiClip,
+  type TrackClip,
+} from '@waveform-playlist/core';
 
 const clip = createMidiClip({ start: 0, duration: 4, midiNotes: notes });
 
 arrangement.updateTrack(trackId, (track) => ({
   ...track,
-  clips: track.clips.map((c) => (isMidiClip(c) ? c : { ...c, gain: 0.5 })),
+  clips: track.clips.map((c) => (isMidiClip(c) || isLoadingMidiClip(c) ? c : { ...c, gain: 0.5 })),
 }));
 
 const endOf = (c: TrackClip) => c.start + c.duration;
@@ -307,15 +312,13 @@ An app that keeps its own tempo passes the option `{ musicalTime: 'keep' }`. For
 
 `arrangement.setMusicalTime(time, { undoable: true })` is an undo step; without the option it is none. The tempo changes [only while nothing plays](#the-tempo-changes-only-while-nothing-plays), so while the next undo would bring back another tempo, `canUndo` is `false` during playback and a take, and `true` again after. The same holds for `canRedo`. `UndoButton` and `RedoButton` are unavailable then, and `undo()` does nothing.
 
-Such a step is announced with a new kind of edit, `'tempoChange'`: a value of `ArrangementEditKind`, which `UndoAnnouncement.edit` holds.
-
-**Find:** a `switch` or a table over the kinds of edit in your own announcements:
+**Find:**
 
 ```bash
-grep -rnE "ArrangementEditKind|panLaw" src
+grep -rnE "canUndo|canRedo|UndoButton|RedoButton" src
 ```
 
-**Replace with:** an entry for `'tempoChange'`. TypeScript reports a `Record<ArrangementEditKind, …>` without one.
+**Replace with:** nothing. Only an app that makes such a step (`{ undoable: true }`, or `addMidiTracks` into a song that takes the tempos of the file) meets one.
 
 ## Places on the timeline come from an `axis`
 
@@ -488,13 +491,13 @@ import { songTempoOf, splitClip } from '@waveform-playlist/engine';
 const { left, right } = splitClip(clip, at, songTempoOf(arrangement));
 ```
 
-## Pre-computed peaks shorter than their clip fill only their own part
+## Pre-computed peaks at another sample rate fit their clip exactly
 
 **Package:** `@waveform-playlist/browser`.
 
-A clip's `waveformData` that covers less time than the clip, and is at another sample rate than the `AudioContext`, was stretched over the whole clip, so its sounds were drawn too late. It is now drawn at its own place and the rest of the clip is empty, as peaks at the context's rate already were.
+A clip's `waveformData` at another sample rate than the `AudioContext` is drawn scaled, as in v18, and now ends exactly where its audio does. In v18 the scale was rounded to a whole number, so the drawing moved away from the ruler along the clip: a 10 minute clip with peaks at 44100 Hz, in a 48000 Hz context, was drawn about 49 pixels too long at 512 samples per pixel, and about 5 too short at 1024.
 
-Peaks at another rate are still drawn scaled, and stay. The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces them with peaks generated from the clip's audio once these are ready.
+The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces such peaks with peaks generated from the clip's audio once these are ready.
 
 **Find:** clips given peaks from a file:
 
@@ -502,15 +505,7 @@ Peaks at another rate are still drawn scaled, and stay. The new `regeneratePeaks
 grep -rnE "waveformData|loadWaveformData" src
 ```
 
-**Replace with:** nothing, when the peaks cover their clips. Generate a peaks file that ends early again, from the whole audio; for exact peaks at every rate:
-
-```tsx
-// Before
-<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
-
-// After
-<WebAudioProvider regeneratePeaks arrangement={arrangement} createAdapter={createAdapter}>
-```
+**Replace with:** nothing. A screenshot test of such a clip needs a new image.
 
 ## A clip is blank at a zoom finer than its pre-computed peaks, unless `regeneratePeaks` is on
 
@@ -1168,7 +1163,7 @@ If you render `AnnotationText` yourself with a `store` and `controls`, give it t
 **Find:** beat-based annotations, their buttons, and code that waits for the old warning:
 
 ```bash
-grep -rnE "startBeat|endBeat|AnnotationAction|edits seconds-based annotations only" src
+grep -rnE "startBeat|endBeat|AnnotationAction|action: *\(|edits seconds-based annotations only" src
 ```
 
 **Replace with:** nothing, if the user may edit them. To keep a beat-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the beats instead:
@@ -1281,7 +1276,7 @@ grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|new
 // Before
 adapter.transport.clearTempos();
 adapter.transport.setTempo(100, 0);
-adapter.transport.setTempo(80, 7680);
+adapter.transport.setTempo(80, 7680 as Tick);
 adapter.transport.setMeter(3, 4);
 engine.setTempo(100, 0); // for the clips
 
@@ -1332,7 +1327,7 @@ grep -rnE "BeatsAndBars(Provider|ContextValue)|useBeatsAndBars|isGridDrawn" src
 ```tsx
 // Before
 const [bpm, setBpm] = useState(126);
-const arrangement = useCreateArrangement(tracks);
+const arrangement = useCreateArrangement(() => tracks);
 
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <BeatsAndBarsProvider bpm={bpm} timeSignature={[3, 4]}>
@@ -1342,7 +1337,7 @@ const arrangement = useCreateArrangement(tracks);
 </WebAudioProvider>;
 
 // After
-const arrangement = useCreateArrangement(tracks, {
+const arrangement = useCreateArrangement(() => tracks, {
   musicalTime: {
     tempos: [{ beat: 0, bpm: 126 }],
     meters: [{ beat: 0, numerator: 3, denominator: 4 }],
@@ -1437,10 +1432,10 @@ import { isValidTempo } from '@waveform-playlist/core';
 
 On a track placed by beats only the beats count: `updateTrack` with a clip whose `start` changed and whose `startBeat` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its beat at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startBeat` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
 
-**Find:** tempo changes, clips placed in beats, and tracks given back with changed clips:
+**Find:** tempo changes, clips placed in beats, the tracks you make, and tracks given back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromBeats|startBeat|updateTrack\(|\.setTracks\(" src
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromBeats|startBeat|createTrack\(|audioTrack\(|updateTrack\(|\.setTracks\(" src
 ```
 
 **Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromBeats`, which keep their beat only on a track placed by beats:
@@ -1642,7 +1637,7 @@ grep -rnwE "undo|redo|abortTransaction" src
 
 **Packages:** `@waveform-playlist/browser`.
 
-`splitClipAtPlayhead()` and the S shortcut (`clipSplitting`) split where the playhead is drawn and heard. In v18 they split at the engine's own position, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
+`splitClipAtPlayhead()` and the S shortcut (`clipSplitting`) split where the playhead is drawn and heard. In v18 they split at the engine's own position, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest only the rounding changes: the split is at the exact time of the playhead, not at the start of its pixel ([above](#a-clip-is-split-where-the-playhead-is-calculatesplitpoint-is-removed)).
 
 **Find:** code that moves the split back by that time:
 
@@ -1677,6 +1672,20 @@ engine.getCurrentTime(); // 5, but engine.play() began where the engine was
 engine.seek(5);
 engine.getCurrentTime(); // 5, and engine.play() begins there
 ```
+
+## Pausing or playing the engine yourself pauses or plays the provider
+
+**Package:** `@waveform-playlist/browser`.
+
+`useEngineRefs().playoutRef.current.pause()` and `.play()` now do what the provider's own `pause()` and `play()` do from there. In v18 `isPlaying` stayed `true` after the pause, and `false` after a play while stopped. A `seekTo()` or a `setSelection()` while nothing plays now moves the engine too, so a play of the engine starts at the cursor.
+
+**Find:**
+
+```bash
+grep -rnE "playoutRef" src
+```
+
+**Replace with:** `pause()` and `play()` of `usePlaybackControls()`, and remove code that made up for the old state.
 
 ## The time readout and the playing annotation follow what is heard
 
@@ -1847,7 +1856,7 @@ grep -rlw mono --include='*.snap' src
 
 **Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
 
-The app's own shortcuts (`additionalShortcuts`) and Stop while playing or recording go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page; now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing changes for `<AnnotationList>` and the boxes drawn under it. With several:
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing or recording go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page (for Stop only while playing, not during a take recorded without playback); now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing else changes for `<AnnotationList>` and the boxes drawn under it. With several:
 
 - one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
 - a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
@@ -2065,7 +2074,7 @@ splitClipAt(clip.id, 2);
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clip headers or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it.
+Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it.
 
 A region is a landmark: on a page with several views, each needs its own name, or a screen reader's list of landmarks shows several `Timeline` regions (axe reports `landmark-unique`).
 
@@ -2211,6 +2220,24 @@ await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).cl
   Loop
 </button>;
 ```
+
+## Controls show the browser's focus ring, and an unavailable button is dimmed through its colours
+
+**Packages:** `@waveform-playlist/ui-components`, `annotations`, `browser`, `spectrogram`.
+
+Buttons, sliders, selects, text inputs and annotation boxes show the browser's own ring on keyboard focus. In v18 most of them drew a faint shadow, and an annotation box a ring in `annotationLabelColor`; that key colours the label only.
+
+A button with `aria-disabled="true"` keeps an `opacity` of 1 and is dimmed through its colours, a track button to 30 % and a transport button to 40 %. What you pass into one as children (an icon, an image) and the icon of a reorder button are dimmed by an opacity of their own.
+
+A theme key given as `undefined` or `null` keeps the default theme's value.
+
+**Find:** themes that set the ring, and tests that read the opacity:
+
+```bash
+grep -rnE "aria-disabled|annotationLabelColor|toHaveCSS\(['\"]opacity" src
+```
+
+**Replace with:** a `:focus-visible` rule of your own for a ring in another colour. In tests, read the button's `color`, not its `opacity`.
 
 ## In forced colours your own colours no longer hide the state of a control
 
@@ -2447,7 +2474,7 @@ const { duration: seconds } = await exportWav(tracks, trackStates, options);
 
 **Packages:** `@waveform-playlist/browser` (`@waveform-playlist/browser/tone`), `@waveform-playlist/engine`, `@waveform-playlist/playout`.
 
-`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, and where there is no adapter (`useExportWav()` outside `WebAudioProvider`, or inside `MediaElementProvider`), MIDI tracks are still left out, now with a warning in the console for each.
+`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, and where there is no adapter (`useExportWav()` outside `WebAudioProvider`, or inside `MediaElementProvider`), MIDI tracks are still left out, with one warning in the console for each track (v18 warned for each clip).
 
 **Find:** exports, and adapters of your own that play MIDI:
 
@@ -2471,6 +2498,31 @@ await exportWav(tracks, withoutMidi);
 A muted track still counts for the length of the file, as every track does. Do not leave the MIDI tracks out of `tracks` instead: the file would then end with the last audio clip, and a session with MIDI alone would be refused with "No tracks to export".
 
 An adapter of your own renders MIDI once it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter).
+
+## MIDI drums sound shorter
+
+**Package:** `@waveform-playlist/playout`.
+
+The kick, tom and cymbal voices of the Tone.js adapter play with their own settings, in playback and in a WAV export. In v18 they played with Tone's defaults.
+
+| Voice     | Setting                      | v18               | Now                     |
+| --------- | ---------------------------- | ----------------- | ----------------------- |
+| Cymbal    | decay                        | 1.4 s             | 0.3 s                   |
+| Cymbal    | release                      | 0.2 s             | 0.1 s                   |
+| Kick, tom | release                      | 1.4 s             | 0.1 s                   |
+| Kick, tom | where the pitch sweep starts | 10 times the note | 6 times (kick), 4 (tom) |
+
+Tracks played with a SoundFont are unchanged.
+
+**Replace with:** nothing. For other drum sounds, use a SoundFont.
+
+## A soloed track with nothing to play silences the others
+
+**Package:** `@waveform-playlist/playout`.
+
+When the last clip of a soloed track is removed, the other tracks stay silent until its Solo is off. In v18 they sounded with the Tone.js adapter, while the Solo button was still on.
+
+**Replace with:** nothing. An app that counts on the old behaviour turns the solo off when it removes the clip.
 
 ## Fades are drawn with a line along the curve, and at the lengths they play
 
@@ -2619,7 +2671,7 @@ const theme: Partial<WaveformTheme> = {
 
 **Packages:** `@waveform-playlist/ui-components`, `browser`.
 
-A MIDI clip on the selected track was drawn with notes of another colour (`pianoRollSelectedNoteColor`) on the same background. Its notes now keep `pianoRollNoteColor`, and its background changes to the new optional `pianoRollSelectedBackgroundColor`, as a selected waveform's does; the row beside the clip takes it too. The theme key `pianoRollSelectedNoteColor` and the prop `selectedNoteColor` of `PianoRollChannel` are removed; `PianoRollChannel` takes `selectedBackgroundColor`. In `defaultTheme` the notes are darker, `#276565` (v18: `#2a7070` on a dark `#1a1a2e`; the light theme's piano roll is now light, `#f4f4f8`).
+A MIDI clip on the selected track was drawn with notes of another colour (`pianoRollSelectedNoteColor`) on the same background. Its notes now keep `pianoRollNoteColor`, and its background changes to the new optional `pianoRollSelectedBackgroundColor`, as a selected waveform's does; the row beside the clip takes it too. The theme key `pianoRollSelectedNoteColor` and the prop `selectedNoteColor` of `PianoRollChannel` are removed; `PianoRollChannel` takes `selectedBackgroundColor`. In `defaultTheme` the notes are darker, `#276565` (v18: `#2a7070` on a dark `#1a1a2e`; the light theme's piano roll is now light, `#f4f4f8`). In `darkTheme` the notes are `#ffb15e` (v18: `#c49a6c`), and the background of a selected clip is `#2b1a08`.
 
 **Find:**
 

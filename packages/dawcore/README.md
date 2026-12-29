@@ -1165,7 +1165,7 @@ grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
 
 ### A fade with no type plays logarithmic, as the React editor draws it
 
-A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the first entry of this part).
+A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the second entry of this part).
 
 **Find:**
 
@@ -1174,14 +1174,6 @@ grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
 ```
 
 **Replace with:** nothing, to take the new sound; or `linear` to keep the old one.
-
-```html
-<!-- Before: played linear -->
-<daw-audio-clip src="/a.mp3" fade-in="0.5"></daw-audio-clip>
-
-<!-- After: keeps the linear sound -->
-<daw-audio-clip src="/a.mp3" fade-in="0.5" fade-in-type="linear"></daw-audio-clip>
-```
 
 ```js
 // Before
@@ -1199,7 +1191,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.59 <16.0.0-0`; it admitted core 14.0): the editor's scroll area imports `timelineLabel` and `timelineTabIndex`, which core 14.0.0 does not have, and a pressed Mute or Solo in forced colours reads `FORCED_SYSTEM_COLORS.pressedFill` and `pressedText`, which core 14.0.0 and 14.1.0-next.0 do not have; and the track and transport buttons and the sliders import `UNAVAILABLE_TRACK_BUTTON_SHARE`, `UNAVAILABLE_TRANSPORT_BUTTON_SHARE` and `TOGGLE_FOCUS_RING_OFFSET`, which 14.1.0-next.1 does not have; and the trim handles read `CLIP_BOUNDARY_LINE_WIDTH`, `CLIP_BOUNDARY_DRAG_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.clipBoundary`, which 14.1.0-next.3 and earlier do not have; and the clip fades import `isFadeType` and `DEFAULT_FADE_TYPE`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have them); and the fade drawings (`fades`) import `clipFadeLengths`, `fadeCurvePaths` and `FORCED_FADE_FILL_OPACITY`, which core has from 15.0.0-next.6; and the editor decides whether a Play after a Pause carries on a play of an annotation with `resumesAnnotationPlay`, which core has from 15.0.0-next.7; and the waveforms of audio at another sample rate than the context's are cut with `peaksScaleAtZoom` and `finestZoomOfPeaks`, which core has from 15.0.0-next.8; and it decides whether a play is the highlighted selection's with `isSelectionPlay`, which core has from 15.0.0-next.9; and `exportAudio()` checks its `channels` with `exportChannelCount`, which core has from 15.0.0-next.10; and it stores a new selection and decides what plays after it with `storedSelection` and `newSelectionPlayEnd`, and what Play plays with `selectionOrCursorPlay`, and tells a click from a drag or a context menu with `isClickRange` and `isContextMenuClick`, all of which core has from 15.0.0-next.11; and it hands `registerShortcutsFirst` and `takenBeforeAnnotationKeys` its editor, which core takes from 15.0.0-next.12; and the mark of the selected track reads `SELECTED_TRACK_BAR_WIDTH`, `FORCED_SELECTED_TRACK_BAR_WIDTH`, `SELECTED_TRACK_LINE_WIDTH` and `FORCED_SYSTEM_COLORS.selectedTrack`, and the editor tells a checkbox or a radio button in a track's controls with `isToggleInput`, all of which core has from 15.0.0-next.13; and the track controls take their sizes from `MIN_TARGET_SIZE`, the place of their focus rings from `INSET_FOCUS_RING_OFFSET` and the heights at which they hide a slider from `trackSliderMinHeights`, and the clip header its height from `DEFAULT_CLIP_HEADER_HEIGHT`, all of which core has from 15.0.0-next.14; and `<daw-annotation-list>` tells the keys of an input method with `isComposingKey`, which core has from 15.0.0-next.15; and the peaks of a clip drawn with one channel, and a take's preview under `mono`, are mixed with `mixPeaksToMono`, which core has from 15.0.0-next.17. With core 14.0 installed the editor's modules cannot import the first two; with 14.1.0-next.0 a pressed button's forced-colours rule has no colours; with 14.1.0-next.1 those modules cannot import the button and slider constants; with 14.1.0-next.2 or 14.1.0-next.3 the editor's styles cannot import the handle's; with 14.1.0-next.4 the clip modules cannot import `isFadeType`; with 15.0.0-next.5 the editor's modules cannot import the fade drawing's; with 15.0.0-next.6 the editor cannot import `resumesAnnotationPlay`; with 15.0.0-next.7 the editor cannot import `peaksScaleAtZoom`; with 15.0.0-next.8 the editor cannot import `isSelectionPlay`; with 15.0.0-next.9 it cannot import `exportChannelCount`; with 15.0.0-next.10 the editor cannot import `storedSelection`; with 15.0.0-next.11 a key pressed on an annotation throws when the page has a `<daw-keyboard-shortcuts>`, in that editor or not; with 15.0.0-next.12 the editor's modules cannot import the mark's widths and `isToggleInput`; with 15.0.0-next.13 the track controls cannot import `MIN_TARGET_SIZE`; with 15.0.0-next.14 the annotation list cannot import `isComposingKey`; with 15.0.0-next.15 or 15.0.0-next.16 the editor's modules cannot import `mixPeaksToMono`. The editor also needs `fitPeaksToWidth` for mixed-rate waveforms, available from core 15.0.0-next.18. The track sliders import `followSliderTouch` and `SLIDER_TOUCH_ACTION`, and the editor keeps the focus of a moved row with `holdFocus`, all of which core has from 15.0.0-next.19. `exportAudio()` finds the end of an effect's tail with `exportTracksWithTail`, `exportRenderFrames`, `exportEndFrame` and `cutExport`, and checks its `duration` with `exportDuration`, which core has from 15.0.0-next.20: with 15.0.0-next.19 the editor cannot import them. The start of a drag is core's `isPastDragThreshold`, `leavesTouchHold` and `timelinePointerPosition`, and the widths of the trim handles its `CLIP_BOUNDARY_HANDLE_WIDTH` and `CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH`, all of which core has from 15.0.0-next.21: with 15.0.0-next.20 the editor cannot import them. Where a running play of an annotation ends is `annotationPlayEnd`, which core has from 15.0.0-next.22. The live preview of a take is fitted to its box with `fitTakePeaks`, which core has from 15.0.0-next.23: with 15.0.0-next.22 the editor cannot import it. The samples a take skips are counted with `latencySamples`, which core has from 15.0.0-next.24: with 15.0.0-next.23 the editor cannot import it. What plays, waits or is paused is kept by `createPlayback` and read with `shownPhase` and `isPlayingOrStarting`, which core has from 15.0.0-next.25: with 15.0.0-next.24 the editor cannot import them. The ids of tracks, clips and annotations come from `createTrackId`, `createClipId` and `createAnnotationId`, which core has from 15.0.0-next.26: with 15.0.0-next.25 the editor cannot import them. The edge of the playhead and its place on the screen's pixels are `playheadEdgeCss`, `playheadEdgeColor`, `snapToDevicePixel` and `snapWidthToDevicePixel`, which core has from 15.0.0-next.27: with 15.0.0-next.26 the editor cannot import them. The focus after a track is removed is kept by `createRowFocus`, and the remove button ignores a held Enter with `ignoreHeldEnter`, which core has from 15.0.0-next.28: with 15.0.0-next.27 the editor cannot import them. The editor's name is `DEFAULT_EDITOR_LABEL` and the width of an annotation's edge handles `annotationHandleWidth`, which core has from 15.0.0-next.29: with 15.0.0-next.28 the editor cannot import them. What the editor says to a screen reader goes through `createAnnouncer`, and a take on a microphone that has ended is refused with `microphoneRefusal`, which core has from 15.0.0-next.31: with 15.0.0-next.30 the editor cannot import them. What a clip with peaks of its own is drawn from is decided by `peaksReachZoom`, `wantsGeneratedPeaks` and `peaksToDraw`, and its lanes by `drawnRows`, which core has from 15.0.0-next.32: with 15.0.0-next.31 the editor cannot import them. A press that began on an unavailable button is stopped by `stopUnavailablePresses`, which core has from 15.0.0-next.33: with 15.0.0-next.32 the editor cannot import it. The seconds of beat-based annotations are kept at the tempo by `createAnnotationSecondsSweep`, which core has from 15.0.0-next.36: with 15.0.0-next.35 the editor cannot import it. The bars of a clip's audio, and the line through its samples, are cut with `cutAudioPeaks` and drawn with `addSampleLineToPath`, which core has from 15.0.0-next.38: with 15.0.0-next.37 the editor cannot import them. Whether the selected track is still selected when the editor is back in the page is decided by `selectedTrackAfterAbsence`, which core has from 15.0.0-next.39: with 15.0.0-next.38 the editor cannot import it. The notes of a MIDI clip are placed with `placeNotes`, and the pixels of a clip under a changing tempo with `segmentPosition`, which core has from 15.0.0-next.41: with 15.0.0-next.40 the editor cannot import them. An annotation's edge is moved with `moveAnnotationEdge` and `moveAnnotationEdgeDrag`, which core has from 15.0.0-next.43: with 15.0.0-next.42 the editor cannot import them. The keys of a focused clip and the words of `<daw-clip-controls>` are core's (`clipWidgetAction`, `clipControlsText`), and `takenBeforeAnnotationKeys` is `takenByShortcutsFirst`, all from 15.0.0-next.45: with 15.0.0-next.44 the editor cannot import them. Which pictures of a trimmed spectrogram clip are on the screen is decided by `SpectrogramLayers`, which core has from 15.0.0-next.46: with 15.0.0-next.45 the editor cannot import it. With a time ruler, and with a time value of `snap-to`, the edge of a beat-based annotation snaps by its seconds, which core asks for in such a list from 15.0.0-next.47: with 15.0.0-next.46 that edge does not snap. The tempos and time signatures of the arrangement are read with `tempoOf`, which core has from 15.0.0-next.48: with 15.0.0-next.47 the editor cannot import it. The paused cursor goes with a tempo change by the event `tempoChanged` of core's playback, from 15.0.0-next.49. An audio clip and a MIDI clip are two types, and the editor makes a MIDI clip and tells the two apart with `createMidiClip` and `isMidiClip`, which core has from 15.0.0-next.50: with 15.0.0-next.49 the editor cannot import them. The notes of a MIDI clip are in quarter notes, and the editor draws them where `beatPixels` puts them, which core has from 15.0.0-next.53: with 15.0.0-next.52 the editor cannot import it. The song is counted in beats on core's grid (`beatUnits`, `meterChangesProblem`), from 15.0.0-next.54: with 15.0.0-next.53 the editor cannot import them. The time signatures are put on that grid with `meterUnits`, which core has from 15.0.0-next.55: with 15.0.0-next.54 the editor cannot import it. Where times and beats are drawn is core's `timeAxis`, and `beatsAxis` for even bars, from 15.0.0-next.56: with 15.0.0-next.55 the editor cannot import them. A change of how a track is drawn is made with `changeTrackView`, which core has from 15.0.0-next.59: with 15.0.0-next.58 the editor cannot import it.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.59 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
 
 **Find:**
 
@@ -1271,7 +1263,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.31 <17.0.0-0`, and engine 15 is outside it. The engines in it count the song in beats (`startBeat`, `setMusicalTime` with beats). The editor imports `songTempoOf`, `midiClipAt`, `timesAfterMove`, `timesAfterTrim` and `playStateChanged` from it. The engine also tells the editor how its cursor and its selection move with a tempo (`followTempo`). Its arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. It refuses an arrangement made by 16.0.0-next.22 or an earlier 16.0.0 prerelease. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.31 <17.0.0-0`, and engine 15 is outside it. The engines in it count the song in beats (`startBeat`, `setMusicalTime` with beats). The editor imports `songTempoOf`, `midiClipAt`, `timesAfterMove`, `timesAfterTrim` and `playStateChanged` from it. The engine also tells the editor how its cursor and its selection move with a tempo (`followTempo`). Its arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1339,7 +1331,7 @@ A page that records under running playback pauses first (`editor.pause()`): the 
 
 It holds for the transport buttons, the track buttons, and the remove and move buttons, for a mouse, a finger, Space and Enter.
 
-- **The press does nothing, also when the button is available before the release.** Before, one held Space on the unavailable remove button ended a take, which made the button available, and then removed the track.
+- **The press does nothing, also when the button is available before the release.** Before, such a press acted at its release when the button had become available meanwhile.
 - **Its click stops at the element,** before a listener the page added to it, one of the capture phase included. Before, the click stopped at the inner button: a bubbling listener on the element did not hear it either, but one of the capture phase did, on `<daw-record-button>` too. A script's `button.click()`, or a screen reader's click, counts as it comes: it does nothing on an unavailable button.
 - **The `keydown` of Space and Enter on an unavailable button has its default prevented** (`event.defaultPrevented`), and so have the repeats of a key held from before the button could act. Before, only a shortcut that took the key prevented it. The event still bubbles, and `<daw-keyboard-shortcuts>` still acts on it.
 
@@ -1560,7 +1552,7 @@ Every message, and what is left silent: [Screen Reader Announcements](https://na
 - **`stop()` while nothing plays or is paused does nothing:** no `daw-stop`, and the cursor stays. Before, it sent `daw-stop` and went to 0.
 - **The end of the audio sends `daw-ended` alone.** Before, a `daw-pause` came first.
 - **`daw-play` and `daw-pause` come during the call of `play()` and `pause()`,** where they followed a moment later, and one `daw-timeupdate` with the time the player rests at comes before `daw-pause`, `daw-stop` and `daw-ended`. So a `play()` and a `stop()` in one task send `daw-play`, `daw-stop`, and `isPaused` is `false` after them (it was `true`).
-- **A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`** (`operation: 'play'`), and rests where it was to start. Before, only a refused resume had the `daw-stop`. A play of a `src` that failed to load still sends `daw-error` alone.
+- **A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`** (`operation: 'play'`), and rests where it was to start. Before, nothing was sent, and a refused resume left the player paused. A play of a `src` that failed to load, an emptied one included, sends `daw-error` alone.
 - **A `src` that fails while it plays ends the play:** `daw-stop`, then `daw-error` (`operation: 'load'`), with the cursor where it was. Before, `isPlaying` stayed `true`.
 - **`play()` in the same task as a new `src` plays that `src`,** as on `<audio>`. Before, it played the old audio, which the new `src` then stopped, or, with none, only warned.
 - **`play()` during playback is a new play from there:** it sends another `daw-play`, and a Stop returns to that place. Before, it sent nothing, and the audio played on.
@@ -1600,7 +1592,7 @@ player.announce('Bookmark saved');
 
 ### `startRecording()` without a stream sends `daw-recording-error`
 
-With no stream passed and no `editor.recordingStream`, `editor.startRecording()` used to warn in the console and return. Now it also sends `daw-recording-error` with the error "No microphone stream available", as the other starts that are refused do, and says it to a screen reader. With no track selected either, the error is about the track, as before with a stream.
+With no stream passed and no `editor.recordingStream`, `editor.startRecording()` used to warn in the console and return. Now it also sends `daw-recording-error` with the error "No microphone stream available", as the other starts that are refused do, and says it to a screen reader. With no track selected either, the error is about the track.
 
 The error of a take that is shorter than the latency it skips now says "Recording was too short to save. Try recording for longer." (before, "Recording too short to save"), the words of the React editor.
 
@@ -1619,7 +1611,7 @@ A stream whose track has ended (the device was unplugged, its permission was rev
 ### The editor is a group named `Audio editor`, and Record is a pressed toggle during a take
 
 - `<daw-editor>` has `role="group"` and the name `Audio editor`, around its track controls and the timeline's region. They are default semantics (`ElementInternals`): no attribute appears on the element, and a `role`, `aria-label` or `aria-labelledby` of the page wins.
-- `<daw-record-button>`'s inner button has `aria-pressed`, `true` during a take, and its name stays the slotted text. A take is drawn as a solid fill in the new `--daw-controls-record-color` (default: `--daw-controls-mute-color`) with the word in `--daw-controls-pressed-text`, in forced colours as a pressed Mute; it was a 15 % tint with the word and the border recoloured, and in forced colours nothing but the grey of an unavailable button. The inner button's `data-recording`, which held the same state, is gone.
+- `<daw-record-button>`'s inner button has `aria-pressed`, `true` during a take, and its name stays the slotted text. A take is drawn as a solid fill in the new `--daw-controls-record-color` (default: `--daw-controls-mute-color`) with the word in `--daw-controls-pressed-text`, in forced colours as a pressed Mute; it was a 15 % tint with the word and the border recoloured, and in forced colours nothing told it. The inner button's `data-recording`, which held the same state, is gone.
 - The canvases of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` are hidden from assistive technology, which announced each as an unnamed canvas.
 
 **Find:** a page with more than one editor, CSS for Record during a take, tests that look for it by role, and code that reads `data-recording`:
@@ -1632,7 +1624,7 @@ grep -rnE "<daw-editor|daw-record-button|data-recording|--daw-controls-mute-colo
 
 ### In forced colours your own colours no longer hide the state of a control
 
-In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. A `::part()` rule of the page's won over that: its colours showed on a pressed Mute or Solo or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. What tells no state stays the page's: a border on a slider, a `background-image` on a button that is not pressed, content slotted into an unavailable button. Outside forced colours nothing changes: the page's rule wins as before.
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. In 0.0.40 only the sliders did, and a `::part()` rule of the page's won over their colours. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. What tells no state stays the page's: a border on a slider, a `background-image` on a button that is not pressed, content slotted into an unavailable button. Outside forced colours nothing changes: the page's rule wins as before.
 
 **Find:** CSS that colours the controls through their parts:
 
@@ -1837,7 +1829,7 @@ grep -rnE "clip-headers?\b|clip-header-height|clipHeader" --exclude-dir=node_mod
 
 ### An unavailable control is dimmed through its colours, and the annotation boxes show the browser's focus ring
 
-A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, take the muted text colour at rest (the entry on the track controls' colours below) and the full one on hover and on keyboard focus. Content the page slots into one of these buttons (an `<img>`, an SVG) is dimmed by an opacity of its own at the same share while the button is unavailable, in the button's full text colour (content in `currentColor` is not dimmed twice); a rule of the page's own for it wins. At rest the remove button and the grip no longer fade slotted content: only content drawn in `currentColor` takes the muted colour, and a slotted element with colours of its own keeps them. In forced colours `GrayText` is the dimming, and slotted content keeps an opacity of 1; a pressed Mute or Solo that is unavailable is a `GrayText` fill and border under its word in `Canvas` (in 0.0.40 there was no forced-colours rule for it: the browser's button colours at opacity 0.3). A keyboard focus on Mute or Solo, pressed or not, draws the browser's ring 2 px outside the button, where on a pressed fill it had sat under 3:1.
+A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, take the muted text colour at rest (the entry on the track controls' colours below) and the full one on hover and on keyboard focus. Content the page slots into one of these buttons (an `<img>`, an SVG) is dimmed by an opacity of its own at the same share while the button is unavailable, in the button's full text colour (content in `currentColor` is not dimmed twice); a rule of the page's own for it wins. At rest the remove button and the grip no longer fade slotted content: only content drawn in `currentColor` takes the muted colour, and a slotted element with colours of its own keeps them. In forced colours `GrayText` is the dimming, and slotted content keeps an opacity of 1; a pressed Mute or Solo that is unavailable is a `GrayText` fill and border under its word in `Canvas` (in 0.0.40 there was no forced-colours rule for it: the browser's button colours at opacity 0.3). A keyboard focus on Mute or Solo, pressed or not, draws the browser's ring 2 px outside the button.
 
 A focused annotation box shows the browser's own ring, inside its border, as in the React lane. It was a 2 px outline in `--daw-annotation-text-color` (in forced colours `Highlight`), which no longer colours it.
 
@@ -2130,7 +2122,7 @@ grep -rnE "OfflineAudioContext|createBuffer\(|new AudioBuffer\(" src
 
 ### Peaks generated from the audio no longer limit the zoom (#1262)
 
-With a clip drawn from its audio, `samplesPerPixel` stopped at 128: a finer value was clamped with a warning, and read back as 128 (with a beats ruler, `ticksPerPixel` stopped at the same width). Now any zoom stays as it is set, as in the React editor. The peaks it generated stay as they are, and a closer zoom is drawn from the audio's own samples.
+With a clip drawn from its audio, `samplesPerPixel` stopped at 128: a finer value was clamped with a warning, and read back as 128 (with a beats ruler `ticksPerPixel` could go on, and the bars, cut at 128, ended before the clip's box). Now any zoom stays as it is set, as in the React editor. The peaks it generated stay as they are, and a closer zoom is drawn from the audio's own samples.
 
 **Find:** pages that offer a zoom below 128, or read `samplesPerPixel` back to learn where the zoom stops:
 
@@ -2150,7 +2142,7 @@ editor.samplesPerPixel = Math.max(128, editor.samplesPerPixel / 2);
 
 ### From 2 samples per pixel on, the waveform is a line through the samples
 
-The bars of a clip had no height at 1 sample per pixel, where each is one sample. At 2 samples per pixel and closer `<daw-editor>` draws a line from sample to sample now, as the React editor does; silence is a flat line in the middle. `bar-width`, `bar-gap` and `rounded-bars` do nothing there. Peaks from a file that are coarser than one sample each are bars as before, and so is everything farther out. `<daw-player>` draws a line where its file has a peak for each sample.
+At 2 samples per pixel and closer `<daw-editor>` draws a line from sample to sample, as the React editor does; silence is a flat line in the middle. `bar-width`, `bar-gap` and `rounded-bars` do nothing there. Peaks from a file that are coarser than one sample each are bars as before, and so is everything farther out. `<daw-player>` draws a line where its file has a peak for each sample.
 
 **Find:** a page that offers such a zoom and gives the bars a width or a gap:
 
@@ -2166,7 +2158,7 @@ editor.samplesPerPixel = Math.max(3, editor.samplesPerPixel / 2);
 
 ### Bars are exact at every zoom
 
-Each bar of a clip drawn from its audio goes from the lowest to the highest sample under its pixel (under `mono`, to the average of the channels' lowest and highest). At a zoom that is no power of two (5, 37, 300, or most zooms with a beats ruler) bars took in samples of their neighbours and were too tall. A page needs no change; a screenshot at such a zoom differs. Bars of a peaks file at such a zoom are as before.
+Each bar of a clip drawn from its audio goes from the lowest to the highest sample under its pixel (under `mono`, to the average of the channels' lowest and highest). In 0.0.40, at a zoom that is no multiple of 128 (300, or most zooms with a beats ruler), bars took in samples of their neighbours and were too tall. A page needs no change; a screenshot at such a zoom differs. Bars of a peaks file at such a zoom are as before.
 
 ### `<daw-player>`: the waveform fills the width
 
@@ -2174,7 +2166,7 @@ The bars of a short file, or of one whose peaks are coarser than a pixel, ended 
 
 ### On even bars the waveform fills the clip's box
 
-With `scale-mode="beats"`, 0.0.40 laid the clip's box out in beats, and cut its bars at the zoom rounded up to whole samples per pixel, so they ended before the box and each sound was drawn early: by 2% at 22.6 samples per pixel (`ticks-per-pixel="1"` at 133 bpm), by 19% at 3.25. They fill the box now, a running take's too. The notes of a MIDI clip and a spectrogram were off by as much, and are at their place as well.
+With `scale-mode="beats"`, 0.0.40 laid the clip's box out in beats, and cut its bars at the zoom rounded up to whole samples per pixel, and for audio never finer than 128, so they ended before the box and each sound was drawn early: with `ticks-per-pixel="4"` at 133 bpm (90.2 samples per pixel) they filled 70% of it. They fill the box now, a running take's too. The notes of a MIDI clip and a spectrogram were off too, and are at their place as well.
 
 Under a changing tempo a clip whose tempo rises ended before its box too. Its waveform fills the box now, and a running take and a trim drag are drawn at that tempo. So are the notes of a MIDI clip and a spectrogram (the next entry). A clip dragged across a tempo change has the width there during the drag too.
 
@@ -2458,7 +2450,7 @@ It concerns a page with a `<daw-annotation-track>` without `continuous-play`: a 
 
 ### While paused, the playing annotation's mark follows the cursor
 
-While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in, and in a gap no annotation has them. A `seekTo()` or a click on the timeline moved them already; now a new selection does, whose start is the cursor, and so does an edit of the annotations. An edge that is being dragged counts from its release, while paused and while playing; before, the mark followed the pointer. The list scrolls to the marked row, as during playback. Stopped, there is no mark, as before. The React editor does the same.
+While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in, and in a gap no annotation has them. A `seekTo()` or a click on the timeline moved them already; now a new selection does, whose start is the cursor, and so does an edit of the annotations. An edge that is being dragged counts from its release, while paused and while playing; before, the mark followed the pointer. The list scrolls to the marked row, as during playback. Stopped, there is no mark (before, a seek while stopped set one). The React editor does the same.
 
 **Find:**
 
@@ -2555,12 +2547,12 @@ Code that seeks after a tempo change to put the cursor back on its beat goes. A 
 
 A new `bpm` moved every clip, so that it stayed on its beat. With `timeline-axis="time"`, the default, audio clips now keep their place in seconds; with `timeline-axis="beats"` they stay on their beats as before, and MIDI clips do on both. The new `timebase` attribute of `<daw-track>` (`'seconds'` or `'beats'`; also in `addTrack()` and `updateTrack()`, and the `timebase` property) decides for one track, whatever the `timeline-axis`. Changing either moves nothing: the next tempo change goes by it. The entries of `editor.tracks` have a `timebase` field, `null` when the track does not say; it is required in the types `TrackDescriptor` and `TrackWithId`.
 
-On a track placed by beats (every MIDI track) only the beats count: a clip given to `editor.arrangement.updateTrack()` or `setTracks()` with another `start` and the `startBeat` it had stays where it was, with a warning in development. Leave its `startBeat` out, or call `editor.arrangement.moveClip(clipId, delta)`. `editor.updateClip(id, { start })` and a clip element's `start` move it as before.
+On a track placed by beats (every MIDI track) only the beats count: a clip given to `editor.arrangement.updateTrack()` or `setTracks()` with another `start` and the `startBeat` it had stays where it was, with a warning in development. Leave its `startBeat` out, or call `editor.arrangement.moveClip(clipId, delta)`. `editor.updateClip(id, { start })` and a clip element's `start` move it.
 
-**Find:** pages that change the tempo, or give tracks back with changed clips:
+**Find:** pages that change the tempo, their tracks, and tracks given back with changed clips:
 
 ```bash
-grep -rnE --exclude-dir=node_modules "\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm|\.setTempo\(|setMusicalTime\(|arrangement\.(updateTrack|setTracks)\(" .
+grep -rnE --exclude-dir=node_modules "\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm|\.setTempo\(|setMusicalTime\(|arrangement\.(updateTrack|setTracks)\(|<daw-track" .
 ```
 
 **Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo:
@@ -2789,6 +2781,18 @@ const buffer = await editor.exportAudio();
 // After: the same length, the tail cut off
 const buffer = await editor.exportAudio({ duration: editor.duration });
 ```
+
+### MIDI drums sound shorter on the Tone.js adapter
+
+The kick, tom and cymbal voices play with their own settings, in playback and in the file of `exportAudio()`. In 0.0.40 they played with Tone's defaults. A cymbal's decay is 0.3 s (it was 1.4 s) and its release 0.1 s (it was 0.2 s). The release of a kick or a tom is 0.1 s (it was 1.4 s), and its pitch sweep starts at 6 times the note for a kick and 4 times for a tom (it was 10 times for both). Tracks played with a SoundFont are unchanged.
+
+**Replace with:** nothing. For other drum sounds, use a SoundFont.
+
+### A soloed track with nothing to play silences the others on the Tone.js adapter
+
+When the last clip of a soloed track is removed, the other tracks stay silent until its Solo is off, as on the native adapter. In 0.0.40 they sounded, while the Solo button was still on.
+
+**Replace with:** nothing. A page that counts on the old behaviour turns the solo off when it removes the clip.
 
 ### `exportAudio()` renders MIDI tracks
 
@@ -3032,7 +3036,7 @@ Check each match that is a `<daw-player>`.
 
 ### `<daw-player>` reports a refused play with `daw-error`, `operation: 'play'`
 
-When the browser refuses a play (`play()` with no source, after an emptied `src`; autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). It comes after the `daw-play` of that play and one `daw-stop`; `isPlaying` and `isPaused` are `false` then, and the playhead stays where the play was to start. A play of a `src` that failed to load sends `daw-error` alone. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
+When the browser refuses a play (autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). It comes after the `daw-play` of that play and one `daw-stop`; `isPlaying` and `isPaused` are `false` then, and the playhead stays where the play was to start. A play of a `src` that failed to load sends `daw-error` alone. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
 
 Before: nothing was sent; only the console warning said the play had failed, and a refused resume left the player paused.
 
@@ -3160,7 +3164,7 @@ grep -rnE "engine[^ ]?\.getCurrentTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|paus
 
 ### A held Enter presses Play/Pause, Record, Mute and Solo once
 
-An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-button>` pressed it again at every repeat of the key: playback started and paused, and the track was muted and unmuted, for as long as the key was down. An Enter held on `<daw-record-button>` with no track selected sent a `daw-recording-error` per repeat. One press is one click now, however long the key is held. The buttons whose repeat is a step (`<daw-move-track-button>`) still repeat.
+An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-button>` pressed it again at every repeat of the key: playback started and paused, and the track was muted and unmuted, for as long as the key was down. An Enter held on `<daw-record-button>` with no track selected wrote a console warning per repeat. One press is one click now, however long the key is held. The buttons whose repeat is a step (`<daw-move-track-button>`) still repeat.
 
 Nothing to change in a page. For a button of your own whose repeat does harm, `@waveform-playlist/core` has the rule: `button.addEventListener('keydown', ignoreHeldEnter)`.
 

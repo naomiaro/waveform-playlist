@@ -10,4 +10,4 @@ An Enter held on an action button of the annotation list (`AnnotationList`'s `ac
 
 A held Enter flips a toggle once: Mute and Solo in both editors (`<TrackMuteButton>`, `<TrackSoloButton>`, `<daw-mute-button>`, `<daw-solo-button>`, and ui-components' `Button` and `BaseControlButton` with `aria-pressed`), and React's `<LoopButton>` and `<SetLoopRegionButton>`.
 
-A held Enter presses `<daw-record-button>` once: with no track selected it sent a `daw-recording-error` per repeat.
+A held Enter presses `<daw-record-button>` once: with no track selected it wrote a console warning per repeat.
