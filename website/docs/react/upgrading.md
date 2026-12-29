@@ -1045,7 +1045,7 @@ When your app writes only the seconds of a beat-based annotation, they are put b
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 
-Seconds-based annotations, and `MediaElementProvider`, are as before.
+Seconds-based annotations are as before, and so is `MediaElementProvider` without its new prop `musicalTime`. With the prop, the seconds follow the beats there too.
 
 **Find:**
 
@@ -1247,6 +1247,34 @@ await play(); // from the same beat
 ```
 
 A paused play of a beat-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
+
+## A tempo is from 1 to 1000 bpm
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@dawcore/transport`, `@dawcore/midi`.
+
+A tempo was any finite number above 0. It is now a number from 1 to 1000, the same rule everywhere (core's `isValidTempo()`, and `tempoProblem()` for the reason). `engine.setTempo()` and `new EditorEngine({ bpm })` throw a `RangeError` for one out of range, as they did for 0. So do `arrangement.setMusicalTime()` and `createClipFromBeats()`. The native transport throws an `Error`. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads.
+
+**Find:** where a tempo comes from a user or from saved data:
+
+```bash
+grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm" src
+```
+
+**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it:
+
+```tsx
+import { isValidTempo } from '@waveform-playlist/core';
+
+<input
+  type="number"
+  min={1}
+  max={1000}
+  onChange={(event) => {
+    const bpm = Number(event.target.value);
+    if (isValidTempo(bpm)) engine.setTempo(bpm);
+  }}
+/>;
+```
 
 ## Audio clips stay where they are when the tempo changes
 

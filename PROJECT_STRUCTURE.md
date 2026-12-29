@@ -109,7 +109,7 @@ waveform-playlist/
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what the tempo sweep writes)
   - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or beats; browser's hooks and dawcore's track and drag handler run them
   - `annotations/sameList.ts` (not exported) — whether two lists hold the same content; when a rule adjusted a change back to that, the store tells nobody
-  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; `WebAudioProvider` and `<daw-editor>` run it
+  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; both React providers and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
@@ -423,7 +423,7 @@ interface AudioClip {
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
-  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; the tempo of the engine there is, and that it leaves, for the annotation edits
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; and that it leaves, for an annotation edge drag
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws

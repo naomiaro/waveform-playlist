@@ -20,7 +20,7 @@ import {
   isLoadingClip,
   isMidiClip,
   isTimebase,
-  isValidTempo,
+  tempoProblem,
   shownValue,
 } from '@waveform-playlist/core';
 import type {
@@ -293,14 +293,15 @@ export function assertPositiveFinite(value: number, label: string): void {
 }
 
 /**
- * A tempo is core's rule (`isValidTempo`: a finite number above 0). Anything
- * else throws: a `TypeError` for a value that is not a finite number, a
- * `RangeError` for one at or below 0.
+ * A tempo is core's rule (`tempoProblem`: from 1 to 1000 bpm). Anything else
+ * throws: a `TypeError` for a value that is not a finite number, a `RangeError`
+ * for one out of range. `label` names the caller.
  */
 export function assertValidTempo(bpm: number, label: string): void {
-  if (isValidTempo(bpm)) return;
-  assertFiniteNumber(bpm, label, 'a finite number above 0');
-  throw new RangeError(`[waveform-playlist] ${label} must be above 0, got ${shownValue(bpm)}`);
+  const problem = tempoProblem(bpm);
+  if (problem === null) return;
+  const ErrorType = Number.isFinite(bpm) ? RangeError : TypeError;
+  throw new ErrorType(`[waveform-playlist] ${label}: ${problem}`);
 }
 
 export function assertNonNegative(value: number, label: string): void {

@@ -177,8 +177,8 @@ function snapTickToBeatRuler(tick: number, grid: TickSnapGrid): number | null {
 }
 
 /**
- * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
- * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
+ * Snap a position in ticks: a musical value on the lines of its grid (those of
+ * `snapTickToGrid`), to the nearest on `axis` when there is one, `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
  * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
  * at which the ruler draws no step or a tick no meter segment holds
  * (`'smart'`), a `ppqn` that `isValidPpqn` refuses, and a meter that gives no
@@ -222,10 +222,10 @@ export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): 
  * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
- * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
+ * tempo or meter that gives no grid (a bpm that `isValidTempo` refuses, a
  * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which
  * the ruler draws no step return `sample` unchanged, never `NaN`. So does a
- * `sample` that is not finite, or too far for the tempo to say its tick.
+ * `sample` that is not finite.
  */
 export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number {
   if (!isSnapTo(snapTo) || snapTo === 'off') return sample;
@@ -240,7 +240,7 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
     return step ? snapSampleToStep(sample, step, sampleRate) : sample;
   }
   const { tempo } = grid;
-  if (!tempo) return sample;
+  if (!tempo || !Number.isFinite(sample)) return sample;
   const tick = tempo.secondsToTicks(sample / sampleRate);
   const snapped = snapTickLine(tick, snapTo, {
     meterEntries: tempo.meterEntries,
@@ -252,6 +252,6 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
   // or a whole tick off under a tempo that rounds).
   if (snapped === null) return sample;
   const result = tempo.ticksToSeconds(snapped) * sampleRate;
-  // An unusable tempo (a bpm of 0, NaN or Infinity) has no grid: no snap.
+  // A tempo no song can have has no grid: no snap.
   return Number.isFinite(result) ? result + 0 : sample;
 }

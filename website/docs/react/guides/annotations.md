@@ -349,7 +349,7 @@ A write of the drag whose list would break a rule changes nothing and warns (see
 
 The drag also ends, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included). A neighbour it had moved goes back to where it was, also without `preview`: there it is one more write of the store, just after your app's removal and before the next paint. An edge of the neighbour that your app has moved since stays where your app put it.
 
-The drag also ends, its preview cleared, when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written go back. Under `WebAudioProvider` a change of the tempo and an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back. So does, under both providers, a `rename` of the dragged annotation.
+The drag also ends, its preview cleared, when the provider is given another store, or when the component that drags unmounts. Without `preview` the moves already written go back. A change of the tempo (the arrangement's, or the `musicalTime` of `MediaElementProvider`) and, under `WebAudioProvider`, an engine that leaves (a new `createAdapter`, the provider unmounting) cancel the drag instead, and the edges go back. So does, under both providers, a `rename` of the dragged annotation.
 
 **A zoom cancels the drag too**, and so do the `editable` option switched off and a release while the page hides the box (`display: none` on it or around it): as for a held clip, every edge the drag moved goes back, nothing is stored at the release, and the edge moves again from the next press. Under `WebAudioProvider` this holds as well when the edge is let go before the new zoom is drawn. A boundary key is one complete change at each press or repeat, so a zoom between two repeats takes nothing back; with `editable` off the next repeat does nothing.
 
@@ -357,7 +357,7 @@ The drag also ends, its preview cleared, when the provider is given another stor
 
 ### `annotationStore` Prop
 
-Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; `WebAudioProvider` writes the seconds of [beat-based annotations](#beat-based-annotations-and-the-tempo) to it when the tempo changes. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
+Both providers take the same prop, an `AnnotationStore`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; `WebAudioProvider`, and `MediaElementProvider` with a `musicalTime`, write the seconds of [beat-based annotations](#beat-based-annotations-and-the-tempo) to it when the tempo changes. Without it there are no annotations: `useAnnotations().annotations` is `[]`, the boxes and the list draw nothing, and the drag, the boundary keys and the list's edits have nothing to write to.
 
 ### `annotationList` Prop
 

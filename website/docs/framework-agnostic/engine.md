@@ -332,9 +332,9 @@ engine.setZoomLevel(samplesPerPixel: number): void;
 ### Tempo
 
 ```typescript
-// bpm: a finite number above 0 (core's isValidTempo). Any other value throws before
+// bpm: a number from 1 to 1000 (core's tempoProblem). Any other value throws before
 // anything changes, also on a disposed engine: a TypeError for a value that is not a
-// finite number, a RangeError for 0 or less. atBeat, when given (not undefined or
+// finite number, a RangeError for one out of range. atBeat, when given (not undefined or
 // null), is where the tempo starts: a beat (quarter notes from 0), else it throws the
 // same way. A tempo that would move a clip placed by beats, or the loop, to 2^22 s or
 // past it throws a RangeError. It is a request to the arrangement, which owns the tempos:

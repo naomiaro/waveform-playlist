@@ -342,20 +342,22 @@ describe('TempoMap curve interpolation', () => {
 });
 
 describe('TempoMap BPM validation', () => {
-  it('rejects zero, negative, and non-finite BPM in withTempo', () => {
+  it('rejects a BPM out of range or not finite in withTempo', () => {
     const map = new TempoMap(960, 120);
     // bpm <= 0 poisons the secondsAtTick cache (Infinity / non-monotonic
     // values that break the secondsToTicks binary search) — reject at the
     // boundary like curve-slope validation already does.
-    expect(() => map.withTempo(0)).toThrow(/finite positive/);
-    expect(() => map.withTempo(-120, 960)).toThrow(/finite positive/);
-    expect(() => map.withTempo(NaN)).toThrow(/finite positive/);
-    expect(() => map.withTempo(Infinity)).toThrow(/finite positive/);
+    expect(() => map.withTempo(0)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => map.withTempo(-120, 960)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => map.withTempo(0.99)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => map.withTempo(1001)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => map.withTempo(NaN)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => map.withTempo(Infinity)).toThrow(/bpm must be a number from 1 to 1000/);
   });
 
   it('rejects an invalid initial BPM in the constructor', () => {
-    expect(() => new TempoMap(960, 0)).toThrow(/finite positive/);
-    expect(() => new TempoMap(960, -1)).toThrow(/finite positive/);
+    expect(() => new TempoMap(960, 0)).toThrow(/bpm must be a number from 1 to 1000/);
+    expect(() => new TempoMap(960, -1)).toThrow(/bpm must be a number from 1 to 1000/);
   });
 
   it('a rejected setTempo leaves the map unchanged', () => {

@@ -88,7 +88,7 @@ const arrangement = useCreateArrangement(tracks, {
 arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm: 90 }] });
 ```
 
-`beat` counts quarter notes from 0, in every time signature. An empty list is 120 bpm or 4/4. `setMusicalTime()` throws for a tempo or a time signature that cannot be played, and for another tempo while something plays or a take is recorded: stop first. The time signatures can change at any time. A MIDI file [can bring its own](/docs/react/guides/midi).
+`beat` counts quarter notes from 0, in every time signature. An empty list is 120 bpm or 4/4. A tempo is from 1 to 1000 bpm. `setMusicalTime()` throws for a tempo or a time signature that a song cannot have, and for another tempo while something plays or a take is recorded: stop first. The time signatures can change at any time. A MIDI file [can bring its own](/docs/react/guides/midi).
 
 `useMusicalTime(arrangement)` reads them in a component, for a tempo field for example, and renders it again when they change:
 

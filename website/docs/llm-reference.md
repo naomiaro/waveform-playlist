@@ -3680,7 +3680,7 @@ interface RecordingTake {
 //   playing, less the look-ahead and the output latency), outputLatency (readonly, seconds: the adapter's own
 //   outputLatency, which the app gave, else what the browser reports, else 0)
 // State: setSelection(), setLoopRegion(), setLoopEnabled(), setMasterVolume(), setAudioTimebase(timebase), setTempo() (throws a TypeError for a
-//   bpm that is not a finite number and a RangeError for one at or below 0, core's isValidTempo; throws a RangeError,
+//   bpm that is not a finite number and a RangeError for one not from 1 to 1000, core's tempoProblem; throws a RangeError,
 //   before anything changes, when the tempo would move a clip placed by beats, or the loop, to CLIP_TIME_LIMIT_SECONDS or past it).
 //   A request to the arrangement, which owns the tempos. setTempo(bpm, atBeat?): atBeat is in quarter notes from 0; without it a timeline
 //   with several tempos ignores the call with a warning (arrangement.setMusicalTime() replaces them).
@@ -7016,8 +7016,11 @@ function shownValue(value: unknown): string;
  *  closed. Not only `suspended`: WebKit says `interrupted`, before a click too. */
 function needsResume(context: { readonly state: string }): boolean;
 
-/** True for a tempo that can be played: a finite number of beats per minute above 0. */
+/** True for a tempo a song can have: a number of quarter notes per minute from 1 to 1000. */
 function isValidTempo(bpm: unknown): boolean;
+
+/** Why `bpm` is not a tempo of a song (a number from 1 to 1000), or `null` when it is one. */
+function tempoProblem(bpm: unknown): string | null;
 
 /** True for a ppqn (ticks per quarter note): a whole number from 1 to 2^53 - 1.
  *  The one ppqn rule: of `@dawcore/transport`, the Tone.js adapter and the ruler, grid and snap functions. */
@@ -7157,8 +7160,8 @@ interface TickSnapGrid {
 }
 
 /**
- * Snap a position in ticks: a musical value on its grid (`snapTickToGrid`),
- * `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
+ * Snap a position in ticks: a musical value on the lines of its grid (those of
+ * `snapTickToGrid`), to the nearest on `axis` when there is one, `'smart'` on the step the beats ruler draws at `grid.ticksPerPixel`. Any
  * other value (`'off'`, a time value, a value that is not a `SnapTo`), a zoom
  * at which the ruler draws no step or a tick no meter segment holds
  * (`'smart'`), a `ppqn` that `isValidPpqn` refuses, and a meter that gives no
@@ -7187,10 +7190,10 @@ function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number 
  * `grid.ticksPerPixel` for `'smart'`): the position goes to ticks through the
  * tempo, is snapped by `snapTick`, and comes back, none of it rounded.
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
- * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
+ * tempo or meter that gives no grid (a bpm that `isValidTempo` refuses, a
  * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which
  * the ruler draws no step return `sample` unchanged, never `NaN`. So does a
- * `sample` that is not finite, or too far for the tempo to say its tick.
+ * `sample` that is not finite.
  */
 function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number;
 ```

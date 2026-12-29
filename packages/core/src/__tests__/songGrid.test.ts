@@ -11,6 +11,7 @@ import {
   tempoOf,
   type MusicalTime,
   type SnapTo,
+  snapTickToGrid,
   type SongGrid,
   type TempoChange,
 } from '../index';
@@ -50,7 +51,7 @@ function randomSong(next: () => number): MusicalTime {
     ];
     tempos.push({
       beat,
-      bpm: next() < 0.2 ? 600 + next() * 3000 : 30 + next() * 250,
+      bpm: next() < 0.2 ? 600 + next() * 400 : 30 + next() * 250,
       interpolation,
     });
   }
@@ -203,14 +204,17 @@ describe('the beats ruler of a song of several tempos', () => {
 
   it('draws every second, fourth … bar line where bars are too close, by a count of all of them', () => {
     const [from, to] = [8, 8 + 4 * 400];
-    for (const bpm of [900, 3000, 7000, 40000, 300000]) {
+    // A slow song with a fast stretch, at a zoom that draws the slow beats 47 px wide.
+    for (const slow of [60, 30, 12, 5, 1]) {
+      const bpm = 1000;
+      const samplesPerPixel = (1024 * 60) / slow;
       const grid = songGrid(
         song([
-          { beat: 0, bpm: 120 },
+          { beat: 0, bpm: slow },
           { beat: from, bpm },
-          { beat: to, bpm: 120 },
+          { beat: to, bpm: slow },
         ]),
-        VIEW
+        { ...VIEW, samplesPerPixel }
       );
       const at = (bar: number) => grid.axis!.pixelAt(bar * 4 * UNITS);
       const expected: number[] = [];
@@ -225,7 +229,7 @@ describe('the beats ruler of a song of several tempos', () => {
       );
       expect(
         drawn.map(({ barIndex }) => barIndex),
-        `${bpm} bpm`
+        `${slow} bpm`
       ).toEqual(expected);
       expect(expected.some((bar) => bar > from / 4 && bar < to / 4)).toBe(true);
     }
@@ -233,7 +237,7 @@ describe('the beats ruler of a song of several tempos', () => {
 
   it('draws a stripe wherever a beat has 12 px, by a count of all of them', () => {
     const ends = [1201.5, 1202.5, 1203.25, 1204.5];
-    for (const [bpm, to] of [300, 5000, 77777, 1e6].flatMap((b) => ends.map((e) => [b, e]))) {
+    for (const [bpm, to] of [300, 600, 1000].flatMap((b) => ends.map((e) => [b, e]))) {
       const grid = songGrid(
         song([
           { beat: 0, bpm: 120 },
@@ -257,15 +261,16 @@ describe('the beats ruler of a song of several tempos', () => {
   });
 
   it('snaps to the first bar of a time signature that begins in a very fast stretch', () => {
-    const meters = [0, 404].map((beat) => ({ beat, numerator: 4, denominator: 4 }));
-    const tempos = [120, 1e6, 120].map((bpm, i) => ({ beat: [0, 8, 520][i], bpm }));
-    const grid = songGrid(song(tempos, meters), VIEW);
-    expect(snapTick(300.5 * UNITS, 'smart', grid)).toBe(404 * UNITS);
+    // A bar of the stretch is 0.19 px, and none of its lines has room but that first bar.
+    const meters = [0, 104].map((beat) => ({ beat, numerator: 4, denominator: 4 }));
+    const tempos = [1, 1000, 1].map((bpm, i) => ({ beat: [0, 8, 136][i], bpm }));
+    const grid = songGrid(song(tempos, meters), { ...VIEW, samplesPerPixel: 1024 * 60 });
+    expect(snapTick(60.5 * UNITS, 'smart', grid)).toBe(104 * UNITS);
   });
 
   it('leaves a place that is past every view', { timeout: 5000 }, () => {
-    const tempos = [120, 1e-300].map((bpm, i) => ({ beat: i * 4, bpm }));
-    expect(snapTick(1e15, 'smart', songGrid(song(tempos), VIEW))).toBe(1e15);
+    const tempos = [120, 1].map((bpm, i) => ({ beat: i * 4, bpm }));
+    expect(snapTick(1e200, 'smart', songGrid(song(tempos), VIEW))).toBe(1e200);
   });
 
   it('draws beats that are 12 px apart, however that was rounded', () => {
@@ -279,11 +284,11 @@ describe('the beats ruler of a song of several tempos', () => {
     }
   });
 
-  it.each([1e308, 1e300, 1e12, 1e-9, 1e-300, 1e-320])(
+  it.each([1, 1000])(
     'draws and snaps in a song with a tempo of %d bpm, without a throw',
     { timeout: 10_000 },
     (extreme) => {
-      const places = [-5, 0, 1000, 1e6, 1e15, 1e200, 1e308, Infinity, NaN];
+      const places = [-5, 0, 1000, 1e6, 1e15, 1e200, Infinity, NaN];
       for (const bpms of [[extreme], [120, extreme, 120], [120, 120, extreme], [extreme, 120]]) {
         const tempos = bpms.map((bpm, i) => ({ beat: i * 4, bpm }));
         for (const samplesPerPixel of [1, 1024, 1e9]) {
@@ -327,13 +332,14 @@ describe('the beats ruler of a song of several tempos', () => {
   });
 
   it('counts a very fast stretch by pixels, not by lines', { timeout: 5000 }, () => {
+    const view = { ...VIEW, samplesPerPixel: 1e9 };
     const grid = songGrid(
       song([
         { beat: 0, bpm: 120 },
-        { beat: 4, bpm: 1e10 },
+        { beat: 4, bpm: 1000 },
         { beat: 2 ** 31, bpm: 120 },
       ]),
-      VIEW
+      view
     );
     const range = { startPixel: 0, endPixel: 1000 };
     expect(linesOf(grid, 0, 1000).length).toBeLessThan(90);
@@ -435,9 +441,6 @@ describe('a musical snap value in a song of several tempos', () => {
         expect(snapTick((beat + 0.5) * UNITS, 'beat', grid)).toBe((beat + 1) * UNITS);
       }
     }
-    // All of these beats are at one time.
-    const { grid } = at(song([120, 1e300].map((bpm, i) => ({ beat: i * 4, bpm }))));
-    expect(snapTick(6 * UNITS, 'beat', grid)).toBe(6 * UNITS);
   });
 
   it.each([NaN, Infinity, -Infinity])('leaves %d as it is, with every value', (sample) => {
@@ -447,11 +450,26 @@ describe('a musical snap value in a song of several tempos', () => {
     }
   });
 
+  it('a tie goes to the later line at one tempo too, however the seconds were rounded', () => {
+    // 34.666… s is the middle of bars 6 and 7 at 45 bpm.
+    for (const tempos of [[0], [0, 4]].map((beats) => beats.map((beat) => ({ beat, bpm: 45 })))) {
+      const { snap } = at(song(tempos));
+      expect(snap(104 / 3, 'bar')).toBeCloseTo(112 / 3, 9);
+    }
+  });
+
+  it.each([NaN, Infinity, -Infinity])('leaves tick %d as it is', (tick) => {
+    const { grid } = at(slower);
+    expect(snapTickToGrid(tick, '1/8', grid.meterEntries, grid.ppqn)).toBe(tick);
+    expect(snapTick(tick, 'bar', grid)).toBe(tick);
+  });
+
   it('leaves a place where a denominator of 0 gives no grid', () => {
     const { grid } = at(slower);
     const wrong = { ...grid, meterEntries: [{ tick: 0, numerator: 4, denominator: 0 }] };
     for (const to of ['bar', 'beat', '1/8', 'smart'] as const) {
       expect(snapTick(1.1 * UNITS, to, wrong)).toBe(1.1 * UNITS);
+      expect(snapTickToGrid(1.1 * UNITS, to, wrong.meterEntries, wrong.ppqn)).toBe(1.1 * UNITS);
       expect(snapSample(48000, to, { ...wrong, tempo: { ...grid.tempo, ...wrong } })).toBe(48000);
     }
   });
@@ -464,10 +482,10 @@ describe('a musical snap value in a song of several tempos', () => {
   });
 
   it('a place just under the middle goes back, also where a unit of the beat grid is long', () => {
-    // A beat is 6000 s, and a unit of the grid 893 samples.
-    const { snap } = at(song([{ beat: 0, bpm: 0.01 }]));
-    expect(snap(3000 - 0.005, 'beat')).toBe(0);
-    expect(snap(3000 + 0.005, 'beat')).toBeCloseTo(6000, 6);
+    // A beat is 60 s, and a unit of the grid nine samples.
+    const { snap } = at(song([{ beat: 0, bpm: 1 }]));
+    expect(snap(30 - 0.00005, 'beat')).toBe(0);
+    expect(snap(30 + 0.00005, 'beat')).toBeCloseTo(60, 6);
   });
 
   it('is the nearest line in random songs, and stays there', { timeout: 60_000 }, () => {

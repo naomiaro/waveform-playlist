@@ -6,7 +6,7 @@
 import { beatProblem, beatUnits } from './beatTime';
 import { meterChangesProblem, type MeterChange } from './meterChanges';
 import { shownValue } from './shownValue';
-import { isValidTempo } from './utils/tempoMeterRules';
+import { tempoProblem } from './utils/tempoMeterRules';
 
 /** How to interpolate tempo from the previous entry to this one.
  *  'step' = instant jump (default). 'linear' = linear ramp.
@@ -52,7 +52,7 @@ function changeProblem(change: unknown, index: number): string | null {
   const { beat, bpm, interpolation } = change as Record<string, unknown>;
   const problem =
     beatProblem(beat) ??
-    (isValidTempo(bpm) ? null : `bpm must be a finite number above 0, got ${shownValue(bpm)}`) ??
+    tempoProblem(bpm) ??
     (interpolation === undefined ? null : interpolationProblem(interpolation));
   return problem === null ? null : `entry ${index}: ${problem}`;
 }

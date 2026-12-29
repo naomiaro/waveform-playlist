@@ -20,7 +20,7 @@ export const MIN_TICK_GAP_PX = 12;
 /** A gap that is the limit itself is wide enough, however it was rounded. */
 const GAP_TOLERANCE_PX = 1e-6;
 
-/** True where two neighbouring pixels are one number: nothing is drawn there. */
+/** True where two neighbouring pixels are one number: nothing is drawn there, and a walk from line to line would not end. */
 export const isPastEveryView = (pixel: number): boolean =>
   !(Math.abs(pixel) < Number.MAX_SAFE_INTEGER);
 
@@ -124,8 +124,6 @@ export function drawnLineBefore(lines: BeatLines, from: number): number {
 export function drawnLineAfter(lines: BeatLines, from: number, end: number): number {
   for (let n = from; lines.start + n * lines.stepTicks < end; ) {
     const pixel = lines.axis.pixelAt(lines.start + n * lines.stepTicks);
-    // At a tempo near 0 the next line can be where a pixel is no longer a number apart.
-    if (isPastEveryView(pixel)) return end;
     const last = Math.max(n, indexAt(lines, lines.axis.tickAt(pixel + 1)));
     const found = lineAmong(lines, n, last);
     if (found >= 0) return Math.min(end, lines.start + found * lines.stepTicks);

@@ -32,7 +32,7 @@ const said = (warn: { mock: { calls: unknown[][] } }) =>
   warn.mock.calls.map(String).filter((text) => text.includes('annotation "'));
 
 /** 100 px to a second, 10 s of audio. */
-async function mount(first: MusicalTime | undefined, isInWebAudio = false) {
+async function mount(first: MusicalTime | undefined, isInWebAudio = false, hasPreview = true) {
   const store = createAnnotationStore([inBeats('a', 1, 2), inBeats('b', 4, 5)]);
   let handlers!: ReturnType<typeof useAnnotationDragHandlers>;
   let keys!: ReturnType<typeof useAnnotationKeyboardControls>;
@@ -44,7 +44,7 @@ async function mount(first: MusicalTime | undefined, isInWebAudio = false) {
       ...options,
       samplesPerPixel: 480,
       sampleRate: 48000,
-      preview: annotationPreview,
+      ...(hasPreview && { preview: annotationPreview }),
     });
     useLayoutEffect(() => {
       handlers = drawn;
@@ -166,6 +166,22 @@ describe('with a `musicalTime`', () => {
     move(200);
     end();
     expect(beats()[1]).toEqual([4, 5]);
+    expect(seconds()[1]).toEqual([4, 5]);
+  });
+
+  it('without a preview too, before the seconds are worked out again', async () => {
+    const { store, start, move, give, beats, seconds } = await mount(at(120), false, false);
+    start();
+    move(100);
+    expect(beats()[1]).toEqual([4, 7]);
+    const told: unknown[] = [];
+    store.subscribe(() => told.push(beats()[1]));
+    give(at(60));
+    // The edges are put back, then the seconds follow: no write works them out for the moved edge.
+    expect(told).toEqual([
+      [4, 5],
+      [4, 5],
+    ]);
     expect(seconds()[1]).toEqual([4, 5]);
   });
 

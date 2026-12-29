@@ -2,6 +2,7 @@ import type { Midi } from '@tonejs/midi';
 import {
   BEAT_UNITS_PER_QUARTER,
   beatOfUnits,
+  isValidTempo,
   meterChangesProblem,
   shownValue,
   type MusicalTime,
@@ -37,15 +38,15 @@ function withUsableMeters(time: MusicalTime): MusicalTime {
 /** A file's tempos and time signatures, in quarter notes. A list is empty when it has none. */
 export function musicalTimeOf({ header }: Midi): MusicalTime {
   const tempos = header.tempos.map(({ ticks, bpm }) => ({ beat: ticks / header.ppq, bpm }));
-  const bad = tempos.find(({ bpm }) => !(Number.isFinite(bpm) && bpm > 0));
+  const bad = tempos.find(({ bpm }) => !isValidTempo(bpm));
   if (bad) {
     console.warn(
-      `[waveform-playlist] A tempo of ${shownValue(bad.bpm)} bpm in the MIDI file is left out.`
+      `[waveform-playlist] A tempo of ${shownValue(bad.bpm)} bpm in the MIDI file is left out: a song has 1 to 1000 bpm.`
     );
   }
   return withUsableMeters({
     tempos: perBeat(
-      tempos.filter(({ bpm }) => Number.isFinite(bpm) && bpm > 0),
+      tempos.filter(({ bpm }) => isValidTempo(bpm)),
       { beat: 0, bpm: DEFAULT_BPM }
     ),
     meters: perBeat(

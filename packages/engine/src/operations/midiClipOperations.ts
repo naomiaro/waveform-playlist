@@ -9,7 +9,6 @@
  */
 
 import {
-  BEAT_LIMIT,
   CLIP_TIME_LIMIT_UNITS,
   beatOfUnits,
   beatUnits,
@@ -79,12 +78,9 @@ export function timesOfSpan({ notes, start, end }: MidiSpan, tempo: SongTempo) {
 const furthestEnd = (clips: readonly ClipSpan[], tempo: SongTempo): number =>
   clips.reduce((end, clip) => Math.max(end, endOf(clip, tempo)), Number.NEGATIVE_INFINITY);
 
-/** The last place a clip can end at, below the limits of clip times and of beats. */
+/** The last place a clip can end at, below the limit of clip times. */
 const lastUnit = (tempo: SongTempo): number =>
-  Math.min(
-    beatUnitsAt(tempo, clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1)) - 1,
-    beatUnits(BEAT_LIMIT) - 1
-  );
+  beatUnitsAt(tempo, clipTimeSeconds(CLIP_TIME_LIMIT_UNITS - 1)) - 1;
 
 /**
  * `to` within what a clip's neighbours leave, for an edge on `from`. As for

@@ -184,7 +184,7 @@ describe('a refused value is named as what it is (#1156)', () => {
     );
     const engine = new EditorEngine({ adapter: recordingAdapter({ timed: true }) });
     expect(() => engine.setTempo('120' as never)).toThrow(
-      'setTempo: bpm must be a finite number above 0, got the string "120"'
+      'setTempo: bpm must be a number from 1 to 1000, got the string "120"'
     );
     engine.dispose();
   });
@@ -257,11 +257,11 @@ describe('setTempo throws for a bpm that cannot be played (#1027)', () => {
     expect(tempoCalls()).toEqual([]);
   });
 
-  it('a bpm above 0 still applies, a fraction included', () => {
+  it('a bpm from 1 to 1000 applies, a fraction included', () => {
     const { engine, tempoCalls } = setup();
-    engine.setTempo(0.5);
+    engine.setTempo(1);
     engine.setTempo(97.25);
-    expect(tempoCalls()).toEqual([[[0, 0.5]], [[0, 97.25]]]);
+    expect(tempoCalls()).toEqual([[[0, 1]], [[0, 97.25]]]);
     expect(engine.getState().bpm).toBe(97.25);
     engine.dispose();
   });

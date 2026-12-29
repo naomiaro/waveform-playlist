@@ -37,8 +37,9 @@ export function snapTickToGrid(
 }
 
 /**
- * The nearer of two grid lines on the timeline drawn; an exact tie goes to the
- * later one. On an uneven axis a tie is within a rounding step of one.
+ * The nearer of two grid lines on the timeline drawn; a tie goes to the later
+ * one. A tie is within a rounding step of one: a position worked out from
+ * seconds can land a hair below it.
  */
 export function nearerLine(
   tick: number,
@@ -46,9 +47,9 @@ export function nearerLine(
   axis?: TickAxis
 ): number {
   if (tick === previous) return previous;
-  if (!axis) return tick - previous < next - tick ? previous : next;
-  const at = axis.pixelAt(tick);
-  const [before, after] = [at - axis.pixelAt(previous), axis.pixelAt(next) - at];
+  const place = (tick: number) => (axis ? axis.pixelAt(tick) : tick);
+  const at = place(tick);
+  const [before, after] = [at - place(previous), place(next) - at];
   return before < after * (1 - 1e-9) ? previous : next;
 }
 

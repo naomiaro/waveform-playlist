@@ -60,24 +60,6 @@ function typicalBpm(tempos: readonly TempoChange[]): number {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-/** Past every view, and still a number the pixel arithmetic can go on with. */
-const FARTHEST_SECOND = 1e200;
-
-const between = (value: number, limit: number): number => Math.max(-limit, Math.min(limit, value));
-
-/**
- * A conversion of the tempo map, which throws past what a number can hold. An
- * extreme tempo gets there inside a view, where a throw would take the page
- * down: `NaN`, which is no place, and `farthest` for a line that is drawn nowhere.
- */
-function converted(convert: (at: number) => number, at: number, farthest = NaN): number {
-  try {
-    return convert(at);
-  } catch {
-    return Math.sign(at) * farthest;
-  }
-}
-
 /** What core's view functions take to draw a song's beats, or to snap to them. Its ticks are units of the beat grid. */
 export interface SongGrid {
   readonly meterEntries: readonly MeterEntry[];
@@ -103,8 +85,6 @@ export function songGrid(
   const secondsAt = (tick: number) => song.beatToSeconds(beatOfUnits(tick));
   // Not on the grid: a position just under the middle of two lines goes to the earlier one.
   const tickAt = (seconds: number) => song.secondsToBeat(seconds) * BEAT_UNITS_PER_QUARTER;
-  const drawnSecond = (tick: number) =>
-    between(converted(secondsAt, tick, FARTHEST_SECOND), FARTHEST_SECOND);
   const pixelsPerSecond = sampleRate / samplesPerPixel;
   const meterEntries = meterUnits(meters);
   return {
@@ -114,25 +94,21 @@ export function songGrid(
     ...(tempos.length > 1
       ? {
           axis: {
-            pixelAt: (tick: number) => drawnSecond(tick) * pixelsPerSecond,
-            tickAt: (pixel: number) =>
-              between(
-                converted(tickAt, pixel / pixelsPerSecond, Number.MAX_SAFE_INTEGER),
-                Number.MAX_SAFE_INTEGER
-              ),
+            pixelAt: (tick: number) => secondsAt(tick) * pixelsPerSecond,
+            tickAt: (pixel: number) => tickAt(pixel / pixelsPerSecond),
           },
         }
       : {}),
     pixelOf: (tick) =>
       Math.floor(
-        clipTimelineSamples({ start: drawnSecond(tick), duration: 0 }, sampleRate).startSample /
+        clipTimelineSamples({ start: secondsAt(tick), duration: 0 }, sampleRate).startSample /
           samplesPerPixel
       ),
     tempo: {
       ppqn: BEAT_UNITS_PER_QUARTER,
       meterEntries,
-      secondsToTicks: (seconds) => converted(tickAt, seconds),
-      ticksToSeconds: (tick) => converted(secondsAt, tick),
+      secondsToTicks: tickAt,
+      ticksToSeconds: secondsAt,
     },
   };
 }

@@ -314,12 +314,7 @@ export function useAnnotationDragHandlers({
   // And another `musicalTime` of `MediaElementProvider`, in the commit that brings
   // it: the provider's own effect, which runs after this one, derives the seconds.
   const songTempo = useSongTempoSource();
-  const drawnTempoRef = React.useRef(songTempo);
-  React.useLayoutEffect(() => {
-    if (drawnTempoRef.current === songTempo) return;
-    drawnTempoRef.current = songTempo;
-    cancel();
-  }, [songTempo, cancel]);
+  React.useLayoutEffect(() => cancel(), [songTempo, cancel]);
 
   // And `editable` switched off, as clip editing for a held clip.
   const isEditable = useAnnotationOptionsOptional()?.editable;

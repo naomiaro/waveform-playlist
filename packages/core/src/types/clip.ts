@@ -19,8 +19,7 @@ import { clipPastSourceMessage, clipRunsPastSource, clipSourceDuration } from '.
 import { assertClipTimesBelowLimit, restOfSource } from '../clipFactoryChecks';
 import { beatProblem } from '../beatTime';
 import { tempoChangesProblem, type MusicalTime } from '../musicalTime';
-import { shownValue } from '../shownValue';
-import { isValidTempo } from '../utils/tempoMeterRules';
+import { tempoProblem } from '../utils/tempoMeterRules';
 import { warnOfOldTicks } from '../oldTicks';
 import { tempoOf } from '../tempoMap';
 
@@ -433,9 +432,8 @@ export function createClipFromBeats(options: CreateClipOptionsBeats): AudioClip 
   }
   const problem = beatProblem(startBeat);
   if (problem !== null) throw new RangeError(`${caller}: startBeat: ${problem}`);
-  if (musicalTime == null && !isValidTempo(bpm)) {
-    throw new RangeError(`${caller}: bpm must be a finite number above 0, got ${shownValue(bpm)}`);
-  }
+  const bpmProblem = musicalTime == null ? tempoProblem(bpm) : null;
+  if (bpmProblem !== null) throw new RangeError(`${caller}: ${bpmProblem}`);
   const tempos = musicalTime == null ? [{ beat: 0, bpm: bpm as number }] : musicalTime.tempos;
   const temposProblem = tempos?.length === 0 ? null : tempoChangesProblem(tempos);
   if (temposProblem !== null) throw new RangeError(`${caller}: tempos: ${temposProblem}`);

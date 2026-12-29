@@ -276,10 +276,13 @@ describe('an edit', () => {
     expect(end()).toBe(moved);
   });
 
-  it('a move at a very fast tempo stops below the last beat', () => {
+  it('a move at the fastest tempo stops below the limit of clip times', () => {
     const { arrangement } = setup([clip('a', { startBeat: 0, durationBeats: 1 })]);
-    setTempos(arrangement, [{ beat: 0, bpm: 1e6 }]);
+    setTempos(arrangement, [{ beat: 0, bpm: 1000 }]);
     arrangement.moveClip('a', CLIP_TIME_LIMIT_SECONDS);
+    expect(clipEndUnits(clipsOf(arrangement)[0])).toBeLessThan(
+      clipTimeUnits(CLIP_TIME_LIMIT_SECONDS)
+    );
     expect(clipsOf(arrangement)[0].startBeat).toBeLessThan(BEAT_LIMIT);
     expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
   });

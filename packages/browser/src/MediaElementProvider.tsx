@@ -184,8 +184,9 @@ export interface MediaElementProviderProps {
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy. With a
+   * `musicalTime` it writes one thing to it: the seconds of beat-based
+   * annotations, at those tempos. Without a store there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**

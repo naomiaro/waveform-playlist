@@ -68,6 +68,20 @@ describe('the tempos and time signatures of a file', () => {
     ]);
   });
 
+  it('a tempo no song has is left out, with a warning, and the others stay', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const tempos: [number, number][] = [
+      [0, 60],
+      [480, 2000],
+      [960, 90],
+    ];
+    expect(timeOf({ tempos }).tempos).toEqual([
+      { beat: 0, bpm: 60 },
+      { beat: 2, bpm: expect.closeTo(90, 3) },
+    ]);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/2000 bpm.*left out.*1 to 1000/)]]);
+  });
+
   it('a tempo that is no number of beats a minute is left out, with a warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const bytes = midiBytes({
