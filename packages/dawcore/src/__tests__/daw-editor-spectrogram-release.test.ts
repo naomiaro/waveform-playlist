@@ -338,6 +338,16 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(Object.fromEntries(orchestrator.settings)).toEqual({});
   });
 
+  it("an arrangement handed in with 'both' on a MIDI track gives no warning: it is a piano roll", async () => {
+    const { editor } = await twoTracks('A', 'B');
+    const midi = { ...createTrack({ name: 'M', kind: 'midi' }), renderMode: 'both' as const };
+    vi.mocked(console.warn).mockClear();
+    editor.arrangement = createArrangement({ tracks: [midi] });
+    await settle(editor);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([]);
+    expect(editor.tracks[0].renderMode).toBe('waveform');
+  });
+
   it('the settings of a track without an element come back with an Undo of removeTrack()', async () => {
     const { editor } = await twoTracks('A', 'B');
     const own = {
@@ -404,6 +414,12 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     ]);
     editor._arrangement.undo();
     expect([second.renderMode, second.spectrogramConfig]).toEqual(['spectrogram', null]);
+
+    // `undefined` from plain JavaScript is no settings, as null.
+    first.spectrogramConfig = undefined;
+    first.spectrogramColorMap = undefined;
+    expect([first.spectrogramConfig, first.spectrogramColorMap]).toEqual([null, null]);
+    expect(editor.tracks[0]).toMatchObject({ spectrogramConfig: null, spectrogramColorMap: null });
   });
 
   it('a set on a <daw-track> while an arrangement handed in is played warns and changes nothing', async () => {
@@ -694,6 +710,15 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       expect(Object.values(heldParts()).map((part) => part[0])).toEqual([trackEl.trackId]);
       void editor.tracks;
       await settle(editor);
+      expect(bothWarnings(warn)).toHaveLength(1);
+    });
+
+    it("a track drawn as 'both' already gives no second warning when its settings change", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const editor = await mounted();
+      const id = await editor.addTrack({ renderMode: 'both', clips: [{ src: '/a.opus' }] });
+      editor.updateTrack(id, { spectrogramConfig: { fftSize: 256 } });
+      expect(editor.tracks.at(-1).spectrogramConfig).toEqual({ fftSize: 256 });
       expect(bothWarnings(warn)).toHaveLength(1);
     });
 
