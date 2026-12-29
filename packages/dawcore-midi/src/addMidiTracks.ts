@@ -34,8 +34,9 @@ export interface MidiArrangement {
  * - `'replace'`: any song takes both, in place of its own: 120 bpm or 4/4 where
  *   the file has none.
  * - `'region'`: any song takes both only where the file plays, up to the end of the
- *   bar its last note ends in, and has its own again after that. The time signatures
- *   of the file only when it starts on a bar line of the song.
+ *   bar its last note ends in (or its clips, when a `duration` made them shorter), and
+ *   has its own again after that. The time signatures of the file only when it starts on
+ *   a bar line of the song and the song's later ones stay on theirs.
  * - `'keep'`: no song does.
  */
 export type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'region' | 'keep';

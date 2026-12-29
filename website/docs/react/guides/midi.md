@@ -119,6 +119,7 @@ const bridge = await loadMidiTracks('/bridge.mid', { start: 8 });
 addMidiTracks(arrangement, bridge, { musicalTime: 'region' });
 ```
 
+- **With a `duration`** that makes the clips shorter than the notes, the stretch ends in the bar the clips end in.
 - **What comes after the file** on a track in beats, MIDI clips included, keeps its beat, so it moves in time. A clip on a track in seconds stays where it is, as at any tempo change.
 - **Time signatures** are taken along when the file starts on a bar line of the song and the song's later time signatures still begin on bar lines. Otherwise the song keeps its own, and a console warning says why. After a file in another time signature, the song's bars go on from the end of the stretch.
 - **Where two files overlap,** the one added later counts, and after it the song has the tempo it had there before.
@@ -283,7 +284,7 @@ The file runs on after the last clip until its last note has faded out. `<daw-ed
 
 ### Mixing MIDI and Audio Tracks
 
-MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo. `musicalTime: 'keep'` says that this is meant; `'replace'` takes the tempos of the file, for a recording of the same piece. With neither, a console warning says so when the file sets another tempo:
+MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo. `musicalTime: 'keep'` says that this is meant; `'replace'` takes the tempos of the file, for a recording of the same piece, and `'region'` takes them only where the file plays. With none of these, a console warning says so when the file sets another tempo:
 
 ```tsx
 import { useEffect, useState } from 'react';

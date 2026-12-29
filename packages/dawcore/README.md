@@ -208,7 +208,7 @@ A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that h
 </daw-track>
 ```
 
-`<daw-midi-file>` gives a song with no other track the tempos of the file, unless the song has its own (`bpm` on the editor). Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. With no `musical-time` written, a console warning says so when the file sets another tempo. A clip never sets the tempo.
+`<daw-midi-file>` gives a song with no other track the tempos of the file, unless the song has its own (`bpm` on the editor). Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file, or `"region"` for those only where the file plays. With no `musical-time` written, a console warning says so when the file sets another tempo. A clip never sets the tempo.
 
 ### MIDI clips from a script
 

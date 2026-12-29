@@ -164,6 +164,70 @@ describe('withRegion', () => {
     expect(withRegion(song, file, stretch(0, 7))!.meters).toEqual([meter(0, 4), meter(8, 5)]);
   });
 
+  it("gives the song its own tempo back exactly, also when the file's is a hair off", () => {
+    const file = time([tempo(0, 60), tempo(2, 120.009)]);
+    const { tempos } = withRegion(time([]), file, stretch(8, 4))!;
+    expect(tempos).toEqual([tempo(0, 120), tempo(16, 60), tempo(18, 120)]);
+  });
+
+  it("does so too where the song's tempo changes under the file", () => {
+    const song = time([tempo(0, 120), tempo(3, 100)]);
+    const { tempos } = withRegion(song, time([tempo(0, 90), tempo(2, 100.009)]), stretch(0, 4))!;
+    expect(tempos).toEqual([tempo(0, 90), tempo(2, 100.009), tempo(4, 100)]);
+  });
+
+  it.each([
+    [
+      'repeats of the song outside the stretch stay',
+      [meter(0, 4), meter(4, 4), meter(8, 4)],
+      [meter(0, 3)],
+      [meter(0, 4), meter(4, 4), meter(8, 3), meter(11, 4)],
+    ],
+    [
+      "one that goes on with the song's is not repeated",
+      [meter(0, 3), meter(12, 4)],
+      [meter(0, 3), meter(3, 5)],
+      [meter(0, 3), meter(12, 5), meter(17, 4)],
+    ],
+    [
+      'others on the same beats are a change',
+      [meter(0, 4), meter(8, 4), meter(12, 3)],
+      [meter(0, 2)],
+      [meter(0, 4), meter(8, 2), meter(12, 3)],
+    ],
+  ])('time signatures: %s', (_, song, file, expected) => {
+    // Beat 8 or 9 at 60 bpm: a bar line of each song.
+    const start = song[0].numerator === 3 ? 9 : 8;
+    const length = expected[1].beat === 4 ? 3 : file[0].numerator === 2 ? 4 : 8;
+    const own = time([tempo(0, 60)], song);
+    expect(withRegion(own, time([], file), stretch(start, length))!.meters).toEqual(expected);
+  });
+
+  it('changes nothing the second time, with several time signatures too', () => {
+    const file = time([tempo(0, 90)], [meter(0, 3), meter(3, 5)]);
+    const once = withRegion(time([]), file, stretch(0, 7))!;
+    expect(once.meters).toEqual([meter(0, 3), meter(3, 5), meter(8, 4)]);
+    expect(withRegion(once, file, stretch(0, 7))).toBeNull();
+  });
+
+  it("goes on in the file's last time signature when it is the song's", () => {
+    const file = time([], [meter(0, 3), meter(3, 4)]);
+    expect(withRegion(time([]), file, stretch(0, 7))!.meters).toEqual(file.meters);
+  });
+
+  it('gives no time signature twice: two files in 3/4, one after the other', () => {
+    const file = time([tempo(0, 90)], [meter(0, 3)]);
+    const once = withRegion(time([]), file, stretch(0, 3))!;
+    const twice = withRegion(once, file, stretch((3 * 60) / 90, 3))!;
+    expect(twice.meters).toEqual([meter(0, 3), meter(6, 4)]);
+    expect(twice.tempos).toEqual([tempo(0, 90), tempo(6, 120)]);
+  });
+
+  it('reads a duration of null as none', () => {
+    const { tempos } = withRegion(time([]), at90, { ...stretch(0, 7), duration: null })!;
+    expect(tempos.map(({ beat }) => beat)).toEqual([0, 8]);
+  });
+
   it("drops the song's tempos under the file and keeps those after it", () => {
     const song = time([tempo(0, 120), tempo(6, 80), tempo(7, 100), tempo(12, 70)]);
     expect(withRegion(song, at90, stretch(2, 4))!.tempos).toEqual([

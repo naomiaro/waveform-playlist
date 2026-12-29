@@ -48,9 +48,9 @@ const ELEMENTS = `
   /** The level of the 5 seconds from the first note of the last MIDI track on. */
   window.exported = async () => {
     const track = editor.arrangement.getTracks().filter((t) => t.kind === 'midi').pop();
-    const [{ midiNotes }] = track.clips;
+    const [{ midiNotes, startBeat }] = track.clips;
     const { beatToSeconds } = tempoOf(editor.arrangement.musicalTime);
-    const startTime = beatToSeconds(Math.min(...midiNotes.map((note) => note.startBeat)));
+    const startTime = beatToSeconds(startBeat + Math.min(...midiNotes.map((note) => note.startBeat)));
     return level(await editor.exportAudio({ startTime, duration: 5 }));
   };
 `;

@@ -22,11 +22,15 @@ export interface FileStretch {
   /** Where its last note ends, in quarter notes from there. */
   readonly lengthBeats: number;
   /** Where its clips end, in seconds from there, when they are shorter than that. */
-  readonly duration?: number;
+  readonly duration?: number | null;
 }
 
 const isSameSignature = (a: MeterChange, b: MeterChange) =>
   a.numerator === b.numerator && a.denominator === b.denominator;
+
+const isSameMeters = (a: readonly MeterChange[], b: readonly MeterChange[]) =>
+  a.length === b.length &&
+  a.every((meter, i) => meter.beat === b[i].beat && isSameSignature(meter, b[i]));
 
 const barUnits = ({ numerator, denominator }: MeterChange) =>
   (numerator * 4 * BEAT_UNITS_PER_QUARTER) / denominator;
@@ -97,7 +101,7 @@ function withoutRepeats(tempos: readonly TempoChange[], places: readonly number[
       last !== undefined &&
       places.includes(beatUnits(tempo.beat)) &&
       !isReached(tempos[index + 1]) &&
-      Math.abs(last.bpm - tempo.bpm) <= SAME_TEMPO;
+      last.bpm === tempo.bpm;
     return isRepeat ? kept : [...kept, tempo];
   }, []);
 }
@@ -108,7 +112,7 @@ const isSameList = (a: readonly TempoChange[], b: readonly TempoChange[]): boole
     const other = b[i];
     return (
       beatUnits(tempo.beat) === beatUnits(other.beat) &&
-      Math.abs(tempo.bpm - other.bpm) <= SAME_TEMPO &&
+      tempo.bpm === other.bpm &&
       (tempo.interpolation === other.interpolation || (!isReached(tempo) && !isReached(other)))
     );
   });
@@ -146,15 +150,15 @@ function withFileMeters(
   if (file.length === 0 || countsAlike(song, file, [start, endIn(song)])) return null;
   const counted = [...before(song, start), ...file];
   const end = endIn(counted);
-  const meters = [
-    ...before(counted, end),
-    { ...entryAt(song, end), beat: beatOfUnits(end) },
-    ...after(song, end),
-  ];
+  const back = { ...entryAt(song, end), beat: beatOfUnits(end) };
+  const meters = [...before(counted, end), back, ...after(song, end)].filter(
+    (meter, i, all) =>
+      !(i > 0 && [start, end].includes(beatUnits(meter.beat)) && isSameSignature(meter, all[i - 1]))
+  );
   const problem = isOnLine
     ? meterChangesProblem(meters)
     : `it starts at beat ${Number(beatOfUnits(start).toFixed(2))}, which is not on a bar line`;
-  if (problem === null) return { meters, end };
+  if (problem === null) return isSameMeters(meters, song) ? null : { meters, end };
   console.warn(
     '[waveform-playlist] The time signatures of a MIDI file do not fit where it is added, ' +
       `and the song keeps its own there: ${problem}`
@@ -178,16 +182,21 @@ export function withRegion(
   const tempos = song.tempos.length > 0 ? song.tempos : [FIRST_TEMPO];
   const meters = song.meters.length > 0 ? song.meters : [FIRST_METER];
 
-  const given = beatUnits(tempoOf({ tempos }).secondsToBeat(seconds));
+  const own = tempoOf({ tempos });
+  const given = beatUnits(own.secondsToBeat(seconds));
   const line = barLineFrom(given, meters);
   const isOnLine = Math.abs(line - given) <= NEAR;
   const start = isOnLine ? line : given;
 
-  const fileTempos = movedTo(file.tempos, start);
+  // The rounding of a MIDI file is not another tempo: the song's own is exact.
+  const fileTempos = movedTo(file.tempos, start).map((tempo) => {
+    const bpm = own.bpmAt(tempo.beat);
+    return Math.abs(bpm - tempo.bpm) <= SAME_TEMPO ? { ...tempo, bpm } : tempo;
+  });
   const opened =
     fileTempos.length > 0 ? [...temposUpTo(tempos, start), ...fileTempos] : [...tempos];
   const clipsEnd =
-    duration === undefined
+    duration == null
       ? Infinity
       : beatUnits(tempoOf({ tempos: opened }).secondsToBeat(seconds + duration));
   const lastEnd = Math.min(start + beatUnits(lengthBeats), clipsEnd);
