@@ -17,9 +17,12 @@
  */
 import { clipElementsIn } from './clip-elements';
 import type {
+  ColorMapValue,
   FadeType,
   MidiNoteData,
   PanLaw,
+  RenderMode,
+  SpectrogramConfig,
   TrackKind,
   ClipId,
   Timebase,
@@ -39,6 +42,10 @@ export interface TrackLinkValues {
   name: string;
   /** `null`: the track does not say. */
   timebase: Timebase | null;
+  renderMode: RenderMode;
+  /** `null`: the editor's counts, as for the colour map. */
+  spectrogramConfig: SpectrogramConfig | null;
+  spectrogramColorMap: ColorMapValue | null;
 }
 
 /** The properties of both clip elements read from the arrangement while live. */

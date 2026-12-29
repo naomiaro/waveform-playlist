@@ -58,7 +58,7 @@ export function normalizeRenderMode(value: unknown): TrackRenderMode {
  * The warning for `'both'` on an audio track: dawcore does not draw both yet
  * (#491) and draws the spectrogram. Given once, where the track's kind is
  * known and the mode is set: `addTrack`, `updateTrack`, a `<daw-track>`
- * entering with it, an entered `<daw-track>` set to it.
+ * entering with it, an entered `<daw-track>` set to it, an arrangement handed in with it.
  */
 export function warnBothDrawnAsSpectrogram(): void {
   console.warn(
@@ -67,15 +67,14 @@ export function warnBothDrawnAsSpectrogram(): void {
 }
 
 /**
- * The render mode a track is drawn with, from untyped input given to
- * `addTrack` or `updateTrack`: `normalizeRenderMode`, then
- * `trackDescriptorRenderMode`, with the warning for `'both'` on an audio
- * track. A MIDI track gets no warning: it is drawn as its piano roll.
+ * The render mode a track without an element enters with, from untyped input:
+ * `normalizeRenderMode`, with the warning for `'both'` on an audio track. A
+ * MIDI track gets no warning: it is drawn as its piano roll.
  */
-export function drawnRenderMode(value: unknown, kind: TrackKind = 'audio'): TrackRenderMode {
+export function requestedRenderMode(value: unknown, kind: TrackKind): TrackRenderMode {
   const mode = normalizeRenderMode(value);
   if (kind !== 'midi' && mode === 'both') warnBothDrawnAsSpectrogram();
-  return trackDescriptorRenderMode(kind, mode);
+  return mode;
 }
 
 /**
@@ -83,8 +82,7 @@ export function drawnRenderMode(value: unknown, kind: TrackKind = 'audio'): Trac
  * is read again on every listing of a waiting `<daw-track>`). A MIDI track is
  * drawn as `'waveform'`, its piano roll, so that a `render-mode` left on it
  * does not start the spectrogram pipeline for a track with no audio. `'both'`
- * is drawn as `'spectrogram'` until #491; a `<daw-track>` keeps `'both'` as
- * the page set it.
+ * is drawn as `'spectrogram'` until #491; the arrangement keeps `'both'`.
  */
 export function trackDescriptorRenderMode(
   kind: TrackKind,
@@ -143,15 +141,11 @@ export type DeclaredMidiClipDescriptor = Extract<DeclaredClipDescriptor, MidiCli
 
 /**
  * What `<daw-editor>` keeps per track that the arrangement has no field for
- * (internal, #848): how the track is drawn, the `<daw-track src>` shorthand
- * as declared, and each clip's `peaks-src`. Names, times, gains and the mix
- * are read from the arrangement; nothing here is written back to it.
+ * (internal, #848): the `<daw-track src>` shorthand as declared, and each
+ * clip's `peaks-src`. Everything else is read from the arrangement; nothing
+ * here is written back to it.
  */
 export interface TrackExtras {
-  kind: TrackKind;
-  renderMode: TrackRenderMode;
-  spectrogramConfig?: SpectrogramConfig | null;
-  spectrogramColorMap?: ColorMapValue | null;
   /** The `<daw-track src>` shorthand as declared ('' when none). */
   src: string;
   /** A clip's `peaks-src`, by clip id. */

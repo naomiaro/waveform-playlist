@@ -5764,6 +5764,26 @@ function ownSpectrogramConfig(
   config: SpectrogramConfig
 ): SpectrogramConfig;
 
+// Whether two configs give the same fields (null and undefined are not given)
+function isSameSpectrogramConfig(
+  a: SpectrogramConfig | null | undefined,
+  b: SpectrogramConfig | null | undefined
+): boolean;
+
+// A track with a change of how it is drawn; the same object when that draws nothing else, so that
+// arrangement.updateTrack(id, (track) => changeTrackView(track, change)) makes no undo step of it.
+// undefined keeps a field, null takes it away. A MIDI track's renderMode stays.
+interface TrackViewChange {
+  readonly renderMode?: RenderMode;
+  readonly spectrogramConfig?: SpectrogramConfig | null;
+  readonly spectrogramColorMap?: ColorMapValue | null;
+}
+type TrackView = Pick<
+  ClipTrack,
+  'kind' | 'renderMode' | 'spectrogramConfig' | 'spectrogramColorMap'
+>;
+function changeTrackView<T extends TrackView>(track: T, change: TrackViewChange): T;
+
 interface SpectrogramData {
   fftSize: number;
   windowSize: number;

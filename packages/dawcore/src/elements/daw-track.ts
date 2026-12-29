@@ -1,4 +1,4 @@
-import { createTrackId } from '@waveform-playlist/core';
+import { createTrackId, shownValue } from '@waveform-playlist/core';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
@@ -170,6 +170,9 @@ export class DawTrackElement extends LitElement {
     muted: false,
     soloed: false,
     timebase: null,
+    renderMode: 'waveform',
+    spectrogramConfig: null,
+    spectrogramColorMap: null,
   };
   private _fromAttribute = false;
   private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
@@ -202,7 +205,8 @@ export class DawTrackElement extends LitElement {
       host!._requestTrackChange(this.trackId, { [key]: value } as Partial<TrackLinkValues>);
     } else if (state === 'detached') {
       const label = '<daw-track name="' + this._declared.name + '">';
-      console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));
+      const shown = typeof value === 'object' ? shownValue(value) : String(value);
+      console.warn(detachedWarning(label, key + ' = ' + shown, host!._detachedReason()));
     }
     this.requestUpdate(key, old);
   }
@@ -257,29 +261,43 @@ export class DawTrackElement extends LitElement {
   }
   private _kind: TrackKind = 'audio';
 
-  // Custom getter/setter so any value from markup or code is stored as a
-  // render mode (`normalizeRenderMode`). 'both' is stored as set; the editor
-  // decides what is drawn from it and the track's kind.
+  /**
+   * How an audio track is drawn: `'waveform'` or `'spectrogram'`. `'both'` is
+   * kept as set and drawn as a spectrogram until #491, with a warning. A MIDI
+   * track is drawn as its piano roll, and once entered its mode does not
+   * change. Any other value is `'waveform'`, with a warning. Live: the
+   * arrangement's value, and a set is an undo step.
+   */
   @property({ attribute: 'render-mode', noAccessor: true })
   get renderMode(): RenderMode {
-    return this._renderMode;
+    return this._linked('renderMode');
   }
   set renderMode(value: RenderMode) {
-    const old = this._renderMode;
-    // From markup the value is any string, and null when the attribute is
-    // removed. 'both' is kept as set: the editor draws it as a spectrogram
-    // (#491), and a MIDI track as its piano roll, and warns where it knows
-    // the kind.
-    this._renderMode = normalizeRenderMode(value);
-    this.requestUpdate('renderMode', old);
+    // From markup any string, and null when the attribute is removed.
+    this._request('renderMode', normalizeRenderMode(value));
   }
-  private _renderMode: RenderMode = 'waveform';
 
-  /** This track's spectrogram settings; a field it does not give comes from the editor's. */
-  @property({ attribute: false }) spectrogramConfig: SpectrogramConfig | null = null;
+  /**
+   * This track's spectrogram settings; a field it does not give comes from the
+   * editor's. Live: the arrangement's value, and a set is an undo step (give a
+   * new object: a changed field of the one it has is not seen).
+   */
+  @property({ attribute: false, noAccessor: true })
+  get spectrogramConfig(): SpectrogramConfig | null {
+    return this._linked('spectrogramConfig');
+  }
+  set spectrogramConfig(value: SpectrogramConfig | null) {
+    this._request('spectrogramConfig', value ?? null);
+  }
 
-  /** This track's spectrogram colour map; `null`: the editor's. */
-  @property({ attribute: false }) spectrogramColorMap: ColorMapValue | null = null;
+  /** This track's spectrogram colour map; `null`: the editor's. Live, as `spectrogramConfig`. */
+  @property({ attribute: false, noAccessor: true })
+  get spectrogramColorMap(): ColorMapValue | null {
+    return this._linked('spectrogramColorMap');
+  }
+  set spectrogramColorMap(value: ColorMapValue | null) {
+    this._request('spectrogramColorMap', value ?? null);
+  }
 
   readonly trackId = createTrackId();
 
@@ -423,10 +441,9 @@ export class DawTrackElement extends LitElement {
       return;
     }
 
-    // The names go in the event (#843): the editor's _onTrackUpdate takes
-    // renderMode, the two spectrogram settings and src only when they are among
-    // them. The mix and the name do not go through this event: their setters
-    // ask the editor directly (#848).
+    // The names go in the event (#843): the editor's _onTrackUpdate takes src
+    // when it is among them. The others do not go through this event: their
+    // setters ask the editor directly (#848).
     const trackChanged = TRACK_PROPS.filter((p) => changed.has(p as keyof this));
 
     if (trackChanged.length > 0) {

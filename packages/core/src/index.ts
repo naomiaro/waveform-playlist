@@ -22,6 +22,7 @@ export { warnOfOldTicks } from './oldTicks';
 export * from './spectrogramCanvasId';
 export * from './spectrogramLayers';
 export * from './spectrogramSettings';
+export * from './trackView';
 // Named, not `export *`: `fades.ts` also holds what `clipFades.ts` shares with it.
 export {
   linearCurve,

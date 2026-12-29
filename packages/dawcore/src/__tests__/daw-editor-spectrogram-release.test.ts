@@ -10,6 +10,7 @@
 // clip it does not hold, as the real one warns about it ("unknown clip").
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { ClipRegistration, SpectrogramTrackSettings } from '@dawcore/spectrogram';
+import { createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import {
   appendTrackElement,
@@ -63,6 +64,11 @@ function heldParts() {
   );
 }
 
+/** How a track is drawn, as `editor.tracks` lists it. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const modeOf = (editor: any, id: string) =>
+  editor.tracks.find((t: { trackId: string }) => t.trackId === id)?.renderMode;
+
 const clipOf = (id: string, start: number) => ({
   id,
   start,
@@ -95,8 +101,8 @@ async function twoTracks(spec: string, wave: string) {
       .some((t: any) => t.clips.some((c: any) => !c.audioBuffer));
   for (let i = 0; i < 50 && unloaded(); i++) await tick();
   const [t1, t2] = editor._arrangement.getTracks();
-  expect(editor._renderModeOf(t1.id)).toBe('spectrogram');
-  expect(editor._renderModeOf(t2.id)).toBe('waveform');
+  expect(modeOf(editor, t1.id)).toBe('spectrogram');
+  expect(modeOf(editor, t2.id)).toBe('waveform');
   const A = clipOf('A', 0);
   const B = clipOf('B', 5);
   const on = (ids: string) => [A, B].filter((c) => ids.includes(c.id));
@@ -183,7 +189,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     const trackEls = editor.querySelectorAll('daw-track');
     trackEls[1].renderMode = 'spectrogram';
     await settle(editor);
-    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
+    expect(modeOf(editor, t2.id)).toBe('spectrogram');
 
     editor._arrangement.setTracks([
       { ...editor._arrangement.getTracks()[0], clips: [] },
@@ -260,21 +266,176 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     expect(orchestrator.unknown).toEqual([]);
   });
 
-  it("a render mode is the editor's, not an undo step: undo and redo leave it and what is held", async () => {
+  it('a render mode is an undo step: what is drawn and held follows Undo and Redo', async () => {
     const { editor, t1, t2 } = await twoTracks('A', 'B');
-    editor._arrangement.updateTrack(t2.id, (x: typeof t2) => ({ ...x, name: 'renamed' }));
-    await settle(editor);
-
     editor.updateTrack(t2.id, { renderMode: 'spectrogram' });
     await settle(editor);
     editor._arrangement.undo();
     await settle(editor);
-    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
-    expect(Object.keys(heldParts()).sort()).toEqual(['A', 'B']);
+    expect(modeOf(editor, t2.id)).toBe('waveform');
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000] });
     editor._arrangement.redo();
     await settle(editor);
-    expect(editor._renderModeOf(t2.id)).toBe('spectrogram');
+    expect(modeOf(editor, t2.id)).toBe('spectrogram');
     expect(heldParts()).toEqual({ A: [t1.id, 0, 48000], B: [t2.id, 0, 48000] });
+    expect(orchestrator.unknown).toEqual([]);
+  });
+
+  it('the last spectrogram undone and redone in one task keeps the canvases it is drawn on', async () => {
+    const { editor, t1 } = await twoTracks('A', 'B');
+    const controller = editor._spectrogramController;
+    editor.updateTrack(t1.id, { renderMode: 'waveform' });
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(editor._spectrogramController).toBe(controller);
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000] });
+
+    editor.updateTrack(t1.id, { renderMode: 'waveform' });
+    await settle(editor);
+    expect(editor._spectrogramController).toBeNull();
+  });
+
+  it('an arrangement handed in is drawn with the render mode and the settings of its tracks', async () => {
+    const { editor, t1 } = await twoTracks('A', 'B');
+    const track = (id: string, more: object) => ({
+      ...createTrack({ name: id, clips: [clipOf('clip-' + id, 0)] }),
+      ...more,
+      id,
+    });
+    const tracks = [
+      track('s', {
+        renderMode: 'spectrogram',
+        spectrogramConfig: { fftSize: 512 },
+        spectrogramColorMap: 'magma',
+      }),
+      track('w', {}),
+      track('b', { renderMode: 'both' }),
+    ];
+    vi.mocked(console.warn).mockClear();
+    editor.arrangement = createArrangement({ tracks });
+    await settle(editor);
+    const told = vi.mocked(console.warn).mock.calls.map((c) => String(c[0]));
+    expect(told).toEqual([expect.stringContaining('render-mode="both"')]);
+    expect(editor.tracks.map((t: { renderMode: string }) => t.renderMode)).toEqual([
+      'spectrogram',
+      'waveform',
+      'spectrogram',
+    ]);
+    expect(editor.tracks[0]).toMatchObject({
+      spectrogramConfig: { fftSize: 512 },
+      spectrogramColorMap: 'magma',
+    });
+    expect(Object.keys(heldParts()).sort()).toEqual(['clip-b', 'clip-s']);
+    expect(Object.fromEntries(orchestrator.settings)).toEqual({
+      s: { config: { fftSize: 512 }, colorMap: 'magma' },
+    });
+    // Kept as it is for another editor that draws both.
+    expect(editor.arrangement.getTracks()[2].renderMode).toBe('both');
+
+    editor.arrangement = null;
+    await settle(editor);
+    expect(heldParts()).toEqual({ A: [t1.id, 0, 48000] });
+    expect(Object.fromEntries(orchestrator.settings)).toEqual({});
+  });
+
+  it('the settings of a track without an element come back with an Undo of removeTrack()', async () => {
+    const { editor } = await twoTracks('A', 'B');
+    const own = {
+      renderMode: 'spectrogram',
+      spectrogramConfig: { fftSize: 256 },
+      spectrogramColorMap: 'magma',
+    };
+    const id = await editor.addTrack({ ...own, clips: [{ src: '/a.opus', start: 9 }] });
+    editor.removeTrack(id);
+    await settle(editor);
+    expect(orchestrator.settings.has(id)).toBe(false);
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(editor.tracks[2]).toMatchObject({ trackId: id, ...own });
+    expect(orchestrator.settings.get(id)).toEqual({ config: { fftSize: 256 }, colorMap: 'magma' });
+
+    // Another track of that id has settings of its own: none.
+    editor._arrangement.removeTrack(id);
+    editor._arrangement.addTrack({ ...createTrack({ name: 'new' }), id });
+    await settle(editor);
+    expect(editor.tracks[2]).toMatchObject({ renderMode: 'waveform', spectrogramConfig: null });
+    expect(orchestrator.settings.has(id)).toBe(false);
+  });
+
+  it('one updateTrack is one undo step for all three, and none when nothing is drawn otherwise', async () => {
+    const { editor, t2 } = await twoTracks('A', 'B');
+    const own = {
+      renderMode: 'spectrogram',
+      spectrogramConfig: { fftSize: 256 },
+      spectrogramColorMap: 'magma',
+    };
+    editor.updateTrack(t2.id, own);
+    const tracks = editor._arrangement.getTracks();
+    editor.updateTrack(t2.id, { ...own, spectrogramConfig: { fftSize: 256 } });
+    expect(editor._arrangement.getTracks()).toBe(tracks);
+    editor._arrangement.undo();
+    expect(editor.tracks[1]).toMatchObject({
+      renderMode: 'waveform',
+      spectrogramConfig: null,
+      spectrogramColorMap: null,
+    });
+  });
+
+  it('the properties of a <daw-track> are live: read from the arrangement, an undo step each', async () => {
+    const { editor, t1, t2 } = await twoTracks('A', 'B');
+    const [first, second] = editor.querySelectorAll('daw-track');
+    editor.updateTrack(t1.id, {
+      spectrogramConfig: { fftSize: 256 },
+      spectrogramColorMap: 'magma',
+    });
+    expect(first.spectrogramConfig).toEqual({ fftSize: 256 });
+    expect(first.spectrogramColorMap).toBe('magma');
+    editor.updateTrack(t2.id, { renderMode: 'spectrogram' });
+    expect(second.renderMode).toBe('spectrogram');
+    expect(second.getAttribute('render-mode')).toBe('waveform');
+
+    second.spectrogramConfig = { fftSize: 1024 };
+    expect(editor.tracks[1].spectrogramConfig).toEqual({ fftSize: 1024 });
+    second.renderMode = 'waveform';
+    editor._arrangement.undo();
+    expect([second.renderMode, second.spectrogramConfig]).toEqual([
+      'spectrogram',
+      { fftSize: 1024 },
+    ]);
+    editor._arrangement.undo();
+    expect([second.renderMode, second.spectrogramConfig]).toEqual(['spectrogram', null]);
+  });
+
+  it('a set on a <daw-track> while an arrangement handed in is played warns and changes nothing', async () => {
+    const { editor } = await twoTracks('A', 'B');
+    const handed = createArrangement({ tracks: [createTrack({ name: 'App' })] });
+    editor.arrangement = handed;
+    await settle(editor);
+    const el = editor.querySelector('daw-track');
+    const warn = vi.mocked(console.warn);
+    warn.mockClear();
+    el.renderMode = 'waveform';
+    el.spectrogramConfig = { fftSize: 256 };
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      expect.stringMatching(/renderMode = waveform changes nothing/),
+      expect.stringMatching(/spectrogramConfig = a value of type object changes nothing/),
+    ]);
+    expect(handed.canUndo).toBe(false);
+    editor.arrangement = null;
+    await settle(editor);
+    expect(el.renderMode).toBe('spectrogram');
+    expect(el.spectrogramConfig).toBeNull();
+  });
+
+  it('a change makes no call on the audio engine', async () => {
+    const { editor, t2 } = await twoTracks('A', 'B');
+    const update = vi.spyOn(editor.adapter, 'updateTrack').mockClear();
+    const set = vi.spyOn(editor.adapter, 'setTracks').mockClear();
+    editor.updateTrack(t2.id, { renderMode: 'spectrogram', spectrogramColorMap: 'magma' });
+    editor._arrangement.undo();
+    await settle(editor);
+    expect(update).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
   });
 
   it("updateTrack({ renderMode: 'both' }) on a track waiting to enter draws it as a spectrogram", async () => {
@@ -297,7 +458,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
     await settle(editor);
     for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
 
-    expect(editor._renderModeOf(id)).toBe('spectrogram');
+    expect(modeOf(editor, id)).toBe('spectrogram');
     expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
   });
 
@@ -324,7 +485,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       const id = await editor.addTrack({ renderMode: 'both', clips: [{ src: '/a.opus' }] });
       await settle(editor);
       for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
-      expect(editor._renderModeOf(id)).toBe('spectrogram');
+      expect(modeOf(editor, id)).toBe('spectrogram');
       expect(Object.values(heldParts()).map((part) => part[0])).toEqual([id]);
       expect(bothWarnings(warn)).toHaveLength(1);
     });
@@ -449,7 +610,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       const editor = await mounted();
       const id = await editor.addTrack({ kind: 'midi', renderMode: 'both', midi: { notes: [] } });
       await settle(editor);
-      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(modeOf(editor, id)).toBe('waveform');
       expect(bothWarnings(warn)).toEqual([]);
     });
 
@@ -463,7 +624,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       editor.updateTrack(id, { renderMode: 'both' });
       await entered;
       await settle(editor);
-      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(modeOf(editor, id)).toBe('waveform');
       expect(bothWarnings(warn)).toEqual([]);
     });
 
@@ -480,7 +641,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
         await settle(editor);
         expect(editor._isEntered(trackEl.trackId), 'fixture: the track entered').toBe(true);
         expect(trackEl.renderMode).toBe('both');
-        expect(editor._renderModeOf(trackEl.trackId)).toBe('waveform');
+        expect(modeOf(editor, trackEl.trackId)).toBe('waveform');
         expect(bothWarnings(warn)).toEqual([]);
       }
     );
@@ -510,7 +671,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       await settle(editor);
       for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
       expect(trackEl.renderMode).toBe('both');
-      expect(editor._renderModeOf(trackEl.trackId)).toBe('spectrogram');
+      expect(modeOf(editor, trackEl.trackId)).toBe('spectrogram');
       expect(Object.values(heldParts()).map((part) => part[0])).toEqual([trackEl.trackId]);
       for (let i = 0; i < 3; i++) void editor.tracks;
       editor.requestUpdate();
@@ -524,12 +685,12 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       const editor = await mounted();
       const trackEl = await appendTrackElement(editor, { clips: [{ src: '/a.opus' }] });
       await settle(editor);
-      expect(editor._renderModeOf(trackEl.trackId)).toBe('waveform');
+      expect(modeOf(editor, trackEl.trackId)).toBe('waveform');
       trackEl.renderMode = 'both';
       await settle(editor);
       for (let i = 0; i < 50 && orchestrator.held.size === 0; i++) await tick();
       expect(trackEl.renderMode).toBe('both');
-      expect(editor._renderModeOf(trackEl.trackId)).toBe('spectrogram');
+      expect(modeOf(editor, trackEl.trackId)).toBe('spectrogram');
       expect(Object.values(heldParts()).map((part) => part[0])).toEqual([trackEl.trackId]);
       void editor.tracks;
       await settle(editor);
@@ -542,7 +703,7 @@ describe('<daw-editor>: a clip that changes track or part', () => {
       const id = await editor.addTrack({ kind: 'midi', midi: { notes: [] } });
       await settle(editor);
       editor.updateTrack(id, { renderMode: 'both' });
-      expect(editor._renderModeOf(id)).toBe('waveform');
+      expect(modeOf(editor, id)).toBe('waveform');
       expect(bothWarnings(warn)).toEqual([]);
     });
   });
@@ -685,10 +846,11 @@ describe('<daw-editor>: a clip that leaves releases its spectrogram audio once',
       ...track,
       id: 'waveform-track',
       name: 'waveform',
+      renderMode: 'waveform',
       clips: [{ ...loose, audioBuffer: makeAudioBuffer(1, 48000) }],
     });
     await settle(editor);
-    expect(editor._renderModeOf('waveform-track')).toBe('waveform');
+    expect(modeOf(editor, 'waveform-track')).toBe('waveform');
 
     editor._arrangement.updateTrack('waveform-track', (t: typeof track) => ({
       ...t,

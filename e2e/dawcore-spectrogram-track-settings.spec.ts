@@ -18,6 +18,8 @@ interface FixturePage {
     spectrogramConfig: object | null;
     spectrogramColorMap: string | null;
     updateTrack(id: string, change: object): void;
+    undo(): void;
+    redo(): void;
   };
 }
 
@@ -120,6 +122,86 @@ test.describe(
       await expect
         .poll(() => read(page))
         .toEqual({ asked: [own, shared, shared], brightness: [255, 0, 255] });
+    });
+
+    test('Undo and Redo of how a track is drawn redraw it', async ({ page }) => {
+      await open(page);
+      const brightness = async () => (await read(page)).brightness;
+      await expect.poll(brightness).toEqual([0, 0, 0]);
+      const run = (step: string) =>
+        page.evaluate((name) => {
+          const { editor } = window as unknown as FixturePage;
+          const all = (change: object) =>
+            ['a', 'b', 'c'].forEach((id) => editor.updateTrack(id, change));
+          if (name === 'colour') editor.updateTrack('a', { spectrogramColorMap: 'igray' });
+          if (name === 'undo') editor.undo();
+          if (name === 'redo') editor.redo();
+          // The last spectrogram goes and comes back before a frame: its canvases stay.
+          if (name === 'there and back') {
+            all({ renderMode: 'waveform' });
+            for (let i = 0; i < 3; i++) editor.undo();
+            editor.updateTrack('b', { spectrogramColorMap: 'igray' });
+          }
+          if (name === 'waveforms') all({ renderMode: 'waveform' });
+        }, step);
+
+      await run('colour');
+      await expect.poll(brightness).toEqual([255, 0, 0]);
+      await run('undo');
+      await expect.poll(brightness).toEqual([0, 0, 0]);
+      await run('redo');
+      await expect.poll(brightness).toEqual([255, 0, 0]);
+      await run('there and back');
+      await expect.poll(brightness).toEqual([255, 255, 0]);
+
+      await run('waveforms');
+      await expect.poll(brightness).toEqual([]);
+      await run('undo');
+      await expect.poll(brightness).toEqual([0]);
+    });
+
+    test('an arrangement handed in is drawn with the settings of its tracks', async ({ page }) => {
+      await open(page);
+      await page.evaluate(async (src) => {
+        const { createArrangement } = await import(/* @vite-ignore */ `${src}/engine/src/index.ts`);
+        const { editor } = window as unknown as FixturePage;
+        const audioBuffer = new AudioBuffer({
+          numberOfChannels: 1,
+          sampleRate: 48000,
+          length: 96000,
+        });
+        const track = (id: string, more: object) => ({
+          id,
+          name: id,
+          kind: 'audio',
+          clips: [
+            {
+              id: `clip-${id}`,
+              start: 0,
+              offset: 0,
+              duration: 2,
+              sourceDuration: 2,
+              gain: 1,
+              audioBuffer,
+            },
+          ],
+          muted: false,
+          soloed: false,
+          volume: 1,
+          pan: 0,
+          ...more,
+        });
+        const tracks = [
+          track('x', { renderMode: 'spectrogram', spectrogramColorMap: 'igray' }),
+          track('y', {}),
+          track('z', { renderMode: 'spectrogram', spectrogramConfig: { fftSize: 256 } }),
+        ];
+        Object.assign(editor, { arrangement: createArrangement({ tracks }) });
+      }, SRC);
+      await expect.poll(async () => (await read(page)).brightness).toEqual([255, 0]);
+      const asked = await page.evaluate(() => (window as unknown as FixturePage).asked);
+      expect(asked['clip-z'].fftSize).toBe(256);
+      expect(asked['clip-y']).toBeUndefined();
     });
 
     test('a <daw-track> in the page has its own from the start', async ({ page }) => {

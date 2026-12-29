@@ -235,6 +235,23 @@ describe('a spectrogram choice is stored on the track (#814)', () => {
     });
   });
 
+  it('applying the settings the track already has is no undo step', async () => {
+    mount([
+      {
+        ...makeTrack('t1', 'spectrogram'),
+        spectrogramConfig: { fftSize: 4096 },
+        spectrogramColorMap: 'magma',
+      },
+    ]);
+    await settle();
+
+    await act(async () =>
+      integration().setTrackSpectrogramConfig('t1', { fftSize: 4096 }, 'magma')
+    );
+
+    expect(arrangement().canUndo).toBe(false);
+  });
+
   it('applying settings without a colour map keeps the track’s own', async () => {
     mount([{ ...makeTrack('t1', 'spectrogram'), spectrogramColorMap: 'inferno' }]);
     await settle();

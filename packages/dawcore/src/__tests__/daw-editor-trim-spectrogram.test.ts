@@ -95,9 +95,11 @@ async function mounted({ tempo = false, two = false, long = 0 } = {}) {
     audioBuffer: makeAudioBuffer(long + 5),
   });
   const other = createClipFromSeconds({ start: 10, duration: 2, audioBuffer: makeAudioBuffer(5) });
-  const track = createTrack({ name: 's', clips: two ? [clip, other] : [clip] });
-  editor.arrangement.addTrack(track);
-  await editor.updateTrack(track.id, { renderMode: 'spectrogram' });
+  const clips = two ? [clip, other] : [clip];
+  editor.arrangement.addTrack({
+    ...createTrack({ name: 's', clips }),
+    renderMode: 'spectrogram',
+  });
   const settled = async () => {
     await tick(3);
     await editor.updateComplete;

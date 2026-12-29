@@ -955,7 +955,7 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
 
 A track's own `spectrogramConfig` counts for the fields it gives, and the `config` of `<SpectrogramProvider>` for the others, as in `<daw-editor>`. Before, a track with a config of its own took none of the provider's fields: what it left out was the default.
 
-A track that gives an `fftSize` and no `hopSize` still has a hop size of a quarter of that, whatever the provider's is. The settings dialog stores on the track what differs from the provider's settings; before, it stored every field its config had. A number field the user empties goes back to the provider's value; without one it goes back to the default, as before.
+A track that gives an `fftSize` and no `hopSize` still has a hop size of a quarter of that, whatever the provider's is. The settings dialog stores on the track what differs from the provider's settings; before, it stored every field its config had. A number field the user empties goes back to the provider's value; without one it goes back to the default, as before. `setTrackSpectrogramConfig()` with the settings the track already has makes no undo step.
 
 **Find:** tracks with a config of their own, under a provider with a `config`:
 
