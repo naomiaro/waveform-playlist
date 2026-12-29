@@ -222,6 +222,28 @@ describe('the drags of the loop region', () => {
     expect(end.className).toBe(idle);
   });
 
+  it('a marker looks held in every drag, also after a lost release', () => {
+    const container = mount([]);
+    const press = { button: 0, buttons: 1, clientX: 500 };
+    const [start, end] = ['start', 'end'].map((edge) => handleOf(container, edge));
+    const idle = [start.className, end.className];
+    fireEvent.mouseDown(start, press);
+    fireEvent.mouseUp(document, { clientX: 500 });
+    fireEvent.mouseDown(start, press);
+    expect(start.className).not.toBe(idle[0]);
+    fireEvent.mouseDown(end, press);
+    expect(start.className).toBe(idle[0]);
+    expect(end.className).not.toBe(idle[1]);
+  });
+
+  it.each([
+    [NaN, NaN],
+    [0, NaN],
+  ])('nothing is drawn from %s to %s', (startPosition, endPosition) => {
+    const container = mount([], { startPosition, endPosition });
+    expect(handleOf(container, 'start')).toBeNull();
+  });
+
   it('a marker looks held until the release, also when the app throws there', () => {
     const told: [number, number][] = [];
     const container = mount(told, {

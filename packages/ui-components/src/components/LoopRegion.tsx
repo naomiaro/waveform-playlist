@@ -214,7 +214,6 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
       if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      setDraggingMarker(marker);
       dragStartX.current = e.clientX;
       dragStartPosition.current = marker === 'start' ? startPosition : endPosition;
 
@@ -234,6 +233,8 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
       };
 
       followMouse(e.clientX, moveTo, () => setDraggingMarker(null));
+      // After it: it ends the drag before this one, which sets `null`.
+      setDraggingMarker(marker);
     },
     [
       startPosition,
@@ -281,7 +282,8 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
     [startPosition, endPosition, minPosition, maxPosition, onLoopRegionMove, followMouse]
   );
 
-  if (width <= 0) {
+  // Written so that a position that is `NaN` draws nothing either.
+  if (!(width > 0)) {
     return null;
   }
 
