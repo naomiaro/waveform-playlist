@@ -80,21 +80,26 @@ describe('a snapped move on even bars', () => {
         const drawn = evenBars(tempos, samplesPerPixel);
         for (let beat = 5; beat < 45; beat++) {
           const line = tempo.beatToSeconds(beat);
-          const at = tempo.beatToSeconds(beat - 2.3);
-          const a = clip('a', at, 0.3);
-          const b = clip('b', line, 1);
-          const arrangement = createArrangement();
-          arrangement.setMusicalTime({ tempos, meters: [] });
-          arrangement.addTrack({ ...track('t', [a, b]), timebase: 'seconds' });
-          const modifier = new ClipCollisionModifier({} as never, { arrangement, axis: drawn });
-          // The end of `a` to the line, as a snap of an app's own asks.
-          const x = drawn.pixelAtSeconds(line - a.duration) - drawn.pixelAtSeconds(a.start);
-          const held = modifier.apply(dragOf(x, { clipId: 'a', trackId: 't' }));
-          arrangement.moveClip('a', moveDeltaSeconds(held.x, drawn, a.start));
-          const [moved, neighbour] = arrangement.getTracks()[0].clips;
-          expect(clipEndUnits(moved as typeof a), `${samplesPerPixel} ${beat}`).toBe(
-            clipTimeUnits(neighbour.start!)
-          );
+          // To the right up to where `b` begins, to the left up to where it ends.
+          for (const isRight of [true, false]) {
+            const at = tempo.beatToSeconds(isRight ? beat - 2.3 : beat + 2.3);
+            const a = clip('a', at, 0.3);
+            const b = isRight ? clip('b', line, 1) : clip('b', line - 0.5, 0.5);
+            const arrangement = createArrangement();
+            arrangement.setMusicalTime({ tempos, meters: [] });
+            arrangement.addTrack({ ...track('t', [a, b]), timebase: 'seconds' });
+            const modifier = new ClipCollisionModifier({} as never, { arrangement, axis: drawn });
+            // An end of `a` to the line, as a snap of an app's own asks.
+            const to = isRight ? line - a.duration : line;
+            const x = drawn.pixelAtSeconds(to) - drawn.pixelAtSeconds(a.start);
+            const held = modifier.apply(dragOf(x, { clipId: 'a', trackId: 't' }));
+            arrangement.moveClip('a', moveDeltaSeconds(held.x, drawn, a.start));
+            const clips = arrangement.getTracks()[0].clips as (typeof a)[];
+            const [first, second] = [...clips].sort((one, other) => one.start - other.start);
+            expect(clipEndUnits(first), `${samplesPerPixel} ${beat} ${isRight}`).toBe(
+              clipTimeUnits(second.start)
+            );
+          }
         }
       }
     }
