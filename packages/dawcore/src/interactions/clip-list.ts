@@ -26,10 +26,10 @@ import { clipFacts, clipRows, createClipEditing } from '@waveform-playlist/engin
 import type { Arrangement, ClipEdit, ClipStepView } from '@waveform-playlist/engine';
 import type { DawClipMoveDetail, DawClipTrimDetail } from '../events';
 import type { ClipControlsHost } from './clip-controls-host';
-import { watchClipBox, type ClipBoxHost } from './drag-watch';
+import { watchClipBox, type ZoomHost } from './drag-watch';
 import { isSnapping, snapSecondsAt, type SnapHost } from './snap-position';
 
-export interface ClipListHost extends SnapHost, ClipBoxHost {
+export interface ClipListHost extends SnapHost, ZoomHost {
   readonly arrangement: Arrangement;
   readonly shadowRoot: ShadowRoot | null;
   readonly _announcements: Announcer;

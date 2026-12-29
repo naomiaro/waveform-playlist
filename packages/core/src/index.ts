@@ -111,7 +111,7 @@ export { sameSegments, segmentPosition } from './clipSegments';
 export * from './segmentPeaks';
 export * from './drawnFades';
 export type { ClipSegment } from './clipSegments';
-export { firstTempoZoom, secondsMoved, timeAxis } from './timelineAxis';
+export { firstTempoZoom, isMovedOnAxis, isSameZoom, secondsMoved, timeAxis } from './timelineAxis';
 export type { TimelineAxis, TimelineAxisKind, TimelineAxisView } from './timelineAxis';
 export { beatsAxis } from './beatsAxis';
 export * from './noteBoxes';

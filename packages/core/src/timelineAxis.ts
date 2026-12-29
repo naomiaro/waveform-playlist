@@ -111,3 +111,36 @@ export const firstTempoZoom = (axis: TimelineAxis, tempos: readonly TempoChange[
   axis.timebase === 'seconds'
     ? axis.samplesPerPixel
     : (60 * axis.sampleRate) / (tempoOf({ tempos }).bpmAt(0) * axis.pixelAtBeat(1));
+
+/** Whether a pixel is as long on both: neither the zoom nor what is spaced evenly has changed. */
+export const isSameZoom = (a: TimelineAxis, b: TimelineAxis): boolean =>
+  a.timebase === b.timebase &&
+  a.samplesPerPixel / a.sampleRate === b.samplesPerPixel / b.sampleRate;
+
+/** Of a pixel: the same tempo from another formula puts a time a hair off. */
+const SAME_PIXEL = 0.1;
+
+/** Where the tempo can change under a clip: its ends, and those of its stretches. */
+function timesUnder(axis: TimelineAxis, clip: PlacedClip): number[] {
+  const segments = axis.clipSegments(clip) ?? [];
+  const { start, duration } = clip;
+  return [start, ...segments.map(({ end }) => start + end), start + duration];
+}
+
+/**
+ * Whether a clip at these times is drawn elsewhere on `now` than on `before`: at another
+ * zoom, or on even bars over another tempo. Not after a tempo change past its end. What
+ * is held over the view is let go then: it was measured in the pixels of `before`.
+ */
+export function isMovedOnAxis(clip: PlacedClip, before: TimelineAxis, now: TimelineAxis): boolean {
+  if (before === now) return false;
+  if (!isSameZoom(before, now)) return true;
+  if (now.timebase === 'seconds') return false;
+  // Between two of these times neither tempo changes: the same at them is the same between.
+  return [before, now].some((axis) =>
+    timesUnder(axis, clip).some(
+      (seconds) =>
+        !(Math.abs(now.pixelAtSeconds(seconds) - before.pixelAtSeconds(seconds)) <= SAME_PIXEL)
+    )
+  );
+}

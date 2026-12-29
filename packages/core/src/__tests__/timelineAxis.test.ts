@@ -5,7 +5,7 @@ import { clipTimelineSamples } from '../clipTime';
 import type { TempoChange } from '../musicalTime';
 import * as tempoMap from '../tempoMap';
 import { tempoOf } from '../tempoMap';
-import { secondsMoved, timeAxis } from '../timelineAxis';
+import { isMovedOnAxis, isSameZoom, secondsMoved, timeAxis } from '../timelineAxis';
 
 vi.mock('../tempoMap', async (original) => ({ ...(await original<typeof tempoMap>()) }));
 const realTempoOf = tempoOf;
@@ -171,3 +171,44 @@ describe('the stretches of many clips', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('isMovedOnAxis', () => {
+  const clip = { start: 2, duration: 1 }; // beats 4 to 6 at 120
+  const at = (tempos: TempoChange[], spp = SPP) => beatsAxis.create(view(tempos, spp));
+  const even = at([{ beat: 0, bpm: 120 }]);
+
+  it('sees another zoom and another kind of axis', () => {
+    expect(isMovedOnAxis(clip, even, at([{ beat: 0, bpm: 120 }], SPP * 2))).toBe(true);
+    expect(isMovedOnAxis(clip, even, timeAxis.create(view([])))).toBe(true);
+    expect(isSameZoom(even, timeAxis.create(view([])))).toBe(false);
+    expect(
+      isSameZoom(timeAxis.create(view([])), timeAxis.create({ ...view([]), sampleRate: 44100 }))
+    ).toBe(false);
+  });
+
+  it('sees a tempo before the clip and one under it, and none after it', () => {
+    expect(isMovedOnAxis(clip, even, at([{ beat: 0, bpm: 90 }]))).toBe(true);
+    expect(isMovedOnAxis(clip, even, at([...even4(), { beat: 5, bpm: 60 }]))).toBe(true);
+    expect(isMovedOnAxis(clip, even, at([...even4(), { beat: 6, bpm: 60 }]))).toBe(false);
+    expect(isMovedOnAxis(clip, even, at([{ beat: 0, bpm: 120 }]))).toBe(false);
+  });
+
+  it('sees a tempo that changes between the ends and leaves both where they were', () => {
+    // Beat 5 at 120 comes at 2.5 s; here half a beat late, made up for by the end.
+    const uneven = at([
+      { beat: 0, bpm: 120 },
+      { beat: 4, bpm: 60 },
+      { beat: 4.5, bpm: 180 },
+      { beat: 6, bpm: 120 },
+    ]);
+    expect(uneven.pixelAtSeconds(3)).toBeCloseTo(even.pixelAtSeconds(3), 3);
+    expect(isMovedOnAxis(clip, even, uneven)).toBe(true);
+    expect(isMovedOnAxis(clip, uneven, even)).toBe(true);
+  });
+
+  it('is not moved by a tempo where time is even', () => {
+    expect(isMovedOnAxis(clip, timeAxis.create(view([])), timeAxis.create(view(STEP)))).toBe(false);
+  });
+});
+
+const even4 = (): TempoChange[] => [{ beat: 0, bpm: 120 }];

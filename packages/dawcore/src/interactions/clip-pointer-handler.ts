@@ -23,7 +23,7 @@ import {
   trackClipSpans,
 } from '@waveform-playlist/engine';
 import type { Arrangement, ClipSpan, ClipTimes } from '@waveform-playlist/engine';
-import { watchClipBox, type ClipBoxHost } from './drag-watch';
+import { watchClipBox, type ZoomHost } from './drag-watch';
 import type {} from '../elements/daw-piano-roll';
 import type { DraggedClip } from './drag-watch';
 import { snapSecondsAt } from './snap-position';
@@ -58,7 +58,7 @@ export interface ClipPeakSlice {
 }
 
 /** Host interface required by ClipPointerHandler. */
-export interface ClipPointerHost extends ClipBoxHost {
+export interface ClipPointerHost extends SnapHost, ZoomHost {
   readonly scaleMode: 'temporal' | 'beats';
   readonly _musicalTime: MusicalTime;
   readonly interactiveClips: boolean;
