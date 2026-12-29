@@ -246,7 +246,7 @@ export interface WaveformTheme {
   spectrogramBackgroundColor?: string;
 
   /**
-   * Opacity (0 to 1) of the body of a clip whose audio is still loading
+   * Opacity (0 to 1) of the body of a clip whose audio or notes are still loading
    * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional so
    * that a complete theme object written before the key existed still
    * type-checks; without it, or with a value that is not a number from 0 to

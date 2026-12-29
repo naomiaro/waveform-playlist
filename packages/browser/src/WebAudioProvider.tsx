@@ -75,7 +75,7 @@ import { useArrangementKey } from './providerInternals/arrangementIdentity';
 /**
  * What one clip is drawn from.
  *
- * `isPlaceholder` is true for the record of a clip whose audio is still loading
+ * `isPlaceholder` is true for the record of a clip whose audio or notes are still loading
  * (`placeholderPeaks`): it is drawn without drag or trim handles, and there is
  * NO clip for it in `useTimeline().tracks`, so look it up by `clipId`,
  * never by position. Every other record has it false.

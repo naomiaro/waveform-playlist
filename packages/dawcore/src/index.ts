@@ -3,6 +3,7 @@ import './elements/daw-annotation-track';
 import './elements/daw-annotation-list';
 import './elements/daw-audio-clip';
 import './elements/daw-midi-clip';
+import './elements/daw-midi-file';
 import './elements/daw-track';
 import './elements/daw-track-name';
 import './elements/daw-remove-track-button';
@@ -36,6 +37,7 @@ export { DawAnnotationTrackElement } from './elements/daw-annotation-track';
 export { DawAnnotationListElement } from './elements/daw-annotation-list';
 export { DawAudioClipElement } from './elements/daw-audio-clip';
 export { DawMidiClipElement } from './elements/daw-midi-clip';
+export { DawMidiFileElement } from './elements/daw-midi-file';
 export { DawTrackElement } from './elements/daw-track';
 export { DawWaveformElement } from './elements/daw-waveform';
 export { DawPianoRollElement } from './elements/daw-piano-roll';
@@ -94,6 +96,8 @@ export type {
   DawTrackIdDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
+  DawMidiFileConnectedDetail,
+  DawMidiFileErrorDetail,
   DawFilesLoadErrorDetail,
   DawErrorDetail,
   DawRecordingStartDetail,

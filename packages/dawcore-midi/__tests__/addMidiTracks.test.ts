@@ -239,3 +239,170 @@ describe('addMidiTracks', () => {
     });
   });
 });
+
+describe('a song with tracks that keeps another tempo than the file', () => {
+  const at = async (bpm: number) => loadMidiTracks(new Blob([midiBytes({ tempos: [[0, bpm]] })]));
+  /** What is said when a file at `bpm` is added to a song at `own` that has a track. */
+  const said = async (own: number | null, bpm: number, options = {}, hasTrack = true) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    if (hasTrack) addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+    if (own) arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: own }], meters: [] });
+    addMidiTracks(arrangement, await at(bpm), options);
+    return warn.mock.calls.map(([message]) => String(message));
+  };
+
+  it.each([
+    ['none set', null, 120],
+    ['its own', 100, 100],
+  ])('is warned about, with %s', async (_, own, plays) => {
+    const messages = await said(own, 90);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('is at 90 bpm at beat 0');
+    expect(messages[0]).toContain(`plays at ${plays} there.`);
+    expect(messages[0]).toContain("'replace'");
+  });
+
+  it('is not when the tempos are the same, up to the rounding of the file', async () => {
+    expect(await said(90, 90)).toEqual([]);
+    for (const bpm of [70, 333, 997]) expect(await said(bpm, bpm)).toEqual([]);
+    expect(await said(null, 120)).toEqual([]);
+  });
+
+  it.each(['ifUnset', 'keep', 'replace'])('is not when %s is written', async (musicalTime) => {
+    expect(await said(null, 90, { musicalTime })).toEqual([]);
+  });
+
+  it('is not when the song has no track: its tempo was set for the file', async () => {
+    expect(await said(100, 90, {}, false)).toEqual([]);
+  });
+
+  it('is with two tempos that are close, printed as two numbers', async () => {
+    const [message] = await said(90, 90.02);
+    expect(message).toContain('is at 90.02 bpm');
+    expect(message).toContain('plays at 90 there.');
+  });
+
+  /** A song at 120 bpm that goes to 90 at beat 8 (4 s), and what is said of a file added at `start`. */
+  const saidAt = async (start: number, tempos: [number, number][]) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+    const song = [
+      { beat: 0, bpm: 120 },
+      { beat: 8, bpm: 90 },
+    ];
+    arrangement.setMusicalTime({ tempos: song, meters: [] });
+    const file = new Blob([midiBytes({ tempos })]);
+    warn.mockClear();
+    addMidiTracks(arrangement, await loadMidiTracks(file, { start }));
+    return warn.mock.calls.map(([message]) => String(message));
+  };
+
+  it('is judged where the notes are in the song, with a start too', async () => {
+    expect(await saidAt(4, [[0, 90]])).toEqual([]);
+    const [here] = await saidAt(4, [[0, 120]]);
+    expect(here).toContain('is at 120 bpm at beat 8 of the song it is added to, which plays at 90');
+    const [later] = await saidAt(3, [
+      [0, 120],
+      [960, 120],
+      [1920, 100],
+    ]);
+    expect(later).toContain('is at 120 bpm at beat 8 ');
+  });
+
+  it('is not said of a file at a tempo change of the song that lies between two beats of its grid', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+    const tempos = [
+      { beat: 0, bpm: 260.3 },
+      { beat: 19, bpm: 92 },
+    ];
+    arrangement.setMusicalTime({ tempos, meters: [] });
+    const file = new Blob([midiBytes({ tempos: [[0, 92]] })]);
+    addMidiTracks(arrangement, await loadMidiTracks(file, { start: (19 * 60) / 260.3 }));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('finds the place of a copy of what was loaded too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = new Blob([
+      midiBytes({
+        tempos: [
+          [0, 90],
+          [960, 100],
+        ],
+      }),
+    ]);
+    const messages = [];
+    for (const copied of [(l: LoadedMidi) => l, (l: LoadedMidi) => structuredClone(l)]) {
+      const arrangement = createArrangement();
+      addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+      const tempos = [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 90 },
+      ];
+      arrangement.setMusicalTime({ tempos, meters: [] });
+      warn.mockClear();
+      addMidiTracks(arrangement, copied(await loadMidiTracks(file, { start: 4 })));
+      messages.push(warn.mock.calls.map(([message]) => String(message)));
+    }
+    expect(messages[0]).toHaveLength(1);
+    expect(messages[0][0]).toContain('is at 100 bpm at beat 10 of the song');
+    expect(messages[1]).toEqual(messages[0]);
+  });
+
+  it('goes by the clips a time comes with, also when it came with others before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = new Blob([midiBytes({ tempos: [[0, 90]] })]);
+    const { musicalTime, tracks } = structuredClone(await loadMidiTracks(file, { start: 4 }));
+    const counts: number[] = [];
+    for (const added of [tracks, (await loadMidiTracks(file)).tracks]) {
+      const arrangement = createArrangement();
+      addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+      const tempos = [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 90 },
+      ];
+      arrangement.setMusicalTime({ tempos, meters: [] });
+      warn.mockClear();
+      addMidiTracks(arrangement, { tracks: added, musicalTime });
+      counts.push(warn.mock.calls.length);
+    }
+    expect(counts).toEqual([0, 1]);
+  });
+
+  it('is not said, and nothing throws, for a time that is no object', async () => {
+    const { tracks } = await loadMidiTracks(new Blob([midiBytes()]), { start: 4 });
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120));
+    addMidiTracks(arrangement, { tracks, musicalTime: 'x' } as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(2);
+  });
+
+  it('never makes a load fail that plain JavaScript gives no tempos, or tempos that are none', async () => {
+    const { tracks } = await at(120);
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120));
+    addMidiTracks(arrangement, { tracks } as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(2);
+    const tempos = [
+      { beat: 0, bpm: '100' },
+      { beat: 1, bpm: null },
+    ];
+    const odd = { tracks: (await at(120)).tracks, musicalTime: { tempos, meters: [] } };
+    addMidiTracks(arrangement, odd as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(3);
+  });
+
+  it('is when only a later tempo of the file differs', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] });
+    addMidiTracks(arrangement, await at(60), { musicalTime: 'keep' });
+    addMidiTracks(arrangement, await load());
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('is at 90 bpm at beat 2');
+  });
+});

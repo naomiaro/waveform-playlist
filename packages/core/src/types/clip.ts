@@ -220,10 +220,10 @@ export type ClipOfKind<T extends TrackClip> = T extends MidiClip ? MidiClip : Au
 export type ClipSource = string | Blob;
 
 /**
- * A clip whose audio is not loaded yet. Times are in seconds; whatever loads
- * `src` turns it into an `AudioClip` with the same times.
+ * An audio clip whose audio is not loaded yet. Times are in seconds; whatever
+ * loads `src` turns it into an `AudioClip` with the same times.
  */
-export interface LoadingClip {
+export interface LoadingAudioClip {
   /** Unique identifier for this clip */
   readonly id: ClipId;
 
@@ -247,7 +247,75 @@ export interface LoadingClip {
 
   /** Pre-computed peaks, drawn while the audio loads */
   readonly waveformData?: WaveformDataObject;
+
+  // What only a loading MIDI clip has.
+  readonly kind?: undefined;
+  readonly midiTrack?: undefined;
+  readonly startBeat?: undefined;
+  readonly durationBeats?: undefined;
+  readonly offsetBeats?: undefined;
+  readonly midiChannel?: undefined;
+  readonly midiProgram?: undefined;
 }
+
+/**
+ * A MIDI clip whose notes are not loaded yet: the arrangement reads them from
+ * the MIDI file `src` with its `loadMidiSource` and turns it into a `MidiClip`.
+ * Its times are those of a `NewMidiClip`: beats count before seconds.
+ */
+export interface LoadingMidiClip {
+  /** What tells it from a clip that loads audio. */
+  readonly kind: 'midi';
+
+  /** Unique identifier for this clip */
+  readonly id: ClipId;
+
+  /** The MIDI file */
+  readonly src: ClipSource;
+
+  /**
+   * Which track of the file, from 0, counted as `loadMidiTracks()` lists them:
+   * one for each channel and program of a track, and none without notes. Left
+   * out: the first, with a warning when the file has several.
+   */
+  readonly midiTrack?: number;
+
+  /** Position on the timeline, in seconds. Default 0. */
+  readonly start?: number;
+
+  /** Duration in seconds. Default: up to the end of the last note, at least a quarter note. */
+  readonly duration?: number;
+
+  /** Where in the notes the clip begins, in seconds. Default 0. */
+  readonly offset?: number;
+
+  /** Position on the timeline, in quarter notes. */
+  readonly startBeat?: number;
+
+  /** Duration in quarter notes. */
+  readonly durationBeats?: number;
+
+  /** Where in the notes the clip begins, in quarter notes. */
+  readonly offsetBeats?: number;
+
+  readonly name?: string;
+  readonly color?: string;
+
+  /** MIDI channel (0-indexed). Default: that of the file's track. */
+  readonly midiChannel?: number;
+
+  /** MIDI program (0-127). Default: that of the file's track. */
+  readonly midiProgram?: number;
+
+  // What only a loading audio clip has.
+  readonly gain?: undefined;
+  readonly fadeIn?: undefined;
+  readonly fadeOut?: undefined;
+  readonly waveformData?: undefined;
+}
+
+/** A clip whose audio, or whose notes, are not loaded yet. `isLoadingMidiClip` tells which. */
+export type LoadingClip = LoadingAudioClip | LoadingMidiClip;
 
 /**
  * The fields of a track that say how it is drawn or edited, not how it plays. An
@@ -287,13 +355,20 @@ export type NewTrack = Omit<ClipTrack, 'clips'> & {
 };
 
 /**
- * True for a clip whose audio is still to be loaded: it names a `src` and
+ * True for a clip whose audio or notes are still to be loaded: it names a `src` and
  * has neither an `audioBuffer` nor `midiNotes`. A clip with peaks, no audio
  * and no `src` is a loaded clip without audio.
  */
 export function isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip {
   const held = clip as Partial<TrackClip>;
   return clip.src != null && held.audioBuffer == null && held.midiNotes == null;
+}
+
+/** True for a clip whose notes are still to be loaded from a MIDI file. */
+export function isLoadingMidiClip(
+  clip: TrackClip | LoadingClip | NewMidiClip
+): clip is LoadingMidiClip {
+  return isLoadingClip(clip) && clip.kind === 'midi';
 }
 
 /** What a track holds: audio clips or MIDI clips. A track never holds both. */

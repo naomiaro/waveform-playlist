@@ -16,6 +16,7 @@ import type {
   ArrangementTrack,
   AudioClip,
   ClipSource,
+  LoadingAudioClip,
   LoadingClip,
   TrackClip,
   WaveformDataObject,
@@ -48,7 +49,11 @@ function clip(id: string, startSample: number, durationSamples = SECOND): AudioC
   };
 }
 
-const loading = (id: string, start: number, extra: Partial<LoadingClip> = {}): LoadingClip => ({
+const loading = (
+  id: string,
+  start: number,
+  extra: Partial<LoadingAudioClip> = {}
+): LoadingClip => ({
   id,
   src: `${id}.opus`,
   start,

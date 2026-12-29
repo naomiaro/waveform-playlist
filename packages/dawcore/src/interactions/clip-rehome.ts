@@ -7,7 +7,7 @@
  */
 import { assertClipsOfTrackKind, callPastAdapter } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { isMidiClip, trackKind } from '@waveform-playlist/core';
+import { clipKind, trackKind } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   NewTrack,
@@ -71,7 +71,7 @@ export function moveClipToTrack(
   const kindError = clipKindError(
     to.name || 'Untitled',
     toKind,
-    isMidiClip(clip),
+    clipKind(clip) === 'midi',
     clip.name || clipId
   );
   if (kindError) return kindError;
@@ -149,7 +149,7 @@ function entryError(to: ArrangementTrack, clips: readonly AnyClip[], clip: AnyCl
   const label = clip.name || clip.id;
   const others = clips.filter((c) => c.id !== clip.id);
   return (
-    clipKindError(trackName, trackKind(to), isMidiClip(clip), label) ??
+    clipKindError(trackName, trackKind(to), clipKind(clip) === 'midi', label) ??
     clipOverlapError(trackName, others, clip, label)
   );
 }

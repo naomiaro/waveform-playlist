@@ -7,11 +7,13 @@
  */
 
 import {
+  beatOfUnits,
   beatUnits,
   clipDurationUnits,
   clipEndUnits,
   clipTimeSeconds,
   clipTimeUnits,
+  isLoadingMidiClip,
   isMidiClip,
   midiNotesEndBeat,
   validMidiNotes,
@@ -20,6 +22,7 @@ import type {
   ArrangementTrack,
   ClipId,
   LoadingClip,
+  LoadingMidiClip,
   MidiClip,
   MidiNoteData,
   NewMidiClip,
@@ -38,7 +41,7 @@ const QUARTER = beatUnits(1);
 
 /** A clip that says another time in seconds than its beats do, which count: which field is not read. */
 export interface IgnoredTime {
-  readonly clip: { readonly id: ClipId; readonly midiNotes?: unknown };
+  readonly clip: TrackClip | LoadingClip;
   readonly field: 'start' | 'duration';
   /** The seconds it said. */
   readonly seconds: number;
@@ -95,6 +98,26 @@ function clipOnSpan(clip: NewMidiClip, span: MidiSpan, tempo: SongTempo): MidiCl
   };
 }
 
+/**
+ * A MIDI clip that is still loading, with its times in a song at this tempo: its
+ * beats count, as for one with notes. Without a length it has none until its
+ * notes are there. Always a new object, as `MidiClips.at` makes.
+ */
+export function loadingMidiClipAt(clip: LoadingMidiClip, tempo: SongTempo): LoadingMidiClip {
+  const { duration: _duration, durationBeats: _durationBeats, ...open } = clip;
+  const hasLength = clip.duration != null || clip.durationBeats != null;
+  const span = spanOfNew({ ...clip, midiNotes: [], src: undefined }, tempo);
+  const { duration, durationBeats, ...place } = timesOfSpan(span, tempo);
+  return { ...open, ...place, ...(hasLength && { duration, durationBeats }) };
+}
+
+/** `clip` ending `durationBeats` after its start, at this tempo. */
+export const midiClipOfLength = (
+  clip: MidiClip,
+  durationBeats: number,
+  tempo: SongTempo
+): MidiClip => midiClipAt({ ...clip, durationBeats: beatOfUnits(beatUnits(durationBeats)) }, tempo);
+
 /** Where a new MIDI clip will be in a song at this tempo, with all its times: what `addTrack` makes of it. */
 export const midiClipAt = (clip: NewMidiClip, tempo: SongTempo): MidiClip =>
   clipOnSpan(clip, spanOfNew(clip, tempo), tempo);
@@ -106,7 +129,7 @@ export class MidiClips {
    */
   private readonly _validNotes = new WeakMap<readonly MidiNoteData[], readonly MidiNoteData[]>();
   /** The clips made here: one from before a tempo change has old seconds, which nobody changed. */
-  private readonly _own = new WeakSet<NewMidiClip>();
+  private readonly _own = new WeakSet<NewMidiClip | LoadingMidiClip>();
 
   /**
    * The clip at another tempo: on its beats. Always a new object: its notes may
@@ -116,8 +139,13 @@ export class MidiClips {
     return this.own(midiClipAt(clip, tempo));
   }
 
+  /** `at` for a clip that is still loading. */
+  loadingAt(clip: LoadingMidiClip, tempo: SongTempo): LoadingMidiClip {
+    return this.own(loadingMidiClipAt(clip, tempo));
+  }
+
   /** `clip` is one the arrangement holds. */
-  own(clip: MidiClip): MidiClip {
+  own<T extends MidiClip | LoadingMidiClip>(clip: T): T {
     this._own.add(clip);
     return clip;
   }
@@ -135,10 +163,13 @@ export class MidiClips {
   ): ArrangementTrack {
     const clips = track.clips.map((clip) => {
       const was = held.get(clip.id);
-      if (!isMidiClip(clip) || was === clip) return clip as TrackClip | LoadingClip;
-      const next = this._enterClip(clip, tempo);
+      if (was === clip) return was;
+      const isLoading = isLoadingMidiClip(clip);
+      if (!isLoading && !isMidiClip(clip)) return clip as TrackClip | LoadingClip;
+      const next = isLoading ? this.loadingAt(clip, tempo) : this.enterClip(clip, tempo);
       if (ignore && !this._own.has(clip)) {
-        const source = was && isMidiClip(was) ? was : copiedFrom(clip, held);
+        const isMidi = was && (isMidiClip(was) || isLoadingMidiClip(was));
+        const source = isMidi ? was : isLoading ? undefined : copiedFrom(clip, held);
         if (source) ignoredTimes(clip, source, next).forEach(ignore);
       }
       return next;
@@ -146,7 +177,8 @@ export class MidiClips {
     return { ...track, clips };
   }
 
-  private _enterClip(given: NewMidiClip, tempo: SongTempo): MidiClip {
+  /** A clip that comes in with its notes: those it can hold, and none of an audio clip's fields. */
+  enterClip(given: NewMidiClip, tempo: SongTempo): MidiClip {
     // A gain or a fade given from plain JavaScript is not kept: nothing plays it.
     const { gain: _gain, fadeIn: _fadeIn, fadeOut: _fadeOut, ...clip } = given;
     return this.at({ ...clip, midiNotes: this._checked(given.midiNotes) }, tempo);
@@ -179,14 +211,18 @@ function copiedFrom(given: NewMidiClip, held: HeldClips): MidiClip | undefined {
 }
 
 /** The times in seconds that `given` changed alone: its beats are those of the clip that was there. */
-function ignoredTimes(given: NewMidiClip, was: MidiClip, next: MidiClip): IgnoredTime[] {
+function ignoredTimes(
+  given: NewMidiClip | LoadingMidiClip,
+  was: MidiClip | LoadingMidiClip,
+  next: MidiClip | LoadingMidiClip
+): IgnoredTime[] {
   const times: IgnoredTime[] = [];
   const { start, startBeat, duration, durationBeats } = given;
   if (
     start != null &&
     startBeat != null &&
     isSameBeat(startBeat, was.startBeat) &&
-    clipTimeUnits(start) !== clipTimeUnits(next.start)
+    clipTimeUnits(start) !== clipTimeUnits(next.start ?? 0)
   ) {
     times.push({
       clip: next,
@@ -200,7 +236,8 @@ function ignoredTimes(given: NewMidiClip, was: MidiClip, next: MidiClip): Ignore
     duration != null &&
     durationBeats != null &&
     isSameBeat(durationBeats, was.durationBeats) &&
-    clipDurationUnits({ start: next.start, duration }) !== clipDurationUnits(next)
+    clipDurationUnits({ start: next.start ?? 0, duration }) !==
+      clipDurationUnits({ start: next.start ?? 0, duration: next.duration ?? 0 })
   ) {
     times.push({
       clip: next,

@@ -97,7 +97,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
       const trackId = await editor.addTrack({ name: 'Keys', midi: { notes } });
       let message = 'resolved';
       try {
-        await editor.addClip(trackId, { src: '/media/audio/refused-take.opus' });
+        await editor.addClip(trackId, { src: '/media/audio/refused-take.opus', gain: 0.5 });
       } catch (err) {
         message = String((err as Error)?.message ?? err);
       }
@@ -105,7 +105,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
       return { message, clipCount: engineTrack.clips.length };
     }, NOTES);
 
-    expect(result.message).toContain('src is a field of an audio clip');
+    expect(result.message).toContain('gain is a field of an audio clip');
     expect(result.clipCount).toBe(1);
     expect(audioRequests).toEqual([]);
   });

@@ -5,7 +5,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 ## Features
 
 - **Pure Web Components** — Works with vanilla HTML, React, Vue, Svelte, or any framework
-- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>` and `<daw-midi-clip>` elements define your timeline in HTML
+- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>` and `<daw-midi-file>` elements define your timeline in HTML
 - **Canvas waveforms** — Chunked rendering with virtual scrolling for large timelines
 - **Drag interactions** — Move clips, trim boundaries, split at playhead
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
@@ -14,7 +14,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 - **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), cancelable clip creation; takes start at rest, land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
 - **Pre-computed peaks** — Instant waveform rendering from `.dat` files before audio decodes
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
-- **MIDI file loading** — `editor.loadMidi(urlOrFile)` parses a `.mid` file into piano-roll tracks via the optional `@dawcore/midi` peer
+- **MIDI files** — `<daw-midi-file src>` adds every track of a `.mid` file, `<daw-midi-clip src midi-track>` plays one of them, and `editor.loadMidi(urlOrFile)` loads a file from a script, via the optional `@dawcore/midi` peer
 - **Spectrogram rendering** — `<daw-track render-mode="spectrogram">` renders FFT spectrograms via `@dawcore/spectrogram`
 - **Track controls** — Volume, pan, mute, solo per track in the editor's strip, and `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` anywhere on the page (linked by `for`), or in a track's own controls row (`slot="controls"` inside the `<daw-track>`, linked by nesting), each control named by control and track; every word can be translated with `editor.trackControlStrings`
 - **Effects chains** — Per-track and master effect chains with built-in `native-*` effects, WAM 2.0 plugins via `@dawcore/wam`, and in-browser-compiled Faust DSP via `@dawcore/faust`. See [Effects](#effects).
@@ -49,7 +49,7 @@ npm install @waveform-playlist/playout tone  # Tone.js
 Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use. Recording needs nothing more: `@waveform-playlist/worklets` (the recording processor and the peaks worker) is a dependency of `@dawcore/components` and comes with it.
 
 ```bash
-npm install @dawcore/midi                # editor.loadMidi()
+npm install @dawcore/midi                # MIDI files: <daw-midi-file>, <daw-midi-clip src>, editor.loadMidi()
 npm install @dawcore/wam                 # WAM 2.0 plugins (addWamPlugin) + generic effect GUIs
 npm install @dawcore/faust @dawcore/wam  # in-browser Faust compilation (addFaustEffect)
 ```
@@ -190,7 +190,29 @@ This adds a MIDI track with one clip that holds the notes, and creates no elemen
 </script>
 ```
 
-To add a MIDI clip to a track that is there, call `editor.addClip(trackId, { midiNotes, start, duration })`: the track decides which kind of clip the call takes (`MidiClipConfig`, or `AudioClipConfig` with a `src`). `start`, `duration` and `offset` are seconds, which the arrangement turns into beats at the song's tempos; without a `duration` the clip ends with its last note, and is at least one quarter note long. A MIDI clip has no gain and no fades: its loudness is the track's volume and the velocity of each note. In `editor.tracks`, a clip with `midiNotes` is a MIDI clip. Nothing is fetched or decoded for it. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); a trim keeps the notes too, and draws and plays those inside the clip; a right edge can go on past the last note.
+### MIDI files in the page
+
+With `@dawcore/midi` installed, a page declares a MIDI file as it declares an audio file. `<daw-midi-file>` adds all of it, one track for each part, whatever is in the file:
+
+```html
+<daw-editor>
+  <daw-midi-file src="/song.mid"></daw-midi-file>
+</daw-editor>
+```
+
+A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that have notes; without it the clip plays the first, and, when there are several, a warning lists them all by number and name:
+
+```html
+<daw-track kind="midi" name="Bass">
+  <daw-midi-clip src="/song.mid" midi-track="1" start="2"></daw-midi-clip>
+</daw-track>
+```
+
+`<daw-midi-file>` gives a song with no other track the tempos of the file, unless the song has its own (`bpm` on the editor). Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. With no `musical-time` written, a console warning says so when the file sets another tempo. A clip never sets the tempo.
+
+### MIDI clips from a script
+
+To add a MIDI clip to a track that is there, call `editor.addClip(trackId, { midiNotes, start, duration })`, or `{ src, midiTrack, start }` for a MIDI file: the track decides which kind of clip the call takes (`MidiClipConfig`, or `AudioClipConfig` with a `src`). `start`, `duration` and `offset` are seconds, which the arrangement turns into beats at the song's tempos; without a `duration` the clip ends with its last note, and is at least one quarter note long. A MIDI clip has no gain and no fades: its loudness is the track's volume and the velocity of each note. In `editor.tracks`, a clip with `midiNotes` is a MIDI clip. Nothing is fetched for one with notes. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); a trim keeps the notes too, and draws and plays those inside the clip; a right edge can go on past the last note.
 
 **Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-background` (default `#1a1a2e`), and `--daw-piano-roll-selected-background` (default `#202832`), the background on the selected track; the notes keep their colour.
 
@@ -617,7 +639,7 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 Methods:
 
 - Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`). During a take `pause()`, `stop()` and `togglePlayPause()` end and save it, and the playhead cannot be moved ([Recording](#recording))
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); `loadMidi` gives an editor with no tracks the tempos and time signatures of the file that it has not set, which is an undo step of its own before the tracks (`options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default; the notes follow the song's tempo), and resolves to `{ trackIds, musicalTime, durationBeats, name }`; the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); `loadMidi` gives an editor with no tracks the tempos and time signatures of the file that it has not set, which is an undo step of its own before the tracks (`options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default; left out, a console warning says so when the file sets a tempo where a song with tracks has another; the notes follow the song's tempo), and resolves to `{ trackIds, musicalTime, durationBeats, name }`; the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Screen readers: `announce(message, options?)` says a message of your own (`{ assertive: true }` interrupts: for failures only); the editor announces its edits, loads, stops, exports and takes itself
@@ -665,7 +687,8 @@ Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`
 The clip elements: declarative clip data, one element per kind of clip. Both have the attributes `start`, `duration`, `offset`, `name` and `color`.
 
 - `<daw-audio-clip>`, in an audio track: also `src` (required), `peaks-src`, `gain`, `fade-in`, `fade-out`, `fade-in-type` and `fade-out-type`.
-- `<daw-midi-clip>`, in a `<daw-track kind="midi">`: also `midi-channel` and `midi-program`, and the JS-only property `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). It loads no file: use `editor.loadMidi()`.
+- `<daw-midi-clip>`, in a `<daw-track kind="midi">`: also `midi-channel` and `midi-program`, and the JS-only property `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). With `src`, a MIDI file, and `midi-track` (from 0, the tracks that have notes) it loads its notes from the file.
+- `<daw-midi-file>`, beside the `<daw-track>` elements: every track of the MIDI file `src`, with `start` (seconds) and `musical-time` (`ifUnset`, `replace` or `keep`). JS: `trackIds`, `retry()`. Events: `daw-midi-file-ready`, `daw-midi-file-error`. See [COMPONENTS.md](./COMPONENTS.md#daw-midi-file).
 
 The properties of these attributes and `midiNotes`, except `src`, `peaksSrc` and `color`, read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a clip element is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
 
@@ -877,17 +900,18 @@ There is no `<daw-clip>` any more. One left in a page is a plain element: its cl
 
 Each element has the fields of its kind only:
 
-| Field                                                                                            | `<daw-audio-clip>`, `AudioClipConfig` | `<daw-midi-clip>`, `MidiClipConfig` |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------- | ----------------------------------- |
-| `start`, `duration`, `offset`, `name`                                                            | yes                                   | yes                                 |
-| `src`, `peaksSrc`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType` and their attributes | yes (`src` is required)               | no                                  |
-| `midiNotes`, `midiChannel`, `midiProgram` and their attributes                                   | no                                    | yes                                 |
+| Field                                                                                     | `<daw-audio-clip>`, `AudioClipConfig` | `<daw-midi-clip>`, `MidiClipConfig` |
+| ----------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------- |
+| `start`, `duration`, `offset`, `name`                                                     | yes                                   | yes                                 |
+| `src` and its attribute                                                                   | yes (required)                        | yes: a MIDI file                    |
+| `peaksSrc`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType` and their attributes | yes                                   | no                                  |
+| `midiNotes`, `midiTrack`, `midiChannel`, `midiProgram` and their attributes               | no                                    | yes                                 |
 
 - **A MIDI clip has no gain and no fades.** In 0.0.40 a gain below 1 or a fade on one was kept and changed nothing you could hear. Set the track's `volume`, or the `velocity` of the notes.
 - **A field of the other kind is refused**, with a message that names it (`null` counts as not given). `addClip()` rejects. `addTrack()` adds the track without that clip and sends `daw-clip-error`. `updateClip()` changes nothing, not even the other fields of the call, and warns. In 0.0.40 `addTrack()` took a config with both `src` and `midiNotes` as an audio clip.
-- **`addClip()` takes MIDI clips.** On a MIDI track, give it `midiNotes`; the promise resolves once the clip is in the arrangement, with no `daw-clip-ready` (nothing is loaded).
-- **A `<daw-audio-clip>` with no `src` is refused** with `daw-clip-error`. A `<daw-midi-clip>` with no notes is an empty MIDI clip. A `src` attribute it has when it enters is ignored with a warning (use `editor.loadMidi()`).
-- **`editor.tracks` lists clips in two shapes.** A MIDI clip has `midiNotes` (an empty array when it has none, no longer `null`), `midiChannel` and `midiProgram`; an audio clip has `src`, `peaksSrc`, `gain` and the fades. The fields of the other kind are absent. `clip.midiNotes != null` tells them apart. `DomClipDescriptor` and `DropClipDescriptor` are type aliases now, so an interface of yours can no longer `extend` them.
+- **`addClip()` takes MIDI clips.** On a MIDI track, give it `midiNotes`; the promise resolves once the clip is in the arrangement, with no `daw-clip-ready` (nothing is loaded). Or give it a MIDI file in `src`: an audio file there is no longer refused at once, the call rejects when the file turns out not to be MIDI.
+- **A `<daw-audio-clip>` with no `src` is refused** with `daw-clip-error`. A `<daw-midi-clip>` with no notes is an empty MIDI clip. With a `src` it loads its notes from a MIDI file ([MIDI files in the page](#midi-files-in-the-page)).
+- **`editor.tracks` lists clips in two shapes.** A MIDI clip has `midiNotes` (an empty array when it has none, no longer `null`), `midiChannel` and `midiProgram`; an audio clip has `src`, `peaksSrc`, `gain` and the fades. The fields of the other kind are absent. A MIDI clip that is still loading its file has empty `midiNotes`, and the `src` and `midiTrack` it was given. `clip.midiNotes != null` tells them apart. `DomClipDescriptor` and `DropClipDescriptor` are type aliases now, so an interface of yours can no longer `extend` them.
 
 **Find:**
 
@@ -2558,7 +2582,7 @@ An editor with no tracks takes the tempos and the time signatures of the file, e
 
 - The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in beats from its beginning, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
 - The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
-- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default.
+- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default. Left out, a console warning says so when the file sets a tempo where a song with tracks has another; `'ifUnset'` or `'keep'` leaves the warning out.
 - When the song would take another tempo than it has (120 when none is set) while the editor plays or records, the call rejects and adds nothing. A load that fails or is aborted puts the tempos back.
 - It needs `@dawcore/midi` 0.0.8.
 

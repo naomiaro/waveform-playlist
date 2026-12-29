@@ -228,13 +228,44 @@ arrangement.updateTrack(trackId, (track) => ({
 const endOf = (c: TrackClip) => c.start + c.duration;
 ```
 
+## A `LoadingClip` can be a MIDI clip
+
+**Package:** `@waveform-playlist/core`.
+
+A clip of a MIDI track can name a MIDI file, `{ kind: 'midi', id, src, midiTrack }`, and the arrangement loads its notes ([MIDI guide](/docs/react/guides/midi#clips-that-name-a-midi-file)). `LoadingClip` is therefore a union: `LoadingAudioClip`, which is what it was, or `LoadingMidiClip`. In v18 the arrangement refused every loading clip on a MIDI track; now it refuses one without `kind: 'midi'`.
+
+Only an app that puts such clips in its arrangement meets one, so nothing changes at run time for the others. In TypeScript an interface cannot extend a union, and `{ ...clip, gain: 1 }` on a `LoadingClip` no longer compiles: write `LoadingAudioClip` for the audio kind. `clipKind()` answers `'midi'` for a loading MIDI clip too, and takes a whole clip, no longer any object with `midiNotes`.
+
+**Find:**
+
+```bash
+grep -rnwE "LoadingClip|isLoadingClip|clipKind" src
+```
+
+**Replace with:** `LoadingAudioClip` where only audio is meant, and `isLoadingMidiClip` to tell them apart:
+
+```ts
+// Before
+interface MyClip extends LoadingClip {
+  take: number;
+}
+if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+
+// After
+interface MyClip extends LoadingAudioClip {
+  take: number;
+}
+if (isLoadingMidiClip(clip)) showNotesSpinner(clip.src);
+else if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+```
+
 ## `loadMidiTracks` gives the tempos of the file too: add it with `addMidiTracks`
 
 **Package:** `@dawcore/midi`.
 
 `loadMidiTracks` resolved to the tracks. It now resolves to an object: `tracks`, `musicalTime` (every tempo and time signature of the file), `durationBeats` and `name`. `addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo.
 
-- `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`.
+- `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither. The default is `'ifUnset'`. Left out, a console warning says so when the file sets a tempo where a song with tracks has another.
 - `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
 - It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
 - `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.

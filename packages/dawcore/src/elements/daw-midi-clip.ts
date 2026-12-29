@@ -5,10 +5,42 @@ import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { MIDI_CLIP_NUMBERS } from '../utils/number-specs';
 import { ClipElementBase, NO_CLIP_VALUES } from './clip-element';
 
-/** A MIDI clip of a `<daw-track kind="midi">`: it plays the notes of `midiNotes`. */
+/**
+ * A MIDI clip of a `<daw-track kind="midi">`: it plays the notes of `midiNotes`,
+ * or those of one track of the MIDI file at `src`.
+ */
 @customElement('daw-midi-clip')
 export class DawMidiClipElement extends ClipElementBase<MidiClipLinkValues> {
-  /** MIDI notes — JS property only, not reflected (note arrays are too large for attributes). */
+  /**
+   * A MIDI file to load the notes from (with the `@dawcore/midi` package). Read,
+   * as `midiTrack` is, when the clip enters: a later change loads nothing.
+   */
+  @property() src = '';
+
+  /**
+   * Which track of `src`, from 0: the tracks that have notes, in the order
+   * `editor.loadMidi()` adds them. Without it the clip plays the first, and a
+   * warning lists them when the file has several. A value that is not a whole
+   * number of 0 or more is ignored with a warning.
+   */
+  @property({ attribute: 'midi-track', noAccessor: true, converter: ATTRIBUTE_TEXT })
+  get midiTrack(): number | null {
+    return this._midiTrack;
+  }
+  set midiTrack(given: number | string | null) {
+    const value = requestedNumber(given, MIDI_CLIP_NUMBERS.midiTrack);
+    if (value === undefined) return;
+    const old = this._midiTrack;
+    this._midiTrack = value;
+    this.requestUpdate('midiTrack', old);
+  }
+  private _midiTrack: number | null = null;
+
+  /**
+   * MIDI notes — JS property only, not reflected (note arrays are too large for
+   * attributes). They count before `src`. `null` while those of `src` load; set
+   * then, they take the place of the file's.
+   */
   @property({ attribute: false, noAccessor: true })
   get midiNotes(): readonly MidiNoteData[] | null {
     return this._linked('midiNotes');
@@ -47,6 +79,10 @@ export class DawMidiClipElement extends ClipElementBase<MidiClipLinkValues> {
     midiChannel: null,
     midiProgram: null,
   };
+
+  protected _announcedProperties(): readonly string[] {
+    return ['src', 'midiTrack', ...super._announcedProperties()];
+  }
 }
 
 declare global {

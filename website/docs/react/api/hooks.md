@@ -608,13 +608,14 @@ function useCreateArrangement(
 interface UseCreateArrangementOptions {
   musicalTime?: MusicalTime; // the first tempos and time signatures (from core). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
+  loadMidiSource?: LoadMidiSource; // how a MIDI file a clip names becomes notes: loadMidiSource of @dawcore/midi
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
   sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000; Infinity: no limit
 }
 ```
 
-Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
+Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `loadMidiSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
 import {
@@ -640,7 +641,9 @@ function Editor() {
 }
 ```
 
-An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+An initializer that throws (a track whose clips are not of its kind, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+
+A MIDI track may name a file in a clip, `{ kind: 'midi', id, src, midiTrack }`, when the options have `loadMidiSource`: see [Clips That Name a MIDI File](/docs/react/guides/midi#clips-that-name-a-midi-file).
 
 Creating an arrangement fetches nothing. A loading clip's source is fetched and decoded once a decode context is attached: `WebAudioProvider` attaches its adapter's `AudioContext` when its first adapter exists, and takes it away again when it unmounts.
 

@@ -231,7 +231,7 @@ export interface ClipProps {
   gain?: number;
   // Mobile optimization
   touchOptimized?: boolean; // Larger trim handles; a swipe on them or on the header scrolls
-  /** The clip's audio is not loaded yet. Its body (the channels) is drawn
+  /** The clip's audio or notes are not loaded yet. Its body (the channels) is drawn
    *  dimmed at `theme.placeholderClipOpacity` (0.5 when the theme does not
    *  set it); the header keeps full opacity, and a loaded clip sets no
    *  opacity. The container carries

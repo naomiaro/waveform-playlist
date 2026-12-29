@@ -1296,7 +1296,7 @@ clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number 
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
 createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;   // With NewMidiClips in clips (CreateNewTrackOptions): a NewTrack
-clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
+clipKind(clip): TrackKind;              // 'midi' for a clip with midiNotes, or a loading clip with kind: 'midi'
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
 assertTimebase(track): void;            // Throws a TypeError for a timebase that is none, and for 'seconds' on a MIDI track
@@ -1328,7 +1328,9 @@ createSourceLoader<K, V>(options: {
 // useCreateArrangement) holds and loads them; EditorEngine's own setTracks/addTrack/updateTrack take ClipTrack[].
 type ClipSource = string | Blob;        // A string is a URL; a Blob or File is keyed by identity
 
-interface LoadingClip {                 // Times in seconds
+type LoadingClip = LoadingAudioClip | LoadingMidiClip; // Tell them apart with isLoadingMidiClip
+
+interface LoadingAudioClip {                 // Times in seconds
   readonly id: ClipId;
   readonly src: ClipSource;
   readonly start?: number;                       // Default 0
@@ -1342,9 +1344,28 @@ interface LoadingClip {                 // Times in seconds
   readonly waveformData?: WaveformDataObject;    // Pre-computed peaks
 }
 
+// A MIDI clip whose notes come from a file. The arrangement needs the option loadMidiSource
+interface LoadingMidiClip {
+  readonly kind: 'midi';
+  readonly id: ClipId;
+  readonly src: ClipSource;
+  readonly midiTrack?: number; // From 0: the tracks with notes, in loadMidiTracks()'s order. Default: the first, with a warning when there are several
+  readonly start?: number; // Seconds. The beats below count when both are given
+  readonly duration?: number; // Default: to the end of the last note, at least a quarter note
+  readonly offset?: number;
+  readonly startBeat?: number; // Quarter notes
+  readonly durationBeats?: number;
+  readonly offsetBeats?: number;
+  readonly name?: string;
+  readonly color?: string;
+  readonly midiChannel?: number; // Default: that of the file's track
+  readonly midiProgram?: number; // Default: that of the file's track
+}
+
 type ArrangementTrack = Omit<ClipTrack, 'clips'> & { readonly clips: readonly (TrackClip | LoadingClip)[] };
 
 isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip;  // True for a clip that names a src and has neither audioBuffer nor midiNotes (also with waveformData)
+isLoadingMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingMidiClip; // One whose notes are still to be loaded
 
 // Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
 // from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
@@ -1403,7 +1424,7 @@ audioTrack(options: AudioTrackOptions): ArrangementTrack;
 // src: '' counts as not given.
 ```
 
-A track whose clips do not match its kind is rejected: the arrangement's `setTracks/addTrack/updateTrack` (and `EditorEngine`'s) throw, before changing anything. The same holds for a clip still loading on a MIDI track, two tracks with one id, two clips with one id (on a track, or on two tracks: clip ids are unique in the arrangement), or clips on a track that overlap (#859; clips that touch are accepted, a clip still loading counts at its span or, of unknown length, at its start; after a tempo change made clips overlap, `updateTrack` and `addClip` refuse only an overlap the edit adds). Under `WebAudioProvider` the throw reaches whoever called the arrangement (#812): from the `useCreateArrangement` initializer it is a render error, for the nearest error boundary ABOVE the component that calls the hook; from `arrangement.addTrack()` in a handler it is that handler's exception. The provider's `onError` is not called for it. `onError` is for an engine or adapter that cannot be built and for an `onReady` that throws (a console error and `onError`; the playlist is ready).
+A track whose clips do not match its kind is rejected: the arrangement's `setTracks/addTrack/updateTrack` (and `EditorEngine`'s) throw, before changing anything. A clip still loading is an audio clip unless it has `kind: 'midi'`. The same holds for two tracks with one id, two clips with one id (on a track, or on two tracks: clip ids are unique in the arrangement), or clips on a track that overlap (#859; clips that touch are accepted, a clip still loading counts at its span or, of unknown length, at its start; after a tempo change made clips overlap, `updateTrack` and `addClip` refuse only an overlap the edit adds). Under `WebAudioProvider` the throw reaches whoever called the arrangement (#812): from the `useCreateArrangement` initializer it is a render error, for the nearest error boundary ABOVE the component that calls the hook; from `arrangement.addTrack()` in a handler it is that handler's exception. The provider's `onError` is not called for it. `onError` is for an engine or adapter that cannot be built and for an `onReady` that throws (a console error and `onError`; the playlist is ready).
 
 ```typescript
 interface TrackState {
@@ -1449,7 +1470,7 @@ interface ClipPeaks {
   /** The clip's linear gain — drawn into the waveform under `<WaveformTracks gainScaled>`. Its fades are
    *  drawn at it whether or not `gainScaled` is set (an exponential fade's shape depends on it). */
   gain?: number;
-  /** True for the record of a clip whose audio is still loading (WebAudioProvider, #812):
+  /** True for the record of a clip whose audio or notes are still loading (WebAudioProvider, #812):
    *  its body drawn dimmed (theme placeholderClipOpacity, default 0.5; the header is not) without drag or trim handles,
    *  container carries data-clip-placeholder="true". There is NO clip for it in
    *  useTimeline().tracks: find a record by clipId, never by position. Required. */
@@ -1530,7 +1551,7 @@ interface SelectionTimeInputsProps {
 
 _From `@waveform-playlist/browser/web-audio`_
 
-`WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
+`WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `LoadMidiSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
 
 ```typescript
 function useCreateArrangement(
@@ -1541,6 +1562,7 @@ function useCreateArrangement(
 interface UseCreateArrangementOptions {
   musicalTime?: MusicalTime; // the first tempos and time signatures; later: arrangement.setMusicalTime(). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
+  loadMidiSource?: LoadMidiSource; // how a MIDI file a clip names becomes notes: loadMidiSource of @dawcore/midi
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
   sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000; Infinity: no limit
@@ -1561,7 +1583,7 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 //   pendingCount, failedCount, isLoading }
 ```
 
-`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. All three take a REQUIRED argument, so they work above the provider.
+`useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `loadMidiSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track whose clips are not of its kind, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. All three take a REQUIRED argument, so they work above the provider.
 
 ```tsx
 import {
@@ -3136,7 +3158,26 @@ interface LoadMidiTracksOptions {
 }
 ```
 
-Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, call `addMidiTracks(arrangement, loaded, { undoable: false })` for the page's own content (no Undo takes it out; leave the option out for a file the user drops or picks), and render the provider after that (its ready waits only for audio sources, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+Each track has `kind: 'midi'`, and every call makes new track and clip ids. To play them under `WebAudioProvider`, call `addMidiTracks(arrangement, loaded, { undoable: false })` for the page's own content (no Undo takes it out; leave the option out for a file the user drops or picks), and render the provider after that (its ready waits only for the files its clips name, not for your load). A URL that does not answer with an OK status rejects with `Failed to fetch <url>: <status>`, with the status text after the code when there is one (`Failed to fetch /missing.mid: 404 Not Found`) and the URL without its query string, fragment or credentials; a URL that receives no data (no response, or no new bytes) for `stallTimeout` rejects with an `Error` named `'TimeoutError'` (`No data arrived from /song.mid for 30 s`); data that is not a MIDI file rejects with `parseMidiFile: invalid or corrupt MIDI data (<n> bytes): …`.
+
+### loadMidiSource
+
+```typescript
+// The createArrangement() / useCreateArrangement option that loads the MIDI files clips name
+function loadMidiSource(
+  src: string | Blob,
+  context: LoadMidiSourceContext
+): Promise<{
+  readonly tracks: readonly Pick<ParsedMidiTrack, 'name' | 'notes' | 'channel' | 'programNumber'>[];
+}>;
+
+interface LoadMidiSourceContext {
+  signal: AbortSignal;
+  stallTimeout?: number; // A URL: ms the fetch may go without receiving data (default 30000)
+}
+```
+
+A clip `{ kind: 'midi', id, src, midiTrack }` on a MIDI track plays one track of the file; the tempos of the file are not read.
 
 ### addMidiTracks / takeMidiTempos
 
@@ -3155,7 +3196,7 @@ function takeMidiTempos(
 
 interface AddMidiTracksOptions {
   undoable?: boolean; // Default: undo steps, one for the tracks and, before it, one for the tempos when the song takes them. false: none
-  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'. Another value throws a RangeError
+  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'; left out, a console warning says so when the file sets a tempo where a song with tracks has another. Another value throws a RangeError
 }
 
 // 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own
@@ -3227,7 +3268,7 @@ interface MidiLoadOptions {
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
   stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
   undoable?: boolean;                          // Left out: one undo step for all the call's tracks and, before it, one for the tempos when the song takes them (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
-  musicalTime?: MidiMusicalTimeChoice;         // Whether the song takes the file's tempos and time signatures, as for addMidiTracks (default 'ifUnset')
+  musicalTime?: MidiMusicalTimeChoice;         // Whether the song takes the file's tempos and time signatures, as for addMidiTracks, the warning included (default 'ifUnset')
 }
 
 interface MidiLoadResult {
@@ -3249,6 +3290,21 @@ interface EditorCallOptions {
 ```
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<daw-track>` element (`addTrack` creates none since #848), and enter together as one undo step (after one for the tempos, when the song takes the file's), or none with `{ undoable: false }` (#994; `editor.addTrack()` alone is none unless `{ undoable: true }`). **Cleanup-on-failure:** any per-track rejection removes every track the call added (by id) and puts the tempos back; a track whose `addTrack` rejected never entered (the call waits for every `addTrack` with `Promise.allSettled`). Each removal is for good, with no undo step, and the call's one undo step then changes nothing and is dropped. If `@dawcore/midi` is not installed, rejects with a friendly install hint and `console.warn`s the original module-resolution error.
+
+### MIDI files in markup (Web Components)
+
+`<daw-midi-clip src midi-track>` in a `<daw-track kind="midi">` loads its notes from one track of a MIDI file, and so do `editor.addClip(trackId, { src, midiTrack })` and `editor.addTrack({ kind: 'midi', clips: [{ src, midiTrack }] })`. `<daw-midi-file>`, a child of `<daw-editor>`, adds every track of a file. Both need `@dawcore/midi`.
+
+```typescript
+class DawMidiFileElement extends LitElement {
+  src: string; // attribute src
+  start: number; // attribute start: where the file begins, in seconds (default 0)
+  musicalTime: 'ifUnset' | 'replace' | 'keep'; // attribute musical-time (default 'ifUnset')
+  readonly trackIds: readonly TrackId[]; // in the order of the file; empty until it has loaded
+  retry(): void; // after a failure
+}
+// Events of the element, bubbling: 'daw-midi-file-ready' (detail: MidiLoadResult), 'daw-midi-file-error' (detail: { error })
+```
 
 ### SoundFontCache (from `@waveform-playlist/playout`)
 
@@ -3277,11 +3333,11 @@ class SoundFontCache {
 
 Framework-agnostic timeline engine. Used internally by the browser package provider.
 
-`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check, so the arrangement refuses a `kind: 'midi'` track that holds one. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startBeat` (finite, 0 or more; a `startBeat` also less than 2^32), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startBeat`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives. A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
+`setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check unless it has `kind: 'midi'`. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startBeat` (finite, 0 or more; a `startBeat` also less than 2^32), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startBeat`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives (those of a loading MIDI clip at once). A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
 
 The arrangement (`createArrangement()`) owns the tracks, the mix and the undo history; an `EditorEngine` plays it, and makes its own when the `arrangement` option is left out. Nothing either hands out is a copy: `getState().tracks` and `arrangement.getTracks()` are shared with the undo history and frozen outside production builds. The tracks an adapter receives are copies without the view fields (core's `TRACK_VIEW_FIELDS`, typed `PlayoutTrack`) that share these clips, frozen the same way.
 
-An arrangement's tracks are `ArrangementTrack` (core): a clip is a `TrackClip` (an `AudioClip` or a `MidiClip`) or a `LoadingClip` (audio not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip` of the same id when its audio arrives (its times stay in seconds as given, except that a clip cut where the next clip starts has its start and length written on the clip-time grid (the start moves by at most half a unit, under 2 ns); a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
+An arrangement's tracks are `ArrangementTrack` (core): a clip is a `TrackClip` (an `AudioClip` or a `MidiClip`) or a `LoadingClip` (audio or notes not loaded yet; narrow with `isLoadingClip` before reading `audioBuffer` or relying on `start` / `duration` / `offset` being numbers). The arrangement loads every source its loading clips name, in the current tracks and in every undo and redo state, once a decode context is attached (an engine with an adapter attaches `adapter.audioContext`), and replaces each loading clip with an `AudioClip`, or a `MidiClip`, of the same id when its audio or notes arrive (its times stay in seconds as given, except that a clip cut where the next clip starts has its start and length written on the clip-time grid (the start moves by at most half a unit, under 2 ns); a duration that runs past the end of the audio is cut to it; not an undo step; one notification). `getState().tracks`, `getState().duration` and the tracks an adapter receives leave loading clips out. `EditorEngine`'s own `setTracks` / `addTrack` / `updateTrack` take `ClipTrack` (loaded clips only).
 
 ```typescript
 import {
@@ -3345,6 +3401,7 @@ interface CreateArrangementOptions {
   musicalTime?: MusicalTime; // The first tempos and time signatures. Default: none set (120 bpm, 4/4)
   undoLimit?: number; // Maximum number of undo steps (default 100)
   loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
+  loadMidiSource?: LoadMidiSource; // How a MIDI file a clip names becomes notes: loadMidiSource of @dawcore/midi. Without it such a clip fails
   // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
   // value that is not a number above 0 throws. A load that runs into one fails its source (status 'failed',
   // an Error whose name is 'TimeoutError'); retry(src) starts it again. The wait for a decode context is not counted.
@@ -3360,6 +3417,20 @@ type LoadSource = (
     stallTimeout?: number; // the arrangement's sourceStallTimeout (ms); defaultLoadSource applies it
   }
 ) => Promise<AudioBuffer>;
+
+type LoadMidiSource = (
+  src: ClipSource,
+  context: { signal: AbortSignal; stallTimeout?: number }
+) => Promise<MidiSource>;
+interface MidiSource {
+  readonly tracks: readonly MidiSourceTrack[]; // those with notes; a clip's midiTrack counts them from 0
+}
+interface MidiSourceTrack {
+  readonly name: string;
+  readonly notes: readonly MidiNoteData[];
+  readonly channel: number;
+  readonly programNumber: number;
+}
 
 // fetch for a string, arrayBuffer() for a Blob or File, then audioContext.decodeAudioData. The signal is checked before
 // the work starts and after each await. Its own messages ('Failed to fetch <source>: <status> <statusText>',

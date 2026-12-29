@@ -17,6 +17,7 @@ import type {
   TrackId,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
+import type { LoadMidiSource } from './loadMidiSource';
 import type { ArrangementSourcesValue } from './sources';
 import type { TrackMixerValues } from './mixer';
 import type { RecordingTake } from './takes';
@@ -135,7 +136,7 @@ export interface MixerChangeOptions {
  * - `'restore'`: an undo, a redo or an abort changed the tracks (and maybe
  *   the mix); `'restoreMix'`: it changed the mix only. One that also brings
  *   back other tempos or time signatures is a `'recompute'`.
- * - `'load'`: audio arrived and loading clips became loaded clips.
+ * - `'load'`: audio or notes arrived and loading clips became loaded clips.
  * - `'mixer'`: one of the mixer setters changed a volume, mute, solo, pan
  *   or pan law.
  * - `'recording'`: a take was added or removed (`takes`), or it began to
@@ -226,8 +227,8 @@ export interface ArrangementChangeInfo {
   readonly removedTrackIds?: readonly TrackId[];
   /**
    * The undo step this change made, took back or made again. Absent for a
-   * change that is no step (`undoable: false`, `setTracks`, audio that
-   * arrived, a tempo change), for a change inside an open transaction (its
+   * change that is no step (`undoable: false`, `setTracks`, audio or
+   * notes that arrived, a tempo change), for a change inside an open transaction (its
    * commit has the edit), for an abort and for a step between two states with
    * the same content. Each change of a mixer gesture has
    * one of its own.
@@ -247,7 +248,7 @@ export interface Arrangement {
   // read
   /**
    * The tracks and their clips: loaded clips (`TrackClip`) and clips whose
-   * audio is not loaded yet (`LoadingClip`; tell them apart with
+   * audio is, or notes are, not loaded yet (`LoadingClip`; tell them apart with
    * `isLoadingClip`). The same array until they change.
    */
   getTracks(): readonly ArrangementTrack[];
@@ -534,6 +535,12 @@ export interface CreateArrangementOptions {
    * (fetch a URL or read a Blob, then decode).
    */
   loadSource?: LoadSource;
+  /**
+   * How a MIDI file that a clip names becomes notes: `loadMidiSource` of
+   * `@dawcore/midi`. Without it such a clip fails with an error that says so.
+   * Like audio, a file is loaded once a decode context is attached.
+   */
+  loadMidiSource?: LoadMidiSource;
   /**
    * The total time one load of a source may take, in milliseconds, from the
    * call of `loadSource` to its result (the wait for an audio context to

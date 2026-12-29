@@ -13,7 +13,13 @@ import type {
   SongTempo,
   TrackId,
 } from '@waveform-playlist/core';
-import { clipEndUnits, clipTimeUnits, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import {
+  clipEndUnits,
+  clipTimeUnits,
+  isLoadingClip,
+  isLoadingMidiClip,
+  isMidiClip,
+} from '@waveform-playlist/core';
 import {
   trackClipSpans,
   constrainClipDrag,
@@ -109,7 +115,8 @@ function findClip(tracks: Tracks, clipId: ClipId, operation: string): Found | nu
   if (isLoadingClip(clip)) {
     console.warn(
       `[waveform-playlist/engine] ${operation}: clip "${clipId}" in track "${track.id}" is still loading ` +
-        'and cannot be edited until its audio has loaded'
+        'and cannot be edited until its ' +
+        (isLoadingMidiClip(clip) ? 'notes have loaded' : 'audio has loaded')
     );
     return null;
   }

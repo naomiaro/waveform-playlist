@@ -1,13 +1,13 @@
 /**
- * The audio an arrangement's clips name: which sources are wanted, the loader
- * that fetches them, and the switch of a loading clip to a loaded one.
+ * What an arrangement's clips name, audio and MIDI files: which sources are
+ * wanted, the loaders that fetch them (one for each kind), and the switch of a
+ * loading clip to a loaded one.
  *
  * Wanted is every source a loading clip names in any state the arrangement
  * holds (the current tracks, each undo and redo state, an open transaction's
  * base), so an undo never starts a fetch again and a failed source stays
  * failed until `retry`. A loaded clip that carries both its `src` and its
  * `audioBuffer` gives the loader that buffer, and nothing is fetched for it.
- * (No state has a loading clip on a MIDI track: the arrangement refuses one.)
  *
  * Nothing here holds tracks. The arrangement hands in its states to declare
  * what is wanted and to have the loaded sources applied; `value` is derived
@@ -15,10 +15,13 @@
  */
 
 import {
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
   createSourceLoader,
   createValueSource,
   followSignal,
   isLoadingClip,
+  isLoadingMidiClip,
   isMidiClip,
   isTimeLimit,
   sourceLabel,
@@ -28,12 +31,25 @@ import type {
   ArrangementTrack,
   TrackClip,
   ClipSource,
+  LoadingAudioClip,
   LoadingClip,
+  LoadingMidiClip,
+  MidiClip,
+  NewMidiClip,
+  SongTempo,
   SourceLoader,
   SourceState,
   ValueSource,
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
+import type { LoadMidiSource, MidiSource } from './loadMidiSource';
+import { midiClipOfLength, type MidiClips } from './midiClips';
+import {
+  assertMidiSource,
+  beatsUntilNext,
+  notesOfLoadingClip,
+  unnamedTrackWarning,
+} from './resolveLoadingMidiClip';
 import { fitArrivedClip, resolveLoadingClip } from './resolveLoadingClip';
 import type { ClipPlaces } from './places';
 import type { NextClip, ResolvedLoadingClip } from './resolveLoadingClip';
@@ -64,6 +80,9 @@ export interface ArrangementSourcesValue {
   canPlay: boolean;
 }
 
+/** Which state a file has that is loaded as audio and as MIDI. */
+const WEIGHT = { loaded: 0, pending: 1, failed: 2 } as const;
+
 const EMPTY_VALUE: ArrangementSourcesValue = {
   sources: new Map(),
   pendingCount: 0,
@@ -79,6 +98,16 @@ export interface SourceLoadLimits {
   /** How long a load may go without receiving data: handed to `loadSource`, not enforced here. */
   stallTimeout: number;
 }
+
+/** How a source of each kind is loaded; `midi` is null when the app gave no loader. */
+export interface SourceLoads {
+  audio: LoadSource;
+  midi: LoadMidiSource | null;
+}
+
+const NO_MIDI_LOADER =
+  'a MIDI clip names a file, and the arrangement has no loadMidiSource: give it ' +
+  "the one of '@dawcore/midi', createArrangement({ loadMidiSource })";
 
 /** What one track object names. Worked out once per object: tracks are never written to. */
 interface TrackSources {
@@ -111,13 +140,24 @@ export class ArrangementSources {
   readonly value: ValueSource<ArrangementSourcesValue>;
   private readonly _publish: (value: ArrangementSourcesValue) => void;
   private readonly _loader: SourceLoader<ClipSource, AudioBuffer>;
+  private readonly _midiLoader: SourceLoader<ClipSource, MidiSource>;
   private readonly _trackSources = new WeakMap<ArrangementTrack, TrackSources>();
   /** A loading clip and the buffer it was converted with: the same clip object every time. */
   private readonly _resolved = new WeakMap<
-    LoadingClip,
+    LoadingAudioClip,
     { buffer: AudioBuffer; result: ResolvedLoadingClip }
   >();
+  /** The same for a MIDI clip: a tempo change makes a new loading clip, so a result is at the tempo of now. */
+  private readonly _resolvedMidi = new WeakMap<
+    LoadingMidiClip,
+    { file: MidiSource; result: { clip: MidiClip } | { unusable: string } }
+  >();
+  /** Per MIDI clip that was cut at the next one, by its length in beats: the same object in every state. */
+  private readonly _midiCuts = new WeakMap<MidiClip, Map<number, MidiClip>>();
+  /** What was said of a clip, for a clip with several objects (a tempo change, an edit of its track). */
+  private readonly _said = new Set<string>();
   private _wanted: ReadonlySet<ClipSource> = new Set();
+  private _wantedMidi: ReadonlySet<ClipSource> = new Set();
   /** Per source, the reason a clip of the CURRENT tracks could not be made (found by the last pass). */
   private _unusable: ReadonlyMap<ClipSource, string> = new Map();
   private _getContext: (() => Promise<BaseAudioContext>) | null = null;
@@ -134,11 +174,17 @@ export class ArrangementSources {
   private _checkQueued = false;
 
   /**
-   * @param loadSource how a source becomes an AudioBuffer
+   * @param loads how a source becomes an AudioBuffer, or the notes of a MIDI file
    * @param onSettled called when a source settled by itself (a load finished or failed)
    * @param limits how long a load may take
+   * @param _midi makes the MIDI clips, as of clips that come in with their notes
    */
-  constructor(loadSource: LoadSource, onSettled: () => void, limits: SourceLoadLimits) {
+  constructor(
+    loads: SourceLoads,
+    onSettled: () => void,
+    limits: SourceLoadLimits,
+    private readonly _midi: MidiClips
+  ) {
     const { source, publish } = createValueSource<ArrangementSourcesValue>(EMPTY_VALUE);
     this.value = source;
     this._publish = publish;
@@ -154,12 +200,31 @@ export class ArrangementSources {
         const audioContext = await getContext();
         signal.throwIfAborted();
         // The time starts here: the wait for a context has no limit.
-        return loadWithin(limits, loadSource, src, { signal, audioContext });
+        return loadWithin(limits, src, signal, (own) =>
+          loads.audio(src, { signal: own, audioContext, stallTimeout: limits.stallTimeout })
+        );
       },
     });
-    this._loader.subscribe(() => {
-      if (!this._declaring) onSettled();
+    this._midiLoader = createSourceLoader<ClipSource, MidiSource>({
+      load: async (src, signal) => {
+        // It needs no context, and waits like audio: an arrangement without an
+        // engine fetches nothing (React's StrictMode makes one it drops).
+        if (!this._getContext) await this._attached.promise;
+        signal.throwIfAborted();
+        const { midi } = loads;
+        if (!midi) throw new Error(NO_MIDI_LOADER);
+        const file: unknown = await loadWithin(limits, src, signal, (own) =>
+          midi(src, { signal: own, stallTimeout: limits.stallTimeout })
+        );
+        assertMidiSource(file, src);
+        return file;
+      },
     });
+    const settled = () => {
+      if (!this._declaring) onSettled();
+    };
+    this._loader.subscribe(settled);
+    this._midiLoader.subscribe(settled);
   }
 
   /**
@@ -180,17 +245,20 @@ export class ArrangementSources {
     this._attached.resolve();
     // Loads a detach aborted are pending without a load: this starts them.
     this._loader.setWanted(this._wanted);
+    this._midiLoader.setWanted(this._wantedMidi);
     return () => {
       if (this._getContext !== getContext) return;
       this._getContext = null;
       this._attached = deferred();
       this._loader.suspend();
+      this._midiLoader.suspend();
     };
   }
 
   /** Start a source whose load failed again. Does nothing for any other source. */
   retry(src: ClipSource): void {
     this._loader.retry(src);
+    this._midiLoader.retry(src);
   }
 
   /**
@@ -200,11 +268,14 @@ export class ArrangementSources {
    */
   declare(states: Iterable<Tracks>): void {
     const wanted = new Set<ClipSource>();
+    const wantedMidi = new Set<ClipSource>();
     const carried = new Map<ClipSource, AudioBuffer>();
     for (const tracks of states) {
       for (const track of tracks) {
         const named = this._sourcesOf(track);
-        for (const clip of named.loading) wanted.add(clip.src);
+        for (const clip of named.loading) {
+          (isLoadingMidiClip(clip) ? wantedMidi : wanted).add(clip.src);
+        }
         for (const [src, buffer] of named.carried) if (!carried.has(src)) carried.set(src, buffer);
       }
     }
@@ -226,6 +297,11 @@ export class ArrangementSources {
       if (!sameMembers(wanted, this._wanted)) {
         this._wanted = wanted;
         this._loader.setWanted(wanted);
+        if (this._declares !== epoch) return;
+      }
+      if (!sameMembers(wantedMidi, this._wantedMidi)) {
+        this._wantedMidi = wantedMidi;
+        this._midiLoader.setWanted(wantedMidi);
       }
     } finally {
       this._declaring = wasDeclaring;
@@ -245,8 +321,12 @@ export class ArrangementSources {
    * something the app can see or mend.
    *
    * @param places the beat the loaded clip gets, and where it is cut
+   * @param tempo the song's, for the times of a MIDI clip
    */
-  beginPass(places: ClipPlaces): {
+  beginPass(
+    places: ClipPlaces,
+    tempo: SongTempo
+  ): {
     current(tracks: Tracks): Tracks;
     stored(tracks: Tracks): Tracks;
     /**
@@ -257,6 +337,7 @@ export class ArrangementSources {
     removals(): ReadonlyMap<string, ReadonlySet<LoadingClip>>;
   } {
     const loaded = this._loader.getSnapshot();
+    const loadedMidi = this._midiLoader.getSnapshot();
     const unusable = new Map<ClipSource, string>();
     this._unusable = unusable;
     const seen = new Map<ArrangementTrack, ArrangementTrack>();
@@ -268,7 +349,14 @@ export class ArrangementSources {
       if (inCurrentTracks && !unusable.has(clip.src)) unusable.set(clip.src, reason);
       return clip;
     };
+    const switchedMidi = (clip: LoadingMidiClip): TrackClip | LoadingClip => {
+      const state = loadedMidi.get(clip.src);
+      if (state?.status !== 'loaded') return clip;
+      const result = this._resolveMidi(clip, state.value, tempo);
+      return 'clip' in result ? result.clip : refuse(clip, result.unusable);
+    };
     const switched = (clip: LoadingClip): TrackClip | LoadingClip => {
+      if (isLoadingMidiClip(clip)) return switchedMidi(clip);
       const state = loaded.get(clip.src);
       if (state?.status !== 'loaded') return clip;
       const result = this._resolve(clip, state.value, places);
@@ -290,7 +378,8 @@ export class ArrangementSources {
         trackIdNow = track.id;
         const mapped = track.clips.map((clip) => (isLoadingClip(clip) ? switched(clip) : clip));
         // A clip this pass removes is not a neighbour to be cut against.
-        const clips = fitArrivals(track.clips, mapped, places, removals.get(track.id));
+        const fitted = fitArrivals(track.clips, mapped, places, removals.get(track.id));
+        const clips = this._fitMidiArrivals(track.clips, fitted, tempo);
         if (clips.some((clip, i) => clip !== track.clips[i])) next = { ...track, clips };
       }
       seen.set(track, next);
@@ -359,8 +448,67 @@ export class ArrangementSources {
     });
   }
 
+  private _sayOnce(message: string): void {
+    if (this._said.has(message)) return;
+    this._said.add(message);
+    console.warn(message);
+  }
+
+  private _resolveMidi(
+    loading: LoadingMidiClip,
+    file: MidiSource,
+    tempo: SongTempo
+  ): { clip: MidiClip } | { unusable: string } {
+    const memo = this._resolvedMidi.get(loading);
+    if (memo && memo.file === file) return memo.result;
+    const notes = notesOfLoadingClip(loading, file);
+    const result = 'clip' in notes ? this._withNotes(notes.clip, tempo) : notes;
+    if ('clip' in result) {
+      const warning = unnamedTrackWarning(loading, file);
+      if (warning !== null) this._sayOnce(warning);
+    }
+    this._resolvedMidi.set(loading, { file, result });
+    return result;
+  }
+
+  private _withNotes(
+    given: NewMidiClip,
+    tempo: SongTempo
+  ): { clip: MidiClip } | { unusable: string } {
+    const clip = this._midi.enterClip(given, tempo);
+    const over = clipTimeOverLimit(clip);
+    if (over === null) return { clip };
+    return { unusable: `clip "${clip.id}": ${clipTimeLimitMessage(over, clip)}` };
+  }
+
+  /**
+   * MIDI clips do not overlap either: one whose notes run into the next clip ends
+   * where that one starts. In beats, which no tempo change moves apart.
+   */
+  private _fitMidiArrivals(
+    before: readonly (TrackClip | LoadingClip)[],
+    after: readonly (TrackClip | LoadingClip)[],
+    tempo: SongTempo
+  ): readonly (TrackClip | LoadingClip)[] {
+    return after.map((clip, i) => {
+      if (clip === before[i] || isLoadingClip(clip) || !isMidiClip(clip)) return clip;
+      const cut = beatsUntilNext(clip, before);
+      if (!cut) return clip;
+      this._sayOnce(
+        `[waveform-playlist] clip "${clip.id}": its notes ran into clip "${cut.next}" and were cut where it starts`
+      );
+      const cuts = this._midiCuts.get(clip) ?? new Map<number, MidiClip>();
+      this._midiCuts.set(clip, cuts);
+      const same = cuts.get(cut.durationBeats);
+      if (same) return same;
+      const fitted = this._midi.own(midiClipOfLength(clip, cut.durationBeats, tempo));
+      cuts.set(cut.durationBeats, fitted);
+      return fitted;
+    });
+  }
+
   private _resolve(
-    clip: LoadingClip,
+    clip: LoadingAudioClip,
     buffer: AudioBuffer,
     places: ClipPlaces
   ): ResolvedLoadingClip {
@@ -397,18 +545,28 @@ export class ArrangementSources {
   }
 
   private _currentValue(): ArrangementSourcesValue {
-    const sources = new Map<ClipSource, ArrangementSourceState>();
-    const loaderStates = this._loader.getSnapshot();
-    for (const src of this._wanted) {
-      const state: SourceState<AudioBuffer> = loaderStates.get(src) ?? { status: 'pending' };
+    const stateOf = (
+      src: ClipSource,
+      { status, error }: { status: SourceState<unknown>['status']; error?: Error }
+    ): ArrangementSourceState => {
       const reason = this._unusable.get(src);
-      if (state.status === 'failed') {
-        sources.set(src, { status: 'failed', error: state.error });
-      } else if (state.status === 'loaded' && reason !== undefined) {
-        sources.set(src, { status: 'failed', error: this._failure(src, reason) });
-      } else {
-        sources.set(src, { status: state.status });
+      if (status === 'failed') return { status, error };
+      if (status === 'loaded' && reason !== undefined) {
+        return { status: 'failed', error: this._failure(src, reason) };
       }
+      return { status };
+    };
+    const sources = new Map<ClipSource, ArrangementSourceState>();
+    const audio = this._loader.getSnapshot();
+    for (const src of this._wanted) {
+      sources.set(src, stateOf(src, audio.get(src) ?? { status: 'pending' }));
+    }
+    const midi = this._midiLoader.getSnapshot();
+    for (const src of this._wantedMidi) {
+      const state = stateOf(src, midi.get(src) ?? { status: 'pending' });
+      // Named as audio too: failed when either is, else pending while either is.
+      const other = sources.get(src);
+      if (!other || WEIGHT[state.status] > WEIGHT[other.status]) sources.set(src, state);
     }
     let pendingCount = 0;
     let failedCount = 0;
@@ -427,21 +585,20 @@ export class ArrangementSources {
 }
 
 /**
- * One call of `loadSource`, failed with a `TimeoutError` when it takes longer
- * than `limits.timeout`. The signal the load gets follows the loader's and is
- * aborted with that error too; a load that ignores it is failed all the same.
+ * One call of `load`, failed with a `TimeoutError` when it takes longer than
+ * `limits.timeout`. The signal the load gets follows `outer`, the loader's, and
+ * is aborted with that error too; a load that ignores it is failed all the same.
  */
-function loadWithin(
-  limits: SourceLoadLimits,
-  loadSource: LoadSource,
+function loadWithin<T>(
+  { timeout }: SourceLoadLimits,
   src: ClipSource,
-  context: { signal: AbortSignal; audioContext: BaseAudioContext }
-): Promise<AudioBuffer> {
-  const { timeout, stallTimeout } = limits;
-  if (!isTimeLimit(timeout)) return loadSource(src, { ...context, stallTimeout });
-  // The caller has checked that `context.signal` is not aborted: the listener
+  outer: AbortSignal,
+  load: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  if (!isTimeLimit(timeout)) return load(outer);
+  // The caller has checked that `outer` is not aborted: the listener
   // below, which clears the timer, would not run for an abort before this line.
-  const { controller, release } = followSignal(context.signal);
+  const { controller, release } = followSignal(outer);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
@@ -454,9 +611,7 @@ function loadWithin(
   });
   // Also when the loader aborts a load that never settles: no timer is left behind.
   controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-  const loaded = Promise.resolve().then(() =>
-    loadSource(src, { signal: controller.signal, audioContext: context.audioContext, stallTimeout })
-  );
+  const loaded = Promise.resolve().then(() => load(controller.signal));
   return Promise.race([loaded, timedOut]).finally(() => {
     clearTimeout(timer);
     release();

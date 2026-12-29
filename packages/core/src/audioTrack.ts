@@ -16,7 +16,7 @@ import type { ClipId, TrackId } from './ids';
 import type {
   AudioClip,
   ClipSource,
-  LoadingClip,
+  LoadingAudioClip,
   ArrangementTrack,
   Timebase,
   WaveformDataObject,
@@ -124,7 +124,7 @@ function buildLoadingClip(
   src: ClipSource,
   name: string,
   options: AudioTrackOptions
-): LoadingClip {
+): LoadingAudioClip {
   const given = {
     start: options.start,
     duration: options.duration,
@@ -139,7 +139,7 @@ function buildLoadingClip(
   return { id, src, name, ...Object.fromEntries(present) };
 }
 
-function buildClip(options: AudioTrackOptions, name: string): AudioClip | LoadingClip {
+function buildClip(options: AudioTrackOptions, name: string): AudioClip | LoadingAudioClip {
   const { audioBuffer, waveformData, start = 0, offset = 0, duration } = options;
   const src = options.src || undefined; // '' counts as none
   const id = options.clipId || createClipId();
@@ -179,7 +179,7 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
 
 /**
  * Builds a track whose one clip names its audio. With `src` and no
- * `audioBuffer` the clip is a `LoadingClip` (audio not loaded yet); with
+ * `audioBuffer` the clip is a `LoadingAudioClip` (audio not loaded yet); with
  * `audioBuffer`, or `waveformData` and no `src`, it is an `AudioClip` built now.
  * A duration that runs past the end of the audio is cut to it, with a warning.
  */

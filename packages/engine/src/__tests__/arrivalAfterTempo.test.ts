@@ -5,7 +5,8 @@ import {
   createClipFromSeconds,
   createTrack,
   type AudioClip,
-  type LoadingClip,
+  type LoadingAudioClip,
+  LoadingClip,
 } from '@waveform-playlist/core';
 import { createArrangement, attachDecodeContext, type Arrangement } from '../arrangement';
 import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
@@ -19,7 +20,7 @@ const bufferOf = (duration: number) =>
     length: duration * 48000,
     numberOfChannels: 1,
   }) as unknown as AudioBuffer;
-const loading = (id: string, start: number, more: Partial<LoadingClip> = {}): LoadingClip => ({
+const loading = (id: string, start: number, more: Partial<LoadingAudioClip> = {}): LoadingClip => ({
   id,
   src: `${id}.mp3`,
   start,

@@ -163,7 +163,7 @@ export const clipStyles = css`
     position: absolute;
     overflow: hidden;
   }
-  /* A clip whose audio is still loading (#848), or whose audio waits for its
+  /* A clip whose audio or notes are still loading (#848), or whose audio waits for its
      peaks file (#1262): its body is dimmed, its header is not (text dimmed
      with it falls under 4.5:1, #1110). */
   .clip-container .placeholder-body {

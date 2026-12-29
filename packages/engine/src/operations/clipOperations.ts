@@ -19,6 +19,7 @@ import type {
 } from '@waveform-playlist/core';
 import {
   CLIP_TIME_LIMIT_UNITS,
+  beatOfUnits,
   clipDurationUnits,
   clipEndUnits,
   clipSourceDuration,
@@ -28,6 +29,7 @@ import {
   createClipId,
   isMidiClip,
   isLoadingClip,
+  isLoadingMidiClip,
   loadingClipSpan,
 } from '@waveform-playlist/core';
 import {
@@ -69,12 +71,19 @@ const spansMemo = new WeakMap<readonly (TrackClip | LoadingClip)[], ClipSpan[]>(
 
 /** What a loading clip of unknown length holds: its start, one unit of the grid long. */
 const UNKNOWN_LENGTH_SECONDS = clipTimeSeconds(1);
+/** The same for a MIDI clip, on its own grid: a unit of seconds is less than one of beats. */
+const UNKNOWN_LENGTH_BEATS = beatOfUnits(1);
+
+const beatsOfLoading = (clip: LoadingClip): Pick<ClipSpan, 'startBeat' | 'durationBeats'> =>
+  isLoadingMidiClip(clip)
+    ? { startBeat: clip.startBeat, durationBeats: clip.durationBeats ?? UNKNOWN_LENGTH_BEATS }
+    : {};
 
 /**
  * A track's clips as a move or a trim sees them, in timeline order (#859).
  * A loaded clip is itself (so `indexOf(clip)` finds it). A loading clip is
  * its `loadingClipSpan`; when only its start is known it holds that start
- * (one unit of the clip-time grid), so no edit covers the start, and the
+ * (one unit of the clip-time grid, or of the beat grid), so no edit covers the start, and the
  * arrangement cuts the clip where the next one starts when its audio arrives
  * (also one whose duration, offset or peaks leave no usable length). A
  * loading clip whose start is not usable is left out. The result is the same
@@ -95,7 +104,8 @@ export function trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): Cli
       span.end === null
         ? UNKNOWN_LENGTH_SECONDS
         : clipTimeSeconds(clipTimeUnits(span.end) - clipTimeUnits(span.start));
-    spans.push({ id: clip.id, start: clipTimeSeconds(clipTimeUnits(span.start)), duration });
+    const start = clipTimeSeconds(clipTimeUnits(span.start));
+    spans.push({ id: clip.id, start, duration, ...beatsOfLoading(clip) });
   }
   spans.sort((a, b) => clipTimeUnits(a.start) - clipTimeUnits(b.start));
   spansMemo.set(clips, spans);

@@ -58,6 +58,7 @@ export type {
   ClipStepView,
 } from './clipEditing';
 export type { LoadSource } from './loadSource';
+export type { LoadMidiSource, MidiSource, MidiSourceTrack } from './loadMidiSource';
 
 /**
  * Make an arrangement: the owner of the tracks, the mix and the undo

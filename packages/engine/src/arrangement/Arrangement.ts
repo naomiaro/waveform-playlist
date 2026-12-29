@@ -55,6 +55,8 @@ import {
   assertTimeLimit,
   isDecidedPanLaw,
   isLoadingClip,
+  clipKind,
+  isLoadingMidiClip,
   isMidiClip,
   loadingClipSpan,
   timebaseOf,
@@ -83,6 +85,7 @@ import { describeEdit } from './describeEdit';
 import { freezeTracksInDevelopment } from './devFreeze';
 import { defaultLoadSource } from './loadSource';
 import type { LoadSource } from './loadSource';
+import type { LoadMidiSource } from './loadMidiSource';
 import { ArrangementSources } from './sources';
 import type { ArrangementSourcesValue } from './sources';
 import {
@@ -121,7 +124,7 @@ import {
   withoutEntry,
 } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
-import { MidiClips, isSameBeat, type IgnoredTime } from './midiClips';
+import { MidiClips, isSameBeat, loadingMidiClipAt, type IgnoredTime } from './midiClips';
 import { ClipPlaces, isOnSameBeat, isSameStart } from './places';
 import { checkedMusicalTime } from '../checkedMusicalTime';
 import {
@@ -148,7 +151,7 @@ import {
   assertNoAddedOverlap,
   assertNoOverlappingClips,
   assertUniqueTrackIds,
-  assertNoOldClipFields,
+  assertValidLoadingClipNumbers,
   assertValidLoadedClipNumbers,
   assertValidPan,
   assertValidTrackNumbers,
@@ -236,6 +239,7 @@ export interface ArrangementOptions {
   musicalTime?: MusicalTime;
   /** How a clip's source becomes an AudioBuffer. Default: fetch (or read) and decode. */
   loadSource?: LoadSource;
+  loadMidiSource?: LoadMidiSource;
   /** The total time one load may take, in milliseconds. Default: no limit. */
   sourceTimeout?: number;
   /** How long a load may go without receiving data, in milliseconds. Default: 30 seconds. */
@@ -429,9 +433,10 @@ export class ArrangementImpl implements Arrangement {
     this.undoLimit = options.undoLimit ?? DEFAULT_UNDO_LIMIT;
     this._timeBase = options.timeBase ?? null;
     this._sources = new ArrangementSources(
-      options.loadSource ?? defaultLoadSource,
+      { audio: options.loadSource ?? defaultLoadSource, midi: options.loadMidiSource ?? null },
       () => this._onSourceSettled(),
-      { timeout, stallTimeout }
+      { timeout, stallTimeout },
+      this._midi
     );
     if (this._timeBase) this._sources.setEngineAttached(true);
     if (options.musicalTime != null) this.setMusicalTime(options.musicalTime);
@@ -828,7 +833,7 @@ export class ArrangementImpl implements Arrangement {
     options?: AddClipOptions
   ): void {
     // Numbers are refused for an id no track has too, as the mixer setters do.
-    if (isLoadingClip(given)) assertNoOldClipFields(trackId, given);
+    if (isLoadingClip(given)) assertValidLoadingClipNumbers(trackId, given);
     else assertValidLoadedClipNumbers(trackId, given);
     const current = this._tracks.find((t) => t.id === trackId);
     if (!current) return;
@@ -1378,6 +1383,10 @@ export class ArrangementImpl implements Arrangement {
     clip: TrackClip | LoadingClip
   ): { start: number; duration: number; offset: number } | null {
     if (isMidiClip(clip)) return this._midi.at(clip, tempo);
+    if (isLoadingMidiClip(clip)) {
+      const { start = 0, duration = 0, offset = 0 } = loadingMidiClipAt(clip, tempo);
+      return { start, duration, offset };
+    }
     const beat = this._places.beatOf(clip);
     return beat === undefined ? null : timesOnBeat(clip, beat, tempo);
   }
@@ -1395,6 +1404,7 @@ export class ArrangementImpl implements Arrangement {
     const moves = noMappedClips();
     const change: PlaceChange = (clip, timebase) => {
       if (isMidiClip(clip)) return this._midi.at(clip, this.tempo);
+      if (isLoadingMidiClip(clip)) return this._midi.loadingAt(clip, this.tempo);
       const beat = this._places.beatOf(clip);
       if (beat === undefined) return clip;
       return timebase === 'beats' ? this._onBeat(clip, beat) : this._onNearestBeat(clip, beat);
@@ -1574,7 +1584,7 @@ export class ArrangementImpl implements Arrangement {
             `[waveform-playlist] Clip "${clip.id}": its track is in beats, so its ${beatField} ${beats} ` +
               `${does} and the ${field} of ${seconds} s is ignored. Set ${beatField}, or leave it out to ` +
               (field === 'start' ? 'place the clip by its start' : 'give the length in seconds') +
-              (clip.midiNotes != null ? '' : ". Or set the track's timebase to 'seconds'") +
+              (clipKind(clip) === 'midi' ? '' : ". Or set the track's timebase to 'seconds'") +
               '. A clip object from before a tempo change has an old start'
           );
         }
@@ -1622,6 +1632,8 @@ export class ArrangementImpl implements Arrangement {
   /** A copy of a loading clip, on its beat (`_places`). */
   private _ingestLoading(given: LoadingClip): LoadingClip {
     const clip = { ...given };
+    // A MIDI clip has its beat as a field (`MidiClips.enter`).
+    if (isLoadingMidiClip(clip)) return this._midi.own(clip);
     const start = loadingClipSpan(clip)?.start;
     if (start !== undefined) this._places.set(clip, this._beatAt(start));
     return clip;
@@ -2016,7 +2028,7 @@ export class ArrangementImpl implements Arrangement {
    * the current tracks from before, or null when they did not change.
    */
   private _switchLoaded(): readonly ArrangementTrack[] | null {
-    const pass = this._sources.beginPass(this._places);
+    const pass = this._sources.beginPass(this._places, this.tempo);
     const previous = this._tracks;
     this._tracks = pass.current(previous);
     this._mapStoredTracks(pass.stored);
