@@ -239,7 +239,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 |--------|---------|-------------|
 | `sampleRate` | `audioContext.sampleRate` | Sample rate for timeline conversions |
 | `ppqn` | `960` | Ticks per quarter note |
-| `tempo` | `120` | Initial tempo in BPM |
+| `tempo` | `120` | Initial tempo in BPM, from 1 to 1000, else the constructor throws |
 | `numerator` | `4` | Beats per bar (time signature numerator) |
 | `denominator` | `4` | Beat unit (time signature denominator) |
 | `schedulerLookahead` | `0.2` | How far ahead to schedule (seconds) |
@@ -283,7 +283,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 **Tempo & Meter:**
 
-- `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
+- `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — `bpm` is from 1 to 1000, else it throws; options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
 - `removeTempo(atTick: Tick)` — remove the tempo entry at a tick (the tick-0 entry cannot be removed)
 - `clearTempos()` — remove all tempo entries
 - While an engine plays the transport (`new EditorEngine({ adapter })`, `<daw-editor>`), `setTempo`, `removeTempo`, `clearTempos`, `setMeter`, `removeMeter` and `clearMeters` throw: its arrangement owns the tempos and time signatures, set them with `arrangement.setMusicalTime()`. What was set before is replaced, with a warning when it differs. After the engine is disposed with `keepAdapter`, the transport takes them again

@@ -47,9 +47,9 @@ describe('a song without an engine', () => {
     detach();
   });
 
-  it('keeps a clip whose beat would be past the limit of beats', () => {
+  it('has a beat for a clip near the limit of clip times at the fastest tempo', () => {
     const arrangement = songOf(clip(4_000_000));
-    arrangement.setMusicalTime(single(1_000_000));
+    arrangement.setMusicalTime(single(1000));
     const [start, beat] = placeOf(arrangement);
     expect(start).toBe(4_000_000);
     expect(beat).toBeLessThan(BEAT_LIMIT);

@@ -4,11 +4,10 @@ import { useBeatsAndBars } from '../contexts/BeatsAndBars';
 import type { RulerTick } from '../components/TimeScale';
 import {
   MAX_CANVAS_WIDTH,
-  PPQN,
   beatStripeRanges,
   computeMusicalTicks,
   computeTimeTicks,
-  ticksToSamples,
+  songGrid,
   type BeatStripeRange,
 } from '@waveform-playlist/core';
 
@@ -29,49 +28,25 @@ function chunkRange(widthX: number, i: number) {
 }
 
 /**
- * How the beats ruler maps ticks to pixels: the one place the ticks and the
- * stripes take their meter, pixel rule and zoom from, so they cannot drift apart.
+ * The view's zoom, and the song's grid while the beats scale is drawn (`null` in
+ * time mode): the one place the ticks and the stripes take the beats from, so
+ * they cannot drift apart.
  */
-function beatsPixelMapping(
-  bpm: number,
-  numerator: number,
-  denominator: number,
-  samplesPerPixel: number,
-  sampleRate: number
-) {
-  return {
-    meterEntries: [{ tick: 0, numerator, denominator }],
-    // A tick is drawn at the pixel a clip starting at it is drawn at.
-    pixelOf: (tick: number) => Math.floor(ticksToSamples(tick, bpm, sampleRate) / samplesPerPixel),
-    ticksPerPixel: (samplesPerPixel * bpm * PPQN) / (60 * sampleRate),
-  };
-}
-
-/**
- * The beat grid's inputs, read once: the tempo and meter of the beats scale,
- * or `null` in time mode and without a tempo.
- */
-function useBeatsGrid() {
+function useViewGrid() {
   const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
-  const beatsAndBars = useBeatsAndBars();
-  const beats = beatsAndBars?.scaleMode === 'beats' ? beatsAndBars : null;
-  return {
-    mode: beats ? ('beats' as const) : ('temporal' as const),
-    bpm: beats?.bpm ?? 0,
-    numerator: beats?.timeSignature[0] ?? 0,
-    denominator: beats?.timeSignature[1] ?? 0,
-    // A beats ruler without a tempo (a bpm or meter that breaks core's rules) draws no ticks.
-    hasTempo: beats?.hasTempo ?? false,
-    samplesPerPixel,
-    sampleRate,
-  };
+  const { scaleMode, musicalTime } = useBeatsAndBars();
+  const beats = useMemo(
+    () => (scaleMode === 'beats' ? songGrid(musicalTime, { sampleRate, samplesPerPixel }) : null),
+    [scaleMode, musicalTime, sampleRate, samplesPerPixel]
+  );
+  return { beats, samplesPerPixel, sampleRate };
 }
 
 /**
  * The ticks of one chunk, from core, for the chunk's pixels only. The
  * function's identity is the cue to redraw, so it changes with the ticks
- * (width, zoom, rate, meter, scale mode, label width) and nothing else.
- * Shared by the ruler and the grid, so both draw the same pixels.
+ * (width, zoom, rate, tempos and meters, scale mode, label width) and nothing
+ * else. Shared by the ruler and the grid, so both draw the same pixels.
  */
 export function useRulerChunkTicks(
   widthX: number,
@@ -80,33 +55,12 @@ export function useRulerChunkTicks(
   mode: 'beats' | 'temporal';
   chunkTicks: (chunkIndex: number) => ReadonlyArray<LabelledTick>;
 } {
-  const { mode, bpm, numerator, denominator, hasTempo, samplesPerPixel, sampleRate } =
-    useBeatsGrid();
+  const { beats, samplesPerPixel, sampleRate } = useViewGrid();
 
   const chunkTicks = useMemo<(chunkIndex: number) => ReadonlyArray<LabelledTick>>(() => {
     if (widthX === 0) return () => NO_TICKS;
     const range = (i: number) => chunkRange(widthX, i);
-
-    if (mode === 'beats') {
-      if (!hasTempo) return () => NO_TICKS;
-      const { meterEntries, pixelOf, ticksPerPixel } = beatsPixelMapping(
-        bpm,
-        numerator,
-        denominator,
-        samplesPerPixel,
-        sampleRate
-      );
-      return (i) =>
-        computeMusicalTicks({
-          meterEntries,
-          ticksPerPixel,
-          ...range(i),
-          ppqn: PPQN,
-          pixelOf,
-          labelCharWidth,
-        }).ticks;
-    }
-
+    if (beats) return (i) => computeMusicalTicks({ ...beats, ...range(i), labelCharWidth }).ticks;
     return (i) =>
       computeTimeTicks({
         samplesPerPixel,
@@ -115,48 +69,22 @@ export function useRulerChunkTicks(
         ...range(i),
         labelCharWidth,
       });
-  }, [
-    widthX,
-    samplesPerPixel,
-    sampleRate,
-    mode,
-    hasTempo,
-    bpm,
-    numerator,
-    denominator,
-    labelCharWidth,
-  ]);
+  }, [widthX, samplesPerPixel, sampleRate, beats, labelCharWidth]);
 
-  return { mode, chunkTicks };
+  return { mode: beats ? 'beats' : 'temporal', chunkTicks };
 }
 
 /**
  * The striped beats of one chunk (every other beat), at the pixels the ruler's
- * beats are drawn at. Empty in time mode and without a tempo. The identity
- * changes with the same inputs as the ticks.
+ * beats are drawn at. Empty in time mode. The identity changes with the same
+ * inputs as the ticks.
  */
 export function useBeatStripes(
   widthX: number
 ): (chunkIndex: number) => ReadonlyArray<BeatStripeRange> {
-  const { mode, bpm, numerator, denominator, hasTempo, samplesPerPixel, sampleRate } =
-    useBeatsGrid();
-
+  const { beats } = useViewGrid();
   return useMemo(() => {
-    if (widthX === 0 || mode !== 'beats' || !hasTempo) return () => NO_STRIPES;
-    const { meterEntries, pixelOf, ticksPerPixel } = beatsPixelMapping(
-      bpm,
-      numerator,
-      denominator,
-      samplesPerPixel,
-      sampleRate
-    );
-    return (i: number) =>
-      beatStripeRanges({
-        meterEntries,
-        ticksPerPixel,
-        ppqn: PPQN,
-        ...chunkRange(widthX, i),
-        pixelOf,
-      });
-  }, [widthX, samplesPerPixel, sampleRate, mode, hasTempo, bpm, numerator, denominator]);
+    if (widthX === 0 || !beats) return () => NO_STRIPES;
+    return (i: number) => beatStripeRanges({ ...beats, ...chunkRange(widthX, i) });
+  }, [widthX, beats]);
 }

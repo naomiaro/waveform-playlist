@@ -165,7 +165,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - A song start other than 0 s, or a bar number other than 1 at beat 0.
 - Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
 - Time stretch and warp points (`warp-markers`) (#1062), and a tempo change while audio plays (#1384).
-- Snapping and a ruler on several tempos in React: `BeatsAndBarsProvider` has one `bpm`. `<daw-editor>` has them, from the arrangement.
+- A timeline that spaces beats evenly in React. `<daw-editor scale-mode="beats">` has one; React's spaces time evenly, with the bars of every tempo where they play (core's `songGrid`).
 
 ## Tests that find timing bugs
 
@@ -173,4 +173,6 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - Check a late position (minutes in) as well as an early one: a wrong rate is invisible in the first bar.
 - Check seek, loop wrap, pause and resume, and a tempo change, each after the others.
 - Compare a formula with an independent sum of small steps, not only with its own inverse.
+- "Nearest" needs its unit: the nearest line in beats and in time differ where the tempo changes between two lines. Both editors take the nearest on the timeline drawn (core's `nearerLine`).
+- Run a rule that walks lines at 1 and at 1000 bpm, the slowest and fastest a song can have (`tempoProblem`), and at a position far past the view, with a time limit: past 2^53 pixels the walk to the next line does not end.
 - What is heard is measured, not read from the schedule: `e2e/dawcore-tempos.spec.ts` compares both adapters, and the skill `browser-probes` says how to tap the audio.

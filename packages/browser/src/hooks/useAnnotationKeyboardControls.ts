@@ -34,7 +34,7 @@ import type {
 import {
   useAnnotationTabStopOptional,
   useAudioSettingsOptional,
-  usePlayoutAdapterSource,
+  useSongTempoSource,
   useShortcutsEditor,
   useZoomOptional,
 } from '../contexts/providerContexts';
@@ -281,14 +281,14 @@ export function useAnnotationKeyboardControls({
     [annotations, samplesPerPixel, sampleRate]
   );
 
-  const adapters = usePlayoutAdapterSource();
+  const songTempo = useSongTempoSource();
   const moveBoundary = useCallback(
     (edge: AnnotationEdge, by: number) => {
       if (!store || activeAnnotationId === null) return;
-      const tempo = adapters?.tempo() ?? null;
+      const tempo = songTempo?.() ?? null;
       moveOrWarn(store, { id: activeAnnotationId, edge, by, tempo, linkEndpoints, duration });
     },
-    [store, adapters, activeAnnotationId, duration, linkEndpoints]
+    [store, songTempo, activeAnnotationId, duration, linkEndpoints]
   );
   const moveStartBoundary = useCallback((by: number) => moveBoundary('start', by), [moveBoundary]);
   const moveEndBoundary = useCallback((by: number) => moveBoundary('end', by), [moveBoundary]);

@@ -48,8 +48,8 @@ export interface BenchOptions {
   snap?: SnapTo | SnapFunction;
   /** Set on the first engine: each from its beat on. */
   tempos?: readonly { bpm: number; beat: number }[];
-  /** The tempo of the ruler drawn. */
-  rulerBpm?: number;
+  /** The first tempo of the song. */
+  bpm?: number;
   /** The app's rule over the store's changes. */
   beforeChange?: AnnotationStoreOptions['beforeChange'];
   children?: React.ReactNode;
@@ -62,7 +62,7 @@ export async function mountDragBench({
   linkEndpoints = true,
   snap = 'off',
   tempos = [],
-  rulerBpm = 60,
+  bpm: firstBpm = 60,
   beforeChange,
   children,
 }: BenchOptions) {
@@ -111,7 +111,7 @@ export async function mountDragBench({
       samplesPerPixel: 480,
       zoomLevels: [480, 960],
       children: (
-        <BeatsAndBarsProvider bpm={rulerBpm} timeSignature={[4, 4]}>
+        <BeatsAndBarsProvider>
           <ClipInteractionOptions snap={snap}>
             <Boxes />
             {children}
@@ -126,7 +126,7 @@ export async function mountDragBench({
   };
   await arrived();
   act(() => {
-    engineRef.current!.setTempo(60);
+    engineRef.current!.setTempo(firstBpm);
     for (const { bpm, beat } of tempos) engineRef.current!.setTempo(bpm, beat);
   });
   let source: object = {};

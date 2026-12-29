@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { tempoOf } from '@waveform-playlist/core';
 import {
   isSnapping,
   snapSecondsAt,
@@ -59,6 +60,20 @@ describe('snapSecondsAt', () => {
     const at126 = { _songTempo: () => songTempo(126) };
     expect(snapSecondsAt(host({ snapTo: 'beat', ...at126 }), input)).toBe(line);
     expect(snapSecondsAt(host({ snapTo: '1/16', ...at126 }), input)).toBe(line);
+  });
+
+  it('goes to the nearest line of the scale that is drawn', () => {
+    // 60 bpm from beat 2 on: bars at 0 and 3 s.
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    const at = { snapTo: 'bar' as const, _songTempo: () => tempoOf({ tempos }) };
+    expect(snapSecondsAt(host(at), 1.1)).toBe(0);
+    expect(beatSnapOf(host(at))!(2.1)).toBe(0);
+    // In beats, 2.1 is past the middle of the bar.
+    expect(snapSecondsAt(host({ ...at, scaleMode: 'beats' }), 1.1)).toBe(3);
+    expect(beatSnapOf(host({ ...at, scaleMode: 'beats' }))!(2.1)).toBe(4);
   });
 
   it('leaves the time exactly where there is no grid', () => {

@@ -109,7 +109,7 @@ waveform-playlist/
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what the tempo sweep writes)
   - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or beats; browser's hooks and dawcore's track and drag handler run them
   - `annotations/sameList.ts` (not exported) — whether two lists hold the same content; when a rule adjusted a change back to that, the store tells nobody
-  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; `WebAudioProvider` and `<daw-editor>` run it
+  - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; both React providers and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
   - `annotations/playEnd.ts` — `annotationPlayEnd()`: where a running play of an annotation ends, the end the annotation has now; both React providers and `<daw-editor>` call it
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
@@ -153,16 +153,18 @@ waveform-playlist/
   - `selectedTrackAbsence.ts` — the selected track id when an editor is shown again after it could not hear its arrangement; browser's `useSelectedTrack` and `<daw-editor>`.
   - `toggleInput.ts` — whether an event's target is a checkbox or a radio button; both editors select a track after such a click, not during it.
   - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`.
-  - `gridStripes.ts`, `gridDrawn.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`), `isGridDrawn({ requested, scaleMode, hasTempo })` (what "the grid is drawn" means: asked for, and time mode or beats mode with a tempo; rows are transparent and a selected row tinted only while it holds)
+  - `gridStripes.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`)
+  - `songGrid.ts` — `songGrid` (a song's tempos and time signatures as what the beats ruler, the stripes and a musical snap take, on a timeline that spaces time evenly: React's one source for all three) and `meterUnits` (time signatures in units of the beat grid, both editors). `utils/beatLines.ts`, internal: which lines are drawn where a song of several tempos has its beats too close
   - `trackControlText.ts` — `DEFAULT_TRACK_CONTROL_TEXT` (the English texts of a track's controls, both editors), `trackControlName` (`Mute, Vocals`), `callTextFunction` (an app's text function, with a fallback on a throw or a non-string), `readableText` (the text trimmed; a blank one is no text) and `shownTrackName` (the untitled word for an empty or blank track name)
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/rulerTickStyle.ts` — how both rulers draw a tick: `rulerTickHeight(type, height)` (major full, minor half, minorMinor a quarter) and `RULER_MINOR_TICK_ALPHA` (0.6)
   - `utils/beatRuler.ts` — the beats ruler's tiers: `beatRulerSteps(pixelsPerBeat, numerator)` (`BeatRulerSteps`), and the ticks and labels of one meter segment in a range (internal, `segmentTicks`)
-  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; the grid stripes, `beatStripeRanges`, read them too), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
+  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; the grid stripes, `beatStripeRanges`, read them too), `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
+  - `utils/gridSnap.ts` — `snapTickToGrid`, and internal: the two lines of a musical value around a tick and the nearer of two on the timeline drawn
   - `utils/rulerLabels.ts` — (internal) the width rule both rulers thin their labels with: characters × `labelCharWidth` plus padding
   - `utils/snap.ts` — the snaps of both editors, for every `SnapTo` value: `snapTick` (a position in ticks: a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's drawn step), `snapTickLine` (the same line, or `null` where there is no grid) and `snapSample` (a position in samples: time values through `snapSampleToStep`, musical values through ticks with a `SnapTempo`), `constantTempo`; and `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid at one bpm), to compose a snap of one's own
   - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
-  - `utils/tempoMeterRules.ts` — the tempo and meter rules of both editors and `@dawcore/transport`: `isValidTempo`, `meterProblem` (a whole numerator 1-32 over a power of 2 up to 32, a beat of whole ticks at the ppqn), `meterEntriesProblem` (whole ticks from 0, increasing, each change on a bar line of the meter before it)
+  - `utils/tempoMeterRules.ts` — the tempo and meter rules of both editors and `@dawcore/transport`: `isValidTempo` and `tempoProblem` (1 to 1000 bpm), `meterProblem` (a whole numerator 1-32 over a power of 2 up to 32, a beat of whole ticks at the ppqn), `meterEntriesProblem` (whole ticks from 0, increasing, each change on a bar line of the meter before it)
   - `fetchArrayBuffer.ts` — `fetchArrayBuffer(url, { signal, stallTimeout })`: the fetch every fetch of the library goes through, except `probeRangeSupport` (a timer of its own): audio, peaks, MIDI, SoundFonts, WAM manifests and descriptors (a WAM plugin's module `import()`, an AudioWorklet module's `audioWorklet.addModule(url)` and an `<audio>` element's source are not fetches of the library); a request that receives no data for `stallTimeout` (30 s by default) fails with an `Error` named `TimeoutError`
   - `fetchPeaksFile.ts` — `fetchPeaksFile(src, options)`: a peaks file through `fetchArrayBuffer`, a `.dat` path as bytes, anything else as a JSON object (core does not depend on `waveform-data`); at most two at once on the page, through `fetchQueue.ts`
   - `fetchQueue.ts` — `createFetchQueue(concurrency)`: a first-in, first-out limit on fetches running at once; a waiting call whose signal aborts rejects without starting. Internal (not in the package entry)
@@ -383,7 +385,7 @@ interface AudioClip {
   - `AutomaticScrollCheckbox` - Auto-scroll toggle
   - `TrackMenu` - Per-track dropdown menu
   - `TrackControls/` - Mute, solo, volume, pan controls
-  - `BeatsAndBarsProvider` - Context for BPM, time signature and scale mode (no snap value: that is `ClipInteractionProvider`'s `snap`). Drives `SmartScale` beats/bars mode, and gives browser's `useSnapFunction` the tempo of a musical snap value. `useBeatsAndBars()` hook for consumers.
+  - `BeatsAndBarsProvider` - Which ruler is drawn (`scaleMode`), and nothing else. `MusicalTimeContext` - the song's tempos and time signatures, which browser's two providers fill. `useBeatsAndBars()` gives both, for `SmartScale`, `SmartGrid` and browser's `useSnapFunction`.
 - **Virtual Scrolling:**
   - `ScrollViewportProvider` wraps the scrollable container (as its parent: it measures the container on mount), tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
@@ -414,14 +416,14 @@ interface AudioClip {
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo and redo on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
-  │   ├── useAnnotationSeconds.ts       # WebAudioProvider: the seconds of beat-based annotations follow the tempo (when core's sweep runs)
+  │   ├── useAnnotationSeconds.ts       # The seconds of beat-based annotations follow the tempo (when core's sweep runs)
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
   │   ├── createProviderPlayback.ts     # a provider's playback over core's play state (#1341): the frame loop, the two time refs, the playing annotation's mark, the cursor a selection drag draws
   │   ├── usePausedAnnotationMark.ts    # while paused, the playing annotation is the one the cursor is in
   │   ├── usePlayback.ts                # usePlayback: reads the play state into React; usePlayer: gives it the provider's engine or media player
-  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; the tempo of the engine there is, and that it leaves, for the annotation edits
+  │   ├── useAdapterSource.ts           # the adapter for the WAV export: the one in place, or of the engine being built; and that it leaves, for an annotation edge drag
   │   ├── useNextPlayer.ts              # what a waiting play waits for: the engine or the media player in place, or the next one
   │   ├── useMergedTheme.ts             # the theme prop merged over defaultTheme
   │   ├── useAnnouncer.tsx              # the announcer of a provider (core's) and the two live regions it draws
@@ -978,7 +980,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 35.
+`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`) and `SongTempoContext` (the tempos an edit of a beat-based annotation counts with), which are not among the 35.
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
@@ -1057,7 +1059,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
 
 27. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of beat-based annotations read the song's tempo from it, and an annotation edge drag is told when the adapter leaves; the value never changes
+28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, and an annotation edge drag is told when the adapter leaves; the value never changes
 
 29. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 
@@ -1314,7 +1316,7 @@ Business logic is extracted into reusable custom hooks that can be used by any c
 - `useArrangementTracks` / `useArrangementSources` / `useMusicalTime` - An arrangement's tracks (loading clips included) / where each audio source is / its tempos and time signatures
 - `useClipDragHandlers` - Clip drag-to-move and boundary trimming on the provider's arrangement (one call and one undo step each, on release; a trim and the move of a MIDI clip are previewed in the view while dragged)
 - `useClipSplitting` - Split clips at playhead; `splitClipAt(clipId, splitTime)` finds the clip by its id (arrangement.splitClip)
-- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate and the `BeatsAndBarsProvider`; what `ClipInteractionProvider` gives its move modifier and trims
+- `useSnapFunction` - The snap function of a snap value (core's `SnapTo`, or a function), from the zoom, the rate, the ruler drawn and the tempos of the song; what `ClipInteractionProvider` gives its move modifier and trims
 - `useAnnotationDragHandlers` - Annotation edge drag logic (called by `WaveformAnnotationBoxes`; exported for a custom row of boxes)
 - `useAnnotationKeyboardControls` - The keys of an annotation widget (the lane and the list call it)
 - `useKeyboardShortcuts` - Flexible keyboard shortcut system

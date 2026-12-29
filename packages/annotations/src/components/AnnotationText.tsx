@@ -673,7 +673,7 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
                 ? '" is beat-based: its start and end follow its startBeat and endBeat; ' +
                   'change those. '
                 : '" is beat-based, and there is no tempo to move its beats by: that needs a ' +
-                  'WebAudioProvider. ') +
+                  'WebAudioProvider, or a MediaElementProvider with a musicalTime. ') +
               'The change is refused.'
           );
         } else if (problem) {

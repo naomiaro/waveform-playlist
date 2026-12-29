@@ -112,6 +112,27 @@ On a change the view keeps one point in place, as far as the scroll range allows
 
 The time ruler is not a provider prop. It is a part of the view: `<MediaElementWaveform />` draws it, and a composition has it when it renders `<WaveformTimescale />` inside `<MediaElementWaveformRoot>`. There is no controls column for this player. See [Composing the View](/docs/react/guides/composing-the-view).
 
+#### `musicalTime`
+
+**Type:** `MusicalTime` (from `@waveform-playlist/core`)
+**Default:** 120 bpm in 4/4
+
+The tempos and time signatures of the audio, by beat (a quarter note from 0): where the beats ruler ([`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars)) has its bars, and what a musical `snap` value of `ClipInteractionOptions` snaps to. It changes nothing about how the audio plays.
+
+It is also the tempo of the annotations placed by beats: with it they can be [edited](/docs/react/guides/annotations#editing-a-beat-based-list), and their `start` and `end` follow their beats. Without it they are left as they are, and an edit of their times is refused.
+
+```tsx
+<MediaElementProvider
+  track={track}
+  musicalTime={{
+    tempos: [{ beat: 0, bpm: 98 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+  }}
+>
+```
+
+An empty list is 120 bpm or 4/4. The provider follows the prop and compares it by content, so an object written in the JSX is fine. A value that cannot be a song's (a `bpm` of 0, a time signature of 4/6) draws the default, with a development warning that says what is wrong, and counts as no tempo for the annotations.
+
 ### Web Audio
 
 #### `audioContext`
@@ -165,7 +186,7 @@ The words announced to a screen reader when something happened that is not where
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; the edge drag, the boundary keys and the list's text, id and action edits write to the store, and so does the provider, with a [`musicalTime`](#musicaltime), when the seconds of [beat-based annotations](/docs/react/guides/annotations#beat-based-annotations-and-the-tempo) do not match their beats. The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -296,6 +317,7 @@ interface MediaElementProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  musicalTime?: MusicalTime; // { tempos, meters }, for the beats ruler, a musical snap and beat-based annotations
 
   // Web Audio
   audioContext?: AudioContext;

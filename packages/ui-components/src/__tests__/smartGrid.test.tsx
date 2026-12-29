@@ -35,7 +35,7 @@ import { SmartGrid } from '../components/SmartGrid';
 import { useRulerChunkTicks } from '../hooks/useRulerChunkTicks';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './helpers/songBeats';
 
 const timeTicksSpy = vi.mocked(computeTimeTicks);
 
@@ -104,13 +104,9 @@ function ui({
     <ThemeProvider theme={theme}>
       <WaveformViewInfoContext value={v}>
         {beats ? (
-          <BeatsAndBarsProvider
-            bpm={beats.bpm}
-            timeSignature={[4, 4]}
-            scaleMode={beats.scaleMode ?? 'beats'}
-          >
+          <SongBeats bpm={beats.bpm} timeSignature={[4, 4]} scaleMode={beats.scaleMode ?? 'beats'}>
             {grid}
-          </BeatsAndBarsProvider>
+          </SongBeats>
         ) : (
           grid
         )}
@@ -201,9 +197,9 @@ describe('SmartGrid', () => {
       const wrapper = ({ children }: { children: React.ReactNode }) => (
         <WaveformViewInfoContext value={baseInfo}>
           {beats ? (
-            <BeatsAndBarsProvider bpm={beats.bpm} timeSignature={[4, 4]} scaleMode="beats">
+            <SongBeats bpm={beats.bpm} timeSignature={[4, 4]} scaleMode="beats">
               {children}
-            </BeatsAndBarsProvider>
+            </SongBeats>
           ) : (
             children
           )}
@@ -233,13 +229,14 @@ describe('SmartGrid', () => {
     expect(stripes(container)).toEqual([]);
   });
 
-  it('draws nothing without a tempo', () => {
+  it('draws 120 bpm for a tempo that cannot be played', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { container } = render({ beats: { bpm: 0 } });
     warn.mockRestore();
-    expect(container.querySelector('[data-waveform-grid]')).not.toBeNull();
-    expect(lines(container)).toEqual([]);
-    expect(stripes(container)).toEqual([]);
+    const drawn = lines(container);
+    cleanup();
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn).toEqual(lines(render({ beats: { bpm: 120 } }).container));
   });
 
   it('far zoomed out: no stripes, finite lines, no throw', () => {

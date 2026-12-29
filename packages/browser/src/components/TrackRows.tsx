@@ -17,14 +17,12 @@ import {
   SmartGrid,
   SpectrogramLabels,
   defaultTheme,
-  useBeatsAndBars,
   useTheme,
   useWaveformViewInfo,
   waveformColorToCss,
   type WaveformTheme,
 } from '@waveform-playlist/ui-components';
 import {
-  isGridDrawn,
   mixPeaksToMono,
   recordingPreviewName,
   latencySamples,
@@ -531,7 +529,7 @@ export const WaveformFades: React.FC = () => {
 
 /**
  * Marker: the timeline grid is drawn under the rows, at the ruler's ticks (the
- * beats in beats mode, where it needs a tempo). The rows are transparent over
+ * beats in beats mode). The rows are transparent over
  * it. Nothing under `MediaElementProvider`, whose one clip fills the row.
  * Renders nothing itself.
  */
@@ -661,7 +659,6 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({
   const spectrogram = use(SpectrogramIntegrationContext);
   const rootSeesRecordingPreview = use(RootSeesRecordingPreviewContext);
   const emptyTracksHeight = use(EmptyTracksHeightContext);
-  const beats = useBeatsAndBars();
   const underMediaElement = useUnderMediaElementProvider();
   const scanned = scanTracksParts(children);
   const { showFades, recordingState } = scanned;
@@ -720,12 +717,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({
   const untitledTrack = use(UntitledTrackContext);
   const listedTracks = useArrangementOptional()?.getTracks();
 
-  // Time mode without a BeatsAndBarsProvider: the grid follows the time ruler.
-  const gridDrawn = isGridDrawn({
-    requested: scanned.showGrid && !underMediaElement,
-    scaleMode: beats?.scaleMode ?? 'temporal',
-    hasTempo: beats?.hasTempo ?? false,
-  });
+  const gridDrawn = scanned.showGrid && !underMediaElement;
   // The empty tracks area has a height of its own, grid or not.
   const layoutHeight = rowList.length > 0 ? trackLayout.totalHeight : emptyTracksHeight;
   const registerSpectrogramCanvas = spectrogram?.registerSpectrogramCanvas;

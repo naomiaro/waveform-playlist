@@ -29,14 +29,14 @@ const track = (start: number) =>
     name: 't',
     clips: [{ ...createClipFromSeconds({ start, duration: 1, sourceDuration: 9 }), id: 'c' }],
   });
-/** An arrangement at `time` with a clip on beat 4, that an engine has played. */
-function playedAt(time: MusicalTime): Arrangement {
+/** An arrangement at `time` with a clip on beat 4, or `startBeat`, that an engine has played. */
+function playedAt(time: MusicalTime, startBeat = 4): Arrangement {
   const arrangement = createArrangement({ musicalTime: time });
   new EditorEngine({ arrangement }).dispose();
   arrangement.setTracks([track(0)]);
   arrangement.updateTrack(arrangement.getTracks()[0].id, (t) => ({
     ...t,
-    clips: t.clips.map((c) => ({ ...c, startBeat: 4 })) as never,
+    clips: t.clips.map((c) => ({ ...c, startBeat })) as never,
   }));
   new EditorEngine({ arrangement }).dispose();
   return arrangement;
@@ -97,8 +97,8 @@ describe('a new engine', () => {
 });
 
 describe('a `bpm` given to a new engine', () => {
-  const given = (time: MusicalTime, bpm: number) => {
-    const arrangement = playedAt(time);
+  const given = (time: MusicalTime, bpm: number, startBeat?: number) => {
+    const arrangement = playedAt(time, startBeat);
     const adapter = mapAdapter();
     return { arrangement, adapter, engine: new EditorEngine({ adapter, arrangement, bpm }) };
   };
@@ -127,10 +127,10 @@ describe('a `bpm` given to a new engine', () => {
   });
 
   it('that would put a clip past the limit of clip times is left out, with a warning', () => {
-    const { arrangement, engine } = given(single(120), 1e-6);
+    const { arrangement, engine } = given(single(120), 1, 80_000);
     expect(engine.getState().bpm).toBe(120);
-    expect(startOf(arrangement)).toBe(2);
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/bpm 0.000001 is not set.*less than/));
+    expect(startOf(arrangement)).toBe(40_000);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/bpm 1 is not set.*less than/));
   });
 });
 

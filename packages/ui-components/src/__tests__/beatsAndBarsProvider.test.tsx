@@ -1,120 +1,166 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
-import { BeatsAndBarsProvider, useBeatsAndBars } from '../contexts/BeatsAndBars';
+import { render, cleanup, screen } from '@testing-library/react';
+import { ThemeProvider } from 'styled-components';
+import type { MusicalTime } from '@waveform-playlist/core';
+import {
+  BeatsAndBarsProvider,
+  useBeatsAndBars,
+  type BeatsAndBarsContextValue,
+} from '../contexts/BeatsAndBars';
+import { MusicalTimeContext, resetMusicalTimeWarnings } from '../contexts/MusicalTime';
+import { defaultTheme } from '../wfpl-theme';
+import { SmartGrid } from '../components/SmartGrid';
+import { SmartScale } from '../components/SmartScale';
+import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
+
+let seen!: BeatsAndBarsContextValue;
+const Probe = () => {
+  seen = useBeatsAndBars();
+  return null;
+};
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  resetMusicalTimeWarnings();
 });
 
-function seenWith(bpm: number, timeSignature: [number, number]) {
-  let seen: ReturnType<typeof useBeatsAndBars> = null;
-  const Probe = () => {
-    seen = useBeatsAndBars();
-    return null;
-  };
-  const view = render(
-    <BeatsAndBarsProvider bpm={bpm} timeSignature={timeSignature}>
-      <Probe />
-    </BeatsAndBarsProvider>
-  );
-  return { seen: () => seen, view, Probe };
-}
+const nothingSet = { tempos: [], meters: [] };
+const song: MusicalTime = {
+  tempos: [
+    { beat: 0, bpm: 120 },
+    { beat: 4, bpm: 60 },
+  ],
+  meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+};
 
-describe('BeatsAndBarsProvider', () => {
-  it('provides the tempo and meter, and no snap value (a leftover snapTo is ignored)', () => {
-    let seen: ReturnType<typeof useBeatsAndBars> = null;
-    const Probe = () => {
-      seen = useBeatsAndBars();
-      return null;
-    };
-    // A leftover prop from code written for the old API, in plain JavaScript.
-    const leftover = { snapTo: 'beat' } as Record<string, unknown>;
+describe('useBeatsAndBars', () => {
+  it('is the time ruler and a song in which nothing was set, with no provider at all', () => {
+    render(<Probe />);
+    expect(seen).toEqual({ scaleMode: 'temporal', musicalTime: nothingSet });
+  });
+
+  it('has the tempos of the song whichever ruler is drawn', () => {
+    const at = (children: React.ReactNode) =>
+      render(<MusicalTimeContext value={song}>{children}</MusicalTimeContext>);
+    at(<Probe />);
+    expect(seen).toEqual({ scaleMode: 'temporal', musicalTime: song });
+    expect(seen.musicalTime).toBe(song);
+    at(
+      <BeatsAndBarsProvider>
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(seen.scaleMode).toBe('beats');
+    at(
+      <BeatsAndBarsProvider scaleMode="temporal">
+        <Probe />
+      </BeatsAndBarsProvider>
+    );
+    expect(seen).toEqual({ scaleMode: 'temporal', musicalTime: song });
+  });
+
+  it('reads the song below or above its provider', () => {
     render(
-      <BeatsAndBarsProvider bpm={120} timeSignature={[3, 4]} {...leftover}>
-        <Probe />
+      <BeatsAndBarsProvider>
+        <MusicalTimeContext value={song}>
+          <Probe />
+        </MusicalTimeContext>
       </BeatsAndBarsProvider>
     );
-    expect(seen).toEqual({
-      bpm: 120,
-      timeSignature: [3, 4],
-      scaleMode: 'beats',
-      ticksPerBeat: 192,
-      ticksPerBar: 576,
-      hasTempo: true,
-    });
+    expect(seen).toEqual({ scaleMode: 'beats', musicalTime: song });
   });
 
-  it.each([
-    [0, [4, 4]],
-    [NaN, [4, 4]],
-    [Infinity, [4, 4]],
-    [-120, [4, 4]],
-    [120, [4, 0]],
-    [120, [1.5, 4]],
-    [120, [4, 6]],
-    [120, [33, 4]],
-  ] as Array<[number, [number, number]]>)(
-    'bpm %s and %j: no tempo, the values kept as passed, and a development warning',
-    (bpm, timeSignature) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const { seen } = seenWith(bpm, timeSignature);
-      expect(seen()?.hasTempo).toBe(false);
-      expect(seen()?.bpm).toBe(bpm);
-      expect(seen()?.timeSignature).toEqual(timeSignature);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(String(warn.mock.calls[0][0])).toMatch(/^BeatsAndBarsProvider: .* there is no tempo/);
-    }
-  );
-
-  it('names a numeric string bpm as a string, not as the number it holds (#1156)', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    seenWith('120' as unknown as number, [4, 4]);
-    expect(String(warn.mock.calls[0][0])).toContain(
-      'bpm must be a finite number above 0, got the string "120"'
+  it('keeps its value while nothing changes', () => {
+    const ui = () => (
+      <MusicalTimeContext value={song}>
+        <Probe />
+      </MusicalTimeContext>
     );
+    const { rerender } = render(ui());
+    const before = seen;
+    rerender(ui());
+    expect(seen).toBe(before);
   });
 
-  it('warns once per bad value, and not for a good one', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { view, Probe } = seenWith(0, [4, 4]);
-    view.rerender(
-      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]} scaleMode="temporal">
-        <Probe />
-      </BeatsAndBarsProvider>
-    );
-    expect(warn).toHaveBeenCalledTimes(1);
-    view.rerender(
-      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
-        <Probe />
-      </BeatsAndBarsProvider>
-    );
-    expect(warn).toHaveBeenCalledTimes(1);
-    view.rerender(
-      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 0]}>
-        <Probe />
-      </BeatsAndBarsProvider>
-    );
-    expect(warn).toHaveBeenCalledTimes(2);
-    // Back to a problem already reported: no second warning.
-    view.rerender(
-      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]}>
-        <Probe />
-      </BeatsAndBarsProvider>
-    );
-    expect(warn).toHaveBeenCalledTimes(2);
-  });
-
-  it('warns once under StrictMode', () => {
+  it.each<[string, unknown, string]>([
+    ['a bpm of 0', { tempos: [{ beat: 0, bpm: 0 }], meters: [] }, 'bpm must be'],
+    ['a bpm as text', { tempos: [{ beat: 0, bpm: '90' }], meters: [] }, 'the string "90"'],
+    [
+      'a meter of 4/6',
+      { tempos: [], meters: [{ beat: 0, numerator: 4, denominator: 6 }] },
+      'denominator must be',
+    ],
+    ['null', null, 'tempos: '],
+  ])('is 120 bpm in 4/4 for %s, with one warning', (_, value, message) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(
       <React.StrictMode>
-        <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]}>
-          <span />
-        </BeatsAndBarsProvider>
+        <MusicalTimeContext value={value as MusicalTime}>
+          <Probe />
+          <Probe />
+        </MusicalTimeContext>
       </React.StrictMode>
     );
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(seen.musicalTime).toEqual(nothingSet);
+    expect(warn.mock.calls.map(([text]) => text)).toEqual([expect.stringContaining(message)]);
   });
+});
+
+/** 100 px to a second. */
+const View = ({ children }: { children: React.ReactNode }) => (
+  <WaveformViewInfoContext
+    value={{ ...useWaveformViewInfo(), sampleRate: 48000, samplesPerPixel: 480 }}
+  >
+    {children}
+  </WaveformViewInfoContext>
+);
+
+it('the beats ruler has the bars where the song plays them', () => {
+  render(
+    <MusicalTimeContext value={song}>
+      <BeatsAndBarsProvider>
+        <View>
+          <SmartScale
+            durationMs={9000}
+            renderTick={(label, pixel) => <i data-testid={label}>{pixel}</i>}
+          />
+        </View>
+      </BeatsAndBarsProvider>
+    </MusicalTimeContext>
+  );
+  // The first bar lasts 2 s and the second 4 s.
+  expect(screen.getByTestId('2').textContent).toBe('200');
+  expect(screen.getByTestId('3').textContent).toBe('600');
+});
+
+it('the grid has only bar lines, and no stripes, where the beats are too close', () => {
+  // 100 px to a beat up to beat 8, at 793 px, and 10 px from there on.
+  const fast: MusicalTime = {
+    tempos: [
+      { beat: 0, bpm: 60 },
+      { beat: 4, bpm: 61 },
+      { beat: 8, bpm: 600 },
+    ],
+    meters: [],
+  };
+  const { container } = render(
+    <MusicalTimeContext value={fast}>
+      <BeatsAndBarsProvider>
+        <View>
+          <ThemeProvider theme={defaultTheme}>
+            <SmartGrid durationMs={10000} width={1000} height={100} />
+          </ThemeProvider>
+        </View>
+      </BeatsAndBarsProvider>
+    </MusicalTimeContext>
+  );
+  const at = (selector: string) =>
+    [...container.querySelectorAll<HTMLElement>(selector)].map((el) => parseFloat(el.style.left));
+  expect(at('[data-grid-line="major"]')).toEqual([0, 400, 793, 833, 873, 913, 953, 993]);
+  expect(at('[data-grid-line="minor"]').some((px) => px < 793)).toBe(true);
+  expect(at('[data-grid-line="minor"]').filter((px) => px > 793)).toEqual([]);
+  expect(at('[data-grid-stripe]').some((px) => px < 793)).toBe(true);
+  expect(at('[data-grid-stripe]').filter((px) => px >= 793)).toEqual([]);
 });

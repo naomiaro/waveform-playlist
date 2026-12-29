@@ -157,7 +157,6 @@ import {
 } from '../contexts/providerContexts';
 import { useExportWav, type ExportOptions } from '../hooks/useExportWav';
 import { recordingAdapter, TestProvider } from './helpers/arrangementProvider';
-import { TEMPO } from './helpers/tempo';
 
 const RATE = 48000;
 
@@ -172,7 +171,6 @@ function exportUnder(value: PlayoutAdapterSource | typeof BLOCKED) {
 const sourceOf = (adapter: Partial<PlayoutAdapter> | null): PlayoutAdapterSource => ({
   next: async () => adapter as PlayoutAdapter | null,
   onLeaves: () => () => {},
-  tempo: () => TEMPO,
 });
 
 /**

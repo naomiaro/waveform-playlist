@@ -208,15 +208,17 @@ describe('a change that cannot be made', () => {
     const arrangement = createArrangement();
     const adapter = mapAdapter();
     const engine = new EditorEngine({ arrangement, adapter });
-    engine.setLoopRegion(2, 4);
-    for (const bpm of [1e-5, 1e-300]) {
-      expect(() => engine.setTempo(bpm)).toThrow(RangeError);
-      expect(() => engine.setTempo(bpm)).toThrow(`setTempo(${bpm}): the loop`);
-    }
-    expect(() => arrangement.setMusicalTime({ tempos: [step(0, 1e-5)], meters: [] })).toThrow(
+    engine.setLoopRegion(40_000, 40_002);
+    expect(() => engine.setTempo(1)).toThrow(RangeError);
+    expect(() => engine.setTempo(1)).toThrow('setTempo(1): the loop');
+    expect(() => arrangement.setMusicalTime({ tempos: [step(0, 1)], meters: [] })).toThrow(
       'setMusicalTime: the loop'
     );
-    expect(engine.getState()).toMatchObject({ bpm: 120, loopStart: 2, loopEnd: 4 });
+    expect(engine.getState()).toMatchObject({
+      bpm: 120,
+      loopStart: 40_000,
+      loopEnd: 40_002,
+    });
     expect(adapter.time.tempos).toEqual([]);
   });
 

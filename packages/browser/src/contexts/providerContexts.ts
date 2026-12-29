@@ -606,20 +606,22 @@ export interface PlayoutAdapterSource {
    * then, as in `<daw-editor>` (#1099). Returns the function that unsubscribes.
    */
   onLeaves(listener: () => void): () => void;
-  /**
-   * The tempos of the arrangement as they are now: what an edit of a beat-based
-   * annotation counts with.
-   */
-  tempo(): SongTempo;
 }
 export const EngineRefsContext = slot<EngineRefsContextValue>();
 /**
  * INTERNAL (not exported from the package, #759): the playout adapter of the
  * current engine, `null` while there is none, and the end of the build that
- * makes it. The WAV export asks the adapter for the MIDI; an annotation edit
- * reads the song's tempo here, and an edge drag listens for the adapter's leaving. Never changes for a mount.
+ * makes it. The WAV export asks the adapter for the MIDI, and an annotation edge
+ * drag listens for its leaving. Never changes for a mount.
  */
 export const PlayoutAdapterContext = slot<PlayoutAdapterSource>();
+/**
+ * INTERNAL: the tempos of the song as they are now, which an edit of a
+ * beat-based annotation counts with. `WebAudioProvider` gives one function for a
+ * mount, over its arrangement; `MediaElementProvider` another for each content
+ * of its `musicalTime`, and `null` without one. Both serve it, so neither blocks it.
+ */
+export const SongTempoContext = createContext<(() => SongTempo) | null>(null);
 /** INTERNAL: the provider's announcer. An app announces through `useAnnounce`. */
 export const AnnouncerContext = slot<Announcer>();
 export const LoopContext = slot<LoopContextValue>();
@@ -908,6 +910,9 @@ export const usePlayoutAdapterSource = (): PlayoutAdapterSource | null => {
   const source = use(PlayoutAdapterContext);
   return source === BLOCKED ? null : source;
 };
+
+/** INTERNAL (not exported from the package): gives the tempos of the song, `null` where there are none. */
+export const useSongTempoSource = (): (() => SongTempo) | null => use(SongTempoContext);
 
 /**
  * INTERNAL (not exported from the package): how far an annotation's end may

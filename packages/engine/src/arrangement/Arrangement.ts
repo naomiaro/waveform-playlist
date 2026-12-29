@@ -41,7 +41,6 @@ import type {
   TrackId,
 } from '@waveform-playlist/core';
 import {
-  BEAT_LIMIT,
   MIN_CLIP_DURATION_SECONDS,
   beatOfUnits,
   beatUnits,
@@ -1488,9 +1487,9 @@ export class ArrangementImpl implements Arrangement {
     };
   }
 
-  /** The beat of a time in seconds, on the beat grid and below the limit of beats. */
+  /** The beat of a time in seconds, on the beat grid. No clip time is past the limit of beats at 1000 bpm. */
   private _beatAt(seconds: number): number {
-    return beatOfUnits(Math.min(beatUnitsAt(this.tempo, seconds), beatUnits(BEAT_LIMIT) - 1));
+    return beatOfUnits(beatUnitsAt(this.tempo, seconds));
   }
 
   /**

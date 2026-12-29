@@ -111,7 +111,7 @@ export class EditorEngine {
       assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
     }
     if (options.bpm != null) {
-      assertValidTempo(options.bpm, 'EditorEngine: bpm');
+      assertValidTempo(options.bpm, 'EditorEngine');
     }
     this._audioTimebase = checkedTimebase(options.audioTimebase ?? 'seconds', 'audioTimebase');
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
@@ -632,8 +632,8 @@ export class EditorEngine {
   }
 
   /**
-   * Set a tempo on the arrangement, which owns them. `bpm` must be a finite
-   * number above 0 (core's `isValidTempo`) and `atBeat`, where the tempo
+   * Set a tempo on the arrangement, which owns them. `bpm` must be a
+   * number from 1 to 1000 (core's `tempoProblem`) and `atBeat`, where the tempo
    * starts, a beat (quarter notes from 0); `undefined` or `null` was not given.
    * Anything else throws before anything changes, a `TypeError` for a value
    * that is not a finite number and a `RangeError` for one out of range.
@@ -648,7 +648,7 @@ export class EditorEngine {
   setTempo(bpm: number, atBeat?: number): void {
     // A value that cannot be played throws before anything changes, also on a
     // disposed engine (#1027).
-    assertValidTempo(bpm, 'setTempo: bpm');
+    assertValidTempo(bpm, 'setTempo');
     // A beat that was not given is undefined or null (#985).
     const beat = atBeat ?? undefined;
     if (beat !== undefined) assertBeat(beat, 'setTempo: atBeat');

@@ -1,7 +1,7 @@
 import { BEAT_UNITS_PER_QUARTER, beatOfUnits, beatUnits } from './beatTime';
 import { interpolationProblem, tempoChangesProblem } from './musicalTime';
 import type { MusicalTime, TempoChange, TempoInterpolation } from './musicalTime';
-import { isValidPpqn, isValidTempo } from './utils/tempoMeterRules';
+import { isValidPpqn, tempoProblem } from './utils/tempoMeterRules';
 import { shownValue } from './shownValue';
 
 /** A tempo of a `TempoMap`. */
@@ -192,15 +192,12 @@ export class TempoMap {
     }
   }
 
-  /** A non-finite or non-positive BPM silently corrupts the secondsAtTick
-   *  cache (Infinity, or non-monotonic values that break the binary search
-   *  in secondsToTicks) — reject it at the boundary instead. */
+  /** Core's one tempo rule. A bpm that is 0, negative or not finite would
+   *  corrupt the secondsAtTick cache (Infinity, or non-monotonic values that
+   *  break the binary search in secondsToTicks). */
   private static _validateBpm(bpm: number): void {
-    if (!isValidTempo(bpm)) {
-      throw new Error(
-        '[waveform-playlist] TempoMap: bpm must be a finite positive number, got ' + shownValue(bpm)
-      );
-    }
+    const problem = tempoProblem(bpm);
+    if (problem !== null) throw new Error('[waveform-playlist] TempoMap: ' + problem);
   }
 
   /**

@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { guard } from 'lit/directives/guard.js';
 import type { MusicalTick, MeterChange, BeatStripeRange, TimeTick } from '@waveform-playlist/core';
 import {
+  meterUnits,
   BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
   DEFAULT_SAMPLE_RATE,
@@ -15,7 +16,7 @@ import {
   getVisibleChunkIndices,
   initialVisibleRange,
 } from '@waveform-playlist/core';
-import { meterUnits, unitsPerPixel } from '../utils/beat-view';
+import { unitsPerPixel } from '../utils/beat-view';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';

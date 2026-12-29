@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v18 to v19
 
-The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`). Upgrade all `@waveform-playlist/*` packages together.
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`, and the `bpm` and `timeSignature` of [`BeatsAndBarsProvider`](#beatsandbarsprovider-has-no-bpm-and-no-timesignature)). Upgrade all `@waveform-playlist/*` packages together.
 
 ## The song is counted in beats
 
@@ -1009,7 +1009,7 @@ Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}
 
 An action button of the list may change `startBeat` and `endBeat` too, or turn a list from one kind into the other. One that changes only the seconds of a beat-based annotation is still refused, with a warning that names the beats.
 
-Under `MediaElementProvider` there is no tempo, and all of these are refused as in v18, with a new text.
+Under `MediaElementProvider` they work once it has the new prop `musicalTime`, the tempos of the audio. The seconds of the beat-based annotations then follow their beats at those tempos. Without the prop there is no tempo, and all of these are refused as in v18, with a new text.
 
 If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a beat-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
 
@@ -1045,7 +1045,7 @@ When your app writes only the seconds of a beat-based annotation, they are put b
 
 A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
 
-Seconds-based annotations, and `MediaElementProvider`, are as before.
+Seconds-based annotations are as before, and so is `MediaElementProvider` without its new prop `musicalTime`. With the prop, the seconds follow the beats there too.
 
 **Find:**
 
@@ -1145,6 +1145,81 @@ arrangement.setMusicalTime({
 
 To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
 
+## `BeatsAndBarsProvider` has no `bpm` and no `timeSignature`
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`, `core`.
+
+The beats ruler, the grid and a musical `snap` value go by the tempos and time signatures of the song, every one of them. In v18 they went by one `bpm` and one `timeSignature` of the provider, which could be another tempo than the one that plays. `BeatsAndBarsProvider` keeps `scaleMode` alone.
+
+| In v18                                                   | Now                                                                                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `<BeatsAndBarsProvider bpm timeSignature>`               | under `WebAudioProvider` the arrangement's: `arrangement.setMusicalTime()`, or the option `musicalTime` of `useCreateArrangement` |
+| the same under `MediaElementProvider`                    | its new prop `musicalTime`                                                                                                        |
+| the same in a view with neither provider                 | `<MusicalTimeContext value={musicalTime}>` of ui-components around it                                                             |
+| `bpm` and `timeSignature` of `useBeatsAndBars()`         | `musicalTime.tempos` and `musicalTime.meters`, each by beat; an empty list is 120 bpm or 4/4                                      |
+| `ticksPerBeat` and `ticksPerBar` of `useBeatsAndBars()`  | removed: core's functions of the same names, or `tempoOf(musicalTime)`                                                            |
+| `hasTempo` of `useBeatsAndBars()`                        | removed: there always is a tempo                                                                                                  |
+| `useBeatsAndBars()` is `null` without the provider       | always an object, with `scaleMode: 'temporal'`                                                                                    |
+| `isGridDrawn({ requested, scaleMode, hasTempo })` (core) | removed: the grid is drawn when it is asked for                                                                                   |
+
+What a user sees:
+
+- **A tempo that was only on the provider is gone** until the arrangement has it: the ruler shows 120 bpm in 4/4. TypeScript reports the props. In plain JavaScript they are ignored.
+- **Setting it on the arrangement also sets what plays:** MIDI clips and clips on a track in beats move to it. It is refused while something plays or a take is recorded, so make a tempo field unavailable then.
+- **A musical `snap` value works without a `BeatsAndBarsProvider`.** In v18 it did nothing, with a warning. Look at each `snap` value in a view with no such provider: clips snap there now.
+- **An invalid tempo draws 120 bpm in 4/4**, with a development warning, in `MusicalTimeContext` and the `musicalTime` prop. `setMusicalTime()` throws. In v18 an invalid `bpm` drew no beats.
+
+**Find:**
+
+```bash
+grep -rnE "BeatsAndBars(Provider|ContextValue)|useBeatsAndBars|isGridDrawn" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const [bpm, setBpm] = useState(126);
+const arrangement = useCreateArrangement(tracks);
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <BeatsAndBarsProvider bpm={bpm} timeSignature={[3, 4]}>
+    <button onClick={() => setBpm(90)}>90 bpm</button>
+    <WaveformEditor />
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+
+// After
+const arrangement = useCreateArrangement(tracks, {
+  musicalTime: {
+    tempos: [{ beat: 0, bpm: 126 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+  },
+});
+// Throws while something plays
+const setBpm = (bpm: number) =>
+  arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm }] });
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <BeatsAndBarsProvider>
+    <button onClick={() => setBpm(90)}>90 bpm</button>
+    <WaveformEditor />
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+```
+
+To show the tempo, read it with `useMusicalTime(arrangement)`. Under `MediaElementProvider`:
+
+```tsx
+// Before
+<MediaElementProvider track={track}>
+  <BeatsAndBarsProvider bpm={98} timeSignature={[4, 4]}>
+
+// After
+<MediaElementProvider track={track} musicalTime={{ tempos: [{ beat: 0, bpm: 98 }], meters: [] }}>
+  <BeatsAndBarsProvider>
+```
+
 ## The tempo changes only while nothing plays
 
 **Packages:** `@waveform-playlist/engine`, `browser`.
@@ -1172,6 +1247,35 @@ await play(); // from the same beat
 ```
 
 A paused play of a beat-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
+
+## A tempo is from 1 to 1000 bpm
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@dawcore/transport`, `@dawcore/midi`.
+
+A tempo was any finite number above 0. It is now a number from 1 to 1000, the same rule everywhere (core's `isValidTempo()`, and `tempoProblem()` for the reason). `engine.setTempo()` and `new EditorEngine({ bpm })` throw a `RangeError` for one out of range, as they did for 0. So do the new `arrangement.setMusicalTime()` and `createClipFromBeats()`. The native transport throws an `Error`. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads.
+
+**Find:** where a tempo comes from a user or from saved data:
+
+```bash
+grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm|tempo" src
+```
+
+**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it. Set it when the field is left, not at each key: on the way to 120 a user types 1 and 12, and both are tempos.
+
+```tsx
+import { isValidTempo } from '@waveform-playlist/core';
+
+<input
+  type="number"
+  min={1}
+  max={1000}
+  defaultValue={120}
+  onBlur={(event) => {
+    const bpm = Number(event.target.value);
+    if (isValidTempo(bpm)) engine.setTempo(bpm);
+  }}
+/>;
+```
 
 ## Audio clips stay where they are when the tempo changes
 
@@ -2576,7 +2680,7 @@ import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
 
 - **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
 - **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
-- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts the beats of the `BeatsAndBarsProvider`'s `bpm`, but for an edge in a beat-based list those of the song: the two differ where the song has another tempo or several. It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts [the beats of the song](#beatsandbarsprovider-has-no-bpm-and-no-timesignature). It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
 - **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
 - **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. The item then moves once the finger has moved more than 3 px, as with a mouse; before, with the first pixel. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
 - **A pointer that is where it pressed moves nothing**, also after a drag out and back. A clip, a trim handle or an annotation's edge off the snap grid that was picked up and held jumped to the grid.

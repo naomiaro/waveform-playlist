@@ -257,7 +257,7 @@ export interface EditorEngineOptions {
    * A tempo to set on the arrangement, in BPM. Default: the arrangement's own (`musicalTime`),
    * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips placed
    * by beats move to their beats at it, and it does not replace several tempos (a warning says so). Throws for a value
-   * that is not a positive finite number; `undefined` or `null` takes the default.
+   * that is not a number from 1 to 1000; `undefined` or `null` takes the default.
    */
   bpm?: number;
   /**

@@ -307,12 +307,12 @@ describe('the press and the pointer snap with the view (#1287)', () => {
       resetPartWarnings();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const Reader = () => {
-        useSnapFunction('bar');
+        useSnapFunction('nope' as SnapTo);
         return null;
       };
-      mount({ isPlaying: false, snap: 'bar', enabled, extra: <Reader /> });
+      mount({ isPlaying: false, snap: 'nope' as SnapTo, enabled, extra: <Reader /> });
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('needs a BeatsAndBarsProvider'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('is not a snap value'));
       await press(213);
       await release(213);
       expect(setSelection.mock.calls).toEqual([[4.26, 4.26]]);

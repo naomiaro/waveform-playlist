@@ -123,7 +123,7 @@ describe('Transport', () => {
   it('refuses a tempo or a meter option that breaks the rules, with its own message', () => {
     const ctx = mockAudioContext();
     expect(() => new Transport(ctx, { tempo: NaN })).toThrow(
-      /^\[waveform-playlist\] Transport: tempo must be a finite number above 0/
+      /^\[waveform-playlist\] Transport: options.tempo: bpm must be a number from 1 to 1000/
     );
     expect(() => new Transport(ctx, { denominator: 6 })).toThrow(
       /^\[waveform-playlist\] Transport: denominator must be a power of 2/

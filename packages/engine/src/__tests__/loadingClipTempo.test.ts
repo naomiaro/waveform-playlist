@@ -122,13 +122,14 @@ describe('a clip that is still loading', () => {
 
   it('is not moved past the limit of clip times: the tempo is refused', () => {
     const { arrangement, engine } = setUp(120);
-    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 2 }])]);
-    expect(() => engine.setTempo(1e-6)).toThrow(RangeError);
+    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 40_000 }])]);
+    expect(() => engine.setTempo(1)).toThrow(/less than/);
     expect(engine.getState().bpm).toBe(120);
-    expect(starts(arrangement)).toEqual([2]);
-    // Its end counts too: at this tempo beat 4 is half a second before the limit.
-    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 2, duration: 1 }])]);
-    expect(() => engine.setTempo(240 / (2 ** 22 - 0.5))).toThrow(RangeError);
+    expect(starts(arrangement)).toEqual([40_000]);
+    // Its end counts too: at 1 bpm it starts half a second before the limit.
+    const start = (2 ** 22 - 0.5) / 120;
+    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start, duration: 1 }])]);
+    expect(() => engine.setTempo(1)).toThrow(/less than/);
     // So does its end in the source, which no tempo moves.
     const far = { id: 'b1', src: 'x.mp3', start: 2, duration: 1, offset: 2 ** 22 - 1 };
     arrangement.setTracks([trackOf('b', [far])]);
@@ -138,8 +139,9 @@ describe('a clip that is still loading', () => {
 
   it('whose length is not known counts with its start alone', () => {
     const { arrangement, engine } = setUp(120);
-    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start: 2 }])]);
-    engine.setTempo(240 / (2 ** 22 - 0.5));
+    const start = (2 ** 22 - 0.5) / 120;
+    arrangement.setTracks([trackOf('b', [{ id: 'b1', src: 'x.mp3', start }])]);
+    engine.setTempo(1);
     expect(starts(arrangement)[0]).toBeCloseTo(2 ** 22 - 0.5, 3);
   });
 

@@ -410,15 +410,15 @@ describe('tempos in the undo history', () => {
 
   it('a step whose tracks its tempo would put past the limit of clip times stays, with a warning', () => {
     const { arrangement, bpm } = setup();
-    arrangement.setMusicalTime(time(2 ** 10));
-    arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
-    // 3 * 2^21 s at 1024 bpm; the undo would go back to that tempo.
-    const beats = (3 * 2 ** 21 * 2 ** 10) / 60;
+    arrangement.setMusicalTime(time(1));
+    arrangement.setMusicalTime(time(100), { undoable: true });
+    // 3 * 2^21 s at 1 bpm; the undo would go back to that tempo.
+    const beats = (3 * 2 ** 21) / 60;
     const far = track('far', Math.round(beats));
     arrangement.addTrack(far, { undoable: false });
     arrangement.undo();
     expect(takeWarning()).toContain('undo: Track "far"');
-    expect([bpm(), arrangement.canUndo]).toEqual([2 ** 14, false]);
+    expect([bpm(), arrangement.canUndo]).toEqual([100, false]);
     arrangement.removeTrack('far', { undoable: false });
     expect(arrangement.canUndo).toBe(true);
   });
@@ -537,7 +537,7 @@ describe('tempos in the undo history', () => {
   it('an abort: a clip that goes with the tempo may be past the limit at the one before', () => {
     const { arrangement, now } = setup();
     arrangement.beginTransaction();
-    arrangement.setMusicalTime(time(2 ** 14), { undoable: true });
+    arrangement.setMusicalTime(time(1000), { undoable: true });
     const beats = (3 * 2 ** 21 * 120) / 60; // 3 * 2^21 s at 120 bpm
     arrangement.addTrack(track('far', beats), { undoable: true });
     arrangement.abortTransaction();

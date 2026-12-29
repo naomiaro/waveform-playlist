@@ -5,7 +5,7 @@ import { SmartGrid } from '../components/SmartGrid';
 import { SmartScale } from '../components/SmartScale';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './songBeats';
 import { defaultTheme } from '../wfpl-theme';
 
 const viewInfo = {
@@ -36,18 +36,14 @@ const frame =
     <ThemeProvider theme={defaultTheme}>
       <DevicePixelRatioProvider>
         <WaveformViewInfoContext value={viewInfo}>
-          <BeatsAndBarsProvider
-            bpm={120}
-            timeSignature={[4, 4]}
-            scaleMode={beats ? 'beats' : 'temporal'}
-          >
+          <SongBeats bpm={120} timeSignature={[4, 4]} scaleMode={beats ? 'beats' : 'temporal'}>
             <div style={{ position: 'relative', width: 960, padding: '1rem' }}>
               <SmartScale durationMs={20000} />
               <div style={{ position: 'relative' }}>
                 <Story />
               </div>
             </div>
-          </BeatsAndBarsProvider>
+          </SongBeats>
         </WaveformViewInfoContext>
       </DevicePixelRatioProvider>
     </ThemeProvider>

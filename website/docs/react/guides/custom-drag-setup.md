@@ -115,7 +115,7 @@ A snap is one function: it takes an absolute timeline position in samples (of th
 
 ### Built-in Snap Values
 
-`useSnapFunction(snap)` gives the function `ClipInteractionProvider` builds for a snap value, so a drag setup of your own snaps exactly as the built-in one: it takes a value of core's `SnapTo` (`'smart'`, `'beat'`, `'1/16'`, `'decisecond'` …; see [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid) for what each does) and returns the snap function, or `undefined` for no snap. It reads the zoom, the sample rate and the `BeatsAndBarsProvider` above (its tempo for the musical values, its scale mode for `'smart'`) itself, and returns a new function only when one of them, or the value, changes.
+`useSnapFunction(snap)` gives the function `ClipInteractionProvider` builds for a snap value, so a drag setup of your own snaps exactly as the built-in one: it takes a value of core's `SnapTo` (`'smart'`, `'beat'`, `'1/16'`, `'decisecond'` …; see [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid) for what each does) and returns the snap function, or `undefined` for no snap. It reads the zoom, the sample rate, the ruler that is drawn (`'smart'` follows it) and the tempos and time signatures of the song itself, and returns a new function only when one of them, or the value, changes.
 
 ```tsx
 import type { SnapTo } from '@waveform-playlist/core';
@@ -162,29 +162,27 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
 }
 ```
 
-`undefined` means no snap: `'off'`, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under one with no tempo (`hasTempo` false: the provider warns about its props), a value that is not a `SnapTo`, and `'smart'` at a zoom where the ruler drawn has no step. The two that are mistakes warn in development builds. The function returns whole samples. Given a function instead of a value, `useSnapFunction` returns it as it is.
+`undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples. Given a function instead of a value, `useSnapFunction` returns it as it is.
 
 ### A Snap of Your Own
 
-For a grid none of the values gives, write the function yourself. Core exports the pieces the built-in snap is made of: `snapSampleToStep` (a step of seconds, given as a fraction `{ num, den }`), `snapSampleToBeats` (the musical values, at one bpm), and `snapSample` (any `SnapTo` value, with the tempo and zoom you pass). `BeatsAndBarsProvider` has one meter; a snap of your own can follow a meter that changes:
+For a grid none of the values gives, write the function yourself. Core exports the pieces the built-in snap is made of: `snapSampleToStep` (a step of seconds, given as a fraction `{ num, den }`), `snapSample` (any `SnapTo` value on the grid you pass, which `songGrid` makes from the tempos and time signatures of a song), and `snapSampleToBeats` (the musical values, at one bpm). This one snaps to beats, and leaves a position more than 10 pixels from a beat where it is:
 
 ```tsx
-import { snapSampleToBeats } from '@waveform-playlist/core';
+import { snapSample, songGrid } from '@waveform-playlist/core';
+import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
-// 4/4 for two bars, then 7/8, at 120 bpm (ticks at 192 per quarter note)
-const meterEntries = [
-  { tick: 0, numerator: 4, denominator: 4 },
-  { tick: 1536, numerator: 7, denominator: 8 },
-];
+const { musicalTime } = useBeatsAndBars();
 
-const snap = useCallback(
-  (samplePos: number) =>
-    snapSampleToBeats(samplePos, { snapTo: 'beat', bpm: 120, sampleRate, meterEntries }),
-  [sampleRate]
-);
+const snap = useMemo(() => {
+  const view = { sampleRate, samplesPerPixel };
+  const grid = { ...songGrid(musicalTime, view), ...view, scaleMode: 'beats' as const };
+  return (samplePos: number) => {
+    const line = Math.round(snapSample(samplePos, 'beat', grid));
+    return Math.abs(line - samplePos) <= 10 * samplesPerPixel ? line : samplePos;
+  };
+}, [musicalTime, sampleRate, samplesPerPixel]);
 ```
-
-`snapSampleToBeats` converts the position to ticks without rounding it, snaps it within its bar and converts it back to a whole sample, at 192 ticks per quarter note unless you pass `ppqn`.
 
 `snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged.
 

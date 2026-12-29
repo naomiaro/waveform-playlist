@@ -199,7 +199,7 @@ describe('createClipFromBeats', () => {
     const from = (tempo: object) => () =>
       createClipFromBeats({ startBeat: 0, sourceDuration: 1, ...tempo } as never);
     expect(from({ bpm: 0 })).toThrow(
-      new RangeError('createClipFromBeats: bpm must be a finite number above 0, got 0')
+      new RangeError('createClipFromBeats: bpm must be a number from 1 to 1000, got 0')
     );
     for (const musicalTime of [{}, { tempos: null }, { tempos: [{ beat: 1, bpm: 90 }] }]) {
       expect(from({ musicalTime })).toThrow(/^createClipFromBeats: tempos: /);

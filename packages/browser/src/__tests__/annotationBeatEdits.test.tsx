@@ -16,7 +16,6 @@ import {
 } from '../AnnotationIntegrationContext';
 import { MediaElementProvider } from '../MediaElementProvider';
 import { AnnotationList } from '../components/AnnotationList';
-import { PlayoutAdapterContext, BLOCKED } from '../contexts/providerContexts';
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -31,7 +30,7 @@ const beats = (list: readonly AnnotationData[]) => list.map((a) => [a.startBeat,
 const seconds = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
 const NO_TEMPO =
   '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats by: ' +
-  'that needs a WebAudioProvider. The change is refused.';
+  'that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.';
 
 afterEach(async () => {
   await act(async () => cleanup());
@@ -117,7 +116,6 @@ describe('the tempo and the snap of an edge drag', () => {
   it.each([
     ['second', 2.5, 4],
     ['decisecond', 2.2, 3.4],
-    // A beat of the song, not of the ruler's one tempo, as in <daw-editor>.
     ['beat', 2, 3],
     ['bar', 4, 7],
   ] as const)('snaps to a %s under several tempos', async (snap, beat, at) => {
@@ -127,41 +125,44 @@ describe('the tempo and the snap of an edge drag', () => {
     expect(end).toBeCloseTo(at, 9);
   });
 
-  // As in <daw-editor> (`daw-editor-annotation-tempo-map.test.ts`): what snaps the clips, the
-  // selection and a seek counts the beats of the ruler's `bpm`. Here that is the app's to set:
-  // in <daw-editor> it follows the engine.
-  it.each([
-    ['a tempo set at a beat', 2, { edge: 5, clip: 3.5 }],
-    ["an engine at another bpm than the provider's", 0, { edge: 6, clip: 4.5 }],
-  ])(
-    '%s: an edge snaps to the beats of the engine, a clip to those of bpm',
-    async (_, beat, at) => {
-      let snap!: SnapFunction | undefined;
-      const Reader = () => {
-        snap = useSnapFunction('beat');
-        return null;
-      };
-      const [, end] = await dragged(
-        {
-          list: [inBeats('a', 4, 6)],
-          tempos: [
-            { bpm: 120, beat: 0 },
-            { bpm: 60, beat },
-          ],
-          rulerBpm: 120,
-          snap: 'beat',
-          children: <Reader />,
-        },
-        30
-      );
-      expect(end).toBeCloseTo(at.edge, 9);
-      expect(snap!((at.clip - 0.2) * 48000) / 48000).toBe(at.clip);
-    }
-  );
+  it('an edge and a clip snap to the same beats, those of the song', async () => {
+    let snap!: SnapFunction | undefined;
+    const Reader = () => {
+      snap = useSnapFunction('beat');
+      return null;
+    };
+    const [, end] = await dragged(
+      {
+        list: [inBeats('a', 4, 6)],
+        tempos: [
+          { bpm: 120, beat: 0 },
+          { bpm: 60, beat: 2 },
+        ],
+        snap: 'beat',
+        children: <Reader />,
+      },
+      30
+    );
+    expect(end).toBeCloseTo(5, 9);
+    // Beat 3 is at 2 s and beat 4 at 3 s: 120 bpm all along would give 2.5.
+    expect(snap!(2.6 * 48000) / 48000).toBe(3);
+    expect(snap!(2.4 * 48000) / 48000).toBe(2);
+  });
 
   it("'smart' snaps to the smallest step the beats ruler draws", async () => {
     // A beat is 100 px wide: a quarter of a beat.
     expect(await dragged({ snap: 'smart' }, 15)).toEqual([2.25, 2.25]);
+  });
+
+  it("'smart' goes to a bar line where the beats are too close to draw", async () => {
+    // From beat 8 on a beat is 10 px wide, so the ruler has only its bars there.
+    const song = [
+      { bpm: 61, beat: 4 },
+      { bpm: 600, beat: 8 },
+    ];
+    const list = [inBeats('a', 8, 10.5)];
+    const [endBeat] = await dragged({ list, tempos: song, snap: 'smart' }, 4);
+    expect(endBeat).toBe(12);
   });
 
   it("goes through the app's own function, which counts in samples", async () => {
@@ -175,7 +176,7 @@ it('a snapped edge in seconds is on the line itself, not on the nearest sample',
   const { store, start, move, end } = await mountDragBench({
     list: [{ id: 's', start: 0, end: 1, lines: [] }],
     snap: 'beat',
-    rulerBpm: 133,
+    bpm: 133,
   });
   start('s', 'end');
   move(40);
@@ -185,24 +186,15 @@ it('a snapped edge in seconds is on the line itself, not on the nearest sample',
 });
 
 describe('a boundary key on a beat-based annotation', () => {
-  type Tempo = typeof BLOCKED | null;
-  const keys = (tempo: Tempo, store = createAnnotationStore(LIST)) => {
-    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) =>
-      tempo === null ? (
-        <>{children}</>
-      ) : (
-        <PlayoutAdapterContext value={tempo as never}>{children}</PlayoutAdapterContext>
-      );
-    const { result } = renderHook(
-      () =>
-        useAnnotationKeyboardControls({
-          store,
-          activeAnnotationId: 'a',
-          duration: Infinity,
-          linkEndpoints: true,
-          editable: true,
-        }),
-      { wrapper }
+  const keys = (store = createAnnotationStore(LIST)) => {
+    const { result } = renderHook(() =>
+      useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: 'a',
+        duration: Infinity,
+        linkEndpoints: true,
+        editable: true,
+      })
     );
     const press = (key: string) =>
       act(() => result.current.shortcuts.find((s) => s.key === key)!.action());
@@ -224,12 +216,9 @@ describe('a boundary key on a beat-based annotation', () => {
     expect(beats(store.getAnnotations())[0][1]).toBeCloseTo(2.005 - 0.01 / 60, 5);
   });
 
-  it.each<[string, Tempo]>([
-    ['under MediaElementProvider', BLOCKED],
-    ['outside a provider', null],
-  ])('is refused %s, with one warning', (_, tempo) => {
+  it('is refused without a tempo, with one warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { store, press } = keys(tempo);
+    const { store, press } = keys();
     const before = store.getAnnotations();
     press('}');
     expect(store.getAnnotations()).toBe(before);
@@ -265,7 +254,10 @@ describe("the list's action buttons: `hasTempo`", () => {
     expect(new Set(asked).size).toBe(1);
   });
 
-  it('is false under MediaElementProvider', () => {
+  it.each([
+    ['is false under MediaElementProvider', undefined, false],
+    ['and true with its `musicalTime`', { tempos: [], meters: [] }, true],
+  ])('%s', (_, musicalTime, expected) => {
     const waveformData = WaveformData.create({
       version: 2,
       channels: 1,
@@ -279,18 +271,19 @@ describe("the list's action buttons: `hasTempo`", () => {
       <MediaElementProvider
         track={{ source: 'x.mp3', name: 'x', waveformData }}
         annotationStore={createAnnotationStore(LIST)}
+        musicalTime={musicalTime}
       >
         {list}
       </MediaElementProvider>
     );
-    expect(asked[0]!()).toBe(false);
+    expect(asked[0]!()).toBe(expected);
   });
 });
 
 describe('the app writes only the seconds of a beat-based annotation', () => {
   const alone = (id: string) =>
     `[waveform-playlist] annotation "${id}": start/end of a beat-based annotation follow its ` +
-    'beats under WebAudioProvider. The seconds were put back; set startBeat/endBeat.';
+    'beats at the tempos of the song. The seconds were put back; set startBeat/endBeat.';
   const put = (id: string, fields: Partial<AnnotationData>) => (list: readonly AnnotationData[]) =>
     list.map((a) => (a.id === id ? { ...a, ...fields } : a));
 

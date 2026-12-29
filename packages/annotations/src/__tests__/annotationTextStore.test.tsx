@@ -213,7 +213,7 @@ describe('AnnotationText: a control on a beat-based list (#960)', () => {
     expect(store.getAnnotations()).toBe(before);
     expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
       '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats ' +
-        'by: that needs a WebAudioProvider. The change is refused.',
+        'by: that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.',
     ]);
     fireEvent.click(getAllByTitle('Shout')[0]);
     expect(store.getAnnotations()[0].lines).toEqual(['FIRST']);
@@ -225,7 +225,8 @@ describe('AnnotationText: a control that changes the kind or only the beats (#96
   const beatMessage = (id: string) =>
     '[waveform-playlist] annotation "' +
     id +
-    '" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. ' +
+    '" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider, ' +
+    'or a MediaElementProvider with a musicalTime. ' +
     'The change is refused.';
   const run = (
     initial: AnnotationData[],

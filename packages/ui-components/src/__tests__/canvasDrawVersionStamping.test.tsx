@@ -20,7 +20,7 @@ import { StyledTimeScale, type RulerTick } from '../components/TimeScale';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './helpers/songBeats';
 import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
 
 // TimeScale reads its tick colour from the theme.
@@ -631,11 +631,11 @@ describe('SmartScale', () => {
 
   describe('in beats mode', () => {
     const scale = (bpm: number, renderTick?: (label: string) => React.ReactNode) => (
-      <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]}>
+      <SongBeats bpm={bpm} timeSignature={[4, 4]}>
         <At48PxPerSecond>
           <SmartScale durationMs={30000} renderTick={renderTick} />
         </At48PxPerSecond>
-      </BeatsAndBarsProvider>
+      </SongBeats>
     );
 
     it('labels bars and draws bar lines full height', () => {

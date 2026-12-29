@@ -13,7 +13,7 @@ import {
   type AnnotationStore,
   type AnnotationStoreOptions,
 } from '@waveform-playlist/core';
-import { createArrangement, type EditorEngine } from '@waveform-playlist/engine';
+import type { EditorEngine } from '@waveform-playlist/engine';
 import { recordingAdapter, renderWithArrangement } from './helpers/arrangementProvider';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAdapterSource } from '../providerInternals/useAdapterSource';
@@ -154,8 +154,7 @@ it('a rule of the app that throws stops neither the disposal nor the next engine
 });
 
 it('`onLeaves` calls each listener until it unsubscribes, one added twice too', () => {
-  const arrangement = createArrangement();
-  const { result } = renderHook(() => useAdapterSource({ current: null }, arrangement));
+  const { result } = renderHook(() => useAdapterSource({ current: null }));
   const { source, leaves } = result.current;
   const listener = vi.fn();
   const off = source.onLeaves(listener);

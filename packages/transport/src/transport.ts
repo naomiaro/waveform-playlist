@@ -3,7 +3,7 @@ import {
   TempoMap,
   isPositiveFinite,
   beatUnits,
-  isValidTempo,
+  tempoProblem,
   meterEntriesProblem,
   meterProblem,
   musicalTimeProblem,
@@ -1237,11 +1237,9 @@ export class Transport {
     if (meter !== null) {
       throw new Error('[waveform-playlist] Transport: ' + meter);
     }
-    if (!isValidTempo(tempo)) {
-      throw new Error(
-        '[waveform-playlist] Transport: tempo must be a finite number above 0, got ' +
-          shownValue(tempo)
-      );
+    const problem = tempoProblem(tempo);
+    if (problem !== null) {
+      throw new Error('[waveform-playlist] Transport: options.tempo: ' + problem);
     }
     if (lookahead <= 0) {
       throw new Error(
