@@ -5128,8 +5128,8 @@ interface WaveformPlayheadProps {
 }
 
 // The view only draws a take. That one runs is on the arrangement
-// (arrangement.takes): useIntegratedRecording adds it, and the provider's
-// Play/Pause and Stop and their keys end and save it, and stop playback.
+// (arrangement.takes): useIntegratedRecording adds it. StopButton, Space and
+// Escape end and save it, and stop playback; PlayPauseButton is unavailable.
 ```
 
 Rules:
@@ -5341,27 +5341,27 @@ interface PlaybackRateSelectProps {
 // @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
-  pauseLabel?: string; // the label while playing or while a play waits (isStarting). Default 'Pause'
-  stopLabel?: string; // the label while a take runs: a press ends and saves it. Default 'Stop'
+  pauseLabel?: string; // the label while playing, while a play waits (isStarting) and while a take runs. Default 'Pause'
   className?: string;
 }
 // One button: a press while playing pauses, and one while a play waits (isStarting) cancels it; otherwise it plays the highlighted selection
 // (looping off), else from the cursor. No aria-pressed: the label names the action.
 // Unavailable (aria-disabled) while not playing and useIsPlaying().canPlay is false: under
-// WebAudioProvider, before the first ready (#1203). Under MediaElementProvider never.
+// WebAudioProvider, before the first ready (#1203); and while a take runs, which StopButton ends.
+// Under MediaElementProvider never.
 const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 
 // Unavailable buttons have aria-disabled="true", never disabled (#726): they keep focus, ignore
 // a press, stop their click from bubbling, and Space/Enter on them go to the keyboard shortcuts.
 // Style with [aria-disabled='true']. StopButton: unavailable only while stopped (available
-// while playing, while paused and while a play waits). SetLoopRegionButton: with no selection and no loop region.
+// while playing, while paused, while a play waits and while a take runs). SetLoopRegionButton: with no selection and no loop region.
 // ZoomInButton / ZoomOutButton ({ className?, disabled? }): at their limit or with disabled.
 // ExportWavButton: while exporting or with no tracks. DownloadAnnotationsButton: with disabled
 // or no annotations. RewindButton / FastForwardButton /
 // SkipBackwardButton / SkipForwardButton call seekTo only: seekTo(0), seekTo(the end of the
 // audio: useTimeline().duration / useMediaElementTrack().duration),
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
-// FastForwardButton is never unavailable.
+// These four are unavailable only while a take runs.
 
 // @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
 // while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick

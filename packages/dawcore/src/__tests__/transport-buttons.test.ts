@@ -76,15 +76,15 @@ function cleanup(...els: HTMLElement[]) {
 }
 
 /** Simulate recording start/complete/error events on the editor */
-function fireRecordingStart(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-start', { bubbles: true }));
+/** The recording events, with the target's isRecording getter, where it has one, kept in step. */
+function fireRecording(editor: HTMLElement & { isRecording?: boolean }, name: string) {
+  if ('isRecording' in editor) editor.isRecording = name === 'daw-recording-start';
+  editor.dispatchEvent(new CustomEvent(name, { bubbles: true }));
 }
-function fireRecordingComplete(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-complete', { bubbles: true }));
-}
-function fireRecordingError(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-error', { bubbles: true }));
-}
+const fireRecordingStart = (editor: HTMLElement) => fireRecording(editor, 'daw-recording-start');
+const fireRecordingComplete = (editor: HTMLElement) =>
+  fireRecording(editor, 'daw-recording-complete');
+const fireRecordingError = (editor: HTMLElement) => fireRecording(editor, 'daw-recording-error');
 /** The editor's playback events, with its isPlaying getter kept in step. */
 function fire(
   editor: HTMLElement & { isPlaying?: boolean },
@@ -239,10 +239,8 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it('is never unavailable: no disabled, no aria-disabled, during a recording too', async () => {
+  it('is available at rest, and never natively disabled', async () => {
     const { editor, transport, toggleBtn } = createTransport();
-    await settle();
-    fireRecordingStart(editor);
     await settle();
     expect(inner(toggleBtn).disabled).toBe(false);
     expect(inner(toggleBtn).hasAttribute('aria-disabled')).toBe(false);
@@ -275,18 +273,17 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it("during a take it shows Stop, or the page's own word, and a press stops (#1294)", async () => {
+  it('during a take it shows Pause and is unavailable: one button is Stop (#1294)', async () => {
     const { editor, transport, toggleBtn } = createTransport();
     await settle();
     fireRecordingStart(editor);
     fire(editor, 'daw-play');
     await settle();
-    expect(label(toggleBtn)).toBe('Stop');
-    toggleBtn.innerHTML = '<span slot="stop">Arrêt</span>';
-    expect(label(toggleBtn)).toBe('Arrêt');
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(toggleBtn))).toBe(true);
 
     inner(toggleBtn).click();
-    expect(editor.stop).toHaveBeenCalledTimes(1);
+    expect(editor.stop).not.toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
     expect(editor.play).not.toHaveBeenCalled();
 
@@ -294,6 +291,7 @@ describe('Play/Pause button (#726)', () => {
     fireRecordingComplete(editor);
     await settle();
     expect(label(toggleBtn)).toBe('Play');
+    expect(unavailable(inner(toggleBtn))).toBe(false);
     cleanup(editor, transport);
   });
 
@@ -307,14 +305,33 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it("a press reads the target's isRecording: a take started with no event sent is stopped (#726)", async () => {
-    const { editor, transport, toggleBtn } = createTransport();
+  it("each press reads the target's isRecording, with no event sent: Stop ends the take (#726)", async () => {
+    const { editor, transport, toggleBtn, stopBtn } = createTransport();
     await settle();
     editor.isRecording = true;
     inner(toggleBtn).click();
-    expect(editor.stop).toHaveBeenCalledTimes(1);
     expect(editor.play).not.toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
+    expect(editor.stop).not.toHaveBeenCalled();
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(toggleBtn))).toBe(true);
+    inner(stopBtn).click();
+    expect(editor.stop).toHaveBeenCalledTimes(1);
+
+    editor.isRecording = false;
+    inner(toggleBtn).click();
+    expect(editor.play).toHaveBeenCalledTimes(1);
+    cleanup(editor, transport);
+  });
+
+  it('an isRecording that turns true right after the start event is read after it', async () => {
+    const { editor, transport, toggleBtn } = createTransport();
+    editor.isRecording = false;
+    await settle();
+    editor.dispatchEvent(new CustomEvent('daw-recording-start', { bubbles: true }));
+    editor.isRecording = true;
+    await settle();
+    expect(unavailable(inner(toggleBtn))).toBe(true);
     cleanup(editor, transport);
   });
 
@@ -406,7 +423,7 @@ describe("the takes of the target's arrangement (#1294)", () => {
     arrangement.set(1);
     fireRecordingError(editor);
     await settle();
-    expect(label(toggleBtn)).toBe('Stop');
+    expect(label(toggleBtn)).toBe('Pause');
     expect(inner(recordBtn).getAttribute('aria-pressed')).toBe('true');
     arrangement.set(0);
     await settle();
@@ -421,7 +438,7 @@ describe("the takes of the target's arrangement (#1294)", () => {
     Object.assign(editor, { arrangement });
     toggleBtn.requestUpdate();
     await settle();
-    expect(label(toggleBtn)).toBe('Stop');
+    expect(label(toggleBtn)).toBe('Pause');
   });
 
   it('another arrangement of the target is followed at its event, and the old one let go', async () => {
@@ -431,7 +448,7 @@ describe("the takes of the target's arrangement (#1294)", () => {
     Object.assign(editor, { arrangement: next });
     editor.dispatchEvent(new CustomEvent('daw-arrangement-change'));
     await settle();
-    expect(label(toggleBtn)).toBe('Stop');
+    expect(label(toggleBtn)).toBe('Pause');
     expect(arrangement.listeners.size).toBe(0);
   });
 
@@ -874,7 +891,7 @@ describe('a control whose target was swapped follows it without a render (#726 r
 });
 
 describe('late-upgrading target wiring (audit wave 4)', () => {
-  it('the toggle stops the take of a late-appearing editor', async () => {
+  it('the toggle is unavailable in the take of a late-appearing editor', async () => {
     const transport = document.createElement('daw-transport') as any;
     transport.setAttribute('for', 'late-editor-2');
     document.body.appendChild(transport);
@@ -894,9 +911,9 @@ describe('late-upgrading target wiring (audit wave 4)', () => {
     editor.dispatchEvent(new CustomEvent('daw-recording-start', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 20));
 
-    pauseBtn.shadowRoot?.querySelector('button')?.click();
-
-    expect(editor.stop).toHaveBeenCalled();
+    expect(unavailable(inner(pauseBtn))).toBe(true);
+    inner(pauseBtn).click();
+    expect(editor.stop).not.toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
     cleanup(editor, transport);
   });

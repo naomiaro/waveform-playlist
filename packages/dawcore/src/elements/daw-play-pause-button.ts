@@ -10,11 +10,11 @@ import { TransportStateController } from '../controllers/transport-state-control
  * ("Pause") while playing and while a play waits for the audio, which a press
  * then cancels; no `aria-pressed`. Play is the Space shortcut's
  * play (`togglePlayPause()`): the highlighted selection, else from the cursor;
- * a target without that method gets `play()`. During a take, which cannot be
- * paused, it shows the `stop` slot ("Stop"): a press ends and saves the take
- * and stops playback, as `<daw-stop-button>` does, and cancels one that is
- * still starting (#1294). While a press would not play (the target's `canPlay` is false: a
- * `<daw-editor>` before its first ready, #1203) it is unavailable: the inner
+ * a target without that method gets `play()`. During a take, one that is
+ * starting included, it shows the `pause` slot and is unavailable: a take
+ * cannot be paused, and `<daw-stop-button>` ends it (#1294). It is unavailable
+ * too while a press would not play (the target's `canPlay` is false: a
+ * `<daw-editor>` before its first ready, #1203). Unavailable, the inner
  * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
  * click stops at it. A target without `canPlay` counts as able to play. A held
  * Enter presses it once, as the shortcuts ignore a held key.
@@ -23,7 +23,6 @@ import { TransportStateController } from '../controllers/transport-state-control
  * <daw-play-pause-button>
  *   <span slot="play">Lecture</span>
  *   <span slot="pause">Pause</span>
- *   <span slot="stop">Arrêt</span>
  * </daw-play-pause-button>
  * ```
  */
@@ -37,9 +36,8 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
   }
 
   protected override get _unavailable(): boolean {
-    // Only a press that would play waits for `canPlay`.
     const { recording, canPlay } = this._transport.state;
-    return super._unavailable || (!recording && !this._isPausable && !canPlay);
+    return super._unavailable || recording || (!this._isPausable && !canPlay);
   }
 
   /** Something plays, or was asked to and waits for the audio: a press pauses it. */
@@ -51,8 +49,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
   /** Names what a press does. */
   private _label() {
     const { recording } = this._transport.state;
-    if (recording) return html`<slot name="stop">Stop</slot>`;
-    if (this._isPausable) return html`<slot name="pause">Pause</slot>`;
+    if (recording || this._isPausable) return html`<slot name="pause">Pause</slot>`;
     return html`<slot name="play">Play</slot>`;
   }
 
@@ -83,10 +80,7 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     const playing =
       (typeof target.isPlaying === 'boolean' ? target.isPlaying : state.phase === 'playing') ||
       (typeof target.isStarting === 'boolean' ? target.isStarting : state.starting);
-    // With an arrangement its takes say it; else the target's own getter, as below.
-    if (state.recording || (!target.arrangement && target.isRecording === true)) {
-      target.stop();
-    } else if (playing) {
+    if (playing) {
       target.pause();
     } else if (typeof target.togglePlayPause === 'function') {
       // As Space: an editor plays its highlighted selection, else from the cursor.

@@ -9,7 +9,8 @@ export interface TransportState {
   /**
    * A take is starting or recording: the target's `arrangement.takes`, one the
    * page added itself included (#1294). A target without an arrangement is
-   * read from its events (`daw-recording-start` until complete or error).
+   * read from its `isRecording`, again before each render, else from its
+   * events (`daw-recording-start` until complete or error).
    */
   recording: boolean;
   /**
@@ -109,11 +110,11 @@ export class TransportStateController implements ReactiveController {
   hostUpdate(): void {
     // Before the render, so what the target says goes into it rather than
     // asking for another render (a new target's `canPlay` is false before
-    // its first ready). A target's `canPlay` can change with no event (a
-    // duck-typed target): each render reads it again.
+    // its first ready). A duck-typed target's `canPlay` and `isRecording` can
+    // change with no event: each render reads them again.
     this._sync();
     this._readTakes();
-    this._refreshCanPlay();
+    this._refresh();
   }
 
   hostDisconnected(): void {
@@ -219,8 +220,14 @@ export class TransportStateController implements ReactiveController {
     });
   }
 
-  private _refreshCanPlay(): void {
-    if (this._target) this._set({ ...this._state, canPlay: readCanPlay(this._target) });
+  private _refresh(): void {
+    const { _target: target, _state: state } = this;
+    if (!target) return;
+    const canPlay = readCanPlay(target);
+    // With an arrangement its takes say it.
+    const says = this._arrangement ? undefined : target.isRecording;
+    if (typeof says !== 'boolean') this._set({ ...state, canPlay });
+    else this._set({ ...state, canPlay, recording: says, captured: says });
   }
 
   private _set(next: TransportState): void {

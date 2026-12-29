@@ -631,9 +631,9 @@ A page that let the user press Record while listening stops or pauses first (`pa
 
 What the playlist does during a take, in both editors:
 
-- **Space, the Play/Pause button, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running. Escape goes before the annotation keys during a take: it ends the take, and a selected annotation stays selected.
+- **Space, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running. Escape goes before the annotation keys during a take: it ends the take, and a selected annotation stays selected.
 - **A playback that fails ends the take too,** and it is saved: the audio engine refuses the `play()` of an overdub or breaks, or an engine built during the take fails. The error goes to `onPlayRefused`, or to `onError` for a failed build. In v18 the take recorded on alone, with the playhead standing still. A take recorded without playback goes on.
-- **`<PlayPauseButton>` is labelled "Stop" during a take** (the new `stopLabel` prop).
+- **`<PlayPauseButton>` is unavailable during a take** and reads "Pause". A page that records needs a `<StopButton />`, or a button of its own that calls `stopRecording()`.
 - **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
 - **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
 - **Another arrangement given to the provider and the hook ends the take,** and saves it into the arrangement it was started on.
@@ -669,7 +669,7 @@ const { play } = usePlaybackControls();
 const record = async () => {
   if (await startRecording()) await play();
 };
-// <PlayPauseButton />, <StopButton /> and <KeyboardShortcuts playback /> end the take
+// <StopButton /> and <KeyboardShortcuts playback /> end the take
 ```
 
 An app that captures audio without `useIntegratedRecording` adds its own take, so that the same controls reach it:

@@ -179,10 +179,16 @@ async function overdub() {
 const key = (value: string) =>
   document.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
 
+/** Space pressed with the focus on the button. */
+const spaceOn = (button: HTMLElement) =>
+  button.dispatchEvent(
+    new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true, cancelable: true })
+  );
+
 describe('the end of a take', () => {
   const ways: [string, (s: Setup) => void][] = [
-    ['the Play/Pause button', (s) => s.playPause().click()],
     ['Space', () => key(' ')],
+    ['Space on the unavailable Play/Pause button', (s) => spaceOn(s.playPause())],
     ['togglePlayPause()', (s) => s.editor.togglePlayPause()],
     ['pause()', (s) => s.editor.pause()],
     ['the Stop button', (s) => s.stopButton().click()],
@@ -261,7 +267,7 @@ describe('the end of a take', () => {
     expect(s.editor.isPlaying).toBe(false);
   });
 
-  it("a page's own take: the controls name it, and end it", async () => {
+  it("a page's own take: the controls show it, and Stop ends it", async () => {
     const s = await setup();
     const stop = vi.fn(async () => remove());
     const remove = s.editor.arrangement.addTake({
@@ -274,12 +280,16 @@ describe('the end of a take', () => {
     expect(s.editor.isRecording).toBe(true);
     expect(s.stopButton().getAttribute('aria-disabled')).toBeNull();
     const shown = () => s.playPause().textContent!.trim();
-    expect(shown()).toBe('Stop');
+    expect(shown()).toBe('Pause');
+    expect(s.playPause().getAttribute('aria-disabled')).toBe('true');
     s.playPause().click();
+    expect(stop).not.toHaveBeenCalled();
+    s.stopButton().click();
     expect(stop).toHaveBeenCalledTimes(1);
     await frames(2);
     expect(s.stopButton().getAttribute('aria-disabled')).toBe('true');
     expect(shown()).toBe('Play');
+    expect(s.playPause().getAttribute('aria-disabled')).toBeNull();
   });
 
   it('a take the page added whose stop() throws does not keep playback running', async () => {
@@ -1047,14 +1057,16 @@ describe('a take that is still starting', () => {
   it.each<[string, (s: Setup) => void]>([
     ['pause()', (s) => s.editor.pause()],
     ['Space', () => key(' ')],
-    ['the Play/Pause button', (s) => s.playPause().click()],
+    ['the Stop button', (s) => s.stopButton().click()],
   ])('%s cancels it', async (_name, end) => {
     const s = await setup();
     const release = s.holdSetup();
     const started = s.record(true);
     await tick(2);
     await frames(2);
-    expect(s.playPause().textContent!.trim()).toBe('Stop');
+    expect(s.playPause().textContent!.trim()).toBe('Pause');
+    s.playPause().click();
+    expect(s.editor.isRecording).toBe(true);
     end(s);
     expect(s.editor.isRecording).toBe(false);
     release();
