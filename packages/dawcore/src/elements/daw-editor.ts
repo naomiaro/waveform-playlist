@@ -1602,10 +1602,7 @@ export class DawEditorElement
   }
   /** @internal Whether tracks are on their way into the arrangement played, ahead of a load made now. */
   get _hasWaitingTracks(): boolean {
-    return (
-      this._entriesWaitingForEngine() >
-      this._midiLoadsOnArrangement() + this._midiFiles.pendingCount
-    );
+    return this._entriesWaitingForEngine() > this._midiLoadsOnArrangement();
   }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
@@ -1626,12 +1623,7 @@ export class DawEditorElement
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
-    return (
-      this._midiLoadsOnArrangement() +
-      this._midiFiles.pendingCount +
-      this._waitingQueue().length +
-      unregistered
-    );
+    return this._midiLoadsOnArrangement() + this._waitingQueue().length + unregistered;
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to
@@ -1665,8 +1657,10 @@ export class DawEditorElement
    * swapped in.
    */
   private _midiLoadTargets: readonly Arrangement[] = [];
+  /** With the page's `<daw-midi-file>` elements, which load into the own arrangement. */
   private _midiLoadsOnArrangement(): number {
-    return this._midiLoadTargets.filter((target) => target === this._arrangement).length;
+    const calls = this._midiLoadTargets.filter((target) => target === this._arrangement).length;
+    return this._handedIn ? calls : calls + this._midiFiles.pendingCount;
   }
   /**
    * Run `work` (a MIDI load, whose tracks are queued only once the file is
@@ -4030,7 +4024,6 @@ export class DawEditorElement
     return mutations
       .flatMap(({ addedNodes }) => [...addedNodes])
       .flatMap((node) => (node instanceof HTMLElement ? midiFilesIn(node) : []))
-      .filter((el) => this._ownsChild(el))
       .flatMap((el) => (this._midiFiles.has(el) ? this._midiFiles.tracksOf(el) : []));
   }
   /**
@@ -4042,7 +4035,8 @@ export class DawEditorElement
     this._inOneStep([own], () => {
       for (const trackId of trackIds) {
         if (this._keepTrackOfTake(trackId, MIDI_FILE_TAG)) continue;
-        this._onTrackRemoved(trackId, false, own, true);
+        this._onTrackRemoved(trackId, false, own);
+        // Out of the undo and redo states too, the step just made and one of the user's included.
         if (!this._ownHolds(trackId)) own.removeTrack(trackId, { undoable: false });
       }
     });
@@ -4259,12 +4253,7 @@ export class DawEditorElement
    * maintainer 2026-12-21). An app can give it one later: the page's track of
    * that id then keeps its element, its declaration and its extras.
    */
-  private _onTrackRemoved(
-    trackId: TrackId,
-    asEdit = false,
-    holder = this._arrangement,
-    isPageTrack = this._trackElements.has(trackId)
-  ): void {
+  private _onTrackRemoved(trackId: TrackId, asEdit = false, holder = this._arrangement): void {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
@@ -4273,6 +4262,7 @@ export class DawEditorElement
       holder.getTracks().some((t) => t.id === trackId);
     // Detached (a removal made on the arrangement, a refusal): gone for
     // good, also from the undo and redo states (maintainer's choice, #848).
+    const isPageTrack = this._trackElements.has(trackId);
     const detached =
       this._extras.has(trackId) &&
       !this._pending.has(trackId) &&

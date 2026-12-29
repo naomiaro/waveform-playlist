@@ -393,6 +393,18 @@ describe('a change of its attributes', () => {
     expect(names(editor)).toEqual(['Drums']);
   });
 
+  it('the load it replaces, or one of an element taken out, says nothing as it ends', async () => {
+    const { editor, el, seen } = await mounted(FILE);
+    el.src = '/b.mid';
+    await tick(3);
+    loadOf('/a.mid').fail(new Error('aborted'));
+    await tick(3);
+    expect(seen).toEqual([]);
+    expect(editor.canPlay).toBe(false);
+    await arrive('/b.mid', file(['Drums']));
+    expect(names(editor)).toEqual(['Drums']);
+  });
+
   it('changes nothing once it has loaded, with a warning', async () => {
     const { editor, el } = await mounted(FILE);
     await arrive('/a.mid');
@@ -461,4 +473,187 @@ it('a load that ends while the editor is out of the page enters at the reconnect
   (editor as unknown as { adapter: unknown }).adapter = makeFakeAdapter().adapter;
   await tick(3);
   expect(names(editor)).toEqual(['Piano', 'Bass']);
+});
+
+describe('while its tracks enter', () => {
+  /** `run` in the middle of the entry of the first track of the file. */
+  const onFirstTrack = (editor: DawEditorElement, run: () => void) => {
+    const stop = editor.arrangement.subscribe(() => {
+      if (editor.arrangement.getTracks().length === 0) return;
+      stop();
+      run();
+    });
+  };
+  /** The events of the element itself, also once it has left the editor. */
+  const heardOn = (el: DawMidiFileElement) => {
+    const heard: string[] = [];
+    el.addEventListener('daw-midi-file-ready', () => heard.push('ready'));
+    el.addEventListener('daw-midi-file-error', () => heard.push('error'));
+    return heard;
+  };
+  const isGoneFor = async (editor: DawEditorElement, el: DawMidiFileElement) => {
+    editor.append(el);
+    await tick(3);
+    expect(loads).toHaveLength(2);
+  };
+
+  it('trackIds is still empty', async () => {
+    const { editor, el } = await mounted(FILE);
+    const counts: number[] = [];
+    onFirstTrack(editor, () => counts.push(el.trackIds.length));
+    await arrive('/a.mid');
+    expect(counts).toEqual([0]);
+    expect(el.trackIds).toHaveLength(2);
+  });
+
+  it('a removal of the element ends it with no event', async () => {
+    const { editor, el } = await mounted(FILE);
+    const heard = heardOn(el);
+    onFirstTrack(editor, () => el.remove());
+    await arrive('/a.mid');
+    expect(heard).toEqual([]);
+    expect(names(editor)).toEqual([]);
+    await isGoneFor(editor, el);
+  });
+
+  it('a removal of the element as the song refuses its tempos ends it with no event', async () => {
+    const { editor, el } = await mounted(FILE);
+    const heard = heardOn(el);
+    const spy = vi.spyOn(editor.arrangement, 'setMusicalTime').mockImplementation(() => {
+      el.remove();
+      throw new Error('playing');
+    });
+    await arrive('/a.mid');
+    spy.mockRestore();
+    expect(heard).toEqual([]);
+    await isGoneFor(editor, el);
+  });
+
+  it('a swap asked for meanwhile comes after all of them', async () => {
+    const { editor, seen } = await mounted(FILE);
+    const own = editor.arrangement;
+    const add = editor._addTrack.bind(editor);
+    vi.spyOn(editor, '_addTrack').mockImplementation((...args) => {
+      queueMicrotask(() => (editor.arrangement = createArrangement({ tracks: [] })));
+      return add(...args);
+    });
+    await arrive('/a.mid');
+    expect(own.getTracks().map((t) => t.name)).toEqual(['Piano', 'Bass']);
+    expect(seen).toEqual(['ready /a.mid 2']);
+  });
+});
+
+it('a parsed file outlives a disconnect without an engine', async () => {
+  const { editor, seen } = await mounted(FILE, null);
+  await arrive('/a.mid');
+  editor.remove();
+  document.body.append(editor);
+  (editor as unknown as { adapter: unknown }).adapter = makeFakeAdapter().adapter;
+  await tick(3);
+  expect(names(editor)).toEqual(['Piano', 'Bass']);
+  expect(seen).toEqual(['ready /a.mid 2']);
+});
+
+it('a src changed and changed back in one task loads nothing again', async () => {
+  const { el } = await mounted(FILE);
+  el.src = '/b.mid';
+  el.src = '/a.mid';
+  await tick(3);
+  expect(loads).toHaveLength(1);
+});
+
+it('its removal is no undo step, and leaves those there are', async () => {
+  const { editor, el } = await mounted(track('A') + FILE);
+  await arrive('/a.mid');
+  const steps: boolean[] = [];
+  el.remove();
+  await tick(3);
+  steps.push(editor.canUndo);
+  editor.querySelector('daw-track')!.name = 'B';
+  steps.push(editor.canUndo);
+  editor.undo();
+  steps.push(editor.canUndo);
+  expect(steps).toEqual([false, true, false]);
+});
+
+it('its removal is told to the arrangement as that of a <daw-track> is', async () => {
+  const { editor, el } = await mounted(FILE + track('A'));
+  await arrive('/a.mid', file(['Piano']));
+  const told: string[][] = [];
+  editor.arrangement.subscribe((change) => told[told.length - 1].push(...Object.keys(change)));
+  for (const element of [el, editor.querySelector('daw-track')!]) {
+    told.push([]);
+    element.remove();
+    await tick(3);
+  }
+  expect(told[0]).toContain('removedTrackIds');
+  expect(told[0]).toEqual(told[1]);
+});
+
+it('its removal leaves the redo steps of the user', async () => {
+  const { editor, el } = await mounted(track('A') + FILE);
+  await arrive('/a.mid');
+  editor.querySelector('daw-track')!.name = 'B';
+  editor.undo();
+  el.remove();
+  await tick(3);
+  expect(names(editor)).toEqual(['A']);
+  editor.redo();
+  expect(names(editor)).toEqual(['B']);
+});
+
+it('its removal during a take on one of its tracks leaves that track', async () => {
+  const { editor, el } = await mounted(FILE);
+  await arrive('/a.mid');
+  const end = editor.arrangement.addTake({
+    trackId: el.trackIds[1],
+    phase: { getSnapshot: () => 'recording', subscribe: () => () => {} } as never,
+    captureStart: () => null,
+    stop: async () => {},
+  });
+  el.remove();
+  await tick(3);
+  expect(names(editor)).toEqual(['Bass']);
+  expect(warnings().join()).toContain('A <daw-midi-file> was taken out of <daw-editor> during');
+  end();
+});
+
+it('an arrangement that holds a track the user removed from it cannot be handed in', async () => {
+  const { editor, el } = await mounted(FILE);
+  await arrive('/a.mid');
+  const [id] = el.trackIds;
+  const [removed] = editor.arrangement.getTracks();
+  editor.removeTrack(id);
+  expect(() => {
+    editor.arrangement = createArrangement({ tracks: [{ ...removed, clips: [] }] });
+  }).toThrow(/track id/);
+});
+
+it('loads once the own arrangement is back, with no engine too', async () => {
+  const { editor } = await mounted('', null);
+  editor.arrangement = createArrangement({ tracks: [] });
+  editor.insertAdjacentHTML('beforeend', FILE);
+  await tick(3);
+  expect(loads).toHaveLength(0);
+  (editor as { arrangement: unknown }).arrangement = null;
+  await tick(3);
+  expect(loads).toHaveLength(1);
+});
+
+it('one in a nested editor is ignored without a second warning', async () => {
+  const { editor } = await mounted('<div></div>');
+  const root = editor.querySelector('div')!.attachShadow({ mode: 'open' });
+  root.innerHTML = `<daw-editor>${FILE}</daw-editor>`;
+  await tick(3);
+  expect(loads).toHaveLength(0);
+  expect(warnings().join()).not.toContain('outside the light DOM');
+});
+
+it('a loadMidi() of a file with no notes finds the song empty while one loads', async () => {
+  const { editor } = await mounted(FILE);
+  const call = editor.loadMidi('/c.mid');
+  await tick(3);
+  await arrive('/c.mid', file([], 70));
+  await call;
+  expect(bpm(editor)).toBe(70);
 });

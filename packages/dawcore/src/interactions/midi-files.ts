@@ -108,7 +108,6 @@ export class MidiFiles {
 
   /** How many files are on their way into the editor's own arrangement. */
   get pendingCount(): number {
-    if (!this._host.playsOwn()) return 0;
     return this._host.elements().filter((el) => this._isOnItsWay(el)).length;
   }
 
@@ -202,9 +201,6 @@ export class MidiFiles {
     setTracks('entering', NO_TRACKS);
     let result: MidiLoadResult;
     try {
-      // The page's queued tracks first: they are the song this file comes into.
-      this._host.flush();
-      if (ends.signal.aborted) return;
       const isPartOfSong = declared.musicalTime === 'ifUnset' && this._host.hasTrackElement();
       const entered = enterMidi(this._host.loader, midi, {
         caller: `<${MIDI_FILE_TAG}>`,
@@ -214,6 +210,7 @@ export class MidiFiles {
         // Known before the first of them enters: its place is worked out from them.
         onEntry: (trackIds) => setTracks('entering', trackIds),
       });
+      // In this task, after what the page has queued: no swap or disconnect finds half a file.
       this._host.flush();
       result = await entered;
     } catch (error) {
