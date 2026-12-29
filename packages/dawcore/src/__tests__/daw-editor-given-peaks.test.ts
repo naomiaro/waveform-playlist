@@ -991,7 +991,8 @@ describe('<daw-editor>: the zoom of a clip drawn from its audio (#1262)', () => 
     updateClips(editor, { ...times, startBeat: 0.5 });
     await settled(editor);
     const { width, rows } = drawn(editor, clip.id);
-    expect(cut).toMatchObject({ length: width, segments: undefined });
+    expect(cut.length).toBe(width);
+    expect(cut.segments).toBeUndefined();
     expect([...cut.data[0]]).toEqual([...rows[0].peaks]);
     expect(width).toBe(480 + 960);
 

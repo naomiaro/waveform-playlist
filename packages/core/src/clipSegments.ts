@@ -29,8 +29,12 @@ interface Ends {
 const POSITIONS: Ends = { from: 'start', to: 'end' };
 const PIXELS: Ends = { from: 'pixelStart', to: 'pixelEnd' };
 
-/** The first segment that ends after `value`, else the last one. */
-function segmentAt(segments: readonly ClipSegment[], value: number, end: keyof ClipSegment) {
+/** The first segment that ends after `value`, else the last one. Not exported from the package. */
+export function segmentAt<T extends ClipSegment>(
+  segments: readonly T[],
+  value: number,
+  end: keyof ClipSegment
+): T {
   let low = 0;
   let high = segments.length - 1;
   while (low < high) {

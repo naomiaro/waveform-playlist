@@ -42,7 +42,7 @@ const drawing = (c: HTMLElement, side: 'in' | 'out') =>
   c.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`);
 
 describe('renderClipFades', () => {
-  it('draws a fade at the width React draws it, wherever the clip starts (core clipFadePixelWidths)', () => {
+  it('draws a fade at the width React draws it, wherever the clip starts (core drawnClipFades)', () => {
     // 1 s at 44100 Hz and 100 samples a pixel is 441 px. Measured as the
     // difference of 16.9 and 15.9 on the timeline, it is a step of the double
     // under 1 s, and its floor 440.

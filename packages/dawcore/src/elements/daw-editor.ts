@@ -67,13 +67,14 @@ import {
   clipControlsText,
   clipPixelWidth,
   clipTabStop,
+  firstTempoZoom,
   fitTakePeaks,
+  takeSegments,
   isPlayingOrStarting,
   selectedTrackAfterAbsence,
   shownPhase,
   storedSelection,
   clipEndUnits,
-  clipSourceSamples,
   clipTimeSeconds,
   clipTimeUnits,
   clipTimelineSamples,
@@ -190,7 +191,6 @@ import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
 import type {
-  ReadonlyRecordingSession,
   RecordingOptions,
   SavedTake,
 } from '../controllers/recording-controller';
@@ -526,9 +526,6 @@ const ENTERED: unique symbol = Symbol('entered');
 const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
   (part) => part + ': track-controls-' + part
 ).join(', ');
-
-/** What a clip under a changing tempo is drawn from (`_tempoPeaks`). */
-type TempoPeaks = PeakData & { segments?: ClipSegment[] };
 
 /** The attributes that name a part for a screen reader, and what a blank one is read as. */
 const SPOKEN_LABELS = [
@@ -2270,7 +2267,7 @@ export class DawEditorElement
   _reextractClipPeaks(
     clipId: ClipId,
     times: Pick<TrackClip, 'start' | 'offset' | 'duration'>
-  ): TempoPeaks | null {
+  ): PeakData | null {
     const source = this._clipSources.get(clipId);
     if (!source) return null;
     return this._tempoPeaks(times, source) ?? this._cutPeaks(clipId, source, times);
@@ -2569,8 +2566,7 @@ export class DawEditorElement
   }
   /** @internal How many samples a pixel holds: on even bars, where the song has its first tempo. */
   get _exactSpp(): number {
-    const { timebase, samplesPerPixel, sampleRate, pixelAtBeat } = this._axis;
-    return timebase === 'beats' ? (60 * sampleRate) / (this.bpm * pixelAtBeat(1)) : samplesPerPixel;
+    return firstTempoZoom(this._axis, this._songTempos);
   }
   /** @internal The tempo of what is drawn, played and snapped to. */
   _songTempo(): SongTempo {
@@ -7078,19 +7074,6 @@ export class DawEditorElement
     };
   }
 
-  /** The steps of a running take under a changing tempo, where its clip will be,
-   *  in its peaks without the `skipped` first ones. */
-  private _takeSegments(rs: ReadonlyRecordingSession, skipped: number): ClipSegment[] {
-    const { captureSampleRate: rate, peaksScale: scale, latencySamples: late } = rs;
-    const played = { start: rs.start, offset: 0, duration: (rs.totalSamples - late) / rate };
-    const partOfPeak = late / scale - skipped;
-    return this._tempoSegments(played, { rate, scale }).map((segment) => ({
-      ...segment,
-      start: segment.start + partOfPeak,
-      end: segment.end + partOfPeak,
-    }));
-  }
-
   private _renderRecordingPreview(trackId: TrackId, chH: number) {
     const rs = this._recordingController.getSession(trackId);
     if (!rs) return '';
@@ -7127,9 +7110,16 @@ export class DawEditorElement
     // On even bars the box is at the zoom before it was rounded up for the bars.
     const bars = Math.floor((peaks[0]?.length ?? 0) / 2) - skippedPeaks;
     const stretch = renderSpp / this._exactSpp;
-    let segments: ClipSegment[] | undefined;
+    let segments: readonly ClipSegment[] | undefined;
     if (tempo) {
-      segments = this._takeSegments(rs, skippedPeaks);
+      segments = takeSegments(this._axis, {
+        start: rs.start,
+        samples: rs.totalSamples,
+        lateSamples: rs.latencySamples,
+        rate: peaksRate,
+        scale: rs.peaksScale,
+        skippedPeaks,
+      });
     } else if (!lineZoom && stretch !== 1) {
       segments = [{ start: 0, end: bars, pixelStart: 0, pixelEnd: bars * stretch }];
     }
@@ -7581,16 +7571,6 @@ export class DawEditorElement
     return this._axis.timebase === 'beats' && this._songTempos.length > 1;
   }
 
-  /** The segments of a clip, counted in the peaks of the part it plays. */
-  private _tempoSegments(
-    clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
-    { rate, scale }: { rate: number; scale: number }
-  ): ClipSegment[] {
-    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
-    const peakAt = (seconds: number) => ((seconds + clip.offset) * rate - offsetSamples) / scale;
-    return this._axis.clipSegments(clip, peakAt, durationSamples / scale) ?? [];
-  }
-
   /** The last segments of `_secondsSegments`, by clip. */
   private readonly _keptSegments = new KeptByClip<ClipSegment[]>();
 
@@ -7646,21 +7626,10 @@ export class DawEditorElement
   private _tempoPeaks(
     clip: Pick<TrackClip, 'start' | 'offset' | 'duration'> & Partial<Pick<TrackClip, 'id'>>,
     source: PeaksSource
-  ): TempoPeaks | undefined {
+  ): PeakData | undefined {
     if (!this._hasTempoSegments) return undefined;
-    const spp = this._renderSpp;
-    const unit = this._peakPipeline.segmentScale(source, spp);
-    if (!unit) return undefined;
-    const { width } = this._clipBox(clip, spp);
-    const view = { samplesPerPixel: spp, mono: this.mono, width };
-    const cut = this._peakPipeline.segmentPeaks(clip, source, view, {
-      tempo: this._axis,
-      segments: () => this._tempoSegments(clip, unit),
-    });
-    if (!cut) return undefined;
-    // Of peaks that are samples; each segment has its own zoom.
-    const lineSamplesPerPixel = unit.scale === 1 && cut.segments ? this._exactSpp : undefined;
-    return { ...cut.peaks, length: width, lineSamplesPerPixel, segments: cut.segments };
+    const view = { samplesPerPixel: this._renderSpp, mono: this.mono };
+    return this._peakPipeline.segmentPeaks(clip, source, this._axis, view) ?? undefined;
   }
 
   // --- Render ---

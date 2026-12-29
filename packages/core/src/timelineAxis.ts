@@ -102,3 +102,12 @@ export const secondsMoved = (axis: TimelineAxis, from: number, pixels: number): 
   axis.timebase === 'seconds'
     ? axis.secondsAtPixel(pixels)
     : axis.secondsAtPixel(axis.pixelAtSeconds(from) + pixels) - from;
+
+/**
+ * How many samples of the view a pixel holds: on even bars, where the song has its first
+ * tempo. The zoom to choose and cut a clip's peaks for.
+ */
+export const firstTempoZoom = (axis: TimelineAxis, tempos: readonly TempoChange[]): number =>
+  axis.timebase === 'seconds'
+    ? axis.samplesPerPixel
+    : (60 * axis.sampleRate) / (tempoOf({ tempos }).bpmAt(0) * axis.pixelAtBeat(1));
