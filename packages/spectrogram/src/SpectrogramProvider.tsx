@@ -3,7 +3,8 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNod
 import {
   MAX_CANVAS_WIDTH,
   clipSourceSamples,
-  clipTimelineSamples,
+  segmentPosition,
+  type ClipSegment,
   trackKind,
   type SpectrogramConfig,
   type ColorMapValue,
@@ -52,7 +53,7 @@ import {
   SpectrogramIntegrationContext,
   type SpectrogramIntegration,
 } from '@waveform-playlist/browser/web-audio';
-import { usePlaybackControls, useAudioSettings, useZoom } from '@waveform-playlist/browser';
+import { usePlaybackControls, useAudioSettings, useTimelineAxis } from '@waveform-playlist/browser';
 import { callPastAdapter } from '@waveform-playlist/engine';
 import { useArrangement, useTimeline } from '@waveform-playlist/browser/web-audio';
 import { useDevicePixelRatio } from '@waveform-playlist/ui-components';
@@ -75,7 +76,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramConfig = useStableByContent(config);
   const spectrogramColorMap = useStableByContent(colorMap);
   const { mono, sampleRate: viewSampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
+  const { samplesPerPixel } = axis;
   const { tracks } = useTimeline();
   const { getScrollContainers } = usePlaybackControls();
   // The ratio the view's canvases are sized for: the app provider's
@@ -256,7 +258,10 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       sampleRate: number;
       offsetSamples: number;
       durationSamples: number;
-      clipStartSample: number;
+      /** The clip's stretches on even bars, in samples of the buffer. */
+      segments: readonly ClipSegment[] | undefined;
+      /** The pixel its box begins on. */
+      clipLeft: number;
       monoFlag: boolean;
       colorMap: ColorMapValue;
     }> = [];
@@ -290,13 +295,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             peaksChannels: clip.waveformData?.channels,
           }) === 1;
         const sourceRange = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
-        // Where the clip starts on the views' timeline (samples at the provider's rate).
-        const clipStartSample = clipTimelineSamples(clip, viewSampleRate).startSample;
+        const clipLeft = axis.clipBox(clip).left;
         for (const [key, view] of views) {
           // The part of the buffer this view draws the clip for, in the
           // buffer's own samples: a view draws a trim being dragged before the
           // tracks have it (#812), and another view may not.
-          const { offsetSamples, durationSamples } = resolveClipRange(
+          const { offsetSamples, durationSamples, segments } = resolveClipRange(
             sourceRange,
             registeredClipRange(view.channels, canvasRangesRef.current)
           );
@@ -310,7 +314,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             sampleRate: clip.audioBuffer.sampleRate,
             offsetSamples,
             durationSamples,
-            clipStartSample,
+            segments,
+            clipLeft,
             monoFlag,
             colorMap: cm,
           });
@@ -371,7 +376,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       cacheKey: string,
       channelInfo: { canvasIds: string[]; canvasWidths: number[] },
       requestedIndices: number[],
-      item: { config: SpectrogramConfig; colorMap: ColorMapValue },
+      item: {
+        config: SpectrogramConfig;
+        colorMap: ColorMapValue;
+        offsetSamples: number;
+        segments: readonly ClipSegment[] | undefined;
+      },
       channelIndex: number,
       gen: number
     ): Promise<Drawn> => {
@@ -401,6 +411,17 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         globalPixelOffsets.push(chunkNumber * MAX_CANVAS_WIDTH);
       }
 
+      const { segments } = item;
+      const inClip = segments && segmentPosition(segments);
+      const columnSamples =
+        inClip &&
+        canvasWidths.map((width, i) =>
+          Float64Array.from(
+            { length: width },
+            (_, x) => item.offsetSamples + inClip(globalPixelOffsets[i] + x)
+          )
+        );
+
       const colorLUT = getColorMap(item.colorMap);
 
       await api.renderChunks(
@@ -409,6 +430,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           canvasIds,
           canvasWidths,
           globalPixelOffsets,
+          columnSamples,
           canvasHeight,
           devicePixelRatio,
           samplesPerPixel,
@@ -441,6 +463,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         sampleRate: number;
         offsetSamples: number;
         durationSamples: number;
+        segments: readonly ClipSegment[] | undefined;
         monoFlag: boolean;
       },
       gen: number
@@ -455,6 +478,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         samplesPerPixel,
         bufferSampleRate: item.sampleRate,
         contextSampleRate: viewSampleRate,
+        segments: item.segments,
       });
 
       const { cacheKey } = await api.computeFFT(
@@ -495,6 +519,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           sampleRate: number;
           offsetSamples: number;
           durationSamples: number;
+          segments: readonly ClipSegment[] | undefined;
           monoFlag: boolean;
           colorMap: ColorMapValue;
         }
@@ -569,7 +594,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           const clipCanvasInfo = item.view.channels;
           if (clipCanvasInfo.size > 0) {
             const numChannels = item.monoFlag ? 1 : item.channelDataArrays.length;
-            const clipPixelOffset = Math.floor(item.clipStartSample / samplesPerPixel);
+            const clipPixelOffset = item.clipLeft;
 
             // Three-phase rendering:
             // Phase 1a: viewport-only chunks (fast first paint)
@@ -703,6 +728,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     mono,
     spectrogramConfig,
     spectrogramColorMap,
+    axis,
     samplesPerPixel,
     viewSampleRate,
     spectrogramCanvasVersion,
@@ -775,6 +801,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         canvasRangesRef.current.set(reg.canvasId, {
           offsetSamples: reg.offsetSamples,
           durationSamples: reg.durationSamples,
+          segments: reg.segments,
         });
       } else {
         canvasRangesRef.current.delete(reg.canvasId);

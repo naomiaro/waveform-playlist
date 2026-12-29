@@ -1,0 +1,120 @@
+// What a pointer does on even bars, where a pixel is a stretch of beats: the drop, the
+// trim, the snap. Even time is covered by the tests of each function.
+import { describe, expect, it } from 'vitest';
+import {
+  beatUnits,
+  clipEndUnits,
+  clipTimeUnits,
+  createClipFromSeconds,
+  tempoOf,
+  type TempoChange,
+} from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
+import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
+import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
+import { calculateBoundaryTrim } from '../utils/boundaryTrim';
+import { moveDeltaSeconds } from '../utils/moveDelta';
+import { track } from './helpers/engineHarness';
+import { evenBars } from './helpers/evenTime';
+
+/** Beat 4, at 2 s and 200 px, is where 120 bpm becomes 60. */
+const STEP: TempoChange[] = [
+  { beat: 0, bpm: 120 },
+  { beat: 4, bpm: 60 },
+];
+const RAMP: TempoChange[] = [
+  { beat: 0, bpm: 90 },
+  { beat: 16, bpm: 173, interpolation: 'linear' },
+  { beat: 40, bpm: 61 },
+];
+const RATE = 48000;
+const axis = evenBars(STEP);
+
+const clip = (id: string, start: number, duration: number) => ({
+  ...createClipFromSeconds({ start, duration, sourceDuration: duration }),
+  id,
+});
+type Operation = Parameters<ClipCollisionModifier['apply']>[0];
+const dragOf = (x: number, data: Record<string, unknown>) =>
+  ({ transform: { x, y: 0 }, source: { data } }) as unknown as Operation;
+
+describe('a drop on even bars', () => {
+  it('is as many beats on as pixels, in the seconds of where it lands', () => {
+    // From beat 2 (1 s), 200 px to beat 6: 2 s, and two beats of a second each.
+    expect(moveDeltaSeconds(200, axis, 1)).toBeCloseTo(3, 9);
+    expect(moveDeltaSeconds(-100, axis, 4)).toBeCloseTo(-2, 9);
+    expect(moveDeltaSeconds(0, axis, 1.2345678)).toBe(0);
+  });
+
+  it('against its neighbour touches it, at every tempo and zoom', () => {
+    let seed = 20261228;
+    const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    for (const tempos of [STEP, RAMP]) {
+      for (const samplesPerPixel of [80, 333, 1024, 4096]) {
+        const drawn = evenBars(tempos, samplesPerPixel);
+        for (let i = 0; i < 100; i++) {
+          const a = clip('a', random() * 20, 0.1 + random() * 5);
+          const b = clip('b', a.start + a.duration + 0.01 + random() * 10, 1);
+          const arrangement = createArrangement();
+          arrangement.setMusicalTime({ tempos, meters: [] });
+          arrangement.addTrack({ ...track('t', [a, b]), timebase: 'seconds' });
+          const modifier = new ClipCollisionModifier({} as never, { arrangement, axis: drawn });
+          const { x } = modifier.apply(dragOf(1e5, { clipId: 'a', trackId: 't' }));
+          arrangement.moveClip('a', moveDeltaSeconds(x, drawn, a.start));
+          const [moved, neighbour] = arrangement.getTracks()[0].clips;
+          expect(clipEndUnits(moved as typeof a), `${samplesPerPixel} #${i}`).toBe(
+            clipTimeUnits(neighbour.start!)
+          );
+        }
+      }
+    }
+  });
+});
+
+describe('a snapped move on even bars', () => {
+  it('lands on the beat, which is on no sample', () => {
+    // At 110 bpm no beat but every 11th is on a whole sample of 48000 Hz.
+    const tempos: TempoChange[] = [{ beat: 0, bpm: 110 }];
+    const drawn = evenBars(tempos);
+    const tempo = tempoOf({ tempos });
+    const start = tempo.beatToSeconds(1);
+    const asked: number[] = [];
+    const toBeat5 = (sample: number) => {
+      asked.push(sample);
+      return tempo.beatToSeconds(5) * RATE;
+    };
+    const modifier = new SnapToGridModifier({} as never, { snap: toBeat5, axis: drawn });
+    const { x } = modifier.apply(dragOf(190, { startSample: start * RATE }) as never);
+    // 190 px of 50 to a beat.
+    expect(asked[0] / RATE).toBeCloseTo(tempo.beatToSeconds(1 + 190 / 50), 6);
+    expect(x).toBeCloseTo(4 * drawn.pixelAtBeat(1), 6);
+    const dropped = start + moveDeltaSeconds(x, drawn, start);
+    expect(beatUnits(tempo.secondsToBeat(dropped))).toBe(beatUnits(5));
+  });
+});
+
+describe('a trim on even bars', () => {
+  it.each([
+    // The end at beat 6 (4 s), 50 px on: a beat of a second.
+    ['right', 50, { start: 1, duration: 4 }],
+    // The start at beat 2 (1 s), 50 px on: a beat of half a second.
+    ['left', 50, { start: 1.5, duration: 2.5 }],
+  ] as const)('moves the %s edge by the beats of the pixels', (boundary, pixelDelta, expected) => {
+    const held = {
+      ...createClipFromSeconds({ start: 1, duration: 3, offset: 1, sourceDuration: 10 }),
+      id: 'c',
+    };
+    const trimmed = calculateBoundaryTrim({
+      originalClip: held,
+      clip: held,
+      pixelDelta,
+      axis,
+      boundary,
+      sortedClips: [held],
+      sortedIndex: 0,
+      tempo: tempoOf({ tempos: STEP }),
+    });
+    expect(trimmed.start).toBeCloseTo(expected.start, 6);
+    expect(trimmed.duration).toBeCloseTo(expected.duration, 6);
+  });
+});

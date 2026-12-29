@@ -90,7 +90,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useZoom: () => fake.zoom,
+  useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   // The setters' writes are covered with a real arrangement in
   // choicesOnTheTrack.test.tsx; here the tracks are set by the test.
@@ -102,6 +102,7 @@ vi.mock('@waveform-playlist/browser', () => ({
 vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-playlist/browser'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 

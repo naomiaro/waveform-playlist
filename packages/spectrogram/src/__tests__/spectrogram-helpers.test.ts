@@ -288,3 +288,27 @@ describe('presentChunkIndices (#562)', () => {
     expect(presentChunkIndices(channelInfo, [0, 1, 2])).toEqual([0, 1, 2]);
   });
 });
+
+describe('computeChunkSampleRange for a clip drawn in stretches', () => {
+  it('covers the samples its pixels hold, at any rate of the buffer', () => {
+    // 10 samples to a pixel over the first chunk, 90 over the second.
+    const segments = [
+      { start: 0, end: 10_000, pixelStart: 0, pixelEnd: 1000 },
+      { start: 10_000, end: 100_000, pixelStart: 1000, pixelEnd: 2000 },
+    ];
+    const range = (index: number) =>
+      computeChunkSampleRange({
+        channelInfo: channelInfo([0, 1]),
+        indices: [index],
+        fftSize: 100,
+        offsetSamples: 5000,
+        durationSamples: 100_000,
+        samplesPerPixel: 50,
+        bufferSampleRate: 44100,
+        contextSampleRate: 48000,
+        segments,
+      });
+    expect(range(0)).toEqual({ paddedStart: 5000, paddedEnd: 15_100 });
+    expect(range(1)).toEqual({ paddedStart: 14_900, paddedEnd: 105_000 });
+  });
+});

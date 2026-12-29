@@ -13,6 +13,7 @@ import type {
   ClipSegment,
   PixelAtBeat,
   SnapTo,
+  SongTempo,
   ClipId,
   TrackId,
 } from '@waveform-playlist/core';

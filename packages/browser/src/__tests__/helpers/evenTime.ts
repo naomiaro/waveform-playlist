@@ -1,4 +1,4 @@
-import { timeAxis, type TimelineAxis } from '@waveform-playlist/core';
+import { beatsAxis, timeAxis, type TempoChange, type TimelineAxis } from '@waveform-playlist/core';
 
 const made = new Map<string, TimelineAxis>();
 
@@ -15,3 +15,10 @@ export const drawnAt = (samplesPerPixel: number, sampleRate = 48000) => ({
   axis: evenTime(samplesPerPixel, sampleRate),
   zoom: samplesPerPixel,
 });
+
+/** Even bars: 50 px to a beat at 480 samples per pixel and 48000 Hz. */
+export const evenBars = (
+  tempos: readonly TempoChange[],
+  samplesPerPixel = 480,
+  sampleRate = 48000
+): TimelineAxis => beatsAxis.create({ tempos, sampleRate, samplesPerPixel });

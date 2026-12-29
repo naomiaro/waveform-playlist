@@ -80,6 +80,7 @@
     "@dawcore/wam": "workspace:*",
     "@waveform-playlist/core": "workspace:*",
     "@waveform-playlist/engine": "workspace:*",
+    "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

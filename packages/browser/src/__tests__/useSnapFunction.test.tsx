@@ -6,7 +6,7 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach, type MockInstance } from 'vitest';
 import { renderHook, cleanup } from '@testing-library/react';
-import type { SnapTo } from '@waveform-playlist/core';
+import type { SnapTo, TimelineAxis } from '@waveform-playlist/core';
 
 let settings = { sampleRate: 48000, samplesPerPixel: 1024 };
 const NO_BEATS = { scaleMode: 'temporal', musicalTime: { tempos: [], meters: [] } };
@@ -22,10 +22,10 @@ vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   useTimelineAxis: () => evenTime(settings.samplesPerPixel, settings.sampleRate),
 }));
 
-import { useSnapFunction } from '../hooks/useSnapFunction';
+import { useSnapFunction, useViewSnap } from '../hooks/useSnapFunction';
 import { resetPartWarnings } from '../components/partWarnings';
-import type { SnapFunction } from '../contexts/ClipInteractionContext';
-import { evenTime } from './helpers/evenTime';
+import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
+import { evenBars, evenTime } from './helpers/evenTime';
 
 type Input = Parameters<typeof useSnapFunction>[0];
 let warn: MockInstance<typeof console.warn>;
@@ -136,5 +136,20 @@ describe('useSnapFunction', () => {
   it('warns once under StrictMode', () => {
     renderHook(() => useSnapFunction('nope' as SnapTo), { wrapper: StrictMode });
     expect(warnings().filter((w) => w.includes('is not a snap value'))).toHaveLength(1);
+  });
+});
+
+describe('useViewSnap on even bars', () => {
+  it('gives the beat itself, on no whole sample', () => {
+    const musicalTime = { tempos: [{ beat: 0, bpm: 110 }], meters: [] };
+    beatsContext = { scaleMode: 'beats', musicalTime };
+    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <ClipInteractionOptions snap="beat">{children}</ClipInteractionOptions>
+    );
+    const beat = (60 / 110) * 48000; // 26181.8 samples
+    const snapOn = (axis: TimelineAxis) =>
+      renderHook(() => useViewSnap(axis), { wrapper }).result.current!(beat + 900);
+    expect(snapOn(evenBars(musicalTime.tempos, 1024))).toBeCloseTo(beat, 4);
+    expect(snapOn(evenTime(1024))).toBe(Math.round(beat));
   });
 });

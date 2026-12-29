@@ -19,6 +19,8 @@ const fake = vi.hoisted(() => ({
   },
   computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
   renderChunks: [] as Array<{ canvasIds: string[] }>,
+  /** The sample of each column of the last draw, per canvas. */
+  columnSamples: undefined as undefined | Float64Array[],
   /** Holds each draw until the test lets it go. */
   holdDraw: null as null | (() => Promise<void>),
   registerCanvas: [] as string[],
@@ -53,7 +55,8 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           });
           return { cacheKey: `key-${fake.computeFFT.length}` };
         },
-        async renderChunks(params: { canvasIds: string[] }) {
+        async renderChunks(params: { canvasIds: string[]; columnSamples?: Float64Array[] }) {
+          fake.columnSamples = params.columnSamples;
           fake.renderChunks.push({ canvasIds: params.canvasIds });
           await fake.holdDraw?.();
         },
@@ -76,7 +79,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useZoom: () => fake.zoom,
+  useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
@@ -86,6 +89,7 @@ vi.mock('@waveform-playlist/browser', () => ({
 vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-playlist/browser'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 
@@ -226,6 +230,27 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     } finally {
       fake.scrollContainers = [];
     }
+  });
+
+  // On even bars a pixel is a stretch of beats, so the seconds in it follow the tempo.
+  it('a clip drawn in stretches gives the worker the sample of each column', async () => {
+    await mount(makeTrack({ durationSamples: 72_000 }));
+    // Half a second over 100 px, then a second over 50.
+    const segments = [
+      { start: 0, end: 24_000, pixelStart: 0, pixelEnd: 100 },
+      { start: 24_000, end: 72_000, pixelStart: 100, pixelEnd: 150 },
+    ];
+    const range = { offsetSamples: 48_000, durationSamples: 72_000 };
+    await register(registration({ ...range, widthPx: 150, segments }));
+
+    const [columns] = fake.columnSamples!;
+    expect(columns).toHaveLength(150);
+    expect([columns[0], columns[50], columns[125]]).toEqual([48_000, 60_000, 96_000]);
+
+    // The same canvas with even time again: the stretches are gone.
+    fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
+    await register(registration({ ...range, widthPx: 150 }));
+    expect(fake.columnSamples).toBeUndefined();
   });
 
   it('a registration without geometry is rendered from the committed track', async () => {

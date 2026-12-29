@@ -3,7 +3,6 @@ import type { AudioClip, MidiClip, TrackClip } from '@waveform-playlist/core';
 import {
   constrainClipDrag as dragSeconds,
   constrainBoundaryTrim as trimSeconds,
-  calculateSplitPoint,
   splitClip as splitSeconds,
   canSplitAt as canSplitSeconds,
 } from '../operations/clipOperations';
@@ -137,20 +136,6 @@ describe('constrainBoundaryTrim', () => {
     // delta <= 1000
     const result = constrainBoundaryTrim(clip, 3000, 'right', sorted, 0, 256);
     expect(result).toBe(1000);
-  });
-});
-
-describe('calculateSplitPoint', () => {
-  it('snaps to pixel boundary', () => {
-    // 50000 / 1024 = 48.828... -> floor to 48 -> 48 * 1024 = 49152
-    const result = calculateSplitPoint(50000, 1024);
-    expect(result).toBe(49152);
-  });
-
-  it('handles exact pixel boundary', () => {
-    // 2048 / 1024 = 2.0 -> floor to 2 -> 2 * 1024 = 2048
-    const result = calculateSplitPoint(2048, 1024);
-    expect(result).toBe(2048);
   });
 });
 

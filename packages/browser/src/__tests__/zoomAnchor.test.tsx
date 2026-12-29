@@ -18,7 +18,7 @@ import {
   type ZoomAnchorTimes,
 } from '../providerInternals/zoomAnchor';
 import { useScrollFollow } from '../providerInternals/useScrollFollow';
-import type { TimelineAxis } from '@waveform-playlist/core';
+import { beatsAxis, type TimelineAxis } from '@waveform-playlist/core';
 import { evenTime } from './helpers/evenTime';
 
 // `layout.maxScroll` is the browser's clamp: the content's width minus the
@@ -203,13 +203,13 @@ const state = {
   committed: null as React.RefObject<TimelineAxis> | null,
   times: NONE,
 };
-const Harness: React.FC<{ spp: number }> = ({ spp }) => {
+const Harness: React.FC<{ spp: number; on?: TimelineAxis }> = ({ spp, on }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const getScrollContainers = useCallback(() => (ref.current ? [ref.current] : []), []);
   state.committed = useZoomAnchor({
     getScrollContainers,
     containerDocuments: DOCUMENTS,
-    axis: evenTime(spp, 1000),
+    axis: on ?? evenTime(spp, 1000),
     getTimes: () => state.times,
   });
   return (
@@ -255,6 +255,20 @@ describe('useZoomAnchor', () => {
     // Content pixel 1100 at 1000 spp is 2200 at 500 spp, minus the anchor 100.
     expect(state.element!.scrollLeft).toBe(2100);
     expect(state.committed!.current.samplesPerPixel).toBe(500);
+  });
+
+  it('a tempo change scrolls nothing, and even bars keep the time that is looked at', () => {
+    const bars = (bpm: number) =>
+      beatsAxis.create({ tempos: [{ beat: 0, bpm }], sampleRate: 1000, samplesPerPixel: 1000 });
+    const view = render(<Harness spp={1000} />);
+    const now = bars(60);
+    view.rerender(<Harness spp={1000} on={now} />);
+    // Centre: 1200 s, 1200 beats at 60 bpm, half a pixel each; minus 200.
+    expect(now.pixelAtSeconds(1200)).toBeCloseTo(600, 6);
+    expect(state.element!.scrollLeft).toBe(400);
+    view.rerender(<Harness spp={1000} on={bars(120)} />);
+    expect(state.element!.scrollLeft).toBe(400);
+    expect(state.committed!.current.pixelAtSeconds(1200)).toBeCloseTo(1200, 6);
   });
 
   it('a resting mouse over an element that the zoom replaces still counts (a ruler chunk)', () => {

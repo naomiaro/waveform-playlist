@@ -6,7 +6,8 @@ import './jsdom-polyfills'; // must be first — sets globals the import graph n
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, use } from 'react';
-import type { MidiClip, NewMidiClip, NewTrack } from '@waveform-playlist/core';
+import { beatsAxis } from '@waveform-playlist/core';
+import type { MidiClip, NewMidiClip, NewTrack, TimelineAxisKind } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 interface Drawn {
@@ -106,7 +107,7 @@ const Probe: React.FC = () => {
   return null;
 };
 
-async function mount(track: NewTrack = midiTrack()) {
+async function mount(track: NewTrack = midiTrack(), timelineAxis?: TimelineAxisKind) {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   arrangement = testArrangement([track]);
@@ -118,6 +119,7 @@ async function mount(track: NewTrack = midiTrack()) {
       sampleRate={SAMPLE_RATE}
       samplesPerPixel={SPP}
       zoomLevels={[SPP]}
+      timelineAxis={timelineAxis}
       createAdapter={createAdapter}
     >
       <Probe />
@@ -303,6 +305,17 @@ describe('the move of a MIDI clip', () => {
     await moveBy(0, 48);
     expect(preview()).toBeNull();
     dispatch('onDragEnd', moveEvent(48));
+    expect(clipOf('b')).toMatchObject({ start: 3 });
+  });
+
+  it('is drawn by the row for an audio clip on even bars, as wide as where it is', async () => {
+    await mount(initialTracks()[0], beatsAxis);
+    expect(seen.drawn.b.drawsOwnMove).toBe(true);
+    dispatch('onDragStart', moveEvent(0));
+    // 24 px to a beat, from beat 4 to beat 5: a second there.
+    await moveBy(0, 24);
+    expect(preview()).toMatchObject({ start: 3 });
+    dispatch('onDragEnd', moveEvent(24));
     expect(clipOf('b')).toMatchObject({ start: 3 });
   });
 });

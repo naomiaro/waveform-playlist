@@ -95,7 +95,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useZoom: () => fake.zoom,
+  useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   useArrangement: () => fake.arrangement,
 }));
@@ -112,6 +112,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
 import { SpectrogramChannel } from '@waveform-playlist/ui-components';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 // 20 s at 100 samples per pixel: 9600 px, ten chunks of up to 1000 px.

@@ -274,18 +274,6 @@ export function timesAfterTrim(
 }
 
 /**
- * Snap a split position, in samples of a view, down to a pixel boundary of
- * that view. The caller converts the result to seconds at the view's rate.
- *
- * @param splitSample - The sample position to snap
- * @param samplesPerPixel - Current zoom level (samples per pixel)
- * @returns Snapped sample position
- */
-export function calculateSplitPoint(splitSample: number, samplesPerPixel: number): number {
-  return Math.floor(splitSample / samplesPerPixel) * samplesPerPixel;
-}
-
-/**
  * Split a clip into two clips at the given time.
  *
  * The left clip retains the original fadeIn; the right clip retains the original fadeOut.
