@@ -13,8 +13,7 @@ import {
   StopButton,
   AudioPosition,
   useDragSensors,
-  useZoom,
-  useAudioSettings,
+  useTimelineAxis,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
 import {
@@ -115,8 +114,8 @@ interface ClipDragSetupProps {
  * collision modifier.
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
+  // Where the clips are drawn, at the zoom of the provider
+  const axis = useTimelineAxis();
   // What a move collides with: the arrangement's tracks, clips still loading
   // included, as for the moveClip of the drop (#859)
   const arrangement = useArrangement();
@@ -145,9 +144,9 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
     ],
-    [arrangement, samplesPerPixel, sampleRate]
+    [arrangement, axis]
   );
 
   return (

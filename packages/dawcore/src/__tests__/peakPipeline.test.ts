@@ -59,6 +59,7 @@ vi.mock('../workers/peaksWorker', () => ({
   })),
 }));
 
+import { drawnSong } from './helpers/even-bars';
 import WaveformData from 'waveform-data';
 import { createClipFromSeconds } from '@waveform-playlist/core';
 import { PeakPipeline } from '../workers/peakPipeline';
@@ -466,8 +467,8 @@ describe('PeakPipeline', () => {
       const generated = await pipeline.generatePeaks(buf, 1024, false);
       const [reextracted] = pipeline.reextractPeaks(new Map([['c', buf]]), 1024, false).values();
       const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
-      const view = { samplesPerPixel: 1024, mono: false, width: 47 };
-      const base = pipeline.segmentPeaks(clip, buf, view, { tempo: {}, segments: () => [] })!.peaks;
+      const view = { samplesPerPixel: 1024, mono: false };
+      const base = pipeline.segmentPeaks(clip, buf, drawnSong().axis, view)!;
       for (const peaks of [generated, reextracted, base]) {
         expect(peaks.data).toHaveLength(1);
         expect(peaks.data[0][1]).toBe(200);
@@ -487,18 +488,13 @@ describe('PeakPipeline', () => {
       const pipeline = new PeakPipeline();
       pipeline.cacheWaveformData(buf, file(2));
       const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
-      const tempo = {};
-      const segments = vi.fn(() => [{ start: 0, end: 375, pixelStart: 0, pixelEnd: 47 }]);
+      const axis = drawnSong().axis;
+      const segments = vi.spyOn(axis, 'clipSegments');
       const cut = (view: { samplesPerPixel?: number; mono?: boolean }) =>
-        pipeline.segmentPeaks(
-          clip,
-          buf,
-          { samplesPerPixel: 1024, mono: false, width: 47, ...view },
-          { tempo, segments }
-        )!;
-      expect(cut({}).peaks.data.map((ch) => ch[1])).toEqual([100, 300]);
-      expect(cut({ mono: true }).peaks.data.map((ch) => ch[1])).toEqual([200]);
-      expect(cut({ mono: true, samplesPerPixel: 2048 }).peaks.data).toHaveLength(1);
+        pipeline.segmentPeaks(clip, buf, axis, { samplesPerPixel: 1024, mono: false, ...view })!;
+      expect(cut({}).data.map((ch) => ch[1])).toEqual([100, 300]);
+      expect(cut({ mono: true }).data.map((ch) => ch[1])).toEqual([200]);
+      expect(cut({ mono: true, samplesPerPixel: 2048 }).data).toHaveLength(1);
       expect(segments).toHaveBeenCalledTimes(3);
     });
   });
@@ -508,17 +504,18 @@ describe('PeakPipeline', () => {
     const buf = makeBuffer();
     await pipeline.generatePeaks(buf, 1024, false);
     const clip = createClipFromSeconds({ audioBuffer: buf, start: 0 });
-    const tempo = {};
-    const segments = vi.fn(() => [{ start: 0, end: 48000, pixelStart: 0, pixelEnd: 47 }]);
+    const axis = drawnSong().axis;
+    const segments = vi.spyOn(axis, 'clipSegments');
     const cut = (of: Parameters<typeof pipeline.segmentPeaks>[0]) =>
-      pipeline.segmentPeaks(
-        of,
-        buf,
-        { samplesPerPixel: 1024, mono: false, width: 47 },
-        { tempo, segments }
-      );
+      pipeline.segmentPeaks(of, buf, axis, { samplesPerPixel: 1024, mono: false });
     const first = cut(clip);
     expect(cut(clip)).toBe(first);
+    // Another tempo is another axis: cut again.
+    const slower = drawnSong({ bpm: 60 }).axis;
+    const view = { samplesPerPixel: 1024, mono: false };
+    const again = pipeline.segmentPeaks(clip, buf, slower, view)!;
+    expect(again).not.toBe(first);
+    expect(again.length).not.toBe(first!.length);
     // The undo history holds each clip object: it holds no cut.
     for (const start of [1, 2, 3]) cut({ ...clip, start });
     expect((pipeline as any)._segmentCuts.size).toBe(1);

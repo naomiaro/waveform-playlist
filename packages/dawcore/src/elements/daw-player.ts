@@ -9,8 +9,10 @@ import {
   shownPhase,
   shownTrackName,
   shownValue,
+  timeAxis,
 } from '@waveform-playlist/core';
 import { customElement, property, state } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import { AnimationController } from '../controllers/animation-controller';
@@ -247,8 +249,13 @@ export class DawPlayerElement extends AnnouncingElement {
     return html`
       ${this.timescale
         ? html`<daw-ruler
-            .samplesPerPixel=${this._channelSpp(width)}
-            .sampleRate=${this._sampleRate}
+            .axis=${guard([this._channelSpp(width), this._sampleRate], () =>
+              timeAxis.create({
+                tempos: [],
+                sampleRate: this._sampleRate,
+                samplesPerPixel: this._channelSpp(width),
+              })
+            )}
             .duration=${this._engine.duration}
             .totalWidth=${width}
           ></daw-ruler>`

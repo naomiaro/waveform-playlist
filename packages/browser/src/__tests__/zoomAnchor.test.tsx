@@ -18,6 +18,8 @@ import {
   type ZoomAnchorTimes,
 } from '../providerInternals/zoomAnchor';
 import { useScrollFollow } from '../providerInternals/useScrollFollow';
+import { beatsAxis, type TimelineAxis } from '@waveform-playlist/core';
+import { evenTime } from './helpers/evenTime';
 
 // `layout.maxScroll` is the browser's clamp: the content's width minus the
 // container's, which a zoom out lowers in the same commit as the zoom.
@@ -61,16 +63,16 @@ describe('anchoredScrollLeft', () => {
       anchoredScrollLeft({
         scrollLeft: 1000,
         anchorX: 100,
-        oldSamplesPerPixel: 1000,
-        newSamplesPerPixel: 500,
+        before: evenTime(1000, 1000),
+        now: evenTime(500, 1000),
       })
     ).toBe(2100);
     expect(
       anchoredScrollLeft({
         scrollLeft: 1000,
         anchorX: 100,
-        oldSamplesPerPixel: 500,
-        newSamplesPerPixel: 1000,
+        before: evenTime(500, 1000),
+        now: evenTime(1000, 1000),
       })
     ).toBe(450);
   });
@@ -80,8 +82,8 @@ describe('anchoredScrollLeft', () => {
       anchoredScrollLeft({
         scrollLeft: 0,
         anchorX: 300,
-        oldSamplesPerPixel: 500,
-        newSamplesPerPixel: 1000,
+        before: evenTime(500, 1000),
+        now: evenTime(1000, 1000),
       })
     ).toBe(0);
   });
@@ -102,8 +104,7 @@ describe('zoomAnchorX: the order', () => {
       container,
       hover,
       scrollLeft: 1000,
-      samplesPerPixel: 1000,
-      sampleRate: 1000,
+      axis: evenTime(1000, 1000),
       times,
     });
 
@@ -143,8 +144,7 @@ describe('zoomAnchorX: the order', () => {
         container: shadowContainer,
         hover: { x: 150, y: 100 },
         scrollLeft: 1000,
-        samplesPerPixel: 1000,
-        sampleRate: 1000,
+        axis: evenTime(1000, 1000),
         times: { ...NONE, cursorTime: 1300 },
       })
     ).toBe(50);
@@ -160,8 +160,7 @@ describe('zoomAnchorX: the order', () => {
         container: detached,
         hover: { x: 150, y: 100 },
         scrollLeft: 1000,
-        samplesPerPixel: 1000,
-        sampleRate: 1000,
+        axis: evenTime(1000, 1000),
         times: { ...NONE, cursorTime: 1300 },
       })
     ).toBe(300);
@@ -201,17 +200,16 @@ const laidOut = new WeakSet<HTMLElement>();
 const DOCUMENTS: readonly Document[] = [document];
 const state = {
   element: null as HTMLDivElement | null,
-  committed: null as React.RefObject<number> | null,
+  committed: null as React.RefObject<TimelineAxis> | null,
   times: NONE,
 };
-const Harness: React.FC<{ spp: number }> = ({ spp }) => {
+const Harness: React.FC<{ spp: number; on?: TimelineAxis }> = ({ spp, on }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const getScrollContainers = useCallback(() => (ref.current ? [ref.current] : []), []);
   state.committed = useZoomAnchor({
     getScrollContainers,
     containerDocuments: DOCUMENTS,
-    samplesPerPixel: spp,
-    sampleRate: 1000,
+    axis: on ?? evenTime(spp, 1000),
     getTimes: () => state.times,
   });
   return (
@@ -256,7 +254,21 @@ describe('useZoomAnchor', () => {
     view.rerender(<Harness spp={500} />);
     // Content pixel 1100 at 1000 spp is 2200 at 500 spp, minus the anchor 100.
     expect(state.element!.scrollLeft).toBe(2100);
-    expect(state.committed!.current).toBe(500);
+    expect(state.committed!.current.samplesPerPixel).toBe(500);
+  });
+
+  it('a tempo change scrolls nothing, and even bars keep the time that is looked at', () => {
+    const bars = (bpm: number) =>
+      beatsAxis.create({ tempos: [{ beat: 0, bpm }], sampleRate: 1000, samplesPerPixel: 1000 });
+    const view = render(<Harness spp={1000} />);
+    const now = bars(60);
+    view.rerender(<Harness spp={1000} on={now} />);
+    // Centre: 1200 s, 1200 beats at 60 bpm, half a pixel each; minus 200.
+    expect(now.pixelAtSeconds(1200)).toBeCloseTo(600, 6);
+    expect(state.element!.scrollLeft).toBe(400);
+    view.rerender(<Harness spp={1000} on={bars(120)} />);
+    expect(state.element!.scrollLeft).toBe(400);
+    expect(state.committed!.current.pixelAtSeconds(1200)).toBeCloseTo(1200, 6);
   });
 
   it('a resting mouse over an element that the zoom replaces still counts (a ruler chunk)', () => {
@@ -364,7 +376,7 @@ describe('useZoomAnchor', () => {
       </StrictMode>
     );
     expect(state.element!.scrollLeft).toBe(1000);
-    expect(state.committed!.current).toBe(1000);
+    expect(state.committed!.current.samplesPerPixel).toBe(1000);
   });
 });
 
@@ -383,8 +395,7 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
     state.committed = useZoomAnchor({
       getScrollContainers: follow.getScrollContainers,
       containerDocuments: follow.containerDocuments,
-      samplesPerPixel: spp,
-      sampleRate: 1000,
+      axis: evenTime(spp, 1000),
       getTimes: () => state.times,
     });
     // An inline callback, in the component that is also the provider: each
@@ -450,8 +461,7 @@ describe('useZoomAnchor with the playlist in an iframe', () => {
       useZoomAnchor({
         getScrollContainers: follow.getScrollContainers,
         containerDocuments: follow.containerDocuments,
-        samplesPerPixel: spp,
-        sampleRate: 1000,
+        axis: evenTime(spp, 1000),
         getTimes: () => state.times,
       });
       if (!shown) return null;
@@ -562,8 +572,7 @@ describe("the zoom anchor's listeners", () => {
     useZoomAnchor({
       getScrollContainers: follow.getScrollContainers,
       containerDocuments: follow.containerDocuments,
-      samplesPerPixel: 1000,
-      sampleRate: 1000,
+      axis: evenTime(1000, 1000),
       getTimes: () => NONE,
     });
     if (where === 'none') return null;
@@ -645,8 +654,7 @@ describe('a container registered through an inline ref callback', () => {
         useZoomAnchor({
           getScrollContainers: follow.getScrollContainers,
           containerDocuments: follow.containerDocuments,
-          samplesPerPixel: 1000,
-          sampleRate: 1000,
+          axis: evenTime(1000, 1000),
           getTimes: () => NONE,
         });
         return <View register={follow.registerScrollContainer} />;
@@ -713,8 +721,7 @@ describe('useZoomAnchor with several views', () => {
     useZoomAnchor({
       getScrollContainers: follow.getScrollContainers,
       containerDocuments: follow.containerDocuments,
-      samplesPerPixel: spp,
-      sampleRate: 1000,
+      axis: evenTime(spp, 1000),
       getTimes: () => state.times,
     });
     const b = <View name="b" register={follow.registerScrollContainer} scrollLeft={bScrollLeft} />;
@@ -769,8 +776,7 @@ describe('useZoomAnchor with several views', () => {
       useZoomAnchor({
         getScrollContainers: follow.getScrollContainers,
         containerDocuments: follow.containerDocuments,
-        samplesPerPixel: spp,
-        sampleRate: 1000,
+        axis: evenTime(spp, 1000),
         getTimes: () => state.times,
       });
       return (
@@ -802,8 +808,7 @@ describe('useZoomAnchor with several views', () => {
       useZoomAnchor({
         getScrollContainers: follow.getScrollContainers,
         containerDocuments: follow.containerDocuments,
-        samplesPerPixel: 1000,
-        sampleRate: 1000,
+        axis: evenTime(1000, 1000),
         getTimes: () => NONE,
       });
       return follow;

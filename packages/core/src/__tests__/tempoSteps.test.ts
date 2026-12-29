@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_UNITS_PER_QUARTER } from '@waveform-playlist/core';
-import { segmentPixel } from './helpers/segment-pixel';
-import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
+import { BEAT_UNITS_PER_QUARTER } from '../beatTime';
+import { segmentPixel } from '../clipSegments';
+import { segmentsBetween, TempoSteps } from '../tempoSteps';
 
 const RATE = 48000;
 /** The units of a step, close by. */
@@ -18,13 +18,12 @@ const SPEED = 2 * BEAT_UNITS_PER_QUARTER;
 
 /** Steps over a tempo that can be changed behind them, and how often they asked for it. */
 function steps(changes: Change[]) {
-  const tempo = { secondsAt: mapOf(changes), calls: 0, tempos: {} };
+  const tempo = { secondsAt: mapOf(changes), calls: 0 };
   const made = new TempoSteps((units) => {
     tempo.calls++;
     return tempo.secondsAt(units);
   });
-  const refresh = (unitsPerPixel = STEP / 80) =>
-    made.refresh({ tempos: tempo.tempos, unitsPerPixel });
+  const refresh = (unitsPerPixel = STEP / 80) => made.refresh(unitsPerPixel);
   refresh();
   return { made, tempo, refresh };
 }
@@ -74,10 +73,9 @@ describe('TempoSteps', () => {
     for (let clip = 0; clip < 6; clip++) made.edges(0, 1000 * STEP);
     expect(tempo.calls).toBe(12); // where each starts and ends
     tempo.calls = 0;
-    const { stamp } = made;
     refresh();
-    expect(tempo.calls).toBe(0);
-    expect(made.stamp).toBe(stamp);
+    made.edges(0, 1000 * STEP);
+    expect(tempo.calls).toBe(2);
   });
 
   it('asks for fewer places where a pixel is longer than a step', () => {
@@ -86,21 +84,6 @@ describe('TempoSteps', () => {
     tempo.calls = 0;
     expect(made.edges(0, 800 * STEP)).toHaveLength(101);
     expect(tempo.calls).toBeLessThan(210);
-  });
-
-  it('is cut again for another list of tempos, and not for the same one', () => {
-    const { made, tempo, refresh } = steps([[0, SPEED]]);
-    made.edges(0, 100 * STEP);
-    const { stamp } = made;
-    const after: Change[] = [
-      [0, SPEED],
-      [50.3 * STEP, 2 * SPEED],
-    ];
-    tempo.secondsAt = mapOf(after);
-    tempo.tempos = {};
-    refresh();
-    expect(made.stamp).not.toBe(stamp);
-    expect(made.edges(0, 100 * STEP)).toEqual(steps(after).made.edges(0, 100 * STEP));
   });
 
   it('has none past the end, where the tempo changes later in that step', () => {
@@ -124,7 +107,6 @@ describe('TempoSteps over a tempo that glides', () => {
   function gliding(ticksPerPixel: number) {
     const { made, tempo, refresh } = steps([[0, SPEED]]);
     tempo.secondsAt = glide;
-    tempo.tempos = {};
     refresh(ticksPerPixel * TICK);
     return {
       made,
@@ -155,13 +137,10 @@ describe('TempoSteps over a tempo that glides', () => {
   });
 
   it('is cut again for a closer zoom, and not for one farther out', () => {
-    const { made, refresh, edges } = gliding(20);
-    edges();
-    const { stamp } = made;
+    const { refresh, edges } = gliding(20);
+    const cut = edges();
     refresh(79);
-    expect(made.stamp).toBe(stamp);
-    refresh(20);
-    expect(made.stamp).toBe(stamp);
+    expect(edges()).toEqual(cut);
     refresh(1);
     expect(edges()).toEqual(gliding(1).edges());
   });

@@ -13,23 +13,20 @@
 import type WaveformData from 'waveform-data';
 import {
   GENERATED_PEAKS_SCALE,
-  audioBars,
-  audioSamples,
   clipSourceSamples,
   cutAudioPeaks,
+  cutSegmentPeaks,
   drawnChannelCount,
   peaksReachZoom,
   peaksToDraw,
-  sampleLineZoom,
-  segmentPosition,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
-import type { ClipSegment, PeakData, PeaksView, TrackClip } from '@waveform-playlist/core';
+import type { PeakData, PeaksView, TimelineAxis, TrackClip } from '@waveform-playlist/core';
 import { createPeaksWorker, type PeaksWorkerApi } from './peaksWorker';
 import { audioOf, ownPeaksOf, type PeaksSource } from './peaksSource';
 import { BLANK_PEAKS } from './coarsePeaks';
 import { KeptByClip } from './keptByClip';
-import { cutPeaks, exactZoomView, extractPeaks, withNext } from './waveformDataUtils';
+import { cutPeaks, exactZoomView, extractPeaks } from './waveformDataUtils';
 
 /**
  * A slice in the source (`sourceRateOf`), with the clip's times when drawn on a
@@ -53,7 +50,7 @@ export class PeakPipeline {
   /** The peaks file of a buffer's clips, at any rate. */
   private _files = new WeakMap<AudioBuffer, WaveformData>();
   /** The last cut of `segmentPeaks`, by clip. */
-  private readonly _segmentCuts = new KeptByClip<{ peaks: PeakData; segments?: ClipSegment[] }>();
+  private readonly _segmentCuts = new KeptByClip<PeakData>();
   private _inflight = new WeakMap<AudioBuffer, Promise<WaveformData>>();
   private _failures = new WeakMap<AudioBuffer, number>();
   /** Workers this pipeline ended: what they were doing was cancelled, not failed. */
@@ -70,13 +67,13 @@ export class PeakPipeline {
    *
    * `regeneratePeaks` is the editor's option of that name, read at each call.
    *
-   * `_clipWidth` gives the exact box the editor draws in time or beats mode.
+   * `_clipWidth` gives the exact box the editor draws on either axis.
    *
    * `_warnCoarse` is told of a clip that is blank because its given peaks end
    * before the zoom, and has no generated ones to wait for.
    *
    * `_exactZoom` gives the zoom on the page before it was rounded up to whole
-   * samples (beats mode): the one the peaks are made fine enough for, and drawn at.
+   * samples (even bars): the one the peaks are made fine enough for, and drawn at.
    */
   constructor(
     private readonly _scale = GENERATED_PEAKS_SCALE,
@@ -289,85 +286,33 @@ export class PeakPipeline {
   }
 
   /**
-   * The unit of the segments a clip under a changing tempo is drawn in, for
-   * `segmentPeaks`: samples per peak, and the rate they are counted at. One
-   * sample where the source is drawn from its audio. Null when there is nothing
-   * to draw.
-   */
-  segmentScale(
-    source: PeaksSource,
-    samplesPerPixel: number
-  ): { scale: number; rate: number } | null {
-    const cached = this._cached(source, samplesPerPixel);
-    if (!cached) return null;
-    const isGenerated = cached === this._generated(source);
-    return { scale: isGenerated ? 1 : cached.scale, rate: cached.sample_rate };
-  }
-
-  /**
-   * What to draw of a clip under a changing tempo, whose pixels are of different
-   * lengths. From its audio: exact bars, one per pixel, so without
-   * `segments`, and at the closest zooms its samples. From given
-   * peaks: those, for the drawing to stretch over the segments. Kept until the
-   * clip, the view or `tempo` (`TempoSteps.stamp`) is another one: the editor asks
-   * at each render, and `segments` is only called for a new cut. Times without an
-   * `id` (a drag's) are cut each time.
+   * What to draw of a clip on an axis whose pixels are of different lengths (core's
+   * `cutSegmentPeaks`), or null when there is nothing. Kept until the clip, the view or the
+   * axis is another one: the editor asks at each render. Times without an `id` (a drag's)
+   * are cut each time.
    */
   segmentPeaks(
     clip: Pick<TrackClip, 'start' | 'offset' | 'duration'> & Partial<Pick<TrackClip, 'id'>>,
     source: PeaksSource,
-    view: { samplesPerPixel: number; mono: boolean; width: number },
-    { tempo, segments: segmentsOf }: { tempo: object; segments: () => ClipSegment[] }
-  ): { peaks: PeakData; segments?: ClipSegment[] } | null {
-    const data = this._cached(source, view.samplesPerPixel);
+    axis: TimelineAxis,
+    view: { samplesPerPixel: number; mono: boolean }
+  ): PeakData | null {
+    const { samplesPerPixel } = view;
+    const data = this._cached(source, samplesPerPixel);
     if (!data) return null;
-    const { exactSamplesPerPixel: zoom = view.samplesPerPixel } = this._zoomView(
-      view.samplesPerPixel
-    );
-    const viewRate = this._viewRate() ?? data.sample_rate;
+    const { exactSamplesPerPixel: zoom = samplesPerPixel } = this._zoomView(samplesPerPixel);
     const mono = this._cutsMono(source, view.mono);
-    const key = [data, zoom, viewRate, mono, view.width, tempo];
-    return this._segmentCuts.get(clip, key, () =>
-      this._cutSegments(
-        clip,
-        source,
-        data,
-        { zoom, viewRate, mono, width: view.width },
-        segmentsOf()
-      )
+    const audio = data === this._generated(source) ? audioOf(source) : undefined;
+    const extract = (offsetSamples: number, durationSamples: number) =>
+      extractPeaks(data, data.scale, mono, offsetSamples, durationSamples);
+    return this._segmentCuts.get(clip, [data, zoom, mono, axis], () =>
+      cutSegmentPeaks(clip, axis, { peaks: data, audio, extract }, { samplesPerPixel: zoom, mono })
     );
   }
 
   /** Forgets the segments' cuts of the clips that are not in the editor. */
   keepOnly(clipIds: ReadonlySet<string>): void {
     this._segmentCuts.keepOnly(clipIds);
-  }
-
-  private _cutSegments(
-    clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
-    source: PeaksSource,
-    data: WaveformData,
-    view: { zoom: number; viewRate: number; mono: boolean; width: number },
-    segments: ClipSegment[]
-  ): { peaks: PeakData; segments?: ClipSegment[] } {
-    const { zoom, viewRate, mono, width } = view;
-    const part = { ...clipSourceSamples(clip, data.sample_rate), mono };
-    const audio = audioOf(source);
-    const isAudio = audio !== undefined && data === this._generated(source);
-    const isBars = isAudio && sampleLineZoom(1, zoom, viewRate, data.sample_rate) === undefined;
-    const { offsetSamples, durationSamples } = part;
-    let peaks: PeakData;
-    if (isBars) {
-      const inPart = segmentPosition(segments);
-      const sampleAt = (x: number) => offsetSamples + inPart(x);
-      peaks = audioBars(audio, data, { length: width, sampleAt, mono });
-    } else if (isAudio) {
-      peaks = audioSamples(audio, data, part);
-    } else {
-      const end = data.scale === 1 ? withNext(durationSamples) : durationSamples;
-      peaks = extractPeaks(data, data.scale, mono, offsetSamples, end);
-    }
-    return isBars ? { peaks } : { peaks, segments };
   }
 
   /** Failed worker requests for this source's audio so far (worklets'

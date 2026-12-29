@@ -27,8 +27,7 @@ import { Accessibility } from '@dnd-kit/dom';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers, Plugins } from '@dnd-kit/abstract'; // The types of a modifier and a plugin list
 import {
-  useAudioSettings, // sampleRate: what a pixel is in seconds
-  useZoom,
+  useTimelineAxis, // Where times are drawn: what a pixel is in seconds
   useDragSensors,
   ClipInteractionOptions, // Tells the clips they can be dragged and trimmed
   ClipCollisionModifier,
@@ -54,8 +53,7 @@ const withoutAccessibility = (defaults: Plugins): Plugins =>
 
 function PlaylistWithDrag() {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
+  const axis = useTimelineAxis();
   const { setSelectedClipId } = useEditorControls();
 
   // Configure drag sensors (a drag starts once the pointer has moved more than 3px)
@@ -73,11 +71,8 @@ function PlaylistWithDrag() {
 
   // Memoized: an array built in the JSX is a new `modifiers` prop on every render.
   const modifiers = useMemo(
-    () => [
-      RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
-    ],
-    [arrangement, samplesPerPixel, sampleRate]
+    () => [RestrictToHorizontalAxis, ClipCollisionModifier.configure({ arrangement, axis })],
+    [arrangement, axis]
   );
 
   return (
@@ -122,8 +117,7 @@ import type { SnapTo } from '@waveform-playlist/core';
 
 function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
   const arrangement = useArrangement();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
   // One snap function for moves and trims; undefined when there is no snap
   const snap = useSnapFunction(snapTo);
@@ -138,12 +132,12 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
     const mods: Modifiers = [RestrictToHorizontalAxis];
 
     if (snap) {
-      mods.push(SnapToGridModifier.configure({ snap, samplesPerPixel }));
+      mods.push(SnapToGridModifier.configure({ snap, axis }));
     }
 
-    mods.push(ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }));
+    mods.push(ClipCollisionModifier.configure({ arrangement, axis }));
     return mods;
-  }, [snap, arrangement, samplesPerPixel, sampleRate]);
+  }, [snap, arrangement, axis]);
 
   return (
     <DragDropProvider
@@ -162,26 +156,30 @@ function PlaylistWithSnap({ snapTo }: { snapTo: SnapTo }) {
 }
 ```
 
-`undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples. Given a function instead of a value, `useSnapFunction` returns it as it is.
+`undefined` means no snap: `'off'`, a value that is not a `SnapTo` (with a warning in development builds), and `'smart'` at a zoom where the ruler draws no step. The function returns whole samples, but on [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars), where it returns the line itself. Given a function instead of a value, `useSnapFunction` returns it as it is.
 
 ### A Snap of Your Own
 
-For a grid none of the values gives, write the function yourself. Core exports the pieces the built-in snap is made of: `snapSampleToStep` (a step of seconds, given as a fraction `{ num, den }`), `snapSample` (any `SnapTo` value on the grid you pass, which `songGrid` makes from the tempos and time signatures of a song), and `snapSampleToBeats` (the musical values, at one bpm). This one snaps to beats, and leaves a position more than 10 pixels from a beat where it is:
+For a grid none of the values gives, write the function yourself. Core exports the pieces the built-in snap is made of: `snapSampleToStep` (a step of seconds, given as a fraction `{ num, den }`), `snapSample` (any `SnapTo` value on the grid you pass, which `songGrid` and `timeGrid` make from the tempos and time signatures of a song), and `snapSampleToBeats` (the musical values, at one bpm). This one snaps to beats, and leaves a position more than 10 pixels from a beat where it is:
 
 ```tsx
-import { snapSample, songGrid } from '@waveform-playlist/core';
+import { snapSample, songGrid, timeGrid } from '@waveform-playlist/core';
 import { useBeatsAndBars } from '@waveform-playlist/ui-components';
 
 const { musicalTime } = useBeatsAndBars();
 
 const snap = useMemo(() => {
-  const view = { sampleRate, samplesPerPixel };
-  const grid = { ...songGrid(musicalTime, view), ...view, scaleMode: 'beats' as const };
+  const grid = {
+    ...songGrid(musicalTime, axis),
+    ...timeGrid(musicalTime, axis),
+    scaleMode: 'beats' as const,
+  };
+  const pixelAt = (sample: number) => axis.pixelAtSeconds(sample / axis.sampleRate);
   return (samplePos: number) => {
     const line = Math.round(snapSample(samplePos, 'beat', grid));
-    return Math.abs(line - samplePos) <= 10 * samplesPerPixel ? line : samplePos;
+    return Math.abs(pixelAt(line) - pixelAt(samplePos)) <= 10 ? line : samplePos;
   };
-}, [musicalTime, sampleRate, samplesPerPixel]);
+}, [musicalTime, axis]);
 ```
 
 `snapSampleToStep` lands on the tick's own sample, the sample a clip at the tick's time starts at and whose pixel the ruler draws the tick at (`Math.round(k * num * sampleRate / den)` at the common rates), also where a step is not a whole number of samples (1/200 s at 44100 Hz is 220.5 samples). For a step under one sample, which the ruler never draws, it returns the position unchanged.
@@ -304,22 +302,21 @@ Returns `SnapFunction | undefined`. It works under `WebAudioProvider` and `Media
 | -------------------- | ---------------------------- | -------- | -------------------------------- |
 | `snapSamplePosition` | `(sample: number) => number` | No       | Snap function for boundary trims |
 
-The tracks, the engine and the zoom level are not options: the hook works on the arrangement of the nearest `WebAudioProvider` (`useArrangement()`) at its zoom level (`useZoom()`) and throws outside one and under `MediaElementProvider`. It commits the clip and track picked up at drag start, by their ids (so a reorder or a clip arriving earlier in the row during the drag does not move another clip); a move whose clip is no longer in that track at the drop is dropped with a console warning. The draggable ids are `clip/<trackId>/<clipId>` for the move and `clip-boundary-left/<trackId>/<clipId>`, `clip-boundary-right/<trackId>/<clipId>` for the trim handles; the drag data keeps `clipId`, `trackIndex` and `clipIndex`, and carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws. The hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by `trackId`, and by `trackIndex` only for data that has none. The move of a MIDI clip is drawn as a preview, at the length it will have where it is dropped (`<Clip drawsOwnMove>` keeps dnd-kit from moving its box). Each move of a trim handle is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only; the release makes one `arrangement.trimClip()`. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. See [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](/docs/react/upgrading#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
+The tracks, the engine and the axis are not options: the hook works on the arrangement of the nearest `WebAudioProvider` (`useArrangement()`) at its axis (`useTimelineAxis()`) and throws outside one and under `MediaElementProvider`. It commits the clip and track picked up at drag start, by their ids (so a reorder or a clip arriving earlier in the row during the drag does not move another clip); a move whose clip is no longer in that track at the drop is dropped with a console warning. The draggable ids are `clip/<trackId>/<clipId>` for the move and `clip-boundary-left/<trackId>/<clipId>`, `clip-boundary-right/<trackId>/<clipId>` for the trim handles; the drag data keeps `clipId`, `trackIndex` and `clipIndex`, and carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws. The hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by `trackId`, and by `trackIndex` only for data that has none. The move of a MIDI clip, and on [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars) of every clip, is drawn as a preview, at the length it will have where it is dropped (`<Clip drawsOwnMove>` keeps dnd-kit from moving its box). Each move of a trim handle is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only; the release makes one `arrangement.trimClip()`. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. See [`useClipDragHandlers` and `useClipSplitting` read the arrangement from the provider](/docs/react/upgrading#useclipdraghandlers-and-useclipsplitting-read-the-arrangement-from-the-provider).
 
 ### `ClipCollisionModifier.configure(options)`
 
-| Option            | Type          | Description                                                                                                                                                                                                                 |
-| ----------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arrangement`     | `Arrangement` | The provider's (`useArrangement()`). Its tracks, those with clips still loading included, and its tempo are read at every move. Required: without it the modifier leaves the drag unconstrained and warns once              |
-| `samplesPerPixel` | `number`      | Current zoom level                                                                                                                                                                                                          |
-| `sampleRate`      | `number`      | The provider's sample rate (`useAudioSettings().sampleRate`). Required: clip times are seconds, and a pixel is `samplesPerPixel / sampleRate` seconds. Without it the modifier leaves the drag unconstrained and warns once |
+| Option        | Type           | Description                                                                                                                                                                                                    |
+| ------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arrangement` | `Arrangement`  | The provider's (`useArrangement()`). Its tracks, those with clips still loading included, and its tempo are read at every move. Required: without it the modifier leaves the drag unconstrained and warns once |
+| `axis`        | `TimelineAxis` | Where the clips are drawn (`useTimelineAxis()`). Required: clip times are seconds, and the axis says how many a pixel is. Without it the modifier leaves the drag unconstrained and warns once                 |
 
 ### `SnapToGridModifier.configure(options)`
 
-| Option            | Type                                 | Description                                                                                                                                                        |
-| ----------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `snap`            | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable |
-| `samplesPerPixel` | `number`                             | Current zoom level                                                                                                                                                 |
+| Option | Type                                 | Description                                                                                                                                                               |
+| ------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `snap` | `(samplePosition: number) => number` | Snaps an absolute timeline position, in samples of the view, and returns the snapped one: the function of `useSnapFunction`, or your own. Keep its identity stable        |
+| `axis` | `TimelineAxis`                       | Where the clips are drawn (`useTimelineAxis()`). The samples of `snap` are at `axis.sampleRate`. Required: without it the clip does not snap, and the modifier warns once |
 
 ## See Also
 

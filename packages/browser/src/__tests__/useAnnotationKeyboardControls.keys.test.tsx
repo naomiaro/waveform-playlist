@@ -8,6 +8,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { evenTime } from './helpers/evenTime';
 
 const ANNOTATIONS = [
   { id: 'a', start: 0, end: 1, lines: ['one'] },
@@ -26,8 +27,7 @@ function setup(overrides: Record<string, unknown> = {}) {
       duration: 10,
       linkEndpoints: false,
       editable: true,
-      samplesPerPixel: 1000,
-      sampleRate: 44100,
+      axis: evenTime(1000, 44100),
       ...overrides,
     })
   );

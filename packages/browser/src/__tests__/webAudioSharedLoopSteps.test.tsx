@@ -212,8 +212,8 @@ describe('WebAudioProvider loop, shared steps', () => {
     await waitFor(() => expect(seen.some((frame) => frame.time === 5)).toBe(true));
 
     const frame = seen.find((f) => f.time === 5)!;
-    expect(frame.sampleRate).toBe(SAMPLE_RATE);
-    expect(frame.samplesPerPixel).toBe(SAMPLES_PER_PIXEL);
+    expect(frame.axis.sampleRate).toBe(SAMPLE_RATE);
+    expect(frame.axis.samplesPerPixel).toBe(SAMPLES_PER_PIXEL);
     // The visual time is behind the raw time by the output latency.
     expect(frame.visualTime).toBeCloseTo(5 - OUTPUT_LATENCY, 5);
     expect(probe.refs.visualTimeRef.current).toBeCloseTo(5 - OUTPUT_LATENCY, 5);

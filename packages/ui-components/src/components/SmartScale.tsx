@@ -6,7 +6,7 @@ import { StyledTimeScale } from './TimeScale';
 import { defaultTheme } from '../wfpl-theme';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useRootFontSize } from '../hooks/useRootFontSize';
-import { isPositiveFinite, secondsToPixels } from '@waveform-playlist/core';
+import { isPositiveFinite } from '@waveform-playlist/core';
 
 export interface SmartScaleProps {
   /**
@@ -75,7 +75,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
   renderTick,
   labelCharWidth,
 }) => {
-  const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
+  const { axis } = use(WaveformViewInfoContext);
   const forcedColors = useForcedColors();
   // Followed, so a change of the text size alone spaces the labels again.
   const rootFontPx = useRootFontSize();
@@ -85,7 +85,7 @@ export const SmartScale: FunctionComponent<SmartScaleProps> = ({
     ? labelCharWidth
     : LABEL_CHAR_EM * LABEL_FONT_REM * rootFontPx;
 
-  const rawWidth = secondsToPixels(duration / 1000, samplesPerPixel, sampleRate);
+  const rawWidth = Math.ceil(axis.pixelAtSeconds(duration / 1000));
   // A width that is not finite (an endless duration or sample rate, a zoom of
   // 0, a value that is not a number) is an empty scale.
   const widthX = isPositiveFinite(rawWidth) ? rawWidth : 0;

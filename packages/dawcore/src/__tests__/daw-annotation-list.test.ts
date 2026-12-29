@@ -633,7 +633,10 @@ describe('<daw-annotation-list>', () => {
       barsTrack.innerHTML =
         '<daw-annotation id="t" start-beat="4" end-beat="8">Beat-based</daw-annotation>';
       const editor = document.createElement('daw-editor');
-      Object.assign(editor, { _songTempo: () => songTempo(60), _meters: FOUR_FOUR });
+      Object.assign(editor, {
+        _songTempo: () => songTempo(60),
+        _musicalTime: { tempos: [], meters: FOUR_FOUR },
+      });
       document.body.appendChild(editor);
       editor.appendChild(barsTrack);
 
@@ -657,7 +660,10 @@ describe('<daw-annotation-list>', () => {
       barsTrack.innerHTML =
         '<daw-annotation id="s" start="4" end="8">Seconds-based</daw-annotation>';
       const editor = document.createElement('daw-editor');
-      Object.assign(editor, { _songTempo: () => songTempo(120), _meters: FOUR_FOUR });
+      Object.assign(editor, {
+        _songTempo: () => songTempo(120),
+        _musicalTime: { tempos: [], meters: FOUR_FOUR },
+      });
       document.body.appendChild(editor);
       editor.appendChild(barsTrack);
 

@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackOwner } from '../annotations/track-annotations';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline, tick } from './helpers/editor-harness';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../index');
@@ -35,7 +36,10 @@ async function held(unit: keyof typeof LISTS, scaleMode: 'temporal' | 'beats') {
     adapter: makeFakeAdapter({ sampleRate: 48000 }).adapter,
     before: (e: any) => {
       stubPeakPipeline(e);
-      Object.assign(e, { scaleMode, bpm: 60, samplesPerPixel: 480, ticksPerPixel: 9.6 });
+      Object.assign(e, {
+        ...(scaleMode === 'beats' ? evenBars(9.6) : { samplesPerPixel: 480 }),
+        bpm: 60,
+      });
     },
   });
   const lane: any = document.createElement('daw-annotation-track');
@@ -80,7 +84,7 @@ async function held(unit: keyof typeof LISTS, scaleMode: 'temporal' | 'beats') {
 
 const ZOOMS = {
   temporal: { samplesPerPixel: 960 },
-  beats: { ticksPerPixel: 19.2 },
+  beats: { samplesPerPixel: ticksZoom(19.2) },
 };
 
 describe.each([
@@ -170,7 +174,7 @@ describe.each([
 
   it('goes on through a zoom set to what it was', async () => {
     const { editor, send, times } = await held(unit, scaleMode);
-    Object.assign(editor, { samplesPerPixel: 480, ticksPerPixel: 9.6 });
+    editor.samplesPerPixel = scaleMode === 'beats' ? ticksZoom(9.6) : 480;
     await editor.updateComplete;
     send('pointerup', 50);
     expect(times()[0]).toEqual([1, 2.5]);

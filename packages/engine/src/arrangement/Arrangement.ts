@@ -127,6 +127,7 @@ import { checkedMusicalTime } from '../checkedMusicalTime';
 import {
   NOTHING_SET,
   isSame,
+  withListsOf,
   isSameTempo,
   placedTempo,
   playsSame,
@@ -1189,8 +1190,9 @@ export class ArrangementImpl implements Arrangement {
     isEngineBuilt = true
   ): void {
     this._assertNotTelling(caller);
-    const time = checkedMusicalTime(asked);
-    if (isSame(time, this._time)) return;
+    const checked = checkedMusicalTime(asked);
+    if (isSame(checked, this._time)) return;
+    const time = withListsOf(checked, this._time);
     const refusal = isEngineBuilt ? this._timeRefusal(time, caller) : null;
     if (refusal !== null) throw refusal;
     const by = options.undoable === true ? 'step' : 'app';

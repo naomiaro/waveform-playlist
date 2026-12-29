@@ -1,5 +1,5 @@
 // What places a track's clips when the tempo changes: `<daw-track timebase>`,
-// `addTrack` and `updateTrack`, and the editor's `scale-mode` for an audio
+// `addTrack` and `updateTrack`, and the editor's `timeline-axis` for an audio
 // track that does not say.
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -14,6 +14,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import '../beats-axis';
 
 beforeAll(async () => {
   await import('../index');
@@ -51,43 +52,43 @@ const startAfter = (editor: any, bpm: number, index = 0) => {
 };
 const warnings = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-describe('an audio track goes by its timebase, else by scale-mode', () => {
+describe('an audio track goes by its timebase, else by timeline-axis', () => {
   it.each([
-    ['', 'temporal', 2],
+    ['', 'time', 2],
     ['', 'beats', 4],
-    ['timebase="beats"', 'temporal', 4],
+    ['timebase="beats"', 'time', 4],
     ['timebase="seconds"', 'beats', 2],
   ])('%s in %s: the clip at 2 s is at %d s at half the tempo', async (track, mode, start) => {
-    const { editor } = await mount({ track, editor: { 'scale-mode': mode } });
+    const { editor } = await mount({ track, editor: { 'timeline-axis': mode } });
     expect(startAfter(editor, 60)).toBe(start);
   });
 
-  it('a new scale-mode moves nothing; a tempo set next in the same task goes by it', async () => {
+  it('a new timeline-axis moves nothing; a tempo set next in the same task goes by it', async () => {
     const { editor, held } = await mount();
-    editor.scaleMode = 'beats';
+    editor.timelineAxis = 'beats';
     expect(held().clips[0].start).toBe(2);
     expect(startAfter(editor, 60)).toBe(4);
-    editor.setAttribute('scale-mode', 'temporal');
+    editor.setAttribute('timeline-axis', 'time');
     expect(startAfter(editor, 120)).toBe(4);
   });
 
-  it('scale-mode set with no engine counts for the next one', async () => {
+  it('timeline-axis set with no engine counts for the next one', async () => {
     const { editor } = await mount({ adapter: false });
-    editor.scaleMode = 'beats';
+    editor.timelineAxis = 'beats';
     editor.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter;
     await settle(editor);
     expect(startAfter(editor, 60)).toBe(4);
   });
 
-  it('scale-mode still draws the editor again', async () => {
+  it('timeline-axis still draws the editor again', async () => {
     const { editor } = await mount();
     await editor.updateComplete;
-    editor.scaleMode = 'beats';
+    editor.timelineAxis = 'beats';
     expect(editor.isUpdatePending).toBe(true);
   });
 
-  it('an arrangement handed in goes by the scale-mode of the editor that plays it', async () => {
-    const { editor } = await mount({ editor: { 'scale-mode': 'beats' } });
+  it('an arrangement handed in goes by the timeline-axis of the editor that plays it', async () => {
+    const { editor } = await mount({ editor: { 'timeline-axis': 'beats' } });
     const clip = createClipFromSeconds({ audioBuffer: makeAudioBuffer(9), start: 2, duration: 1 });
     editor.arrangement = createArrangement({ tracks: [createTrack({ name: 't', clips: [clip] })] });
     await tick(2);

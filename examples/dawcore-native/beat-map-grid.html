@@ -103,10 +103,10 @@
     </div>
   </div>
 
-  <script type="module">import '@dawcore/components';</script>
+  <script type="module">import '@dawcore/components'; import '@dawcore/components/beats-axis';</script>
 
-  <daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" bpm="120" snap-to="smart"
-              samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
+  <daw-editor id="editor" scale-mode="beats" timeline-axis="beats" grid bpm="120" snap-to="smart"
+              samples-per-pixel="600" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
   </daw-editor>
   <!-- Move, trim and remove the selected clip without a drag -->
@@ -120,7 +120,7 @@
     <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
-    <span id="zoom-level" class="label">24 tpp</span>
+    <span id="zoom-level" class="label">600 spp</span>
     <span class="separator"></span>
     <label class="label" for="snap-select">Snap</label>
     <select id="snap-select">
@@ -433,16 +433,17 @@
     }
 
     // --- Zoom controls ---
-    const tppLevels = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+    // Samples per pixel at 120 bpm
+    const zoomLevels = [200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
     const zoomLabel = document.getElementById('zoom-level');
-    function updateZoomLabel() { zoomLabel.textContent = editor.ticksPerPixel + ' tpp'; }
+    function updateZoomLabel() { zoomLabel.textContent = editor.samplesPerPixel + ' spp'; }
     document.getElementById('zoom-in').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx > 0) { editor.ticksPerPixel = tppLevels[idx - 1]; updateZoomLabel(); }
+      const idx = zoomLevels.indexOf(editor.samplesPerPixel);
+      if (idx > 0) { editor.samplesPerPixel = zoomLevels[idx - 1]; updateZoomLabel(); }
     });
     document.getElementById('zoom-out').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx < tppLevels.length - 1) { editor.ticksPerPixel = tppLevels[idx + 1]; updateZoomLabel(); }
+      const idx = zoomLevels.indexOf(editor.samplesPerPixel);
+      if (idx < zoomLevels.length - 1) { editor.samplesPerPixel = zoomLevels[idx + 1]; updateZoomLabel(); }
     });
 
     // Snap control

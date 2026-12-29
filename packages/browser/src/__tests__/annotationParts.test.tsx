@@ -19,7 +19,7 @@ const dragOptions = vi.hoisted(
   () =>
     [] as {
       duration: number;
-      sampleRate?: number;
+      axis?: { sampleRate: number };
       linkEndpoints: boolean;
       preview?: unknown;
       store?: unknown;
@@ -776,7 +776,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
         annotationList: { annotations: ANNOTATIONS, linkEndpoints: true },
       });
       expect(lastDrag().preview).toBe(probe.controls.annotationPreview);
-      expect(lastDrag().sampleRate).toBe(SAMPLE_RATE);
+      expect(lastDrag().axis?.sampleRate).toBe(SAMPLE_RATE);
       // No end under the multitrack root (#851); the audio's under MediaElement.
       expect(lastDrag().duration).toBe(kind === 'WebAudioProvider' ? Infinity : SECONDS);
       expect(lastDrag().linkEndpoints).toBe(true);

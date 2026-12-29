@@ -3,6 +3,7 @@ import { createAnnotationLookup, createAnnouncer } from '@waveform-playlist/core
 import type { AnnotationData } from '@waveform-playlist/core';
 import { createProviderPlayback } from '../providerInternals/createProviderPlayback';
 import type { PlayerOfProvider } from '../providerInternals/createProviderPlayback';
+import { evenTime } from './helpers/evenTime';
 
 // What both providers share of playback (#1341), without a provider. The rules
 // of the play state itself are core's (`playback/*.test.ts` there).
@@ -40,7 +41,7 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
     silence: vi.fn(),
     place: vi.fn(),
     endTakes: vi.fn(),
-    readFrame: () => ({ ...heard, sampleRate: 48000, samplesPerPixel: 1024 }),
+    readFrame: () => ({ ...heard, axis: evenTime(1024) }),
     refused: vi.fn(),
   } satisfies PlayerOfProvider;
   const playingAnnotationIdRef = { current: null as string | null };

@@ -104,4 +104,24 @@ describe('SpectrogramChannel and the range of the audio it is drawn for', () => 
     rerender(<SpectrogramChannel {...props} offsetSamples={5100} durationSamples={1_499_900} />);
     expect(registered).toHaveLength(0);
   });
+
+  it('registers the stretches it was given, and nothing again for equal ones', () => {
+    const registered: SpectrogramCanvasRegistration[] = [];
+    const segments = [
+      { start: 0, end: 48_000, pixelStart: 0, pixelEnd: 1000 },
+      { start: 48_000, end: 96_000, pixelStart: 1000, pixelEnd: 1500 },
+    ];
+    const props = {
+      ...baseProps,
+      offsetSamples: 0,
+      durationSamples: 96_000,
+      onCanvasRegister: (reg: SpectrogramCanvasRegistration) => registered.push(reg),
+    };
+    const { rerender } = render(<SpectrogramChannel {...props} segments={segments} />);
+    expect(registered.map((reg) => reg.segments)).toEqual([segments, segments]);
+    // A clip that moves has its list made again, a rounding step off.
+    const moved = segments.map((s) => ({ ...s, end: s.end + 1e-8 }));
+    rerender(<SpectrogramChannel {...props} segments={moved} />);
+    expect(registered).toHaveLength(2);
+  });
 });

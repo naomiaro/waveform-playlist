@@ -38,6 +38,7 @@ import {
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { drawnAt } from './helpers/evenTime';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -454,8 +455,7 @@ describe('the trim preview values keep their identity (#812)', () => {
 
   it('the previewed clip is drawn from the latest tracks', async () => {
     const PEAKS_OPTIONS = {
-      samplesPerPixel: 1000,
-      sampleRate: SAMPLE_RATE,
+      ...drawnAt(1000, SAMPLE_RATE),
       tempo: TEMPO,
       mono: false,
       regeneratePeaks: false,

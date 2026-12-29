@@ -314,7 +314,7 @@ export interface TrackConfig {
    * What places its clips: in `'seconds'` they stay where they are when the
    * tempo changes, in `'beats'` they stay on their beats. `null`, or left out
    * in `addTrack`: beats for a MIDI track, and for an audio track beats in
-   * `scale-mode="beats"`, else seconds. A MIDI track takes no `'seconds'`:
+   * `timeline-axis="beats"`, once imported, else seconds. A MIDI track takes no `'seconds'`:
    * that, and any other value, is ignored with a warning.
    */
   timebase?: Timebase | null;

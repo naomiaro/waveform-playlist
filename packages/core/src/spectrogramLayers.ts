@@ -1,5 +1,5 @@
 import { MAX_CANVAS_WIDTH } from './constants';
-import { segmentPixel } from './clipSegments';
+import { sameSegments, segmentPixel } from './clipSegments';
 import type { ClipSegment } from './clipSegments';
 
 /**
@@ -245,7 +245,7 @@ function compareParts(from: SpectrogramPart, to: SpectrogramPart): 'same' | 'par
     from.length === to.length &&
     from.offset === to.offset &&
     from.duration === to.duration &&
-    from.segments === to.segments
+    sameSegments(from.segments, to.segments)
   ) {
     return 'same';
   }

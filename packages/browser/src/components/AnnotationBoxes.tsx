@@ -5,7 +5,7 @@ import {
   type AnnotationLaneWidgetProps,
 } from '../AnnotationIntegrationContext';
 import { annotationBoxName } from '@waveform-playlist/core';
-import type { AnnotationData } from '@waveform-playlist/core';
+import type { AnnotationData, TimelineAxis } from '@waveform-playlist/core';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 
 interface AnnotationBoxItemProps {
@@ -79,8 +79,8 @@ export interface AnnotationBoxesProps {
   height: number;
   /** Border colour of a box that is not active. Without it, the box's own default. */
   color: string | undefined;
-  sampleRate: number;
-  samplesPerPixel: number;
+  /** Where the boxes are drawn. */
+  axis: TimelineAxis;
   /** Label for a box. Default: the annotation's id. */
   getLabel?: GetAnnotationBoxLabelFn;
   /** The annotation whose box is the lane's Tab stop. */
@@ -110,8 +110,7 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   width,
   height,
   color,
-  sampleRate,
-  samplesPerPixel,
+  axis,
   getLabel,
   tabStopId,
   widgetProps,
@@ -131,8 +130,8 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
           AnnotationBox={AnnotationBox}
           annotation={annotation}
           index={index}
-          startPosition={(annotation.start * sampleRate) / samplesPerPixel}
-          endPosition={(annotation.end * sampleRate) / samplesPerPixel}
+          startPosition={axis.pixelAtSeconds(annotation.start)}
+          endPosition={axis.pixelAtSeconds(annotation.end)}
           label={getLabel ? getLabel(annotation, index) : annotation.id}
           color={color}
           isActive={annotation.id === activeAnnotationId}

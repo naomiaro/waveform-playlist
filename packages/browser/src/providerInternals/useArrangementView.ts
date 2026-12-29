@@ -15,8 +15,8 @@
  * `tracks` and the rows of the clips it touched, not `trackStates`.
  */
 import { useMemo, useRef, useSyncExternalStore } from 'react';
-import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipTrack, TrackId } from '@waveform-playlist/core';
+import { firstTempoZoom, isLoadingClip } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipTrack, TimelineAxis, TrackId } from '@waveform-playlist/core';
 import { songTempoOf } from '@waveform-playlist/engine';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 import type { ClipPeaks, TrackClipPeaks, TrackState } from '../WebAudioProvider';
@@ -35,18 +35,16 @@ import { sameItems } from '../utils/sameItems';
 import { timelineDuration } from '../utils/timelineDuration';
 
 export interface ArrangementViewOptions {
-  samplesPerPixel: number;
-  /** The provider's sample rate: the rate the clips' timeline samples are derived at. */
-  sampleRate: number;
+  /** Where the clips are drawn, made for the arrangement's tempos and the provider's sample rate. */
+  axis: TimelineAxis;
   mono: boolean;
   /** The provider's `regeneratePeaks`. */
   regeneratePeaks: boolean;
   /**
-   * The rate placeholder records are built at, or `null` while the provider
-   * does not know its real rate yet: then no placeholder record is built
-   * (B1b; the provider passes `isSampleRateKnown ? sampleRate : null`).
+   * False while the axis has an assumed sample rate, not the context's own: then no
+   * placeholder record is built (B1b).
    */
-  placeholderSampleRate: number | null;
+  isRateKnown: boolean;
 }
 
 export interface ArrangementView {
@@ -92,17 +90,18 @@ const DEFAULT_MIX: TrackMixerValues = {
 
 interface RowInputs {
   loadedPeaks: PeaksCache;
-  samplesPerPixel: number;
+  axis: TimelineAxis;
+  zoom: number;
   mono: boolean;
   regeneratePeaks: boolean;
-  placeholderSampleRate: number | null;
+  isRateKnown: boolean;
 }
 
 /** A track's row: each clip's record by clip id, placeholders where they can be drawn. */
 function rowFor(track: ArrangementTrack, index: number, inputs: RowInputs): TrackClipPeaks {
   const loadedRow = inputs.loadedPeaks.result[index];
   if (!track.clips.some(isLoadingClip)) return loadedRow;
-  const rate = inputs.placeholderSampleRate;
+  const { axis, zoom, mono, regeneratePeaks } = inputs;
   const row: ClipPeaks[] = [];
   for (const clip of track.clips) {
     if (!isLoadingClip(clip)) {
@@ -110,13 +109,8 @@ function rowFor(track: ArrangementTrack, index: number, inputs: RowInputs): Trac
       if (entry) row.push(entry.clipPeaks);
       continue;
     }
-    if (rate === null) continue;
-    const record = placeholderPeaks(clip, track.name, {
-      contextSampleRate: rate,
-      samplesPerPixel: inputs.samplesPerPixel,
-      mono: inputs.mono,
-      regeneratePeaks: inputs.regeneratePeaks,
-    });
+    if (!inputs.isRateKnown) continue;
+    const record = placeholderPeaks(clip, track.name, { axis, zoom, mono, regeneratePeaks });
     if (record) row.push(record);
   }
   return row;
@@ -201,9 +195,10 @@ export function useArrangementView(
   arrangement: Arrangement,
   options: ArrangementViewOptions
 ): ArrangementView {
-  const { samplesPerPixel, sampleRate, mono, regeneratePeaks, placeholderSampleRate } = options;
+  const { axis, mono, regeneratePeaks, isRateKnown } = options;
   const arrangementTracks = useArrangementTracks(arrangement);
   const musicalTime = useMusicalTime(arrangement);
+  const zoom = firstTempoZoom(axis, musicalTime.tempos);
   const mixer = useArrangementValue(arrangement, readMixer);
   const recordingTrackIds = useArrangementValue(arrangement, readRecordingTrackIds);
   const canUndo = useArrangementValue(arrangement, readCanUndo);
@@ -221,22 +216,21 @@ export function useArrangementView(
   // Without the assumed rate before the first adapter: peaks made for it would
   // be at another scale than the zoom levels once the real rate is known.
   const { getWaveformData, version } = useWaveformDataCache(tracks, {
-    samplesPerPixel,
-    viewRate: placeholderSampleRate ?? undefined,
+    samplesPerPixel: zoom,
+    viewRate: isRateKnown ? axis.sampleRate : undefined,
     regeneratePeaks,
   });
-  const isRateKnown = placeholderSampleRate !== null;
   const peaksOptions = useMemo<DerivePeaksOptions>(
     () => ({
-      samplesPerPixel,
-      sampleRate,
+      axis,
+      zoom,
       tempo: songTempoOf({ musicalTime }),
       isRateKnown,
       mono,
       regeneratePeaks,
       getGeneratedWaveformData: getWaveformData,
     }),
-    [samplesPerPixel, sampleRate, musicalTime, isRateKnown, mono, regeneratePeaks, getWaveformData]
+    [axis, zoom, musicalTime, isRateKnown, mono, regeneratePeaks, getWaveformData]
   );
 
   const peaksCacheRef = useRef<PeaksCache>(EMPTY_PEAKS_CACHE);
@@ -249,18 +243,11 @@ export function useArrangementView(
 
   const rowsCacheRef = useRef<RowsCache>(EMPTY_ROWS);
   const peaksDataArray = useMemo(() => {
-    const inputs = { loadedPeaks, samplesPerPixel, mono, regeneratePeaks, placeholderSampleRate };
+    const inputs = { loadedPeaks, axis, zoom, mono, regeneratePeaks, isRateKnown };
     const next = deriveRows(arrangementTracks, inputs, rowsCacheRef.current);
     rowsCacheRef.current = next;
     return next.result;
-  }, [
-    arrangementTracks,
-    loadedPeaks,
-    samplesPerPixel,
-    mono,
-    regeneratePeaks,
-    placeholderSampleRate,
-  ]);
+  }, [arrangementTracks, loadedPeaks, axis, zoom, mono, regeneratePeaks, isRateKnown]);
 
   const duration = useMemo(() => timelineDuration(tracks), [tracks]);
 

@@ -8,6 +8,7 @@ import { createClipFromSeconds, createMidiClip, createTrack } from '@waveform-pl
 import { createArrangement } from '@waveform-playlist/engine';
 import { SpectrogramController } from '../controllers/spectrogram-controller';
 import { makeAudioBuffer, makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../index');
@@ -100,9 +101,9 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
   it('fits the box in beats mode when the zoom falls between whole scales (#1279)', async () => {
     const { editor, clip } = await mountMixedRate();
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     editor.bpm = 121;
-    editor.ticksPerPixel = 13;
+    editor.samplesPerPixel = ticksZoom(13);
     await editor.updateComplete;
     expect(editor._peaksData.get(clip.id).length).toBe(parseInt(boxWidth(editor), 10));
   });
@@ -110,9 +111,9 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
   it('draws spectrograms and MIDI notes at the zoom of beats mode, not at a rounded one', async () => {
     const { editor, track } = await mountMixedRate();
     Object.defineProperty(editor._viewport, 'attached', { value: true });
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     editor.bpm = 97;
-    editor.ticksPerPixel = 0.25;
+    editor.samplesPerPixel = ticksZoom(0.25);
     editor.updateTrack(track.id, { renderMode: 'spectrogram' });
     await editor.updateComplete;
     editor.requestUpdate();
@@ -177,7 +178,7 @@ describe('<daw-editor>: a clip at another sample rate than the context (#1263)',
 
   it('refits mixed-rate peaks in beats mode when only a later tempo changes', async () => {
     const { editor, clip } = await mountMixedRate();
-    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 12 });
+    Object.assign(editor, { ...evenBars(12) });
     const setLater = async (bpm: number) => {
       const tempos = [
         { beat: 0, bpm: 120 },

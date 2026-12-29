@@ -78,7 +78,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useZoom: () => fake.zoom,
+  useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
@@ -90,9 +90,11 @@ vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-pl
 vi.mock('@waveform-playlist/ui-components', () => ({
   // The ratio of the DevicePixelRatioProvider above (each app provider mounts one).
   useDevicePixelRatio: () => fake.ratio,
+  useBeatsAndBars: () => ({ musicalTime: { tempos: [{ beat: 0, bpm: 120 }], meters: [] } }),
 }));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 

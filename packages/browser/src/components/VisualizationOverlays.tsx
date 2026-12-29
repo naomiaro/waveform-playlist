@@ -19,8 +19,7 @@ import {
 import {
   useCurrentTime,
   useSelection,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   usePlaybackRefs,
   useLoop,
   useIsPlaying,
@@ -44,8 +43,7 @@ const noPreview = (): SelectionRange | null => null;
 export const WaveformSelection: React.FC = React.memo(function WaveformSelection() {
   const theme = useTheme() as WaveformTheme;
   const { selectionStart, selectionEnd } = useSelection();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const { pixelAtSeconds } = useTimelineAxis();
   // The range a drag is drawing during playback (see useSelectionDrag). It is
   // not the selection yet, and it is shown in its place until the release.
   // Called as methods (not detached), so a source written as a class works.
@@ -62,8 +60,8 @@ export const WaveformSelection: React.FC = React.memo(function WaveformSelection
 
   return (
     <Selection
-      startPosition={(start * sampleRate) / samplesPerPixel}
-      endPosition={(end * sampleRate) / samplesPerPixel}
+      startPosition={pixelAtSeconds(start)}
+      endPosition={pixelAtSeconds(end)}
       color={theme.selectionColor}
     />
   );
@@ -79,9 +77,8 @@ const CustomPlayhead: React.FC<{
   renderPlayhead: RenderPlayheadFunction;
   color: string;
   edgeColor?: string;
-  samplesPerPixel: number;
-  sampleRate: number;
-}> = ({ renderPlayhead, color, edgeColor, samplesPerPixel, sampleRate }) => {
+}> = ({ renderPlayhead, color, edgeColor }) => {
+  const axis = useTimelineAxis();
   const { visualTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only, so a seek while stopped moves a custom
@@ -93,13 +90,12 @@ const CustomPlayhead: React.FC<{
   const visualTime = visualTimeRef.current;
 
   return renderPlayhead({
-    position: (visualTime * sampleRate) / samplesPerPixel,
+    position: axis.pixelAtSeconds(visualTime),
     color,
     edgeColor,
     isPlaying,
     visualTimeRef,
-    samplesPerPixel,
-    sampleRate,
+    axis,
   }) as React.ReactElement;
 };
 
@@ -114,16 +110,12 @@ export interface WaveformPlayheadProps {
  */
 export const WaveformPlayhead: React.FC<WaveformPlayheadProps> = ({ renderPlayhead }) => {
   const theme = useTheme() as WaveformTheme;
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
 
   return renderPlayhead ? (
     <CustomPlayhead
       renderPlayhead={renderPlayhead}
       color={theme.playheadColor}
       edgeColor={theme.playheadEdgeColor}
-      samplesPerPixel={samplesPerPixel}
-      sampleRate={sampleRate}
     />
   ) : (
     <AnimatedPlayhead color={theme.playheadColor} edgeColor={theme.playheadEdgeColor} />
@@ -152,24 +144,21 @@ export const WaveformLoopRegion = React.memo(function WaveformLoopRegion() {
   const theme = useTheme() as WaveformTheme;
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { setLoopRegion } = useEditorControls();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const { pixelAtSeconds, secondsAtPixel } = useTimelineAxis();
 
   if (!isLoopEnabled) return null;
 
   return (
     <TimescaleLoopRegion
-      startPosition={(Math.min(loopStart, loopEnd) * sampleRate) / samplesPerPixel}
-      endPosition={(Math.max(loopStart, loopEnd) * sampleRate) / samplesPerPixel}
+      startPosition={pixelAtSeconds(Math.min(loopStart, loopEnd))}
+      endPosition={pixelAtSeconds(Math.max(loopStart, loopEnd))}
       markerColor={theme.loopMarkerColor}
       regionColor={theme.loopRegionColor}
       minPosition={0}
       maxPosition={maxPosition}
-      onLoopRegionChange={(startPixels, endPixels) => {
-        const startSeconds = (startPixels * samplesPerPixel) / sampleRate;
-        const endSeconds = (endPixels * samplesPerPixel) / sampleRate;
-        setLoopRegion(startSeconds, endSeconds);
-      }}
+      onLoopRegionChange={(startPixels, endPixels) =>
+        setLoopRegion(secondsAtPixel(startPixels), secondsAtPixel(endPixels))
+      }
     />
   );
 });

@@ -41,7 +41,7 @@ A clip holds seconds and no rate. `derivePeaks` turns them into samples at two r
 
 ## sampleRate From Context (Not Props)
 
-Internal hooks (`useClipDragHandlers`, `useClipSplitting`) read `sampleRate` from `useAudioSettings()` — do NOT add it as a parameter. `useAnnotationKeyboardControls` takes it as an option and otherwise reads `useAudioSettingsOptional()`, which returns the value under either provider and `null` outside one. `useAnnotationDragHandlers` accepts optional `sampleRate` (defaults to `48000` — tone-free engine default; providers pass the real rate from context) because it's used in both WaveformPlaylist and MediaElement contexts. `SnapToGridModifier` and `calculateBoundaryTrim` are not hooks — they still receive `sampleRate` as a parameter from callers that have context access.
+Hooks under a provider (`useClipDragHandlers`) read the axis from `useTimelineAxis()`, whose `sampleRate` is the view's: do NOT add a parameter for it. `useAnnotationKeyboardControls` takes an `axis` as an option and otherwise reads the provider's. `useAnnotationDragHandlers`, `SnapToGridModifier`, `ClipCollisionModifier` and `calculateBoundaryTrim` are given the `axis`.
 
 ## Aligned Peak Resampling (waveformDataLoader.ts)
 

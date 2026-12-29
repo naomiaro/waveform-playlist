@@ -68,9 +68,18 @@ describe('Tone.js ' + version + ' private internals playout relies on', () => {
   // songTempo.ts schedules half a tick in, starts on a whole tick, and says
   // which events are left to a Transport that starts there.
   it('schedule() floors to a tick, the clock visits rounded ticks', () => {
-    expect(source('core/clock/TransportEvent.js')).toMatch(
-      /this\.time = Math\.floor\(options\.time\)/
-    );
+    const event = source('core/clock/TransportEvent.js');
+    // Tone 15.5.101 on: a floor of its own, which takes a hair below a tick for the tick.
+    if (/import \{[^}]*\bfloor\b[^}]*\} from "\.\.\/util\/Math\.js"/.test(event)) {
+      expect(event).toMatch(/this\.time = floor\(options\.time\)/);
+      const math = source('core/util/Math.js');
+      expect(math).toMatch(/const EPSILON = 1e-6;/);
+      expect(math).toMatch(
+        /export function floor\(value\) \{\s+return Math\.floor\(value \+ EPSILON\);/
+      );
+    } else {
+      expect(event).toMatch(/this\.time = Math\.floor\(options\.time\)/);
+    }
     expect(source('core/clock/TickSource.js')).toMatch(
       /callback\((nextTickTime|time), Math\.round\(this\.getTicksAtTime\(\1\)\)\)/
     );

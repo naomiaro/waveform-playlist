@@ -69,11 +69,11 @@
 <main>
   <h1>dawcore — beats &amp; bars grid</h1>
 
-  <script type="module">import '@dawcore/components';</script>
+  <script type="module">import '@dawcore/components'; import '@dawcore/components/beats-axis';</script>
 
-  <!-- The .dat files reach 256 samples per pixel; the closest zoom, 8 ticks (190 samples at 126 bpm), is drawn from the audio. -->
-  <daw-editor id="editor" regenerate-peaks scale-mode="beats" grid ticks-per-pixel="24" bpm="126" snap-to="smart"
-              samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
+  <!-- The .dat files reach 256 samples per pixel; the closest zoom, 200, is drawn from the audio. -->
+  <daw-editor id="editor" regenerate-peaks scale-mode="beats" timeline-axis="beats" grid bpm="126" snap-to="smart"
+              samples-per-pixel="600" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-annotation-track id="sections" name="Sections" editable link-endpoints box-label="none">
       <daw-annotation start-beat="0" end-beat="8"></daw-annotation>
       <daw-annotation start-beat="8" end-beat="16"></daw-annotation>
@@ -163,11 +163,17 @@
       <option value="temporal">Temporal</option>
     </select>
     <span class="separator"></span>
+    <label class="label" for="axis-select">Evenly spaced</label>
+    <select id="axis-select">
+      <option value="beats" selected>Bars</option>
+      <option value="time">Time</option>
+    </select>
+    <span class="separator"></span>
     <label class="label"><input id="grid-toggle" type="checkbox" checked> Grid</label>
     <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
-    <span id="zoom-level" class="label">24 tpp</span>
+    <span id="zoom-level" class="label">600 spp</span>
     <span class="separator"></span>
     <label class="label" for="bpm-input">BPM</label>
     <input id="bpm-input" type="number" min="20" max="300" value="126"
@@ -245,25 +251,14 @@
       while (log.children.length > 30) log.lastChild.remove();
     }
 
-    // Zoom controls (ticks-per-pixel)
-    const tppLevels = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+    // Zoom controls. With even bars, samples per pixel at 120 bpm.
+    const zoomLevels = [200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
     const zoomLabel = document.getElementById('zoom-level');
-    // In the Temporal scale the zoom is samples per pixel
-    const sppLevels = [256, 512, 1024, 2048, 4096];
-    function updateZoomLabel() {
-      zoomLabel.textContent = editor.scaleMode === 'beats'
-        ? editor.ticksPerPixel + ' tpp'
-        : editor.samplesPerPixel + ' spp';
-    }
     function zoom(step) {
-      const beats = editor.scaleMode === 'beats';
-      const levels = beats ? tppLevels : sppLevels;
-      const idx = levels.indexOf(beats ? editor.ticksPerPixel : editor.samplesPerPixel);
-      const next = levels[idx + step];
-      if (idx < 0 || next === undefined) return;
-      if (beats) editor.ticksPerPixel = next;
-      else editor.samplesPerPixel = next;
-      updateZoomLabel();
+      const next = zoomLevels[zoomLevels.indexOf(editor.samplesPerPixel) + step];
+      if (next === undefined) return;
+      editor.samplesPerPixel = next;
+      zoomLabel.textContent = next + ' spp';
     }
     document.getElementById('zoom-in').addEventListener('click', () => zoom(-1));
     document.getElementById('zoom-out').addEventListener('click', () => zoom(1));
@@ -271,8 +266,13 @@
     // Scale control: the snap value applies in either scale
     document.getElementById('scale-select').addEventListener('change', (e) => {
       editor.scaleMode = e.target.value;
-      updateZoomLabel();
       addLog('scale: ' + e.target.value);
+    });
+
+    // What the timeline spaces evenly: the scale and the grid lines can show either
+    document.getElementById('axis-select').addEventListener('change', (e) => {
+      editor.timelineAxis = e.target.value;
+      addLog('timeline axis: ' + e.target.value);
     });
 
     // Grid toggle

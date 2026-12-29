@@ -9,7 +9,6 @@ import {
   FORCED_SYSTEM_COLORS,
   MAX_CANVAS_WIDTH,
   isPositiveFinite,
-  secondsToPixels,
   type BeatStripeRange,
 } from '@waveform-playlist/core';
 
@@ -150,11 +149,11 @@ const SmartGridImpl: FunctionComponent<SmartGridProps> = ({ durationMs, width, h
   const majorColor = theme?.gridMajorLineColor ?? defaultTheme.gridMajorLineColor!;
   const minorColor = theme?.gridMinorLineColor ?? defaultTheme.gridMinorLineColor!;
   const highlightColor = theme?.gridHighlightColor ?? defaultTheme.gridHighlightColor!;
-  const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
+  const { axis } = use(WaveformViewInfoContext);
 
   const cssWidth = isPositiveFinite(width) ? width : 0;
   const cssHeight = isPositiveFinite(height) ? height : 0;
-  const rawWidth = secondsToPixels(durationMs / 1000, samplesPerPixel, sampleRate);
+  const rawWidth = Math.ceil(axis.pixelAtSeconds(durationMs / 1000));
   const tickWidth = isPositiveFinite(rawWidth) ? rawWidth : 0;
 
   const { chunkTicks } = useRulerChunkTicks(tickWidth, GRID_LABEL_CHAR_WIDTH);

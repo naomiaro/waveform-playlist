@@ -74,7 +74,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => [] }),
   useAudioSettings: () => ({ mono: false, sampleRate: 48000 }),
-  useZoom: () => ({ samplesPerPixel: 100 }),
+  useTimelineAxis: () => evenTime(100),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
@@ -84,6 +84,7 @@ vi.mock('@waveform-playlist/browser', () => ({
 vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-playlist/browser'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 

@@ -4,6 +4,7 @@ import { Channel } from './Channel';
 import { PianoRollChannel } from './PianoRollChannel';
 import { SpectrogramChannel } from './SpectrogramChannel';
 import type {
+  ClipSegment,
   RenderMode,
   MidiNoteData,
   PixelAtBeat,
@@ -26,6 +27,9 @@ export interface SmartChannelProps {
   /** Draws the waveform as a line through its samples (see
    *  `ChannelProps.lineSamplesPerPixel`): `PeakData`'s field of that name. */
   lineSamplesPerPixel?: number;
+  /** The stretches of a clip whose pixels are of different lengths (see
+   *  `ChannelProps.segments`): `PeakData`'s field of that name. */
+  segments?: readonly ClipSegment[];
   /** Render mode: waveform, spectrogram, or both */
   renderMode?: RenderMode;
   /** Clip ID for spectrogram canvas registration */
@@ -42,6 +46,8 @@ export interface SmartChannelProps {
    */
   spectrogramOffsetSamples?: number;
   spectrogramDurationSamples?: number;
+  /** The clip's stretches for its spectrogram (`SpectrogramChannel`'s `segments`). */
+  spectrogramSegments?: readonly ClipSegment[];
   /** The view's number for spectrogram canvas ids (`SpectrogramChannel`'s `getViewNumber`). */
   spectrogramGetViewNumber?: () => number | undefined;
   /** The view's scrolling element (`SpectrogramChannel`'s `getScrollContainer`). */
@@ -73,6 +79,7 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
   spectrogramOnCanvasUnregister,
   spectrogramOffsetSamples,
   spectrogramDurationSamples,
+  spectrogramSegments,
   spectrogramGetViewNumber,
   spectrogramGetScrollContainer,
   midiNotes,
@@ -143,6 +150,7 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
         onCanvasUnregister={spectrogramOnCanvasUnregister}
         offsetSamples={spectrogramOffsetSamples}
         durationSamples={spectrogramDurationSamples}
+        segments={spectrogramSegments}
         getViewNumber={spectrogramGetViewNumber}
         getScrollContainer={spectrogramGetScrollContainer}
       />
@@ -166,6 +174,7 @@ export const SmartChannel: FunctionComponent<SmartChannelProps> = ({
           onCanvasUnregister={spectrogramOnCanvasUnregister}
           offsetSamples={spectrogramOffsetSamples}
           durationSamples={spectrogramDurationSamples}
+          segments={spectrogramSegments}
           getViewNumber={spectrogramGetViewNumber}
           getScrollContainer={spectrogramGetScrollContainer}
         />

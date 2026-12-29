@@ -22,7 +22,8 @@ const editorControls = {
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => contextValue,
-  useZoom: () => contextValue,
+  useTimelineAxis: () =>
+    evenTime(contextValue.samplesPerPixel as number, contextValue.sampleRate as number),
   useTimeline: () => contextValue,
   useEditorControls: () => editorControls,
   // The arrangement the handlers edit (#812): a fake that hands out `tracks`.
@@ -50,6 +51,7 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { MUSICAL_TIME } from './helpers/tempo';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();

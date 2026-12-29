@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { callPastAdapter, createClipEditing } from '@waveform-playlist/engine';
-import type { Announcer, ClipId } from '@waveform-playlist/core';
+import { secondsMoved } from '@waveform-playlist/core';
+import type { Announcer, ClipId, TimelineAxis } from '@waveform-playlist/core';
 import type { Arrangement, ClipEdit, ClipEditing } from '@waveform-playlist/engine';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import type { DragGuard } from './dragGuard';
-import { useCancelOnZoom } from './dragOutdated';
+import { viewSample } from '../utils/axisSamples';
+import { loadedClipsOf } from '../utils/loadedTracks';
+import { useAxisChange } from './dragOutdated';
 import type { TrimPreviewHandle } from './useTrimPreview';
 
 export interface ClipEditingOptions {
@@ -12,8 +15,7 @@ export interface ClipEditingOptions {
   preview: TrimPreviewHandle;
   dragGuard: DragGuard;
   announcer: Announcer;
-  samplesPerPixel: number;
-  sampleRate: number;
+  axis: TimelineAxis;
 }
 
 /**
@@ -50,14 +52,15 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
     viewRef.current = options;
   });
   const snapRef = useRef<SnapFunction | undefined>(undefined);
-  const view = useCallback(() => {
-    const { samplesPerPixel, sampleRate } = viewRef.current;
+  const view = useCallback((at: number) => {
+    const { axis } = viewRef.current;
+    const { sampleRate } = axis;
     const snap = snapRef.current;
     return {
-      pixel: samplesPerPixel / sampleRate,
+      pixel: secondsMoved(axis, at, 1),
       // The view's snap works in its samples, as a drag gives them to it.
       ...(snap && {
-        snap: (seconds: number) => snap(Math.round(seconds * sampleRate)) / sampleRate,
+        snap: (seconds: number) => snap(viewSample(axis, seconds * sampleRate)) / sampleRate,
       }),
     };
   }, []);
@@ -77,16 +80,25 @@ export function useClipEditing(options: ClipEditingOptions): ClipEditingHandle {
       announcer: () => announcer,
     })
   );
-  useCancelOnZoom(
-    options.samplesPerPixel,
-    useCallback(() => editing.cancel(), [editing])
+  useAxisChange(
+    options.axis,
+    useCallback(
+      (isMoved) => {
+        const held = arrangement
+          .getTracks()
+          .flatMap(loadedClipsOf)
+          .find(({ id }) => id === editing.heldClipId);
+        if (held && isMoved(held)) editing.cancel();
+      },
+      [arrangement, editing]
+    )
   );
   // Unmounted or hidden while a key is held: nothing hears it come up.
   useEffect(() => () => editing.cancel(), [editing]);
 
   // A zoom that is asked for and not drawn: the held clip was measured at the old one.
   const cancelIfZooming = useCallback(() => {
-    if (dragGuard.isZooming(viewRef.current.samplesPerPixel)) editing.cancel();
+    if (dragGuard.isZooming(viewRef.current.axis.samplesPerPixel)) editing.cancel();
   }, [dragGuard, editing]);
 
   return useMemo<ClipEditingHandle>(

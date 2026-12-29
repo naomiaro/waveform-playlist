@@ -1,4 +1,5 @@
 import type { TrackId } from '../ids';
+import type { ClipSegment } from '../clipSegments';
 
 /**
  * Peaks type - represents a typed array of interleaved min/max peak data
@@ -27,6 +28,13 @@ export interface PeakData {
    * it a pair fills a pixel, and is drawn as a bar.
    */
   lineSamplesPerPixel?: number;
+  /**
+   * Set where the pixels are of different lengths (a tempo that changes under a
+   * clip on even bars): which of the pairs each stretch of pixels is drawn from,
+   * the positions counted in pairs. With `lineSamplesPerPixel` the pairs are
+   * single samples, and each stretch has a zoom of its own.
+   */
+  segments?: readonly ClipSegment[];
 }
 
 export interface WaveformConfig {

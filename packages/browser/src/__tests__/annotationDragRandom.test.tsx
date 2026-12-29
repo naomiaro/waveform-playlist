@@ -26,6 +26,7 @@ import type {
   EngineEdgeDrag,
 } from '../../../../scripts/testing/annotation-edge-steps.mjs';
 import { mountDragBench } from './helpers/annotationDragBench';
+import { evenTime } from './helpers/evenTime';
 
 const SEEDS = 150;
 
@@ -40,7 +41,7 @@ function startDrag(drag: EdgeDrag, { showsOnly }: { showsOnly: boolean }) {
   const { result } = renderHook(() =>
     useAnnotationDragHandlers({
       store,
-      ...EDGE_VIEW,
+      axis: evenTime(EDGE_VIEW.samplesPerPixel, EDGE_VIEW.sampleRate),
       duration: Infinity,
       linkEndpoints: drag.linkEndpoints,
       preview: showsOnly ? preview : undefined,

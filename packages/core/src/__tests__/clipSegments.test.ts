@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentPixel, segmentPosition, type ClipSegment } from '../clipSegments';
+import { sameSegments, segmentPixel, segmentPosition, type ClipSegment } from '../clipSegments';
 
 /** Two seconds: the first over 100 pixels, the second over 50. */
 const SEGMENTS: readonly ClipSegment[] = [
@@ -70,5 +70,28 @@ describe('segmentPosition', () => {
     const positionAt = segmentPosition([SEGMENTS[0], none, after]);
     expect([50, 100, 125].map(positionAt)).toEqual([0.5, 1.5, 1.75]);
     expect([99, 100].map(segmentPosition([none]))).toEqual([1, 1.5]);
+  });
+});
+
+describe('sameSegments', () => {
+  const list = [
+    { start: 0, end: 48000, pixelStart: 0, pixelEnd: 100 },
+    { start: 48000, end: 96000, pixelStart: 100, pixelEnd: 150 },
+  ];
+  const moved = (change: Partial<(typeof list)[0]>) => [list[0], { ...list[1], ...change }];
+
+  it('takes a rounding of the positions and the pixels for the same', () => {
+    expect(sameSegments(list, moved({ end: 96000 + 1e-5, pixelEnd: 150 + 1e-9 }))).toBe(true);
+    expect(sameSegments(undefined, undefined)).toBe(true);
+  });
+
+  it.each([{ start: 48000.01 }, { end: 96000.01 }, { pixelStart: 100.001 }, { pixelEnd: 150.001 }])(
+    'tells %o apart',
+    (change) => expect(sameSegments(list, moved(change))).toBe(false)
+  );
+
+  it('tells lists of another length, and none, apart', () => {
+    expect(sameSegments(list, list.slice(0, 1))).toBe(false);
+    expect(sameSegments(list, undefined)).toBe(false);
   });
 });

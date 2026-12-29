@@ -1,6 +1,4 @@
 import {
-  meterUnits,
-  BEAT_UNITS_PER_QUARTER,
   beatOfUnits,
   beatUnits,
   isSnapTo,
@@ -8,21 +6,22 @@ import {
   snapsInTicks,
   snapTick,
   snapTickLine,
-  type MeterChange,
-  type SampleSnapGrid,
+  timeGrid,
+  type MusicalTime,
   type SnapTo,
-  type TickSnapGrid,
+  type SongGrid,
+  type SongTempo,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
-import { unitsPerPixel, type BeatView } from '../utils/beat-view';
+import { songGridOf } from '../utils/musical-tick-cache';
 
 /** What the snap of a drag reads from the editor. */
-export interface SnapHost extends BeatView {
+export interface SnapHost {
   readonly snapTo: SnapTo;
   readonly scaleMode: 'temporal' | 'beats';
-  readonly effectiveSampleRate: number;
-  /** The time ruler's zoom, for `'smart'` in time mode. */
-  readonly samplesPerPixel: number;
-  readonly _meters: readonly MeterChange[];
+  readonly _axis: TimelineAxis;
+  readonly _musicalTime: MusicalTime;
+  _songTempo(): SongTempo;
 }
 
 /** True when the editor's snap value snaps: a `SnapTo` other than `'off'`. */
@@ -30,32 +29,8 @@ export function isSnapping(host: SnapHost): boolean {
   return isSnapTo(host.snapTo) && host.snapTo !== 'off';
 }
 
-/** Where a view that spaces time evenly has its beats: the nearest line is the nearest in time. */
-function timeAxis(host: SnapHost): TickSnapGrid['axis'] {
-  const tempo = host._songTempo();
-  return {
-    pixelAt: (units) => tempo.beatToSeconds(beatOfUnits(units)),
-    tickAt: (seconds) => tempo.secondsToBeat(seconds) * BEAT_UNITS_PER_QUARTER,
-  };
-}
-
 /** The musical grid, in units of the beat grid. */
-function beatGrid(host: SnapHost): TickSnapGrid {
-  return {
-    meterEntries: meterUnits(host._meters),
-    ppqn: BEAT_UNITS_PER_QUARTER,
-    ticksPerPixel: unitsPerPixel(host),
-    ...(host.scaleMode === 'beats' ? {} : { axis: timeAxis(host) }),
-  };
-}
-
-function sampleGrid(host: SnapHost): SampleSnapGrid {
-  return {
-    scaleMode: host.scaleMode,
-    sampleRate: host.effectiveSampleRate,
-    samplesPerPixel: host.samplesPerPixel,
-  };
-}
+const beatGrid = (host: SnapHost): SongGrid => songGridOf(host._musicalTime, host._axis);
 
 /**
  * A time in seconds, snapped with the editor's value: on the musical grid in
@@ -72,8 +47,9 @@ export function snapSecondsAt(host: SnapHost, seconds: number, beat?: number): n
     // No grid: the time itself, not a round trip through the tempo.
     return line === null ? seconds : tempo.beatToSeconds(beatOfUnits(line));
   }
-  const rate = host.effectiveSampleRate;
-  return snapSample(seconds * rate, host.snapTo, sampleGrid(host)) / rate;
+  const rate = host._axis.sampleRate;
+  const grid = { ...timeGrid(host._musicalTime, host._axis), scaleMode: host.scaleMode };
+  return snapSample(seconds * rate, host.snapTo, grid) / rate;
 }
 
 /**

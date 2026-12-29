@@ -175,7 +175,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
       // The cached list: an index loop makes nothing per frame.
       const views = parts.getScrollContainers();
       for (let i = 0; i < views.length; i++) {
-        centrePlayhead(views[i], data.visualTime, data.sampleRate, data.samplesPerPixel);
+        centrePlayhead(views[i], data.axis.pixelAtSeconds(data.visualTime));
       }
     }
     // No stop at the end of the audio: playback rolls on until Stop (#851).

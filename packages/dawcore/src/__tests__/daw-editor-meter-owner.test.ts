@@ -212,7 +212,7 @@ describe('a meter the page sets', () => {
     editor.meterEntries = CHANGING;
     await editor.updateComplete;
     expect(updated.mock.calls.some(([map]: any) => map.has('meterEntries'))).toBe(true);
-    expect(editor.shadowRoot.querySelector('daw-ruler').meterEntries).toEqual(CHANGING);
+    expect(editor.shadowRoot.querySelector('daw-ruler').musicalTime.meters).toEqual(CHANGING);
   });
 
   it('meterEntries cleared clears a list set elsewhere too', async () => {
@@ -257,7 +257,7 @@ describe('a meter set elsewhere', () => {
     editor.arrangement.setMusicalTime({ tempos: [], meters: THREE_FOUR });
     expect(editor.timeSignature).toEqual([3, 4]);
     expect(editor.meterEntries).toBeUndefined();
-    expect(editor._meters).toEqual(THREE_FOUR);
+    expect(editor._musicalTime.meters).toEqual(THREE_FOUR);
     expect(updated).toHaveBeenCalledWith('timeSignature', [4, 4]);
     expect(editor.timeSignature).toBe(editor.timeSignature);
   });

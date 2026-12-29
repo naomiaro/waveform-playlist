@@ -12,6 +12,7 @@ import {
   holdClipInView,
   isElementShown,
   isLoadingClip,
+  secondsMoved,
   takenByShortcutsFirst,
 } from '@waveform-playlist/core';
 import type {
@@ -25,11 +26,10 @@ import { clipFacts, clipRows, createClipEditing } from '@waveform-playlist/engin
 import type { Arrangement, ClipEdit, ClipStepView } from '@waveform-playlist/engine';
 import type { DawClipMoveDetail, DawClipTrimDetail } from '../events';
 import type { ClipControlsHost } from './clip-controls-host';
-import { watchClipBox, type ClipBoxHost } from './drag-watch';
-import { pixelAtSeconds, secondsAtPixel } from '../utils/beat-view';
+import { watchClipBox, type ZoomHost } from './drag-watch';
 import { isSnapping, snapSecondsAt, type SnapHost } from './snap-position';
 
-export interface ClipListHost extends SnapHost, ClipBoxHost {
+export interface ClipListHost extends SnapHost, ZoomHost {
   readonly arrangement: Arrangement;
   readonly shadowRoot: ShadowRoot | null;
   readonly _announcements: Announcer;
@@ -251,10 +251,7 @@ export class ClipList {
   /** A step's size at `at` seconds: a pixel of the ruler that is drawn, and its snap. */
   private _view(at: number): ClipStepView {
     const h = this._host;
-    const pixel =
-      h.scaleMode === 'beats'
-        ? secondsAtPixel(pixelAtSeconds(at, h) + 1, h) - at
-        : h.renderSamplesPerPixel / h.effectiveSampleRate;
+    const pixel = secondsMoved(h._axis, at, 1);
     return isSnapping(h) ? { pixel, snap: (seconds) => snapSecondsAt(h, seconds) } : { pixel };
   }
 

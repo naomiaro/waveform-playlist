@@ -1,5 +1,5 @@
-import { MIN_CLIP_DURATION_SECONDS, isMidiClip } from '@waveform-playlist/core';
-import type { SongTempo, TrackClip } from '@waveform-playlist/core';
+import { MIN_CLIP_DURATION_SECONDS, isMidiClip, secondsMoved } from '@waveform-playlist/core';
+import type { SongTempo, TimelineAxis, TrackClip } from '@waveform-playlist/core';
 import { constrainBoundaryTrim, timesAfterTrim } from '@waveform-playlist/engine';
 import type { ClipSpan, ClipTimes } from '@waveform-playlist/engine';
 
@@ -10,10 +10,8 @@ export interface CalculateBoundaryTrimParams {
   clip: TrackClip;
   /** Raw pixel delta from drag start (positive = rightward) */
   pixelDelta: number;
-  /** Samples per pixel (zoom level), in samples at `sampleRate` */
-  samplesPerPixel: number;
-  /** The view's sample rate: a pixel is `samplesPerPixel / sampleRate` seconds */
-  sampleRate: number;
+  /** Where the clip is drawn */
+  axis: TimelineAxis;
   /** Which boundary is being dragged */
   boundary: 'left' | 'right';
   /** What the clip collides with on its track, sorted by start (`trackClipSpans`) */
@@ -34,8 +32,8 @@ function atDragStart(original: TrackClip, clip: TrackClip): TrackClip {
 /**
  * Pure function that calculates new clip times after a boundary trim drag.
  *
- * Converts a pixel delta to whole samples of the view and from there to
- * seconds, constrains it via the engine's `constrainBoundaryTrim`, and applies
+ * Converts a pixel delta to seconds (whole samples of the view, where time is
+ * even), constrains it via the engine's `constrainBoundaryTrim`, and applies
  * the constrained delta to the original clip snapshot.
  *
  * For left boundary: start and offset increase by the constrained delta,
@@ -47,16 +45,18 @@ export function calculateBoundaryTrim({
   originalClip,
   clip,
   pixelDelta,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   boundary,
   sortedClips,
   sortedIndex,
   tempo,
 }: CalculateBoundaryTrimParams): ClipTimes {
-  const delta = Math.floor(pixelDelta * samplesPerPixel) / sampleRate;
-
   const trimmed = atDragStart(originalClip, clip);
+  const edge = boundary === 'left' ? trimmed.start : trimmed.start + trimmed.duration;
+  const delta =
+    axis.timebase === 'seconds'
+      ? Math.floor(pixelDelta * axis.samplesPerPixel) / axis.sampleRate
+      : secondsMoved(axis, edge, pixelDelta);
 
   const constrainedDelta = constrainBoundaryTrim(
     trimmed,

@@ -48,7 +48,7 @@ const selectTrack = useCallback((index: number) => {
 
 **Solution:** Single `requestAnimationFrame` loop in `WebAudioProvider` drives all visual updates via the **Animation Frame Registry**. Components register per-frame callbacks via `registerFrameCallback(id, cb)` / `unregisterFrameCallback(id)` from `usePlaybackRefs()`. Direct DOM manipulation via refs — no `setState` in the loop.
 
-**FrameData:** The animation loop computes `FrameData { time, visualTime, sampleRate, samplesPerPixel }` once per frame and passes it to all registered callbacks. Callbacks must read `sampleRate`/`samplesPerPixel` from `FrameData`, not from closed-over render values — avoids stale closures during zoom changes.
+**FrameData:** The animation loop computes `FrameData { time, visualTime, axis }` once per frame and passes it to all registered callbacks. Callbacks must read `axis` from `FrameData`, not from closed-over render values — avoids stale closures during zoom changes.
 
 **Consumers:** `AnimatedPlayhead`, `AudioPosition` and `ChannelWithProgress`'s `ClipProgress` (id: `useId()` — unique per instance; the registry is a `Map`, so two components under one id replace each other). Auto-scroll uses `visualTime` directly in the loop body. The MediaElement provider has the same registry, reached through `usePlaybackRefs()`, with `visualTime` equal to `time`.
 

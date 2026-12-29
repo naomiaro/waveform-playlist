@@ -7,9 +7,9 @@ import {
   annotationProblemMessage,
   annotationsBeforeEdgeDrag,
   annotationsDuringEdgeDrag,
-  DEFAULT_SAMPLE_RATE,
   moveAnnotationEdgeDrag,
   renamedAnnotationEdgeDrag,
+  secondsMoved,
   startAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
   updateAnnotationsIfValid,
@@ -17,6 +17,7 @@ import {
   type AnnotationEdge,
   type AnnotationEdgeDrag,
   type AnnotationStore,
+  type TimelineAxis,
   type ValueSourceHandle,
 } from '@waveform-playlist/core';
 import {
@@ -28,11 +29,7 @@ import {
   useSongTempoSource,
   useZoomOptional,
 } from '../contexts/providerContexts';
-import {
-  elementOfDrag,
-  isCanceledRelease,
-  useCancelOnZoom,
-} from '../providerInternals/dragOutdated';
+import { elementOfDrag, isCanceledRelease, useAxisChange } from '../providerInternals/dragOutdated';
 import { useViewEdgeSnap } from './useSnapFunction';
 
 /**
@@ -50,10 +47,8 @@ interface UseAnnotationDragHandlersOptions {
    * do nothing.
    */
   store: AnnotationStore | undefined;
-  samplesPerPixel: number;
-  /** Sample rate for pixel-to-time conversion. Providers pass the real rate from
-   *  context; defaults to 48000 (the engine default) for out-of-provider usage. */
-  sampleRate?: number;
+  /** Where the annotations are drawn: what `useTimelineAxis()` returns. */
+  axis: TimelineAxis;
   /** How far an end may be moved, in seconds; `Infinity` for no end but the
    *  last time below 2^22 s, the limit of an annotation's times (core's
    *  `updateAnnotationBoundaries`, #1141). The multitrack views pass `Infinity`
@@ -192,8 +187,7 @@ function storeMove(
  * const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
  *   store: annotationStore,
  *   preview: annotationPreview,
- *   samplesPerPixel,
- *   sampleRate,
+ *   axis,
  *   duration,
  *   linkEndpoints,
  * });
@@ -212,14 +206,12 @@ function storeMove(
  */
 export function useAnnotationDragHandlers({
   store,
-  samplesPerPixel,
-  // Core's default, the engine's too; the providers always pass the real rate from context (#510).
-  sampleRate = DEFAULT_SAMPLE_RATE,
+  axis,
   duration,
   linkEndpoints,
   preview,
 }: UseAnnotationDragHandlersOptions) {
-  const edgeSnap = useViewEdgeSnap(sampleRate, samplesPerPixel);
+  const edgeSnap = useViewEdgeSnap(axis);
   const dragRef = React.useRef<DragState | null>(null);
 
   // Read through refs so the handlers keep their identity for the whole drag. The
@@ -335,8 +327,15 @@ export function useAnnotationDragHandlers({
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [cancel]);
 
-  // And another zoom.
-  useCancelOnZoom(samplesPerPixel, cancel);
+  // And another zoom, or another spacing: not an axis that was only made again.
+  const cancelMoved = React.useCallback<Parameters<typeof useAxisChange>[1]>(
+    (isMoved) => {
+      const start = dragRef.current?.edges.from.seconds;
+      if (start !== undefined && isMoved({ start, duration: 0 })) cancel();
+    },
+    [cancel]
+  );
+  useAxisChange(axis, cancelMoved);
   const dragGuard = useDragGuardOptional();
   // The provider's, not the option: the guard compares it with the one asked for.
   const drawnZoom = useZoomOptional()?.samplesPerPixel;
@@ -402,8 +401,11 @@ export function useAnnotationDragHandlers({
 
       const tempo = songTempo?.() ?? null;
       const moved = moveAnnotationEdgeDrag(drag.edges, drag.store.getAnnotations(), {
-        // The view is even in seconds, in both scale modes.
-        by: { seconds: (rawDeltaX * samplesPerPixel) / sampleRate },
+        // Even bars are even in beats; even time goes through the seconds.
+        by: {
+          seconds: secondsMoved(axis, drag.edges.from.seconds, rawDeltaX),
+          beats: axis.timebase === 'beats' ? axis.beatAtPixel(rawDeltaX) : undefined,
+        },
         tempo,
         snap: edgeSnap,
         linkEndpoints,
@@ -420,18 +422,7 @@ export function useAnnotationDragHandlers({
       drag.edges = moved.drag;
       drag.preview.publish(moved.list as AnnotationData[]);
     },
-    [
-      samplesPerPixel,
-      sampleRate,
-      duration,
-      linkEndpoints,
-      abandon,
-      cancel,
-      edgeSnap,
-      songTempo,
-      dragGuard,
-      drawnZoom,
-    ]
+    [axis, duration, linkEndpoints, abandon, cancel, edgeSnap, songTempo, dragGuard, drawnZoom]
   );
 
   const onDragEnd = React.useCallback(

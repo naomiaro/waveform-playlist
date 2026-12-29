@@ -133,7 +133,7 @@ What else follows (added):
 
 ## Here: what stays put when the tempo changes
 
-The track says what places its clips: `timebase: 'seconds' | 'beats'` (`packages/engine/CLAUDE.md`, "What places a clip"). A MIDI track is always `'beats'`. An audio track without one goes by the engine's `audioTimebase`: seconds, or beats in `<daw-editor scale-mode="beats">`. In beats nothing is stretched. Fitting a grid to a recording is done with the recording in seconds.
+The track says what places its clips: `timebase: 'seconds' | 'beats'` (`packages/engine/CLAUDE.md`, "What places a clip"). A MIDI track is always `'beats'`. An audio track without one goes by the engine's `audioTimebase`: beats where the editor draws even bars (`timelineAxis={beatsAxis}`, `<daw-editor timeline-axis="beats">`), else seconds. In beats nothing is stretched. Fitting a grid to a recording is done with the recording in seconds.
 
 | Thing                                                   | Keeps                                           | Consequence                                                                                                                         |
 | ------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -154,7 +154,8 @@ A new kind of thing on the timeline gets a row in this table in its design. When
 - **A beat map:** the skill `beat-detection`.
 - **No song start:** beat 0 is 0 s and bar 1, with no offset and no renumbering. So the beat map example (`examples/dawcore-native/beat-map-grid.html`) does the reverse of the guide: it moves the recording later, until its first downbeat is on a bar line, and leaves empty bars before it.
 - **A MIDI file:** `packages/dawcore-midi/src/parseMidiFile.ts` gives the notes and every tempo and time signature of the file in quarter notes. A song with no tracks takes those it has not set (`takeMidiTempos`, for both editors; the option `musicalTime`: `'ifUnset'`, `'replace'`, `'keep'`), and the notes follow the song's tempo.
-- **A clip under a changing tempo is drawn in stretches** (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform and spectrogram take the same ones. Its notes go through `beatPixels`, which reads the tempo itself.
+- **A clip under a changing tempo is drawn in stretches** on even bars (`ClipSegment`, `packages/core/src/clipSegments.ts`): waveform and spectrogram take the same ones. Its notes go through `beatPixels`.
+- **What is even, time or bars, is the view's choice, and every place on screen goes through its axis** (core's `TimelineAxis`, `packages/core/src/timelineAxis.ts`; React's `useTimelineAxis()`, dawcore's `_axis`). `seconds * sampleRate / samplesPerPixel` in a view is a bug on even bars. A distance in pixels has no length in seconds without its start: `secondsMoved(axis, from, pixels)`. The ruler's `scaleMode` is another choice and says nothing about places.
 
 ## Not here
 
@@ -165,11 +166,11 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 - A song start other than 0 s, or a bar number other than 1 at beat 0.
 - Beat or hit detection, and markers that tie a time in the audio to a bar and beat (`beat-detection`).
 - Time stretch and warp points (`warp-markers`) (#1062), and a tempo change while audio plays (#1384).
-- A timeline that spaces beats evenly in React. `<daw-editor scale-mode="beats">` has one; React's spaces time evenly, with the bars of every tempo where they play (core's `songGrid`).
 
 ## Tests that find timing bugs
 
 - Use two tempos and a ramp, a signature that is not 4/4, and an adapter with a ppqn other than 960. At one tempo of 120 bpm in 4/4 most wrong conversions pass.
+- Test even bars in a song of one tempo that is not 120 as well as in one of several: with one tempo `clipSegments` is `undefined` for every clip, which then takes the path of one zoom, `firstTempoZoom(axis, tempos)` and not `axis.samplesPerPixel`.
 - Check a late position (minutes in) as well as an early one: a wrong rate is invisible in the first bar.
 - Check seek, loop wrap, pause and resume, and a tempo change, each after the others.
 - Compare a formula with an independent sum of small steps, not only with its own inverse.

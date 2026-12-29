@@ -11,6 +11,11 @@ export default defineConfig({
   publicDir: path.resolve(repoRoot, 'website/static'),
   resolve: {
     alias: {
+      // Before the bare name, which Vite matches as a prefix.
+      '@dawcore/components/beats-axis': path.resolve(
+        repoRoot,
+        'packages/dawcore/src/beats-axis.ts',
+      ),
       '@dawcore/components': path.resolve(
         repoRoot,
         'packages/dawcore/src/index.ts',

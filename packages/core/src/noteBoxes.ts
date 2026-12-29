@@ -4,18 +4,13 @@ import { clipAndNotesBeat } from './midiClipTime';
 import type { NotesPlace } from './midiClipTime';
 import type { MidiNoteData } from './types';
 import type { SongTempo } from './tempoMap';
+import type { TimelineAxis } from './timelineAxis';
 
 /** The least a note is wide, in pixels: a shorter one would be lost. */
 const MIN_NOTE_WIDTH = 2;
 
 /** The pixel of the clip, from its left edge, for a beat counted from where its notes begin. */
 export type PixelAtBeat = (beat: number) => number;
-
-/**
- * What a view draws evenly: bars (a beat is as wide everywhere, whatever the
- * tempo) or time.
- */
-export type NotesAxis = { readonly pixelsPerBeat: number } | { readonly pixelsPerSecond: number };
 
 /** How a clip with notes is drawn. */
 interface NotesView {
@@ -33,22 +28,19 @@ interface PlacedNote {
 }
 
 /**
- * Where the beats of a clip are drawn. On an axis of even bars this is a
- * straight line and reads no tempo; on one of even time it goes through the
- * tempos the clip lies on. It goes on past both ends of the clip. `clipLeft` is
- * the pixel of the timeline the clip's box is drawn from: a whole one, up to a
- * pixel off the clip's start, and a note stays on its own pixel of the timeline
- * whatever clip holds it (the halves of a split).
+ * Where the beats of a clip are drawn on a timeline (`axis`, a `TimelineAxis`). It goes
+ * on past both ends of the clip. `clipLeft` is the pixel of the timeline the clip's box
+ * is drawn from: a whole one, up to a pixel off the clip's start, and a note stays on
+ * its own pixel of the timeline whatever clip holds it (the halves of a split).
  */
 export function beatPixels(
   clip: NotesPlace,
-  axis: NotesAxis,
+  axis: Pick<TimelineAxis, 'pixelAtBeat'>,
   tempo: SongTempo,
   clipLeft: number
 ): PixelAtBeat {
   const [, notesBeat] = clipAndNotesBeat(clip, tempo);
-  if ('pixelsPerBeat' in axis) return (beat) => (notesBeat + beat) * axis.pixelsPerBeat - clipLeft;
-  return (beat) => tempo.beatToSeconds(notesBeat + beat) * axis.pixelsPerSecond - clipLeft;
+  return (beat) => axis.pixelAtBeat(notesBeat + beat) - clipLeft;
 }
 
 /**

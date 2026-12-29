@@ -18,6 +18,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars } from './helpers/even-bars';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -84,7 +85,7 @@ async function mounted({ tempo = false, two = false, long = 0 } = {}) {
   });
   if (tempo) {
     // 100 px a second up to second 2 of the timeline, then 50.
-    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 19.2 });
+    Object.assign(editor, { ...evenBars(19.2) });
     editor.arrangement.setMusicalTime({ tempos: temposOf(120, [4, 60]), meters: [] });
   }
   const clip = createClipFromSeconds({

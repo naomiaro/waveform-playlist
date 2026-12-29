@@ -880,7 +880,7 @@ arrangement.updateTrack(loop.id, (track) => ({ ...track, timebase: 'seconds' }))
 ```
 
 - **A MIDI track is always placed by beats,** and its clips follow the tempo with their length and their notes too ([MIDI clips](#midi-clips)). The arrangement refuses one with `timebase: 'seconds'` (a `TypeError`).
-- **An audio track without a `timebase` goes by the engine's `audioTimebase`,** which is `'seconds'`. `engine.setAudioTimebase('beats')` changes it. `<daw-editor>` sets it from its `scale-mode`: seconds where it draws time evenly, beats where it draws bars evenly. The React editor draws time evenly, so its audio tracks stay where they are.
+- **An audio track without a `timebase` goes by the engine's `audioTimebase`,** which is `'seconds'`. `engine.setAudioTimebase('beats')` changes it. Both editors set it from what they space evenly: seconds for time (the default), beats for bars (`<daw-editor timeline-axis="beats">`, `<WebAudioProvider timelineAxis={beatsAxis}>`).
 - So the same song can move in one app and stay in another. Set the `timebase` of a track that has to do the same everywhere.
 - **Setting either moves nothing.** The next tempo change goes by it. A track's `timebase` is part of an undo step; the engine's `audioTimebase` is not. Between two engines the last one's `audioTimebase` still holds.
 - On a track placed by beats only the beats count: a clip offered with another `start` and the `startBeat` it had stays where it was, with a warning in development. Change its `startBeat`, leave it out, or call `moveClip(clipId, delta)`, which moves it by `delta` seconds on either.
@@ -1063,7 +1063,6 @@ import {
   constrainBoundaryTrim,
   splitClip,
   canSplitAt,
-  calculateSplitPoint,
   trackClipSpans,
   findClipOverlap,
   findAddedClipOverlap,
@@ -1109,10 +1108,6 @@ if (canSplitAt(clip, at, MIN_CLIP_DURATION_SECONDS, tempo)) {
 const overlap = findClipOverlap(track.clips); // { first, second } or null
 // To check an edit of a track, whose clips a tempo change can have made overlap:
 const added = findAddedClipOverlap(editedClips, track.clips); // { first, second } or null
-
-// Snap a split position, in samples of the view, down to a pixel boundary; divide the
-// result by the view's sample rate before passing it to canSplitAt / splitClip
-const snapped = calculateSplitPoint(samplePosition, samplesPerPixel);
 ```
 
 ### Timeline Operations

@@ -132,7 +132,40 @@ const musicalTime = {
 };
 ```
 
-The timeline spaces time evenly, so a bar is wider where the song is slower. The timescale chooses which subdivisions it draws once for each time signature, from the song's typical tempo: the middle one of its tempos by size, the faster of two. Where the song is so much faster that two neighbouring lines (beats, or the subdivisions drawn at that zoom) would be under 12 pixels apart, only the bar lines are drawn there, and only every second, fourth, eighth … of those where they too would be. `'smart'` snapping goes to the lines that are drawn; `'beat'` and the other musical values snap everywhere. Each goes to the line that is nearest on the timeline, so also where the tempo changes between two lines a drag never jumps to the farther one.
+On a timeline that spaces time evenly, the default, a bar is wider where the song is slower. The timescale chooses which subdivisions it draws once for each time signature, from the song's typical tempo: the middle one of its tempos by size, the faster of two. Where the song is so much faster that two neighbouring lines (beats, or the subdivisions drawn at that zoom) would be under 12 pixels apart, only the bar lines are drawn there, and only every second, fourth, eighth … of those where they too would be. `'smart'` snapping goes to the lines that are drawn; `'beat'` and the other musical values snap everywhere. Each goes to the line that is nearest on the timeline, so also where the tempo changes between two lines a drag never jumps to the farther one.
+
+## Even Time or Even Bars
+
+The timeline spaces time evenly, or bars. With one tempo the two look the same. With several, a bar at a faster tempo is narrower on a timeline of even time; on one of even bars every bar of a time signature is as wide, and a second is wider there. For even bars, give the provider core's `beatsAxis`:
+
+```tsx
+import { beatsAxis } from '@waveform-playlist/core';
+
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  timelineAxis={beatsAxis}
+  samplesPerPixel={600}
+>
+  <BeatsAndBarsProvider>
+    <WaveformEditor />
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+```
+
+`MediaElementProvider` takes the same prop, and spaces the bars of its `musicalTime` evenly. Without the prop, or with core's `timeAxis`, time is even. An app that does not name `beatsAxis` has none of its code in the bundle.
+
+|                                                                                       | Even time                              | Even bars                                                                                                    |
+| ------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| As wide everywhere                                                                    | a second                               | a beat (a quarter note)                                                                                      |
+| `samplesPerPixel`                                                                     | the samples of a pixel                 | the samples of a pixel at 120 bpm: a beat is `sampleRate / (2 * samplesPerPixel)` pixels wide at every tempo |
+| Audio tracks without a `timebase`, at a [tempo change](#audio-that-follows-the-tempo) | stay where they are                    | stay on their beats                                                                                          |
+| An audio clip dragged to another tempo                                                | is as wide there                       | is as wide as its sound is long there                                                                        |
+| A MIDI clip dragged to another tempo                                                  | is as wide as its beats are long there | is as wide there                                                                                             |
+
+Changing the prop moves nothing and plays nothing differently. `scaleMode` is another choice: it says whether the timescale shows bars or minutes, on either timeline. `<daw-editor timeline-axis="beats">` is the same in the web components.
+
+To place something of your own at a time or a beat, use [`useTimelineAxis()`](/docs/react/api/hooks#usetimelineaxis): `pixelAtSeconds(12.5)`, `pixelAtBeat(16)`. A number computed with `samplesPerPixel` is right only while time is even.
 
 ## Provider Props
 
@@ -142,7 +175,7 @@ The timeline spaces time evenly, so a bar is wider where the song is slower. The
 
 The provider says which timescale is drawn, and nothing else: the tempos are the song's (above) and the snap value is `ClipInteractionProvider`'s `snap` (below).
 
-`useBeatsAndBars()` returns `{ scaleMode, musicalTime }`, for a timescale or a readout of your own. It is always an object: with no `BeatsAndBarsProvider` above, `scaleMode` is `'temporal'`. `musicalTime` is `{ tempos, meters }` of the song, read only. Core's `tempoOf(musicalTime)` converts between beats and seconds, and `songGrid(musicalTime, { sampleRate, samplesPerPixel })` gives what core's `computeMusicalTicks`, `beatStripeRanges` and `snapSample` take.
+`useBeatsAndBars()` returns `{ scaleMode, musicalTime }`, for a timescale or a readout of your own. It is always an object: with no `BeatsAndBarsProvider` above, `scaleMode` is `'temporal'`. `musicalTime` is `{ tempos, meters }` of the song, read only. Core's `tempoOf(musicalTime)` converts between beats and seconds, and `songGrid(musicalTime, axis)`, with the `axis` of `useTimelineAxis()`, gives what core's `computeMusicalTicks`, `beatStripeRanges` and `snapSample` take.
 
 ## Snap-to-Grid
 
@@ -217,7 +250,7 @@ For a grid or a snap of your own, `@waveform-playlist/core` exports the pieces:
 
 ```tsx
 import {
-  songGrid, // (musicalTime, { sampleRate, samplesPerPixel }) => the grid of a song, for the next three
+  songGrid, // (musicalTime, axis) => the grid of a song, for the next three
   computeMusicalTicks, // the ticks and labels of the beats ruler in a pixel range
   beatStripeRanges, // the stripes in a pixel range
   snapSample, // (sample, snapTo, grid) => the snapped sample, for any SnapTo value
@@ -249,7 +282,7 @@ A time signature takes a whole number of beats from 1 to 32 over a note value th
 
 ## Audio That Follows the Tempo
 
-A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats with their notes and their length. Audio clips stay where they are, and the bar lines move past them. For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
+A tempo change (`arrangement.setMusicalTime()`) moves MIDI clips, which stay on their beats with their notes and their length. Audio clips stay where they are, and the bar lines move past them, unless the timeline has [even bars](#even-time-or-even-bars). For audio that is to start on its beat at every tempo, such as a drum loop, say so on its track:
 
 ```tsx
 audioTrack({ src: '/audio/loop.wav', start: 2, timebase: 'beats' });

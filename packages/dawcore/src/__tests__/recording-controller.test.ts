@@ -1488,7 +1488,7 @@ describe('RecordingController', () => {
   it('appends live-preview peaks at renderSamplesPerPixel (beats-mode alignment, #577)', async () => {
     const { appendPeaks } = await import('@waveform-playlist/core');
     vi.mocked(appendPeaks).mockClear();
-    // In beats mode the render scale is derived from ticksPerPixel/bpm and
+    // On even bars the render scale is derived from the zoom and the bpm and
     // differs from the raw samplesPerPixel property.
     host.samplesPerPixel = 1024;
     host.renderSamplesPerPixel = 512;

@@ -1,15 +1,16 @@
 /**
- * The musical grid of a song on a timeline that spaces time evenly: what the
- * beats ruler, the grid, its stripes and a musical snap are worked out from.
+ * The grids of a song on a timeline: what the rulers, the grid, its stripes and
+ * a snap are worked out from, the musical one and that of minutes and seconds.
  */
 import { BEAT_UNITS_PER_QUARTER, beatOfUnits, beatUnits } from './beatTime';
-import { clipTimelineSamples } from './clipTime';
 import type { MeterChange } from './meterChanges';
 import type { MusicalTime, TempoChange } from './musicalTime';
 import { tempoOf } from './tempoMap';
+import type { TimelineAxis } from './timelineAxis';
 import type { TickAxis } from './utils/beatLines';
 import type { MeterEntry } from './utils/meterDetection';
 import type { SnapTempo } from './utils/snap';
+import type { SecondsAxis } from './utils/timeRuler';
 
 /** The tempo of a song in which none was set. */
 const DEFAULT_BPM = 120;
@@ -66,7 +67,7 @@ export interface SongGrid {
   readonly ppqn: number;
   /** The zoom at the song's typical tempo: the ruler has one step for the whole timeline. */
   readonly ticksPerPixel: number;
-  /** Where the ticks are, for a song of several tempos. */
+  /** Where the ticks are, when they are not evenly spaced. */
   readonly axis?: TickAxis;
   /** The pixel a tick is drawn at: that of a clip that starts there. */
   readonly pixelOf: (tick: number) => number;
@@ -74,36 +75,29 @@ export interface SongGrid {
 }
 
 /**
- * The grid of a song on a view of `sampleRate` and `samplesPerPixel`. A
- * `RangeError` for tempos that are no list of a song's (`tempoOf`).
+ * The musical grid of a song on an axis (`timeAxis` or `beatsAxis`, made for the same
+ * song). A `RangeError` for tempos that are no list of a song's (`tempoOf`).
  */
-export function songGrid(
-  { tempos, meters }: MusicalTime,
-  { sampleRate, samplesPerPixel }: { sampleRate: number; samplesPerPixel: number }
-): SongGrid {
+export function songGrid({ tempos, meters }: MusicalTime, axis: TimelineAxis): SongGrid {
   const song = tempoOf({ tempos });
   const secondsAt = (tick: number) => song.beatToSeconds(beatOfUnits(tick));
   // Not on the grid: a position just under the middle of two lines goes to the earlier one.
   const tickAt = (seconds: number) => song.secondsToBeat(seconds) * BEAT_UNITS_PER_QUARTER;
-  const pixelsPerSecond = sampleRate / samplesPerPixel;
+  const isEven = axis.timebase === 'beats' || tempos.length < 2;
   const meterEntries = meterUnits(meters);
   return {
     meterEntries,
     ppqn: BEAT_UNITS_PER_QUARTER,
-    ticksPerPixel: (typicalBpm(tempos) * BEAT_UNITS_PER_QUARTER) / (60 * pixelsPerSecond),
-    ...(tempos.length > 1
-      ? {
+    ticksPerPixel: BEAT_UNITS_PER_QUARTER / typicalPixelsPerBeat(tempos, axis),
+    ...(isEven
+      ? {}
+      : {
           axis: {
-            pixelAt: (tick: number) => secondsAt(tick) * pixelsPerSecond,
-            tickAt: (pixel: number) => tickAt(pixel / pixelsPerSecond),
+            pixelAt: (tick: number) => axis.pixelAtBeat(beatOfUnits(tick)),
+            tickAt: (pixel: number) => axis.beatAtPixel(pixel) * BEAT_UNITS_PER_QUARTER,
           },
-        }
-      : {}),
-    pixelOf: (tick) =>
-      Math.floor(
-        clipTimelineSamples({ start: secondsAt(tick), duration: 0 }, sampleRate).startSample /
-          samplesPerPixel
-      ),
+        }),
+    pixelOf: (tick) => axis.clipBox({ start: secondsAt(tick), duration: 0 }).left,
     tempo: {
       ppqn: BEAT_UNITS_PER_QUARTER,
       meterEntries,
@@ -111,4 +105,30 @@ export function songGrid(
       ticksToSeconds: secondsAt,
     },
   };
+}
+
+const pixelsPerSecond = ({ sampleRate, samplesPerPixel }: TimelineAxis): number =>
+  sampleRate / samplesPerPixel;
+
+/** How wide a beat is where the song has its typical tempo. */
+const typicalPixelsPerBeat = (tempos: readonly TempoChange[], axis: TimelineAxis): number =>
+  axis.timebase === 'beats'
+    ? axis.pixelAtBeat(1)
+    : (60 * pixelsPerSecond(axis)) / typicalBpm(tempos);
+
+/** What core's `computeTimeTicks` and `snapSample` take to draw minutes and seconds, or to snap to them. */
+export interface TimeGrid {
+  readonly sampleRate: number;
+  /** The zoom; on even bars that at the song's typical tempo, since the ruler has one step for the whole timeline. */
+  readonly samplesPerPixel: number;
+  /** Where the seconds are, when bars are evenly spaced instead. */
+  readonly secondsAxis?: SecondsAxis;
+}
+
+/** The grid of minutes and seconds on an axis made for a song of these tempos. */
+export function timeGrid({ tempos }: Pick<MusicalTime, 'tempos'>, axis: TimelineAxis): TimeGrid {
+  const { sampleRate, samplesPerPixel } = axis;
+  if (axis.timebase === 'seconds') return { sampleRate, samplesPerPixel };
+  const secondsPerPixel = 60 / (typicalBpm(tempos) * axis.pixelAtBeat(1));
+  return { sampleRate, samplesPerPixel: sampleRate * secondsPerPixel, secondsAxis: axis };
 }

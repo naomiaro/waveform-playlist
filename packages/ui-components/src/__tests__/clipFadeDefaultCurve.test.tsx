@@ -14,6 +14,7 @@ import type { Fade, FadeType } from '@waveform-playlist/core';
 import { Clip } from '../components/Clip';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { defaultTheme } from '../wfpl-theme';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -29,8 +30,7 @@ function fadePaths(type: FadeType | undefined, gain?: number): string[] {
           name="Clip"
           startSample={0}
           durationSamples={48000 * 4}
-          sampleRate={48000}
-          samplesPerPixel={480}
+          axis={evenTime(480)}
           fadeIn={fade(1)}
           fadeOut={fade(1.5)}
           gain={gain}

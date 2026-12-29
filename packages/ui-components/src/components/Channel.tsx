@@ -6,6 +6,7 @@ import {
   DEFAULT_WAVE_HEIGHT,
   type Peaks,
   type Bits,
+  type ClipSegment,
   type SampleLine,
   type WaveformDrawMode,
 } from '@waveform-playlist/core';
@@ -23,6 +24,7 @@ import {
   addSampleLineToPath,
   aggregatePeaks,
   scalePeakByGain,
+  segmentDrawing,
   calculateBarRects,
   calculateFirstBarPosition,
   barStep,
@@ -60,21 +62,19 @@ function createCanvasFillStyle(
 }
 
 /**
- * The samples of one canvas as a line, in the canvas's fill style. In the
- * inverted mode the canvas is painted and the line cut out of it, so that what
- * lies behind (the wave's colour, the progress) shows through as it does in
- * bars.
+ * The samples of one canvas as lines, in the canvas's fill style. In the
+ * inverted mode they are cut out of the canvas, which the caller has painted
+ * there, so that what lies behind (the wave's colour, the progress) shows
+ * through as it does in bars.
  */
-function strokeSampleLine(
+function strokeSampleLines(
   ctx: CanvasRenderingContext2D,
-  line: SampleLine,
+  lines: readonly SampleLine[],
   width: number,
-  height: number,
   drawMode: WaveformDrawMode
 ): void {
   ctx.save();
   if (drawMode === 'inverted') {
-    ctx.fillRect(0, 0, width, height);
     ctx.globalCompositeOperation = 'destination-out';
     // Opaque: a see-through colour would cut only part of it out.
     ctx.strokeStyle = '#000';
@@ -83,7 +83,7 @@ function strokeSampleLine(
   }
   Object.assign(ctx, SAMPLE_LINE_STYLE);
   ctx.beginPath();
-  addSampleLineToPath(ctx, line, 0, width);
+  for (const line of lines) addSampleLineToPath(ctx, line, 0, width);
   ctx.stroke();
   ctx.restore();
 }
@@ -165,6 +165,13 @@ export interface ChannelProps {
    * the bar options do not apply. Omitted: bars, one pair per pixel.
    */
   lineSamplesPerPixel?: number;
+  /**
+   * `PeakData.segments` of the data: the clip's pixels are of different lengths,
+   * and these say which peaks lie under which of them (core's `segmentDrawing`).
+   * With `lineSamplesPerPixel`, a stretch at the closest zooms is a line and any
+   * other has bars.
+   */
+  segments?: readonly ClipSegment[];
   /** If true, background is transparent (for use with external progress overlay) */
   transparentBackground?: boolean;
   /**
@@ -191,6 +198,7 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
     roundedBars = false,
     gain = 1,
     lineSamplesPerPixel,
+    segments,
     transparentBackground = false,
     drawMode = 'inverted',
   } = props;
@@ -214,16 +222,18 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
   // with the same length/values but different references must trigger a
   // redraw (e.g., trim produces new array with same length + first sample).
   const dataVersion = useIdentityVersion(data);
+  const segmentsVersion = useIdentityVersion(segments);
 
   // Compute a fingerprint of the drawing parameters — when this changes,
   // all chunks need redrawing. When only visibleChunkIndices changes,
   // existing chunks can be skipped (only new mounts need drawing).
   const drawVersion =
-    `${dataVersion}-${bits}-${waveHeight}-${devicePixelRatio}-${length}-${barWidth}-${barGap}-${drawMode}-${roundedBars}-${gain}-${lineSamplesPerPixel}` +
+    `${dataVersion}-${bits}-${waveHeight}-${devicePixelRatio}-${length}-${barWidth}-${barGap}-${drawMode}-${roundedBars}-${gain}-${lineSamplesPerPixel}-${segmentsVersion}` +
     `-${waveformColorToCss(waveOutlineColor)}-${waveformColorToCss(waveFillColor)}-${forcedColors}`;
 
   useLayoutEffect(() => {
     const step = barStep(barWidth, barGap);
+    const drawing = segments && segmentDrawing(segments, lineSamplesPerPixel !== undefined);
 
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {
       // Skip chunks already drawn with the current parameters.
@@ -255,16 +265,15 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
             : waveOutlineColor;
         ctx.fillStyle = createCanvasFillStyle(ctx, fillColor, canvasWidth, waveHeight);
 
-        if (lineSamplesPerPixel !== undefined) {
+        const samples = { data, bits, halfHeight: h2, gain };
+        if (!drawing && lineSamplesPerPixel !== undefined) {
+          if (effectiveDrawMode === 'inverted') ctx.fillRect(0, 0, canvasWidth, waveHeight);
           const line = {
-            data,
-            bits,
+            ...samples,
             x: -globalPixelOffset,
             samplesPerPixel: lineSamplesPerPixel,
-            halfHeight: h2,
-            gain,
           };
-          strokeSampleLine(ctx, line, canvasWidth, waveHeight, effectiveDrawMode);
+          strokeSampleLines(ctx, [line], canvasWidth, effectiveDrawMode);
           canvas.dataset.drawVersion = drawVersion;
           continue;
         }
@@ -302,8 +311,15 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
           // Skip if the entire bar would be before this canvas
           if (x + barWidth <= 0) continue;
 
-          const peakEnd = Math.min(barGlobal + step, length);
-          const sourcePeak = aggregatePeaks(data, bits, barGlobal, peakEnd);
+          const slotEnd = Math.min(barGlobal + step, length);
+          const under = drawing
+            ? drawing.peaksUnder(barGlobal, slotEnd)
+            : { start: barGlobal, end: slotEnd };
+          const sourcePeak = under && aggregatePeaks(data, bits, under.start, under.end);
+          if (!under && rectMode === 'inverted' && drawing!.lines(barGlobal, slotEnd).length > 0) {
+            // Painted whole: the line is cut out of it below.
+            ctx.fillRect(x, 0, slotEnd - barGlobal, waveHeight);
+          }
 
           if (sourcePeak) {
             const peak = scalePeakByGain(sourcePeak, gain);
@@ -324,6 +340,16 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
           ctx.fill();
         }
 
+        const lines = drawing?.lines(canvasStartGlobal, canvasEndGlobal) ?? [];
+        if (lines.length > 0) {
+          const placed = lines.map((line) => ({
+            ...line,
+            ...samples,
+            x: line.pixelStart - canvasStartGlobal,
+          }));
+          strokeSampleLines(ctx, placed, canvasWidth, effectiveDrawMode);
+        }
+
         canvas.dataset.drawVersion = drawVersion;
       }
     }
@@ -341,6 +367,7 @@ export const Channel: FunctionComponent<ChannelProps> = (props) => {
     roundedBars,
     gain,
     lineSamplesPerPixel,
+    segments,
     drawVersion,
     drawMode,
     effectiveDrawMode,

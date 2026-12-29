@@ -35,14 +35,14 @@ import {
   type ArrangementViewOptions,
 } from '../providerInternals/useArrangementView';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
+import { evenTime } from './helpers/evenTime';
 
 const RATE = 48000;
 const OPTIONS: ArrangementViewOptions = {
-  samplesPerPixel: 1024,
-  sampleRate: RATE,
+  axis: evenTime(1024, RATE),
   mono: false,
   regeneratePeaks: false,
-  placeholderSampleRate: RATE,
+  isRateKnown: true,
 };
 
 function clip(id: string, startSeconds: number, seconds = 1): AudioClip {
@@ -185,14 +185,14 @@ describe('useArrangementView', () => {
     expect(after.peaksCacheRef.current.clips.get('L')?.clipPeaks).toBe(row[1]);
   });
 
-  it.each([RATE, null])(
-    'asks the worker for one scale, whatever the rate of the buffer and the view (%s)',
-    (placeholderSampleRate) => {
+  it.each([true, false])(
+    'asks the worker for one scale, whatever the rate of the buffer, that of the view known or not (%s)',
+    (isRateKnown) => {
       generate.mockClear();
       const arrangement = createArrangement({
         tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
       });
-      view(arrangement, { ...OPTIONS, placeholderSampleRate });
+      view(arrangement, { ...OPTIONS, isRateKnown });
       expect(generate).toHaveBeenCalledTimes(1);
       expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 128 }));
     }
@@ -213,8 +213,8 @@ describe('useArrangementView', () => {
       tracks: [track('A', [loading('L', { waveformData: stereo })])],
     });
     const channels = (samplesPerPixel: number, mono = false) =>
-      view(arrangement, { ...OPTIONS, samplesPerPixel, mono }).result.current.peaksDataArray[0][0]
-        .peaks.data.length;
+      view(arrangement, { ...OPTIONS, axis: evenTime(samplesPerPixel), mono }).result.current
+        .peaksDataArray[0][0].peaks.data.length;
     expect([channels(512), channels(256)]).toEqual([2, 2]);
     expect([channels(512, true), channels(256, true)]).toEqual([1, 1]);
   });
@@ -306,8 +306,8 @@ describe('useArrangementView', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const own = { ...clip('a1', 0), waveformData: waveformData(1) };
     const arrangement = createArrangement({ tracks: [track('A', [own])] });
-    const finer = { ...OPTIONS, samplesPerPixel: 250 };
-    const { rerender } = view(arrangement, { ...finer, placeholderSampleRate: null });
+    const finer = { ...OPTIONS, axis: evenTime(250) };
+    const { rerender } = view(arrangement, { ...finer, isRateKnown: false });
     expect(warn).not.toHaveBeenCalled();
     rerender(finer);
     expect(warn).toHaveBeenCalledTimes(1);
@@ -317,7 +317,7 @@ describe('useArrangementView', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const waiting = loading('L', { duration: 1, waveformData: waveformData(1) });
     const arrangement = createArrangement({ tracks: [track('A', [waiting])] });
-    const finer = { ...OPTIONS, samplesPerPixel: 250 };
+    const finer = { ...OPTIONS, axis: evenTime(250) };
     const { result, rerender } = view(arrangement, { ...finer, regeneratePeaks: true });
     expect(result.current.peaksDataArray[0][0].peaks.data).toEqual([new Int16Array(0)]);
     expect(warn).not.toHaveBeenCalled();
@@ -331,12 +331,12 @@ describe('useArrangementView', () => {
     const arrangement = createArrangement({
       tracks: [track('A', [clip('a1', 0), loading('L', { start: 2, duration: 1 })])],
     });
-    const { result, rerender } = view(arrangement, { ...OPTIONS, placeholderSampleRate: null });
+    const { result, rerender } = view(arrangement, { ...OPTIONS, isRateKnown: false });
     expect(rowIds(result.current.peaksDataArray[0])).toEqual(['a1']);
     expect(placeholdersEnd(result.current.peaksDataArray)).toBe(0);
 
     const realRate = 44100;
-    rerender({ ...OPTIONS, placeholderSampleRate: realRate });
+    rerender({ ...OPTIONS, axis: evenTime(1024, realRate) });
     const row = result.current.peaksDataArray[0];
     expect(rowIds(row)).toEqual(['a1', 'L']);
     expect(row[1].isPlaceholder).toBe(true);

@@ -107,8 +107,8 @@ export interface SavedTake {
 export interface RecordingHost extends ReactiveControllerHost {
   readonly audioContext: AudioContext;
   readonly samplesPerPixel: number;
-  /** Render-space samples-per-pixel. In beats mode this is derived from
-   * ticksPerPixel/bpm and differs from samplesPerPixel — live-preview peaks
+  /** Render-space samples-per-pixel. On even bars this
+   * follows the tempo and differs from samplesPerPixel — live-preview peaks
    * must be generated at THIS scale or the drawn waveform disagrees with the
    * preview container's width/position. */
   readonly renderSamplesPerPixel: number;
@@ -727,7 +727,7 @@ export class RecordingController implements ReactiveController {
 
   /** The scale to cut the preview at, at the rate of the capture: a peak for each
    *  sample where the page's exact zoom draws a line, as the finished clip does,
-   *  else the zoom rounded up to whole samples (beats mode), as the bars are. */
+   *  else the zoom rounded up to whole samples (even bars), as the bars are. */
   private _peaksScale(captureRate: number): number {
     const { renderSamplesPerPixel, _exactSpp, effectiveSampleRate } = this._host;
     const isLine = sampleLineZoom(1, _exactSpp, effectiveSampleRate, captureRate) !== undefined;

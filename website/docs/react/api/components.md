@@ -416,9 +416,8 @@ interface PlayheadProps {
    * is the same ref as usePlaybackRefs().currentTimeRef.
    */
   visualTimeRef: React.RefObject<number>;
-  /** For converting time to pixels: (time * sampleRate) / samplesPerPixel */
-  samplesPerPixel: number;
-  sampleRate: number;
+  /** Where times and beats are drawn: axis.pixelAtSeconds(seconds) is the pixel of a time */
+  axis: TimelineAxis;
 }
 ```
 

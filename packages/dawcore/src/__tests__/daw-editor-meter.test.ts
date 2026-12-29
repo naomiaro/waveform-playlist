@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { makeFakeAdapter, mountEditor, stubPeakPipeline } from './helpers/editor-harness';
-import type { MeterChange } from '@waveform-playlist/core';
+import type { MeterChange, MusicalTime } from '@waveform-playlist/core';
 
 const proto = HTMLElement.prototype as unknown as { attachInternals?: () => unknown };
 const originalAttachInternals = proto.attachInternals;
@@ -30,7 +30,7 @@ interface MeterEditor extends HTMLElement {
   updateComplete: Promise<boolean>;
   timeSignature: unknown;
   meterEntries: unknown;
-  readonly _meters: readonly MeterChange[];
+  readonly _musicalTime: MusicalTime;
 }
 
 const silence = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -55,7 +55,7 @@ describe('timeSignature', () => {
     const editor = await mount();
     editor.timeSignature = [7, 8];
     expect(editor.timeSignature).toEqual([7, 8]);
-    expect(editor._meters).toEqual([{ beat: 0, numerator: 7, denominator: 8 }]);
+    expect(editor._musicalTime.meters).toEqual([{ beat: 0, numerator: 7, denominator: 8 }]);
   });
 
   it.each([
@@ -73,7 +73,7 @@ describe('timeSignature', () => {
     const warn = silence();
     editor.timeSignature = value;
     expect(editor.timeSignature).toEqual([3, 4]);
-    expect(editor._meters).toEqual([{ beat: 0, numerator: 3, denominator: 4 }]);
+    expect(editor._musicalTime.meters).toEqual([{ beat: 0, numerator: 3, denominator: 4 }]);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: timeSignature .* ignored: /);
   });
@@ -114,7 +114,7 @@ describe('meterEntries', () => {
     const editor = await mount();
     editor.meterEntries = SEVEN_EIGHT_AT_BAR_2;
     expect(editor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
-    expect(editor._meters).toEqual(SEVEN_EIGHT_AT_BAR_2);
+    expect(editor._musicalTime.meters).toEqual(SEVEN_EIGHT_AT_BAR_2);
   });
 
   it.each([
@@ -148,7 +148,7 @@ describe('meterEntries', () => {
     const warn = silence();
     editor.meterEntries = list;
     expect(editor.meterEntries).toEqual(SEVEN_EIGHT_AT_BAR_2);
-    expect(editor._meters).toEqual(SEVEN_EIGHT_AT_BAR_2);
+    expect(editor._musicalTime.meters).toEqual(SEVEN_EIGHT_AT_BAR_2);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(texts(warn)[0]).toMatch(/^\[dawcore\] daw-editor: meterEntries ignored: /);
   });

@@ -392,15 +392,13 @@ Written this way (or as `flag && <Part />`), the parts after it keep their state
 
 A child of a root that is not a part is drawn in the scrolling tracks area, in the order you wrote it among the parts drawn there (the tracks, the annotation boxes, the selection, the playhead). It scrolls with the waveform.
 
-To place something at a time, convert seconds to pixels with the sample rate and the zoom:
+To place something at a time, ask `useTimelineAxis()` for its pixel (`pixelAtBeat(beat)` is the same for a beat of the song):
 
 ```tsx
-import { useAudioSettings, useZoom } from '@waveform-playlist/browser';
+import { useTimelineAxis } from '@waveform-playlist/browser';
 
 function Marker({ time }: { time: number }) {
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
-  const left = (time * sampleRate) / samplesPerPixel;
+  const left = useTimelineAxis().pixelAtSeconds(time);
   return (
     <div
       style={{

@@ -17,6 +17,7 @@ import {
 import type { FakeAdapter } from './helpers/editor-harness';
 import { sampleClip } from './helpers/samples';
 import * as peaksLoader from '../interactions/peaks-loader';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1264,8 +1265,8 @@ describe('seekTo error surfacing (audit wave 4)', () => {
 describe('recording preview position parity (audit wave 5)', () => {
   it('beats mode positions the preview with the same beats as finalized clips', async () => {
     const editor = setupEditor();
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 10;
+    Object.assign(editor, evenBars());
+    editor.samplesPerPixel = ticksZoom(10);
     editor.bpm = 127;
     await editor.updateComplete;
 

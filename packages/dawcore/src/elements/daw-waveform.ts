@@ -13,8 +13,7 @@ import {
   aggregatePeaks,
   barStep,
   scalePeakByGain,
-  sampleLineZoom,
-  segmentPosition,
+  segmentDrawing,
   calculateBarRects,
   DEFAULT_WAVE_HEIGHT,
   DEFAULT_BAR_WIDTH,
@@ -24,9 +23,6 @@ import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { THEME_DEFAULTS } from '../styles/theme';
-
-/** Of a peak, by which the place of a pixel can be off. */
-const ROUNDING = 1e-6;
 
 /** Keyed: a canvas keeps its chunk, and so what is drawn on it, in a scroll. */
 const chunkKey = (index: number) => index;
@@ -456,7 +452,6 @@ export class DawWaveformElement extends LitElement {
     waveColor: string
   ) {
     if (!this.segments) return;
-    const segments = this.segments.filter((seg) => seg.pixelEnd > seg.pixelStart);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -472,42 +467,23 @@ export class DawWaveformElement extends LitElement {
     const barRadius = this.roundedBars ? this.barWidth / 2 : null;
     if (barRadius !== null) ctx.beginPath();
 
-    const isSamples = this.lineSamplesPerPixel !== undefined;
-    const lines: SampleLine[] = [];
-    const zoomOf = (seg: ClipSegment) => (seg.end - seg.start) / (seg.pixelEnd - seg.pixelStart);
-    const isLine = (seg: ClipSegment) => isSamples && sampleLineZoom(1, zoomOf(seg)) !== undefined;
-
-    if (isSamples) {
-      for (const seg of segments) {
-        if (seg.pixelEnd <= globalOffset || seg.pixelStart >= globalOffset + canvasWidth) continue;
-        if (!isLine(seg)) continue;
-        // Its line ends on the sample where the next segment's starts.
-        lines.push({
-          data: this._peaks,
-          bits,
-          x: seg.pixelStart - globalOffset,
-          samplesPerPixel: zoomOf(seg),
-          halfHeight,
-          gain: this.gain,
-          start: seg.start,
-          end: seg.end,
-        });
-      }
-    }
+    const drawing = segmentDrawing(this.segments, this.lineSamplesPerPixel !== undefined);
+    const lines = drawing.lines(globalOffset, globalOffset + canvasWidth).map((line) => ({
+      ...line,
+      data: this._peaks,
+      bits,
+      x: line.pixelStart - globalOffset,
+      halfHeight,
+      gain: this.gain,
+    }));
 
     // The bars stand on one grid from the start of the waveform, whatever segments
     // and canvases they cross.
-    const positionAt = segmentPosition(segments);
-    const drawn = segments.length > 0 ? segments[segments.length - 1].pixelEnd : 0;
-    const end = Math.min(globalOffset + canvasWidth, drawn);
-    let at = 0;
+    const end = globalOffset + canvasWidth;
     for (let bar = Math.floor(globalOffset / step) * step; bar < end; bar += step) {
       if (bar + this.barWidth <= globalOffset) continue;
-      while (at < segments.length - 1 && bar >= segments[at].pixelEnd) at++;
-      if (isLine(segments[at])) continue;
-      const from = Math.floor(positionAt(bar) + ROUNDING);
-      const to = Math.ceil(positionAt(bar + step) - ROUNDING);
-      const source = aggregatePeaks(this._peaks, bits, from, to);
+      const under = drawing.peaksUnder(bar, bar + step);
+      const source = under && aggregatePeaks(this._peaks, bits, under.start, under.end);
       if (!source) continue;
       const peak = scalePeakByGain(source, this.gain);
 

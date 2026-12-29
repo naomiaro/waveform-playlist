@@ -7,10 +7,10 @@ import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
 import { SongBeats } from './songBeats';
 import { defaultTheme } from '../wfpl-theme';
+import { evenTime } from './evenTime';
 
 const viewInfo = {
-  sampleRate: 48000,
-  samplesPerPixel: 1000,
+  axis: evenTime(1000),
   waveHeight: 80,
   timeScaleHeight: 20,
   barWidth: 1,

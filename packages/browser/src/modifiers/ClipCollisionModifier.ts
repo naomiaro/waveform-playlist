@@ -6,9 +6,16 @@ import {
 } from '@dnd-kit/abstract';
 import { constrainClipDrag, songTempoOf, trackClipSpans } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { isLoadingClip } from '@waveform-playlist/core';
-import type { TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
+import { BEAT_UNITS_PER_QUARTER, isLoadingClip, secondsMoved } from '@waveform-playlist/core';
+import type { TimelineAxis, TrackClip, ClipId, TrackId } from '@waveform-playlist/core';
 import { trackOfDragData } from '../utils/clipDragData';
+
+/**
+ * How far past its neighbour a held clip is put, in pixels: nothing on the screen, and
+ * several times what a place on even bars is off, which is up to a unit of the beat grid.
+ */
+const pastNeighbour = (axis: TimelineAxis): number =>
+  Math.max(0.01, (4 * axis.pixelAtBeat(1)) / BEAT_UNITS_PER_QUARTER);
 
 interface ClipCollisionOptions {
   /**
@@ -17,10 +24,8 @@ interface ClipCollisionOptions {
    * clip still loading is a neighbour (#859), and a MIDI clip keeps its beats.
    */
   arrangement: Pick<Arrangement, 'getTracks' | 'musicalTime'>;
-  /** The zoom: samples of the view per pixel. */
-  samplesPerPixel: number;
-  /** The view's sample rate (`useAudioSettings().sampleRate`): a pixel is `samplesPerPixel / sampleRate` seconds. */
-  sampleRate: number;
+  /** Where the clips are drawn: what `useTimelineAxis()` returns. */
+  axis: TimelineAxis;
 }
 
 /**
@@ -58,16 +63,16 @@ export class ClipCollisionModifier extends Modifier<
     // Boundary trims: zero transform (the trim preview draws the clip)
     if (boundary) return { x: 0, y: 0 };
 
-    const { arrangement, samplesPerPixel, sampleRate } = this.options;
-    // No rate, no seconds per pixel; no arrangement, no neighbours: leave the drag alone (the arrangement
+    const { arrangement, axis } = this.options;
+    // No axis, no seconds per pixel; no arrangement, no neighbours: leave the drag alone (the arrangement
     // constrains the move itself on release) and say so once.
-    if (!arrangement || !(sampleRate > 0)) {
+    if (!arrangement || typeof axis?.pixelAtSeconds !== 'function') {
       if (!this.warnedMissing) {
         this.warnedMissing = true;
         console.warn(
           '[waveform-playlist] ClipCollisionModifier needs an `arrangement` option ' +
-            '(useArrangement()) and a `sampleRate` option (useAudioSettings().sampleRate): clip times are seconds, and a pixel is ' +
-            'samplesPerPixel / sampleRate seconds. The drag is not constrained while one is missing.'
+            '(useArrangement()) and an `axis` option (useTimelineAxis()): clip times are seconds, and the axis ' +
+            'says where they are drawn. The drag is not constrained while one is missing.'
         );
       }
       return transform;
@@ -80,17 +85,26 @@ export class ClipCollisionModifier extends Modifier<
 
     // Convert pixel delta to seconds, constrain as moveClip will (loading
     // clips are neighbours too), convert back
-    const secondsPerPixel = samplesPerPixel / sampleRate;
+    const isEven = axis.timebase === 'seconds';
+    // On even bars a hair farther than asked: a neighbour right there holds the clip too.
+    const past = isEven ? 0 : Math.sign(transform.x) * pastNeighbour(axis);
+    const askedX = transform.x + past;
     const sortedClips = trackClipSpans(track.clips);
     const constrainedDelta = constrainClipDrag(
       clip,
-      transform.x * secondsPerPixel,
+      secondsMoved(axis, clip.start, askedX),
       sortedClips,
       sortedClips.indexOf(clip),
       songTempoOf(arrangement)
     );
 
-    return { x: constrainedDelta / secondsPerPixel, y: 0 };
+    if (isEven) return { x: axis.pixelAtSeconds(constrainedDelta), y: 0 };
+    const x = axis.pixelAtSeconds(clip.start + constrainedDelta) - axis.pixelAtSeconds(clip.start);
+    // A pixel of even bars is not exact. A clip that goes where it is asked to keeps the
+    // pixel it was given (a snapped one is on its line); one that is held goes a hair past
+    // what holds it, where the drop stops it, never short of it.
+    const isHeld = Math.abs(askedX - x) > Math.abs(past) / 2;
+    return { x: isHeld ? x + past : transform.x, y: 0 };
   }
 
   static configure = configurator(ClipCollisionModifier);

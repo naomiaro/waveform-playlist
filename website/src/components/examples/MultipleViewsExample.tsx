@@ -12,11 +12,10 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-  useAudioSettings,
   useIsPlaying,
   usePlaybackControls,
   usePlaybackRefs,
-  useZoom,
+  useTimelineAxis,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -41,8 +40,8 @@ import {
   type WaveformTheme,
   type WaveformViewInfo,
 } from '@waveform-playlist/ui-components';
-import { audioTrack, clipTimelineSamples, ignoreHeldEnter } from '@waveform-playlist/core';
-import type { AudioClip, AudioTrackOptions, ClipTrack, SpectrogramConfig } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter } from '@waveform-playlist/core';
+import type { AudioClip, AudioTrackOptions, ClipTrack, SpectrogramConfig, TimelineAxis } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
@@ -96,8 +95,8 @@ const TIMESCALE_HEIGHT = 20;
  */
 function HandBuiltView() {
   const { tracks } = useTimeline();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
+  // Where times are drawn, for this view as for the library's.
+  const axis = useTimelineAxis();
   const { isPlaying } = useIsPlaying();
   const { visualTimeRef } = usePlaybackRefs();
   const { registerScrollContainer, getViewNumber, seekTo } = usePlaybackControls();
@@ -131,12 +130,11 @@ function HandBuiltView() {
   );
 
   const durationSeconds = Math.max(0, ...tracks.flatMap((t) => t.clips.map((c) => c.start + c.duration)));
-  const width = Math.ceil((durationSeconds * sampleRate) / samplesPerPixel);
+  const width = Math.ceil(axis.pixelAtSeconds(durationSeconds));
 
   const viewInfo = useMemo<WaveformViewInfo>(
     () => ({
-      sampleRate,
-      samplesPerPixel,
+      axis,
       waveHeight: VIEW_2_ROW_HEIGHT,
       timeScaleHeight: TIMESCALE_HEIGHT,
       barWidth: 1,
@@ -144,7 +142,7 @@ function HandBuiltView() {
       roundedBars: false,
       progressBarWidth: 1,
     }),
-    [sampleRate, samplesPerPixel]
+    [axis]
   );
 
   // A click puts the cursor where it lands.
@@ -153,9 +151,9 @@ function HandBuiltView() {
       const element = scrollElementRef.current;
       if (!element) return;
       const x = event.clientX - element.getBoundingClientRect().left + element.scrollLeft;
-      seekTo((x * samplesPerPixel) / sampleRate);
+      seekTo(axis.secondsAtPixel(x));
     },
-    [samplesPerPixel, sampleRate, seekTo]
+    [axis, seekTo]
   );
 
   return (
@@ -176,8 +174,7 @@ function HandBuiltView() {
           <HandBuiltRow
             key={track.id}
             track={track}
-            sampleRate={sampleRate}
-            samplesPerPixel={samplesPerPixel}
+            axis={axis}
             spectrogram={spectrogram}
             viewGetters={viewGetters}
           />
@@ -186,8 +183,7 @@ function HandBuiltView() {
           position={0}
           isPlaying={isPlaying}
           visualTimeRef={visualTimeRef}
-          samplesPerPixel={samplesPerPixel}
-          sampleRate={sampleRate}
+          axis={axis}
         />
       </WaveformFrame>
     </WaveformViewInfoContext>
@@ -211,14 +207,12 @@ const ClipBox = styled.div.attrs<{ $left: number; $width: number }>((props) => (
 
 function HandBuiltRow({
   track,
-  sampleRate,
-  samplesPerPixel,
+  axis,
   spectrogram,
   viewGetters,
 }: {
   track: ClipTrack;
-  sampleRate: number;
-  samplesPerPixel: number;
+  axis: TimelineAxis;
   spectrogram: ReturnType<typeof useSpectrogramIntegration>;
   viewGetters: { getViewNumber: () => number | undefined; getScrollContainer: () => HTMLElement | null };
 }) {
@@ -227,9 +221,7 @@ function HandBuiltRow({
     <Row $height={channels * VIEW_2_ROW_HEIGHT}>
       {track.clips.map((clip) => {
           if (!clip.audioBuffer) return null;
-          const { startSample, durationSamples } = clipTimelineSamples(clip, sampleRate);
-          const left = Math.floor(startSample / samplesPerPixel);
-          const length = Math.floor(durationSamples / samplesPerPixel);
+          const { left, width: length } = axis.clipBox(clip);
           return (
             <ClipBox key={clip.id} $left={left} $width={length}>
               <ClipViewportOriginProvider originX={left}>

@@ -13,18 +13,18 @@ import { TEMPO } from '../../__tests__/helpers/tempo';
 import { placeholderPeaks } from '../placeholderPeaks';
 import { clipPeaksFor } from '../derivePeaks';
 import { extractPeaksFromWaveformDataFull } from '../../waveformDataLoader';
+import { drawnAt } from '../../__tests__/helpers/evenTime';
 
 const CONTEXT_RATE = 48000;
 const FILE_RATE = 44100;
 const SCALE = 256;
 const OPTIONS = {
-  contextSampleRate: CONTEXT_RATE,
-  samplesPerPixel: 1024,
+  ...drawnAt(1024, CONTEXT_RATE),
   mono: false,
   regeneratePeaks: false,
 };
 /** A context at the peaks file's own rate: the cases where the two rates agree. */
-const SAME_RATE = { ...OPTIONS, contextSampleRate: FILE_RATE };
+const SAME_RATE = { ...OPTIONS, ...drawnAt(1024, FILE_RATE) };
 
 function waveformData(bins: number, sampleRate: number): WaveformDataObject {
   const data: number[] = [];
@@ -102,7 +102,7 @@ describe('placeholderPeaks', () => {
     // differs from none here, so the expected value is the plain extraction.
     const expected = extractPeaksFromWaveformDataFull(
       wd,
-      SAME_RATE.samplesPerPixel,
+      SAME_RATE.zoom,
       false,
       0,
       record!.durationSamples
@@ -126,8 +126,7 @@ describe('placeholderPeaks', () => {
       expect(record).not.toBeNull();
       // The loaded clip's record, derived as the view derives it.
       const loadedRecord = clipPeaksFor(loaded, 'T', {
-        samplesPerPixel: OPTIONS.samplesPerPixel,
-        sampleRate: CONTEXT_RATE,
+        ...drawnAt(OPTIONS.zoom, CONTEXT_RATE),
         tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,

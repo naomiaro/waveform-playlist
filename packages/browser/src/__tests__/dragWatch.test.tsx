@@ -31,6 +31,7 @@ import {
 } from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
+import { beatsAxis } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -623,5 +624,32 @@ describe('a clip drag selects the clip and the track its data names (#934)', () 
     await startDrag('clip/upper/x');
     expect(selected).toBe('upper');
     expect(selectedClip).toBe('x');
+  });
+});
+
+describe('a tempo change on even bars', () => {
+  // A track in seconds: its clip stays where it is in time, and its box moves.
+  it.each([
+    ['under the dragged clip cancels the drag', 0, false],
+    ['past it does not', 40, true],
+  ])('%s', async (_name, beat, stays) => {
+    const view = mount([{ ...track('A', [clip('c', 2, 1)]), timebase: 'seconds' }]);
+    view.update({ timelineAxis: beatsAxis });
+    await act(flush);
+    await startDrag(draggableOf('c'));
+    await act(async () => {
+      view.arrangement.setMusicalTime({
+        tempos:
+          beat > 0
+            ? [
+                { beat: 0, bpm: 120 },
+                { beat, bpm: 60 },
+              ]
+            : [{ beat, bpm: 60 }],
+        meters: [],
+      });
+      await flush();
+    });
+    expect(dragging()).toBe(stays);
   });
 });

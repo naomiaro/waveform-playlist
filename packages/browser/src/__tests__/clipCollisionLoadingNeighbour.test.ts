@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { ArrangementTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { MUSICAL_TIME } from './helpers/tempo';
+import { evenTime } from './helpers/evenTime';
 
 const RATE = 48000;
 const SPP = 1000;
@@ -28,8 +29,7 @@ function moved(loading: LoadingClip, dx: number): number {
   } satisfies ArrangementTrack;
   const modifier = new ClipCollisionModifier({} as never, {
     arrangement: { getTracks: () => [track], musicalTime: MUSICAL_TIME },
-    samplesPerPixel: SPP,
-    sampleRate: RATE,
+    axis: evenTime(SPP, RATE),
   });
   const operation = {
     transform: { x: dx, y: 0 },

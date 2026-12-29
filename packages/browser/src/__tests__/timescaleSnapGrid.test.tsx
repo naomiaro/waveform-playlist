@@ -22,7 +22,8 @@ const arrangement = { getTracks: () => [], subscribe: () => () => {} };
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => contextValue,
-  useZoom: () => contextValue,
+  useTimelineAxis: () =>
+    evenTime(contextValue.samplesPerPixel as number, contextValue.sampleRate as number),
   useTimeline: () => contextValue,
   useEditorControls: () => ({
     setSelectedTrackId: vi.fn(),
@@ -55,6 +56,7 @@ vi.mock('../hooks/useClipDragHandlers', () => ({
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();

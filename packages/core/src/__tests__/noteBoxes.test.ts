@@ -1,7 +1,7 @@
 // Where the notes of a MIDI clip are drawn, in both editors.
 import { describe, expect, it } from 'vitest';
-import { beatPixels, placeNotes, tempoOf } from '../index';
-import type { MidiNoteData, NotesAxis } from '../index';
+import { beatPixels, beatsAxis, placeNotes, tempoOf, timeAxis } from '../index';
+import type { MidiNoteData, TimelineAxis } from '../index';
 
 const note = (startBeat: number, durationBeats: number): MidiNoteData => ({
   midi: 60,
@@ -45,35 +45,30 @@ describe('placeNotes', () => {
 });
 
 describe('beatPixels', () => {
-  const tempo = tempoOf({
-    tempos: [
-      { beat: 0, bpm: 120 },
-      { beat: 2, bpm: 60 },
-    ],
-  });
+  const tempos = [
+    { beat: 0, bpm: 120 },
+    { beat: 2, bpm: 60 },
+  ];
+  const tempo = tempoOf({ tempos });
+  /** A beat over 96 pixels, whatever the tempo. */
+  const EVEN_BARS = beatsAxis.create({ tempos, sampleRate: 48000, samplesPerPixel: 250 });
+  /** A second over 100 pixels. */
+  const EVEN_TIME = timeAxis.create({ tempos, sampleRate: 48000, samplesPerPixel: 480 });
   const clip = { start: 0.5, startBeat: 1, offset: 0, offsetBeats: 0 };
   /** From where the box of a clip at `place` is drawn: on a whole pixel. */
-  const pixels = (axis: NotesAxis, clipLeft: number, place = clip, at = tempo) =>
-    [0, 1, 2, 3].map((beat) => beatPixels(place, axis, at, clipLeft)(beat));
+  const pixels = (axis: TimelineAxis, clipLeft: number, place = clip) =>
+    [0, 1, 2, 3].map((beat) => beatPixels(place, axis, tempo, clipLeft)(beat));
 
-  it('is a straight line on an axis of even bars, and converts nothing', () => {
-    const noTime = {
-      ...tempo,
-      beatToSeconds: () => {
-        throw new Error('converted');
-      },
-    };
-    const axis = { pixelsPerBeat: 96 };
-    expect(pixels(axis, 96, clip, noTime)).toEqual([0, 96, 192, 288]);
-    expect(pixels(axis, 96, { ...clip, offsetBeats: 0.5 }, noTime)).toEqual([-48, 48, 144, 240]);
+  it('is a straight line on an axis of even bars', () => {
+    expect(pixels(EVEN_BARS, 96)).toEqual([0, 96, 192, 288]);
+    expect(pixels(EVEN_BARS, 96, { ...clip, offsetBeats: 0.5 })).toEqual([-48, 48, 144, 240]);
   });
 
   it('follows the tempos on an axis of even time', () => {
-    const axis = { pixelsPerSecond: 100 };
-    expect(pixels(axis, 50)).toEqual([0, 50, 150, 250]);
+    expect(pixels(EVEN_TIME, 50)).toEqual([0, 50, 150, 250]);
     // The notes begin half a second before the clip, at the first tempo.
     const trimmed = { start: 0, startBeat: 0, offset: 0.5, offsetBeats: 1 };
-    expect(pixels(axis, 0, trimmed)).toEqual([-50, 0, 50, 100]);
+    expect(pixels(EVEN_TIME, 0, trimmed)).toEqual([-50, 0, 50, 100]);
   });
 
   it('keeps the notes on their pixels of the timeline when a part of the clip is drawn from another one', () => {
@@ -84,14 +79,14 @@ describe('beatPixels', () => {
       offset: 543 / 1920,
       offsetBeats: 543 / 960,
     };
-    const onTimeline = (axis: NotesAxis, left: number, place = clip) =>
+    const onTimeline = (axis: TimelineAxis, left: number, place = clip) =>
       pixels(axis, left, place).map((x) => x + left);
-    expect(onTimeline({ pixelsPerBeat: 96 }, 150, half)).toEqual([96, 192, 288, 384]);
-    expect(onTimeline({ pixelsPerSecond: 100 }, 78, half)).toEqual([50, 100, 200, 300]);
+    expect(onTimeline(EVEN_BARS, 150, half)).toEqual([96, 192, 288, 384]);
+    expect(onTimeline(EVEN_TIME, 78, half)).toEqual([50, 100, 200, 300]);
   });
 
   it('reads the seconds of a clip that has no beats yet', () => {
     const place = { start: 0.5, offset: 0.25 };
-    expect(pixels({ pixelsPerBeat: 96 }, 96, place as typeof clip)).toEqual([-48, 48, 144, 240]);
+    expect(pixels(EVEN_BARS, 96, place as typeof clip)).toEqual([-48, 48, 144, 240]);
   });
 });

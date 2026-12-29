@@ -21,6 +21,7 @@ export {
   useAudioSettings,
   useDisplaySettings,
   useZoom,
+  useTimelineAxis,
 } from './contexts/providerContexts';
 export type {
   FrameData,

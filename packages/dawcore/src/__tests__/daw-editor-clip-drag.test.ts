@@ -18,6 +18,7 @@ import {
 import type { Arrangement } from '@waveform-playlist/engine';
 import { toSamples } from './helpers/samples';
 import { isLoadingClip } from '@waveform-playlist/core';
+import { ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
@@ -200,8 +201,8 @@ describe('a clip moved over a tempo change in beats mode', () => {
   /** Clip B (2 to 3 s, beats 4 to 6) under 120 bpm, and 60 bpm from beat 8 (4 s), at 10 ticks per pixel. */
   async function setupBeats() {
     const { editor, b } = await setup();
-    editor.setAttribute('scale-mode', 'beats');
-    editor.setAttribute('ticks-per-pixel', '10');
+    editor.setAttribute('timeline-axis', 'beats');
+    editor.setAttribute('samples-per-pixel', String(ticksZoom(10)));
     editor.setAttribute('snap-to', 'off');
     editor._arrangement.setMusicalTime({
       tempos: [
@@ -241,7 +242,7 @@ describe('a clip moved over a tempo change in beats mode', () => {
     expect(cut).toHaveBeenCalled();
     release(editor, 'pointercancel', 120);
 
-    editor.setAttribute('scale-mode', 'temporal');
+    editor.setAttribute('timeline-axis', 'time');
     await editor.updateComplete;
     cut.mockClear();
     drag(editor, b, [10, 20]);

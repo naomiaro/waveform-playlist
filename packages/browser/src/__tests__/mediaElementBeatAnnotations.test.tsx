@@ -17,6 +17,7 @@ import { MediaElementProvider } from '../media-element';
 import { usePlaybackControls } from '../contexts/providerContexts';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(async () => {
   await act(async () => cleanup());
@@ -42,8 +43,7 @@ async function mount(first: MusicalTime | undefined, isInWebAudio = false, hasPr
     const options = { store, duration: 10, linkEndpoints: false };
     const drawn = useAnnotationDragHandlers({
       ...options,
-      samplesPerPixel: 480,
-      sampleRate: 48000,
+      axis: evenTime(480),
       ...(hasPreview && { preview: annotationPreview }),
     });
     useLayoutEffect(() => {

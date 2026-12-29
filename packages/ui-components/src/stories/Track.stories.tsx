@@ -4,6 +4,7 @@ import { Track } from '../components/Track';
 import { Channel } from '../components/Channel';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import type { WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './evenTime';
 
 // Generate sample waveform data for stories
 function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int16Array {
@@ -24,8 +25,7 @@ function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int1
 const sampleData = generateSamplePeaks(500, 8);
 
 const viewInfo = {
-  sampleRate: 48000,
-  samplesPerPixel: 1000,
+  axis: evenTime(1000),
   waveHeight: 80,
   timeScaleHeight: 15,
   barWidth: 1,

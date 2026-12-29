@@ -8,6 +8,7 @@ import {
   computeMusicalTicks,
   computeTimeTicks,
   songGrid,
+  timeGrid,
   type BeatStripeRange,
 } from '@waveform-playlist/core';
 
@@ -28,24 +29,25 @@ function chunkRange(widthX: number, i: number) {
 }
 
 /**
- * The view's zoom, and the song's grid while the beats scale is drawn (`null` in
- * time mode): the one place the ticks and the stripes take the beats from, so
- * they cannot drift apart.
+ * The grid that is drawn, of beats or of time: the one place the ticks and the
+ * stripes take it from, so they cannot drift apart.
  */
 function useViewGrid() {
-  const { samplesPerPixel, sampleRate } = use(WaveformViewInfoContext);
+  const { axis } = use(WaveformViewInfoContext);
   const { scaleMode, musicalTime } = useBeatsAndBars();
-  const beats = useMemo(
-    () => (scaleMode === 'beats' ? songGrid(musicalTime, { sampleRate, samplesPerPixel }) : null),
-    [scaleMode, musicalTime, sampleRate, samplesPerPixel]
+  return useMemo(
+    () =>
+      scaleMode === 'beats'
+        ? { beats: songGrid(musicalTime, axis) }
+        : { time: timeGrid(musicalTime, axis) },
+    [scaleMode, musicalTime, axis]
   );
-  return { beats, samplesPerPixel, sampleRate };
 }
 
 /**
  * The ticks of one chunk, from core, for the chunk's pixels only. The
  * function's identity is the cue to redraw, so it changes with the ticks
- * (width, zoom, rate, tempos and meters, scale mode, label width) and nothing
+ * (width, axis, tempos and meters, scale mode, label width) and nothing
  * else. Shared by the ruler and the grid, so both draw the same pixels.
  */
 export function useRulerChunkTicks(
@@ -55,21 +57,14 @@ export function useRulerChunkTicks(
   mode: 'beats' | 'temporal';
   chunkTicks: (chunkIndex: number) => ReadonlyArray<LabelledTick>;
 } {
-  const { beats, samplesPerPixel, sampleRate } = useViewGrid();
+  const { beats, time } = useViewGrid();
 
   const chunkTicks = useMemo<(chunkIndex: number) => ReadonlyArray<LabelledTick>>(() => {
     if (widthX === 0) return () => NO_TICKS;
     const range = (i: number) => chunkRange(widthX, i);
     if (beats) return (i) => computeMusicalTicks({ ...beats, ...range(i), labelCharWidth }).ticks;
-    return (i) =>
-      computeTimeTicks({
-        samplesPerPixel,
-        sampleRate,
-        width: widthX,
-        ...range(i),
-        labelCharWidth,
-      });
-  }, [widthX, samplesPerPixel, sampleRate, beats, labelCharWidth]);
+    return (i) => computeTimeTicks({ ...time, width: widthX, ...range(i), labelCharWidth });
+  }, [widthX, beats, time, labelCharWidth]);
 
   return { mode: beats ? 'beats' : 'temporal', chunkTicks };
 }

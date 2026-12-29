@@ -4,7 +4,7 @@ import { drawnLineAfter, drawnLineBefore, isPastEveryView, type TickAxis } from 
 import { meterSegmentsInRange, type MeterEntry, type SnapTo } from './musicalTicks';
 import { gridLinesAround, nearerLine } from './gridSnap';
 import { isMusicalSnap, isSnapTo } from './snapValues';
-import { timeRulerSteps, type RulerStep } from './timeRuler';
+import { timeLinesOf, timeRulerSteps, type RulerStep, type SecondsAxis } from './timeRuler';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 import { isValidPpqn, isValidTempo } from './tempoMeterRules';
 import { isPositiveFinite } from '../positiveFinite';
@@ -97,6 +97,8 @@ export interface SampleSnapGrid {
   ticksPerPixel?: number;
   /** Where the ticks are drawn when they are not evenly spaced: the nearest line is the nearest there. */
   axis?: TickAxis;
+  /** The same for seconds (`timeGrid`), for a time value and `'smart'` in time mode. */
+  secondsAxis?: SecondsAxis;
   /** Present when a tempo exists; without it a musical value does not snap. */
   tempo?: SnapTempo;
 }
@@ -214,6 +216,18 @@ export function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): 
   return Number.isFinite(snapped) ? snapped + 0 : null;
 }
 
+/** To a step of seconds: the nearest in time, and where seconds are not evenly spaced the nearest drawn. */
+function snapToTimeStep(sample: number, step: RulerStep, grid: SampleSnapGrid): number {
+  const { sampleRate, secondsAxis } = grid;
+  const at = (sample / sampleRate) * (step.den / step.num);
+  const isEven = !secondsAxis || !stepHasWholeSamples(step, sampleRate);
+  if (isEven || !Number.isFinite(at)) return snapSampleToStep(sample, step, sampleRate);
+  const previous = Math.floor(at);
+  const pixelAt = (k: number) => secondsAxis.pixelAtSeconds((k * step.num) / step.den);
+  const axis = { pixelAt, tickAt: secondsAxis.secondsAtPixel };
+  return rulerTickSample(nearerLine(at, [previous, previous + 1], axis), step, sampleRate);
+}
+
 /**
  * Snap a position in samples with any `SnapTo` value. Time values go to their
  * step through the tick index (`snapSampleToStep`), `'sample'` to the nearest
@@ -232,12 +246,22 @@ export function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid)
   const { sampleRate } = grid;
   if (!isPositiveFinite(sampleRate)) return sample;
   const timeStep = TIME_STEPS[snapTo];
-  if (timeStep) return snapSampleToStep(sample, timeStep, sampleRate);
+  if (timeStep) return snapToTimeStep(sample, timeStep, grid);
   if (snapTo === 'sample') return snapSampleToStep(sample, { num: 1, den: sampleRate }, sampleRate);
   if (snapTo === 'smart' && grid.scaleMode === 'temporal') {
     if (!isPositiveFinite(grid.samplesPerPixel)) return sample;
-    const step = timeRulerSteps(sampleRate / grid.samplesPerPixel, sampleRate)?.minorMinor;
-    return step ? snapSampleToStep(sample, step, sampleRate) : sample;
+    const steps = timeRulerSteps(sampleRate / grid.samplesPerPixel, sampleRate);
+    if (!steps) return sample;
+    const lines = grid.secondsAxis && timeLinesOf(steps, grid.secondsAxis);
+    const { num, den } = steps.minorMinor;
+    const at = (sample / sampleRate) * (den / num);
+    if (!lines || !(at >= 0) || isPastEveryView(lines.axis.pixelAt(at))) {
+      return snapSampleToStep(sample, steps.minorMinor, sampleRate);
+    }
+    const previous = drawnLineBefore(lines, Math.floor(at));
+    const next = drawnLineAfter(lines, Math.floor(at) + 1, Infinity);
+    const line = nearerLine(at, [previous, next], lines.axis);
+    return rulerTickSample(line, steps.minorMinor, sampleRate);
   }
   const { tempo } = grid;
   if (!tempo || !Number.isFinite(sample)) return sample;

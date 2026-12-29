@@ -20,6 +20,7 @@ import type {
   AnnotationStore,
   DecidedPanLaw,
   SongTempo,
+  TimelineAxis,
   TrackId,
   ClipId,
 } from '@waveform-playlist/core';
@@ -580,6 +581,7 @@ export const PlaybackControlsContext = slot<PlaybackControlsContextValue>();
 export const AudioSettingsContext = slot<AudioSettingsContextValue>();
 export const DisplaySettingsContext = slot<DisplaySettingsContextValue>();
 export const ZoomContext = slot<ZoomContextValue>();
+export const TimelineAxisContext = slot<TimelineAxis>();
 /**
  * INTERNAL (the context and its hook are not exported from the package): which
  * row the view draws as selected. Both providers serve it, so the tracks part
@@ -803,6 +805,13 @@ export const useDisplaySettings = () =>
 export const useZoom = () => useSlot(ZoomContext, 'useZoom', EITHER);
 
 /**
+ * Where times and beats are drawn (core's `TimelineAxis`): `pixelAtSeconds`,
+ * `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`. Even time, or even bars with the
+ * provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a tempo change.
+ */
+export const useTimelineAxis = () => useSlot(TimelineAxisContext, 'useTimelineAxis', EITHER);
+
+/**
  * The arrangement of the nearest WebAudioProvider: the owner of the
  * tracks, the mix, the undo history and the loading (#812). Change the tracks
  * through it; the provider and the engine follow. The value never changes,
@@ -962,8 +971,8 @@ const orNull = <T>(value: T | typeof BLOCKED | null): T | null =>
  * {@link useZoom} but `null` when there is no provider above. For a
  * hook that may also be called outside one with explicit options.
  */
-export const useAudioSettingsOptional = () => orNull(use(AudioSettingsContext));
 export const useZoomOptional = () => orNull(use(ZoomContext));
+export const useTimelineAxisOptional = () => orNull(use(TimelineAxisContext));
 export const useAnnotationOptionsOptional = () => orNull(use(AnnotationOptionsContext));
 
 /**

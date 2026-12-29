@@ -22,6 +22,7 @@ import {
   stubFetch,
   tick,
 } from './helpers/editor-harness';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../index');
@@ -186,8 +187,8 @@ describe('<daw-editor>: a peaks file with `regenerate-peaks` (#1280, #1262)', ()
 
   it('a zoom of beats mode asks for the audio peaks too', async () => {
     const { editor, decodes, ids } = await loadingFiles([512]);
-    editor.scaleMode = 'beats';
-    editor.ticksPerPixel = 10; // 250 samples per pixel at 120 bpm
+    Object.assign(editor, evenBars());
+    editor.samplesPerPixel = ticksZoom(10); // 250 samples per pixel at 120 bpm
     await editor.updateComplete;
     expect(editor.renderSamplesPerPixel).toBe(250);
 

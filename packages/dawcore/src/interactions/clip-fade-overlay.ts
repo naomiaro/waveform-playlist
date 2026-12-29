@@ -1,8 +1,7 @@
 import { html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { clipFadeLengths, clipFadePixelWidths, fadeCurvePaths } from '@waveform-playlist/core';
-import type { Fade } from '@waveform-playlist/core';
-import { pixelAtSeconds, type BeatView } from '../utils/beat-view';
+import { drawnClipFades, fadeCurvePaths } from '@waveform-playlist/core';
+import type { DrawnFade, Fade, FadedClip, TimelineAxis } from '@waveform-playlist/core';
 
 /**
  * A clip's fade drawings (`<daw-editor fades>`, #1267): one `<svg>` per fade
@@ -13,9 +12,8 @@ import { pixelAtSeconds, type BeatView } from '../utils/beat-view';
  * widths of a trim shorter than the fades (`previewClipFades`).
  *
  * Each draws a see-through fill above the fade curve and a 1 px line along
- * it: the path data is core's `fadeCurvePaths`; the widths are core's
- * `clipFadePixelWidths` in time mode (the widths React draws), else the
- * beats of each fade's ends at its `clipFadeLengths` length (the lengths the
+ * it: the path data is core's `fadeCurvePaths`, and the widths are core's
+ * `drawnClipFades`, those React's `Clip` draws (at the lengths the
  * players play: fades that together run longer than the clip are
  * shortened). Colours, and the forced colours rule, are in the editor's
  * stylesheet (`clipStyles`).
@@ -24,89 +22,24 @@ import { pixelAtSeconds, type BeatView } from '../utils/beat-view';
 /** The y extent of the path data; the `<svg>` stretches it to its height. */
 const FADE_PATH_HEIGHT = 100;
 
-/** How the editor turns timeline seconds into pixels (the `ClipPointerHost` fields). */
-export interface FadePixelScale extends BeatView {
-  readonly scaleMode: 'temporal' | 'beats';
-  readonly effectiveSampleRate: number;
-  readonly renderSamplesPerPixel: number;
+/** How the editor turns timeline seconds into pixels. */
+export interface FadePixelScale {
+  readonly _axis: TimelineAxis;
 }
 
 /** What a clip's fades are drawn from. */
-export interface ClipFadeSource {
-  /** The clip's start on the timeline, in seconds. */
-  readonly start: number;
-  /** The clip's length, in seconds. */
-  readonly duration: number;
-  readonly fadeIn?: Fade | null;
-  readonly fadeOut?: Fade | null;
+export interface ClipFadeSource extends FadedClip {
   /** The clip's gain: an exponential fade's shape depends on it. */
   readonly gain?: number;
 }
 
-/**
- * In beats mode, the drawn width in pixels of the time from `from` to `to`
- * (seconds): the difference of the two edges' rounded pixels, as the
- * editor places a clip.
- */
-function beatsPixelsBetween(scale: FadePixelScale, from: number, to: number): number {
-  const left = Math.round(pixelAtSeconds(from, scale));
-  return Math.round(pixelAtSeconds(to, scale)) - left;
-}
-
-/**
- * In beats mode, where a tempo that changes inside a fade spreads its time
- * unevenly over the pixels: the x of `fraction` of the fade's time, from the
- * beats, held to the drawn width.
- */
-function beatsXAt(
-  scale: FadePixelScale,
-  from: number,
-  to: number,
-  width: number
-): ((fraction: number) => number) | undefined {
-  if (scale.scaleMode !== 'beats') return undefined;
-  const { secondsToBeat } = scale._songTempo();
-  const first = secondsToBeat(from);
-  const span = secondsToBeat(to) - first;
-  if (!(span > 0)) return undefined;
-  return (fraction) => ((secondsToBeat(from + fraction * (to - from)) - first) / span) * width;
-}
-
-/**
- * The drawn widths of the clip's fades, at the lengths they play at: in time
- * mode core's `clipFadePixelWidths`, the widths React's `Clip` draws; in beats
- * mode from the beats of each fade's two ends.
- */
-export function clipFadeWidths(
-  scale: FadePixelScale,
-  clip: Pick<ClipFadeSource, 'start' | 'duration' | 'fadeIn' | 'fadeOut'>
-): { fadeIn: number; fadeOut: number } {
-  if (scale.scaleMode !== 'beats') {
-    return clipFadePixelWidths(
-      clip.duration,
-      clip.fadeIn,
-      clip.fadeOut,
-      scale.effectiveSampleRate,
-      scale.renderSamplesPerPixel
-    );
-  }
-  const lengths = clipFadeLengths(clip.duration, clip.fadeIn, clip.fadeOut);
-  const end = clip.start + clip.duration;
-  return {
-    fadeIn:
-      lengths.fadeIn > 0 ? beatsPixelsBetween(scale, clip.start, clip.start + lengths.fadeIn) : 0,
-    fadeOut: lengths.fadeOut > 0 ? beatsPixelsBetween(scale, end - lengths.fadeOut, end) : 0,
-  };
-}
-
 function fadeSvg(
   side: 'fadeIn' | 'fadeOut',
-  width: number,
+  { width, xAt }: DrawnFade,
   top: number,
   height: number,
   fade: Fade | null | undefined,
-  gain: number,
-  xAt: ((fraction: number) => number) | undefined
+  gain: number
 ): TemplateResult {
   const paths = fadeCurvePaths({
     width,
@@ -144,34 +77,11 @@ export function renderClipFades(
   height: number
 ): TemplateResult | typeof nothing {
   if (!(height > 0)) return nothing;
-  const widths = clipFadeWidths(scale, clip);
+  const drawn = drawnClipFades(clip, scale._axis);
   const gain = clip.gain ?? 1;
-  const lengths = clipFadeLengths(clip.duration, clip.fadeIn, clip.fadeOut);
-  const end = clip.start + clip.duration;
-  const fadeIn =
-    widths.fadeIn >= 1
-      ? fadeSvg(
-          'fadeIn',
-          widths.fadeIn,
-          top,
-          height,
-          clip.fadeIn,
-          gain,
-          beatsXAt(scale, clip.start, clip.start + lengths.fadeIn, widths.fadeIn)
-        )
-      : nothing;
-  const fadeOut =
-    widths.fadeOut >= 1
-      ? fadeSvg(
-          'fadeOut',
-          widths.fadeOut,
-          top,
-          height,
-          clip.fadeOut,
-          gain,
-          beatsXAt(scale, end - lengths.fadeOut, end, widths.fadeOut)
-        )
-      : nothing;
+  const [fadeIn, fadeOut] = (['fadeIn', 'fadeOut'] as const).map((side) =>
+    drawn[side].width >= 1 ? fadeSvg(side, drawn[side], top, height, clip[side], gain) : nothing
+  );
   if (fadeIn === nothing && fadeOut === nothing) return nothing;
   return html`${fadeIn}${fadeOut}`;
 }
@@ -190,15 +100,11 @@ export function previewClipFades(
   start: number,
   duration: number
 ): void {
-  const widths = clipFadeWidths(scale, {
-    start,
-    duration,
-    fadeIn: clip.fadeIn,
-    fadeOut: clip.fadeOut,
-  });
+  const { fadeIn, fadeOut } = clip;
+  const drawn = drawnClipFades({ start, duration, fadeIn, fadeOut }, scale._axis);
   for (const [side, width] of [
-    ['in', widths.fadeIn],
-    ['out', widths.fadeOut],
+    ['in', drawn.fadeIn.width],
+    ['out', drawn.fadeOut.width],
   ] as const) {
     const drawing = container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`);
     if (!drawing) continue;

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { forcedColors, restoreMatchMedia } from './helpers/forced-colors';
 import type { DawRulerElement } from '../elements/daw-ruler';
 import { DEFAULT_TIMESCALE_HEIGHT } from '@waveform-playlist/core';
+import { drawnSong } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../elements/daw-ruler');
@@ -105,7 +106,7 @@ function ticksAt(strokes: Stroke[], x: number) {
 /** 10 hours at 128 samples per pixel, scrolled to its last two chunks. */
 const TEN_HOURS_AT_THE_END = {
   duration: 36_000,
-  samplesPerPixel: 128,
+  ...drawnSong({ timebase: 'seconds', samplesPerPixel: 128 }),
   visibleStart: 13_498_000,
   visibleEnd: 13_500_000,
 };
@@ -131,8 +132,11 @@ describe('DawRulerElement', () => {
 
   it('has default property values', () => {
     const el = document.createElement('daw-ruler');
-    expect(el.samplesPerPixel).toBe(1024);
-    expect(el.sampleRate).toBe(48000);
+    expect(el.axis).toMatchObject({
+      timebase: 'seconds',
+      samplesPerPixel: 1024,
+      sampleRate: 48000,
+    });
     expect(el.duration).toBe(0);
     expect(el.rulerHeight).toBe(DEFAULT_TIMESCALE_HEIGHT);
     expect(el.visibleStart).toBe(0);
@@ -140,10 +144,31 @@ describe('DawRulerElement', () => {
   });
 });
 
+describe('<daw-ruler> of minutes over even bars', () => {
+  it('has the seconds where the song has them', async () => {
+    mockCanvasContext();
+    // 200 px to a beat: a second is 400 px at 120 bpm and 200 px from beat 2 (1 s).
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    const song = drawnSong({ tempos, ticksPerPixel: 4.8 });
+    const el = await mountRuler({ duration: 4, ...song, visibleStart: 0, visibleEnd: 1000 });
+    const at = new Map(labelSpans(el).map((span) => [span.textContent!.trim(), leftOf(span)]));
+    const second = (n: number) =>
+      [...at].find(([text]) => new RegExp(`0:0?${n}(\\.0+)?$`).test(text))![1];
+    expect(second(2) - second(1)).toBe(200);
+    expect(second(3) - second(2)).toBe(200);
+  });
+});
+
 describe('<daw-ruler> draws only the visible chunks', () => {
   it.each([
     ['a duration of 1e300 s at the default zoom', { duration: 1e300 }],
-    ['a duration of 1e300 s in one pixel', { duration: 1e300, samplesPerPixel: 1e305 }],
+    [
+      'a duration of 1e300 s in one pixel',
+      { duration: 1e300, ...drawnSong({ timebase: 'seconds', samplesPerPixel: 1e305 }) },
+    ],
   ])('renders %s with at most 3 canvases', async (_name, props) => {
     mockCanvasContext();
     const el = await mountRuler(props);
@@ -175,7 +200,7 @@ describe('<daw-ruler> draws only the visible chunks', () => {
     const el = await mountRuler({
       scaleMode: 'beats',
       totalWidth: 6500,
-      ticksPerPixel: 4,
+      ...drawnSong({ ticksPerPixel: 4 }),
       visibleStart: 5000,
       visibleEnd: 7000,
     });
@@ -214,7 +239,7 @@ describe('<daw-ruler> draws only the visible chunks', () => {
     // before the end of chunk 1. Chunk 2 is not rendered.
     const el = await mountRuler({
       duration: 600,
-      samplesPerPixel: 512,
+      ...drawnSong({ timebase: 'seconds', samplesPerPixel: 512 }),
       visibleStart: 1000,
       visibleEnd: 2000,
     });
@@ -419,7 +444,7 @@ describe('<daw-ruler> ticks', () => {
     await mountRuler({
       scaleMode: 'beats',
       totalWidth: 3000,
-      ticksPerPixel: 4,
+      ...drawnSong({ ticksPerPixel: 4 }),
       visibleStart: 1000,
       visibleEnd: 2500,
     });

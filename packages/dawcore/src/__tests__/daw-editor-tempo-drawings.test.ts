@@ -17,6 +17,7 @@ import {
   tick,
 } from './helpers/editor-harness';
 import { temposOf } from './helpers/song-tempo';
+import { evenBars, ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../index');
@@ -48,7 +49,7 @@ async function mounted({ start = 0, offset = 0 } = {}) {
     adapter: makeFakeAdapter({ sampleRate: 48000 }).adapter,
     before: (e) => void stubPeakPipeline(e),
   });
-  Object.assign(editor, { scaleMode: 'beats', bpm: 120, ticksPerPixel: 4 });
+  Object.assign(editor, { bpm: 120, ...evenBars(4) });
   setTempo(editor, 60);
   const times = { start, offset, duration: 2, sourceDuration: 3 };
   const midiNotes = [{ midi: 60, name: 'C4', startBeat: 2, durationBeats: 0.2, velocity: 1 }];
@@ -103,7 +104,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     await settled();
     expect(roll().pixelAtBeat).toBe(last);
     const changes = [
-      () => (editor.ticksPerPixel = 8),
+      () => (editor.samplesPerPixel = ticksZoom(8)),
       () => editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 90 }], meters: [] }),
       () => editor.arrangement.trimClip(notes.id, 'right', -0.5),
     ];
@@ -311,7 +312,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
     /** Drags the clip at `start` by `px`; its box while it is held, and after the drop. */
     async function dragged(grip: string, start: number, px: number, samplesPerPixel: number) {
       const { editor, notes, roll, settled } = await mounted({ start });
-      const time = { scaleMode: 'temporal', samplesPerPixel };
+      const time = { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel };
       Object.assign(editor, { interactiveClips: true, clipHeaders: true, ...time });
       await settled();
       const box = () => editor.shadowRoot.querySelector(`[data-clip-option="${notes.id}"]`);
@@ -344,7 +345,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
 
     it('to the pixel, of an audio clip that is moved over even bars', async () => {
       const { editor, audio, settled } = await mounted({ start: 2 / 1920 });
-      const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
+      const view = { interactiveClips: true, clipHeaders: true, samplesPerPixel: ticksZoom(4.3) };
       Object.assign(editor, view);
       editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 120 }], meters: [] });
       await settled();
@@ -377,7 +378,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
       'with its fades, of an audio clip held by %s over even bars',
       async (grip) => {
         const { editor, audio, settled } = await mounted({ start: 2 / 1920, offset: 0.5 });
-        const view = { interactiveClips: true, clipHeaders: true, ticksPerPixel: 4.3 };
+        const view = { interactiveClips: true, clipHeaders: true, samplesPerPixel: ticksZoom(4.3) };
         Object.assign(editor, view);
         const track = editor.arrangement
           .getTracks()
@@ -442,7 +443,7 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
       adapter: null,
       before: (e) => void stubPeakPipeline(e),
     });
-    Object.assign(editor, { scaleMode: 'beats', ticksPerPixel: 4 });
+    Object.assign(editor, { ...evenBars(4) });
     editor.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 120 }], meters: [] });
     const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }];
     const clip = createMidiClip({ ...times, midiNotes });
@@ -456,14 +457,14 @@ describe('<daw-editor>: notes and a spectrogram under a changing tempo', () => {
 
   it("draw the beats by the song's tempo in time mode", async () => {
     const { editor, roll, settled } = await mounted();
-    Object.assign(editor, { scaleMode: 'temporal', samplesPerPixel: 480 });
+    Object.assign(editor, { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel: 480 });
     await settled();
     expect([0, 1, 2].map(roll().pixelAtBeat!)).toEqual([0, 50, 150]);
   });
 
-  it('have no segments in time mode', async () => {
+  it('have no segments on even time', async () => {
     const { editor, spectrogram, settled } = await mounted();
-    Object.assign(editor, { scaleMode: 'temporal' });
+    editor.timelineAxis = 'time';
     await settled();
     expect(spectrogram().segments).toBeUndefined();
   });

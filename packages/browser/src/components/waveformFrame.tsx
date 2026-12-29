@@ -28,7 +28,7 @@ import {
   type WaveformViewInfo,
   type WaveformTheme,
 } from '@waveform-playlist/ui-components';
-import { usePlaybackControls, useAudioSettings, useZoom } from '../contexts/providerContexts';
+import { usePlaybackControls, useTimelineAxis } from '../contexts/providerContexts';
 import {
   useSelectionDrag,
   AutomaticScrollFlag,
@@ -174,12 +174,11 @@ export function useWaveformFrame({
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
   const { registerScrollContainer, getViewNumber } = usePlaybackControls();
-  const { sampleRate } = useAudioSettings();
   const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = viewOptions;
   // The strip exists when a part is drawn in it: rendering the timescale (or
   // the loop region) is the one switch, and the timescale part says how tall.
   const timeScaleHeight = parts.timescaleHeight;
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
   // Stable while its inputs are (both are), so React does not detach and
   // attach the element on each render. The registration's removal is the
@@ -209,7 +208,7 @@ export function useWaveformFrame({
     [getViewNumber]
   );
 
-  const tracksFullWidth = Math.floor((displayDuration * sampleRate) / samplesPerPixel);
+  const tracksFullWidth = Math.floor(axis.pixelAtSeconds(displayDuration));
 
   const {
     isSelecting,
@@ -217,17 +216,16 @@ export function useWaveformFrame({
     handleRulerMouseDown,
     preview: selectionPreview,
     automaticScrollRef,
-  } = useSelectionDrag({ samplesPerPixel, sampleRate, onRelease });
+  } = useSelectionDrag({ axis, onRelease });
 
   // The one publication of what a view draws with (#689): the options of
-  // `<WaveformViewOptions>`, resolved by the root, with the zoom, the sample
-  // rate and the strip height. Memoized so that its readers (every channel,
+  // `<WaveformViewOptions>`, resolved by the root, with the axis and the
+  // strip height. Memoized so that its readers (every channel,
   // the timescale, the playhead) are not re-rendered by a render of the root
   // that changed none of it.
   const viewInfo = useMemo<WaveformViewInfo>(
     () => ({
-      samplesPerPixel,
-      sampleRate,
+      axis,
       waveHeight,
       timeScaleHeight,
       barWidth,
@@ -235,16 +233,7 @@ export function useWaveformFrame({
       roundedBars,
       progressBarWidth,
     }),
-    [
-      samplesPerPixel,
-      sampleRate,
-      waveHeight,
-      timeScaleHeight,
-      barWidth,
-      barGap,
-      roundedBars,
-      progressBarWidth,
-    ]
+    [axis, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth]
   );
 
   const extent = useMemo<WaveformExtentValue>(

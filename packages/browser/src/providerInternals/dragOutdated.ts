@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/abstract';
-import { isElementShown } from '@waveform-playlist/core';
+import { isElementShown, isMovedOnAxis, type TimelineAxis } from '@waveform-playlist/core';
+import { drawsClipsAlike } from '../utils/axisSamples';
 import type { DragGuard } from './dragGuard';
 
 /**
@@ -10,16 +11,22 @@ import type { DragGuard } from './dragGuard';
  */
 
 /**
- * Calls `cancel` in the commit that draws another zoom: what is held was measured
- * in pixels of the old one, and is not painted at the new one.
+ * Calls `onMoved` in the commit that draws another zoom, or even bars at other tempos:
+ * what is held was measured in pixels of the axis `before`, and is not painted on the new
+ * one. A tempo moves only what is over it, which `isMoved` tells for something at a time.
  */
-export function useCancelOnZoom(samplesPerPixel: number, cancel: () => void): void {
-  const drawnZoomRef = useRef(samplesPerPixel);
+export function useAxisChange(
+  axis: TimelineAxis,
+  onMoved: (isMoved: (clip: { start: number; duration: number }) => boolean) => void
+): void {
+  const drawnRef = useRef(axis);
   useLayoutEffect(() => {
-    if (drawnZoomRef.current === samplesPerPixel) return;
-    drawnZoomRef.current = samplesPerPixel;
-    cancel();
-  }, [samplesPerPixel, cancel]);
+    const before = drawnRef.current;
+    if (before === axis) return;
+    drawnRef.current = axis;
+    if (drawsClipsAlike(before, axis)) return;
+    onMoved((clip) => isMovedOnAxis(clip, before, axis));
+  }, [axis, onMoved]);
 }
 
 /** The element of a drag's source: the draggable of `@dnd-kit/dom` has it, the abstract one not. */

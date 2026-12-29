@@ -7,6 +7,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Playhead, PlayheadWithMarker, type PlayheadProps } from '../components/Playhead';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();
@@ -18,8 +19,7 @@ const props = (overrides: Partial<PlayheadProps> = {}): PlayheadProps => ({
   color: '#3a8838',
   isPlaying: false,
   visualTimeRef: { current: 2.03 },
-  samplesPerPixel: 100,
-  sampleRate: 1000,
+  axis: evenTime(100, 1000),
   ...overrides,
 });
 

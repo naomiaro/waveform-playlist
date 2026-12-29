@@ -22,6 +22,7 @@ import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { SongBeats } from './helpers/songBeats';
 import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
+import { evenTime } from './helpers/evenTime';
 
 // TimeScale reads its tick colour from the theme.
 const Themed: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -506,10 +507,9 @@ describe('TimeScale', () => {
 
 // These tests count pixels at 48 px per second (48000 Hz, 1000 samples per
 // pixel), given here: the context's fallback is the editors' default zoom, 1024.
+const AXIS_48_PX = evenTime();
 const At48PxPerSecond: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <WaveformViewInfoContext
-    value={{ ...viewInfoDefaults, samplesPerPixel: 1000, sampleRate: 48000 }}
-  >
+  <WaveformViewInfoContext value={{ ...viewInfoDefaults, axis: AXIS_48_PX }}>
     {children}
   </WaveformViewInfoContext>
 );

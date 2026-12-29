@@ -10,8 +10,7 @@ import {
 import { useDevicePixelRatio, useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   usePlaybackRefs,
   useIsPlaying,
 } from '../contexts/providerContexts';
@@ -70,10 +69,9 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
   // Subscribed for the re-render only: the resting-position effect below
   // reads the refs.
   useCurrentTime();
-  const { sampleRate } = useAudioSettings();
   // The view option, published by the root (#689).
   const { progressBarWidth } = useWaveformViewInfo();
-  const { samplesPerPixel } = useZoom();
+  const { pixelAtSeconds } = useTimelineAxis();
   // A change of the ratio (zoom, another screen) places a resting line again.
   const devicePixelRatio = useDevicePixelRatio();
 
@@ -87,15 +85,12 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
   // Register per-frame callback during playback
   useEffect(() => {
     if (isPlaying) {
-      registerFrameCallback(
-        frameCallbackId,
-        ({ visualTime, sampleRate: sr, samplesPerPixel: spp }) => {
-          if (playheadRef.current) {
-            const px = snapToDevicePixel((visualTime * sr) / spp, devicePixelRatio);
-            playheadRef.current.style.transform = `translate3d(${px}px, 0, 0)`;
-          }
+      registerFrameCallback(frameCallbackId, ({ visualTime, axis }) => {
+        if (playheadRef.current) {
+          const px = snapToDevicePixel(axis.pixelAtSeconds(visualTime), devicePixelRatio);
+          playheadRef.current.style.transform = `translate3d(${px}px, 0, 0)`;
         }
-      );
+      });
     }
     return () => unregisterFrameCallback(frameCallbackId);
   }, [
@@ -112,7 +107,7 @@ export const AnimatedPlayhead: React.FC<AnimatedPlayheadProps> = ({
   useEffect(() => {
     if (!isPlaying && playheadRef.current) {
       const time = visualTimeRef.current;
-      const position = snapToDevicePixel((time * sampleRate) / samplesPerPixel, devicePixelRatio);
+      const position = snapToDevicePixel(pixelAtSeconds(time), devicePixelRatio);
       playheadRef.current.style.transform = `translate3d(${position}px, 0, 0)`;
     }
   });

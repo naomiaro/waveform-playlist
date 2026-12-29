@@ -6,6 +6,7 @@ import {
   playheadEdgeCss,
   snapToDevicePixel,
   snapWidthToDevicePixel,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
 import { useDevicePixelRatio } from '../contexts/DevicePixelRatio';
 
@@ -56,7 +57,7 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
 /**
  * Props passed to a `renderPlayhead` function (and taken by `Playhead` and
  * `PlayheadWithMarker`).
- * The same seven under `WebAudioProvider` and
+ * The same six under `WebAudioProvider` and
  * `MediaElementProvider`. The raw playback position is not a prop: a playhead
  * that needs it calls `usePlaybackRefs()` from `@waveform-playlist/browser`
  * and reads `currentTimeRef`. Engine values (`getPlaybackTime`,
@@ -87,10 +88,8 @@ export interface PlayheadProps {
    * the progress fill.
    */
   visualTimeRef: React.RefObject<number>;
-  /** Samples per pixel - for converting time to pixels */
-  samplesPerPixel: number;
-  /** Sample rate - for converting time to pixels */
-  sampleRate: number;
+  /** Where times and beats are drawn: `axis.pixelAtSeconds(seconds)` is the pixel of a time. */
+  axis: TimelineAxis;
 }
 
 /**
@@ -170,8 +169,7 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
   edgeColor,
   isPlaying,
   visualTimeRef,
-  samplesPerPixel,
-  sampleRate,
+  axis,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
@@ -192,7 +190,7 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         // usePlaybackRefs().currentTimeRef. The provider updates it on every
         // frame of playback and on seek, pause and stop.
         const time = visualTimeRef.current;
-        const pos = snapToDevicePixel((time * sampleRate) / samplesPerPixel, devicePixelRatio);
+        const pos = snapToDevicePixel(axis.pixelAtSeconds(time), devicePixelRatio);
         containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;
       }
 
@@ -213,13 +211,13 @@ export const PlayheadWithMarker: React.FC<PlayheadProps> = ({
         animationFrameRef.current = null;
       }
     };
-  }, [isPlaying, sampleRate, samplesPerPixel, visualTimeRef, devicePixelRatio]);
+  }, [isPlaying, axis, visualTimeRef, devicePixelRatio]);
 
   // Update position when stopped (for seeks)
   useEffect(() => {
     if (!isPlaying && containerRef.current) {
       const time = visualTimeRef.current;
-      const pos = snapToDevicePixel((time * sampleRate) / samplesPerPixel, devicePixelRatio);
+      const pos = snapToDevicePixel(axis.pixelAtSeconds(time), devicePixelRatio);
       containerRef.current.style.transform = `translate3d(${pos}px, 0, 0)`;
     }
   });

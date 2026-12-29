@@ -9,12 +9,9 @@
  * edit elsewhere let the drag go on; its release applies to the arrangement
  * as it is then.
  */
-import { beatOfUnits } from '@waveform-playlist/core';
-import type { ClipId, TrackId } from '@waveform-playlist/core';
+import { isMovedOnAxis, isSameZoom } from '@waveform-playlist/core';
+import type { ClipId, TimelineAxis, TrackClip, TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { EVEN_SECONDS } from '../workers/tempoSteps';
-import type { DrawnTimes, TempoEdge } from '../workers/tempoSteps';
-import type { BeatView } from '../utils/beat-view';
 
 /** A clip drag (past the threshold, or a finger's hold), with the clip's bounds when it started. */
 export interface DraggedClip {
@@ -32,50 +29,24 @@ export interface DraggedTrack {
   order: readonly string[];
 }
 
-/**
- * True when a beat under a clip is at another time than when its drag started:
- * the tempo changed there, so its box is another one. Not after a tempo change
- * past the clip's end, nor after one of the meter, which move nothing of it; nor
- * for the same tempo from another formula, which differs in the last digits.
- */
-export function tempoChanged(
-  edges: readonly TempoEdge[],
-  beatToSeconds: (beat: number) => number
-): boolean {
-  return edges.some(
-    ({ units, seconds }) => !(Math.abs(beatToSeconds(beatOfUnits(units)) - seconds) <= EVEN_SECONDS)
-  );
-}
-
 /** What a pixel of the timeline is measured by. */
 export interface ZoomHost {
-  readonly scaleMode: 'temporal' | 'beats';
-  readonly ticksPerPixel: number;
-  readonly renderSamplesPerPixel: number;
+  readonly _axis: TimelineAxis;
 }
 
-/** What the box of a clip is measured by. */
-export interface ClipBoxHost extends ZoomHost, BeatView {
-  /** The times of the beats under a clip in beats mode, from its start to its end
-   *  and where the tempo can change between; none in time mode. */
-  _tempoUnder(clip: DrawnTimes): readonly TempoEdge[];
-}
-
-/** What a pixel of the timeline is now. */
-const zoomOf = ({ scaleMode, ticksPerPixel, renderSamplesPerPixel }: ZoomHost): string =>
-  `${scaleMode} ${scaleMode === 'beats' ? ticksPerPixel : renderSamplesPerPixel}`;
+/** The times a clip's box is drawn from. */
+export type DrawnTimes = Pick<TrackClip, 'start' | 'duration'>;
 
 /** A question to ask later: is a pixel of the timeline another stretch of it now? */
 export function watchZoom(host: ZoomHost): () => boolean {
-  const zoom = zoomOf(host);
-  return () => zoomOf(host) !== zoom;
+  const axis = host._axis;
+  return () => !isSameZoom(axis, host._axis);
 }
 
-/** A question to ask later: is the clip's box another one now, by the zoom or by the tempo under it? */
-export function watchClipBox(host: ClipBoxHost, clip: DrawnTimes): () => boolean {
-  const isZoomed = watchZoom(host);
-  const tempo = host._tempoUnder(clip);
-  return () => isZoomed() || tempoChanged(tempo, host._songTempo().beatToSeconds);
+/** A question to ask later: is the clip's box another one now (core's `isMovedOnAxis`)? */
+export function watchClipBox(host: ZoomHost, clip: DrawnTimes): () => boolean {
+  const axis = host._axis;
+  return () => isMovedOnAxis(clip, axis, host._axis);
 }
 
 /** True when the dragged track is gone or the order of the tracks is not the one the drag started with. */

@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { evenBars } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../elements/daw-audio-clip');
@@ -78,36 +79,24 @@ describe('_totalWidth: the endless timeline (temporal mode, #851)', () => {
     editor.remove();
   });
 
-  it('in beats mode is 32 bars wide at least', () => {
+  it('is as wide on even bars with nothing on the timeline', () => {
     const editor = setupEditor({ viewportWidth: 800 });
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     editor._duration = 0;
-    // 128 beats of 960 ticks, 24 to a pixel.
-    expect(editor._totalWidth).toBe(5120);
-    editor.remove();
-  });
-
-  it('in beats mode runs past the 32-bar floor in pixels of the beat scale', () => {
-    const editor = setupEditor({ viewportWidth: 20000 });
-    editor.scaleMode = 'beats';
-    editor._duration = 0;
-    const [num] = editor.timeSignature;
-    const floor = Math.ceil((32 * num * 960) / editor.ticksPerPixel);
-    expect(editor._totalWidth).toBe(Math.max(floor, 60000));
+    expect(editor._totalWidth).toBe(2400);
     editor.remove();
   });
 
   it("in beats mode follows the playhead on the beat scale, at the editor's tempo", () => {
     const editor = setupEditor({ viewportWidth: 800 });
-    editor.scaleMode = 'beats';
-    editor.bpm = 60; // one beat a second: a tick is 1/960 s
+    Object.assign(editor, evenBars());
+    editor.bpm = 60; // one beat a second
     editor._duration = 0;
     const [num] = editor.timeSignature;
-    const tpp = editor.ticksPerPixel;
-    const floor = Math.ceil((32 * num * 960) / tpp);
+    const floor = 32 * num * 40; // 40 px a beat
     // The playhead 2000 px of the beat scale past the 32-bar floor.
     const playheadPx = floor + 2000;
-    editor._followPlayheadReach((playheadPx * tpp) / 960);
+    editor._followPlayheadReach(playheadPx / 40);
     expect(editor._totalWidth).toBe((Math.floor(playheadPx / 800) + 2) * 800);
     editor.remove();
   });

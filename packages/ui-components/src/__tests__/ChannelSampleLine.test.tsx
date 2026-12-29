@@ -154,3 +154,67 @@ describe('Channel at the closest zooms', () => {
     expect(drawn[0].of('stroke')).toHaveLength(1);
   });
 });
+
+describe('Channel in segments', () => {
+  // Four pixels: two of one peak each, then one peak over the other two.
+  const stretches = [
+    { start: 0, end: 2, pixelStart: 0, pixelEnd: 2 },
+    { start: 2, end: 3, pixelStart: 2, pixelEnd: 4 },
+  ];
+  const levels = new Int16Array([0.25, 0.5, 1].flatMap((l) => [-l * 32768, l * 32767]));
+  const bars = { ...props, data: levels, lineSamplesPerPixel: undefined, segments: stretches };
+
+  it('draws under each pixel the peaks of its stretch', () => {
+    render(<Channel {...bars} drawMode="normal" />);
+    const rects = drawn[0].of('fillRect').map(({ args }) => args);
+    expect(rects.map(([x]) => x)).toEqual([0, 1, 2, 3]);
+    expect(rects.map(([, , , height]) => Math.round(height))).toEqual([20, 40, 80, 80]);
+  });
+
+  it('draws again when only the segments change', () => {
+    const { rerender } = render(<Channel {...bars} drawMode="normal" />);
+    const before = drawn[0].of('fillRect').length;
+    rerender(<Channel {...bars} drawMode="normal" segments={[...stretches]} />);
+    expect(drawn[0].of('fillRect')).toHaveLength(2 * before);
+  });
+
+  // Four samples to a pixel, then one.
+  const samples = {
+    ...props,
+    data: pairs(0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0.5, 0),
+    segments: [
+      { start: 0, end: 8, pixelStart: 0, pixelEnd: 2 },
+      { start: 8, end: 10, pixelStart: 2, pixelEnd: 4 },
+    ],
+  };
+
+  it('draws a line only where the samples are close enough', () => {
+    render(<Channel {...samples} drawMode="normal" />);
+    const xs = drawn[0].of('fillRect').map(({ args }) => args[0]);
+    expect(xs.every((x) => x < 2)).toBe(true);
+    expect(points(drawn[0])).toEqual([
+      [2, 40],
+      [3, 20],
+      [4, 40],
+    ]);
+  });
+
+  it.each([false, true])('cuts the line out of what is painted there, rounded: %s', (rounded) => {
+    render(<Channel {...samples} drawMode="inverted" roundedBars={rounded} />);
+    const { calls, of } = drawn[0];
+    expect(of('stroke')).toMatchObject([{ composite: 'destination-out', paint: '#000' }]);
+    const painted = of(rounded ? 'fill' : 'fillRect');
+    if (!rounded) {
+      expect(painted.map(({ args }) => args).slice(-2)).toEqual([
+        [2, 0, 1, 80],
+        [3, 0, 1, 80],
+      ]);
+    }
+    expect(calls.lastIndexOf(last(painted))).toBeLessThan(calls.indexOf(of('stroke')[0]));
+  });
+
+  it('reaches the channel through SmartChannel', () => {
+    render(<SmartChannel index={0} data={levels} bits={16} length={4} segments={stretches} />);
+    expect(drawn[0].of('fillRect').some(({ args }) => args[0] === 3)).toBe(true);
+  });
+});

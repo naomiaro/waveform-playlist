@@ -21,6 +21,7 @@ import { DragDropProvider, useDraggable } from '@dnd-kit/react';
 import { Accessibility, DragDropManager } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
 import { Clip } from '../components/Clip';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -44,7 +45,7 @@ function clip({ id, showHeader = true, isPlaceholder = false }: ClipOptions) {
       name={`Clip ${id}`}
       startSample={0}
       durationSamples={48000}
-      samplesPerPixel={100}
+      axis={evenTime(100)}
       showHeader={showHeader}
       isPlaceholder={isPlaceholder}
     />
@@ -182,7 +183,7 @@ describe('a clip under a drag provider that keeps dnd-kit’s Accessibility plug
           name="Clip a"
           startSample={0}
           durationSamples={48000}
-          samplesPerPixel={100}
+          axis={evenTime(100)}
           showHeader
           disableHeaderDrag={dragOff}
         />

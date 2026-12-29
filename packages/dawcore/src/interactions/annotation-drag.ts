@@ -5,9 +5,11 @@ import {
   isElementShown,
   isPastDragThreshold,
   moveAnnotationEdgeDrag,
+  secondsMoved,
   renamedAnnotationEdgeDrag,
   startAnnotationEdgeDrag,
   storedAnnotationEdgeDrag,
+  type MusicalTime,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
@@ -17,25 +19,21 @@ import type {
   AnnotationProblem,
   SongTempo,
   SnapTo,
-  MeterChange,
 } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import { trackOwner, warnRefusedWrite } from '../annotations/track-annotations';
 import { listProblem } from '../annotations/track-patch';
 import { watchZoom, type ZoomHost } from './drag-watch';
 import { listenForPress } from './press-listeners';
-import { beatAtPixel } from '../utils/beat-view';
 import { isSnapping, snapSecondsAt, beatSnapOf } from './snap-position';
 import { TouchHold, waitsForHold } from './touch-hold';
 
 export interface AnnotationDragHost extends ZoomHost {
-  effectiveSampleRate: number;
-  /** The time ruler's zoom, for `'smart'` in time mode. */
-  samplesPerPixel: number;
+  readonly scaleMode: 'temporal' | 'beats';
+  readonly _musicalTime: MusicalTime;
   snapTo: SnapTo;
   /** A finger holds before it drags an edge. */
   readonly touchOptimized: boolean;
-  readonly _meters: readonly MeterChange[];
   _songTempo(): SongTempo;
   /** An edge drag on `track` ended: what it wrote is committed now (#1295). */
   _annotationDragEnded(track: DawAnnotationTrackElement): void;
@@ -330,11 +328,12 @@ export class AnnotationDragHandler {
   private _move(drag: DragState, deltaPx: number): void {
     const host = this._host;
     const { edges } = drag;
+    const { timebase, beatAtPixel } = host._axis;
     const move: AnnotationEdgeDragMove = {
       by: {
-        seconds: (deltaPx * host.renderSamplesPerPixel) / host.effectiveSampleRate,
-        // Beats mode is even in beats; time mode goes through the seconds.
-        beats: host.scaleMode === 'beats' ? beatAtPixel(deltaPx, host) : undefined,
+        seconds: secondsMoved(host._axis, edges.from.seconds, deltaPx),
+        // Even bars are even in beats; even time goes through the seconds.
+        beats: timebase === 'beats' ? beatAtPixel(deltaPx) : undefined,
       },
       tempo: this._host._songTempo(),
       // Snapped in both modes. The timeline has no end (#851): no `duration`.

@@ -12,6 +12,7 @@ import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { AnnotationTabStopContext } from '../contexts/providerContexts';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
+import { evenTime } from './helpers/evenTime';
 
 const ANNOTATIONS: AnnotationData[] = ['a', 'b', 'c', 'd'].map((id, i) => ({
   id,
@@ -36,8 +37,7 @@ const Widget: React.FC<WidgetProps> = ({ name, store, ...rest }) => {
     duration: 10,
     linkEndpoints: false,
     editable: true,
-    samplesPerPixel: 1000,
-    sampleRate: 44100,
+    axis: evenTime(1000, 44100),
     ...rest,
   });
   return (
@@ -137,8 +137,7 @@ const StoreWidget: React.FC<{ store: AnnotationStore; activeAnnotationId?: strin
     onActiveAnnotationChange: () => {},
     duration: 10,
     linkEndpoints: false,
-    samplesPerPixel: 1000,
-    sampleRate: 44100,
+    axis: evenTime(1000, 44100),
   });
   return (
     <div role="listbox" aria-label="lane" onKeyDown={onKeyDown} onFocus={onFocus}>

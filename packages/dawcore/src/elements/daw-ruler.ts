@@ -1,22 +1,19 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
-  meterUnits,
-  BEAT_UNITS_PER_QUARTER,
   MAX_CANVAS_WIDTH,
   FORCED_SYSTEM_COLORS,
   computeTimeTicks,
   getVisibleChunkIndices,
   initialVisibleRange,
   DEFAULT_TIMESCALE_HEIGHT,
-  DEFAULT_SAMPLE_RATE,
-  DEFAULT_SAMPLES_PER_PIXEL,
   RULER_MINOR_TICK_ALPHA,
   rulerTickHeight,
+  timeGrid,
 } from '@waveform-playlist/core';
-import type { MeterChange, TickType } from '@waveform-playlist/core';
-import { unitsPerPixel } from '../utils/beat-view';
-import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import type { MusicalTime, TickType, TimelineAxis } from '@waveform-playlist/core';
+import { DEFAULT_AXIS, NO_MUSICAL_TIME } from '../utils/default-axis';
+import { getCachedMusicalTicks, songGridOf } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
@@ -44,15 +41,13 @@ export class DawRulerElement extends LitElement {
   private _dpr = new DevicePixelRatioController(this);
   /** Forced colours, followed: a change redraws the ticks in the system text colour. */
   private _forcedColors = new ForcedColorsController(this);
-  @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-  @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
+  /** Where the timeline's places are: the zoom, and what is evenly spaced. */
+  @property({ attribute: false }) axis: TimelineAxis = DEFAULT_AXIS;
+  /** The song's tempos and time signatures. The axis is made for the same ones. */
+  @property({ attribute: false }) musicalTime: MusicalTime = NO_MUSICAL_TIME;
   @property({ type: Number, attribute: false }) duration = 0;
   @property({ type: Number, attribute: false }) rulerHeight = DEFAULT_TIMESCALE_HEIGHT;
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
-  @property({ type: Number, attribute: false }) ticksPerPixel = 4;
-  @property({ attribute: false }) meterEntries: readonly MeterChange[] = [
-    { beat: 0, numerator: 4, denominator: 4 },
-  ];
   @property({ type: Number, attribute: false }) totalWidth = 0;
   /** First visible pixel: only the chunks in the visible range are drawn. */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
@@ -129,9 +124,7 @@ export class DawRulerElement extends LitElement {
    */
   private _computeWidth(): number {
     if (this.scaleMode === 'beats') return this.totalWidth;
-    const widthDerivedDuration = (this.totalWidth * this.samplesPerPixel) / this.sampleRate;
-    const effectiveDuration = Math.max(this.duration, widthDerivedDuration);
-    return Math.ceil((effectiveDuration * this.sampleRate) / this.samplesPerPixel);
+    return Math.ceil(Math.max(this.totalWidth, this.axis.pixelAtSeconds(this.duration)));
   }
 
   /** The ticks of the visible chunks, in one call over their range. */
@@ -144,17 +137,14 @@ export class DawRulerElement extends LitElement {
     const charWidth = labelCharWidth();
     if (this.scaleMode === 'beats') {
       return getCachedMusicalTicks({
-        meterEntries: meterUnits(this.meterEntries),
-        ticksPerPixel: unitsPerPixel(this),
+        ...songGridOf(this.musicalTime, this.axis),
         startPixel,
         endPixel,
-        ppqn: BEAT_UNITS_PER_QUARTER,
         labelCharWidth: charWidth,
       }).ticks;
     }
     return computeTimeTicks({
-      samplesPerPixel: this.samplesPerPixel,
-      sampleRate: this.sampleRate,
+      ...timeGrid(this.musicalTime, this.axis),
       width: this._widthX,
       startPixel,
       endPixel,

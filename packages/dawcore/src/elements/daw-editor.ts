@@ -34,6 +34,8 @@ import type {
   ShortcutBindings,
   TrackClip,
   TrackId,
+  TimelineAxis,
+  TimelineAxisKind,
 } from '@waveform-playlist/core';
 import type {
   StoredTrackDescriptor,
@@ -65,14 +67,14 @@ import {
   clipControlsText,
   clipPixelWidth,
   clipTabStop,
+  firstTempoZoom,
   fitTakePeaks,
+  takeSegments,
   isPlayingOrStarting,
   selectedTrackAfterAbsence,
-  beatOfUnits,
   shownPhase,
   storedSelection,
   clipEndUnits,
-  clipSourceSamples,
   clipTimeSeconds,
   clipTimeUnits,
   clipTimelineSamples,
@@ -100,6 +102,7 @@ import {
   SELECTED_TRACK_BAR_WIDTH,
   SELECTED_TRACK_LINE_WIDTH,
   shownValue,
+  timeAxis,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
@@ -128,15 +131,9 @@ import {
 import { PeakPipeline, type PeakSlice } from '../workers/peakPipeline';
 import { audioOf, peaksSourceOf, sourceRateOf, type PeaksSource } from '../workers/peaksSource';
 import { KeptByClip } from '../workers/keptByClip';
-import { segmentsBetween, TempoSteps } from '../workers/tempoSteps';
-import type { DrawnTimes, TempoEdge } from '../workers/tempoSteps';
-import {
-  TICKS_PER_BEAT,
-  pixelAtBeat,
-  pixelAtSeconds,
-  unitsAt,
-  unitsPerPixel,
-} from '../utils/beat-view';
+import { sameValues } from '../workers/segments';
+import type { DrawnTimes } from '../interactions/drag-watch';
+import { registeredBeatsAxis, whenBeatsAxis } from '../utils/beats-axis-registry';
 import { warnCoarsePeaks } from '../workers/coarsePeaks';
 import { PeaksFiles } from '../interactions/peaks-files';
 import {
@@ -193,11 +190,7 @@ import { clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
-import type {
-  ReadonlyRecordingSession,
-  RecordingOptions,
-  SavedTake,
-} from '../controllers/recording-controller';
+import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { clipAudioChanges } from '@dawcore/spectrogram';
@@ -491,7 +484,8 @@ const drawn = (attribute: string, fallback: number, rule: NumberRule): DrawnNumb
   rule,
 });
 const SAMPLES_PER_PIXEL = drawn('samples-per-pixel', DEFAULT_SAMPLES_PER_PIXEL, POSITIVE_RULE);
-const TICKS_PER_PIXEL = drawn('ticks-per-pixel', 24, POSITIVE_RULE);
+/** How long an editor waits for the import of even bars before it says that it is missing. */
+const BEATS_AXIS_WAIT_MS = 5000;
 const CLIP_HEADER_HEIGHT = drawn(
   'clip-header-height',
   DEFAULT_CLIP_HEADER_HEIGHT,
@@ -527,9 +521,6 @@ const ENTERED: unique symbol = Symbol('entered');
 const TRACK_CONTROLS_EXPORTPARTS = TRACK_CONTROLS_PARTS.map(
   (part) => part + ': track-controls-' + part
 ).join(', ');
-
-/** What a clip under a changing tempo is drawn from (`_tempoPeaks`). */
-type TempoPeaks = PeakData & { segments?: ClipSegment[] };
 
 /** The attributes that name a part for a screen reader, and what a blank one is read as. */
 const SPOKEN_LABELS = [
@@ -950,10 +941,9 @@ export class DawEditorElement
     });
   }
   /**
-   * What the timeline draws evenly: time (`'temporal'`) or bars (`'beats'`).
-   * Audio tracks without a `timebase` go by it at a tempo change: in even time
-   * they stay where they are, in even bars they stay on their beats. Changing it
-   * moves nothing.
+   * What the ruler and the grid show: minutes and seconds (`'temporal'`) or bars
+   * and beats (`'beats'`). `'smart'` snaps to it. What is evenly spaced is
+   * `timeline-axis`.
    */
   @property({ attribute: 'scale-mode', noAccessor: true })
   get scaleMode(): 'temporal' | 'beats' {
@@ -962,26 +952,83 @@ export class DawEditorElement
   set scaleMode(value: 'temporal' | 'beats') {
     const old = this._scaleMode;
     this._scaleMode = value;
-    // At once: a tempo set next in the same task goes by it.
-    this._engine?.setAudioTimebase(this._audioTimebase);
     this.requestUpdate('scaleMode', old);
   }
   private _scaleMode: 'temporal' | 'beats' = 'temporal';
+  /**
+   * What the timeline spaces evenly: `'time'` (the default), where bars are narrower
+   * at a faster tempo, or `'beats'`, where every bar is as wide and
+   * `samples-per-pixel` is the zoom at 120 bpm. Even bars need
+   * `import '@dawcore/components/beats-axis'`: until that has run, time is even, and
+   * the editor is drawn again when it has. Any other value is `'time'`, with a
+   * warning. Audio tracks without a `timebase` go by it at a tempo change: with even
+   * time they stay where they are, with even bars on their beats. Changing it moves
+   * nothing.
+   */
+  @property({ attribute: 'timeline-axis', noAccessor: true })
+  get timelineAxis(): 'time' | 'beats' {
+    return this._timelineAxis;
+  }
+  set timelineAxis(given: 'time' | 'beats' | null | undefined) {
+    const old = this._timelineAxis;
+    if (given != null && given !== 'time' && given !== 'beats') {
+      console.warn(
+        `[dawcore] daw-editor: timeline-axis ${shownValue(given)} is not 'time' or 'beats'; time is even.`
+      );
+    }
+    this._timelineAxis = given === 'beats' ? 'beats' : 'time';
+    // At once: a tempo set next in the same task goes by it.
+    this._followAxis();
+    this.requestUpdate('timelineAxis', old);
+  }
+  private _timelineAxis: 'time' | 'beats' = 'time';
+  /** The missing import of even bars is told once. */
+  private _isAxisMissed = false;
+  /** Stops waiting for the import of even bars, and the warning that it is missing. */
+  private _stopAxisWait: (() => void) | null = null;
+  /** Tells the engine what is even, and waits for even bars that are not imported yet. */
+  private _followAxis(): void {
+    this._stopAxisWait?.();
+    this._stopAxisWait = null;
+    this._engine?.setAudioTimebase(this._audioTimebase);
+    if (!this._inPage || this._axisKind.timebase === this._askedTimebase) return;
+    const stop = whenBeatsAxis(() => {
+      this._followAxis();
+      this.requestUpdate('timelineAxis', null);
+    });
+    // Not at once: the import may be the next line of the page.
+    const timer = setTimeout(() => {
+      if (this._isAxisMissed) return;
+      this._isAxisMissed = true;
+      console.warn(
+        '[dawcore] daw-editor: timeline-axis="beats" needs import \'@dawcore/components/beats-axis\'. Until it is imported, time is even.'
+      );
+    }, BEATS_AXIS_WAIT_MS);
+    this._stopAxisWait = () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }
+  private get _askedTimebase(): Timebase {
+    return this._timelineAxis === 'beats' ? 'beats' : 'seconds';
+  }
+  private get _axisKind(): TimelineAxisKind {
+    return (this._timelineAxis === 'beats' && registeredBeatsAxis()) || timeAxis;
+  }
   private get _audioTimebase(): Timebase {
-    return this._scaleMode === 'beats' ? 'beats' : 'seconds';
+    return this._axisKind.timebase;
   }
-  /** The zoom in beats mode, in ticks per pixel, 960 of them to a beat whatever
-   *  the adapter counts in; read as `samplesPerPixel` is (default 24). */
-  @property({ attribute: 'ticks-per-pixel', noAccessor: true, converter: ATTRIBUTE_TEXT })
-  get ticksPerPixel(): number {
-    return this._ticksPerPixel;
+  private _keptAxis: { key: readonly unknown[]; axis: TimelineAxis } | null = null;
+  /** @internal The places of the timeline, for all that is drawn, pointed at and snapped to. */
+  get _axis(): TimelineAxis {
+    const kind = this._axisKind;
+    const { _songTempos: tempos, effectiveSampleRate: sampleRate, samplesPerPixel } = this;
+    const key = [kind, tempos, sampleRate, samplesPerPixel];
+    if (!this._keptAxis || !sameValues(this._keptAxis.key, key)) {
+      this._keptAxis = { key, axis: kind.create({ tempos, sampleRate, samplesPerPixel }) };
+    }
+    return this._keptAxis.axis;
   }
-  set ticksPerPixel(given: number | string | null) {
-    const old = this._ticksPerPixel;
-    this._ticksPerPixel = drawnNumber(given, TICKS_PER_PIXEL);
-    this.requestUpdate('ticksPerPixel', old);
-  }
-  private _ticksPerPixel = 24;
   /** The tempo the timeline starts with: the arrangement's
    *  (`arrangement.musicalTime`), whoever set it, and 120 when it has none. The
    *  editor holds no tempo of its own: setting `bpm` sets the tempo of the
@@ -1145,9 +1192,9 @@ export class DawEditorElement
     const isHeard = !sameMeters(meters, inUse.length > 0 ? inUse : first);
     this._setMusicalTime({ meters }, 'meterEntries', given, isHeard);
   }
-  /** For the grid and the ruler: also a single time signature, as a list. */
-  get _meters(): readonly MeterChange[] {
-    return this.meterEntries ?? [meterFrom(this.timeSignature)];
+  /** @internal The song's, for the grids and the snap. */
+  get _musicalTime(): MusicalTime {
+    return this._arrangement.musicalTime;
   }
   /** The snap of clip moves and trims, selections, seek clicks and annotation
    *  edges, in either scale mode: a value of core's `SnapTo`. `'off'` (the
@@ -2219,7 +2266,7 @@ export class DawEditorElement
   _reextractClipPeaks(
     clipId: ClipId,
     times: Pick<TrackClip, 'start' | 'offset' | 'duration'>
-  ): TempoPeaks | null {
+  ): PeakData | null {
     const source = this._clipSources.get(clipId);
     if (!source) return null;
     return this._tempoPeaks(times, source) ?? this._cutPeaks(clipId, source, times);
@@ -2512,18 +2559,13 @@ export class DawEditorElement
   get effectiveSampleRate(): number {
     return this.sampleRate;
   }
-  /**
-   * In beats mode, derive samplesPerPixel from ticksPerPixel so that
-   * clip positions, waveforms, and the grid all align.
-   */
+  /** The zoom peaks are cut at: a whole number, as `WaveformData.resample()` needs. */
   get _renderSpp(): number {
-    // Round to integer — WaveformData.resample() uses integer scale math.
-    return this.scaleMode === 'beats' ? Math.ceil(this._exactSpp) : this.samplesPerPixel;
+    return this._axis.timebase === 'beats' ? Math.ceil(this._exactSpp) : this.samplesPerPixel;
   }
-  /** @internal The zoom that `_renderSpp` rounds: beats mode lays clips out in beats. */
+  /** @internal How many samples a pixel holds: on even bars, where the song has its first tempo. */
   get _exactSpp(): number {
-    if (this.scaleMode !== 'beats') return this.samplesPerPixel;
-    return (60 * this.effectiveSampleRate * this.ticksPerPixel) / (TICKS_PER_BEAT * this.bpm);
+    return firstTempoZoom(this._axis, this._songTempos);
   }
   /** @internal The tempo of what is drawn, played and snapped to. */
   _songTempo(): SongTempo {
@@ -2554,10 +2596,7 @@ export class DawEditorElement
     // editor): no endless part, so a playing editor does not render per frame.
     if (!(containerWidth > 0)) return 0;
     const t = this._playheadReachSeconds;
-    const playhead =
-      this.scaleMode === 'beats'
-        ? pixelAtSeconds(t, this)
-        : (t * this.effectiveSampleRate) / this.samplesPerPixel;
+    const playhead = this._axis.pixelAtSeconds(t);
     return endlessTimelineEnd(Math.max(scrollLeft + containerWidth, playhead), containerWidth);
   }
   /** Follows the playhead: a render only when the endless end moves a step. */
@@ -2572,20 +2611,11 @@ export class DawEditorElement
     // view follows it there.
     const held = this._clips.edit;
     const end = Math.max(this._duration, held ? held.start + held.duration : 0);
-    if (this.scaleMode === 'beats') {
-      // Floor at 32 bars so the grid is always visible — DAW convention.
-      const [num] = this.timeSignature;
-      const content = Math.max(pixelAtSeconds(end, this), pixelAtBeat(32 * num, this));
-      return Math.max(Math.ceil(content), endlessEnd);
-    }
     // The timeline has no end (#851): past the audio and past annotations
-    // that reach beyond it (temporal mode only; beats-mode annotation extent
-    // is a documented limitation), to the endless end. That fills the
+    // that reach beyond it, to the endless end. That fills the
     // visible area too, and lets the ruler render before any audio is loaded.
     const contentDuration = Math.max(end, this._annotations.maxAnnotationEndSeconds);
-    const contentWidth = Math.ceil(
-      (contentDuration * this.effectiveSampleRate) / this.samplesPerPixel
-    );
+    const contentWidth = Math.ceil(this._axis.pixelAtSeconds(contentDuration));
     return Math.max(contentWidth, endlessEnd);
   }
   /** The beats grid's height with no tracks: what is left of the scroll area
@@ -3369,6 +3399,7 @@ export class DawEditorElement
     // and show what changed meanwhile (an Undo made while out of the page).
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    this._followAxis();
     this._drawTracks();
     // A detached Undo can bring back a loading clip. Let _drawTracks recut
     // its retained file before retrying any fetch the disconnect interrupted.
@@ -3554,6 +3585,8 @@ export class DawEditorElement
   }
   disconnectedCallback() {
     super.disconnectedCallback();
+    this._stopAxisWait?.();
+    this._stopAxisWait = null;
     this._focusAfterRemoval.editorLeft(this);
     // Refused, it heard nothing either: what was noted before that stands.
     const wasHeard = !this._refused;
@@ -3664,7 +3697,7 @@ export class DawEditorElement
     // Restart playhead animation when zoom or beats params change during playback
     if (
       (changedProperties.has('samplesPerPixel') ||
-        changedProperties.has('ticksPerPixel') ||
+        changedProperties.has('timelineAxis') ||
         changedProperties.has('bpm') ||
         changedProperties.has('_songTempos')) &&
       this._playback.getSnapshot().kind === 'playing'
@@ -3686,9 +3719,8 @@ export class DawEditorElement
     const peaksInputChanged =
       rateChanged ||
       changedProperties.has('samplesPerPixel') ||
-      changedProperties.has('ticksPerPixel') ||
+      changedProperties.has('timelineAxis') ||
       changedProperties.has('bpm') ||
-      changedProperties.has('scaleMode') ||
       changedProperties.has('_songTempos') ||
       changedProperties.has('mono') ||
       regenerateChanged;
@@ -3855,7 +3887,7 @@ export class DawEditorElement
     if (!annotation) return;
     const scrollArea = this.shadowRoot?.querySelector('.scroll-area') as HTMLElement | null;
     if (!scrollArea) return;
-    const px = Math.floor((annotation.start * this.effectiveSampleRate) / this._renderSpp);
+    const px = Math.floor(this._axis.pixelAtSeconds(annotation.start));
     scrollArea.scrollLeft = Math.max(0, px - scrollArea.clientWidth / 2);
   };
 
@@ -7012,7 +7044,7 @@ export class DawEditorElement
     await this._recordingController.startRecording(s, { ...options, trackId: targetId });
   }
 
-  /** Live-recording preview left/width. Beats mode uses the same
+  /** Live-recording preview left/width. Even bars use the same
    * math as finalized clips — the sample÷renderSpp path is ceil-quantized,
    * so the take would visibly jump sideways on finalization (drift grows
    * with distance from t=0; CLAUDE.md live-preview parity invariant). */
@@ -7023,9 +7055,10 @@ export class DawEditorElement
     audibleSamples: number
   ): { left: number; width: number } {
     const sr = this.effectiveSampleRate;
-    if (this.scaleMode === 'beats') {
-      const left = Math.round(pixelAtSeconds(startSec, this));
-      const end = Math.round(pixelAtSeconds(startSec + audibleSamples / sr, this));
+    const { timebase, pixelAtSeconds } = this._axis;
+    if (timebase === 'beats') {
+      const left = Math.round(pixelAtSeconds(startSec));
+      const end = Math.round(pixelAtSeconds(startSec + audibleSamples / sr));
       return { left, width: end - left };
     }
     const renderSpp = this._renderSpp;
@@ -7033,19 +7066,6 @@ export class DawEditorElement
       left: Math.floor(Math.round(startSec * sr) / renderSpp),
       width: Math.floor(audibleSamples / renderSpp),
     };
-  }
-
-  /** The steps of a running take under a changing tempo, where its clip will be,
-   *  in its peaks without the `skipped` first ones. */
-  private _takeSegments(rs: ReadonlyRecordingSession, skipped: number): ClipSegment[] {
-    const { captureSampleRate: rate, peaksScale: scale, latencySamples: late } = rs;
-    const played = { start: rs.start, offset: 0, duration: (rs.totalSamples - late) / rate };
-    const partOfPeak = late / scale - skipped;
-    return this._tempoSegments(played, { rate, scale }).map((segment) => ({
-      ...segment,
-      start: segment.start + partOfPeak,
-      end: segment.end + partOfPeak,
-    }));
   }
 
   private _renderRecordingPreview(trackId: TrackId, chH: number) {
@@ -7081,12 +7101,19 @@ export class DawEditorElement
             viewRate,
             peaksRate,
           });
-    // Beats mode's box is at the zoom before it was rounded up for the bars.
+    // On even bars the box is at the zoom before it was rounded up for the bars.
     const bars = Math.floor((peaks[0]?.length ?? 0) / 2) - skippedPeaks;
     const stretch = renderSpp / this._exactSpp;
-    let segments: ClipSegment[] | undefined;
+    let segments: readonly ClipSegment[] | undefined;
     if (tempo) {
-      segments = this._takeSegments(rs, skippedPeaks);
+      segments = takeSegments(this._axis, {
+        start: rs.start,
+        samples: rs.totalSamples,
+        lateSamples: rs.latencySamples,
+        rate: peaksRate,
+        scale: rs.peaksScale,
+        skippedPeaks,
+      });
     } else if (!lineZoom && stretch !== 1) {
       segments = [{ start: 0, end: bars, pixelStart: 0, pixelEnd: bars * stretch }];
     }
@@ -7136,13 +7163,8 @@ export class DawEditorElement
     </div>`;
   }
   // --- Playback animation (single RAF loop: playhead + daw-timeupdate) ---
-  /** Convert playback seconds to a timeline pixel offset for the active mode. */
-  private _timeToPixels = (time: number): number => {
-    if (this.scaleMode === 'beats') {
-      return pixelAtSeconds(time, this);
-    }
-    return (time * this.effectiveSampleRate) / this.samplesPerPixel;
-  };
+  /** Convert playback seconds to a timeline pixel offset. */
+  private _timeToPixels = (time: number): number => this._axis.pixelAtSeconds(time);
 
   _startPlayhead() {
     if (!this._engine) return;
@@ -7303,14 +7325,9 @@ export class DawEditorElement
     const seconds = this._peaksFiles.loadingSeconds(clip);
     if (seconds === null) return '';
     const option = this._clipOption(clip, row.track, tabStopId);
-    const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
     const startSec = clip.start ?? 0;
-    const { clipLeft: left, width } = this._clipBox(
-      { start: startSec, duration: seconds },
-      sr,
-      spp
-    );
+    const { clipLeft: left, width } = this._clipBox({ start: startSec, duration: seconds }, spp);
     const failed =
       this._arrangement.sources.getSnapshot().sources.get(clip.src)?.status === 'failed';
     const peakData = this._peaksFiles.preview(clip.id);
@@ -7518,16 +7535,15 @@ export class DawEditorElement
     if (isInRow) this.selectedTrackId = trackId;
   }
 
-  /** The box the clip and its mixed-rate peaks share (#1279). In beats mode
-   *  the grid uses beats directly, before the zoom is rounded to whole samples. */
-  private _clipBox(clip: DrawnTimes, rate: number, spp: number) {
-    if (this.scaleMode === 'beats') {
-      const [left, right] = this._playedUnits(clip).map((units) =>
-        Math.round(units / unitsPerPixel(this))
-      );
-      return { clipLeft: left, width: right - left };
+  /** The box the clip and its mixed-rate peaks share (#1279), at the zoom that is
+   *  drawn, or on even time at another one that peaks are cut for. */
+  private _clipBox(clip: DrawnTimes, spp: number) {
+    const { timebase, samplesPerPixel, sampleRate } = this._axis;
+    if (timebase === 'beats' || spp === samplesPerPixel) {
+      const { left, width } = this._axis.clipBox(clip);
+      return { clipLeft: left, width };
     }
-    const span = clipTimelineSamples(clip, rate);
+    const span = clipTimelineSamples(clip, sampleRate);
     return {
       clipLeft: Math.floor(span.startSample / spp),
       width: clipPixelWidth(span.startSample, span.durationSamples, spp),
@@ -7536,68 +7552,17 @@ export class DawEditorElement
 
   /** @internal The width of a clip's box at a zoom, which mixed-rate peaks are fitted to. */
   _clipWidth(clip: DrawnTimes, spp: number): number {
-    return this._clipBox(clip, this.effectiveSampleRate, spp).width;
+    return this._clipBox(clip, spp).width;
   }
 
   /** @internal The box of a clip at these times, at the zoom that is drawn. */
   _drawnBox(clip: DrawnTimes) {
-    return this._clipBox(clip, this.effectiveSampleRate, this._renderSpp);
+    return this._clipBox(clip, this._renderSpp);
   }
 
   /** @internal Whether the pixels of one clip can be of different lengths. */
   get _hasTempoSegments(): boolean {
-    return this.scaleMode === 'beats' && this._songTempos.length > 1;
-  }
-
-  /** Where the tempo changes, asked once for all clips. */
-  private readonly _tempoSteps = new TempoSteps((units) => this._secondsAtUnits(units));
-
-  private _refreshTempoSteps(): void {
-    if (!this._hasTempoSegments) return;
-    this._tempoSteps.refresh({ tempos: this._songTempos, unitsPerPixel: unitsPerPixel(this) });
-  }
-
-  private _secondsAtUnits(units: number): number {
-    return this._songTempo().beatToSeconds(beatOfUnits(units));
-  }
-
-  /** From where to where a clip plays, in units of the beat grid. */
-  private _playedUnits({ start, duration }: DrawnTimes): readonly [number, number] {
-    const tempo = this._songTempo();
-    return [unitsAt(tempo, start), unitsAt(tempo, start + duration)];
-  }
-
-  /** @internal The times of the beats under a clip (`ClipBoxHost`). */
-  _tempoUnder(clip: DrawnTimes): readonly TempoEdge[] {
-    if (this.scaleMode !== 'beats') return [];
-    const [from, to] = this._playedUnits(clip);
-    if (this._hasTempoSegments) return this._tempoSteps.edges(from, to);
-    return [from, to].map((units) => ({ units, seconds: this._secondsAtUnits(units) }));
-  }
-
-  /** The stretches of even tempo of a clip under a changing one, and the pixels each
-   *  fills. `positionAt` gives the unit: it is asked for seconds from the clip's start. */
-  private _segmentsOf(
-    clip: DrawnTimes,
-    positionAt: (seconds: number) => number,
-    length: number
-  ): ClipSegment[] {
-    const [from, to] = this._playedUnits(clip);
-    const points = this._tempoSteps.edges(from, to).map(({ units, seconds }) => ({
-      pixel: (units - from) / unitsPerPixel(this),
-      position: positionAt(seconds - clip.start),
-    }));
-    return segmentsBetween(points, length);
-  }
-
-  /** The segments of a clip, counted in the peaks of the part it plays. */
-  private _tempoSegments(
-    clip: Pick<TrackClip, 'start' | 'offset' | 'duration'>,
-    { rate, scale }: { rate: number; scale: number }
-  ): ClipSegment[] {
-    const { offsetSamples, durationSamples } = clipSourceSamples(clip, rate);
-    const peakAt = (seconds: number) => ((seconds + clip.offset) * rate - offsetSamples) / scale;
-    return this._segmentsOf(clip, peakAt, durationSamples / scale);
+    return this._axis.timebase === 'beats' && this._songTempos.length > 1;
   }
 
   /** The last segments of `_secondsSegments`, by clip. */
@@ -7614,10 +7579,7 @@ export class DawEditorElement
     clip: DrawnTimes & Partial<Pick<TrackClip, 'id'>>
   ): readonly ClipSegment[] | undefined {
     if (!this._hasTempoSegments) return undefined;
-    const key = [this._tempoSteps.stamp, this.ticksPerPixel];
-    return this._keptSegments.get(clip, key, () =>
-      this._segmentsOf(clip, (seconds) => seconds, clip.duration)
-    );
+    return this._keptSegments.get(clip, [this._axis], () => this._axis.clipSegments(clip) ?? []);
   }
 
   private readonly _keptBeats = new KeptByClip<PixelAtBeat>();
@@ -7629,13 +7591,10 @@ export class DawEditorElement
    * @internal
    */
   _pixelAtBeat(clip: NotesPlace & DrawnTimes & { readonly id?: ClipId }): PixelAtBeat {
-    const { scaleMode } = this;
-    const axis =
-      scaleMode === 'beats'
-        ? { pixelsPerBeat: TICKS_PER_BEAT / this.ticksPerPixel }
-        : { pixelsPerSecond: this.effectiveSampleRate / this._exactSpp };
-    return this._keptBeats.get(clip, [scaleMode, ...Object.values(axis)], () =>
-      beatPixels(clip, axis, this._songTempo(), this._drawnBox(clip).clipLeft)
+    // By the zoom, not the axis: a tempo change past the clip keeps its notes as they are.
+    const { timebase, sampleRate, samplesPerPixel } = this._axis;
+    return this._keptBeats.get(clip, [timebase, sampleRate, samplesPerPixel], () =>
+      beatPixels(clip, this._axis, this._songTempo(), this._drawnBox(clip).clipLeft)
     );
   }
 
@@ -7654,51 +7613,29 @@ export class DawEditorElement
   }
 
   /**
-   * What to draw of a clip under a tempo that can change, in beats mode, as wide as its box: the pixels of it are of different lengths, so
-   * it is cut in stretches of even tempo. Undefined in another mode, and where there
-   * is nothing to cut.
+   * What to draw of a clip under a tempo that can change, on even bars, as wide as its
+   * box: the pixels of it are of different lengths, so it is cut in stretches of even
+   * tempo. Undefined on even time, and where there is nothing to cut.
    */
   private _tempoPeaks(
     clip: Pick<TrackClip, 'start' | 'offset' | 'duration'> & Partial<Pick<TrackClip, 'id'>>,
     source: PeaksSource
-  ): TempoPeaks | undefined {
+  ): PeakData | undefined {
     if (!this._hasTempoSegments) return undefined;
-    const spp = this._renderSpp;
-    const unit = this._peakPipeline.segmentScale(source, spp);
-    if (!unit) return undefined;
-    const { width } = this._clipBox(clip, this.effectiveSampleRate, spp);
-    const view = { samplesPerPixel: spp, mono: this.mono, width };
-    const cut = this._peakPipeline.segmentPeaks(clip, source, view, {
-      tempo: this._tempoSteps.stamp,
-      segments: () => this._tempoSegments(clip, unit),
-    });
-    if (!cut) return undefined;
-    // Of peaks that are samples; each segment has its own zoom.
-    const lineSamplesPerPixel = unit.scale === 1 && cut.segments ? this._exactSpp : undefined;
-    return { ...cut.peaks, length: width, lineSamplesPerPixel, segments: cut.segments };
+    const view = { samplesPerPixel: this._renderSpp, mono: this.mono };
+    return this._peakPipeline.segmentPeaks(clip, source, this._axis, view) ?? undefined;
   }
 
   // --- Render ---
   render() {
-    this._refreshTempoSteps();
-    const sr = this.effectiveSampleRate;
     const spp = this._renderSpp;
-    // In beats mode, derive selection pixels from the beats (same as clip positions)
-    // to avoid 1-2px quantization error from the sample round-trip.
     // A drag during playback shows its range before it is the selection.
     const selection = this._selectionPreview ?? {
       start: this._selectionStartTime,
       end: this._selectionEndTime,
     };
-    let selStartPx: number;
-    let selEndPx: number;
-    if (this.scaleMode === 'beats') {
-      selStartPx = pixelAtSeconds(selection.start, this);
-      selEndPx = pixelAtSeconds(selection.end, this);
-    } else {
-      selStartPx = (selection.start * sr) / spp;
-      selEndPx = (selection.end * sr) / spp;
-    }
+    const selStartPx = this._axis.pixelAtSeconds(selection.start);
+    const selEndPx = this._axis.pixelAtSeconds(selection.end);
 
     // Precompute track info once for both controls column and timeline
     const strings = this._trackControlStrings();
@@ -7743,12 +7680,10 @@ export class DawEditorElement
                 style="width: ${this._totalWidth > 0 ? this._totalWidth + 'px' : '100%'};"
               >
                 <daw-ruler
-                  .samplesPerPixel=${spp}
-                  .sampleRate=${this.effectiveSampleRate}
+                  .axis=${this._axis}
+                  .musicalTime=${this._musicalTime}
                   .duration=${this._duration}
                   .scaleMode=${this.scaleMode}
-                  .ticksPerPixel=${this.ticksPerPixel}
-                  .meterEntries=${this._meters}
                   .totalWidth=${this._totalWidth}
                   .rulerHeight=${DEFAULT_TIMESCALE_HEIGHT}
                   .visibleStart=${this._viewport.visibleStart}
@@ -7803,21 +7738,13 @@ export class DawEditorElement
             @dragleave=${this._onDragLeave}
             @drop=${this._onDrop}
           >
-            ${this._annotations.renderLanes(
-              spp,
-              this.effectiveSampleRate,
-              this._annotationDrag,
-              this.scaleMode === 'beats' ? this.ticksPerPixel : null,
-              this.touchOptimized
-            )}
+            ${this._annotations.renderLanes(this._axis, this._annotationDrag, this.touchOptimized)}
             ${this.grid
               ? html`<daw-grid
                   style="top: ${this._annotations.totalLaneHeight}px;"
                   .scaleMode=${this.scaleMode}
-                  .samplesPerPixel=${spp}
-                  .sampleRate=${this.effectiveSampleRate}
-                  .ticksPerPixel=${this.ticksPerPixel}
-                  .meterEntries=${this._meters}
+                  .axis=${this._axis}
+                  .musicalTime=${this._musicalTime}
                   .visibleStart=${this._viewport.visibleStart}
                   .visibleEnd=${this._viewport.visibleEnd}
                   .length=${this._totalWidth}
@@ -7869,7 +7796,7 @@ export class DawEditorElement
                           }
                           const clip = this._shownClip(committed);
                           const option = this._clipOption(committed, t.track, tabStopId);
-                          const { clipLeft, width } = this._clipBox(clip, sr, spp);
+                          const { clipLeft, width } = this._clipBox(clip, spp);
                           const source = this._clipSources.get(clip.id);
                           // Where a drag shows it: the drag sets the box, and a render
                           // for something else hands the notes and peaks over again.
@@ -7891,7 +7818,7 @@ export class DawEditorElement
                           // the timeline, and the box cuts them.
                           const waveShift =
                             isTrimmed && !trimmedPeaks && !tempoPeaks
-                              ? this._clipBox(committed, sr, spp).clipLeft - clipLeft
+                              ? this._clipBox(committed, spp).clipLeft - clipLeft
                               : 0;
                           // One row per channel the clip is drawn with, also
                           // before its peaks are there (#1281).

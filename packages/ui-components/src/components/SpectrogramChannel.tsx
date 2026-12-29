@@ -12,7 +12,7 @@ import {
   SpectrogramLayers,
   SPECTROGRAM_DRAW_LIMIT_MS,
 } from '@waveform-playlist/core';
-import type { SpectrogramCanvasRegistration, ClipId } from '@waveform-playlist/core';
+import type { ClipSegment, SpectrogramCanvasRegistration, ClipId } from '@waveform-playlist/core';
 
 interface WrapperProps {
   readonly $index: number;
@@ -87,6 +87,12 @@ export interface SpectrogramChannelProps {
   /** How much of the audio the drawn clip covers, in samples of its audio buffer. See `offsetSamples`. */
   durationSamples?: number;
   /**
+   * The stretches of a clip whose pixels are of different lengths, in samples
+   * from `offsetSamples` (core's `TimelineAxis.clipSegments`). Each canvas
+   * registers with them. Omitted: pixels of one length.
+   */
+  segments?: readonly ClipSegment[];
+  /**
    * The number of the view this channel is drawn in
    * (`usePlaybackControls().getViewNumber(scrollElement)`), read when a
    * canvas registers. It ends the canvas id (`@2`) and is in the
@@ -145,6 +151,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   onCanvasUnregister,
   offsetSamples,
   durationSamples,
+  segments,
   getViewNumber,
   getScrollContainer,
 }) => {
@@ -173,6 +180,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
     length,
     offset: offsetSamples,
     duration: durationSamples,
+    segments,
     picture: [generation, waveHeight, channelIndex, clipId].join('-'),
   };
   const [storedLayers, setLayers] = useState(() => new SpectrogramLayers(target));
@@ -267,6 +275,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
           heightPx: waveHeight,
           ...(part.offset !== undefined ? { offsetSamples: part.offset } : {}),
           ...(part.duration !== undefined ? { durationSamples: part.duration } : {}),
+          ...(part.segments ? { segments: part.segments } : {}),
           onDrawn: () =>
             SpectrogramLayers.onScreen(() =>
               setLayers((current) => current.drawn(layerId, canvasIdx))

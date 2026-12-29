@@ -29,6 +29,7 @@ import {
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { inBeats, mountDragBench } from './helpers/annotationDragBench';
+import { evenTime } from './helpers/evenTime';
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager;
@@ -77,8 +78,7 @@ const Lane: React.FC = () => (
 const Own: React.FC = () => {
   const handlers = useAnnotationDragHandlers({
     store: usePlaybackControls().annotationStore,
-    samplesPerPixel: useZoom().samplesPerPixel,
-    sampleRate: 48000,
+    axis: evenTime(useZoom().samplesPerPixel),
     duration: Infinity,
     linkEndpoints: true,
   });

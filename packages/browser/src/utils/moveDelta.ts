@@ -1,3 +1,5 @@
+import { secondsMoved, type TimelineAxis } from '@waveform-playlist/core';
+
 /** How far from a whole sample a transform may be and still count as that sample. */
 const WHOLE_SAMPLE_TOLERANCE = 1e-6;
 
@@ -14,12 +16,13 @@ const WHOLE_SAMPLE_TOLERANCE = 1e-6;
  * the view, a pointer on a fraction of a pixel) and moves by the whole
  * sample past it, away from where the drag began: the arrangement's move
  * stops the clip at a neighbour, so a clip held at one touches it.
+ *
+ * On even bars a pixel is no number of samples, and the clip goes where it was let go,
+ * from its `start` in seconds.
  */
-export function moveDeltaSeconds(
-  transformX: number,
-  samplesPerPixel: number,
-  sampleRate: number
-): number {
+export function moveDeltaSeconds(transformX: number, axis: TimelineAxis, start: number): number {
+  if (axis.timebase !== 'seconds') return secondsMoved(axis, start, transformX);
+  const { samplesPerPixel, sampleRate } = axis;
   const samples = transformX * samplesPerPixel;
   const nearest = Math.round(samples);
   if (Math.abs(samples - nearest) <= WHOLE_SAMPLE_TOLERANCE) return nearest / sampleRate;

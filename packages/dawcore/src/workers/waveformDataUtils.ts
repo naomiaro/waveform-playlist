@@ -131,7 +131,7 @@ export interface CutView {
 
 /**
  * The zoom of a cut for a page whose own zoom can lie between whole samples
- * (beats mode lays clips out in ticks): data has whole scales, so bars are
+ * (on even bars it depends on the tempo): data has whole scales, so bars are
  * fitted to the box. `samplesPerPixel` is the page's zoom rounded up; for one
  * it is not rounded from, it counts itself.
  */
