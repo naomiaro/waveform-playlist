@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertTrackKind,
+  carveTrackClipRange,
   clipKind,
   isLoadingClip,
   isLoadingMidiClip,
@@ -61,5 +62,18 @@ describe('a MIDI clip that is still loading', () => {
   it('holds its start, and its length when that is given', () => {
     expect(loadingClipSpan(midi)).toEqual({ start: 2, end: null });
     expect(loadingClipSpan({ ...midi, duration: 3 })).toEqual({ start: 2, end: 5 });
+  });
+
+  it('is carved in seconds: the pieces lose the beats of what changed', () => {
+    const inBeats = { ...midi, startBeat: 4, durationBeats: 8, offsetBeats: 0, duration: 4 };
+    const { clips } = carveTrackClipRange([inBeats], 3, 4);
+    expect(clips).toMatchObject([
+      { id: 'm', start: 2, duration: 1, startBeat: 4 },
+      { start: 4, duration: 2, offset: 2 },
+    ]);
+    expect(clips[0]).not.toHaveProperty('durationBeats');
+    for (const field of ['startBeat', 'durationBeats', 'offsetBeats']) {
+      expect(clips[1]).not.toHaveProperty(field);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createArrangement } from '@waveform-playlist/engine';
-import type { Arrangement, LoadSource } from '@waveform-playlist/engine';
+import type { Arrangement, LoadMidiSource, LoadSource } from '@waveform-playlist/engine';
 import type { NewTrack, MusicalTime } from '@waveform-playlist/core';
 
 export interface UseCreateArrangementOptions {
@@ -11,6 +11,12 @@ export interface UseCreateArrangementOptions {
   musicalTime?: MusicalTime;
   /** How a clip's source is fetched and decoded. Nothing is fetched until a decode context is attached. */
   loadSource?: LoadSource;
+  /**
+   * How a MIDI file that a clip names (`{ kind: 'midi', id, src, midiTrack }`)
+   * becomes notes: `loadMidiSource` of `@dawcore/midi`. Without it such a clip
+   * fails with an error that says so.
+   */
+  loadMidiSource?: LoadMidiSource;
   /** How many undo steps the arrangement keeps. */
   undoLimit?: number;
   /** The total time one load of a source may take, in milliseconds. Default: no limit. */
@@ -47,6 +53,7 @@ export function useCreateArrangement(
       tracks: init?.(),
       musicalTime: options?.musicalTime,
       loadSource: options?.loadSource,
+      loadMidiSource: options?.loadMidiSource,
       undoLimit: options?.undoLimit,
       sourceTimeout: options?.sourceTimeout,
       sourceStallTimeout: options?.sourceStallTimeout,

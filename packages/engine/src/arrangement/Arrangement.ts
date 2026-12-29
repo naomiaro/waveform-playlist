@@ -1381,6 +1381,10 @@ export class ArrangementImpl implements Arrangement {
     clip: TrackClip | LoadingClip
   ): { start: number; duration: number; offset: number } | null {
     if (isMidiClip(clip)) return this._midi.at(clip, tempo);
+    if (isLoadingMidiClip(clip)) {
+      const { start = 0, duration = 0, offset = 0 } = loadingMidiClipAt(clip, tempo);
+      return { start, duration, offset };
+    }
     const beat = this._places.beatOf(clip);
     return beat === undefined ? null : timesOnBeat(clip, beat, tempo);
   }

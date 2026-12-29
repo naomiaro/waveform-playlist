@@ -1,7 +1,13 @@
 // MIDI clips that name a file: the arrangement loads the notes, and every state
 // it holds gets the loaded clip, as for audio.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { beatUnits, createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import {
+  CLIP_TIME_LIMIT_SECONDS,
+  beatUnits,
+  createTrack,
+  isLoadingClip,
+  isMidiClip,
+} from '@waveform-playlist/core';
 import type { LoadingMidiClip, MidiClip, NewMidiClip, NewTrack } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement, LoadMidiSource, MidiSource } from '../index';
@@ -318,6 +324,14 @@ describe('while it loads', () => {
       ]);
       expect(warnings().filter((t) => t.includes('cut where it starts'))).toHaveLength(1);
     }
+  });
+
+  it('refuses a tempo that would put its end past the limit of clip times', async () => {
+    const { arrangement } = await setup([
+      loading('a', { startBeat: 1, durationBeats: CLIP_TIME_LIMIT_SECONDS }),
+    ]);
+    expect(() => setBpm(arrangement, 40)).toThrow(/clip "a"/);
+    expect(clipsOf(arrangement)[0].start).toBe(0.5);
   });
 
   it('is one object in every state, also when it is cut', async () => {

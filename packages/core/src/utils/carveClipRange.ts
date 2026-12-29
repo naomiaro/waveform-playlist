@@ -202,6 +202,8 @@ function carveLoadingClip(
   if (start >= to || (end !== null && end <= from)) return untouched;
   if (end === null && start < from) return untouched;
 
+  // The beats of a MIDI clip's changed times go, as those of a loaded one (`carveLoadedClip`).
+  const { durationBeats: _staleLength, ...sameStart } = clip;
   const result: LoadingClip[] = [];
   const keepHead = start < from;
   const keepTail = end === null || end > to;
@@ -209,7 +211,7 @@ function carveLoadingClip(
   // start between two units can end a unit off.
   if (keepHead) {
     result.push({
-      ...clip,
+      ...sameStart,
       start: clipTimeSeconds(start),
       duration: clipTimeSeconds(from - start),
     });
@@ -218,8 +220,9 @@ function carveLoadingClip(
     const carved = to - start;
     // A duration that was given shrinks; one that came from peaks stays the rest of the file.
     const duration = clip.duration ?? undefined;
+    const { startBeat: _staleBeat, offsetBeats: _staleOffset, ...untimed } = sameStart;
     const tail: LoadingClip = {
-      ...clip,
+      ...untimed,
       id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset ?? 0) + carved),
