@@ -4,7 +4,7 @@
 
 `<daw-editor>`: a take cannot be paused and starts only at rest, and what pauses or stops playback ends and saves it, as in the React editor (#1294). `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`, `isRecordingPaused` and the `daw-recording-pause` / `daw-recording-resume` events are removed: end the take and record a second one.
 
-`pause()`, `stop()`, the Play/Pause and Stop buttons, Space, Escape and `stopRecording()` end the take and stop the playback that runs with it, and the playhead returns to where the take began. `editor.pause()`, `editor.stop()` and Escape left the take recording. `<daw-play-pause-button>` reads "Stop" during a take (new slot `stop`). `stopRecording()` resolves once the take's clip is on its track, and cancels a take that is still starting at once.
+`pause()`, `stop()`, the Stop button, Space, Escape and `stopRecording()` end the take and stop the playback that runs with it, and the playhead returns to where the take began. `editor.pause()`, `editor.stop()` and Escape left the take recording. `<daw-play-pause-button>` reads "Pause" and is unavailable during a take. `stopRecording()` resolves once the take's clip is on its track, and cancels a take that is still starting at once.
 
 A playback that fails (a refused overdub, an adapter that throws) ends and saves the take, with the playhead where it began and a `daw-error`.
 

@@ -5341,8 +5341,7 @@ interface PlaybackRateSelectProps {
 // @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
-  pauseLabel?: string; // the label while playing or while a play waits (isStarting). Default 'Pause'
-  stopLabel?: string; // the label while a take runs: a press ends and saves it. Default 'Stop'
+  pauseLabel?: string; // the label while playing, while a play waits (isStarting) and while a take runs. Default 'Pause'
   className?: string;
 }
 // One button: a press while playing pauses, and one while a play waits (isStarting) cancels it; otherwise it plays the highlighted selection

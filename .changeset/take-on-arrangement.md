@@ -11,9 +11,9 @@ Recording: `pauseRecording()`, `resumeRecording()` and `isPaused` of `useIntegra
 
 Browser: `useRecordingSession`, `RecordingSessionOptions` and `setRecordingActive()` of `useEditorControls()` are removed; there is nothing to call in their place. While a take runs:
 
-- Space, Play/Pause, `pause()`, Stop, Escape, `stop()` and a play that reaches its end end and save the take and stop playback (the take recorded on), and the cursor returns to where the take began;
+- Space, `pause()`, Stop, Escape, `stop()` and a play that reaches its end end and save the take and stop playback (the take recorded on), and the cursor returns to where the take began;
 - a playback that fails (a refused `play()`, an engine that breaks or cannot be built) ends and saves the take too, and is reported through `onPlayRefused` or `onError`; a take without playback goes on;
-- `<PlayPauseButton>` reads "Stop" (new prop `stopLabel`);
+- `<PlayPauseButton>` reads "Pause" and is unavailable (`aria-disabled`): `<StopButton>` ends the take;
 - the playhead cannot be moved: clicks, drags, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` elsewhere do nothing, and `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled`).
 
 Engine: `arrangement.takes` lists the takes that are starting or recording, and `arrangement.addTake(take)` adds one and returns the function that removes it (types `RecordingTake`, whose `captureStart()` tells when its first sample was captured, and `TakePhase`); it throws while the arrangement plays. `setTrackRecording()` of the arrangement and of `EditorEngine` is removed: `recordingTrackIds` follows the takes. A loop does not wrap while a take runs; its setting stays. `takeRefusal()` also refuses a start while the playlist plays, and one with no track (`null`). `takePosition(arrangement)` is where a take that begins to capture now lies, for code that captures audio itself; `attachPlayback()` and `endTakes()` are exported for the two editors, `playbackSampleRate()` for the capture.

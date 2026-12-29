@@ -172,7 +172,6 @@ afterEach(() => {
 
 describe('the end of a take', () => {
   const ways: [string, () => Promise<void>][] = [
-    ['the Play/Pause button', () => click(playPauseButton())],
     ['Space', () => key(' ')],
     ['pause()', () => act(async () => seen.pause())],
     ['the Stop button', () => click(stopButton())],
@@ -548,7 +547,7 @@ describe('playback that fails during a take', () => {
 });
 
 describe('what the controls say during a take', () => {
-  it('Play/Pause is named Stop, or what the app gives, and both buttons are available', async () => {
+  it('one button is Stop: Play/Pause is named Pause and unavailable', async () => {
     const { arrangement } = await mount();
     const label = () => [playPauseButton(), stopButton()].map((b) => b.textContent);
     const unavailable = () =>
@@ -560,14 +559,16 @@ describe('what the controls say during a take', () => {
       act(() => {
         take = addFakeTake(arrangement, 'a', phase);
       });
-      expect(label()).toEqual(['Stop', 'Stop']);
-      expect(unavailable()).toEqual([null, null]);
+      expect(label()).toEqual(['Pause', 'Stop']);
+      expect(unavailable()).toEqual(['true', null]);
+      await click(playPauseButton());
+      expect(take.stop).not.toHaveBeenCalled();
       act(() => take.end());
     }
     expect(label()).toEqual(['Play', 'Stop']);
   });
 
-  it('before the first ready they end a take of the app too', () => {
+  it('before the first ready Stop ends a take of the app too', async () => {
     const arrangement = createArrangement({ tracks: [TRACK] });
     arrangement.holdFirstReady();
     renderWithArrangement([], {
@@ -580,16 +581,21 @@ describe('what the controls say during a take', () => {
       ),
     });
     expect(playPauseButton().getAttribute('aria-disabled')).toBe('true');
-    act(() => void addFakeTake(arrangement, 'a'));
-    expect(playPauseButton().getAttribute('aria-disabled')).toBeNull();
+    let take!: ReturnType<typeof addFakeTake>;
+    act(() => {
+      take = addFakeTake(arrangement, 'a');
+    });
+    expect(playPauseButton().getAttribute('aria-disabled')).toBe('true');
+    await click(stopButton());
+    expect(take.stop).toHaveBeenCalledTimes(1);
   });
 
-  it('stopLabel translates it', () => {
+  it('pauseLabel translates it', () => {
     const { arrangement } = renderWithArrangement([TRACK], {
-      children: <PlayPauseButton stopLabel="Arrêter" />,
+      children: <PlayPauseButton pauseLabel="Suspendre" />,
     });
     act(() => void addFakeTake(arrangement, 'a'));
-    expect(button('Arrêter')).toBeTruthy();
+    expect(button('Suspendre')).toBeTruthy();
   });
 });
 

@@ -123,8 +123,9 @@ async function record(page: Page, start: number) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
-/** The Play/Pause button during a take, and the Stop button after it. */
-const stopButtons = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true });
+const stopButton = (page: Page) => page.getByRole('button', { name: 'Stop', exact: true });
+
+const pauseButton = (page: Page) => page.getByRole('button', { name: 'Pause', exact: true });
 
 const savedTake = async (page: Page) => {
   await expect(
@@ -146,15 +147,23 @@ test.use({ launchOptions: { args: ['--autoplay-policy=no-user-gesture-required']
 
 test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, () => {
   for (const [name, press] of [
-    // It is named Stop during a take, and comes before the Stop button.
-    ['the Play/Pause button', (page: Page) => stopButtons(page).first().click()],
+    ['the one Stop button', (page: Page) => stopButton(page).click()],
+    [
+      'Space on the unavailable Play/Pause button',
+      async (page: Page) => {
+        await pauseButton(page).focus();
+        await page.keyboard.press('Space');
+      },
+    ],
     ['Space', (page: Page) => page.keyboard.press('Space')],
     ['Escape', (page: Page) => page.keyboard.press('Escape')],
   ] as const) {
     test(`${name} ends the take and saves it`, async ({ page, baseURL }) => {
       await openWithTrack(page, baseURL);
       await record(page, 0);
-      await expect(stopButtons(page)).toHaveCount(2);
+      await expect(pauseButton(page)).toHaveAttribute('aria-disabled', 'true');
+      await pauseButton(page).click({ force: true });
+      expect(await page.evaluate(() => window.__arrangement.takes.length)).toBe(1);
       const time = await position(page);
       await press(page);
       const clips = await savedTake(page);
@@ -187,7 +196,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     await expect(recordButton).not.toHaveAttribute('aria-disabled', 'true');
     const start = await position(page);
     await record(page, start);
-    await stopButtons(page).last().click();
+    await stopButton(page).click();
     const [clip] = await savedTake(page);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
     expectInStep(clip.check, clip.duration);
@@ -213,7 +222,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     await expect(drawn).toHaveCount(1, { timeout: 15000 });
     const preview = await left();
     await expect.poll(() => position(page)).toBeGreaterThan(start + 2);
-    await stopButtons(page).last().click();
+    await stopButton(page).click();
     const [clip] = await savedTake(page);
     // The capture began while playback already ran.
     expect(clip.start).toBeGreaterThan(start + 0.4);
@@ -241,7 +250,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     expect(moved).toBeGreaterThan(start + 0.8);
     expect(moved).toBeLessThan(start + 5);
 
-    await stopButtons(page).last().click();
+    await stopButton(page).click();
     const [clip] = await savedTake(page);
     await expect.poll(() => position(page)).toBeCloseTo(start, 2);
     expect(Math.abs(clip.start - start)).toBeLessThan(0.01);
@@ -257,7 +266,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
     const offsets = () =>
       page.evaluate(() => window.__arrangement.getTracks()[0].clips.map((clip) => clip.offset));
     await record(page, 0);
-    await stopButtons(page).last().click();
+    await stopButton(page).click();
     await savedTake(page);
     // Tone.js's look-ahead is 0.1 s. More than that proves that the latency is
     // read from the browser's context, behind a private field of Tone's.
@@ -267,7 +276,7 @@ test.describe('A take and playback (#1294)', { tag: ['@react', '@recording'] }, 
 
     await page.getByRole('spinbutton', { name: /Round.trip/ }).fill('0.5');
     await record(page, 0);
-    await stopButtons(page).last().click();
+    await stopButton(page).click();
     await expect.poll(async () => (await offsets()).length).toBeGreaterThan(1);
     // The look-ahead, the round trip, and the time the capture was ahead of the playback.
     const given = (await offsets()).at(-1)!;

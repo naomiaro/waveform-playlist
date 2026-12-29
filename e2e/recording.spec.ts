@@ -274,7 +274,7 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
       expect(commits).toBeLessThan(frames * 1.25);
     }).toPass({ timeout: 15000 });
 
-    await page.getByRole('button', { name: 'Stop' }).last().click();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Record', exact: true, pressed: false })
     ).toBeVisible({
@@ -366,7 +366,7 @@ test.describe('Recording example', { tag: ['@react', '@recording'] }, () => {
     await expect(started.locator('[data-clip-container]')).toHaveCount(1);
     await expect(other.locator('[data-clip-container]')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Stop' }).last().click();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Record', exact: true, pressed: false })
     ).toBeVisible({
@@ -451,7 +451,7 @@ const recordingButton = (page: Page) =>
   page.getByRole('button', { name: 'Record', exact: true, pressed: true });
 
 async function stopTake(page: Page) {
-  await page.getByRole('button', { name: 'Stop' }).last().click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Record', exact: true, pressed: false })
   ).toBeVisible({

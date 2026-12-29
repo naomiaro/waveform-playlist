@@ -120,11 +120,20 @@ test.describe(
   () => {
     for (const [name, press] of [
       [
-        'the Play/Pause button',
+        'the one Stop button',
         async (page: Page) => {
-          const button = page.locator('daw-play-pause-button');
-          await expect(button.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
-          await button.locator('button').click();
+          const pause = page.getByRole('button', { name: 'Pause', exact: true });
+          await expect(pause).toHaveAttribute('aria-disabled', 'true');
+          await pause.click({ force: true });
+          expect((await read(page)).recording).toBe(true);
+          await page.getByRole('button', { name: 'Stop', exact: true }).click();
+        },
+      ],
+      [
+        'Space on the unavailable Play/Pause button',
+        async (page: Page) => {
+          await page.locator('daw-play-pause-button button').focus();
+          await page.keyboard.press('Space');
         },
       ],
       ['Space', (page: Page) => page.keyboard.press('Space')],

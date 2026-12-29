@@ -28,10 +28,8 @@ import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCur
 export interface PlayPauseButtonProps {
   /** The label while stopped or paused, when a press plays. Default: `'Play'` */
   playLabel?: string;
-  /** The label while playing or starting, when a press pauses. Default: `'Pause'` */
+  /** The label while playing or starting, when a press pauses, and while a take runs. Default: `'Pause'` */
   pauseLabel?: string;
-  /** The label while a take runs, when a press ends and saves it. Default: `'Stop'` */
-  stopLabel?: string;
   className?: string;
 }
 
@@ -44,29 +42,25 @@ export interface PlayPauseButtonProps {
  * kept) while a press would not play (`useIsPlaying().canPlay` is false:
  * under `WebAudioProvider`, before the first ready, #1203).
  *
- * While a take runs its label is `stopLabel`: a press ends and saves the take
- * and stops playback, as `<StopButton />` does; a take that is still starting
- * is cancelled (#1294). A take cannot be paused.
+ * While a take runs, one that is starting included, it is `pauseLabel` and
+ * unavailable: a take cannot be paused, and `<StopButton />` ends it (#1294).
  *
  * A held Enter presses it once, as the shortcuts ignore a held key.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
   pauseLabel = 'Pause',
-  stopLabel = 'Stop',
   className,
 }) => {
   const { isPlaying, isStarting, canPlay } = useIsPlaying();
   const { isTakeRunning } = usePlaybackPhaseContext();
   const pauses = isPlaying || isStarting;
-  const { pause, stop } = usePlaybackControls();
+  const { pause } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
-  const unavailable = !isTakeRunning && !pauses && !canPlay;
-  const label = pauses ? pauseLabel : playLabel;
+  const unavailable = isTakeRunning || (!pauses && !canPlay);
 
   const handleClick = () => {
-    if (isTakeRunning) stop();
-    else if (pauses) pause();
+    if (pauses) pause();
     else void play();
   };
 
@@ -78,7 +72,7 @@ export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
       aria-disabled={unavailable || undefined}
       className={className}
     >
-      {isTakeRunning ? stopLabel : label}
+      {pauses || isTakeRunning ? pauseLabel : playLabel}
     </BaseControlButton>
   );
 };

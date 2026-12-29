@@ -673,15 +673,15 @@ const { progress, recordingTrackId, recordingStartSample, recordingClipName, ...
 
 A take starts at rest, records in one piece and lies where the cursor was when it began. It cannot be paused. `useIntegratedRecording` adds it to the arrangement (`arrangement.takes`), so the playlist's controls reach it: everything that pauses or stops the playlist ends the take and saves it, stops the playback that runs with it, and returns the cursor to where the take began.
 
-| During a take                                                 | What happens                                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Space, the Play/Pause button (its label is "Stop"), `pause()` | the take ends and is saved, playback stops                         |
-| the Stop button, Escape, `stop()`                             | the same                                                           |
-| `stopRecording()`                                             | the same                                                           |
-| a play with a length reaches its end                          | the same                                                           |
-| the app pauses or stops the engine itself                     | the same                                                           |
-| the playback fails                                            | the same, and the error is reported (below)                        |
-| `play()`                                                      | starts playback from the cursor with the take; nothing if it plays |
+| During a take                             | What happens                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| Space, `pause()`                          | the take ends and is saved, playback stops                         |
+| the Stop button, Escape, `stop()`         | the same                                                           |
+| `stopRecording()`                         | the same                                                           |
+| a play with a length reaches its end      | the same                                                           |
+| the app pauses or stops the engine itself | the same                                                           |
+| the playback fails                        | the same, and the error is reported (below)                        |
+| `play()`                                  | starts playback from the cursor with the take; nothing if it plays |
 
 A take that is still starting (the microphone's audio context, the recording worklet) is cancelled by the same controls: `startRecording()` resolves `false` with no `error`. After a take the user can record a second one from where the first ended: move the cursor there and press Record.
 
@@ -718,11 +718,11 @@ const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 </button>;
 ```
 
-**The playhead stays with the take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
+**The playhead stays with the take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Play/Pause (it reads "Pause"), Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
 
 Start playback with the take or not at all: a page that starts a take alone and calls `play()` some seconds into it hears the playlist behind the take, since the playhead did not move meanwhile.
 
-`<PlayPauseButton stopLabel="…">` sets the label the button has during a take, for a translation. A `<StopButton />` beside it does the same thing then, so a page that shows both has two buttons named "Stop" during a take.
+Show a `<StopButton />` on a page that records, or a button of your own that calls `stopRecording()`: `<PlayPauseButton />` does not end a take. Space on it does, where the page has `<KeyboardShortcuts playback />`.
 
 ### The Recorded Track Is Muted During the Take
 
