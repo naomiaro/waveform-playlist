@@ -125,6 +125,7 @@
     "midi-files-in-the-page",
     "midi-notes-in-beats",
     "midi-render-adapter",
+    "midi-tempo-region",
     "mono-mix-browser",
     "mono-mix-core",
     "moved-clip-behind-loaded-file",
