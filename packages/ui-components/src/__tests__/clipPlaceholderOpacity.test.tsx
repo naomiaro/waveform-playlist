@@ -12,6 +12,7 @@ import { ThemeProvider } from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
 import { Clip } from '../components/Clip';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -35,7 +36,7 @@ function opacitiesOf(isPlaceholder: boolean, theme: Partial<WaveformTheme> = {})
           name="Track 1"
           startSample={0}
           durationSamples={48000}
-          samplesPerPixel={100}
+          axis={evenTime(100)}
           showHeader
           isPlaceholder={isPlaceholder}
         >

@@ -13,6 +13,7 @@ import { LoopRegionMarkers } from '../components/LoopRegion';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { defaultTheme } from '../wfpl-theme';
 import { forcedColorsRules } from './helpers/forcedColorsRules';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -20,8 +21,7 @@ const playheadProps = {
   position: 10,
   isPlaying: false,
   visualTimeRef: { current: 1 },
-  samplesPerPixel: 100,
-  sampleRate: 1000,
+  axis: evenTime(100, 1000),
 };
 
 describe('forced colours: playhead and selection', () => {

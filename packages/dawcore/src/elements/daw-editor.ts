@@ -190,10 +190,7 @@ import { clipStyles, themeVar } from '../styles/theme';
 import { ViewportController } from '../controllers/viewport-controller';
 import { AudioResumeController } from '../controllers/audio-resume-controller';
 import { RecordingController } from '../controllers/recording-controller';
-import type {
-  RecordingOptions,
-  SavedTake,
-} from '../controllers/recording-controller';
+import type { RecordingOptions, SavedTake } from '../controllers/recording-controller';
 import { AnnotationController } from '../controllers/annotation-controller';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import { clipAudioChanges } from '@dawcore/spectrogram';

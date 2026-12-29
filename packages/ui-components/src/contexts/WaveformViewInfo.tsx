@@ -7,6 +7,8 @@ import {
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_TIMESCALE_HEIGHT,
   DEFAULT_WAVE_HEIGHT,
+  timeAxis,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
 
 /**
@@ -15,8 +17,12 @@ import {
  * roots publish it once per view; without one above, the defaults apply.
  */
 export type WaveformViewInfo = {
-  sampleRate: number;
-  samplesPerPixel: number;
+  /**
+   * Where times and beats are drawn: core's `timeAxis.create(…)` or `beatsAxis.create(…)`,
+   * for the tempos of the song that is drawn (`MusicalTimeContext`). Keep the object
+   * until the tempos, the zoom or the rate change.
+   */
+  axis: TimelineAxis;
   /** Height in pixels of one channel. Default: 100 */
   waveHeight: number;
   /** Height in pixels of the timescale strip; 0 when there is none. Default: 30 */
@@ -31,9 +37,14 @@ export type WaveformViewInfo = {
   progressBarWidth: number;
 };
 
-export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
+const DEFAULT_AXIS = timeAxis.create({
+  tempos: [],
   sampleRate: DEFAULT_SAMPLE_RATE,
   samplesPerPixel: DEFAULT_SAMPLES_PER_PIXEL,
+});
+
+export const WaveformViewInfoContext = createContext<WaveformViewInfo>({
+  axis: DEFAULT_AXIS,
   waveHeight: DEFAULT_WAVE_HEIGHT,
   timeScaleHeight: DEFAULT_TIMESCALE_HEIGHT,
   barWidth: DEFAULT_BAR_WIDTH,

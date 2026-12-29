@@ -1,3 +1,4 @@
+import type { ClipSegment } from './clipSegments';
 import type { ClipId } from './ids';
 import { shownValue } from './shownValue';
 /**
@@ -59,6 +60,11 @@ export interface SpectrogramCanvasRegistration {
   offsetSamples?: number;
   /** How much of the audio the drawn clip covers, in samples. Omitted: the clip's own. */
   durationSamples?: number;
+  /**
+   * The stretches of a clip whose pixels are of different lengths, in samples from
+   * `offsetSamples`. Omitted: pixels of one length, that of the zoom.
+   */
+  segments?: readonly ClipSegment[];
   /** The provider's number for the view the canvas is drawn in. Omitted: the one view. */
   viewNumber?: number;
   /** The scrolling element of that view, read when the receiver draws. */

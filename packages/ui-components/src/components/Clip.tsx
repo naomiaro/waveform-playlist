@@ -1,5 +1,5 @@
 import type { ClipId, TrackId } from '@waveform-playlist/core';
-import React, { FunctionComponent, ReactNode, useCallback, useRef } from 'react';
+import React, { FunctionComponent, ReactNode, useCallback, useMemo, useRef } from 'react';
 import styled, { css } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
@@ -7,13 +7,12 @@ import { ClipHeader } from './ClipHeader';
 import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import {
-  DEFAULT_SAMPLE_RATE,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   SELECTED_TRACK_LINE_WIDTH,
-  clipFadePixelWidths,
-  clipPixelWidth,
+  drawnClipFades,
   type Fade,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
 import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
@@ -195,11 +194,12 @@ export interface ClipProps {
    * name, else its track's, else the untitled word (core's `shownClipName`).
    */
   name: string;
-  /** Start on the timeline, in samples of the view: the rate `samplesPerPixel` counts in. */
+  /** Start on the timeline, in samples at the view's rate (`axis.sampleRate`). */
   startSample: number;
   /** Length on the timeline, in samples of the view. */
   durationSamples: number;
-  samplesPerPixel: number;
+  /** Where times are drawn: what `useTimelineAxis()` of the browser package returns, or core's `timeAxis.create(…)`. */
+  axis: TimelineAxis;
   // Optional header (for multi-clip editing with drag-to-move)
   showHeader?: boolean;
   disableHeaderDrag?: boolean; // Disable drag on header (for presentation-only rendering)
@@ -223,7 +223,6 @@ export interface ClipProps {
   // Fade configuration
   fadeIn?: Fade; // Fade in effect
   fadeOut?: Fade; // Fade out effect
-  sampleRate?: number; // Sample rate for converting fade duration to pixels
   showFades?: boolean; // Show fade in/out overlays
   /** The clip's linear gain (default 1), for drawing its fades as they are
    *  played: an exponential fade's shape depends on it (`FadeOverlay`'s
@@ -282,7 +281,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
   name,
   startSample,
   durationSamples,
-  samplesPerPixel,
+  axis,
   showHeader = false,
   disableHeaderDrag = false,
   drawsOwnMove = false,
@@ -291,7 +290,6 @@ export const Clip: FunctionComponent<ClipProps> = ({
   trackId,
   fadeIn,
   fadeOut,
-  sampleRate = DEFAULT_SAMPLE_RATE,
   showFades = false,
   gain = 1,
   touchOptimized = false,
@@ -299,19 +297,13 @@ export const Clip: FunctionComponent<ClipProps> = ({
   option,
   backgroundColor,
 }) => {
-  // Calculate horizontal position based on start sample
-  // Use Math.floor to always snap to pixel boundaries
-  const left = Math.floor(startSample / samplesPerPixel);
-
-  // Calculate width using shared helper (must match ChannelWithProgress)
-  const width = clipPixelWidth(startSample, durationSamples, samplesPerPixel);
-
-  const { fadeIn: fadeInWidth, fadeOut: fadeOutWidth } = clipFadePixelWidths(
-    durationSamples / sampleRate,
-    fadeIn,
-    fadeOut,
-    sampleRate,
-    samplesPerPixel
+  const start = startSample / axis.sampleRate;
+  const duration = durationSamples / axis.sampleRate;
+  const { left, width } = axis.clipBox({ start, duration });
+  // Kept while nothing changes: a fade is drawn again for another `xAt`.
+  const fades = useMemo(
+    () => (showFades ? drawnClipFades({ start, duration, fadeIn, fadeOut }, axis) : undefined),
+    [showFades, start, duration, fadeIn, fadeOut, axis]
   );
 
   // Use draggable only if header is shown and drag is enabled
@@ -426,21 +418,21 @@ export const Clip: FunctionComponent<ClipProps> = ({
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
           {/* Fade overlays, at the lengths the players play them (core's
-              clipFadePixelWidths: fades longer than the clip together are
+              drawnClipFades: fades longer than the clip together are
               shortened), dimmed with the body while the clip loads */}
-          {showFades && fadeInWidth > 0 && (
+          {fades && fades.fadeIn.width > 0 && (
             <FadeOverlay
+              {...fades.fadeIn}
               left={0}
-              width={fadeInWidth}
               type="fadeIn"
               curveType={fadeIn?.type}
               gain={gain}
             />
           )}
-          {showFades && fadeOutWidth > 0 && (
+          {fades && fades.fadeOut.width > 0 && (
             <FadeOverlay
-              left={width - fadeOutWidth}
-              width={fadeOutWidth}
+              {...fades.fadeOut}
+              left={width - fades.fadeOut.width}
               type="fadeOut"
               curveType={fadeOut?.type}
               gain={gain}

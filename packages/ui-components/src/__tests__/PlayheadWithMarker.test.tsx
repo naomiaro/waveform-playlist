@@ -4,6 +4,7 @@ import React from 'react';
 import { render, cleanup, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PlayheadWithMarker, type PlayheadProps } from '../components/Playhead';
+import { evenTime } from './helpers/evenTime';
 
 let frames: FrameRequestCallback[];
 let originalRAF: typeof requestAnimationFrame;
@@ -38,8 +39,7 @@ function makeProps(overrides: Partial<PlayheadProps> = {}): PlayheadProps {
     position: 0,
     isPlaying: false,
     visualTimeRef: { current: 2 },
-    samplesPerPixel: 100,
-    sampleRate: 1000,
+    axis: evenTime(100, 1000),
     ...overrides,
   };
 }

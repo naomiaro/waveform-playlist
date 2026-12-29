@@ -57,6 +57,30 @@ function mapping(segments: readonly ClipSegment[], given: Ends, wanted: Ends) {
   };
 }
 
+/** What rounding makes of a clip that moves: of the clip's length, and of a pixel. */
+const SAME_PART = 1e-9;
+const SAME_PIXEL = 1e-6;
+
+/** Whether two lists of segments draw the same: a list is made again when its clip moves. */
+export function sameSegments(
+  a: readonly ClipSegment[] | undefined,
+  b: readonly ClipSegment[] | undefined
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  const length = a.length > 0 ? Math.max(1, Math.abs(a[a.length - 1].end)) : 1;
+  const isNear = (one: number, other: number, by: number) => Math.abs(one - other) < by;
+  return a.every((one, i) => {
+    const other = b[i];
+    return (
+      isNear(one.start, other.start, SAME_PART * length) &&
+      isNear(one.end, other.end, SAME_PART * length) &&
+      isNear(one.pixelStart, other.pixelStart, SAME_PIXEL) &&
+      isNear(one.pixelEnd, other.pixelEnd, SAME_PIXEL)
+    );
+  });
+}
+
 /**
  * The pixel of a position in a clip: the way back of `segmentPosition`, with the
  * same answers outside the segments, for a segment of no length and for an empty

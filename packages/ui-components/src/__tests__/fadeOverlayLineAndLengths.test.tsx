@@ -15,6 +15,7 @@ import type { Fade } from '@waveform-playlist/core';
 import { Clip } from '../components/Clip';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { defaultTheme, darkTheme, type WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -30,8 +31,7 @@ function fadeBoxes(seconds: number, fadeIn?: Fade, fadeOut?: Fade) {
           name="Clip"
           startSample={0}
           durationSamples={48000 * seconds}
-          sampleRate={48000}
-          samplesPerPixel={480}
+          axis={evenTime(480)}
           fadeIn={fadeIn}
           fadeOut={fadeOut}
           showFades

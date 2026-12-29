@@ -26,8 +26,7 @@ describe('WaveformViewInfoContext without a provider', () => {
     };
     render(<Probe />);
     expect(seen).toMatchObject({
-      samplesPerPixel: DEFAULT_SAMPLES_PER_PIXEL,
-      sampleRate: DEFAULT_SAMPLE_RATE,
+      axis: { samplesPerPixel: DEFAULT_SAMPLES_PER_PIXEL, sampleRate: DEFAULT_SAMPLE_RATE },
       waveHeight: DEFAULT_WAVE_HEIGHT,
       timeScaleHeight: DEFAULT_TIMESCALE_HEIGHT,
     });

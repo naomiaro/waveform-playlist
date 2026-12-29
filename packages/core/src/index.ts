@@ -107,7 +107,7 @@ export * from './playheadLook';
 export * from './gridStripes';
 export * from './peakBars';
 export * from './sampleLine';
-export { segmentPosition } from './clipSegments';
+export { sameSegments, segmentPosition } from './clipSegments';
 export * from './segmentPeaks';
 export * from './drawnFades';
 export type { ClipSegment } from './clipSegments';

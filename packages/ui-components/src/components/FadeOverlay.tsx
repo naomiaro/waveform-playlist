@@ -76,6 +76,12 @@ export interface FadeOverlayProps {
    *  from an absolute floor, and play it as a line at a gain at or below
    *  that floor (core's `fadeGainAt`). */
   gain?: number;
+  /**
+   * The pixel of a part of the fade's time (0 to 1), where a tempo spreads that
+   * time unevenly: `DrawnFade.xAt` of core's `drawnClipFades`. Another function is
+   * another drawing, so keep it while nothing changes. Without it: evenly.
+   */
+  xAt?: (fraction: number) => number;
   /** Custom fill color (defaults to theme.fadeOverlayColor); not read in forced colours */
   color?: string;
 }
@@ -98,18 +104,26 @@ export const FadeOverlay: FunctionComponent<FadeOverlayProps> = ({
   type,
   curveType = DEFAULT_FADE_TYPE,
   gain = 1,
+  xAt,
   color,
 }) => {
   const theme = useTheme() as WaveformTheme;
 
-  // The path depends only on width, curve and gain; left and colour change far
+  // The path depends only on width, curve, gain and `xAt`; left and colour change far
   // more often (a clip being dragged re-renders its overlays on every pointermove).
   const paths = useMemo(
     () =>
       width >= 1
-        ? fadeCurvePaths({ width, height: FADE_PATH_HEIGHT, type: curveType, side: type, gain })
+        ? fadeCurvePaths({
+            width,
+            height: FADE_PATH_HEIGHT,
+            type: curveType,
+            side: type,
+            gain,
+            xAt,
+          })
         : null,
-    [width, curveType, type, gain]
+    [width, curveType, type, gain, xAt]
   );
 
   // Don't render if width is too small

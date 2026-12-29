@@ -4,11 +4,11 @@ import { SmartScale } from '../components/SmartScale';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
 import { SongBeats } from './songBeats';
+import { evenTime } from './evenTime';
 
 // Different zoom levels to demonstrate SmartScale behavior
-const createViewInfo = (samplesPerPixel: number) => ({
-  sampleRate: 48000,
-  samplesPerPixel,
+const createViewInfo = (samplesPerPixel: number, bpm?: number) => ({
+  axis: evenTime(samplesPerPixel, bpm),
   waveHeight: 80,
   timeScaleHeight: 20,
   barWidth: 1,
@@ -163,7 +163,7 @@ export const BeatsAndBars119BPM: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <WaveformViewInfoContext value={createViewInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000, 119)}>
           <SongBeats bpm={119} timeSignature={[4, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -183,7 +183,7 @@ export const BeatsAndBarsWaltzTime: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <WaveformViewInfoContext value={createViewInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000, 140)}>
           <SongBeats bpm={140} timeSignature={[3, 4]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>
@@ -203,7 +203,7 @@ export const BeatsAndBars78Time: Story = {
   decorators: [
     (Story) => (
       <DevicePixelRatioProvider>
-        <WaveformViewInfoContext value={createViewInfo(1000)}>
+        <WaveformViewInfoContext value={createViewInfo(1000, 160)}>
           <SongBeats bpm={160} timeSignature={[7, 8]}>
             <div style={{ padding: '1rem' }}>
               <p style={{ fontSize: '0.875rem', marginBottom: '0.5rem' }}>

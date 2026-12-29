@@ -11,6 +11,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { ThemeProvider } from 'styled-components';
 import { Clip, type ClipProps } from '../components/Clip';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -34,7 +35,7 @@ function mount(option: ClipOption | undefined, theme: Partial<WaveformTheme> = {
           name="Kick"
           startSample={0}
           durationSamples={48000}
-          samplesPerPixel={100}
+          axis={evenTime(100)}
           showHeader
           option={option}
         />

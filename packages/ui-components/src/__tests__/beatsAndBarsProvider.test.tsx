@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
-import type { MusicalTime } from '@waveform-playlist/core';
+import { timeAxis, type MusicalTime } from '@waveform-playlist/core';
 import {
   BeatsAndBarsProvider,
   useBeatsAndBars,
@@ -109,13 +109,12 @@ describe('useBeatsAndBars', () => {
 });
 
 /** 100 px to a second. */
-const View = ({ children }: { children: React.ReactNode }) => (
-  <WaveformViewInfoContext
-    value={{ ...useWaveformViewInfo(), sampleRate: 48000, samplesPerPixel: 480 }}
-  >
-    {children}
-  </WaveformViewInfoContext>
-);
+const View = ({ children }: { children: React.ReactNode }) => {
+  const info = useWaveformViewInfo();
+  const { tempos } = useBeatsAndBars().musicalTime;
+  const axis = timeAxis.create({ tempos, sampleRate: 48000, samplesPerPixel: 480 });
+  return <WaveformViewInfoContext value={{ ...info, axis }}>{children}</WaveformViewInfoContext>;
+};
 
 it('the beats ruler has the bars where the song plays them', () => {
   render(
