@@ -54,6 +54,11 @@ export const MIDI_CLIP_NUMBERS = {
   midiTrack: spec('daw-midi-clip', 'midi-track', null, strictIntegerFrom(0)),
 } as const satisfies Record<string, DataNumberSpec>;
 
+/** `<daw-midi-file>`'s numbers, by property name. */
+export const MIDI_FILE_NUMBERS = {
+  start: spec('daw-midi-file', 'start', 0),
+} as const satisfies Record<string, DataNumberSpec>;
+
 /**
  * The config or partial with each number field the rules refuse left out,
  * with a warning that names the call (`editor.updateTrack volume "abc" is

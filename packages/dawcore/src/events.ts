@@ -1,6 +1,8 @@
 import type { DawTrackElement } from './elements/daw-track';
 import type { DawAudioClipElement } from './elements/daw-audio-clip';
 import type { DawMidiClipElement } from './elements/daw-midi-clip';
+import type { DawMidiFileElement } from './elements/daw-midi-file';
+import type { MidiLoadResult } from '@dawcore/midi';
 import type { TimeDisplayFormat } from './utils/time-display-format';
 import type { AnnotationData, ClipId, TrackId } from '@waveform-playlist/core';
 
@@ -66,6 +68,16 @@ export interface DawTrackUpdateDetail {
  */
 export interface DawTrackErrorDetail {
   trackId: TrackId;
+  error: unknown;
+}
+
+/** Internal: a `<daw-midi-file>` is in the page. */
+export interface DawMidiFileConnectedDetail {
+  element: DawMidiFileElement;
+}
+
+/** `daw-midi-file-error`: a `<daw-midi-file>` could not be loaded. Nothing of it is in the song; its `retry()` loads it again. */
+export interface DawMidiFileErrorDetail {
   error: unknown;
 }
 
@@ -255,6 +267,9 @@ export interface DawEventMap {
   'daw-track-ready': CustomEvent<DawTrackIdDetail>;
   'daw-track-removed': CustomEvent<DawTrackIdDetail>;
   'daw-track-error': CustomEvent<DawTrackErrorDetail>;
+  'daw-midi-file-connected': CustomEvent<DawMidiFileConnectedDetail>;
+  'daw-midi-file-ready': CustomEvent<MidiLoadResult>;
+  'daw-midi-file-error': CustomEvent<DawMidiFileErrorDetail>;
   'daw-files-load-error': CustomEvent<DawFilesLoadErrorDetail>;
   'daw-ready': CustomEvent<void>;
   'daw-arrangement-change': CustomEvent<void>;

@@ -348,18 +348,18 @@ export function buildArrangementTrack(
 }
 
 /**
- * Where a `<daw-track>` enters among the arrangement's tracks: after the
- * arrangement track of the nearest `<daw-track>` before it (in document
- * order) that has entered; first when there is none.
+ * Where a track that an element declares enters among the arrangement's: after
+ * the nearest one before it in `declared` (document order) that has entered;
+ * first when there is none.
  */
 export function entryIndex(
-  trackEls: readonly { trackId: TrackId }[],
+  declared: readonly TrackId[],
   trackId: TrackId,
   arrangementIds: readonly TrackId[]
 ): number {
-  const at = trackEls.findIndex((el) => el.trackId === trackId);
+  const at = declared.indexOf(trackId);
   for (let i = at - 1; i >= 0; i--) {
-    const position = arrangementIds.indexOf(trackEls[i].trackId);
+    const position = arrangementIds.indexOf(declared[i]);
     if (position !== -1) return position + 1;
   }
   return 0;

@@ -151,6 +151,7 @@ import {
   sameMeters,
   type TimeSignature,
 } from '../utils/editor-meter';
+import type { DawMidiFileElement } from './daw-midi-file';
 import type { DawTrackElement } from './daw-track';
 import type { DawPlayheadElement } from './daw-playhead';
 // Register the visual child elements this editor's template always renders.
@@ -214,6 +215,7 @@ import type {
   DawTrackSelectDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
+  DawMidiFileConnectedDetail,
   DawClipErrorDetail,
   DawClipIdDetail,
   DawClipSelectDetail,
@@ -237,6 +239,7 @@ import {
   type MidiLoadOptions,
   type MidiLoadResult,
 } from '../interactions/midi-loader';
+import { MIDI_FILE_TAG, MidiFiles, midiFilesIn } from '../interactions/midi-files';
 import { AdapterErrorInbox } from '../interactions/adapter-error-inbox';
 import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
@@ -1334,7 +1337,10 @@ export class DawEditorElement
    * has no element, so only its track's record names it).
    */
   _pageHeldIds(): { trackIds: ReadonlySet<TrackId>; clipIds: ReadonlySet<ClipId> } {
-    const trackIds = new Set(this._trackElements.keys());
+    const trackIds = new Set([
+      ...this._trackElements.keys(),
+      ...this._midiFiles.registered().flatMap((el) => this._midiFiles.tracksOf(el)),
+    ]);
     const clipIds = new Set(this._elementClipIds);
     for (const id of trackIds) {
       for (const clipId of this._extras.get(id)?.peaksSrc.keys() ?? []) clipIds.add(clipId);
@@ -1544,6 +1550,8 @@ export class DawEditorElement
   /** @internal */
   _buildEngineIfReady(): void {
     if (this._externalAdapter && this._inPage && !this._engine) this._buildEngineReporting();
+    // Back on the own arrangement: the page's files load now.
+    this._midiFiles.advance();
   }
   // --- The first ready (#1203) ---
   /** The arrangements this editor has sent `daw-ready` for (#1203). */
@@ -1594,7 +1602,10 @@ export class DawEditorElement
   }
   /** @internal Whether tracks are on their way into the arrangement played, ahead of a load made now. */
   get _hasWaitingTracks(): boolean {
-    return this._entriesWaitingForEngine() > this._midiLoadsOnArrangement();
+    return (
+      this._entriesWaitingForEngine() >
+      this._midiLoadsOnArrangement() + this._midiFiles.pendingCount
+    );
   }
   /**
    * Tracks of the arrangement played that have not entered it yet: queued for
@@ -1615,7 +1626,12 @@ export class DawEditorElement
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string' && this._trackElements.get(trackId) !== el) unregistered++;
     }
-    return this._midiLoadsOnArrangement() + this._waitingQueue().length + unregistered;
+    return (
+      this._midiLoadsOnArrangement() +
+      this._midiFiles.pendingCount +
+      this._waitingQueue().length +
+      unregistered
+    );
   }
   /**
    * Hold the first ready of the arrangement played while tracks wait to
@@ -2040,6 +2056,18 @@ export class DawEditorElement
   /** Whether that was an adapter's rate, not one assumed until it is there. */
   private _peaksRateKnown = false;
   private _trackElements = new Map<string, DawTrackElement>();
+  /** The `<daw-midi-file>` elements, and the tracks that came from them. */
+  private _midiFiles = new MidiFiles({
+    elements: () =>
+      this._ownChildren<DawMidiFileElement>(MIDI_FILE_TAG).filter((el) => 'musicalTime' in el),
+    hasTrackElement: () => this._ownChildren('daw-track').length > 0,
+    playsOwn: () => this._handedIn === null,
+    canEnter: () => this._engine !== null,
+    flush: () => this._flushTrackEntries(),
+    waitingChanged: () => this._syncWaitingHold(),
+    takeOut: (trackIds) => this._takeOutFileTracks(trackIds),
+    loader: this,
+  });
   /**
    * Sees the tracks' and the clips' elements come, go and move. Made
    * at the first connect and kept for the editor's life: a move made out of
@@ -3462,6 +3490,9 @@ export class DawEditorElement
     this.addEventListener('daw-track-connected', this._onTrackConnected as EventListener, {
       signal,
     });
+    this.addEventListener('daw-midi-file-connected', this._onMidiFileConnected as EventListener, {
+      signal,
+    });
     this.addEventListener('daw-track-update', this._onTrackUpdate as EventListener, { signal });
     this.addEventListener('daw-clip-connected', this._onClipConnected as EventListener, {
       signal,
@@ -3525,7 +3556,8 @@ export class DawEditorElement
           }
         }
       }
-      const movedTrackIds = new Set<string>();
+      const movedTrackIds = new Set<string>(this._movedFileTracks(mutations));
+      this._removeLeftMidiFiles();
       for (const [trackId, trackEl] of removedTracks) {
         // Added and removed in one batch is a move only if the element is
         // still in the editor: one moved and then removed has left (#991).
@@ -3573,6 +3605,7 @@ export class DawEditorElement
         this._removeTrackOfPage(trackId, this._editRemovals.delete(el), present);
       }
     }
+    this._removeLeftMidiFiles();
     // ... and a clip element the page removed meanwhile: its clip goes (#848).
     for (const [trackId] of this._trackElements) {
       for (const clipId of this._extras.get(trackId)?.peaksSrc.keys() ?? []) {
@@ -3961,6 +3994,59 @@ export class DawEditorElement
     }
     this._registerTrackElement(trackId, trackEl as DawTrackElement);
   };
+  /** As for a `<daw-track>` (`_onTrackConnected`): only one of the editor's own light DOM counts. */
+  private _onMidiFileConnected = (e: CustomEvent<DawMidiFileConnectedDetail>) => {
+    const { element } = e.detail;
+    if (this._inNestedEditor(element)) return;
+    if (!this.contains(element)) {
+      console.warn(
+        '[dawcore] daw-editor: a <daw-midi-file> outside the light DOM of <daw-editor> ' +
+          '(in a shadow root, or slotted into it) is ignored; make it a descendant of the editor itself.'
+      );
+      return;
+    }
+    this._midiFiles.register(element);
+  };
+  /** @internal */
+  _midiFileChanged(el: DawMidiFileElement): void {
+    this._midiFiles.changed(el);
+  }
+  /** @internal */
+  _midiFileTracks(el: DawMidiFileElement): readonly TrackId[] {
+    return this._midiFiles.loadedTracksOf(el);
+  }
+  /** @internal */
+  _retryMidiFile(el: DawMidiFileElement): void {
+    this._midiFiles.retry(el);
+  }
+  /** The `<daw-midi-file>` elements that left the editor: their tracks go with them. */
+  private _removeLeftMidiFiles(): void {
+    for (const el of this._midiFiles.registered()) {
+      if (!this._ownsChild(el)) this._midiFiles.remove(el);
+    }
+  }
+  /** The tracks of the `<daw-midi-file>` elements the page moved. */
+  private _movedFileTracks(mutations: readonly MutationRecord[]): TrackId[] {
+    return mutations
+      .flatMap(({ addedNodes }) => [...addedNodes])
+      .flatMap((node) => (node instanceof HTMLElement ? midiFilesIn(node) : []))
+      .filter((el) => this._ownsChild(el))
+      .flatMap((el) => (this._midiFiles.has(el) ? this._midiFiles.tracksOf(el) : []));
+  }
+  /**
+   * The tracks of a `<daw-midi-file>` that left go for good, as that of a
+   * `<daw-track>` does, also out of the undo states of one the user removed before.
+   */
+  private _takeOutFileTracks(trackIds: readonly TrackId[]): void {
+    const own = this._ownArrangement;
+    this._inOneStep([own], () => {
+      for (const trackId of trackIds) {
+        if (this._keepTrackOfTake(trackId, MIDI_FILE_TAG)) continue;
+        this._onTrackRemoved(trackId, false, own, true);
+        if (!this._ownHolds(trackId)) own.removeTrack(trackId, { undoable: false });
+      }
+    });
+  }
   /**
    * The data children already inside the editor when it connects (#981).
    * An editor defined after its children connected missed their connected
@@ -3974,6 +4060,9 @@ export class DawEditorElement
     for (const el of this._ownChildren('daw-track')) {
       const trackId = (el as Partial<DawTrackElement>).trackId;
       if (typeof trackId === 'string') this._registerTrackElement(trackId, el as DawTrackElement);
+    }
+    for (const el of this._ownChildren<DawMidiFileElement>(MIDI_FILE_TAG)) {
+      if ('musicalTime' in el) this._midiFiles.register(el);
     }
     const annotationTrack = customElements.get('daw-annotation-track');
     if (!annotationTrack) return;
@@ -4138,12 +4227,12 @@ export class DawEditorElement
    * saved on it (maintainer, 2026-12-24). True when it does. The same element
    * put back is the track's again (`_registerTrackElement`).
    */
-  private _keepTrackOfTake(trackId: TrackId): boolean {
+  private _keepTrackOfTake(trackId: TrackId, tag = 'daw-track'): boolean {
     const refusal = trackRemovalRefusal(this._ownArrangement, trackId);
     if (!refusal) return false;
     this._trackElements.delete(trackId);
     console.warn(
-      '[dawcore] A <daw-track> was taken out of <daw-editor> during a take on its track: ' +
+      `[dawcore] A <${tag}> was taken out of <daw-editor> during a take on its track: ` +
         'the track stays, without the element. ' +
         refusal.message
     );
@@ -4170,7 +4259,12 @@ export class DawEditorElement
    * maintainer 2026-12-21). An app can give it one later: the page's track of
    * that id then keeps its element, its declaration and its extras.
    */
-  private _onTrackRemoved(trackId: TrackId, asEdit = false, holder = this._arrangement): void {
+  private _onTrackRemoved(
+    trackId: TrackId,
+    asEdit = false,
+    holder = this._arrangement,
+    isPageTrack = this._trackElements.has(trackId)
+  ): void {
     // Captured before the cleanup below — gates the outbound event so it only
     // fires for a track that was actually registered.
     const existed =
@@ -4179,7 +4273,6 @@ export class DawEditorElement
       holder.getTracks().some((t) => t.id === trackId);
     // Detached (a removal made on the arrangement, a refusal): gone for
     // good, also from the undo and redo states (maintainer's choice, #848).
-    const isPageTrack = this._trackElements.has(trackId);
     const detached =
       this._extras.has(trackId) &&
       !this._pending.has(trackId) &&
@@ -5209,7 +5302,7 @@ export class DawEditorElement
       const undoable = group.undoable !== false;
       this._inOneStep(undoable ? [this._arrangement] : [], () => {
         try {
-          group.beforeEntry?.(this._arrangement);
+          group.beforeEntry?.(this._arrangement, members);
         } catch (error) {
           for (const member of members) this._abortEntry(member, error);
           return;
@@ -5296,13 +5389,14 @@ export class DawEditorElement
     this._extras = new Map(this._extras).set(trackId, extrasOf(built.descriptor));
     this._noteEntered(trackId, this._arrangement);
     this._reportRefusedClips(trackId, built.refused);
-    const index = el
-      ? entryIndex(
-          [...this.querySelectorAll('daw-track')] as DawTrackElement[],
-          trackId,
-          this._arrangement.getTracks().map((t) => t.id)
-        )
-      : undefined;
+    const index =
+      el || this._midiFiles.declares(trackId)
+        ? entryIndex(
+            this._declaredTrackIds(),
+            trackId,
+            this._arrangement.getTracks().map((t) => t.id)
+          )
+        : undefined;
     // A child whose clip another track holds was moved here by the page: the
     // clip moves in as it is (the maintainer's choice c, #848). One of the
     // other kind stays where it is. The track arrives with no step (#994)
@@ -5903,6 +5997,7 @@ export class DawEditorElement
     // of the arrangement on the same adapter) are new.
     this._rewireTrackChains();
     this._flushTrackEntries();
+    this._midiFiles.advance();
     // The engine's attach checks for the first ready in a microtask. An
     // editor connects before its children, and the `<daw-track>` children of
     // the same insert (an innerHTML, an append) connect after it in this
@@ -7322,6 +7417,15 @@ export class DawEditorElement
     return this.timescale;
   }
 
+  /** The tracks the page declares, in document order: one per `<daw-track>`, those of the file per `<daw-midi-file>`. */
+  private _declaredTrackIds(): TrackId[] {
+    return [...this.querySelectorAll(`daw-track, ${MIDI_FILE_TAG}`)].flatMap((el) =>
+      this._midiFiles.has(el)
+        ? this._midiFiles.tracksOf(el)
+        : ((el as Partial<DawTrackElement>).trackId ?? [])
+    );
+  }
+
   /**
    * `<daw-track>` elements the page moved (one MutationObserver batch): each
    * is placed after the arrangement track of the nearest `<daw-track>` before
@@ -7333,22 +7437,22 @@ export class DawEditorElement
    * (#966).
    */
   private _placeMovedTracks(movedIds: ReadonlySet<TrackId>): void {
-    const els = [...this.querySelectorAll('daw-track')] as DawTrackElement[];
+    const declared = this._declaredTrackIds();
     const arrangement = this._ownArrangement;
     const entered = new Set(arrangement.getTracks().map((t) => t.id));
-    const moved = els.filter((el) => movedIds.has(el.trackId) && entered.has(el.trackId));
+    const moved = declared.filter((id) => movedIds.has(id) && entered.has(id));
     if (moved.length === 0) return;
     // Joined, not replaced, when the app has a transaction open (review of #995).
     const own = arrangement.inTransaction !== true;
     if (own) arrangement.beginTransaction();
     try {
-      for (const el of moved) {
+      for (const trackId of moved) {
         const others = arrangement
           .getTracks()
           .map((t) => t.id)
-          .filter((id) => id !== el.trackId);
+          .filter((id) => id !== trackId);
         // The index it already has changes nothing.
-        arrangement.reorderTrack(el.trackId, entryIndex(els, el.trackId, others));
+        arrangement.reorderTrack(trackId, entryIndex(declared, trackId, others));
       }
     } finally {
       if (own) arrangement.commitTransaction();
@@ -7364,7 +7468,7 @@ export class DawEditorElement
    * back is the page's again: a `removeClip()` mark on it is read and gone.
    */
   private _placeTracksMovedAway(mutations: readonly MutationRecord[]): void {
-    const movedIds = new Set<string>();
+    const movedIds = new Set<string>(this._movedFileTracks(mutations));
     for (const { addedNodes } of mutations) {
       for (const node of addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
