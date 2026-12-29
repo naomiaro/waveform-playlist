@@ -7,7 +7,7 @@ import {
   isPastDragThreshold,
 } from '@waveform-playlist/core';
 
-type FollowMouse = (startX: number, onMove: (clientX: number) => void, onEnd: () => void) => void;
+type FollowMouse = (startX: number, onMove: (clientX: number) => void, onEnd?: () => void) => void;
 
 /**
  * Follows the mouse from a press at `startX` to the main button's release,
@@ -30,7 +30,7 @@ function useFollowMouse(): FollowMouse {
     const end = () => {
       endRef.current = null;
       listeners.abort();
-      onEnd();
+      onEnd?.();
     };
     const handleMouseMove = ({ buttons, clientX }: MouseEvent) => {
       if ((buttons & 1) === 0) {
@@ -394,7 +394,7 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
         onLoopRegionChange?.(newStart, newEnd);
       };
 
-      followMouse(e.clientX, moveTo, () => {});
+      followMouse(e.clientX, moveTo);
     },
     [minPosition, maxPosition, onLoopRegionChange, followMouse]
   );
