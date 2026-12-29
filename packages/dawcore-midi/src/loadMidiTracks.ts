@@ -8,7 +8,8 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 import { startingAt } from './fileTime';
-import { parseMidiFile, parseMidiUrl, type ParsedMidi } from './parseMidiFile';
+import type { ParsedMidi } from './parseMidiFile';
+import { parseSource } from './parseSource';
 
 /** What `loadMidiTracks` gives: `addMidiTracks(arrangement, loaded)` adds it to a song. */
 export interface LoadedMidi {
@@ -108,30 +109,6 @@ function assertPlacement(options: LoadMidiTracksOptions): void {
 }
 
 /**
- * The parsed file. An abort while a Blob is being read is checked before its
- * bytes are parsed, so it rejects with the signal's reason also for bytes
- * that are not MIDI, and nothing is parsed for a load nobody waits for.
- */
-async function parseSource(
-  src: string | File | Blob,
-  flatten: boolean | undefined,
-  signal: AbortSignal | undefined,
-  stallTimeout: number | undefined
-): Promise<ParsedMidi> {
-  if (typeof src === 'string') return parseMidiUrl(src, { flatten, signal, stallTimeout });
-  let bytes: ArrayBuffer;
-  try {
-    bytes = await src.arrayBuffer();
-  } catch (error) {
-    signal?.throwIfAborted();
-    const file = 'name' in src ? `the file "${src.name}"` : 'the Blob';
-    throw new Error(`${PREFIX}${file} (${src.size} bytes) could not be read: ${String(error)}`);
-  }
-  signal?.throwIfAborted();
-  return parseMidiFile(bytes, { flatten });
-}
-
-/**
  * Load a MIDI file (a URL, a `File` or a `Blob`) as `kind: 'midi'` tracks,
  * one per MIDI track of the file (one in all with `flatten`), with its tempos and
  * time signatures. Each clip holds its notes in `midiNotes`, in quarter notes, so
@@ -165,7 +142,7 @@ export async function loadMidiTracks(
   assertPlacement(given);
   const { flatten, start, duration, name, signal, stallTimeout } = given;
   signal?.throwIfAborted();
-  const parsed = await parseSource(src, flatten, signal, stallTimeout);
+  const parsed = await parseSource('loadMidiTracks', src, flatten, signal, stallTimeout);
   // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
   // A null `start` or `duration` was not given.

@@ -107,7 +107,11 @@ async function run(seed: number): Promise<void> {
       const clip = { src: pick(FILES), midiTrack: Math.floor(random() * 2), startBeat };
       given.set(id, clip);
       try {
-        arrangement.addClip('M', { kind: 'midi' as const, id, ...clip }, { undoable: random() < 0.5 });
+        arrangement.addClip(
+          'M',
+          { kind: 'midi' as const, id, ...clip },
+          { undoable: random() < 0.5 }
+        );
       } catch (error) {
         expect(String(error)).toMatch(/overlap/);
         given.delete(id);

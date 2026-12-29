@@ -72,6 +72,9 @@ export interface ArrangementSourcesValue {
   canPlay: boolean;
 }
 
+/** Which state a file has that is loaded as audio and as MIDI. */
+const WEIGHT = { loaded: 0, pending: 1, failed: 2 } as const;
+
 const EMPTY_VALUE: ArrangementSourcesValue = {
   sources: new Map(),
   pendingCount: 0,
@@ -516,27 +519,28 @@ export class ArrangementSources {
   }
 
   private _currentValue(): ArrangementSourcesValue {
-    const sources = new Map<ClipSource, ArrangementSourceState>();
-    const add = (src: ClipSource, state: SourceState<unknown>) => {
+    const stateOf = (
+      src: ClipSource,
+      { status, error }: { status: SourceState<unknown>['status']; error?: Error }
+    ): ArrangementSourceState => {
       const reason = this._unusable.get(src);
-      if (state.status === 'failed') {
-        sources.set(src, { status: 'failed', error: state.error });
-      } else if (state.status === 'loaded' && reason !== undefined) {
-        sources.set(src, { status: 'failed', error: this._failure(src, reason) });
-      } else {
-        sources.set(src, { status: state.status });
+      if (status === 'failed') return { status, error };
+      if (status === 'loaded' && reason !== undefined) {
+        return { status: 'failed', error: this._failure(src, reason) };
       }
+      return { status };
     };
+    const sources = new Map<ClipSource, ArrangementSourceState>();
     const audio = this._loader.getSnapshot();
+    for (const src of this._wanted) {
+      sources.set(src, stateOf(src, audio.get(src) ?? { status: 'pending' }));
+    }
     const midi = this._midiLoader.getSnapshot();
-    for (const src of this._wanted) add(src, audio.get(src) ?? { status: 'pending' });
     for (const src of this._wantedMidi) {
+      const state = stateOf(src, midi.get(src) ?? { status: 'pending' });
       // Named as audio too: failed when either is, else pending while either is.
       const other = sources.get(src);
-      if (other?.status === 'failed') continue;
-      const state = midi.get(src) ?? { status: 'pending' };
-      if (other?.status === 'pending' && state.status !== 'failed') continue;
-      add(src, state);
+      if (!other || WEIGHT[state.status] > WEIGHT[other.status]) sources.set(src, state);
     }
     let pendingCount = 0;
     let failedCount = 0;

@@ -1,7 +1,7 @@
 // MIDI clips that name a file: the arrangement loads the notes, and every state
 // it holds gets the loaded clip, as for audio.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
+import { beatUnits, createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
 import type { LoadingMidiClip, MidiClip, NewMidiClip, NewTrack } from '@waveform-playlist/core';
 import { EditorEngine, createArrangement } from '../index';
 import type { Arrangement, LoadMidiSource, MidiSource } from '../index';
@@ -320,14 +320,34 @@ describe('while it loads', () => {
     }
   });
 
-  it('is a neighbour an edit cannot cover', async () => {
-    const { arrangement, engine } = await setup([
-      { id: 'first', midiNotes: [note(0)], startBeat: 0 } as NewMidiClip,
-      loading('a', { startBeat: 4 }),
+  it('is one object in every state, also when it is cut', async () => {
+    const { arrangement, arrive } = await setup([
+      loading('a'),
+      { id: 'next', midiNotes: [note(0)], startBeat: 2 } as NewMidiClip,
     ]);
-    engine.moveClip('first', 10);
-    expect(clipsOf(arrangement)[0].startBeat).toBe(3);
+    arrangement.updateTrack('M', (t) => ({ ...t, name: 'Other' }));
+    await arrive();
+    const [now] = clipsOf(arrangement);
+    expect(now.durationBeats).toBe(2);
+    arrangement.undo();
+    expect(clipsOf(arrangement)[0]).toBe(now);
   });
+
+  it.each([110, 120, 173.3])(
+    'is a neighbour an edit stops at, on the beat, at %s bpm',
+    async (bpm) => {
+      const { arrangement, engine } = await setup(
+        [
+          { id: 'first', midiNotes: [note(0)], startBeat: 0 } as NewMidiClip,
+          loading('a', { startBeat: 7 / 3 }),
+        ],
+        bpm
+      );
+      engine.moveClip('first', 10);
+      const [first, next] = clipsOf(arrangement);
+      expect(beatUnits(first.startBeat!) + beatUnits(1)).toBe(beatUnits(next.startBeat!));
+    }
+  );
 
   it('is loaded in the undo states too, and an undo loads nothing again', async () => {
     const { arrangement, arrive, calls } = await setup([loading('a')]);
@@ -355,15 +375,29 @@ describe('while it loads', () => {
     expect(clipsOf(arrangement)[0].midiNotes).toEqual(PIANO.notes);
   });
 
-  it('loads beside a clip that names the same file as audio', async () => {
-    const { arrangement, arrive } = await setup([loading('a')]);
-    arrangement.addTrack({
-      ...createTrack({ name: 'A' }),
-      id: 'A',
-      clips: [{ id: 'x', src: '/song.mid' }],
+  it('is pending while either kind of a file is, and failed when either failed', async () => {
+    const loads = heldLoads();
+    let decoded: (buffer: AudioBuffer) => void = () => {};
+    const arrangement = createArrangement({
+      loadMidiSource: loads.loadMidiSource,
+      loadSource: () => new Promise((resolve) => (decoded = resolve)),
+      tracks: [
+        // A second clip that names no track of the file keeps it named once it is loaded.
+        track([loading('a'), loading('b', { midiTrack: 5, startBeat: 9 })]),
+        { ...createTrack({ name: 'A' }), id: 'A', clips: [{ id: 'x', src: '/song.mid' }] },
+      ],
     });
-    await arrive();
+    newEngine(arrangement);
+    await loads.flush();
+    expect(stateOf(arrangement)?.status).toBe('pending');
+    await loads.arrive({ tracks: [PIANO, BASS] });
+    expect(stateOf(arrangement)?.status).toBe('failed');
     expect(isMidiClip(clipsOf(arrangement)[0])).toBe(true);
-    expect(stateOf(arrangement)?.status).not.toBe('loaded');
+    // The clip that fits no track goes: the audio is still on its way.
+    arrangement.removeClip('b', { undoable: false });
+    expect(stateOf(arrangement)?.status).toBe('pending');
+    decoded({ sampleRate: 48000, length: 48000, duration: 1, numberOfChannels: 1 } as AudioBuffer);
+    await loads.flush();
+    expect(stateOf(arrangement)?.status).toBe('loaded');
   });
 });
