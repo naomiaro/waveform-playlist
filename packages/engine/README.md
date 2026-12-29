@@ -548,8 +548,9 @@ interface PlayoutAdapter {
   setTrackPanLaw?(trackId: TrackId, panLaw: PanLaw): void;
   setLoop(enabled: boolean, start: number, end: number): void;
 
-  // Optional, for an adapter that uses the tempo itself (a metronome, a transport other code reads): clips,
-  // notes and the loop come in seconds, and again when a tempo moves them. Called when an engine is built,
+  // Optional, for an adapter that uses the tempo itself (MIDI notes, a metronome, a transport other code
+  // reads): clips and the loop come in seconds, and again when a tempo moves them; a MIDI clip's notes are in
+  // beats (core's `timedNotes` gives their seconds). Called when an engine is built,
   // before the tracks, and before each change, placed in beats (quarter notes); an empty list is 120 bpm or 4/4. Throw for
   // what cannot be played: the change is made nowhere. null: the engine has let go of the adapter.
   setMusicalTime?(time: MusicalTime | null): void;

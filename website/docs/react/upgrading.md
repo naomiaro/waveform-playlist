@@ -1275,7 +1275,7 @@ grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|new
 ```ts
 // Before
 adapter.transport.clearTempos();
-adapter.transport.setTempo(100, 0);
+adapter.transport.setTempo(100, 0 as Tick);
 adapter.transport.setTempo(80, 7680 as Tick);
 adapter.transport.setMeter(3, 4);
 engine.setTempo(100, 0); // for the clips
@@ -2243,7 +2243,7 @@ grep -rnE "aria-disabled|annotationLabelColor|toHaveCSS\(['\"]opacity" src
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
 
-In forced colours (a high-contrast theme, `forced-colors: active`) some controls draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. A class of yours that coloured such a control won over that: your colours showed on a pressed Mute or Solo, a select or a slider, and an unavailable button looked like an available one. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. In v18 only the select and the sliders did, and a class of yours won over their colours. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
 
 **Find:** CSS and styled components of yours that colour these controls:
 
@@ -2511,6 +2511,8 @@ The kick, tom and cymbal voices of the Tone.js adapter play with their own setti
 | Cymbal    | release                      | 0.2 s             | 0.1 s                   |
 | Kick, tom | release                      | 1.4 s             | 0.1 s                   |
 | Kick, tom | where the pitch sweep starts | 10 times the note | 6 times (kick), 4 (tom) |
+| Tom       | decay                        | 0.4 s             | 0.3 s                   |
+| Tom       | length of the pitch sweep    | 0.05 s            | 0.08 s                  |
 
 Tracks played with a SoundFont are unchanged.
 

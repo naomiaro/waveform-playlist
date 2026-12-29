@@ -18,7 +18,7 @@
 
 ## Tempos and Time Signatures
 
-The adapter plays every tempo and ramp of the arrangement: clips, notes and the loop reach it in seconds, and again when a tempo moves them. It converts nothing itself. `setMusicalTime(time | null)` is for Tone's Transport alone, which runs at the song's tempos so that what an app schedules on it in beats (`'4n'`, `'2:0:0'`, `'960i'`) is on our beats; `null` lets go of it.
+The adapter plays every tempo and ramp of the arrangement: clips and the loop reach it in seconds, and again when a tempo moves them. A MIDI clip's notes are in beats: it takes their seconds from core's `timedNotes`, at the tempos `setMusicalTime(time | null)` gave it. The same call runs Tone's Transport at the song's tempos, so that what an app schedules on it in beats (`'4n'`, `'2:0:0'`, `'960i'`) is on our beats; `null` lets go of it.
 
 **`SongTempo` (`src/songTempo.ts`, one per Transport, from `songTempo()`) is the only code that starts, places, loops, ends and paces the Transport.** `TonePlayout` halts it for a pause or a stop and tells it where it rests. Its rules:
 
