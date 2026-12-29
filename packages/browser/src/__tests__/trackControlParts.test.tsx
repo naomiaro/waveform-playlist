@@ -19,6 +19,7 @@ import {
   type ClipTrack,
   type AudioClip,
   type LoadingClip,
+  type SpectrogramConfig,
 } from '@waveform-playlist/core';
 import { EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import { resetPartWarnings } from '../components/partWarnings';
@@ -1336,7 +1337,8 @@ describe('<TrackReorderGrip />', () => {
 });
 
 describe('<TrackMenuButton />', () => {
-  const settings: Array<{ open: boolean }> = [];
+  const settings: Array<{ open: boolean; config: SpectrogramConfig }> = [];
+  const getFrequencyScale = vi.fn(() => (f: number) => f);
   const setTrackRenderMode = vi.fn();
   const spectrogram = {
     setTrackRenderMode,
@@ -1358,12 +1360,12 @@ describe('<TrackMenuButton />', () => {
       },
       { id: 'settings', content: <button onClick={props.onOpenSettings}>open settings</button> },
     ],
-    SettingsModal: (props: { open: boolean }) => {
-      settings.push({ open: props.open });
+    SettingsModal: (props: { open: boolean; config: SpectrogramConfig }) => {
+      settings.push({ open: props.open, config: props.config });
       return null;
     },
     getColorMap: () => new Uint8Array(0),
-    getFrequencyScale: () => (f: number) => f,
+    getFrequencyScale,
   } as unknown as SpectrogramIntegration;
 
   const MENU = (
@@ -1400,6 +1402,25 @@ describe('<TrackMenuButton />', () => {
     // The fake items do not close the menu: it is still open.
     fireEvent.click(screen.getByText('open settings'));
     expect(settings[settings.length - 1].open).toBe(true);
+  });
+
+  it("the settings and the frequency labels have the track's config over the shared one", async () => {
+    settings.length = 0;
+    getFrequencyScale.mockClear();
+    const own = { gainDb: 3 };
+    mount({
+      tracks: [{ ...A, renderMode: 'spectrogram', spectrogramConfig: own }],
+      controls: MENU,
+      spectrogram: { ...spectrogram, spectrogramConfig: { frequencyScale: 'linear', gainDb: 9 } },
+    });
+    await ready();
+    expect(getFrequencyScale).toHaveBeenCalledWith('linear');
+    fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Track menu' }));
+    fireEvent.click(screen.getByText('open settings'));
+    expect(settings[settings.length - 1]).toEqual({
+      open: true,
+      config: { frequencyScale: 'linear', gainDb: 3 },
+    });
   });
 
   // #1116: the mark's top line crosses the button's focus ring.

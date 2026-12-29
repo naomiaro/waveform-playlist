@@ -11,6 +11,7 @@ import {
   MAX_CANVAS_WIDTH,
   shownValue,
   isPositiveFinite,
+  trackSpectrogramConfig,
 } from '@waveform-playlist/core';
 import { SpectrogramAbortError } from '../worker';
 import { createReportingWorkerPool } from '../worker/createSpectrogramWorkerPool';
@@ -28,6 +29,13 @@ export interface SpectrogramOrchestratorOptions {
   readonly config: SpectrogramConfig;
   readonly colorMap?: ColorMapValue;
   readonly devicePixelRatio?: number;
+}
+
+/** How one track is drawn, where it is not as `setConfig` and `setColorMap` say. */
+export interface SpectrogramTrackSettings {
+  /** The fields it gives count for this track; the others come from the shared config. */
+  readonly config?: SpectrogramConfig | null;
+  readonly colorMap?: ColorMapValue | null;
 }
 
 export interface ClipRegistration {
@@ -115,6 +123,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected pool: ReportingWorkerApi;
   protected config: SpectrogramConfig;
   protected colorMap: ColorMapValue;
+  protected trackSettings = new Map<TrackId, SpectrogramTrackSettings>();
   protected devicePixelRatio: number;
   protected clips = new Map<ClipId, ClipEntry>();
   protected canvases = new Map<string, CanvasEntry>();
@@ -133,7 +142,8 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
-  // real change, setConfig, setColorMap, setDevicePixelRatio) AND in dispose().
+  // real change, setConfig, setColorMap, setTrackSettings, setDevicePixelRatio)
+  // AND in dispose().
   // Without this, every render — including those triggered by late
   // `registerCanvas` calls during track-by-track loading — would re-fire the
   // event for every track in the canvas map (N×N-ish ascending fan-in:
@@ -321,6 +331,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.scheduleRender();
   }
 
+  /** The config of every track, for the fields a track does not give itself (`setTrackSettings`). */
   setConfig(config: SpectrogramConfig): void {
     if (this.disposed) return;
     this.config = config;
@@ -329,9 +340,28 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.scheduleRender();
   }
 
+  /** The colour map of every track without one of its own (`setTrackSettings`). */
   setColorMap(colorMap: ColorMapValue): void {
     if (this.disposed) return;
     this.colorMap = colorMap;
+    this.bumpGenerationAndAbortStale();
+    this.scheduleRender();
+  }
+
+  /**
+   * A track's own config and colour map, in place of those it had. What it
+   * leaves out comes from `setConfig` and `setColorMap`; `null` takes its own
+   * away. Can be called before the track has a canvas, and is kept until then.
+   */
+  setTrackSettings(trackId: TrackId, settings: SpectrogramTrackSettings | null): void {
+    if (this.disposed) return;
+    const old = this.trackSettings.get(trackId);
+    const { config = null, colorMap = null } = settings ?? {};
+    if ((old?.config ?? null) === config && (old?.colorMap ?? null) === colorMap) return;
+    if (config === null && colorMap === null) this.trackSettings.delete(trackId);
+    else this.trackSettings.set(trackId, { config, colorMap });
+    // Nothing is drawn of a track without a canvas: the others go on.
+    if (![...this.canvases.values()].some((canvas) => canvas.trackId === trackId)) return;
     this.bumpGenerationAndAbortStale();
     this.scheduleRender();
   }
@@ -369,6 +399,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.clips.clear();
     this.canvases.clear();
     this.clipOrigins.clear();
+    this.trackSettings.clear();
     this.viewport = null;
     this.colorLUT.clear();
     this.readyDispatched.clear();
@@ -559,7 +590,10 @@ export class SpectrogramOrchestrator extends EventTarget {
     const first = group[0];
     // Read once: the clip can get another part while the FFT runs.
     const clip = { ...entry, ...first.part };
-    const fftSize = this.config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize;
+    // Read once too; a change of them starts a new generation.
+    const settings = this.trackSettings.get(first.trackId);
+    const config = trackSpectrogramConfig(this.config, settings?.config);
+    const fftSize = config.fftSize ?? SPECTROGRAM_DEFAULTS.fftSize;
     // `globalPixelOffset` is TIMELINE-absolute (viewport classification needs
     // scroll-pixel space), but file-space sample math needs CLIP-RELATIVE
     // pixels — chunk k starts at clip pixel k * MAX_CANVAS_WIDTH by the
@@ -581,7 +615,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       {
         clipId: first.clipId,
         channelDataArrays: clip.channelData,
-        config: this.config,
+        config,
         sampleRate: clip.sampleRate,
         offsetSamples: clip.offsetSamples,
         durationSamples: clip.durationSamples,
@@ -604,7 +638,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       current.map(({ widthPx }, i) =>
         Float64Array.from({ length: widthPx }, (_, x) => sampleAt(pixelOffsets[i] + x))
       );
-    const colorLUT = this.colorLUT.get(this.colorMap);
+    const colorLUT = this.colorLUT.get(settings?.colorMap ?? this.colorMap);
     await this.pool.renderChunks(
       {
         cacheKey,
@@ -617,11 +651,11 @@ export class SpectrogramOrchestrator extends EventTarget {
         samplesPerPixel: viewport.samplesPerPixel,
         contextSampleRate: viewport.sampleRate,
         colorLUT,
-        frequencyScale: String(this.config.frequencyScale ?? SPECTROGRAM_DEFAULTS.frequencyScale),
-        minFrequency: this.config.minFrequency ?? SPECTROGRAM_DEFAULTS.minFrequency,
-        maxFrequency: this.config.maxFrequency ?? clip.sampleRate / 2,
-        gainDb: this.config.gainDb ?? SPECTROGRAM_DEFAULTS.gainDb,
-        rangeDb: this.config.rangeDb ?? SPECTROGRAM_DEFAULTS.rangeDb,
+        frequencyScale: String(config.frequencyScale ?? SPECTROGRAM_DEFAULTS.frequencyScale),
+        minFrequency: config.minFrequency ?? SPECTROGRAM_DEFAULTS.minFrequency,
+        maxFrequency: config.maxFrequency ?? clip.sampleRate / 2,
+        gainDb: config.gainDb ?? SPECTROGRAM_DEFAULTS.gainDb,
+        rangeDb: config.rangeDb ?? SPECTROGRAM_DEFAULTS.rangeDb,
         channelIndex: first.channelIndex,
       },
       generation,

@@ -18,6 +18,7 @@ export const SPECTROGRAM_DEFAULTS: Required<
   labelsBackground: string | undefined;
 } = {
   fftSize: 2048,
+  /** Of the default `fftSize`; a config without one is drawn with a quarter of its own. */
   hopSize: 512,
   windowFunction: 'hann',
   frequencyScale: 'mel',

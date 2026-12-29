@@ -3,6 +3,7 @@ import type {
   MidiNoteData,
   PanLaw,
   RenderMode,
+  ColorMapValue,
   SpectrogramConfig,
   Timebase,
   TrackKind,
@@ -30,6 +31,7 @@ export interface TrackDescriptor {
    *  its `kind`; its `renderMode` is always `'waveform'` and means nothing. */
   renderMode: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;
+  spectrogramColorMap?: ColorMapValue | null;
   clips: ClipDescriptor[];
 }
 
@@ -149,6 +151,7 @@ export interface TrackExtras {
   kind: TrackKind;
   renderMode: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;
+  spectrogramColorMap?: ColorMapValue | null;
   /** The `<daw-track src>` shorthand as declared ('' when none). */
   src: string;
   /** A clip's `peaks-src`, by clip id. */
@@ -325,6 +328,7 @@ export interface TrackConfig {
   /** How an audio track is drawn. Ignored for a MIDI track (a piano roll). */
   renderMode?: TrackRenderMode;
   spectrogramConfig?: SpectrogramConfig | null;
+  spectrogramColorMap?: ColorMapValue | null;
   clips?: ClipConfig[];
   /**
    * Convenience: adds a clip holding these notes after any `clips`, and makes

@@ -392,7 +392,7 @@ editor.clipControlsText: Partial<ClipControlsText>  // The words of <daw-clip-co
 editor.trackControlStrings: Partial<DawTrackControlStrings>  // Every word the track controls draw or speak; English for each key left out
 editor.effects: EffectState[]        // Read-only. Master effects chain (see Effects section for shape)
 editor.spectrogramConfig: SpectrogramConfig | null  // Global spectrogram defaults (null = built-in defaults)
-editor.spectrogramColorMap: ColorMapValue | null    // Colour map of every spectrogram track: a preset name or an array of [r, g, b, a?] entries
+editor.spectrogramColorMap: ColorMapValue | null    // Colour map of the spectrogram tracks without one of their own: a preset name or an array of [r, g, b, a?] entries
 editor.timeFormat: TimeDisplayFormat // Live time display format; a set fires daw-time-format-change and never writes the attribute
 editor.trackReordering: boolean      // The track-reordering attribute's property; turning it off cancels a reorder drag
 editor.meterEntries?: readonly MeterChange[] // Time signatures by beat ({ beat, numerator, denominator }; from beat 0, increasing, each on a bar line of the one before: core's meterChangesProblem; anything else ignored with a warning). It is the arrangement's (musicalTime), undefined when that has fewer than two; the ruler and grid then draw timeSignature
@@ -563,7 +563,8 @@ track.renderMode: string         // The render-mode attribute's property (a set 
 track.isRecording: boolean       // Read-only: currently recording (armed + editor.isRecording) — not implemented (#469)
 track.inputStream: MediaStream   // Read-only: active mic stream when recording — not implemented (#469)
 track.effects: EffectState[]     // Read-only. Per-track effects chain: [{id, type, params, bypassed}, ...]
-track.spectrogramConfig: SpectrogramConfig | null  // Per-track override (null = inherit from editor)
+track.spectrogramConfig: SpectrogramConfig | null  // The fields this track gives; the editor's for the rest (null = all the editor's)
+track.spectrogramColorMap: ColorMapValue | null    // This track's colour map (null = the editor's)
 ```
 
 **Methods:**
@@ -1352,7 +1353,7 @@ interface SpectrogramConfig {
 }
 ```
 
-The colour map is not a `SpectrogramConfig` field. `editor.spectrogramColorMap` sets it for every spectrogram track: `'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'roseus'`, or an array of `[r, g, b, a?]` entries. A colour map per track is not implemented.
+The colour map is not a `SpectrogramConfig` field. `editor.spectrogramColorMap` sets it for the spectrogram tracks without a `spectrogramColorMap` of their own: `'viridis' | 'magma' | 'inferno' | 'grayscale' | 'igray' | 'roseus'`, or an array of `[r, g, b, a?]` entries.
 
 ```javascript
 // Global defaults (all spectrogram/split tracks inherit)
@@ -1364,9 +1365,11 @@ editor.spectrogramColorMap = 'viridis';
 
 // Per-track override (merged with global)
 track.spectrogramConfig = { fftSize: 4096, frequencyScale: 'logarithmic' };
+track.spectrogramColorMap = 'magma';
 
 // Reset to global defaults
 track.spectrogramConfig = null;
+track.spectrogramColorMap = null;
 ```
 
 **Worker pool:** Created lazily when the first track uses `'spectrogram'` or `'split'` mode. Disposed when no tracks use those modes. Internal — no consumer-facing pool API.
@@ -1683,7 +1686,7 @@ An element is linked to the arrangement by id (`trackEl.trackId`, `clipEl.clipId
 | **live**     | The arrangement played holds the id                                                                                                                                                                                                                                                                                                                                                                        | The arrangement (`name`, `volume`, `pan`, `muted`, `soloed`, `kind`; `start`, `duration`, `offset`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType`, `name`, the MIDI fields) | A request to the arrangement, synchronous, one undo step (mix changes in one synchronous run are one step); the attribute keeps what the page wrote                                                                                                     |
 | **detached** | The editor took it and the arrangement no longer holds its id (a removal made through the arrangement, or a Redo of one; a refusal; for a clip element, an Undo back to a state where its clip would overlap another clip of the track, which a Redo undoes: #994, D5), or a handed-in arrangement is set. An Undo never takes out a page element's arrival: what the page adds is not an undo step (#994) | The declaration                                                                                                                                                                        | Changes nothing in the arrangement and logs a warning; an attribute change still updates the declaration. The element carries `:state(detached)`; an Undo of the removal makes it live again (for a handed-in arrangement: `editor.arrangement = null`) |
 
-`src`, `render-mode`, `spectrogramConfig` and `color` are declaration-only: the arrangement has no field for them, or, for a clip's `color`, the element's value is not carried into the clip (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). Fades are live: their attributes and properties reach the clip's `fadeIn` / `fadeOut` `Fade` objects, one curve type per fade (#489); a request changes only the fades it names. A type set from code where that fade has no length is refused with a warning (always printed) and kept nowhere; a type attribute waits, and applies when the fade gets a length above 0. A waiting clip's `fadeInType` / `fadeOutType` (and its `editor.tracks` entry) read the declared type; after entry they read the arrangement. `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A clip element is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
+`src`, `render-mode`, `spectrogramConfig`, `spectrogramColorMap` and `color` are declaration-only: the arrangement has no field for them, or, for a clip's `color`, the element's value is not carried into the clip (`editor.updateTrack()` changes what is drawn; read it from `editor.tracks`). Fades are live: their attributes and properties reach the clip's `fadeIn` / `fadeOut` `Fade` objects, one curve type per fade (#489); a request changes only the fades it names. A type set from code where that fade has no length is refused with a warning (always printed) and kept nowhere; a type attribute waits, and applies when the fade gets a length above 0. A waiting clip's `fadeInType` / `fadeOutType` (and its `editor.tracks` entry) read the declared type; after entry they read the arrangement. `kind` is live and cannot change after entry: a later change warns, and the attribute keeps what the page wrote. A clip element is linked to its clip by id wherever it sits, so after an Undo of a move it can sit in another track's element and still be live.
 
 No element writes an attribute of its own (#976): a reflected property's default is not written onto the markup (Lit's `useDefault`), so removing the attribute goes back to it; a refused value (`kind="MIDI"`, `start="abc"`, `start-beat="abc"`) keeps the page's text (`<daw-annotation>` reflects nothing since #983: its attributes are the declaration, a set from code writes none, and a property set before the upgrade wins over the attribute); `<daw-annotation-track>` and `<daw-annotation>` hide their text with a shadow root that has no slot, not with a `style`. `<daw-editor time-format>` is the starting format only: `editor.timeFormat` (a pick in `<daw-time-format>` too) never writes it.
 
@@ -1857,6 +1860,7 @@ interface TrackConfig {
   kind?: TrackKind;    // 'audio' (default) | 'midi' (default when midi is given). Creation-only (#756)
   renderMode?: TrackRenderMode;  // how an audio track is drawn; ignored for a MIDI track
   spectrogramConfig?: SpectrogramConfig | null;
+  spectrogramColorMap?: ColorMapValue | null;
   clips?: ClipConfig[];  // omit for empty track
   midi?: { notes: readonly MidiNoteData[]; channel?: number; program?: number };  // a MIDI track with one clip of these notes. Creation-only
 }

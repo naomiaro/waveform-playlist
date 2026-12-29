@@ -195,7 +195,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
   const nyquist = sampleRate !== undefined ? sampleRate / 2 : undefined;
   // A number field: an emptied one is an edit to `undefined`. It stays empty
   // while the user types and Apply leaves the field out of the config, so
-  // the default draws; only an untouched field shows the default's number.
+  // the shared value or the default draws; only an untouched field shows the default's number.
   type NumberField = 'minFrequency' | 'maxFrequency' | 'gainDb' | 'rangeDb';
   const shownNumber = (key: NumberField, byDefault: number | undefined): number | undefined =>
     key in edits ? edits[key] : (config[key] ?? byDefault);

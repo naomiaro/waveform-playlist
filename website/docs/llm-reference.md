@@ -3931,11 +3931,12 @@ interface DawTrackUpdateDetail {
   /**
    * The `<daw-track>` properties this update changed, by property name
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
-   * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`). A
+   * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`,
+   * `'spectrogramColorMap'`). A
    * notification: the mix and the name are changed by the element's setters,
    * which ask the editor directly, and the editor writes them to the
    * arrangement (#848). The editor takes only `renderMode`,
-   * `spectrogramConfig` and `src` from this event, each only when it is in
+   * `spectrogramConfig`, `spectrogramColorMap` and `src` from this event, each only when it is in
    * this list.
    */
   changed: readonly string[];
@@ -5750,6 +5751,13 @@ interface SpectrogramConfig {
   readonly labelsBackground?: string;
 }
 
+// The config a track is drawn with, in both editors: the fields it gives, the shared config for the rest
+// (null and undefined are not given). With an fftSize and no hopSize of its own it does not take the shared hopSize.
+function trackSpectrogramConfig(
+  shared: SpectrogramConfig | null | undefined,
+  own: SpectrogramConfig | null | undefined
+): SpectrogramConfig;
+
 interface SpectrogramData {
   fftSize: number;
   windowSize: number;
@@ -5815,6 +5823,8 @@ export {
   clipAudioChanges,
 } from '@dawcore/spectrogram';
 export { SpectrogramOrchestrator } from '@dawcore/spectrogram/orchestrator';
+// orchestrator.setTrackSettings(trackId, { config?, colorMap? } | null) (SpectrogramTrackSettings): a track's
+// own config and colour map; what it leaves out comes from setConfig() and setColorMap(); null takes them away
 // orchestrator.setClipPart(clipId, { offsetSamples, durationSamples }): the part of the clip's audio
 // that canvases registered from now on are drawn from (a trim); the audio is not sent again, and a
 // registered canvas keeps its part. CanvasRegistration has an optional `onDrawn`, called once the

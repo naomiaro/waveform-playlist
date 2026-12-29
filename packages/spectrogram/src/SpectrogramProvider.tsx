@@ -13,6 +13,7 @@ import {
   type ArrangementTrack,
   type SpectrogramCanvasRegistration,
   drawnChannelCount,
+  trackSpectrogramConfig,
 } from '@waveform-playlist/core';
 import {
   getColorMap,
@@ -191,7 +192,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     tracks.forEach((track) => {
       const mode = resolveRenderMode(track.renderMode);
       if (mode === 'waveform') return;
-      const cfg = track.spectrogramConfig ?? spectrogramConfig;
+      const cfg = trackSpectrogramConfig(spectrogramConfig, track.spectrogramConfig);
       const cm = track.spectrogramColorMap ?? spectrogramColorMap;
       currentKeys.set(track.id, buildConfigKey({ mode, cfg, cm, mono }));
     });
@@ -282,7 +283,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       const newAudio = track.clips.some((clip) => audioChanged.has(clip.id));
       if (!trackConfigChanged && !hasRegisteredCanvases && !leftUnfinished && !newAudio) return;
 
-      const cfg = track.spectrogramConfig ?? spectrogramConfig ?? {};
+      const cfg = trackSpectrogramConfig(spectrogramConfig, track.spectrogramConfig);
       const cm = track.spectrogramColorMap ?? spectrogramColorMap ?? 'viridis';
 
       for (const clip of track.clips) {

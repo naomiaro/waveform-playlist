@@ -22,8 +22,8 @@ import { useTrimPreviewExtent } from '../hooks/useTrimPreviewView';
 import {
   DEFAULT_EDITOR_LABEL,
   trackKind,
+  trackSpectrogramConfig,
   type RenderMode,
-  type SpectrogramConfig,
 } from '@waveform-playlist/core';
 import { clipRows, takeSkip } from '@waveform-playlist/engine';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
@@ -38,10 +38,6 @@ import { EndlessTimelineTracker, useEndlessTimeline } from './endlessTimeline';
 
 // Default duration in seconds for empty tracks (used for recording workflow)
 const DEFAULT_EMPTY_TRACK_DURATION = 60;
-
-// Passed to the spectrogram settings modal when no config exists at any level.
-// A module constant, so the prop keeps its identity across renders.
-const EMPTY_SPECTROGRAM_CONFIG: SpectrogramConfig = {};
 
 export interface WaveformRootProps {
   className?: string;
@@ -117,10 +113,10 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
     tracks.forEach((track) => {
       if (trackRenderMode(track) === 'waveform') return;
       const cm = track.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis';
-      const cfg = track.spectrogramConfig ?? spectrogram.spectrogramConfig;
+      const cfg = trackSpectrogramConfig(spectrogram.spectrogramConfig, track.spectrogramConfig);
       helpers.set(track.id, {
         colorLUT: spectrogram.getColorMap(cm),
-        frequencyScaleFn: spectrogram.getFrequencyScale(cfg?.frequencyScale ?? 'mel'),
+        frequencyScaleFn: spectrogram.getFrequencyScale(cfg.frequencyScale ?? 'mel'),
         config: cfg,
       });
     });
@@ -316,6 +312,14 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
 
   const settingsTrack =
     settingsModalTrackId !== null ? tracks.find((t) => t.id === settingsModalTrackId) : undefined;
+  const [sharedConfig, ownConfig] = [
+    spectrogram?.spectrogramConfig,
+    settingsTrack?.spectrogramConfig,
+  ];
+  const settingsConfig = useMemo(
+    () => trackSpectrogramConfig(sharedConfig, ownConfig),
+    [sharedConfig, ownConfig]
+  );
 
   return (
     <>
@@ -327,11 +331,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
           <spectrogram.SettingsModal
             open={settingsModalTrackId !== null}
             onClose={closeSettingsModal}
-            config={
-              settingsTrack?.spectrogramConfig ??
-              spectrogram.spectrogramConfig ??
-              EMPTY_SPECTROGRAM_CONFIG
-            }
+            config={settingsConfig}
             colorMap={
               settingsTrack?.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis'
             }

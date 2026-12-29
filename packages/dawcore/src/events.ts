@@ -52,11 +52,12 @@ export interface DawTrackUpdateDetail {
   /**
    * The `<daw-track>` properties this update changed, by property name
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
-   * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`). A
+   * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`,
+   * `'spectrogramColorMap'`). A
    * notification: the mix and the name are changed by the element's setters,
    * which ask the editor directly, and the editor writes them to the
    * arrangement (#848). The editor takes only `renderMode`,
-   * `spectrogramConfig` and `src` from this event, each only when it is in
+   * `spectrogramConfig`, `spectrogramColorMap` and `src` from this event, each only when it is in
    * this list.
    */
   changed: readonly string[];

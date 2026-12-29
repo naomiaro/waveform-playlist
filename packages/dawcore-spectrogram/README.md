@@ -41,6 +41,12 @@ orchestrator.setViewport(/* visible range */);
 orchestrator.addEventListener('viewport-ready', (e) => console.log(e));
 ```
 
+`setConfig` and `setColorMap` count for every track. `setTrackSettings` gives one track its own; what it leaves out comes from the shared ones, and `null` takes them away:
+
+```typescript
+orchestrator.setTrackSettings('track-2', { config: { fftSize: 512 }, colorMap: 'magma' });
+```
+
 To draw another part of a clip (a trim), tell the orchestrator with `setClipPart` and register new canvases. The audio is not sent to the workers again, and canvases registered before keep the part they were made for. `onDrawn` of a registration is called once its canvas has been drawn for the first time, for example to take an old one away:
 
 ```typescript

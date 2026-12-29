@@ -9,13 +9,15 @@
 //   vi.mock('@dawcore/spectrogram', async (importActual) =>
 //     (await import('./helpers/stand-in-orchestrator')).withStandInOrchestrator(
 //       await importActual(), orchestrator));
-import type { ClipRegistration } from '@dawcore/spectrogram';
+import type { ClipRegistration, SpectrogramTrackSettings } from '@dawcore/spectrogram';
 
 export interface OrchestratorRecord {
   held: Map<string, ClipRegistration>;
   registered: string[];
   released: string[];
   unknown: string[];
+  /** The settings each track has; a record without it keeps none. */
+  settings?: Map<string, SpectrogramTrackSettings>;
 }
 
 /** Empties a record between tests. */
@@ -24,6 +26,7 @@ export function resetOrchestratorRecord(record: OrchestratorRecord): void {
   record.registered.length = 0;
   record.released.length = 0;
   record.unknown.length = 0;
+  record.settings?.clear();
 }
 
 /** The module with its `SpectrogramOrchestrator` replaced by the stand-in. */
@@ -56,11 +59,16 @@ export function withStandInOrchestrator<M extends object>(
     unregisterCanvas() {}
     setConfig() {}
     setColorMap() {}
+    setTrackSettings(trackId: string, settings: SpectrogramTrackSettings | null) {
+      if (settings) record.settings?.set(trackId, settings);
+      else record.settings?.delete(trackId);
+    }
     setViewport() {}
     setDevicePixelRatio() {}
     dispose() {
       for (const clipId of this.own) record.held.delete(clipId);
       this.own.clear();
+      record.settings?.clear();
     }
     addEventListener() {}
     removeEventListener() {}

@@ -18,8 +18,6 @@ Escape takes back a clip that a key moves or trims also while the Alt of that ke
 
 A clip that a key moves or trims goes on when the app changes something else about it (its name, its gain, its audio), as a drag does, in both editors: the clip keeps the change and gets the edit, an undo step each. Before, the key's edit was taken back. When the clip's audio gets shorter, or a neighbour comes closer, the held edit goes back at once to as far as it still can. `@waveform-playlist/engine`: `isClipInPlace(tracks, held)`, the rule both editors ask.
 
-In `<daw-editor>`, a track's `spectrogramConfig` is used when it was set before the track's first spectrogram was drawn (`addTrack({ renderMode, spectrogramConfig })`, or `updateTrack` with the config first), and after the editor was removed from the page and put back. Before, the editor's own config was used.
-
 `@dawcore/spectrogram`: new method `SpectrogramOrchestrator.setClipPart(clipId, { offsetSamples, durationSamples })`, the part of its audio that a clip's next canvases are drawn from, and `onDrawn` of `CanvasRegistration`. `@waveform-playlist/core`: `onDrawn` of `SpectrogramCanvasRegistration`. Both are optional and called once the canvas is drawn for the first time. An integration of your own for `SpectrogramChannel` should call it: without it the old picture is held for up to 1.5 seconds at each step of a trim.
 
 `@dawcore/spectrogram` no longer warns "no clip audio … canvas will stay black" for a canvas that goes together with its removed clip.

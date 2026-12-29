@@ -52,9 +52,9 @@ function MyEditor() {
 }
 ```
 
-The provider exposes one config + one color map at a time. Per-track settings come from the track's own `spectrogramConfig` / `spectrogramColorMap` fields.
+The provider's `config` and `colorMap` count for every track. A track's own `spectrogramConfig` counts for the fields it gives, and the provider's for the rest; its own `spectrogramColorMap` takes the place of the provider's. A track that gives an `fftSize` and no `hopSize` does not take the provider's `hopSize`: it is a quarter of the track's FFT size.
 
-The track menu, `useTrack().setRenderMode` and the settings dialog change the track's own `renderMode`, `spectrogramConfig` and `spectrogramColorMap` in the arrangement. Each change is an undo step, and `arrangement.getTracks()` holds it, so an app that saves its tracks saves the user's choices.
+The track menu, `useTrack().setRenderMode` and the settings dialog change the track's own `renderMode`, `spectrogramConfig` and `spectrogramColorMap` in the arrangement. Each change is an undo step, and `arrangement.getTracks()` holds it, so an app that saves its tracks saves the user's choices. A number field the user empties in the dialog is left out of the track's config, so the provider's value counts again, or the default without one.
 
 ### Render Modes
 
@@ -94,7 +94,7 @@ See [The Panel of a Track](/docs/react/guides/track-management#the-panel-of-a-tr
 The package also exports the two pieces the provider builds that UI from, for a menu or dialog of your own:
 
 - `spectrogramMenuItems(options)` is a function, not a component (named `SpectrogramMenuItems` until #828): it takes `{ renderMode, onRenderModeChange, onOpenSettings, onClose? }` and returns an array of `TrackMenuItem` (the render-mode radios and the settings entry) for the `items` of `TrackMenu`. Both `TrackMenu` and the `TrackMenuItem` type are exports of `@waveform-playlist/ui-components`; the spectrogram package does not export the type. It has no colour-map items; the colour map is chosen in the settings dialog.
-- `<SpectrogramSettingsModal open onClose config colorMap onApply sampleRate />` is the settings dialog (FFT size, frequency scale, gain, range and the rest). It reads no context: you pass the current `config` and `colorMap`, and `onApply` gets the `config` you passed with the fields the user changed on top (the others, `alpha` and the label colours included, are kept as they were) and the colour map (yours, unless the user picked a named one). A field set back to what the dialog showed for it (the default, for a field `config` does not have) is not a change and is not written. When nothing was changed, Apply only closes the dialog and `onApply` is not called. The optional `sampleRate` is what the Max Frequency field shows half of when `config` has no `maxFrequency`: the top the spectrogram is drawn to by default. An emptied Min Frequency, Max Frequency, Gain or Range means unset: the field is left out of the `config` that `onApply` gets, and the default draws. A `hopSize` in `config` that is none of the dialog's four overlap steps is shown as an option of its own ("300 (custom)") and kept until the user picks another or changes the FFT size.
+- `<SpectrogramSettingsModal open onClose config colorMap onApply sampleRate />` is the settings dialog (FFT size, frequency scale, gain, range and the rest). It reads no context: you pass the current `config` and `colorMap`, and `onApply` gets the `config` you passed with the fields the user changed on top (the others, `alpha` and the label colours included, are kept as they were) and the colour map (yours, unless the user picked a named one). A field set back to what the dialog showed for it (the default, for a field `config` does not have) is not a change and is not written. When nothing was changed, Apply only closes the dialog and `onApply` is not called. The optional `sampleRate` is what the Max Frequency field shows half of when `config` has no `maxFrequency`: the top the spectrogram is drawn to by default. An emptied Min Frequency, Max Frequency, Gain or Range means unset: the field is left out of the `config` that `onApply` gets, and in a track's config the provider's value counts, or the default without one. A `hopSize` in `config` that is none of the dialog's four overlap steps is shown as an option of its own ("300 (custom)") and kept until the user picks another or changes the FFT size.
 
 ## Web Components
 
@@ -130,18 +130,22 @@ The spectrogram worker pool is created lazily on the first track that uses `rend
 
 ### Per-Track Overrides
 
-Set `spectrogramConfig` on an individual `<daw-track>` to override the editor-wide defaults for that track only:
+A `<daw-track>` can have a `spectrogramConfig` and a `spectrogramColorMap` of its own. The config counts for the fields it gives, and the editor's for the rest. A track that gives an `fftSize` and no `hopSize` does not take the editor's `hopSize`: it is a quarter of the track's FFT size.
 
 ```javascript
 const track = editor.querySelector('daw-track');
 track.spectrogramConfig = { minFrequency: 80, maxFrequency: 8000 };
+track.spectrogramColorMap = 'inferno';
 ```
 
 Reset by assigning `null`:
 
 ```javascript
-track.spectrogramConfig = null; // falls back to editor defaults
+track.spectrogramConfig = null; // the editor's again
+track.spectrogramColorMap = null;
 ```
+
+Both can be set before the track enters the editor. For a track without an element, give them to `editor.addTrack()` or `editor.updateTrack()`.
 
 ### Runtime Mode Switching
 
@@ -193,7 +197,7 @@ interface SpectrogramConfig {
 }
 ```
 
-**`colorMap` is NOT inside `SpectrogramConfig`** — in React it's the `colorMap` prop of `<SpectrogramProvider>`, and a track's own `spectrogramColorMap` (an `audioTrack()` option) takes its place for that track; in Web Components it's the editor-wide `editor.spectrogramColorMap` (a `<daw-track>` has no colour map of its own). Mixing it into `SpectrogramConfig` will fail typecheck.
+**`colorMap` is NOT inside `SpectrogramConfig`** — in React it's the `colorMap` prop of `<SpectrogramProvider>`, and a track's own `spectrogramColorMap` (an `audioTrack()` option) takes its place for that track; in Web Components it's `editor.spectrogramColorMap`, and a `<daw-track>`'s own `spectrogramColorMap` does the same. Mixing it into `SpectrogramConfig` will fail typecheck.
 
 ## Color Maps
 

@@ -36,6 +36,7 @@ export {
 } from './orchestrator';
 export type {
   SpectrogramOrchestratorOptions,
+  SpectrogramTrackSettings,
   ClipRegistration,
   CanvasRegistration,
   ViewportState,

@@ -949,6 +949,36 @@ grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|su
 
   The peaks have the new scale from the first audio that arrives after the zoom. At 2 samples per pixel and closer a pair is one sample ([the next entry](#from-2-samples-per-pixel-on-the-waveform-is-a-line-through-the-samples)).
 
+## A track's `spectrogramConfig` leaves the rest to the provider
+
+**Packages:** `@waveform-playlist/spectrogram`, `browser`.
+
+A track's own `spectrogramConfig` counts for the fields it gives, and the `config` of `<SpectrogramProvider>` for the others, as in `<daw-editor>`. Before, a track with a config of its own took none of the provider's fields: what it left out was the default.
+
+A track that gives an `fftSize` and no `hopSize` still has a hop size of a quarter of that, whatever the provider's is. In the settings dialog of a track, a number field the user empties goes back to the provider's value; without one it goes back to the default, as before.
+
+**Find:** tracks with a config of their own, under a provider with a `config`:
+
+```bash
+grep -rnE "spectrogramConfig|setTrackSpectrogramConfig|<SpectrogramProvider" src
+```
+
+**Replace with:** where the track is to have the default of a field the provider sets, give the field:
+
+```tsx
+// Before
+<SpectrogramProvider config={{ minFrequency: 200, gainDb: 30 }}>
+audioTrack({ src, renderMode: 'spectrogram', spectrogramConfig: { fftSize: 4096 } });
+
+// After: the track had the default minFrequency (0) and gainDb (20)
+<SpectrogramProvider config={{ minFrequency: 200, gainDb: 30 }}>
+audioTrack({
+  src,
+  renderMode: 'spectrogram',
+  spectrogramConfig: { fftSize: 4096, minFrequency: 0, gainDb: 20 },
+});
+```
+
 ## From 2 samples per pixel on, the waveform is a line through the samples
 
 **Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`, `@waveform-playlist/recording`, `@waveform-playlist/core`.
