@@ -139,6 +139,89 @@ describe('the drags of the loop region', () => {
     expect(told).toEqual([[130, 200]]);
   });
 
+  it('a press on a marker ends a drag on the ruler whose release was lost', () => {
+    const told: [number, number][] = [];
+    const container = mount(told);
+    const press = { button: 0, buttons: 1, clientX: 500 };
+    fireEvent.mouseDown(container.querySelector('[data-timescale-loop-creator]')!, press);
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 600 });
+    fireEvent.mouseDown(handleOf(container, 'end'), press);
+    told.length = 0;
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 520 });
+    fireEvent.mouseUp(document, { clientX: 530 });
+    expect(told).toEqual([
+      [500, 620],
+      [500, 630],
+    ]);
+  });
+
+  it('a marker drag goes on when the app draws an empty region in between', () => {
+    const told: [number, number][] = [];
+    const snap = (x: number) => Math.round(x / 100) * 100;
+    const App = () => {
+      const [[start, end], setRegion] = useState<[number, number]>([100, 200]);
+      return (
+        <TimescaleLoopRegion
+          startPosition={start}
+          endPosition={end}
+          maxPosition={1000}
+          onLoopRegionChange={(...region) => {
+            told.push(region);
+            setRegion([snap(region[0]), snap(region[1])]);
+          }}
+        />
+      );
+    };
+    const { container } = render(<App />);
+    fireEvent.mouseDown(handleOf(container, 'start'), { button: 0, buttons: 1, clientX: 500 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 570 });
+    expect(handleOf(container, 'start')).toBeNull();
+    fireEvent.mouseUp(document, { clientX: 520 });
+    expect(told).toEqual([
+      [170, 200],
+      [120, 200],
+    ]);
+    expect(handleOf(container, 'start')).not.toBeNull();
+  });
+
+  it('a drag goes on through a second button, a finger, a blur inside the page and a page that stops the events', () => {
+    const told: [number, number][] = [];
+    const container = mount(told);
+    const stop = (event: Event) => event.stopPropagation();
+    document.body.addEventListener('mousemove', stop);
+    document.body.addEventListener('mouseup', stop);
+    fireEvent.mouseDown(handleOf(container, 'start'), { button: 0, buttons: 1, clientX: 500 });
+    const finger = Object.assign(new Event('pointercancel'), { pointerType: 'touch' });
+    window.dispatchEvent(finger);
+    fireEvent.blur(document.body);
+    fireEvent.mouseMove(document.body, { buttons: 3, clientX: 510 });
+    fireEvent.mouseUp(document.body, { clientX: 520 });
+    document.body.removeEventListener('mousemove', stop);
+    document.body.removeEventListener('mouseup', stop);
+    expect(told).toEqual([
+      [110, 200],
+      [120, 200],
+    ]);
+  });
+
+  it('a move with only another button held ends the drag', () => {
+    const told: [number, number][] = [];
+    const container = mount(told);
+    fireEvent.mouseDown(handleOf(container, 'start'), { button: 0, buttons: 1, clientX: 500 });
+    fireEvent.mouseMove(document, { buttons: 2, clientX: 510 });
+    fireEvent.mouseUp(document, { clientX: 520 });
+    expect(told).toEqual([]);
+  });
+
+  it('the end marker looks held during its drag', () => {
+    const end = handleOf(mount([]), 'end');
+    const idle = end.className;
+    fireEvent.mouseDown(end, { button: 0, buttons: 1, clientX: 500 });
+    expect(end.className).not.toBe(idle);
+    fireEvent.mouseUp(document, { clientX: 500 });
+    expect(end.className).toBe(idle);
+  });
+
   it('a marker looks held until the release, also when the app throws there', () => {
     const told: [number, number][] = [];
     const container = mount(told, {
