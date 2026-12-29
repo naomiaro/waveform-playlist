@@ -34,6 +34,6 @@ Run in Chromium, Firefox and WebKit: with `import '@dawcore/components'` before 
 
 `tsup.config.ts` has one entry and `splitting: false`: with a second entry the registry would exist twice. The two entries have to share it, in both formats.
 
-## To be settled before code
+## The exported React parts
 
-- How the exported React parts that take `samplesPerPixel` get the axis (`Clip`, the playheads, `SnapToGridModifier`, `ClipCollisionModifier`, the drag hooks). Goes to the maintainer as names, before it is built.
+One value named `axis` replaces `samplesPerPixel` where it places things, and `sampleRate` where it was only needed for that (maintainer, 2026-12-28): `Clip`, `Playhead`, `PlayheadWithMarker` and what `renderPlayhead` receives, `SnapToGridModifier`, `ClipCollisionModifier`, `useAnnotationDragHandlers`. An app passes what `useTimelineAxis()` returns.
