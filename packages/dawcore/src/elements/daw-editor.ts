@@ -6426,7 +6426,7 @@ export class DawEditorElement
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),
-   * the render mode and spectrogram config (the editor's). The arrangement
+   * the render mode, spectrogram config and colour map (the editor's). The arrangement
    * is changed, never an element's attributes (#848): a `<daw-track>`'s
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with. When the playout adapter throws on the change,

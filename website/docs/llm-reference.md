@@ -5758,6 +5758,12 @@ function trackSpectrogramConfig(
   own: SpectrogramConfig | null | undefined
 ): SpectrogramConfig;
 
+// The inverse: what a track has to give to be drawn with `config` (the fields that differ from the shared one)
+function ownSpectrogramConfig(
+  shared: SpectrogramConfig | null | undefined,
+  config: SpectrogramConfig
+): SpectrogramConfig;
+
 interface SpectrogramData {
   fftSize: number;
   windowSize: number;

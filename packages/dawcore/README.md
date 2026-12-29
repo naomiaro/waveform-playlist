@@ -2223,7 +2223,7 @@ timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 16
 ### Each spectrogram track is drawn with its own settings
 
 - Every track is drawn with its own `spectrogramConfig`, and the editor's for the fields it does not give. Before, one track's config was used for all of them.
-- A track's `spectrogramConfig` counts whenever it is given: on a `<daw-track>` before it enters, in `addTrack()`, before the track's first spectrogram is drawn, and after the editor was removed from the page and put back. Before, only one given by `updateTrack()` or on a `<daw-track>` while a spectrogram was drawn was used.
+- A track's `spectrogramConfig` counts whenever it is given, but for a `<daw-track>` that is set while a handed-in arrangement is played: on a `<daw-track>` before it enters, in `addTrack()`, before the track's first spectrogram is drawn, and after the editor was removed from the page and put back. Before, only one given by `updateTrack()` or on a `<daw-track>` while a spectrogram was drawn was used.
 - The hop size, when neither the track nor the editor gives one, is a quarter of the FFT size, as documented. Before, it was 512 with every FFT size, so with 256 half of the sound was left out. A track that gives an `fftSize` and no `hopSize` does not take the editor's `hopSize` either.
 - New: `spectrogramColorMap` on `<daw-track>`, in `addTrack()` and in `updateTrack()`, a colour map for that track.
 
@@ -2383,7 +2383,7 @@ editor.arrangement = createArrangement({
 });
 ```
 
-What the editor keeps by a track's id (its render mode, its spectrogram config, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
+What the editor keeps by a track's id (its render mode, its spectrogram config and colour map, its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
 
 ### A clip removed after its arrangement let it go leaves no loading preview
 
@@ -4764,7 +4764,7 @@ To wait for the audio, listen for `daw-track-ready` / `daw-track-error` before t
 
 In 0.0.38 the editor wrote the page's elements: `updateTrack()` set the `name`, `muted`, `soloed` and `render-mode` attributes and the `volume` and `pan` properties of the track's `<daw-track>`, `updateClip()` set the `<daw-clip>`'s properties and its `name` and `fade-type` attributes, and `reorderTrack()` (with the strip's move buttons and reorder drag) moved the `<daw-track>` element, counting its index among the `<daw-track>` elements. Now the attributes are the page's declaration, like `<input value>`:
 
-- The editor writes no attribute of a `<daw-track>` or `<daw-clip>`. Their properties read the arrangement while it holds the element's id: `trackEl.name`, `volume`, `pan`, `muted`, `soloed`, and `clipEl.start`, `duration`, `offset`, `gain`, `name` and the MIDI fields. Setting one, or changing its attribute, is a request to the arrangement (one undo step). `render-mode`, `spectrogramConfig` and `spectrogramColorMap` are declaration only: read what is drawn from the entry in `editor.tracks`.
+- The editor writes no attribute of a `<daw-track>` or `<daw-clip>`. Their properties read the arrangement while it holds the element's id: `trackEl.name`, `volume`, `pan`, `muted`, `soloed`, and `clipEl.start`, `duration`, `offset`, `gain`, `name` and the MIDI fields. Setting one, or changing its attribute, is a request to the arrangement (one undo step). `render-mode` and `spectrogramConfig` are declaration only: read what is drawn from `editor.tracks[i].renderMode` / `.spectrogramConfig`.
 - `reorderTrack(trackId, toIndex)` takes an index in the arrangement's order, every track counted (those with no element too), and moves no element; neither does a reorder drag or an Undo of one. `editor.tracks` lists the tracks in that order, and the new `trackEl.index` is a track's position (`-1` when it is not in the arrangement).
 - A `<daw-clip>` moved into another `<daw-track>` moves its clip there, one undo step (in 0.0.38 the new track took the clip and the old one kept it too). A track where it would overlap, or of the other kind, refuses it with `daw-clip-error`.
 - A split keeps the clip's id on its left half: in `daw-clip-split`, `leftClipId` is `originalClipId`, and the `<daw-clip>` follows the left half (both halves had new ids).

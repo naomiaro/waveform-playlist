@@ -23,6 +23,8 @@ import {
   DEFAULT_EDITOR_LABEL,
   trackKind,
   trackSpectrogramConfig,
+  ownSpectrogramConfig,
+  type SpectrogramConfig,
   type RenderMode,
 } from '@waveform-playlist/core';
 import { clipRows, takeSkip } from '@waveform-playlist/engine';
@@ -56,6 +58,10 @@ export interface WaveformRootProps {
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
+
+const isSameConfig = (a: SpectrogramConfig, b: SpectrogramConfig): boolean =>
+  Object.keys(a).length === Object.keys(b).length &&
+  (Object.keys(a) as (keyof SpectrogramConfig)[]).every((key) => a[key] === b[key]);
 
 /**
  * The root of the multitrack view (#685), exported from the package.
@@ -320,6 +326,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
     () => trackSpectrogramConfig(sharedConfig, ownConfig),
     [sharedConfig, ownConfig]
   );
+  const settingsColorMap =
+    settingsTrack?.spectrogramColorMap ?? spectrogram?.spectrogramColorMap ?? 'viridis';
 
   return (
     <>
@@ -332,14 +340,17 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
             open={settingsModalTrackId !== null}
             onClose={closeSettingsModal}
             config={settingsConfig}
-            colorMap={
-              settingsTrack?.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis'
-            }
+            colorMap={settingsColorMap}
             sampleRate={sampleRate}
             onApply={(newConfig, newColorMap) => {
-              if (settingsModalTrackId !== null) {
-                spectrogram.setTrackSpectrogramConfig(settingsModalTrackId, newConfig, newColorMap);
-              }
+              if (!settingsTrack) return;
+              // The track keeps what it says itself, and follows the provider for the rest.
+              const own = ownSpectrogramConfig(sharedConfig, newConfig);
+              const colorMap = newColorMap === settingsColorMap ? undefined : newColorMap;
+              // A field emptied to the provider's value may change nothing: no undo step.
+              const isSame = isSameConfig(own, ownSpectrogramConfig(sharedConfig, settingsConfig));
+              if (isSame && colorMap === undefined) return;
+              spectrogram.setTrackSpectrogramConfig(settingsTrack.id, own, colorMap);
             }}
           />,
           document.body

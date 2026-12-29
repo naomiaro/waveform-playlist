@@ -54,7 +54,7 @@ function MyEditor() {
 
 The provider's `config` and `colorMap` count for every track. A track's own `spectrogramConfig` counts for the fields it gives, and the provider's for the rest; its own `spectrogramColorMap` takes the place of the provider's. A track that gives an `fftSize` and no `hopSize` does not take the provider's `hopSize`: it is a quarter of the track's FFT size.
 
-The track menu, `useTrack().setRenderMode` and the settings dialog change the track's own `renderMode`, `spectrogramConfig` and `spectrogramColorMap` in the arrangement. Each change is an undo step, and `arrangement.getTracks()` holds it, so an app that saves its tracks saves the user's choices. A number field the user empties in the dialog is left out of the track's config, so the provider's value counts again, or the default without one.
+The track menu, `useTrack().setRenderMode` and the settings dialog change the track's own `renderMode`, `spectrogramConfig` and `spectrogramColorMap` in the arrangement. Each change is an undo step, and `arrangement.getTracks()` holds it, so an app that saves its tracks saves the user's choices. The dialog stores the settings that differ from the provider's, so the track follows the provider for the rest; a colour map the user picks stays the track's own. A number field the user empties is left out of the track's config, so the provider's value counts again, or the default without one.
 
 ### Render Modes
 

@@ -1337,12 +1337,15 @@ describe('<TrackReorderGrip />', () => {
 });
 
 describe('<TrackMenuButton />', () => {
+  type Applied = (config: SpectrogramConfig, colorMap: string) => void;
   const settings: Array<{ open: boolean; config: SpectrogramConfig }> = [];
+  let apply: Applied = () => {};
+  const setTrackSpectrogramConfig = vi.fn();
   const getFrequencyScale = vi.fn(() => (f: number) => f);
   const setTrackRenderMode = vi.fn();
   const spectrogram = {
     setTrackRenderMode,
-    setTrackSpectrogramConfig: vi.fn(),
+    setTrackSpectrogramConfig,
     registerSpectrogramCanvas: vi.fn(),
     unregisterSpectrogramCanvas: vi.fn(),
     renderMenuItems: (props: {
@@ -1360,7 +1363,8 @@ describe('<TrackMenuButton />', () => {
       },
       { id: 'settings', content: <button onClick={props.onOpenSettings}>open settings</button> },
     ],
-    SettingsModal: (props: { open: boolean; config: SpectrogramConfig }) => {
+    SettingsModal: (props: { open: boolean; config: SpectrogramConfig; onApply: Applied }) => {
+      apply = props.onApply;
       settings.push({ open: props.open, config: props.config });
       return null;
     },
@@ -1421,6 +1425,27 @@ describe('<TrackMenuButton />', () => {
       open: true,
       config: { frequencyScale: 'linear', gainDb: 3 },
     });
+  });
+
+  it("an Apply stores what differs from the provider's settings, and nothing when nothing does", async () => {
+    setTrackSpectrogramConfig.mockClear();
+    const shared = { gainDb: 30, minFrequency: 200 };
+    mount({
+      tracks: [{ ...A, renderMode: 'spectrogram' }],
+      controls: MENU,
+      spectrogram: { ...spectrogram, spectrogramConfig: shared, spectrogramColorMap: 'magma' },
+    });
+    await ready();
+    fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Track menu' }));
+    fireEvent.click(screen.getByText('open settings'));
+    // Gain emptied: the provider's again, which it was.
+    apply({ minFrequency: 200 }, 'magma');
+    expect(setTrackSpectrogramConfig).not.toHaveBeenCalled();
+    apply({ ...shared, rangeDb: 60 }, 'magma');
+    expect(setTrackSpectrogramConfig).toHaveBeenLastCalledWith('a', { rangeDb: 60 }, undefined);
+    apply(shared, 'viridis');
+    expect(setTrackSpectrogramConfig).toHaveBeenLastCalledWith('a', {}, 'viridis');
+    expect(setTrackSpectrogramConfig).toHaveBeenCalledTimes(2);
   });
 
   // #1116: the mark's top line crosses the button's focus ring.

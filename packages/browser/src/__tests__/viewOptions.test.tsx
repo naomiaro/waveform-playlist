@@ -937,7 +937,10 @@ describe('WaveformViewOptions (#689)', () => {
       ),
       {
         tracks: TRACKS.map((t) =>
-          t.id === 't1' ? { ...t, renderMode: 'spectrogram' as const } : t
+          // A config of its own that does not say `labels`: the provider's counts.
+          t.id === 't1'
+            ? { ...t, renderMode: 'spectrogram' as const, spectrogramConfig: { gainDb: 3 } }
+            : t
         ),
       }
     );

@@ -17,5 +17,30 @@ export function trackSpectrogramConfig(
   return rest;
 }
 
+/**
+ * What a track has to give so that {@link trackSpectrogramConfig} draws it
+ * with `config`: the fields that differ from the shared config, so that it
+ * follows the shared one for the rest. A field `config` leaves out is the
+ * shared one's.
+ */
+export function ownSpectrogramConfig(
+  shared: SpectrogramConfig | null | undefined,
+  config: SpectrogramConfig
+): SpectrogramConfig {
+  const common = given(shared);
+  const wanted = given(config);
+  const own = Object.fromEntries(
+    Object.entries(wanted).filter(([key, value]) => value !== common[key as keyof typeof common])
+  ) as SpectrogramConfig;
+  // An FFT size of its own keeps the shared hop size out, so the two go together.
+  if (own.fftSize !== undefined && wanted.hopSize !== undefined) {
+    return { ...own, hopSize: wanted.hopSize };
+  }
+  if (common.hopSize !== undefined && wanted.hopSize === undefined && wanted.fftSize) {
+    return { ...own, fftSize: wanted.fftSize };
+  }
+  return own;
+}
+
 const given = (config: SpectrogramConfig | null | undefined): SpectrogramConfig =>
   Object.fromEntries(Object.entries(config ?? {}).filter(([, value]) => value != null));
