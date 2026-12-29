@@ -65,6 +65,12 @@ const movedBy =
   <T extends { readonly beat: number }>(entry: T): T =>
     entry.beat === 0 ? entry : { ...entry, beat: entry.beat + beats };
 
+const beatsPerSecond = ({ tempos }: MusicalTime): number => (tempos?.[0]?.bpm ?? DEFAULT_BPM) / 60;
+
+/** The beats of the file's first tempo in `start` seconds, on the grid of beats. */
+const beatsBefore = (time: MusicalTime, start: number): number =>
+  beatOfUnits(Math.round(start * beatsPerSecond(time) * BEAT_UNITS_PER_QUARTER));
+
 interface FileStart {
   /** Seconds into the song. */
   readonly start: number;
@@ -75,6 +81,12 @@ interface FileStart {
 const AT_ZERO: FileStart = { start: 0, beats: 0 };
 /** By the object `startingAt` made: an app hands it on with the tracks. */
 const starts = new WeakMap<object, FileStart>();
+
+/** For the time of a file that is not the object `startingAt` made: its clips start `start` seconds into the song. */
+export function rememberStart(time: MusicalTime | undefined, start: number | undefined): void {
+  if (time && start && !starts.has(time))
+    starts.set(time, { start, beats: beatsBefore(time, start) });
+}
 
 /** Where the clips of a file start whose time `startingAt` moved; at 0 for any other time. */
 export const startOfFile = (time: MusicalTime | undefined): FileStart =>
@@ -90,13 +102,12 @@ export function startingAt(
   time: MusicalTime,
   start: number
 ): { readonly start: number; readonly musicalTime: MusicalTime } {
-  const beatsPerSecond = (time.tempos[0]?.bpm ?? DEFAULT_BPM) / 60;
-  const beats = beatOfUnits(Math.round(start * beatsPerSecond * BEAT_UNITS_PER_QUARTER));
+  const beats = beatsBefore(time, start);
   const musicalTime = withUsableMeters({
     tempos: time.tempos.map(movedBy(beats)),
     meters: time.meters.map(movedBy(beats)),
   });
-  const moved = { start: beats / beatsPerSecond, musicalTime };
+  const moved = { start: beats / beatsPerSecond(time), musicalTime };
   starts.set(musicalTime, { start: moved.start, beats });
   return moved;
 }

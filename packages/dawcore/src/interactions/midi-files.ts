@@ -217,6 +217,7 @@ export class MidiFiles {
     const setTracks = (kind: 'entering' | 'loaded', trackIds: readonly TrackId[]) =>
       this._states.set(el, { kind, declared, ends, trackIds });
     setTracks('entering', NO_TRACKS);
+    const swapped = this._host.loader._operationSignal();
     let result: MidiLoadResult;
     try {
       const entered = enterMidi(this._host.loader, midi, {
@@ -234,8 +235,8 @@ export class MidiFiles {
     } catch (error) {
       if (ends.signal.aborted) return;
       // An arrangement was handed in during the entry: the file waits, as any does then.
-      if (this._host.playsOwn()) this._fail(el, declared, error);
-      else this._states.set(el, WAITING);
+      if (swapped.aborted) this._reset(el, WAITING);
+      else this._fail(el, declared, error);
       return;
     }
     if (ends.signal.aborted) return;

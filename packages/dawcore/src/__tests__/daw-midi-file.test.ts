@@ -721,24 +721,28 @@ it('one that left an editor out of the page hears no failure of its load there',
   expect(names(other.editor)).toEqual(['Piano', 'Bass']);
 });
 
-it('an arrangement handed in as its first track enters makes it wait, and it loads again', async () => {
-  const { editor, seen } = await mounted(FILE);
-  const own = editor.arrangement;
-  const stop = own.subscribe(() => {
-    if (own.getTracks().length === 0) return;
-    stop();
-    editor.arrangement = createArrangement({ tracks: [] });
-  });
-  await arrive('/a.mid');
-  await tick(3);
-  expect(own.getTracks()).toEqual([]);
-  expect(seen).toEqual([]);
-  (editor as { arrangement: unknown }).arrangement = null;
-  await tick(3);
-  await arrive('/a.mid');
-  expect(names(editor)).toEqual(['Piano', 'Bass']);
-  expect(seen).toEqual(['ready /a.mid 2']);
-});
+it.each([false, true])(
+  'an arrangement handed in as its first track enters makes it wait, and it loads again (taken back at once: %s)',
+  async (isBack) => {
+    const { editor, seen } = await mounted(FILE);
+    const own = editor.arrangement;
+    const stop = own.subscribe(() => {
+      if (own.getTracks().length === 0) return;
+      stop();
+      editor.arrangement = createArrangement({ tracks: [] });
+      if (isBack) (editor as { arrangement: unknown }).arrangement = null;
+    });
+    await arrive('/a.mid');
+    await tick(3);
+    expect(own.getTracks()).toEqual([]);
+    expect(seen).toEqual([]);
+    (editor as { arrangement: unknown }).arrangement = null;
+    await tick(3);
+    await arrive('/a.mid');
+    expect(names(editor)).toEqual(['Piano', 'Bass']);
+    expect(seen).toEqual(['ready /a.mid 2']);
+  }
+);
 
 it('a parsed file outlives a disconnect without an engine', async () => {
   const { editor, seen } = await mounted(FILE, null);
@@ -854,3 +858,25 @@ it('a loadMidi() of a file with no notes finds the song empty while one loads', 
   await call;
   expect(bpm(editor)).toBe(70);
 });
+
+it.each([false, true])(
+  'an arrangement handed in as a <daw-track> enters gets none of the page (taken back at once: %s)',
+  async (isBack) => {
+    const { editor } = await mounted(track('A') + track('B') + track('C'), null);
+    const own = editor.arrangement;
+    const app = createArrangement({ tracks: [] });
+    const stop = own.subscribe(() => {
+      if (own.getTracks().length === 0) return;
+      stop();
+      editor.arrangement = app;
+      if (isBack) (editor as { arrangement: unknown }).arrangement = null;
+    });
+    (editor as unknown as { adapter: unknown }).adapter = makeFakeAdapter().adapter;
+    await tick(3);
+    expect(app.getTracks()).toEqual([]);
+    (editor as { arrangement: unknown }).arrangement = null;
+    await tick(3);
+    expect(names(editor)).toEqual(['A', 'B', 'C']);
+    expect(editor.canPlay).toBe(true);
+  }
+);

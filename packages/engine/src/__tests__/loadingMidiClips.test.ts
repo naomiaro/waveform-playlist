@@ -474,6 +474,18 @@ describe('a loading clip of unknown length', () => {
   );
 });
 
+it('a loading clip whose length is known is a neighbour of that length', async () => {
+  const { arrangement } = await setup([
+    loading('a', { startBeat: 2, durationBeats: 3 }),
+    { id: 'next', midiNotes: [note(0)], startBeat: 8 } as NewMidiClip,
+  ]);
+  arrangement.moveClip('next', -100_000);
+  expect(clipsOf(arrangement).map(({ id, startBeat }) => [id, startBeat])).toEqual([
+    ['a', 2],
+    ['next', 5],
+  ]);
+});
+
 describe('what a loader gives', () => {
   it('has the notes a clip can hold, as a clip given with notes', async () => {
     const { arrangement, arrive } = await setup([loading('a')]);

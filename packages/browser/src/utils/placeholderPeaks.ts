@@ -1,7 +1,7 @@
 /**
  * placeholderPeaks
  *
- * The drawing record of a clip whose audio is still loading (#812). It is a
+ * The drawing record of a clip whose audio or notes are still loading (#812). It is a
  * `ClipPeaks` with `isPlaceholder: true` and exists nowhere else: no tracks
  * array holds a clip for it. The caller finds it by `clipId`.
  *

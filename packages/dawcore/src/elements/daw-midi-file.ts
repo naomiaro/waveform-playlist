@@ -53,8 +53,8 @@ export class DawMidiFileElement extends LitElement {
   /**
    * Whether the song takes the tempos and time signatures of the file: `'ifUnset'`
    * (a song with no tracks takes those it has not set), `'replace'` or `'keep'`.
-   * Another value is ignored with a warning. Left out, a song that keeps a tempo other
-   * than the file's says so in a console warning.
+   * Another value is ignored with a warning. Left out, a console warning says so when
+   * the file sets a tempo where a song with tracks has another.
    */
   @property({ attribute: 'musical-time', noAccessor: true })
   get musicalTime(): MusicalTimeChoice {

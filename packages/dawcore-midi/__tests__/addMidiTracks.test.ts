@@ -311,6 +311,48 @@ describe('a song with tracks that keeps another tempo than the file', () => {
     expect(later).toContain('is at 120 bpm at beat 8 ');
   });
 
+  it('is not said of a file at a tempo change of the song that lies between two beats of its grid', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+    const tempos = [
+      { beat: 0, bpm: 260.3 },
+      { beat: 19, bpm: 92 },
+    ];
+    arrangement.setMusicalTime({ tempos, meters: [] });
+    const file = new Blob([midiBytes({ tempos: [[0, 92]] })]);
+    addMidiTracks(arrangement, await loadMidiTracks(file, { start: (19 * 60) / 260.3 }));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('finds the place of a copy of what was loaded too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = new Blob([
+      midiBytes({
+        tempos: [
+          [0, 90],
+          [960, 100],
+        ],
+      }),
+    ]);
+    const messages = [];
+    for (const copied of [(l: LoadedMidi) => l, (l: LoadedMidi) => structuredClone(l)]) {
+      const arrangement = createArrangement();
+      addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+      const tempos = [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 90 },
+      ];
+      arrangement.setMusicalTime({ tempos, meters: [] });
+      warn.mockClear();
+      addMidiTracks(arrangement, copied(await loadMidiTracks(file, { start: 4 })));
+      messages.push(warn.mock.calls.map(([message]) => String(message)));
+    }
+    expect(messages[0]).toHaveLength(1);
+    expect(messages[0][0]).toContain('is at 100 bpm at beat 10 of the song');
+    expect(messages[1]).toEqual(messages[0]);
+  });
+
   it('never makes a load fail that plain JavaScript gives no tempos, or tempos that are none', async () => {
     const { tracks } = await at(120);
     const arrangement = createArrangement();

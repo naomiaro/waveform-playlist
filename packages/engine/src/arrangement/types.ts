@@ -227,8 +227,8 @@ export interface ArrangementChangeInfo {
   readonly removedTrackIds?: readonly TrackId[];
   /**
    * The undo step this change made, took back or made again. Absent for a
-   * change that is no step (`undoable: false`, `setTracks`, audio that
-   * arrived, a tempo change), for a change inside an open transaction (its
+   * change that is no step (`undoable: false`, `setTracks`, audio or
+   * notes that arrived, a tempo change), for a change inside an open transaction (its
    * commit has the edit), for an abort and for a step between two states with
    * the same content. Each change of a mixer gesture has
    * one of its own.

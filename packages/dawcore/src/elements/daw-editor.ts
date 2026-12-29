@@ -5286,7 +5286,11 @@ export class DawEditorElement
       return at === -1 ? domOrder.length : at;
     };
     const ordered = [...queued].sort((a, b) => position(a) - position(b));
-    for (const id of ordered.filter(isPageTrack)) this._enterTrack(id);
+    for (const id of ordered.filter(isPageTrack)) {
+      // Handed in by a listener of the entry before: the rest waits as above.
+      if (this._handedIn) this._entryQueue = [...this._entryQueue, id];
+      else this._enterTrack(id);
+    }
     // The others in queue order; a call's group enters at its first track, as one step.
     const others = ordered.filter((id) => !isPageTrack(id));
     const enteredGroups = new Set<EntryGroup>();
@@ -6161,7 +6165,7 @@ export class DawEditorElement
   /**
    * Add a track built from `config` to the arrangement the editor plays when
    * it is called, and resolve with its id once it has entered (#848), before
-   * its audio has loaded. Not an undo step unless `options.undoable`
+   * its files have loaded. Not an undo step unless `options.undoable`
    * (#994: the page's script adds its content; an "Add track" button of the
    * user's passes `true`). A swap of `editor.arrangement` before it enters
    * rejects with an `AbortError` and the track enters nowhere; to add to

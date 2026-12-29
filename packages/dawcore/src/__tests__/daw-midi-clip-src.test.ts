@@ -346,6 +346,19 @@ describe('while it loads', () => {
     expect(clip.midiNotes).toEqual(FILE.tracks[0].notes);
   });
 
+  it('updateClip() with another file or track number changes nothing', async () => {
+    const { editor, clip } = await mounted(
+      inTrack('<daw-midi-clip src="/a.mid" midi-track="0"></daw-midi-clip>')
+    );
+    editor.updateClip(clip.clipId, { src: '/b.mid', midiTrack: 1 });
+    expect(editor.canUndo).toBe(false);
+    expect(held(editor)[0]).toMatchObject({ src: '/a.mid', midiTrack: 0 });
+    await arrive();
+    expect(clip.midiNotes).toEqual(FILE.tracks[0].notes);
+    editor.updateClip(clip.clipId, { midiTrack: 1 });
+    expect(held(editor)[0]).not.toHaveProperty('midiTrack');
+  });
+
   it('taken out, its file is let go of', async () => {
     const { editor, clip } = await mounted(inTrack('<daw-midi-clip src="/a.mid"></daw-midi-clip>'));
     clip.remove();

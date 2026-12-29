@@ -1,5 +1,5 @@
 import { shownValue, tempoOf, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
-import { startOfFile } from './fileTime';
+import { rememberStart, startOfFile } from './fileTime';
 import type { LoadedMidi } from './loadMidiTracks';
 
 interface StepOptions {
@@ -38,8 +38,8 @@ export interface AddMidiTracksOptions {
   undoable?: boolean;
   /**
    * Whether the song takes the file's tempos and time signatures. Default `'ifUnset'`.
-   * Left out, a song with tracks whose tempo is another than the file's keeps it with a
-   * console warning.
+   * Left out, a console warning says so when the file sets a tempo where a song with
+   * tracks has another.
    */
   musicalTime?: MidiMusicalTimeChoice;
 }
@@ -68,6 +68,8 @@ function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoi
  * off (at 1000 bpm). Tempos further apart than this print as two numbers below.
  */
 const SAME_TEMPO = 0.01;
+/** Beats. A file is put on its own grid of beats, so it can start a hair before a tempo change of the song. */
+const SAME_PLACE = 0.01;
 
 /** A warning when a file sets a tempo where the song it is added to has another. */
 function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
@@ -77,11 +79,11 @@ function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
   // tempos at the file's own tempo.
   const { start, beats } = startOfFile(file);
   const startBeat = inSong.secondsToBeat(start);
+  const isPlayedAt = (beat: number, bpm: number) =>
+    [beat, beat + SAME_PLACE].some((at) => Math.abs(inSong.bpmAt(at) - bpm) <= SAME_TEMPO);
   const other = (file?.tempos ?? [])
     .map(({ beat, bpm }) => ({ beat: startBeat + Math.max(0, beat - beats), bpm }))
-    .find(
-      ({ beat, bpm }) => Number.isFinite(bpm) && Math.abs(inSong.bpmAt(beat) - bpm) > SAME_TEMPO
-    );
+    .find(({ beat, bpm }) => Number.isFinite(bpm) && !isPlayedAt(beat, bpm));
   if (!other) return;
   const shown = (bpm: number) => Number(bpm.toFixed(2));
   console.warn(
@@ -146,6 +148,8 @@ export function addMidiTracks(
   const before = arrangement.musicalTime;
   const held = new Set(arrangement.getTracks().map(({ id }) => id));
   let tookTempos = false;
+  // A copy of what was loaded (`structuredClone()`, from a worker) still says where its clips are.
+  rememberStart(loaded.musicalTime, loaded.tracks[0]?.clips[0]?.start);
   if (isOwnStep) arrangement.beginTransaction();
   try {
     tookTempos = takeMidiTempos(arrangement, loaded.musicalTime, {

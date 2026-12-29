@@ -12,6 +12,8 @@ A MIDI clip can load its notes from a file, and a page can declare a whole MIDI 
 
 New element `<daw-midi-file src start musical-time>`: every track of a file, where the element is among the `<daw-track>` elements. Properties `trackIds` and `retry()`, events `daw-midi-file-ready` and `daw-midi-file-error`. Both need `@dawcore/midi`.
 
+An arrangement set on `editor.arrangement` by a listener, while several `<daw-track>` elements entered, was given the tracks that had not entered yet. They now wait until the editor plays its own arrangement again.
+
 **`@waveform-playlist/engine` and `@waveform-playlist/browser`:** `createArrangement()` and `useCreateArrangement()` take `loadMidiSource`, which loads the clips `{ kind: 'midi', id, src, midiTrack }`. New types `LoadMidiSource`, `MidiSource` and `MidiSourceTrack`.
 
 **`@dawcore/midi`:** new `loadMidiSource`, the function for that option.
