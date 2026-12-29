@@ -23,8 +23,8 @@ import {
   DEFAULT_EDITOR_LABEL,
   trackKind,
   trackSpectrogramConfig,
+  isSameSpectrogramConfig,
   ownSpectrogramConfig,
-  type SpectrogramConfig,
   type RenderMode,
 } from '@waveform-playlist/core';
 import { clipRows, takeSkip } from '@waveform-playlist/engine';
@@ -58,10 +58,6 @@ export interface WaveformRootProps {
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
-
-const isSameConfig = (a: SpectrogramConfig, b: SpectrogramConfig): boolean =>
-  Object.keys(a).length === Object.keys(b).length &&
-  (Object.keys(a) as (keyof SpectrogramConfig)[]).every((key) => a[key] === b[key]);
 
 /**
  * The root of the multitrack view (#685), exported from the package.
@@ -348,8 +344,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
               const own = ownSpectrogramConfig(sharedConfig, newConfig);
               const colorMap = newColorMap === settingsColorMap ? undefined : newColorMap;
               // Emptying a field the track does not give changes nothing: no undo step.
-              const isSame = isSameConfig(own, ownSpectrogramConfig(null, ownConfig ?? {}));
-              if (isSame && colorMap === undefined) return;
+              if (colorMap === undefined && isSameSpectrogramConfig(own, ownConfig)) return;
               spectrogram.setTrackSpectrogramConfig(settingsTrack.id, own, colorMap);
             }}
           />,

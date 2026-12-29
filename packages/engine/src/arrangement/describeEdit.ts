@@ -17,7 +17,7 @@ import type {
   LoadingClip,
   TrackId,
 } from '@waveform-playlist/core';
-import { sameRecordFields, sameTrackContent } from './history';
+import { sameRecordFields, sameTrackContent, sameTrackItself } from './history';
 import type { SavedState } from './history';
 import type { ArrangementEdit } from './types';
 import { decidePanLaws } from './mixer';
@@ -217,7 +217,7 @@ function trackPairChanges(pair: Pair, held: ReadonlySet<string>, isRetimed: IsRe
   if (sameTrackContent(pair.was, pair.is)) return [];
   const inClips = clipChanges(pair, held, isRetimed);
   // Its name, its id, how it is drawn; or nothing told apart here, as the order of its clips.
-  const isTrackItself = !sameRecordFields(pair.was, pair.is, 'clips') || inClips.length === 0;
+  const isTrackItself = !sameTrackItself(pair.was, pair.is) || inClips.length === 0;
   return isTrackItself ? [{ kind: 'trackChange', track: pair.is }, ...inClips] : inClips;
 }
 

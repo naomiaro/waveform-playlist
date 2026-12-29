@@ -3933,11 +3933,10 @@ interface DawTrackUpdateDetail {
    * (`'volume'`, `'pan'`, `'panLaw'`, `'muted'`, `'soloed'`, `'src'`,
    * `'name'`, `'kind'`, `'renderMode'`, `'spectrogramConfig'`,
    * `'spectrogramColorMap'`). A
-   * notification: the mix and the name are changed by the element's setters,
-   * which ask the editor directly, and the editor writes them to the
-   * arrangement (#848). The editor takes only `renderMode`,
-   * `spectrogramConfig`, `spectrogramColorMap` and `src` from this event, each only when it is in
-   * this list.
+   * notification: all but `src` are changed by the element's setters, which
+   * ask the editor directly, and the editor writes them to the arrangement
+   * (#848). The editor takes only `src` from this event, when it is in this
+   * list.
    */
   changed: readonly string[];
 }
@@ -5763,6 +5762,28 @@ function ownSpectrogramConfig(
   shared: SpectrogramConfig | null | undefined,
   config: SpectrogramConfig
 ): SpectrogramConfig;
+
+// Whether two configs give the same fields (null and undefined are not given)
+function isSameSpectrogramConfig(
+  a: SpectrogramConfig | null | undefined,
+  b: SpectrogramConfig | null | undefined
+): boolean;
+
+// A track with a change of how it is drawn; the same object when it has that already, so that
+// arrangement.updateTrack(id, (track) => changeTrackView(track, change)) makes no undo step of it.
+// undefined keeps a field, null takes it away. A MIDI track's renderMode stays.
+interface TrackViewChange {
+  readonly renderMode?: RenderMode;
+  readonly spectrogramConfig?: SpectrogramConfig | null;
+  readonly spectrogramColorMap?: ColorMapValue | null;
+}
+type TrackView = Pick<
+  ClipTrack,
+  'kind' | 'renderMode' | 'spectrogramConfig' | 'spectrogramColorMap'
+>;
+// Whether two tracks say the same about how they are drawn, by the same rule
+function isSameTrackView(a: Omit<TrackView, 'kind'>, b: Omit<TrackView, 'kind'>): boolean;
+function changeTrackView<T extends TrackView>(track: T, change: TrackViewChange): T;
 
 interface SpectrogramData {
   fftSize: number;

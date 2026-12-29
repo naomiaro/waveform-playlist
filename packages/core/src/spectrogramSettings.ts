@@ -42,5 +42,15 @@ export function ownSpectrogramConfig(
   return own;
 }
 
+/** Whether two configs give the same fields; `null` and `undefined` are not given, nor is a config that is. */
+export function isSameSpectrogramConfig(
+  a: SpectrogramConfig | null | undefined,
+  b: SpectrogramConfig | null | undefined
+): boolean {
+  const [left, right] = [given(a), given(b)];
+  const keys = Object.keys({ ...left, ...right }) as (keyof SpectrogramConfig)[];
+  return keys.every((key) => left[key] === right[key]);
+}
+
 const given = (config: SpectrogramConfig | null | undefined): SpectrogramConfig =>
   Object.fromEntries(Object.entries(config ?? {}).filter(([, value]) => value != null));

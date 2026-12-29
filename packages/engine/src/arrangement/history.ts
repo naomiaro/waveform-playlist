@@ -6,6 +6,7 @@
  * an array or a Map it has replaced, so a reference is a snapshot.
  */
 
+import { isSameTrackView } from '@waveform-playlist/core';
 import type { ArrangementTrack, ClipId, MusicalTime, TrackId } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
@@ -451,11 +452,18 @@ function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
   );
 }
 
-/** The same fields as the same values, and clips with the same fields in the same order. */
+/** The same track but for its clips: the same values, and the same drawing (`isSameTrackView`). */
+export function sameTrackItself(a: SavedTrack, b: SavedTrack): boolean {
+  if (!isSameTrackView(a, b)) return false;
+  const { renderMode, spectrogramConfig, spectrogramColorMap } = a;
+  return sameRecordFields(a, { ...b, renderMode, spectrogramConfig, spectrogramColorMap }, 'clips');
+}
+
+/** The same track itself, and clips with the same fields in the same order. */
 export function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
   return (
     a === b ||
-    (sameRecordFields(a, b, 'clips') &&
+    (sameTrackItself(a, b) &&
       a.clips.length === b.clips.length &&
       a.clips.every((c, i) => c === b.clips[i] || sameRecordFields(c, b.clips[i])))
   );

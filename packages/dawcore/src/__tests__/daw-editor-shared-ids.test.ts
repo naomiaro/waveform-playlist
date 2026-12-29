@@ -518,7 +518,6 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     async (when) => {
       const { editor, own, kick, id } = await idLeftBehind();
       editor.updateTrack(id, { spectrogramConfig: { fftSize: 512 } });
-      expect(editor._extras.has(id)).toBe(true);
       if (when === 'before') editor.append(kick);
       await tick(3);
       editor.arrangement = null;
@@ -526,6 +525,7 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
       if (when === 'after') editor.append(kick);
       await tick(3);
       expect(ids(own)).toEqual([id]);
+      expect(own.getTracks()[0].spectrogramConfig).toBeUndefined();
       expect(editor._trackLinkState(id)).toBe('live');
     }
   );
@@ -560,16 +560,15 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
 
   it('a <daw-track> put back and taken out at once leaves the track of the copy', async () => {
     const { editor, handed, kick, id } = await idLeftBehind();
-    const played = handed.getTracks();
     const removed = vi.fn();
     editor.addEventListener('daw-track-removed', removed);
     editor.updateTrack(id, { spectrogramConfig: { fftSize: 512 } });
+    const played = handed.getTracks();
     editor.append(kick);
     kick.remove();
     await tick(3);
-    expect(editor._extras.get(id).spectrogramConfig).toEqual({ fftSize: 512 });
     expect(handed.getTracks()).toBe(played);
-    expect(handed.canUndo).toBe(false);
+    expect(played[0].spectrogramConfig).toEqual({ fftSize: 512 });
     expect(removed).not.toHaveBeenCalled();
   });
 
@@ -707,7 +706,7 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(handed.getTracks()).toBe(played);
   });
 
-  it('a render mode set on the track played is the page track’s after the swap back', async () => {
+  it('a render mode set on the track played leaves the page’s track of that id', async () => {
     const editor: Any = await mountEditor();
     const id: string = (await appendTrackElement(editor, { name: 'Vox' })).trackId;
     const modes = () => editor.tracks.map((t: Any) => [t.trackId, t.renderMode]);
@@ -720,7 +719,7 @@ describe('an id the app makes shared after hand-in (the app’s to avoid)', () =
     expect(modes()).toEqual([[id, 'spectrogram']]);
     editor.arrangement = null;
     await tick(2);
-    expect(modes()).toEqual([[id, 'spectrogram']]);
+    expect(modes()).toEqual([[id, 'waveform']]);
   });
 
   it('the other calls by id change the copy alone', async () => {
@@ -891,20 +890,6 @@ describe('refuse: while handed in, the methods act only on the arrangement playe
     expect(ids(handed)).not.toContain(added);
   });
 
-  it('allow-undone holds after an earlier removeTrack() of that track was undone', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { editor, handed } = await freshHandedIn();
-    const added = await loadOneFile(editor, 'Late');
-    editor.removeTrack(added);
-    handed.undo(); // the removal
-    editor.updateTrack(added, { spectrogramConfig: { fftSize: 512 } });
-    handed.undo(); // the load
-    expect(ids(handed)).not.toContain(added);
-    editor.removeTrack(added);
-    expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
-    expect(handed.canRedo).toBe(false);
-  });
-
   it('removeTrack of a file’s track in the played arrangement drops its settings', async () => {
     const { editor } = await freshHandedIn();
     const added = await loadOneFile(editor, 'Late');
@@ -953,24 +938,27 @@ describe('refuse: while handed in, the methods act only on the arrangement playe
     expect(editor._extras.has(added)).toBe(true);
   });
 
-  it('nothing handed in: an undone track that got extras back is removed for good, as on dev', async () => {
+  it('a track an Undo brought back, given a render mode and undone again: removeTrack() finds none', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const editor: Any = await mountEditor();
     const own = editor.arrangement;
-    // #994: editor.addTrack() is no longer an undo step (the second Undo
-    // below took it out); a loadFiles() call is one (loadOneFile).
     const id = await loadOneFile(editor, 'Late');
     editor.removeTrack(id);
     await tick(2);
-    own.undo(); // the track is back, with no extras
-    editor.updateTrack(id, { renderMode: 'spectrogram' }); // extras again, outside an entry
+    own.undo(); // the track is back
+    editor.updateTrack(id, { renderMode: 'spectrogram' });
     expect(orchestrator.registered).toHaveLength(1); // the switch handed the clip's audio over
+    own.undo(); // the render mode
     own.undo(); // the load: the track is out
     expect(ids(own)).not.toContain(id);
     editor.removeTrack(id);
     await tick(2);
-    expect(warn.mock.calls.some((c) => /removeTrack/.test(String(c[0])))).toBe(false);
-    expect(own.canRedo).toBe(false);
+    expect(warn.mock.calls.some((c) => /removeTrack: no track found/.test(String(c[0])))).toBe(
+      true
+    );
+    own.redo();
+    own.redo();
+    expect(editor.tracks[0]).toMatchObject({ trackId: id, renderMode: 'spectrogram' });
     expect(orchestrator.unknown).toEqual([]); // no release of audio it does not hold
   });
 

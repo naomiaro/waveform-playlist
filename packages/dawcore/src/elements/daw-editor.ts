@@ -39,6 +39,7 @@ import type {
   TrackId,
   TimelineAxis,
   TimelineAxisKind,
+  TrackViewChange,
 } from '@waveform-playlist/core';
 import type {
   StoredTrackDescriptor,
@@ -59,12 +60,14 @@ import { renamedAnnotation } from '../annotations/annotation-play';
 import type { AnnotationPlayTrack } from '../annotations/annotation-play';
 import { createEditorPlayback } from '../controllers/editor-playback';
 import {
-  drawnRenderMode,
+  normalizeRenderMode,
+  requestedRenderMode,
   isDomClip,
   trackDescriptorRenderMode,
   warnBothDrawnAsSpectrogram,
 } from '../types';
 import {
+  changeTrackView,
   createMixerGesture,
   clipBoxName,
   clipControlsText,
@@ -358,7 +361,7 @@ type AudioClipUpdate = Omit<AudioClipLinkValues, FadeField> & {
 };
 type FadeField = 'fadeIn' | 'fadeOut' | 'fadeInType' | 'fadeOutType';
 
-/** What a row of the template reads about its track (#848: from the arrangement and the extras). */
+/** What a row of the template reads about its track (#848: from the arrangement). */
 interface RowInfo {
   name: string;
   kind: TrackKind;
@@ -472,13 +475,14 @@ function warnNotesCount(subject: string, src: string): void {
   console.warn(notesCountMessage(subject, src));
 }
 
+/** How a track of the arrangement is drawn. */
+function drawnModeOf(track: Pick<ArrangementTrack, 'kind' | 'renderMode'>): TrackRenderMode {
+  return trackDescriptorRenderMode(trackKind(track), track.renderMode ?? 'waveform');
+}
+
 /** The extras of a track entering with this declaration: every clip it takes, with its `peaks-src`. */
 function extrasOf(descriptor: StoredTrackDescriptor): TrackExtras {
   return {
-    kind: descriptor.kind,
-    renderMode: descriptor.renderMode,
-    spectrogramConfig: descriptor.spectrogramConfig,
-    spectrogramColorMap: descriptor.spectrogramColorMap,
     src: descriptor.src,
     peaksSrc: new Map(
       descriptor.clips.flatMap((c) => (c.clipId ? [[c.clipId, c.peaksSrc ?? ''] as const] : []))
@@ -877,9 +881,14 @@ export class DawEditorElement
   /** The tracks with a spectrogram config or colour map of their own. */
   private _spectrogramTrackSettings(): ReadonlyMap<TrackId, SpectrogramTrackSettings> {
     const settings = new Map<TrackId, SpectrogramTrackSettings>();
-    this._extras.forEach(({ spectrogramConfig: config, spectrogramColorMap: colorMap }, id) => {
-      if (config || colorMap) settings.set(id, { config, colorMap });
-    });
+    for (const {
+      id,
+      spectrogramConfig: config,
+      spectrogramColorMap: colorMap,
+    } of this._arrangement.getTracks()) {
+      if (config || colorMap)
+        settings.set(id, { config: config ?? null, colorMap: colorMap ?? null });
+    }
     return settings;
   }
 
@@ -927,14 +936,18 @@ export class DawEditorElement
    * same audio (a trim, a split) is told as that; a clip that moved off
    * a spectrogram track, lost its audio or left has its audio released. The
    * record of a part is the same object while nothing in it changes, so the
-   * identity compare sees only real changes. Called on each structural change
-   * and on a render-mode switch, by a `<daw-track>` or by `updateTrack`
-   * (`_renderModeChanged`).
+   * identity compare sees only real changes. Called on each change of the
+   * tracks, one of their render mode included, whoever made it (an Undo too).
+   * Out of the page nothing is drawn, and nothing would end the workers: the
+   * connect's draw registers every part.
    */
   private _syncSpectrogramAudio(tracks: readonly ClipTrack[]): void {
+    if (!this._inPage) return;
+    // First, so that what is registered below is drawn once, as it is to be.
+    this._spectrogramController?.syncTrackSettings();
     const parts = new Map<string, SpectrogramPart | null>();
     for (const track of tracks) {
-      const drawn = this._renderModeOf(track.id) === 'spectrogram';
+      const drawn = drawnModeOf(track) === 'spectrogram';
       for (const clip of track.clips) {
         // The clip's own audio only, as its waveform (clip-peak-sync.ts).
         const buffer = clip.audioBuffer;
@@ -1546,6 +1559,8 @@ export class DawEditorElement
     this._refreshLinkStates();
     this._drawTracks();
     this._notifyTrackControls();
+    const isBoth = (t: ArrangementTrack) => trackKind(t) !== 'midi' && t.renderMode === 'both';
+    if (next?.getTracks().some(isBoth)) warnBothDrawnAsSpectrogram();
   }
   /** @internal The end of a swap: the page and the transport controls read `canPlay` again (#1203). */
   _announceArrangementChange(): void {
@@ -2826,7 +2841,9 @@ export class DawEditorElement
       // Not taken when the track enters, with a warning then.
       const isRefused = descriptor.kind === 'midi' && descriptor.timebase === 'seconds';
       const timebase = isRefused ? null : descriptor.timebase;
-      return [{ trackId, ...listedFields, timebase, clips, ...this._mixOf(trackId) }];
+      const renderMode = trackDescriptorRenderMode(descriptor.kind, descriptor.renderMode);
+      const mix = this._mixOf(trackId);
+      return [{ trackId, ...listedFields, renderMode, timebase, clips, ...mix }];
     });
     return [...listed, ...waiting];
   }
@@ -2864,9 +2881,9 @@ export class DawEditorElement
       src: extras?.src ?? '',
       kind: trackKind(track),
       timebase: track.timebase ?? null,
-      renderMode: this._renderModeOf(track.id),
-      spectrogramConfig: extras?.spectrogramConfig ?? null,
-      spectrogramColorMap: extras?.spectrogramColorMap ?? null,
+      renderMode: drawnModeOf(track),
+      spectrogramConfig: track.spectrogramConfig ?? null,
+      spectrogramColorMap: track.spectrogramColorMap ?? null,
       clips,
       ...this._mixOf(track.id),
     };
@@ -2883,22 +2900,8 @@ export class DawEditorElement
   }
   /** The extras a track of the arrangement takes when the editor has none for it. */
   private _defaultExtras(trackId: TrackId, arrangement: Arrangement): TrackExtras | null {
-    const track = arrangement.getTracks().find((t) => t.id === trackId);
-    if (!track) return null;
-    const kind = trackKind(track);
-    return {
-      kind,
-      renderMode: trackDescriptorRenderMode(kind, 'waveform'),
-      src: '',
-      peaksSrc: new Map(),
-    };
-  }
-  /** How a track is drawn: its extras, else from its kind (an undo-restored track has none). */
-  _renderModeOf(trackId: TrackId): TrackRenderMode {
-    const extras = this._extras.get(trackId);
-    if (extras) return extras.renderMode;
-    const track = this._arrangement.getTracks().find((t) => t.id === trackId);
-    return trackDescriptorRenderMode(track ? trackKind(track) : 'audio', 'waveform');
+    const isHeld = arrangement.getTracks().some((t) => t.id === trackId);
+    return isHeld ? { src: '', peaksSrc: new Map() } : null;
   }
   /**
    * A track's mix, from its one owner, the arrangement (#843), as the engine
@@ -3027,12 +3030,19 @@ export class DawEditorElement
     if (held) return 'live';
     return this._extras.get(trackId)?.peaksSrc.has(clipId) ? 'detached' : 'pending';
   }
-  /** @internal The stored mix (not a take's mute) and the name. */
+  /** @internal The stored mix (not a take's mute) and the track's own fields. */
   _trackValues(trackId: TrackId): TrackLinkValues | null {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     const mix = this._arrangement.getMixer().get(trackId);
     if (!track || !mix) return null;
-    return { ...mix, name: track.name ?? '', timebase: track.timebase ?? null };
+    return {
+      ...mix,
+      name: track.name ?? '',
+      timebase: track.timebase ?? null,
+      renderMode: track.renderMode ?? 'waveform',
+      spectrogramConfig: track.spectrogramConfig ?? null,
+      spectrogramColorMap: track.spectrogramColorMap ?? null,
+    };
   }
   /** @internal */
   _clipValues(trackId: TrackId, clipId: ClipId): AudioClipLinkValues | MidiClipLinkValues | null {
@@ -3052,12 +3062,13 @@ export class DawEditorElement
   }
   /** @internal A property or attribute set on a live `<daw-track>`: one undo step per field kind. */
   _requestTrackChange(trackId: TrackId, partial: Partial<TrackLinkValues>): void {
-    const { name, timebase, ...mix } = partial;
+    const { name, timebase, renderMode, spectrogramConfig, spectrogramColorMap, ...mix } = partial;
     if (Object.keys(mix).length > 0) {
       this._writeMixFields(trackId, mix, this._taskGesture(trackId));
     }
     if (name !== undefined) this._renameTrack(trackId, name);
     if (timebase !== undefined) this._setTimebase(trackId, timebase, '<daw-track>');
+    this._setTrackView(trackId, { renderMode, spectrogramConfig, spectrogramColorMap });
     this._adapterErrors.flush();
   }
   /** One gesture id per track for the rest of this task: mix sets made together are one step (#843). */
@@ -3724,11 +3735,9 @@ export class DawEditorElement
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
     cancelPeaksInProgress(this);
-    this._spectrogramController?.dispose();
-    this._spectrogramController = null;
+    this._endSpectrogramController();
     // Nothing is registered now: the connect's draw registers every part again.
     this._spectrogramParts = new Map();
-    this._lastSpectrogramViewport = null;
     const hadEngine = this._engine !== null;
     try {
       this._disposeEngine();
@@ -3772,8 +3781,6 @@ export class DawEditorElement
         // No `process` (no bundler): a production page.
       }
     }
-    // Before the canvases of a new track register, which they do after its render.
-    if (changedProperties.has('_extras')) this._spectrogramController?.syncTrackSettings();
     if (changedProperties.has('eagerResume')) {
       this._audioResume.target = this.eagerResume;
     }
@@ -3878,6 +3885,7 @@ export class DawEditorElement
   protected updated(_changed: Map<string, unknown>): void {
     // First: the spectrogram code below returns early (#484).
     this._assignSlots();
+    this._disposeSpectrogramControllerIfEmpty();
     // Keep selectors truthful so the controller can distinguish "intentionally
     // not rendered" from "selector broken" (it warns on the latter when scrolled).
     this._scrollSync.xTargetSelector = this._showRuler ? '.ruler-content' : '';
@@ -4348,7 +4356,6 @@ export class DawEditorElement
     if (trackId === this._selectedTrackId) this._clearSelectionIfUnlisted();
     this._notifyTrackControls();
     this._recomputeDuration();
-    this._disposeSpectrogramControllerIfEmpty();
     // A listener of the removal (of its `daw-error`, say) may have brought the
     // track back with an Undo, or swapped out the arrangement it was taken
     // from: nothing is announced then. A page removal while an app's
@@ -4412,30 +4419,12 @@ export class DawEditorElement
     // page's tracks are detached; a track of the same id there is the app's.
     const old = this._extras.get(trackId);
     if (!old || this._handedIn || !this._isEntered(trackId)) return;
+    // The rest is not handled here: the element's setters ask the editor
+    // directly (`_requestTrackChange`, #848, element-links.ts).
     const changed = Array.isArray(e.detail.changed) ? e.detail.changed : [];
-    // A `kind` change after entry is refused by the element itself (its
-    // live property warns, #848).
-    // Only what this update changed: an unrelated change (a volume) must
-    // not put back a render mode or a config `updateTrack` gave the track.
-    const next: TrackExtras = {
-      ...old,
-      ...(changed.includes('renderMode') && {
-        renderMode: trackDescriptorRenderMode(old.kind, trackEl.renderMode),
-      }),
-      ...(changed.includes('spectrogramConfig') && {
-        spectrogramConfig: trackEl.spectrogramConfig,
-      }),
-      ...(changed.includes('spectrogramColorMap') && {
-        spectrogramColorMap: trackEl.spectrogramColorMap,
-      }),
-      ...(changed.includes('src') && { src: trackEl.src }),
-    };
-    this._extras = new Map(this._extras).set(trackId, next);
-    // The mix and the name are not handled here: the element's setters ask
-    // the editor directly (`_requestTrackChange`, #848, element-links.ts).
-    if (old.src !== next.src) this._replaceShorthandClips(trackId, trackEl);
-    if (changed.includes('renderMode') && bothOnAudioTrack(trackEl)) warnBothDrawnAsSpectrogram();
-    if (next.renderMode !== old.renderMode) this._renderModeChanged(old.renderMode);
+    if (!changed.includes('src') || old.src === trackEl.src) return;
+    this._extras = new Map(this._extras).set(trackId, { ...old, src: trackEl.src });
+    this._replaceShorthandClips(trackId, trackEl);
   };
   /** The arrangement that holds a track: the one played, else the own one (a page track while handed in). */
   private _arrangementOf(trackId: TrackId): Arrangement {
@@ -4473,29 +4462,42 @@ export class DawEditorElement
   }
 
   /**
-   * A track's render mode changed (its `<daw-track>`, or `updateTrack`): a
-   * switch into or out of spectrogram mode registers or releases the track's
-   * clip audio, by the same comparison as a structural change, and the
-   * controller goes when no spectrogram track is left.
+   * Change how a track is drawn (one undo step for all that is given); what
+   * the track already has changes nothing. The delivery brings the spectrogram in line.
    */
-  private _renderModeChanged(old: TrackRenderMode): void {
-    this._syncSpectrogramAudio(this._loadedAudioTracks());
-    if (old === 'spectrogram') this._disposeSpectrogramControllerIfEmpty();
+  private _setTrackView(trackId: TrackId, change: TrackViewChange): void {
+    const track = this._arrangement.getTracks().find((t) => t.id === trackId);
+    if (!track) return;
+    const next = changeTrackView(track, change);
+    if (next === track) return;
+    if (next.renderMode === 'both' && track.renderMode !== 'both') warnBothDrawnAsSpectrogram();
+    this._hearAdapter(this._arrangement, 'track "' + trackId + '" changed', () =>
+      this._arrangement.updateTrack(trackId, (current) => changeTrackView(current, change))
+    );
   }
-  /** Drop the controller when no spectrogram tracks remain. */
+  /**
+   * Drop the controller when no spectrogram tracks remain. After a render, when
+   * their canvases are gone: one left on the page would stay blank, since its
+   * canvas can be given to a worker only once.
+   */
   private _disposeSpectrogramControllerIfEmpty(): void {
     if (!this._spectrogramController) return;
-    const stillNeeded = Array.from(this._extras.values()).some(
-      (d) => d.renderMode === 'spectrogram'
-    );
-    if (!stillNeeded) {
-      this._spectrogramController.dispose();
-      this._spectrogramController = null;
-      // A recreated controller diffs new viewports against this cache — a
-      // stale entry suppresses the fresh orchestrator's initial setViewport
-      // and every canvas stays black until a >=100px scroll or zoom change.
-      this._lastSpectrogramViewport = null;
-    }
+    const stillNeeded = this._arrangement
+      .getTracks()
+      .some((track) => drawnModeOf(track) === 'spectrogram');
+    if (!stillNeeded) this._endSpectrogramController();
+  }
+  private _endSpectrogramController(): void {
+    const controller = this._spectrogramController;
+    this._spectrogramController = null;
+    // A recreated controller diffs new viewports against this cache — a
+    // stale entry suppresses the fresh orchestrator's initial setViewport
+    // and every canvas stays black until a >=100px scroll or zoom change.
+    this._lastSpectrogramViewport = null;
+    if (!controller) return;
+    // Off the element too, or each switch would leave one that listens on.
+    this.removeController(controller);
+    controller.hostDisconnected();
   }
 
   // --- Clip lifecycle ---
@@ -4610,8 +4612,9 @@ export class DawEditorElement
     // before the track is appended announces itself first, and the track's
     // entry takes it over.
     if (!entered && (this._pending.has(trackId) || !this._trackElements.has(trackId))) return true;
+    const toTrack = arrangement.getTracks().find((t) => t.id === trackId);
     const toExtras = this._extras.get(trackId) ?? this._defaultExtras(trackId, arrangement);
-    if (!entered || !toExtras) {
+    if (!toTrack || !toExtras) {
       // Into a detached track (removed through the arrangement): refused. The clip
       // stays where it is; the element is taken here, shows detached, and is
       // linked to its clip by id once a Redo brings the track back.
@@ -4640,7 +4643,7 @@ export class DawEditorElement
     let error = null as Error | null;
     // No call of the page waits for this move: its adapter errors go out in a microtask.
     this._adapterErrors.during('a <' + clipEl.localName + '> moved to another track', () => {
-      error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, toExtras.kind);
+      error = moveClipToTrack(arrangement, fromTrackId, trackId, clipId, trackKind(toTrack));
     });
     if (error) {
       // Refused (a clip of the other kind, or one that would overlap: #859):
@@ -5207,7 +5210,7 @@ export class DawEditorElement
       src: trackEl.src,
       kind: trackEl.kind,
       timebase: trackEl.timebase,
-      renderMode: trackDescriptorRenderMode(trackEl.kind, trackEl.renderMode),
+      renderMode: trackEl.renderMode,
       spectrogramConfig: trackEl.spectrogramConfig,
       spectrogramColorMap: trackEl.spectrogramColorMap,
       clips,
@@ -5722,7 +5725,7 @@ export class DawEditorElement
       src: '',
       kind: 'audio',
       timebase: null,
-      renderMode: trackDescriptorRenderMode('audio', 'waveform'),
+      renderMode: 'waveform',
       clips: [
         {
           kind: 'drop',
@@ -6232,7 +6235,7 @@ export class DawEditorElement
       );
       kind = 'audio';
     }
-    const renderMode = drawnRenderMode(config.renderMode, kind);
+    const renderMode = requestedRenderMode(config.renderMode, kind);
     const clipConfigs: ClipConfig[] = [...(config.clips ?? [])];
     if (config.midi) {
       // Checked here, so a warning names the midi field (`editor.addTrack midi
@@ -6426,7 +6429,7 @@ export class DawEditorElement
 
   /**
    * Change a track: the mix (one undo step, #843), the name (an undo step),
-   * the render mode, spectrogram config and colour map (the editor's). The arrangement
+   * the render mode, spectrogram config and colour map (one undo step). The arrangement
    * is changed, never an element's attributes (#848): a `<daw-track>`'s
    * properties show the change. A track that has not entered yet gets it as
    * the value it enters with. When the playout adapter throws on the change,
@@ -6455,34 +6458,13 @@ export class DawEditorElement
     if (partial.timebase !== undefined) {
       this._setTimebase(trackId, partial.timebase, 'editor.updateTrack');
     }
-    this._updateTrackView(trackId, partial);
+    const { renderMode, spectrogramConfig, spectrogramColorMap } = partial;
+    this._setTrackView(trackId, {
+      ...(renderMode !== undefined && { renderMode: normalizeRenderMode(renderMode) }),
+      spectrogramConfig,
+      spectrogramColorMap,
+    });
     this._adapterErrors.flush();
-  }
-  /** `updateTrack`'s fields that are the editor's own: the render mode and the spectrogram settings. */
-  private _updateTrackView(trackId: TrackId, partial: Partial<TrackConfig>): void {
-    const extras = this._extras.get(trackId) ?? this._defaultExtras(trackId, this._arrangement);
-    if (!extras) return;
-    const renderMode =
-      partial.renderMode === undefined
-        ? undefined
-        : drawnRenderMode(partial.renderMode, extras.kind);
-    const { spectrogramConfig, spectrogramColorMap } = partial;
-    if (
-      renderMode === undefined &&
-      spectrogramConfig === undefined &&
-      spectrogramColorMap === undefined
-    )
-      return;
-    const next: TrackExtras = {
-      ...extras,
-      ...(renderMode !== undefined && { renderMode }),
-      ...(spectrogramConfig !== undefined && { spectrogramConfig }),
-      ...(spectrogramColorMap !== undefined && { spectrogramColorMap }),
-    };
-    this._extras = new Map(this._extras).set(trackId, next);
-    // One an Undo brought back is the editor's again.
-    if (!this._handedIn) this._noteEntered(trackId, this._ownArrangement);
-    if (next.renderMode !== extras.renderMode) this._renderModeChanged(extras.renderMode);
   }
   /** `updateTrack` on a track waiting to enter: the values it will enter with. */
   private _updatePendingTrack(trackId: TrackId, partial: Partial<TrackConfig>): void {
@@ -6528,7 +6510,7 @@ export class DawEditorElement
         ...(partial.name !== undefined && { name: storedTrackName(partial.name) }),
         ...(timebase !== undefined && { timebase }),
         ...(partial.renderMode !== undefined && {
-          renderMode: drawnRenderMode(partial.renderMode, descriptor.kind),
+          renderMode: requestedRenderMode(partial.renderMode, descriptor.kind),
         }),
       },
       mix: {
@@ -7873,11 +7855,11 @@ export class DawEditorElement
     // Precompute track info once for both controls column and timeline
     const strings = this._trackControlStrings();
     const orderedTracks = this._getOrderedTracks().map(([trackId, track, loading]) => {
-      // What the template reads about the track: from the arrangement and the extras.
+      // What the template reads about the track: from the arrangement.
       const descriptor: RowInfo = {
         name: track.name ?? '',
         kind: trackKind(track),
-        renderMode: this._renderModeOf(trackId),
+        renderMode: drawnModeOf(track),
       };
       // As tall as the clip drawn with the most channels, or the take being
       // recorded into it (the React editor's `getTrackChannelCount`).

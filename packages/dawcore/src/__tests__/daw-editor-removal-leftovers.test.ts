@@ -316,18 +316,20 @@ describe('a track removeTrack() removed and an Undo brought back is the page’s
     }
   );
 
-  it('given a setting before its element is put back: no undo step is lost', async () => {
-    const { editor, own, el, isThere } = await broughtBack();
-    own.updateTrack(el.trackId, (t: Any) => ({ ...t, name: 'Edited' }));
-    editor.updateTrack(el.trackId, { spectrogramConfig: { fftSize: 512 } });
+  it.each([
+    ['a spectrogram config', { spectrogramConfig: { fftSize: 512 } }],
+    ['a name', { name: 'Edited' }],
+  ])('given %s, then let go of: its element put back is a new track', async (_what, change) => {
+    const { editor, own, el } = await broughtBack();
+    editor.updateTrack(el.trackId, change);
     own.removeTrack(el.trackId);
     await tick(2);
     editor.append(el);
     await tick(3);
-    expect(editor._trackLinkState(el.trackId)).toBe('detached');
-    own.undo();
-    expect(isThere()).toBe(true);
-    expect(own.getTracks()[0].name).toBe('Edited');
+    expect(editor._trackLinkState(el.trackId)).toBe('live');
+    expect(own.getTracks().map((t: Any) => [t.name, t.spectrogramConfig])).toEqual([
+      ['Vox', undefined],
+    ]);
   });
 
   it('a waiting <daw-track> taken out and put back is listed where it is now', async () => {

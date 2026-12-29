@@ -6,7 +6,7 @@ import {
   firstTempoZoom,
   segmentPosition,
   type ClipSegment,
-  trackKind,
+  changeTrackView,
   type SpectrogramConfig,
   type ColorMapValue,
   type RenderMode,
@@ -753,9 +753,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     (trackId: TrackId, mode: RenderMode) => {
       callPastAdapter(arrangement, () =>
         arrangement.updateTrack(trackId, (track: ArrangementTrack) =>
-          trackKind(track) === 'midi' || resolveRenderMode(track.renderMode) === mode
-            ? track
-            : { ...track, renderMode: mode }
+          changeTrackView(track, { renderMode: mode })
         )
       );
     },
@@ -766,11 +764,12 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     (trackId: TrackId, config: SpectrogramConfig, colorMap?: ColorMapValue) => {
       // The render mode is left as it is (review of #926).
       callPastAdapter(arrangement, () =>
-        arrangement.updateTrack(trackId, (track: ArrangementTrack) => ({
-          ...track,
-          spectrogramConfig: config,
-          spectrogramColorMap: colorMap ?? track.spectrogramColorMap,
-        }))
+        arrangement.updateTrack(trackId, (track: ArrangementTrack) =>
+          changeTrackView(track, {
+            spectrogramConfig: config,
+            spectrogramColorMap: colorMap ?? undefined,
+          })
+        )
       );
     },
     [arrangement]

@@ -337,11 +337,15 @@ export function buildArrangementTrack(
   });
   const { panLaw, ...fields } = mix;
   const timebase = declaredTimebase(descriptor.timebase, '<daw-track>', descriptor.kind);
+  const { renderMode, spectrogramConfig, spectrogramColorMap } = descriptor;
   const base = {
     ...createTrack({ name: descriptor.name, kind: descriptor.kind, clips: [], ...fields }),
     // The law the track enters with (#684); 'auto' is the arrangement's default.
     ...(isDecidedPanLaw(panLaw) && { panLaw }),
     ...(timebase && { timebase }),
+    ...(renderMode !== 'waveform' && { renderMode }),
+    ...(spectrogramConfig && { spectrogramConfig }),
+    ...(spectrogramColorMap && { spectrogramColorMap }),
   };
   const track: NewTrack = { ...base, id: trackId, clips };
   return { track, descriptor: changed ? { ...descriptor, clips: descClips } : descriptor, refused };
