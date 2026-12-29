@@ -1448,6 +1448,27 @@ describe('<TrackMenuButton />', () => {
     expect(setTrackSpectrogramConfig).toHaveBeenCalledTimes(2);
   });
 
+  it.each<[string, SpectrogramConfig, SpectrogramConfig, SpectrogramConfig | null]>([
+    ['a value emptied', { gainDb: 3 }, { minFrequency: 200 }, {}],
+    ['another value', { gainDb: 3 }, { minFrequency: 200, gainDb: 4 }, { gainDb: 4 }],
+    ["the provider's own value emptied", { gainDb: 30 }, { minFrequency: 200 }, {}],
+    ['nothing new', { gainDb: 3, rangeDb: undefined }, { minFrequency: 200, gainDb: 3 }, null],
+  ])('an Apply on a track with a config of its own: %s', async (_case, own, applied, stored) => {
+    setTrackSpectrogramConfig.mockClear();
+    mount({
+      tracks: [{ ...A, renderMode: 'spectrogram', spectrogramConfig: own }],
+      controls: MENU,
+      spectrogram: { ...spectrogram, spectrogramConfig: { gainDb: 30, minFrequency: 200 } },
+    });
+    await ready();
+    fireEvent.click(within(slotOf('a')).getByRole('button', { name: 'Track menu' }));
+    fireEvent.click(screen.getByText('open settings'));
+    apply(applied, 'viridis');
+    expect(setTrackSpectrogramConfig.mock.calls).toEqual(
+      stored === null ? [] : [['a', stored, undefined]]
+    );
+  });
+
   // #1116: the mark's top line crosses the button's focus ring.
   it("the default panel's menu button is above the selected track's mark", async () => {
     mount({ tracks: [A], controls: <WaveformTrackControls />, spectrogram });

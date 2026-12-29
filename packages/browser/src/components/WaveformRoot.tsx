@@ -347,8 +347,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
               // The track keeps what it says itself, and follows the provider for the rest.
               const own = ownSpectrogramConfig(sharedConfig, newConfig);
               const colorMap = newColorMap === settingsColorMap ? undefined : newColorMap;
-              // A field emptied to the provider's value may change nothing: no undo step.
-              const isSame = isSameConfig(own, ownSpectrogramConfig(sharedConfig, settingsConfig));
+              // Emptying a field the track does not give changes nothing: no undo step.
+              const isSame = isSameConfig(own, ownSpectrogramConfig(null, ownConfig ?? {}));
               if (isSame && colorMap === undefined) return;
               spectrogram.setTrackSpectrogramConfig(settingsTrack.id, own, colorMap);
             }}

@@ -64,6 +64,11 @@ describe('ownSpectrogramConfig', () => {
     expect(ownSpectrogramConfig(shared, noHop)).toStrictEqual({ fftSize: 2048 });
   });
 
+  it('gives no FFT size where neither config has a hop size', () => {
+    const config = { fftSize: 2048, gainDb: 5 } as const;
+    expect(ownSpectrogramConfig({ fftSize: 2048 }, config)).toStrictEqual({ gainDb: 5 });
+  });
+
   it('gives back what the track is drawn with, for any two configs', () => {
     const sizes = [undefined, 512, 2048] as const;
     const values = [undefined, 0, 128, 512];
