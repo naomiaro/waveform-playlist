@@ -79,7 +79,7 @@ function MidiPlaylist() {
 }
 ```
 
-A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo: a file made at 90 bpm plays at 120 in a song at 120. The option `musicalTime: 'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither; the default is `'ifUnset'`.
+A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo: a file made at 90 bpm plays at 120 in a song at 120. The option `musicalTime: 'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither; the default is `'ifUnset'`. Left out, a song with tracks that has another tempo than the file keeps it with a console warning; `'ifUnset'` or `'keep'` leaves the warning out.
 
 Without `{ undoable: false }`, as for a file the user drops, `addMidiTracks` makes one undo step for the tracks and, before it, one for the tempos when the song takes them: the first undo takes the tracks out, also while the song plays, and the next one, at rest, brings back the tempos. When a track or the tempos are refused, the arrangement is as before and the error is thrown; a song that would take another tempo than it has refuses it while something plays. In a transaction the app has begun, both go into its steps.
 

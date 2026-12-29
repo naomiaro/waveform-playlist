@@ -201,11 +201,11 @@ export class MidiFiles {
     setTracks('entering', NO_TRACKS);
     let result: MidiLoadResult;
     try {
-      const isPartOfSong = declared.musicalTime === 'ifUnset' && this._host.hasTrackElement();
       const entered = enterMidi(this._host.loader, midi, {
         caller: `<${MIDI_FILE_TAG}>`,
         undoable: false,
-        musicalTime: isPartOfSong ? 'keep' : declared.musicalTime,
+        musicalTime: el._givenMusicalTime,
+        isPartOfSong: this._host.hasTrackElement(),
         signal: ends.signal,
         // Known before the first of them enters: its place is worked out from them.
         onEntry: (trackIds) => setTracks('entering', trackIds),

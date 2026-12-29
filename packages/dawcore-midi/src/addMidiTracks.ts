@@ -1,4 +1,4 @@
-import { shownValue, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
+import { shownValue, tempoOf, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
 import type { LoadedMidi } from './loadMidiTracks';
 
 interface StepOptions {
@@ -35,7 +35,11 @@ export interface AddMidiTracksOptions {
    * song takes them. `false`: none, for the page's own content.
    */
   undoable?: boolean;
-  /** Whether the song takes the file's tempos and time signatures. Default `'ifUnset'`. */
+  /**
+   * Whether the song takes the file's tempos and time signatures. Default `'ifUnset'`.
+   * Left out, a song with tracks whose tempo is another than the file's keeps it with a
+   * console warning.
+   */
   musicalTime?: MidiMusicalTimeChoice;
 }
 
@@ -59,6 +63,29 @@ function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoi
 }
 
 /**
+ * Bpm. A MIDI file holds whole microseconds per beat, so a tempo comes back up to 0.0084
+ * off (at 1000 bpm). Tempos further apart than this print as two numbers below.
+ */
+const SAME_TEMPO = 0.01;
+
+/** A warning when a file sets a tempo where the song it is added to has another. */
+function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
+  if (song.getTracks().length === 0) return;
+  const inSong = tempoOf(song.musicalTime);
+  const other = file.tempos.find(
+    ({ beat, bpm }) => Math.abs(inSong.bpmAt(beat) - bpm) > SAME_TEMPO
+  );
+  if (!other) return;
+  const shown = (bpm: number) => Number(bpm.toFixed(2));
+  console.warn(
+    `[waveform-playlist] a MIDI file is at ${shown(other.bpm)} bpm at beat ${shown(other.beat)}, where the ` +
+      `song it is added to plays at ${shown(inSong.bpmAt(other.beat))}. Its notes follow the song. ` +
+      'musicalTime: \'replace\' (musical-time="replace" in HTML) gives the song the tempos of the ' +
+      "file; 'ifUnset' or 'keep' keeps those of the song without this warning"
+  );
+}
+
+/**
  * Gives a song the tempos and time signatures of a MIDI file, as
  * `options.musicalTime` says. The notes of the file follow the song's tempo either
  * way. `addMidiTracks` and `<daw-editor>`'s `loadMidi()` both ask here.
@@ -79,7 +106,10 @@ export function takeMidiTempos(
     );
   }
   const time = timeWith(arrangement, musicalTime, choice);
-  if (!time) return false;
+  if (!time) {
+    if (options?.musicalTime == null) warnOfOtherTempo(arrangement, musicalTime);
+    return false;
+  }
   arrangement.setMusicalTime(time, { undoable: options?.undoable !== false });
   return true;
 }

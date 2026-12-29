@@ -139,6 +139,13 @@ export async function parseMidi(
   return { loaded, takeMidiTempos };
 }
 
+/** The song as it will be, when tracks still wait to enter: one that has a track keeps its tempos. */
+const withATrack = (arrangement: Arrangement): Parameters<ParsedMidi['takeMidiTempos']>[0] => ({
+  musicalTime: arrangement.musicalTime,
+  getTracks: () => [{ id: 'waiting' }],
+  setMusicalTime: (time, options) => arrangement.setMusicalTime(time, options),
+});
+
 /** How a parsed file enters the song. */
 export interface MidiEntryOptions {
   /** For messages. */
@@ -146,6 +153,8 @@ export interface MidiEntryOptions {
   /** `false` is the page's own content: no undo step (#994). */
   readonly undoable: boolean;
   readonly musicalTime?: MidiLoadOptions['musicalTime'];
+  /** Whether tracks that are not in the arrangement yet count as tracks of the song. */
+  readonly isPartOfSong?: boolean;
   readonly signal: AbortSignal;
   /** The arrangement the call was made for: a cleanup after a swap removes the tracks there. */
   readonly target?: Arrangement;
@@ -169,17 +178,17 @@ export async function enterMidi(
   let taken: TakenTempos | null = null;
   // A file with no notes has no track to wait with. The song is not empty when
   // others wait: a file with notes would come in after them.
-  const isBehindTracks = loaded.tracks.length === 0 && host._hasWaitingTracks;
-  const fillsIn = (options.musicalTime ?? 'ifUnset') === 'ifUnset';
+  const isPartOfSong =
+    options.isPartOfSong || (loaded.tracks.length === 0 && host._hasWaitingTracks);
   const group: EntryGroup = {
     undoable,
     beforeEntry: (arrangement, trackIds) => {
       options.onEntry?.(trackIds);
       const before = arrangement.musicalTime;
       if (
-        takeMidiTempos(arrangement, loaded.musicalTime, {
+        takeMidiTempos(isPartOfSong ? withATrack(arrangement) : arrangement, loaded.musicalTime, {
           undoable,
-          musicalTime: isBehindTracks && fillsIn ? 'keep' : options.musicalTime,
+          musicalTime: options.musicalTime,
         })
       ) {
         const held = new Set(arrangement.getTracks().map(({ id }) => id));

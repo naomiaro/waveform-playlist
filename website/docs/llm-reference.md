@@ -3196,7 +3196,7 @@ function takeMidiTempos(
 
 interface AddMidiTracksOptions {
   undoable?: boolean; // Default: undo steps, one for the tracks and, before it, one for the tempos when the song takes them. false: none
-  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'. Another value throws a RangeError
+  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'; left out, a song with tracks that keeps another tempo than the file's warns in the console. Another value throws a RangeError
 }
 
 // 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own

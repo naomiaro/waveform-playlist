@@ -208,7 +208,7 @@ A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that h
 </daw-track>
 ```
 
-`<daw-midi-file>` gives a song with no other track the tempos of the file. Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. A clip never sets the tempo.
+`<daw-midi-file>` gives a song with no other track the tempos of the file. Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. A console warning tells you when the two differ and no `musical-time` is written. A clip never sets the tempo.
 
 ### MIDI clips from a script
 
@@ -2582,7 +2582,7 @@ An editor with no tracks takes the tempos and the time signatures of the file, e
 
 - The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in beats from its beginning, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
 - The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
-- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default.
+- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default. Left out, a song with tracks that has another tempo than the file keeps it with a console warning; `'ifUnset'` or `'keep'` leaves the warning out.
 - When the song would take another tempo than it has (120 when none is set) while the editor plays or records, the call rejects and adds nothing. A load that fails or is aborted puts the tempos back.
 - It needs `@dawcore/midi` 0.0.8.
 

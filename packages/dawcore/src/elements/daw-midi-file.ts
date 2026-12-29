@@ -53,26 +53,27 @@ export class DawMidiFileElement extends LitElement {
   /**
    * Whether the song takes the tempos and time signatures of the file: `'ifUnset'`
    * (a song with no tracks takes those it has not set), `'replace'` or `'keep'`.
-   * Another value is ignored with a warning.
+   * Another value is ignored with a warning. Left out, a song that keeps a tempo other
+   * than the file's says so in a console warning.
    */
   @property({ attribute: 'musical-time', noAccessor: true })
   get musicalTime(): MusicalTimeChoice {
-    return this._musicalTime;
+    return this._givenMusicalTime ?? 'ifUnset';
   }
   set musicalTime(given: MusicalTimeChoice | null) {
-    const value = given ?? 'ifUnset';
-    if (!CHOICES.includes(value)) {
+    if (given != null && !CHOICES.includes(given)) {
       console.warn(
         "[dawcore] <daw-midi-file>: musical-time must be 'ifUnset', 'replace' or 'keep', got " +
           `${shownValue(given)}; ignored`
       );
       return;
     }
-    const old = this._musicalTime;
-    this._musicalTime = value;
+    const old = this.musicalTime;
+    this._givenMusicalTime = given ?? undefined;
     this.requestUpdate('musicalTime', old);
   }
-  private _musicalTime: MusicalTimeChoice = 'ifUnset';
+  /** @internal `undefined` when the page says nothing: only then a song that keeps another tempo is warned about. */
+  _givenMusicalTime: MusicalTimeChoice | undefined;
 
   /** The tracks it added, in the order of the file; empty until it has loaded. */
   get trackIds(): readonly TrackId[] {

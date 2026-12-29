@@ -193,6 +193,23 @@ describe('the tempos of the file', () => {
     expect(bpm(editor)).toBe(expected);
   });
 
+  it.each([
+    ['', true],
+    ['musical-time="ifUnset"', false],
+    ['musical-time="keep"', false],
+  ])(
+    'beside a track, %s: another tempo than the file has is warned about: %s',
+    async (attribute, isSaid) => {
+      const { editor } = await mounted(
+        `<daw-midi-file src="/a.mid" ${attribute}></daw-midi-file>${track('Own')}`
+      );
+      await arrive('/a.mid');
+      expect(bpm(editor)).toBe(120);
+      const messages = warnings().filter((text) => text.includes('a MIDI file is at 90 bpm'));
+      expect(messages).toHaveLength(isSaid ? 1 : 0);
+    }
+  );
+
   it('a musical-time that is none is ignored with a warning', async () => {
     const { el } = await mounted('<daw-midi-file musical-time="always"></daw-midi-file>');
     expect(el.musicalTime).toBe('ifUnset');

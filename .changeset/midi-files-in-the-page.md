@@ -16,6 +16,8 @@ New element `<daw-midi-file src start musical-time>`: every track of a file, whe
 
 **`@dawcore/midi`:** new `loadMidiSource`, the function for that option.
 
+`addMidiTracks()`, `takeMidiTempos()`, `editor.loadMidi()` and `<daw-midi-file>` warn in the console when a song with tracks keeps a tempo other than the file's and no `musicalTime` (`musical-time`) was given. `'replace'` takes the file's; `'ifUnset'` or `'keep'` keeps the song's without the warning.
+
 **Breaking (core):** `LoadingClip` is a union of `LoadingAudioClip`, which it was, and `LoadingMidiClip`. An interface cannot extend it any more. New `isLoadingMidiClip`. A track of an arrangement can hold either kind, so `getTracks()` and `useArrangementTracks()` can return both.
 
 Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.57`, and `@dawcore/components` for that, `@waveform-playlist/engine` `>=16.0.0-next.31` and `@dawcore/midi` `>=0.0.8-next.57`.
