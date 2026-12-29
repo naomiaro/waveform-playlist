@@ -94,10 +94,11 @@ export interface PlayoutAdapter {
    * then not made anywhere. `null`: the engine has let go of the adapter, which
    * keeps what it plays.
    *
-   * Clips, notes and the loop are given in seconds and are sent again when they
-   * move, so an adapter without this method misses nothing for them. It is for
-   * one that uses the tempo itself, for a metronome or a transport that other
-   * code reads.
+   * Clips and the loop are given in seconds and are sent again when they move,
+   * so an adapter that plays audio alone misses nothing without this method. The
+   * notes of a MIDI clip are in beats: core's `timedNotes` gives their seconds at
+   * these tempos. A metronome, or a transport that other code reads, needs them
+   * too.
    */
   setMusicalTime?(time: MusicalTime | null): void;
   /** Register a worklet module URL on this adapter's AudioContext.

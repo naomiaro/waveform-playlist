@@ -23,7 +23,7 @@ New in core: `createTrackId()`, `createClipId()` and `createAnnotationId()` (`tr
 
 Making a track or clip needs the global `crypto` (`getRandomValues()`), which every browser and Node 20 have.
 
-`<daw-editor>` works on a page served over plain HTTP from another machine: `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>` and `<daw-annotation>` called `crypto.randomUUID()`, which exists only in secure contexts, and none of the page's tracks loaded.
+`<daw-editor>` works on a page served over plain HTTP from another machine: `<daw-track>`, `<daw-clip>` (now `<daw-audio-clip>` and `<daw-midi-clip>`) and `<daw-annotation>` called `crypto.randomUUID()`, which exists only in secure contexts, and none of the page's tracks loaded.
 
 The peer ranges of `@waveform-playlist/engine` and `@dawcore/components` on `@waveform-playlist/core` are now `>=15.0.0-next.26 <16.0.0-0`, the first core with the generator.
 

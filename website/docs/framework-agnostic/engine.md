@@ -1071,7 +1071,7 @@ const engine = new EditorEngine({
 
 `addTrack(track)`, `removeTrack(trackId)` and `updateTrack(trackId, track)` are optional. When the adapter has them, the engine calls them for a change to one track; otherwise it calls `setTracks` with every track. The tracks an adapter receives carry the current mix in their `volume`, `muted`, `soloed` and `pan` fields.
 
-The clips, the notes and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter without `setMusicalTime` plays every tempo and misses nothing. With it, the engine tells the adapter the lists when it is built, before the tracks, and before each change, placed in beats (core's `tempoOf(time)` converts with them). An adapter that counts ticks works out its own: core's `tickOfBeatUnits(beatUnits(beat), ppqn)`. Throw for a list you cannot play: the change is then made nowhere. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
+The clips and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter that plays audio alone needs no `setMusicalTime`. The notes of a MIDI clip are in beats: core's `timedNotes(clip, tempo)` gives their seconds. With `setMusicalTime`, the engine tells the adapter the lists when it is built, before the tracks, and before each change, placed in beats (core's `tempoOf(time)` converts with them). An adapter that counts ticks works out its own: core's `tickOfBeatUnits(beatUnits(beat), ppqn)`. Throw for a list you cannot play: the change is then made nowhere. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
 
 :::tip Built-in adapter
 The `@waveform-playlist/playout` package provides `createToneAdapter()` — a production `PlayoutAdapter` built on Tone.js. The React provider uses this internally.
@@ -1689,8 +1689,9 @@ interface PlayoutAdapter {
    *  Without it the engine sends the track again (`updateTrack`, else `setTracks`). */
   setTrackPanLaw?(trackId: TrackId, panLaw: 'auto' | 'mono' | 'stereo'): void;
   setLoop(enabled: boolean, start: number, end: number): void;
-  /** Optional, for an adapter that uses the tempo itself (a metronome, a transport other code reads): clips,
-   *  notes and the loop come in seconds, and again when a tempo moves them. Called when an engine is built, before
+  /** Optional, for an adapter that uses the tempo itself (MIDI notes, a metronome, a transport other code
+   *  reads): clips and the loop come in seconds, and again when a tempo moves them; a MIDI clip's notes are in
+   *  beats (core's `timedNotes` gives their seconds). Called when an engine is built, before
    *  the tracks, and before each change; placed in beats, an empty list is 120 bpm or 4/4. Throw for what cannot be
    *  played: the change is made nowhere. null: the engine has let go of the adapter. */
   setMusicalTime?(time: MusicalTime | null): void; // from core: { tempos: TempoChange[]; meters: MeterChange[] }, all readonly
