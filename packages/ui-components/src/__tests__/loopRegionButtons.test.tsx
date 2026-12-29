@@ -34,7 +34,7 @@ describe.each([
       buttons,
       clientX: 150,
     });
-    fireEvent.mouseMove(document, { clientX: 170 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 170 });
     fireEvent.mouseUp(document);
     expect(onLoopRegionChange.mock.calls.length > 0).toBe(changes);
     expect(notPrevented).toBe(!changes);

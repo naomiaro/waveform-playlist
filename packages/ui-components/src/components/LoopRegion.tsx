@@ -1,10 +1,69 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   isMainButtonPress,
+  isPastDragThreshold,
 } from '@waveform-playlist/core';
+
+type FollowMouse = (startX: number, onMove: (clientX: number) => void, onEnd?: () => void) => void;
+
+// A page has one mouse: a press on any loop region ends the drag before it,
+// whose release was lost.
+let endRunningDrag: (() => void) | null = null;
+
+/**
+ * Follows the mouse from a press at `startX` to the main button's release,
+ * which is one last move: the drag ends where the mouse is let go, also when no
+ * `mousemove` told of that place. A release with no move before it, up to the
+ * drag threshold from the press, is a click and moves nothing.
+ *
+ * The drag ends where it is, with no last move, when its release was lost (the
+ * window lost the focus, the browser took the pointer, or the mouse moves with
+ * the button up), at the next press on a loop region, and when the component goes away.
+ */
+function useFollowMouse(): FollowMouse {
+  const endRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => endRef.current?.(), []);
+
+  return useCallback((startX, onMove, onEnd) => {
+    endRunningDrag?.();
+    const listeners = new AbortController();
+    let toldX: number | null = null;
+    const end = () => {
+      endRef.current = null;
+      endRunningDrag = null;
+      listeners.abort();
+      onEnd?.();
+    };
+    const handleMouseMove = ({ buttons, clientX }: MouseEvent) => {
+      if ((buttons & 1) === 0) {
+        end();
+        return;
+      }
+      toldX = clientX;
+      onMove(clientX);
+    };
+    const handleMouseUp = ({ button, clientX }: MouseEvent) => {
+      if (button !== 0) return;
+      end();
+      const isLastMove = toldX === null ? isPastDragThreshold(clientX - startX) : clientX !== toldX;
+      if (isLastMove) onMove(clientX);
+    };
+    const handlePointerCancel = ({ pointerType }: PointerEvent) => {
+      // A finger's is not this drag's: a touch presses with its tap only.
+      if (pointerType !== 'touch') end();
+    };
+    endRef.current = end;
+    endRunningDrag = end;
+    const { signal } = listeners;
+    window.addEventListener('mousemove', handleMouseMove, { capture: true, signal });
+    window.addEventListener('mouseup', handleMouseUp, { capture: true, signal });
+    window.addEventListener('pointercancel', handlePointerCancel, { capture: true, signal });
+    window.addEventListener('blur', end, { signal });
+  }, []);
+}
 
 // Draggable marker handle for timescale area
 interface DraggableMarkerHandleProps {
@@ -83,7 +142,6 @@ interface TimescaleLoopShadeProps {
   readonly $left: number;
   readonly $width: number;
   readonly $color: string;
-  readonly $isDragging?: boolean;
 }
 
 const TimescaleLoopShade = styled.div.attrs<TimescaleLoopShadeProps>((props) => ({
@@ -142,7 +200,8 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
   minPosition = 0,
   maxPosition = Infinity,
 }) => {
-  const [draggingMarker, setDraggingMarker] = useState<'start' | 'end' | 'region' | null>(null);
+  const followMouse = useFollowMouse();
+  const [draggingMarker, setDraggingMarker] = useState<'start' | 'end' | null>(null);
   const dragStartX = useRef<number>(0);
   const dragStartPosition = useRef<number>(0);
   const dragStartEnd = useRef<number>(0);
@@ -155,12 +214,11 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
       if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      setDraggingMarker(marker);
       dragStartX.current = e.clientX;
       dragStartPosition.current = marker === 'start' ? startPosition : endPosition;
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const delta = moveEvent.clientX - dragStartX.current;
+      const moveTo = (clientX: number) => {
+        const delta = clientX - dragStartX.current;
         const newPosition = dragStartPosition.current + delta;
 
         if (marker === 'start') {
@@ -174,16 +232,19 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
         }
       };
 
-      const handleMouseUp = () => {
-        setDraggingMarker(null);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo, () => setDraggingMarker(null));
+      // After it: it ends the drag before this one, which sets `null`.
+      setDraggingMarker(marker);
     },
-    [startPosition, endPosition, minPosition, maxPosition, onLoopStartChange, onLoopEndChange]
+    [
+      startPosition,
+      endPosition,
+      minPosition,
+      maxPosition,
+      onLoopStartChange,
+      onLoopEndChange,
+      followMouse,
+    ]
   );
 
   // Handle dragging the entire region
@@ -192,15 +253,14 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
       if (!isMainButtonPress(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      setDraggingMarker('region');
       dragStartX.current = e.clientX;
       dragStartPosition.current = startPosition;
       dragStartEnd.current = endPosition;
 
       const regionWidth = endPosition - startPosition;
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const delta = moveEvent.clientX - dragStartX.current;
+      const moveTo = (clientX: number) => {
+        const delta = clientX - dragStartX.current;
         let newStart = dragStartPosition.current + delta;
         let newEnd = dragStartEnd.current + delta;
 
@@ -217,19 +277,13 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
         onLoopRegionMove?.(newStart, newEnd);
       };
 
-      const handleMouseUp = () => {
-        setDraggingMarker(null);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo);
     },
-    [startPosition, endPosition, minPosition, maxPosition, onLoopRegionMove]
+    [startPosition, endPosition, minPosition, maxPosition, onLoopRegionMove, followMouse]
   );
 
-  if (width <= 0) {
+  // Written so that a position that is `NaN` draws nothing either.
+  if (!(width > 0)) {
     return null;
   }
 
@@ -239,7 +293,6 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
         $left={startPosition}
         $width={width}
         $color={regionColor}
-        $isDragging={draggingMarker === 'region'}
         onMouseDown={handleRegionMouseDown}
         data-loop-region-timescale
       />
@@ -305,11 +358,9 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
   minPosition = 0,
   maxPosition = Infinity,
 }) => {
-  const [, setIsCreating] = useState(false);
+  const followMouse = useFollowMouse();
   const createStartX = useRef<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const hasLoopRegion = endPosition > startPosition;
 
   // Handle creating a new loop region by clicking and dragging
   const handleBackgroundMouseDown = useCallback(
@@ -325,7 +376,6 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
       }
 
       e.preventDefault();
-      setIsCreating(true);
 
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -337,8 +387,8 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
       // Set initial position (will be a point until dragged)
       onLoopRegionChange?.(clampedX, clampedX);
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const currentX = moveEvent.clientX - rect.left;
+      const moveTo = (clientX: number) => {
+        const currentX = clientX - rect.left;
         const clampedCurrentX = Math.max(minPosition, Math.min(maxPosition, currentX));
 
         const newStart = Math.min(createStartX.current, clampedCurrentX);
@@ -347,16 +397,9 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
         onLoopRegionChange?.(newStart, newEnd);
       };
 
-      const handleMouseUp = () => {
-        setIsCreating(false);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo);
     },
-    [minPosition, maxPosition, onLoopRegionChange]
+    [minPosition, maxPosition, onLoopRegionChange, followMouse]
   );
 
   return (
@@ -365,19 +408,17 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
       onMouseDown={handleBackgroundMouseDown}
       data-timescale-loop-creator
     >
-      {hasLoopRegion && (
-        <LoopRegionMarkers
-          startPosition={startPosition}
-          endPosition={endPosition}
-          markerColor={markerColor}
-          regionColor={regionColor}
-          minPosition={minPosition}
-          maxPosition={maxPosition}
-          onLoopStartChange={(newStart) => onLoopRegionChange?.(newStart, endPosition)}
-          onLoopEndChange={(newEnd) => onLoopRegionChange?.(startPosition, newEnd)}
-          onLoopRegionMove={(newStart, newEnd) => onLoopRegionChange?.(newStart, newEnd)}
-        />
-      )}
+      <LoopRegionMarkers
+        startPosition={startPosition}
+        endPosition={endPosition}
+        markerColor={markerColor}
+        regionColor={regionColor}
+        minPosition={minPosition}
+        maxPosition={maxPosition}
+        onLoopStartChange={(newStart) => onLoopRegionChange?.(newStart, endPosition)}
+        onLoopEndChange={(newEnd) => onLoopRegionChange?.(startPosition, newEnd)}
+        onLoopRegionMove={(newStart, newEnd) => onLoopRegionChange?.(newStart, newEnd)}
+      />
     </TimescaleLoopCreator>
   );
 };
