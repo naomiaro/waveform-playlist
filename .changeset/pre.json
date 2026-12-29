@@ -122,6 +122,7 @@
     "media-element-outside-play",
     "media-element-provider-fade-view",
     "midi-export-render",
+    "midi-files-in-the-page",
     "midi-notes-in-beats",
     "midi-render-adapter",
     "mono-mix-browser",
