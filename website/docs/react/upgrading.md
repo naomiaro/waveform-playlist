@@ -669,7 +669,7 @@ const { play } = usePlaybackControls();
 const record = async () => {
   if (await startRecording()) await play();
 };
-// <PlayPauseButton />, <StopButton /> and <KeyboardShortcuts playback /> end the take
+// <StopButton /> and <KeyboardShortcuts playback /> end the take
 ```
 
 An app that captures audio without `useIntegratedRecording` adds its own take, so that the same controls reach it:

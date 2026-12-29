@@ -153,7 +153,7 @@ async function overdub(annotationStore?: AnnotationStore, options?: Parameters<t
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
-// During a take both are named "Stop": the first two buttons of the page.
+// The first two buttons of the page.
 const playPauseButton = () => screen.getAllByRole('button')[0];
 const stopButton = () => screen.getAllByRole('button')[1];
 const click = (element: HTMLElement) => act(async () => void fireEvent.click(element));
@@ -173,6 +173,10 @@ afterEach(() => {
 describe('the end of a take', () => {
   const ways: [string, () => Promise<void>][] = [
     ['Space', () => key(' ')],
+    [
+      'Space on the unavailable Play/Pause button',
+      () => act(async () => void fireEvent.keyDown(playPauseButton(), { key: ' ' })),
+    ],
     ['pause()', () => act(async () => seen.pause())],
     ['the Stop button', () => click(stopButton())],
     ['Escape', () => key('Escape')],

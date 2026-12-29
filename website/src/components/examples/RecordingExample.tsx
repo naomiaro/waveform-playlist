@@ -8,8 +8,8 @@
  * - VU meter for input level monitoring
  * - Recording starts at the cursor and replaces what the take overlaps (punch-in)
  * - Auto-scroll keeps recording in view
- * - The library's Play/Pause and Stop buttons, and Space and Escape, end the
- *   take together with playback; Record waits until nothing plays
+ * - The library's Stop button, Space and Escape end the take together with
+ *   playback, and Play/Pause is unavailable; Record waits until nothing plays
  */
 
 import React, { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
@@ -256,8 +256,8 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   // from the list when the browser already names the devices (#945).
 
   // Start recording and playback together (overdub). The take is on the
-  // arrangement from here on: its track plays muted, and Play/Pause and Stop
-  // end it with playback. The take first, then play(): a take does not start
+  // arrangement from here on: its track plays muted, and Stop ends it with
+  // playback. The take first, then play(): a take does not start
   // while the playlist plays.
   const startRecordingWithPlayback = useCallback(async () => {
     // A take runs, or is still starting.

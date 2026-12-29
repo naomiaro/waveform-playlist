@@ -80,8 +80,6 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
     const playing =
       (typeof target.isPlaying === 'boolean' ? target.isPlaying : state.phase === 'playing') ||
       (typeof target.isStarting === 'boolean' ? target.isStarting : state.starting);
-    // A take that no event told of: with an arrangement its takes say it.
-    if (!target.arrangement && target.isRecording === true) return;
     if (playing) {
       target.pause();
     } else if (typeof target.togglePlayPause === 'function') {

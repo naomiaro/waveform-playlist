@@ -179,9 +179,16 @@ async function overdub() {
 const key = (value: string) =>
   document.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }));
 
+/** Space pressed with the focus on the button. */
+const spaceOn = (button: HTMLElement) =>
+  button.dispatchEvent(
+    new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true, cancelable: true })
+  );
+
 describe('the end of a take', () => {
   const ways: [string, (s: Setup) => void][] = [
     ['Space', () => key(' ')],
+    ['Space on the unavailable Play/Pause button', (s) => spaceOn(s.playPause())],
     ['togglePlayPause()', (s) => s.editor.togglePlayPause()],
     ['pause()', (s) => s.editor.pause()],
     ['the Stop button', (s) => s.stopButton().click()],
@@ -1050,6 +1057,7 @@ describe('a take that is still starting', () => {
   it.each<[string, (s: Setup) => void]>([
     ['pause()', (s) => s.editor.pause()],
     ['Space', () => key(' ')],
+    ['the Stop button', (s) => s.stopButton().click()],
   ])('%s cancels it', async (_name, end) => {
     const s = await setup();
     const release = s.holdSetup();

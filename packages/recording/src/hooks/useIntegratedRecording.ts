@@ -182,7 +182,7 @@ export interface UseIntegratedRecordingReturn {
    *  with no `error`.
    *
    *  A take cannot be paused. Whatever pauses or stops playback ends it (Space,
-   *  Play/Pause, Stop, Escape, `pause()`, `stop()`), and the end of the take
+   *  Stop, Escape, `pause()`, `stop()`), and the end of the take
    *  stops the playback that runs with it, whatever ended it: while it runs it
    *  is in `arrangement.takes` (#1294).
    *

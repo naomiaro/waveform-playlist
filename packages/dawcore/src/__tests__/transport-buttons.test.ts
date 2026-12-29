@@ -76,15 +76,15 @@ function cleanup(...els: HTMLElement[]) {
 }
 
 /** Simulate recording start/complete/error events on the editor */
-function fireRecordingStart(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-start', { bubbles: true }));
+/** The recording events, with the target's isRecording getter, where it has one, kept in step. */
+function fireRecording(editor: HTMLElement & { isRecording?: boolean }, name: string) {
+  if ('isRecording' in editor) editor.isRecording = name === 'daw-recording-start';
+  editor.dispatchEvent(new CustomEvent(name, { bubbles: true }));
 }
-function fireRecordingComplete(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-complete', { bubbles: true }));
-}
-function fireRecordingError(editor: HTMLElement) {
-  editor.dispatchEvent(new CustomEvent('daw-recording-error', { bubbles: true }));
-}
+const fireRecordingStart = (editor: HTMLElement) => fireRecording(editor, 'daw-recording-start');
+const fireRecordingComplete = (editor: HTMLElement) =>
+  fireRecording(editor, 'daw-recording-complete');
+const fireRecordingError = (editor: HTMLElement) => fireRecording(editor, 'daw-recording-error');
 /** The editor's playback events, with its isPlaying getter kept in step. */
 function fire(
   editor: HTMLElement & { isPlaying?: boolean },
@@ -305,14 +305,33 @@ describe('Play/Pause button (#726)', () => {
     cleanup(editor, transport);
   });
 
-  it("a press reads the target's isRecording: a take started with no event sent goes on (#726)", async () => {
-    const { editor, transport, toggleBtn } = createTransport();
+  it("each press reads the target's isRecording, with no event sent: Stop ends the take (#726)", async () => {
+    const { editor, transport, toggleBtn, stopBtn } = createTransport();
     await settle();
     editor.isRecording = true;
     inner(toggleBtn).click();
-    expect(editor.stop).not.toHaveBeenCalled();
     expect(editor.play).not.toHaveBeenCalled();
     expect(editor.pause).not.toHaveBeenCalled();
+    expect(editor.stop).not.toHaveBeenCalled();
+    expect(label(toggleBtn)).toBe('Pause');
+    expect(unavailable(inner(toggleBtn))).toBe(true);
+    inner(stopBtn).click();
+    expect(editor.stop).toHaveBeenCalledTimes(1);
+
+    editor.isRecording = false;
+    inner(toggleBtn).click();
+    expect(editor.play).toHaveBeenCalledTimes(1);
+    cleanup(editor, transport);
+  });
+
+  it('an isRecording that turns true right after the start event is read after it', async () => {
+    const { editor, transport, toggleBtn } = createTransport();
+    editor.isRecording = false;
+    await settle();
+    editor.dispatchEvent(new CustomEvent('daw-recording-start', { bubbles: true }));
+    editor.isRecording = true;
+    await settle();
+    expect(unavailable(inner(toggleBtn))).toBe(true);
     cleanup(editor, transport);
   });
 
