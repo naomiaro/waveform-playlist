@@ -557,6 +557,21 @@ describe('<daw-annotation-list>', () => {
       expect(rows[1].classList.contains('playing')).toBe(true);
     });
 
+    it('follows the playing row by scrolling itself, and leaves the page alone', async () => {
+      const page = vi.fn();
+      const scrollTo = vi.fn();
+      list.scrollTo = scrollTo;
+      const row = list.shadowRoot!.querySelectorAll('.annotation-row')[1];
+      row.scrollIntoView = page;
+      row.getBoundingClientRect = () => ({ top: 300, height: 40 }) as DOMRect;
+      list.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+      dispatchTimeUpdate(3.5);
+      await list.updateComplete;
+      await flush();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 320, behavior: undefined });
+      expect(page).not.toHaveBeenCalled();
+    });
+
     it('does not re-render for a second timeupdate inside the same annotation', async () => {
       dispatchTimeUpdate(3.5);
       await list.updateComplete;

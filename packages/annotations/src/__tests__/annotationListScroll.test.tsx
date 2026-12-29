@@ -38,10 +38,10 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollTo');
 });
 
-const list = (container?: 'nearest' | 'all') => (
+const list = (container?: 'nearest' | 'all', ids: object = { activeAnnotationId: 'b' }) => (
   <AnnotationText
     annotations={ANNOTATIONS}
-    activeAnnotationId="b"
+    {...ids}
     shouldScrollToActive
     scrollActivePosition="start"
     scrollActiveContainer={container}
@@ -53,14 +53,20 @@ describe('AnnotationText follows the selected row', () => {
     render(list());
     expect(lists).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
       top: 300,
-      behavior: 'smooth',
+      behavior: undefined,
     });
+    expect(page).not.toHaveBeenCalled();
+  });
+
+  it('scrolls the list alone to the row that playback moves to', () => {
+    render(list(undefined, { playingAnnotationId: 'b' }));
+    expect(lists).toHaveBeenCalledOnce();
     expect(page).not.toHaveBeenCalled();
   });
 
   it('scrolls the page too with scrollActiveContainer="all"', () => {
     render(list('all'));
-    expect(page).toHaveBeenCalledExactlyOnceWith({ behavior: 'smooth', block: 'start' });
+    expect(page).toHaveBeenCalledExactlyOnceWith({ block: 'start' });
     expect(lists).not.toHaveBeenCalled();
   });
 });

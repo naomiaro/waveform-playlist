@@ -51,6 +51,60 @@ async function selectWithListBelow(page: Page, list: Locator, boxes: Locator) {
 
 test.beforeEach(({ page }) => page.addInitScript(withoutContainerOption));
 
+/** Presses ArrowDown through a list that goes on below the window: the focused row stays in it. */
+async function arrowDownKeepsRowInWindow(
+  page: Page,
+  list: Locator,
+  cells: Locator,
+  height: string
+) {
+  await expect(cells.nth(3)).toBeAttached({ timeout: 30000 });
+  const setTop = () =>
+    list.evaluate((el) => {
+      const { top } = el.getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + top - window.innerHeight + 60, behavior: 'instant' });
+    });
+  await list.evaluate((el, px) => {
+    Object.assign((el as HTMLElement).style, { height: px, maxHeight: 'none', overflowY: 'auto' });
+    document.body.style.paddingBottom = '900px';
+  }, height);
+  await setTop();
+  await cells.first().evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+  // With nothing selected the first press selects the focused row.
+  await page.keyboard.press('ArrowDown');
+  for (let n = 1; n <= 3; n++) {
+    await page.keyboard.press('ArrowDown');
+    await expect(cells.nth(n)).toBeFocused();
+    await expect(cells.nth(n)).toBeInViewport({ ratio: 0.99 });
+  }
+}
+
+for (const [what, reactHeight, dawcoreHeight] of [
+  ['shows all its rows', 'auto', 'auto'],
+  ['scrolls', '300px', '100px'],
+]) {
+  test(
+    `React: an arrow key in a list that ${what} keeps the focused row in the window`,
+    { tag: ['@react', '@annotations', '@accessibility'] },
+    async ({ page, baseURL }) => {
+      await page.goto(`${baseURL}/examples/annotations`);
+      await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+      const list = page.getByRole('grid').first();
+      await arrowDownKeepsRowInWindow(page, list, list.getByRole('gridcell'), reactHeight);
+    }
+  );
+
+  test(
+    `<daw-annotation-list>: an arrow key in a list that ${what} keeps the focused row in the window`,
+    { tag: ['@webcomponents', '@annotations', '@accessibility'] },
+    async ({ page }) => {
+      await page.goto(`${DAWCORE_BASE}/annotations.html`);
+      const list = page.locator('daw-annotation-list');
+      await arrowDownKeepsRowInWindow(page, list, list.getByRole('gridcell'), dawcoreHeight);
+    }
+  );
+}
+
 test(
   'React: a selected annotation scrolls the list and not the page',
   { tag: ['@react', '@annotations'] },

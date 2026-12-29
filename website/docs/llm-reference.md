@@ -6559,8 +6559,10 @@ function followSliderTouch(input: HTMLInputElement, press: PointerEvent): void;
 /** Call it before elements are moved in the DOM (holdFocus.ts): the function it returns gives the
  * focus back to what had it in an element `isMoved` names, unless it is somewhere else by then. */
 function holdFocus(doc: Document, isMoved: (element: Element) => boolean): (() => void) | null;
-/** `scrollIntoView({ container: 'nearest' })` for every browser (scrollInNearestContainer.ts): scrolls the nearest
- * container that scrolls, up and down, and nothing around it. An element in no such container scrolls the page. */
+/** Scrolls an element into view in the nearest container that scrolls, up and down, and nothing around it
+ * (scrollInNearestContainer.ts), also in a browser without `scrollIntoView({ container })`. `scroll-padding` and
+ * `scroll-margin` do not count. An element in no such container scrolls the page; one that has the focus is
+ * kept on the screen, also when that scrolls the page. */
 interface ScrollInNearestContainerOptions {
   block: ScrollLogicalPosition;
   behavior?: ScrollBehavior;

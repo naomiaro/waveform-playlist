@@ -29,6 +29,7 @@ interface WidgetProps {
   activeAnnotationId: string | null;
   onActiveAnnotationChange: (id: string | null) => void;
   onPlay?: (annotation: AnnotationData) => void;
+  getScrollContainers?: () => readonly (HTMLElement | null)[];
 }
 
 const Widget: React.FC<WidgetProps> = ({ name, store, ...rest }) => {
@@ -774,5 +775,43 @@ describe('useAnnotationKeyboardControls: a widget mounted after the provider', (
     act(() => hostSelect(null));
     act(() => emit(withoutB, [['c2', 'c']]));
     expect(view.getByTestId('item-c').tabIndex).toBe(0);
+  });
+});
+
+describe('the browser scrolls to the item a key focuses', () => {
+  const store = createAnnotationStore(ANNOTATIONS);
+
+  function press(views: (view: HTMLElement) => readonly (HTMLElement | null)[]) {
+    const view = React.createRef<HTMLDivElement>();
+    const Host: React.FC = () => {
+      const [active, set] = useState<string | null>('a');
+      return (
+        <div ref={view}>
+          <Widget
+            name="w"
+            store={store}
+            activeAnnotationId={active}
+            onActiveAnnotationChange={set}
+            getScrollContainers={() => views(view.current!)}
+          />
+        </div>
+      );
+    };
+    const { getByTestId } = render(<Host />);
+    view.current!.scrollTo = vi.fn();
+    const focus = vi.spyOn(getByTestId('w-b'), 'focus');
+    fireEvent.keyDown(getByTestId('w-a'), { key: 'ArrowDown' });
+    return focus;
+  }
+
+  it('in a widget outside the views (the list)', () => {
+    const elsewhere = Object.assign(document.createElement('div'), { scrollTo: vi.fn() });
+    expect(press(() => [null, elsewhere])).toHaveBeenCalledExactlyOnceWith({
+      preventScroll: false,
+    });
+  });
+
+  it('but not in a widget inside a view (a lane), which the hook scrolls', () => {
+    expect(press((view) => [view])).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
   });
 });

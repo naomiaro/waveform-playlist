@@ -525,8 +525,9 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   const scrollRowIntoView = useCallback(
     (row: HTMLDivElement | null) => {
       if (!row || !shouldScrollToActive) return;
-      const options = { behavior: 'smooth', block: scrollActivePosition } as const;
-      if (scrollActiveContainer === 'all') row.scrollIntoView(options);
+      const options = { block: scrollActivePosition };
+      // Not in every DOM of a test.
+      if (scrollActiveContainer === 'all') row.scrollIntoView?.(options);
       else scrollInNearestContainer(row, options);
     },
     [shouldScrollToActive, scrollActivePosition, scrollActiveContainer]
