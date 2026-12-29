@@ -7,8 +7,7 @@ import type { ClipId, ClipShortcutMap, SnapTo, TrackId } from '@waveform-playlis
 
 import {
   useArrangement,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   useTimeline,
   useEditorControls,
   useDragGuardOptional,
@@ -69,8 +68,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const inherited = useClipInteraction();
   const touchOptimized = touchOptimizedProp ?? inherited.touchOptimized;
   const snap = snapProp ?? inherited.snap;
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { tracks } = useTimeline();
   const { setSelectedTrackId, setSelectedClipId, reorderTrack, setTrackDragPreview } =
     useEditorControls();
@@ -195,11 +193,11 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const modifiers = useMemo(() => {
     const mods: Modifiers = [RestrictToHorizontalAxis];
 
-    if (snapFn) mods.push(SnapToGridModifier.configure({ snap: snapFn, samplesPerPixel }));
+    if (snapFn) mods.push(SnapToGridModifier.configure({ snap: snapFn, axis }));
 
-    mods.push(ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }));
+    mods.push(ClipCollisionModifier.configure({ arrangement, axis }));
     return mods;
-  }, [snapFn, arrangement, samplesPerPixel, sampleRate]);
+  }, [snapFn, arrangement, axis]);
 
   return (
     <ClipInteractionOptions

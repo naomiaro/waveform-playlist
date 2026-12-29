@@ -7,7 +7,8 @@
  * outside: an app's or an agent's `arrangement.undo()`, `reorderTrack`,
  * `removeTrack`. The change goes through; a mix change, another clip
  * loading or an edit elsewhere let the drag go on. A clip drag is also
- * cancelled by a zoom: its preview was measured in pixels of the old one.
+ * cancelled by a zoom, and on even bars by a tempo change under it: its preview was
+ * measured in pixels of the old one.
  *
  * Render-less, inside `ClipInteractionProvider`'s `DragDropProvider`
  * (`useDragDropManager` and `useDragDropMonitor` must be below it). It cancels
@@ -22,9 +23,9 @@ import type { DragStartEvent } from '@dnd-kit/abstract';
 import { isLoadingClip } from '@waveform-playlist/core';
 import { isClipInPlace } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { useArrangement, useZoom } from '../contexts/providerContexts';
+import { useArrangement, useTimelineAxis } from '../contexts/providerContexts';
 import { trackOfDragData } from '../utils/clipDragData';
-import { useCancelOnZoom } from './dragOutdated';
+import { useAxisChange } from './dragOutdated';
 
 /** What a drag holds of the arrangement when it starts. */
 export type DragSnapshot =
@@ -133,8 +134,13 @@ export const DragWatch: React.FC = () => {
   );
 
   // The rows of a track reorder have no zoom.
-  const cancelClip = React.useCallback(() => cancelIf(({ kind }) => kind === 'clip'), [cancelIf]);
-  useCancelOnZoom(useZoom().samplesPerPixel, cancelClip);
+  useAxisChange(
+    useTimelineAxis(),
+    React.useCallback(
+      (isMoved) => cancelIf((held) => held.kind === 'clip' && isMoved(held)),
+      [cancelIf]
+    )
+  );
 
   return null;
 };

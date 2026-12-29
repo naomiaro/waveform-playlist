@@ -201,6 +201,7 @@ export function useLifetimeForTest(props: LifetimeProps): LifetimeHarness {
     sampleRateProp: props.sampleRate,
     zoomLevels: props.zoomLevels,
     samplesPerPixelRef,
+    audioTimebase: 'seconds',
     seedEngine: props.seedEngine ?? NOTHING,
     onEngine: props.onEngine ?? NOTHING,
     onEngineLeaves: props.onEngineLeaves ?? NOTHING,

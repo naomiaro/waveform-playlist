@@ -9,24 +9,26 @@
  * (blank at a zoom finer than they reach), else an empty box as long as its
  * `duration`. `null` when neither gives a length, or when a time is not a
  * usable number. Its sample positions and `sampleRate` are at
- * `contextSampleRate`, whatever the rate of the peaks.
+ * the context's rate, whatever the rate of the peaks.
  */
 import {
   clipPixelWidth,
   clipSourceSamples,
-  clipTimelineSamples,
   drawnChannelCount,
   loadingClipSpan,
   peaksReachZoom,
 } from '@waveform-playlist/core';
-import type { LoadingClip } from '@waveform-playlist/core';
+import type { LoadingClip, TimelineAxis } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
-import { extractFromOwnWaveformData, withDrawnRows } from './derivePeaks';
+import { clipSpanSamples, drawsClipsAlike } from './axisSamples';
+import { extractFromOwnWaveformData, extractOnAxis, withDrawnRows } from './derivePeaks';
 import { usableWaveformData, warnCoarsePeaks } from './givenPeaks';
 
 export interface PlaceholderPeaksOptions {
-  contextSampleRate: number;
-  samplesPerPixel: number;
+  /** Where it is drawn, with the context's rate. */
+  axis: TimelineAxis;
+  /** The zoom its peaks are chosen for: core's `firstTempoZoom` of the axis. */
+  zoom: number;
   mono: boolean;
   /** Its audio, once there, is drawn where its own peaks end. */
   regeneratePeaks: boolean;
@@ -44,8 +46,8 @@ const memo = new WeakMap<LoadingClip, MemoEntry>();
 
 function sameOptions(a: PlaceholderPeaksOptions, b: PlaceholderPeaksOptions): boolean {
   return (
-    a.contextSampleRate === b.contextSampleRate &&
-    a.samplesPerPixel === b.samplesPerPixel &&
+    drawsClipsAlike(a.axis, b.axis) &&
+    a.zoom === b.zoom &&
     a.mono === b.mono &&
     a.regeneratePeaks === b.regeneratePeaks
   );
@@ -61,30 +63,33 @@ function build(
   // another rate. Where the box lies is core's `loadingClipSpan`, the span the
   // engine's moves and trims collide with (#859); null when its length is
   // not known (no duration, no usable peaks) or a time is not usable.
-  const rate = options.contextSampleRate;
+  const { axis, zoom, mono } = options;
+  const rate = axis.sampleRate;
   const span = loadingClipSpan(clip);
   if (!span || span.end === null) return null;
   // The box in seconds, then in samples of the view, as a loaded clip's is.
   const times = { start: span.start, duration: span.end - span.start, offset: clip.offset ?? 0 };
-  const { startSample, durationSamples } = clipTimelineSamples(times, rate);
+  const { startSample, durationSamples } = clipSpanSamples(times, axis);
   const { offsetSamples, durationSamples: sourceSamples } = clipSourceSamples(times, rate);
   const wdata = usableWaveformData(clip);
 
   // Cut from the file's own sample positions, as for a loaded clip drawn
   // from its own peaks: blank at a zoom they do not reach.
-  const reaches = wdata && peaksReachZoom(wdata, options.samplesPerPixel, rate);
+  const reaches = wdata && peaksReachZoom(wdata, zoom, rate);
   if (wdata && !reaches && !options.regeneratePeaks) {
     warnCoarsePeaks(wdata, rate, clip, true); // its audio is still to come
   }
-  const drawn = reaches
-    ? extractFromOwnWaveformData(times, wdata, {
-        samplesPerPixel: options.samplesPerPixel,
-        sampleRate: rate,
-        mono: options.mono,
-        fitWidth: clipPixelWidth(startSample, durationSamples, options.samplesPerPixel),
-      })
-    : undefined;
-  const channels = drawnChannelCount({ mono: options.mono, peaksChannels: wdata?.channels });
+  const drawn = !reaches
+    ? undefined
+    : axis.timebase === 'beats'
+      ? extractOnAxis(times, axis, { data: wdata }, { samplesPerPixel: zoom, mono })
+      : extractFromOwnWaveformData(times, wdata, {
+          samplesPerPixel: zoom,
+          sampleRate: rate,
+          mono,
+          fitWidth: clipPixelWidth(startSample, durationSamples, zoom),
+        });
+  const channels = drawnChannelCount({ mono, peaksChannels: wdata?.channels });
   const peaks = withDrawnRows(drawn ?? { length: 0, data: [], bits: 16 }, channels);
 
   return {

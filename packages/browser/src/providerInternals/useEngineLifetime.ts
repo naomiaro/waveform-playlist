@@ -19,6 +19,7 @@ import {
   type PlayoutAdapter,
 } from '@waveform-playlist/engine';
 import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
+import type { Timebase } from '@waveform-playlist/core';
 import type { CreateAdapter } from '../playout/createAdapter';
 import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { docsUrl } from '../utils/docsUrl';
@@ -42,6 +43,8 @@ export interface UseEngineLifetimeOptions {
   /** Compared by content: an inline array with the same levels builds nothing. */
   zoomLevels?: readonly number[];
   samplesPerPixelRef: React.RefObject<number>;
+  /** What places the clips of an audio track without a `timebase`. */
+  audioTimebase: Timebase;
   /** Give a new engine the provider's selection, loop, volume and selected track. */
   seedEngine: (engine: EditorEngine) => void;
   /** Subscribe to a new engine (`stop`). */
@@ -122,6 +125,7 @@ async function buildEngine(ctx: BuildContext, run: BuildRun): Promise<void> {
       // The provider attaches the decode context itself, once per mount.
       attachDecodeContext: false,
       samplesPerPixel: ctx.latest.current.samplesPerPixelRef.current,
+      audioTimebase: ctx.latest.current.audioTimebase,
       zoomLevels: ctx.zoomLevels && [...ctx.zoomLevels],
     });
     const latest = ctx.latest.current;
@@ -281,6 +285,10 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   );
 
   const engineRef = useRef<EditorEngine | null>(null);
+  const { audioTimebase } = options;
+  useLayoutEffect(() => {
+    engineRef.current?.setAudioTimebase(audioTimebase);
+  }, [audioTimebase]);
   const adapterRef = useRef<PlayoutAdapter | null>(null);
   const [isEngineAttached, setIsEngineAttached] = useState(false);
   const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);

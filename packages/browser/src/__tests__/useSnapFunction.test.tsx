@@ -19,12 +19,13 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => settings,
-  useZoom: () => settings,
+  useTimelineAxis: () => evenTime(settings.samplesPerPixel, settings.sampleRate),
 }));
 
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import { resetPartWarnings } from '../components/partWarnings';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
+import { evenTime } from './helpers/evenTime';
 
 type Input = Parameters<typeof useSnapFunction>[0];
 let warn: MockInstance<typeof console.warn>;

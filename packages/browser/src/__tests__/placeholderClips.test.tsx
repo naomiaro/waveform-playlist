@@ -15,7 +15,7 @@ vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useEngineRefs: () => ({}),
   useAudioSettings: () => ({ sampleRate: 48000, mono: false }),
-  useZoom: () => ({ samplesPerPixel: 500 }),
+  useTimelineAxis: () => evenTime(500),
   useSelectedRow: () => ({ selectedTrackId: null }),
 }));
 
@@ -31,6 +31,7 @@ import { WaveformExtentContext, WaveformRowsContext } from '../components/wavefo
 import type { WaveformRowsValue } from '../components/waveformLayoutContext';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import type { ClipPeaks } from '../WebAudioProvider';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -44,7 +45,7 @@ function row(isPlaceholder: boolean) {
         name="Vocals"
         startSample={0}
         durationSamples={48000}
-        samplesPerPixel={500}
+        axis={evenTime(500)}
         showHeader
         isPlaceholder={isPlaceholder}
       />

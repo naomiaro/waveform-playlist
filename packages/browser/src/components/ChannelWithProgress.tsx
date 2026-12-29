@@ -1,6 +1,6 @@
 import React, { useId, useRef, useEffect } from 'react';
 import styled from 'styled-components';
-import { clipPixelWidth as computeClipPixelWidth } from '@waveform-playlist/core';
+import type { TimelineAxis } from '@waveform-playlist/core';
 import {
   SmartChannel,
   type SmartChannelProps,
@@ -12,8 +12,7 @@ import {
 } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   usePlaybackRefs,
   useIsPlaying,
 } from '../contexts/providerContexts';
@@ -90,17 +89,19 @@ interface ClipProgressProps {
   top: number;
 }
 
-/** Fraction of the clip that lies before `time`, 0 to 1. */
+/** Fraction of the clip's pixels that lie before `time`, 0 to 1. */
 function playedRatio(
   time: number,
-  sampleRate: number,
+  { sampleRate, pixelAtSeconds }: TimelineAxis,
   clipStartSample: number,
   clipDurationSamples: number
 ): number {
   const currentSample = time * sampleRate;
   if (currentSample <= clipStartSample) return 0;
   if (currentSample >= clipStartSample + clipDurationSamples) return 1;
-  return (currentSample - clipStartSample) / clipDurationSamples;
+  const left = pixelAtSeconds(clipStartSample / sampleRate);
+  const right = pixelAtSeconds((clipStartSample + clipDurationSamples) / sampleRate);
+  return (pixelAtSeconds(time) - left) / (right - left);
 }
 
 /**
@@ -123,23 +124,21 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: the effect below reads the refs.
   useCurrentTime();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
-  // Use shared helper to compute clip pixel width (must match Clip.tsx sizing)
+  // As wide as `Clip` draws its box:
   // peaksData.length may be shorter than the clip when audio is shorter than configured duration
-  const clipPixelWidth = computeClipPixelWidth(
-    clipStartSample,
-    clipDurationSamples,
-    samplesPerPixel
-  );
+  const { width: clipPixelWidth } = axis.clipBox({
+    start: clipStartSample / axis.sampleRate,
+    duration: clipDurationSamples / axis.sampleRate,
+  });
 
   // Register per-frame callback during playback — no own rAF loop
   useEffect(() => {
     if (isPlaying) {
-      registerFrameCallback(callbackId, ({ visualTime, sampleRate: sr }) => {
+      registerFrameCallback(callbackId, ({ visualTime, axis: drawnAxis }) => {
         if (progressRef.current) {
-          const ratio = playedRatio(visualTime, sr, clipStartSample, clipDurationSamples);
+          const ratio = playedRatio(visualTime, drawnAxis, clipStartSample, clipDurationSamples);
           // scaleX is composite-only — no layout reflow, GPU-accelerated
           progressRef.current.style.transform = `scaleX(${ratio})`;
         }
@@ -162,7 +161,7 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   useEffect(() => {
     if (!isPlaying && progressRef.current) {
       const currentTime = visualTimeRef.current;
-      const ratio = playedRatio(currentTime, sampleRate, clipStartSample, clipDurationSamples);
+      const ratio = playedRatio(currentTime, axis, clipStartSample, clipDurationSamples);
       progressRef.current.style.transform = `scaleX(${ratio})`;
     }
   });

@@ -21,7 +21,7 @@ let lookAhead = 0;
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => ({ sampleRate: SAMPLE_RATE }),
-  useZoom: () => ({ samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false }),
+  useTimelineAxis: () => evenTime(1000, SAMPLE_RATE),
   usePlaybackRefs: () => ({
     currentTimeRef: {
       get current() {
@@ -43,6 +43,7 @@ import { ArrangementContext, TrimPreviewContext } from '../contexts/providerCont
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { MUSICAL_TIME } from './helpers/tempo';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();
@@ -360,8 +361,7 @@ describe('ClipCollisionModifier by id', () => {
     const tracks = makeTracks();
     const modifier = new ClipCollisionModifier({} as never, {
       arrangement: fakeArrangement(tracks) as unknown as Arrangement,
-      samplesPerPixel: 1000,
-      sampleRate: SAMPLE_RATE,
+      axis: evenTime(1000, SAMPLE_RATE),
     });
     // b may move left by at most 1 s (a ends at 1 s, b starts at 2 s): 48 px.
     const op = (clipId: string) =>

@@ -24,6 +24,7 @@ import { ArrangementContext } from '../contexts/providerContexts';
 import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
+import { evenTime } from './helpers/evenTime';
 
 // 1 px = 0.01 s
 const SAMPLE_RATE = 1000;
@@ -63,8 +64,7 @@ function setup(options: { preview?: boolean } = {}) {
   const view = renderHook(() =>
     useAnnotationDragHandlers({
       store,
-      samplesPerPixel: SAMPLES_PER_PIXEL,
-      sampleRate: SAMPLE_RATE,
+      axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
       duration: 10,
       linkEndpoints: true,
       preview: options.preview ? preview : undefined,
@@ -100,8 +100,7 @@ describe('useAnnotationDragHandlers: a change of the tempo during a drag (#1099)
       () =>
         useAnnotationDragHandlers({
           store,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
           duration: 10,
           linkEndpoints: true,
           preview: hasPreview ? preview : undefined,
@@ -192,8 +191,7 @@ describe("useAnnotationDragHandlers: the view's snap (#1287)", () => {
       () =>
         useAnnotationDragHandlers({
           store,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
           duration: 10,
           linkEndpoints: false,
         }),
@@ -409,8 +407,7 @@ describe('useAnnotationDragHandlers', () => {
         });
         return useAnnotationDragHandlers({
           store,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
           duration: 10,
           linkEndpoints: true,
           preview,
@@ -488,8 +485,7 @@ describe('useAnnotationDragHandlers', () => {
       const view = renderHook(() =>
         useAnnotationDragHandlers({
           store,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
           duration: 10,
           linkEndpoints: true,
           preview: options.preview ? preview : undefined,
@@ -789,8 +785,7 @@ describe('useAnnotationDragHandlers', () => {
       const { result } = renderHook(() =>
         useAnnotationDragHandlers({
           store,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
           duration: 10,
           linkEndpoints: true,
         })
@@ -1019,8 +1014,7 @@ describe('useAnnotationDragHandlers', () => {
         ({ current }: { current: AnnotationStore }) =>
           useAnnotationDragHandlers({
             store: current,
-            samplesPerPixel: SAMPLES_PER_PIXEL,
-            sampleRate: SAMPLE_RATE,
+            axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
             duration: 10,
             linkEndpoints: true,
             preview,
@@ -1168,8 +1162,7 @@ describe('useAnnotationDragHandlers', () => {
             ({ current }: { current: AnnotationStore }) => {
               const handlers = useAnnotationDragHandlers({
                 store: current,
-                samplesPerPixel: SAMPLES_PER_PIXEL,
-                sampleRate: SAMPLE_RATE,
+                axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
                 duration: 10,
                 linkEndpoints: true,
               });
@@ -1246,8 +1239,7 @@ describe('useAnnotationDragHandlers', () => {
             ({ isSwapped }: { isSwapped: boolean }) => {
               const handlers = useAnnotationDragHandlers({
                 store: isSwapped && isOtherStore ? second : store,
-                samplesPerPixel: SAMPLES_PER_PIXEL,
-                sampleRate: SAMPLE_RATE,
+                axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
                 duration: 10,
                 linkEndpoints: true,
                 preview: previewOf(isSwapped ? to : from),
@@ -1480,8 +1472,7 @@ describe('useAnnotationDragHandlers at the clip-time limit (#1141)', () => {
     const view = renderHook(() =>
       useAnnotationDragHandlers({
         store,
-        samplesPerPixel: SAMPLES_PER_PIXEL,
-        sampleRate: SAMPLE_RATE,
+        axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
         duration: Infinity,
         linkEndpoints: false,
       })
@@ -1516,8 +1507,7 @@ describe('useAnnotationDragHandlers: a render that is not on the screen yet', ()
       renderedComing ||= isComing;
       const next = useAnnotationDragHandlers({
         store: isComing ? coming : shown,
-        samplesPerPixel: isComing ? 2 * SAMPLES_PER_PIXEL : SAMPLES_PER_PIXEL,
-        sampleRate: SAMPLE_RATE,
+        axis: evenTime(isComing ? 2 * SAMPLES_PER_PIXEL : SAMPLES_PER_PIXEL, SAMPLE_RATE),
         duration: 10,
         linkEndpoints: true,
       });
@@ -1563,8 +1553,7 @@ it('a drag moves the annotation its handle names, where the store has it at anot
   const { result } = renderHook(() =>
     useAnnotationDragHandlers({
       store,
-      samplesPerPixel: SAMPLES_PER_PIXEL,
-      sampleRate: SAMPLE_RATE,
+      axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
       duration: 10,
       linkEndpoints: false,
     })

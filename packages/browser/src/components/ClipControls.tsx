@@ -4,10 +4,9 @@ import type { ClipControlsText } from '@waveform-playlist/core';
 import { clipFacts } from '@waveform-playlist/engine';
 import {
   useArrangement,
-  useAudioSettings,
   useClipListWiring,
   useSelectedClipId,
-  useZoom,
+  useTimelineAxis,
 } from '../contexts/providerContexts';
 import { useArrangementTracks } from '../hooks/useArrangementTracks';
 import { useViewSnap } from '../hooks/useSnapFunction';
@@ -35,9 +34,7 @@ export const ClipControls: React.FC<ClipControlsProps> = ({ text }) => {
   const { editing } = useClipListWiring();
   const { selectedClipId } = useSelectedClipId();
   const tracks = useArrangementTracks(useArrangement());
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
-  const snap = useViewSnap(sampleRate, samplesPerPixel);
+  const snap = useViewSnap(useTimelineAxis());
   const untitled = clipControlsText(text).untitledTrack;
   const clip = selectedClipId === null ? null : clipFacts(tracks, selectedClipId, untitled);
 

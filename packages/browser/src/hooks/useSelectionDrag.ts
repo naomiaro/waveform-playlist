@@ -15,8 +15,10 @@ import {
   isMainButtonPress,
   isPastDragThreshold,
   timelinePointerPosition,
+  type TimelineAxis,
   type ValueSource,
 } from '@waveform-playlist/core';
+import { samplesAtPixel } from '../utils/axisSamples';
 import {
   useIsPlaying,
   usePlaybackControls,
@@ -46,8 +48,7 @@ export const SelectionPreviewContext = createContext<ValueSource<SelectionRange 
 );
 
 export interface UseSelectionDragOptions {
-  samplesPerPixel: number;
-  sampleRate: number;
+  axis: TimelineAxis;
   /**
    * Called when a press on the tracks is released, a click or a drag, before
    * its result is set, with the press' offset from the top of the pressed
@@ -152,11 +153,7 @@ export const AutomaticScrollFlag = memo(function AutomaticScrollFlag({
  * follows the stopped rules at the release: a click collapses the selection at
  * the press, a range becomes the selection, unplayed.
  */
-export function useSelectionDrag({
-  samplesPerPixel,
-  sampleRate,
-  onRelease,
-}: UseSelectionDragOptions): SelectionDrag {
+export function useSelectionDrag({ axis, onRelease }: UseSelectionDragOptions): SelectionDrag {
   const { isPlaying } = useIsPlaying();
   const { setSelection } = usePlaybackControls();
   const target = use(SelectionDragContext);
@@ -167,7 +164,7 @@ export function useSelectionDrag({
 
   const previewHandle = useMemo(() => createValueSource<SelectionRange | null>(null), []);
   // The one snap value of the view, the clip drags' too.
-  const snapPosition = useViewSnap(sampleRate, samplesPerPixel);
+  const snapPosition = useViewSnap(axis);
   // The (snapped) time under the pointer where the drag began, and where the
   // pointer was: in the window, and from the top of the tracks (null: on the
   // ruler).
@@ -199,16 +196,16 @@ export function useSelectionDrag({
 
   /** The time under the pointer, not snapped, inside the element's ends. */
   const exactTimeAt = (element: HTMLDivElement, clientX: number): number =>
-    ((clampedOffsetX(element, clientX) ?? 0) * samplesPerPixel) / sampleRate;
+    axis.secondsAtPixel(clampedOffsetX(element, clientX) ?? 0);
 
   /** The snapped time under the pointer, inside the element's ends. */
   const timeAt = (element: HTMLDivElement | null, clientX: number): number | null => {
     const x = element ? clampedOffsetX(element, clientX) : null;
     if (element === null || x === null) return null;
-    const position = x * samplesPerPixel;
-    if (!snapPosition) return position / sampleRate;
-    const end = element.getBoundingClientRect().width * samplesPerPixel;
-    return timelinePointerPosition(position, snapPosition(position), end) / sampleRate;
+    if (!snapPosition) return axis.secondsAtPixel(x);
+    const position = samplesAtPixel(axis, x);
+    const end = samplesAtPixel(axis, element.getBoundingClientRect().width);
+    return timelinePointerPosition(position, snapPosition(position), end) / axis.sampleRate;
   };
 
   /** From where the press landed to `time`, in order. The anchor is the press,

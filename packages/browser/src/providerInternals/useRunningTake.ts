@@ -10,6 +10,7 @@
  *   state asks for it (#1341).
  */
 import { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import type { Timebase } from '@waveform-playlist/core';
 import { attachPlayback, playStateChanged } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -23,8 +24,10 @@ export interface PlaybackOfProvider {
   position(): number;
   /** The rate the provider counts samples at (`useAudioSettings().sampleRate`). */
   sampleRate: number;
-  /** Its zoom (`useZoom().samplesPerPixel`). */
+  /** The zoom a take's peaks are made for: whole samples to a peak. */
   samplesPerPixel: number;
+  /** What places the clips of an audio track without a `timebase`: what the timeline spaces evenly. */
+  audioTimebase: Timebase;
   /** The first take begins, or the last one has ended. */
   takesChanged(isTakeRunning: boolean): void;
   /** The tempo has changed, at rest: the cursor and the selection go where `moved` says. */
@@ -45,6 +48,7 @@ export function useRunningTake(arrangement: Arrangement, playback: PlaybackOfPro
         position: () => playbackRef.current.position(),
         sampleRate: () => playbackRef.current.sampleRate,
         samplesPerPixel: () => playbackRef.current.samplesPerPixel,
+        audioTimebase: () => playbackRef.current.audioTimebase,
         followTempo: (moved) => playbackRef.current.followTempo(moved),
       }),
     [arrangement]

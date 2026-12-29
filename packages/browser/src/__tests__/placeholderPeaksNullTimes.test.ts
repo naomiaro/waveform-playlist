@@ -6,10 +6,10 @@
 import { describe, it, expect } from 'vitest';
 import type { LoadingClip } from '@waveform-playlist/core';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
+import { drawnAt } from './helpers/evenTime';
 
 const OPTIONS = {
-  contextSampleRate: 48000,
-  samplesPerPixel: 1024,
+  ...drawnAt(1024),
   mono: false,
   regeneratePeaks: false,
 };

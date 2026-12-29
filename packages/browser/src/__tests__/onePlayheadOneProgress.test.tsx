@@ -4,7 +4,7 @@
 // wrapper and one selection overlay serve both providers; the MediaElement
 // copies are gone. What that changes for a consumer:
 //
-// - a `renderPlayhead` function receives the same seven props under either
+// - a `renderPlayhead` function receives the same six props under either
 //   provider (a plain object: the removed props are simply absent;
 //   `currentTimeRef` went in #1032, the hook's ref of that name stays);
 // - under MediaElementProvider the resting playhead is hidden while a
@@ -41,15 +41,16 @@ import {
 } from '../contexts/providerContexts';
 
 const SHARED_PROPS = [
+  'axis',
   'color',
   'edgeColor',
   'isPlaying',
   'position',
-  'sampleRate',
-  'samplesPerPixel',
   'visualTimeRef',
 ];
 const REMOVED_PROPS = [
+  'sampleRate',
+  'samplesPerPixel',
   'currentTimeRef',
   'playbackStartTimeRef',
   'audioStartPositionRef',
@@ -298,7 +299,7 @@ function expectRemovedPropsToBeAbsent(props: PlayheadProps) {
 }
 
 describe('a custom playhead gets the same props under both providers', () => {
-  it('MediaElementProvider: the seven shared props, visualTimeRef included', async () => {
+  it('MediaElementProvider: the six shared props, visualTimeRef included', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountMediaElement(<ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);
@@ -312,11 +313,11 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(last().position).toBe(2 * ME_PX_PER_SECOND);
     expect(last().visualTimeRef.current).toBe(2);
     expect(last().isPlaying).toBe(false);
-    expect(last().sampleRate).toBe(ME_RATE);
-    expect(last().samplesPerPixel).toBe(ME_SPP);
+    expect(last().axis.sampleRate).toBe(ME_RATE);
+    expect(last().axis.samplesPerPixel).toBe(ME_SPP);
   });
 
-  it('WebAudioProvider: the same seven', async () => {
+  it('WebAudioProvider: the same six', async () => {
     const { calls, renderPlayhead, last } = capturePlayhead();
     await mountWebAudio(<ComposedWaveform renderPlayhead={renderPlayhead} />);
     expect(calls.length).toBeGreaterThan(0);

@@ -1,19 +1,8 @@
 import type { ClipId } from '@waveform-playlist/core';
 import { useCallback } from 'react';
 import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import {
-  calculateSplitPoint,
-  callPastAdapter,
-  canSplitAt,
-  songTempoOf,
-} from '@waveform-playlist/engine';
-import {
-  useArrangement,
-  useAudioSettings,
-  usePlaybackRefs,
-  useZoom,
-  useSelectedTrackId,
-} from '../contexts/providerContexts';
+import { callPastAdapter, canSplitAt, songTempoOf } from '@waveform-playlist/engine';
+import { useArrangement, usePlaybackRefs, useSelectedTrackId } from '../contexts/providerContexts';
 import { loadedClipsOf } from '../utils/loadedTracks';
 
 export interface UseClipSplittingResult {
@@ -26,8 +15,8 @@ export interface UseClipSplittingResult {
  *
  * Splitting is one `arrangement.splitClip()` on the provider's arrangement
  * (`useArrangement()`): an undo step, engine or not; the engine and the view
- * follow the arrangement. Throws outside `WebAudioProvider`. The
- * split point is snapped at the provider's zoom level (`useZoom()`).
+ * follow the arrangement. Throws outside `WebAudioProvider`. The split is at the
+ * exact time, whatever the zoom.
  *
  * @returns Object with split functions
  *
@@ -41,8 +30,6 @@ export interface UseClipSplittingResult {
  */
 export const useClipSplitting = (): UseClipSplittingResult => {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
   const { visualTimeRef } = usePlaybackRefs();
   const { selectedTrackId } = useSelectedTrackId();
 
@@ -65,14 +52,9 @@ export const useClipSplitting = (): UseClipSplittingResult => {
         .find((c) => c.id === clipId);
       if (!clip) return false;
 
-      // The split time snapped down to a pixel boundary of the view (samples
-      // at the provider's rate), then back to seconds for the arrangement.
-      const splitSample = Math.round(splitTime * sampleRate);
-      const snappedSplit = calculateSplitPoint(splitSample, samplesPerPixel) / sampleRate;
-
       // Validate before committing to the arrangement, which also validates the split.
       // Duplicated here to provide early user feedback via console.warn.
-      if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS, songTempoOf(arrangement))) {
+      if (!canSplitAt(clip, splitTime, MIN_CLIP_DURATION_SECONDS, songTempoOf(arrangement))) {
         console.warn('Split point is invalid (outside bounds or too close to edge)');
         return false;
       }
@@ -80,14 +62,14 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       try {
         // A split the playout adapter threw on stands: the provider reports the
         // error (`onAdapterError`).
-        callPastAdapter(arrangement, () => arrangement.splitClip(clip.id, snappedSplit));
+        callPastAdapter(arrangement, () => arrangement.splitClip(clip.id, splitTime));
       } catch (error) {
         console.warn('[waveform-playlist] The split was refused: ' + String(error));
         return false;
       }
       return true;
     },
-    [arrangement, samplesPerPixel, sampleRate]
+    [arrangement]
   );
 
   /**

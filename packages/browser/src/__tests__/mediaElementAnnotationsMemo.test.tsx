@@ -28,7 +28,7 @@ import type { MediaElementPlayout } from '@waveform-playlist/media-element-playo
 const counts = vi.hoisted(() => ({ channel: 0 }));
 // The options the boxes hand to the boundary-drag hook, latest last.
 const dragOptions = vi.hoisted(
-  () => [] as { sampleRate?: number; linkEndpoints?: boolean; preview?: unknown }[]
+  () => [] as { axis?: { sampleRate: number }; linkEndpoints?: boolean; preview?: unknown }[]
 );
 
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
@@ -294,7 +294,7 @@ describe('MediaElement annotation boxes (#744)', () => {
     });
 
     const options = dragOptions[dragOptions.length - 1];
-    expect(options.sampleRate).toBe(SAMPLE_RATE);
+    expect(options.axis?.sampleRate).toBe(SAMPLE_RATE);
     expect(options.linkEndpoints).toBe(true);
   });
 

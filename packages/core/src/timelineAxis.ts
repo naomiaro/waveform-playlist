@@ -99,7 +99,7 @@ export const timeAxis: TimelineAxisKind = {
  * where the tempo is slower.
  */
 export const secondsMoved = (axis: TimelineAxis, from: number, pixels: number): number =>
-  axis.timebase === 'seconds'
+  axis.timebase === 'seconds' || pixels === 0
     ? axis.secondsAtPixel(pixels)
     : axis.secondsAtPixel(axis.pixelAtSeconds(from) + pixels) - from;
 

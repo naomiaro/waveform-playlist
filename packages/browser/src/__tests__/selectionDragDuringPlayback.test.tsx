@@ -20,7 +20,7 @@ import {
   SelectionContext,
   DisplaySettingsContext,
   AudioSettingsContext,
-  ZoomContext,
+  TimelineAxisContext,
   type PlaybackControlsContextValue,
   type AudioSettingsContextValue,
 } from '../contexts/providerContexts';
@@ -35,6 +35,7 @@ import { useSnapFunction } from '../hooks/useSnapFunction';
 import { ClipInteractionOptions, type SnapFunction } from '../contexts/ClipInteractionContext';
 import { SelectionDragContext } from '../hooks/useSelectionDragTarget';
 import { WaveformSelection } from '../components/VisualizationOverlays';
+import { evenTime } from './helpers/evenTime';
 
 const setSelection = vi.fn();
 const onRelease = vi.fn();
@@ -46,8 +47,7 @@ let preview: ValueSource<SelectionRange | null>;
 
 const Surface: React.FC<{ samplesPerPixel?: number }> = ({ samplesPerPixel = 20 }) => {
   const drag = useSelectionDrag({
-    samplesPerPixel,
-    sampleRate: 1000,
+    axis: evenTime(samplesPerPixel, 1000),
     onRelease,
   });
   preview = drag.preview;
@@ -108,12 +108,12 @@ function mount(initial: Scene) {
         <IsPlayingContext value={{ isPlaying, isStarting: false, canPlay: true }}>
           <SelectionDragContext value={target}>
             <AudioSettingsContext value={RATE}>
-              <ZoomContext value={{ samplesPerPixel, canZoomIn: false, canZoomOut: false }}>
+              <TimelineAxisContext value={evenTime(samplesPerPixel, RATE.sampleRate)}>
                 <ClipInteractionOptions snap={snap} enabled={enabled}>
                   <Surface samplesPerPixel={samplesPerPixel} />
                   {extra}
                 </ClipInteractionOptions>
-              </ZoomContext>
+              </TimelineAxisContext>
             </AudioSettingsContext>
           </SelectionDragContext>
         </IsPlayingContext>
@@ -609,7 +609,6 @@ describe('while a take runs the playhead cannot be moved (#1294)', () => {
 
 describe('the selection highlight shows the preview in place of the selection', () => {
   const VIEW = { sampleRate: 1000 } as unknown as AudioSettingsContextValue;
-  const ZOOM = { samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false };
 
   function highlight(): { left: string; width: string } | null {
     const element = document.querySelector('[data-selection]') as HTMLElement | null;
@@ -622,13 +621,13 @@ describe('the selection highlight shows the preview in place of the selection', 
     render(
       <ThemeProvider theme={defaultTheme}>
         <AudioSettingsContext value={VIEW}>
-          <ZoomContext value={ZOOM}>
+          <TimelineAxisContext value={evenTime(1000, 1000)}>
             <SelectionContext value={{ selectionStart: 10, selectionEnd: 30 }}>
               <SelectionPreviewContext value={handle.source}>
                 <WaveformSelection />
               </SelectionPreviewContext>
             </SelectionContext>
-          </ZoomContext>
+          </TimelineAxisContext>
         </AudioSettingsContext>
       </ThemeProvider>
     );
@@ -650,11 +649,11 @@ describe('the selection highlight shows the preview in place of the selection', 
     render(
       <ThemeProvider theme={defaultTheme}>
         <AudioSettingsContext value={VIEW}>
-          <ZoomContext value={ZOOM}>
+          <TimelineAxisContext value={evenTime(1000, 1000)}>
             <SelectionContext value={{ selectionStart: 10, selectionEnd: 30 }}>
               <WaveformSelection />
             </SelectionContext>
-          </ZoomContext>
+          </TimelineAxisContext>
         </AudioSettingsContext>
       </ThemeProvider>
     );

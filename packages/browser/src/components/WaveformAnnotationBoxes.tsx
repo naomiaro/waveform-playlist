@@ -14,8 +14,7 @@ import {
   useAnnotationOptions,
   useAnnotations,
   usePlaybackControls,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
 } from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
@@ -103,8 +102,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
     setActiveAnnotationId,
     getScrollContainers,
   } = usePlaybackControls();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { touchOptimized } = useClipInteraction();
   const theme = useTheme() as Partial<WaveformTheme>;
   // While an edge is dragged, the boxes follow the drag.
@@ -114,8 +112,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
     store: annotationStore,
     preview: annotationPreview,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     duration: annotationEdgeEnd,
     linkEndpoints,
   });
@@ -164,8 +161,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         width={width}
         height={rowHeight}
         color={theme.annotationBoxBorder}
-        sampleRate={sampleRate}
-        samplesPerPixel={samplesPerPixel}
+        axis={axis}
         getLabel={getLabel}
         tabStopId={tabStopId}
         widgetProps={widgetProps}

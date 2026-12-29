@@ -58,7 +58,8 @@ export interface ClipPeakSlice {
 }
 
 /** Host interface required by ClipPointerHandler. */
-export interface ClipPointerHost extends SnapHost, ZoomHost {
+export interface ClipPointerHost extends ZoomHost {
+  _songTempo(): SongTempo;
   readonly scaleMode: 'temporal' | 'beats';
   readonly _musicalTime: MusicalTime;
   readonly interactiveClips: boolean;

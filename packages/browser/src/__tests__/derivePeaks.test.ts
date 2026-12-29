@@ -9,6 +9,7 @@ import {
   clipKind,
   clipPixelWidth,
   createMidiClip,
+  timeAxis,
   type AudioClip,
   type ClipTrack,
   type SongTempo,
@@ -16,9 +17,14 @@ import {
 } from '@waveform-playlist/core';
 import { midiClipAt, songTempoOf } from '@waveform-playlist/engine';
 import { TEMPO } from './helpers/tempo';
-import { derivePeaks, EMPTY_PEAKS_CACHE, extractClipPeaks } from '../utils/derivePeaks';
+import {
+  derivePeaks,
+  EMPTY_PEAKS_CACHE,
+  extractClipPeaks as cutClipPeaks,
+} from '../utils/derivePeaks';
 import type { DerivePeaksOptions, PeaksCache } from '../utils/derivePeaks';
 import { placeholderPeaks } from '../utils/placeholderPeaks';
+import { drawnAt } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
 const SCALE = 256;
@@ -80,7 +86,17 @@ function makeTrack(id: string, clips: TrackClip[]): ClipTrack {
   } satisfies ClipTrack;
 }
 
-const OPTIONS = { samplesPerPixel: 1024, sampleRate: SAMPLE_RATE, tempo: TEMPO, mono: false };
+/** `extractClipPeaks` takes the zoom and the rate alone. */
+const extractClipPeaks = (
+  clip: Parameters<typeof cutClipPeaks>[0],
+  data: Parameters<typeof cutClipPeaks>[1],
+  {
+    axis,
+    zoom,
+    ...view
+  }: Pick<DerivePeaksOptions, 'axis' | 'zoom' | 'mono'> & { fitWidth?: number }
+) => cutClipPeaks(clip, data, { ...view, samplesPerPixel: zoom, sampleRate: axis.sampleRate });
+const OPTIONS = { ...drawnAt(1024, SAMPLE_RATE), tempo: TEMPO, mono: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -95,7 +111,7 @@ describe('extractClipPeaks (#1279)', () => {
     (spp, width) => {
       const clip = { start: 0, offset: 0, duration: 300 };
       const data = makeWaveformData(Math.ceil((300 * 44100) / 128), 44100, 128);
-      const peaks = extractClipPeaks(clip, data, { ...OPTIONS, samplesPerPixel: spp });
+      const peaks = extractClipPeaks(clip, data, { ...OPTIONS, ...drawnAt(spp) });
       expect(peaks.length).toBe(width);
       expect(peaks.data[0]).toHaveLength(width * 2);
     }
@@ -105,7 +121,7 @@ describe('extractClipPeaks (#1279)', () => {
     const clip = { start: 0, offset: 384 / SAMPLE_RATE, duration: 512 / SAMPLE_RATE };
     const peaks = extractClipPeaks(clip, makeWaveformData(10), {
       ...OPTIONS,
-      samplesPerPixel: SCALE,
+      ...drawnAt(SCALE),
     });
     expect(peaks.length).toBe(3);
     expect(peaks.data[0]).toEqual(new Int16Array([-1, 1, -2, 2, -3, 3]));
@@ -114,7 +130,11 @@ describe('extractClipPeaks (#1279)', () => {
 
 describe('extractClipPeaks at the closest zooms: a line through the samples', () => {
   const clip = { start: 0, offset: 10 / SAMPLE_RATE, duration: 101 / SAMPLE_RATE };
-  const at = (samplesPerPixel: number, more = {}) => ({ ...OPTIONS, samplesPerPixel, ...more });
+  const at = (samplesPerPixel: number, more = {}) => ({
+    ...OPTIONS,
+    ...drawnAt(samplesPerPixel),
+    ...more,
+  });
 
   it.each([
     [2, 51],
@@ -211,7 +231,7 @@ describe('derivePeaks', () => {
     const clip = makeClip('a', { audioBuffer, duration: 12800 / SAMPLE_RATE });
     const options = {
       ...OPTIONS,
-      samplesPerPixel: zoom,
+      ...drawnAt(zoom),
       getGeneratedWaveformData: () => generated,
     };
     const [[{ peaks }]] = derivePeaks([makeTrack('t1', [clip])], options, EMPTY_PEAKS_CACHE).result;
@@ -296,8 +316,7 @@ describe('derivePeaks', () => {
     const zoomed = derivePeaks(
       tracks,
       {
-        samplesPerPixel: 2048,
-        sampleRate: SAMPLE_RATE,
+        ...drawnAt(2048, SAMPLE_RATE),
         tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData,
@@ -310,8 +329,7 @@ describe('derivePeaks', () => {
     const mono = derivePeaks(
       tracks,
       {
-        samplesPerPixel: 1024,
-        sampleRate: SAMPLE_RATE,
+        ...drawnAt(1024, SAMPLE_RATE),
         tempo: TEMPO,
         mono: true,
         getGeneratedWaveformData,
@@ -367,7 +385,7 @@ describe('derivePeaks', () => {
       makeClip('a', { audioBuffer: audio, waveformData: makeWaveformData(400, 44100) });
     const at = (samplesPerPixel: number, regeneratePeaks: boolean, generated?: WaveformData) => ({
       ...OPTIONS,
-      samplesPerPixel,
+      ...drawnAt(samplesPerPixel),
       regeneratePeaks,
       getGeneratedWaveformData: () => generated,
     });
@@ -494,7 +512,7 @@ describe('derivePeaks', () => {
       const broken = { scale: 128, sample_rate: SAMPLE_RATE } as unknown as WaveformData;
       const drawn = derivePeaks(
         tracks,
-        { ...at(true, broken), samplesPerPixel: 256 },
+        { ...at(true, broken), ...drawnAt(256) },
         EMPTY_PEAKS_CACHE
       );
       expect(first(drawn).data.map((row) => row.length)).toEqual([0]);
@@ -548,7 +566,7 @@ describe('derivePeaks', () => {
     const channels = (samplesPerPixel: number, generated?: WaveformData) =>
       derivePeaks(
         [makeTrack('t1', clips)],
-        { ...OPTIONS, samplesPerPixel, getGeneratedWaveformData: () => generated },
+        { ...OPTIONS, ...drawnAt(samplesPerPixel), getGeneratedWaveformData: () => generated },
         EMPTY_PEAKS_CACHE
       ).result[0][0].peaks.data.length;
 
@@ -561,8 +579,7 @@ describe('derivePeaks', () => {
     const { result } = derivePeaks(
       [makeTrack('t1', [clip])],
       {
-        samplesPerPixel: 1024,
-        sampleRate: SAMPLE_RATE,
+        ...drawnAt(1024, SAMPLE_RATE),
         tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
@@ -583,8 +600,7 @@ describe('derivePeaks', () => {
       },
       'track',
       {
-        contextSampleRate: SAMPLE_RATE,
-        samplesPerPixel: 1024,
+        ...drawnAt(1024),
         mono: false,
         regeneratePeaks: false,
       }
@@ -632,11 +648,20 @@ describe('derivePeaks', () => {
         cache ?? EMPTY_PEAKS_CACHE
       );
 
+    /** The provider's axis has the tempos of the song. */
+    const evenTimeAt = (tempo: SongTempo) =>
+      timeAxis.create({
+        tempos: [{ beat: 0, bpm: tempo.bpmAt(0) }],
+        sampleRate: SAMPLE_RATE,
+        samplesPerPixel: 1024,
+      });
+
     it("counts from the whole pixel the clip's box begins on, at the tempo there", () => {
       const [slow, fast] = [tempoOf(60), tempoOf(120)];
       const at = (tempo: SongTempo) => {
         const clip = midi(tempo);
-        const { pixelAtBeat, startSample } = derived(clip, { tempo }).result[0][0];
+        const { pixelAtBeat, startSample } = derived(clip, { tempo, axis: evenTimeAt(tempo) })
+          .result[0][0];
         const left = Math.floor(startSample / 1024);
         const beat = clip.start * (tempo === slow ? 1 : 2);
         return { left, start: beat, notes: [0, 1, 2].map((n) => pixelAtBeat!(n) + left) };
@@ -663,8 +688,8 @@ describe('derivePeaks', () => {
       const changes: Array<[TrackClip, Partial<DerivePeaksOptions>]> = [
         [{ ...clip }, { tempo }],
         [clip, { tempo: tempoOf(120) }],
-        [clip, { tempo, samplesPerPixel: 512 }],
-        [clip, { tempo, sampleRate: 44100 }],
+        [clip, { tempo, ...drawnAt(512) }],
+        [clip, { tempo, ...drawnAt(1024, 44100) }],
       ];
       for (const [changed, options] of changes) {
         const next = derived(changed, options, first).result[0][0];
@@ -758,7 +783,7 @@ describe('derivePeaks', () => {
     });
     const { result } = derivePeaks(
       [makeTrack('t1', [clip])],
-      { ...OPTIONS, samplesPerPixel: SCALE, getGeneratedWaveformData: () => undefined },
+      { ...OPTIONS, ...drawnAt(SCALE), getGeneratedWaveformData: () => undefined },
       EMPTY_PEAKS_CACHE
     );
     expect(result[0][0].offsetSamples).toBe(24_000);
@@ -796,7 +821,7 @@ describe('derivePeaks', () => {
       );
       const { result } = derivePeaks(
         [makeTrack('t1', clips)],
-        { ...OPTIONS, samplesPerPixel, getGeneratedWaveformData: () => generated },
+        { ...OPTIONS, ...drawnAt(samplesPerPixel), getGeneratedWaveformData: () => generated },
         EMPTY_PEAKS_CACHE
       );
       for (const { startSample, durationSamples, peaks } of result[0]) {
@@ -813,7 +838,7 @@ describe('derivePeaks', () => {
     for (const sampleRate of [44100, 48000]) {
       const { result } = derivePeaks(
         [makeTrack('t1', [a, b, c])],
-        { ...OPTIONS, sampleRate, getGeneratedWaveformData: () => undefined },
+        { ...OPTIONS, ...drawnAt(1024, sampleRate), getGeneratedWaveformData: () => undefined },
         EMPTY_PEAKS_CACHE
       );
       const [ra, rb, rc] = result[0];

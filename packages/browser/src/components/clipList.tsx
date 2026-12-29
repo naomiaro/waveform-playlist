@@ -28,12 +28,11 @@ import { clipFacts, clipRows } from '@waveform-playlist/engine';
 import type { ClipId, ClipListRow } from '@waveform-playlist/core';
 import {
   useArrangementOptional,
-  useAudioSettings,
   useClipListWiringOptional,
   useEditorControlsOptional,
   useSelectedClipIdOptional,
   useShortcutsEditor,
-  useZoom,
+  useTimelineAxis,
 } from '../contexts/providerContexts';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useViewSnap } from '../hooks/useSnapFunction';
@@ -113,9 +112,7 @@ export function useClipList(peaksDataArray: readonly TrackClipPeaks[], label: un
   const controls = useEditorControlsOptional();
   const selectedClipId = useSelectedClipIdOptional()?.selectedClipId ?? null;
   const { enabled, shortcuts } = useClipInteraction();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
-  const snap = useViewSnap(sampleRate, samplesPerPixel);
+  const snap = useViewSnap(useTimelineAxis());
   const editor = useShortcutsEditor();
   const bindings = useMemo(() => remapBindings(DEFAULT_CLIP_SHORTCUTS, shortcuts), [shortcuts]);
 

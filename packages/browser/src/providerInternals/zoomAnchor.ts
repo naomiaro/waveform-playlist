@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { isSameZoom, type TimelineAxis } from '@waveform-playlist/core';
 
 /**
  * Where a zoom change keeps the view (#828). The time at `anchorX` (pixels
@@ -9,15 +10,15 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 export function anchoredScrollLeft({
   scrollLeft,
   anchorX,
-  oldSamplesPerPixel,
-  newSamplesPerPixel,
+  before,
+  now,
 }: {
   scrollLeft: number;
   anchorX: number;
-  oldSamplesPerPixel: number;
-  newSamplesPerPixel: number;
+  before: TimelineAxis;
+  now: TimelineAxis;
 }): number {
-  const contentX = ((scrollLeft + anchorX) * oldSamplesPerPixel) / newSamplesPerPixel;
+  const contentX = now.pixelAtSeconds(before.secondsAtPixel(scrollLeft + anchorX));
   return Math.max(0, Math.round(contentX - anchorX));
 }
 
@@ -58,16 +59,14 @@ export function zoomAnchorX({
   container,
   hover,
   scrollLeft,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   times,
 }: {
   container: HTMLElement;
   hover: HoverPoint | null;
   scrollLeft: number;
-  /** The zoom level the view is drawn at before the change. */
-  samplesPerPixel: number;
-  sampleRate: number;
+  /** What the view is drawn on before the change. */
+  axis: TimelineAxis;
   times: ZoomAnchorTimes;
 }): number {
   const width = container.clientWidth;
@@ -79,9 +78,9 @@ export function zoomAnchorX({
     if (hit && container.contains(hit)) return hover.x - rect.left;
   }
 
-  const toX = (seconds: number) => (seconds * sampleRate) / samplesPerPixel - scrollLeft;
-  const viewStart = (scrollLeft * samplesPerPixel) / sampleRate;
-  const viewEnd = ((scrollLeft + width) * samplesPerPixel) / sampleRate;
+  const toX = (seconds: number) => axis.pixelAtSeconds(seconds) - scrollLeft;
+  const viewStart = axis.secondsAtPixel(scrollLeft);
+  const viewEnd = axis.secondsAtPixel(scrollLeft + width);
 
   const { selectionStart, selectionEnd, cursorTime } = times;
   if (selectionEnd > selectionStart) {
@@ -131,18 +130,18 @@ export function zoomStartScrollLeft(container: HTMLElement, recorded: number | u
 /**
  * Keeps each registered view anchored across a zoom change, for both
  * providers (`zoomAnchorX` gives the order, per view: the pointer counts only
- * for the view under it, #803). Touch input does not hover, so a touch clears
+ * for the view under it, #803), and across a change between even time and even
+ * bars. A tempo change scrolls nothing. Touch input does not hover, so a touch clears
  * the pointer.
  *
- * Returns the committed zoom level as a ref, for the animation loop: it is
+ * Returns the committed axis as a ref, for the animation loop: it is
  * written in a layout effect, so a render that React throws away (a
  * suspended transition) does not reach the loop.
  */
 export function useZoomAnchor({
   getScrollContainers,
   containerDocuments,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   getTimes,
 }: {
   /** The registered views' scrolling elements (`useScrollFollow`). */
@@ -154,18 +153,19 @@ export function useZoomAnchor({
    * of a pointer in the parent page mean nothing against the container's rect.
    */
   containerDocuments: readonly Document[];
-  samplesPerPixel: number;
-  sampleRate: number;
+  axis: TimelineAxis;
   /** Read at the zoom: the provider's selection and cursor, from its refs. */
   getTimes: () => ZoomAnchorTimes;
-}): React.RefObject<number> {
-  const committedRef = useRef(samplesPerPixel);
+}): React.RefObject<TimelineAxis> {
+  const committedRef = useRef(axis);
   // With the document it was heard in: its coordinates are that document's.
   const hoverRef = useRef<{ point: HoverPoint; heardIn: Document } | null>(null);
   // Each view's position from its last scroll event or this hook's last write,
-  // with the zoom level it was taken at: one from another level says nothing.
-  const scrolledRef = useRef<WeakMap<EventTarget, { left: number; at: number }>>(new WeakMap());
-  const latestRef = useRef({ sampleRate, getTimes });
+  // with the zoom it was taken at: one from another zoom says nothing.
+  const scrolledRef = useRef<WeakMap<EventTarget, { left: number; at: TimelineAxis }>>(
+    new WeakMap()
+  );
+  const latestRef = useRef({ getTimes });
 
   useEffect(() => {
     // A pointer heard in a document no view is in any more (a pop-out that
@@ -221,24 +221,25 @@ export function useZoomAnchor({
 
   // Before the anchor effect below, which reads it (effects run in order).
   useLayoutEffect(() => {
-    latestRef.current = { sampleRate, getTimes };
+    latestRef.current = { getTimes };
   });
 
   // A layout effect: the scroll is set before the new zoom is painted. It
   // runs again with the same level on a StrictMode remount and an
   // <Activity> reveal; the committed ref makes those do nothing.
   useLayoutEffect(() => {
-    const oldSamplesPerPixel = committedRef.current;
-    committedRef.current = samplesPerPixel;
-    if (oldSamplesPerPixel === samplesPerPixel) return;
-    const { sampleRate: rate, getTimes: read } = latestRef.current;
-    const times = read();
+    const before = committedRef.current;
+    committedRef.current = axis;
+    if (before.samplesPerPixel === axis.samplesPerPixel && before.timebase === axis.timebase) {
+      return;
+    }
+    const times = latestRef.current.getTimes();
     const hovered = hoverRef.current;
     for (const container of getScrollContainers()) {
       const recorded = scrolledRef.current.get(container);
       const scrollLeft = zoomStartScrollLeft(
         container,
-        recorded?.at === oldSamplesPerPixel ? recorded.left : undefined
+        recorded && isSameZoom(recorded.at, before) ? recorded.left : undefined
       );
       container.scrollLeft = anchoredScrollLeft({
         scrollLeft,
@@ -248,16 +249,15 @@ export function useZoomAnchor({
           // in an iframe registered) says nothing about this view.
           hover: hovered?.heardIn === container.ownerDocument ? hovered.point : null,
           scrollLeft,
-          samplesPerPixel: oldSamplesPerPixel,
-          sampleRate: rate,
+          axis: before,
           times,
         }),
-        oldSamplesPerPixel,
-        newSamplesPerPixel: samplesPerPixel,
+        before,
+        now: axis,
       });
-      scrolledRef.current.set(container, { left: container.scrollLeft, at: samplesPerPixel });
+      scrolledRef.current.set(container, { left: container.scrollLeft, at: axis });
     }
-  }, [samplesPerPixel, getScrollContainers]);
+  }, [axis, getScrollContainers]);
 
   return committedRef;
 }

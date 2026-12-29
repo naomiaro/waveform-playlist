@@ -5,7 +5,7 @@ import { useClipInteractionEnabled } from '../contexts/ClipInteractionContext';
 import {
   useArrangement,
   useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   useTimeline,
   useTrackReorderPreview,
   useEditorControls,
@@ -99,7 +99,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
   const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
   const { waveHeight } = viewOptions;
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { peaksDataArray, tracks, duration, isReady } = useTimeline();
   const { trackDragPreview } = useTrackReorderPreview();
 
@@ -182,12 +182,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({
   // The timeline has no end (#851): it is drawn past the audio, one to two
   // container widths ahead of the visible right edge and of the playhead, and
   // to the end of the furthest annotation (`useEndlessTimeline`).
-  const endless = useEndlessTimeline(
-    scrollContainerElement,
-    scrollContainerWidth,
-    samplesPerPixel,
-    sampleRate
-  );
+  const endless = useEndlessTimeline(scrollContainerElement, scrollContainerWidth, axis);
 
   // Calculate dimensions. `duration` is derived from `tracks` in the provider,
   // so it is already current in this render. It is the loaded audio; a clip

@@ -179,7 +179,7 @@ describe('the animation loop uses the committed zoom', () => {
         const { registerFrameCallback } = usePlaybackRefs();
         play = usePlaybackControls().play;
         React.useEffect(() => {
-          registerFrameCallback('probe', (d) => frameSpp.push(d.samplesPerPixel));
+          registerFrameCallback('probe', (d) => frameSpp.push(d.axis.samplesPerPixel));
         }, [registerFrameCallback]);
         return null;
       };

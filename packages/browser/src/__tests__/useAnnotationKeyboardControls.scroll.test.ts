@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { evenTime } from './helpers/evenTime';
 
 // sampleRate 1000 and 10 samples per pixel: 100 px per second. The container
 // is 800 px wide at scrollLeft 0, so `a` and `b` are in view and `c`
@@ -48,8 +49,7 @@ function setup({
         linkEndpoints: false,
         editable: true,
         getScrollContainers,
-        samplesPerPixel: props.samplesPerPixel,
-        sampleRate: SAMPLE_RATE,
+        axis: evenTime(props.samplesPerPixel, SAMPLE_RATE),
       }),
     { initialProps: { activeAnnotationId, samplesPerPixel: SAMPLES_PER_PIXEL } }
   );
@@ -213,8 +213,7 @@ describe('useAnnotationKeyboardControls with several views (#803)', () => {
           duration: 100,
           linkEndpoints: false,
           getScrollContainers: get,
-          samplesPerPixel: SAMPLES_PER_PIXEL,
-          sampleRate: SAMPLE_RATE,
+          axis: evenTime(SAMPLES_PER_PIXEL, SAMPLE_RATE),
         }),
       { initialProps: { get: getScrollContainers } }
     );

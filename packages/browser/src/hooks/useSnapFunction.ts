@@ -7,15 +7,18 @@ import {
   snapTick,
   snapsInTicks,
   songGrid,
+  timeGrid,
   timeRulerSteps,
   type AnnotationEdgeDragMove,
   type SampleSnapGrid,
   type SnapTo,
+  type TimelineAxis,
   shownValue,
 } from '@waveform-playlist/core';
 import { useBeatsAndBars, type BeatsAndBarsContextValue } from '@waveform-playlist/ui-components';
 import { warnOnce } from '../components/partWarnings';
-import { useAudioSettings, useZoom } from '../contexts/providerContexts';
+import { useTimelineAxis } from '../contexts/providerContexts';
+import { viewSample } from '../utils/axisSamples';
 import { useClipInteraction, type SnapFunction } from '../contexts/ClipInteractionContext';
 
 /** The snap of an annotation edge. */
@@ -33,19 +36,17 @@ const NO_SNAP: Resolved = { snap: undefined, isUnknown: false };
 /** The grid of the view: its rate, its zoom, and the beats of the song. */
 function viewGrid(
   { scaleMode, musicalTime }: BeatsAndBarsContextValue,
-  sampleRate: number,
-  samplesPerPixel: number
+  axis: TimelineAxis
 ): SampleSnapGrid {
   return {
-    ...songGrid(musicalTime, { sampleRate, samplesPerPixel }),
+    ...songGrid(musicalTime, axis),
+    ...timeGrid(musicalTime, axis),
     scaleMode: scaleMode === 'beats' ? 'beats' : 'temporal',
-    sampleRate,
-    samplesPerPixel,
   };
 }
 
 /** True when the ruler has steps for `'smart'`: both rulers draw nothing at the same zooms. */
-const smartHasStep = (sampleRate: number, samplesPerPixel: number): boolean =>
+const smartHasStep = ({ sampleRate, samplesPerPixel }: SampleSnapGrid): boolean =>
   timeRulerSteps(sampleRate / samplesPerPixel, sampleRate) != null;
 
 /** An app's own function, which counts in samples and can answer anything. */
@@ -75,18 +76,17 @@ function gridEdgeSnap(value: SnapTo, grid: SampleSnapGrid): EdgeSnap {
 function resolve(
   value: SnapTo | SnapFunction | null | undefined,
   beats: BeatsAndBarsContextValue,
-  sampleRate: number,
-  samplesPerPixel: number
+  axis: TimelineAxis
 ): Resolved {
   if (typeof value === 'function') {
-    return { snap: value, edge: functionEdgeSnap(value, sampleRate), isUnknown: false };
+    return { snap: value, edge: functionEdgeSnap(value, axis.sampleRate), isUnknown: false };
   }
   if (value == null || value === 'off') return NO_SNAP;
   if (!isSnapTo(value)) return { snap: undefined, isUnknown: true };
-  if (value === 'smart' && !smartHasStep(sampleRate, samplesPerPixel)) return NO_SNAP;
-  const grid = viewGrid(beats, sampleRate, samplesPerPixel);
+  const grid = viewGrid(beats, axis);
+  if (value === 'smart' && !smartHasStep(grid)) return NO_SNAP;
   return {
-    snap: (position) => Math.round(snapSample(position, value, grid)),
+    snap: (position) => viewSample(axis, snapSample(position, value, grid)),
     edge: gridEdgeSnap(value, grid),
     isUnknown: false,
   };
@@ -106,35 +106,29 @@ function resolve(
 export function useSnapFunction(
   value: SnapTo | SnapFunction | null | undefined
 ): SnapFunction | undefined {
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
-  return useResolvedSnap(value, sampleRate, samplesPerPixel).snap;
+  return useResolvedSnap(value, useTimelineAxis()).snap;
 }
 
 /**
  * The snap of the view (`ClipInteractionOptions`) for the selection drag. The
- * rate and the zoom are the caller's, so it works outside a provider too.
+ * axis is the caller's, so it works outside a provider too.
  * Internal: not exported from the package.
  */
-export function useViewSnap(sampleRate: number, samplesPerPixel: number): SnapFunction | undefined {
-  return useResolvedSnap(useClipInteraction().snap, sampleRate, samplesPerPixel).snap;
+export function useViewSnap(axis: TimelineAxis): SnapFunction | undefined {
+  return useResolvedSnap(useClipInteraction().snap, axis).snap;
 }
 
 /** The same for an annotation edge, in the unit of its list. */
-export function useViewEdgeSnap(sampleRate: number, samplesPerPixel: number): EdgeSnap | undefined {
-  return useResolvedSnap(useClipInteraction().snap, sampleRate, samplesPerPixel).edge;
+export function useViewEdgeSnap(axis: TimelineAxis): EdgeSnap | undefined {
+  return useResolvedSnap(useClipInteraction().snap, axis).edge;
 }
 
 function useResolvedSnap(
   value: SnapTo | SnapFunction | null | undefined,
-  sampleRate: number,
-  samplesPerPixel: number
+  axis: TimelineAxis
 ): Resolved {
   const beats = useBeatsAndBars();
-  const resolved = useMemo(
-    () => resolve(value, beats, sampleRate, samplesPerPixel),
-    [value, beats, sampleRate, samplesPerPixel]
-  );
+  const resolved = useMemo(() => resolve(value, beats, axis), [value, beats, axis]);
 
   const { isUnknown } = resolved;
 

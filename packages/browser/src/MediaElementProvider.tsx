@@ -18,13 +18,17 @@ import type {
   PlaybackRateContextValue,
 } from './contexts/mediaElementContexts';
 import {
+  cutSegmentPeaks,
   fadeProblem,
+  firstTempoZoom,
   isSelectionPlay,
   selectionOrCursorPlay,
   sampleLinePeaks,
   sampleLineZoom,
   shownTrackName,
   type AnnouncementText,
+  type TempoChange,
+  type TimelineAxisKind,
   type WaveformDataObject,
 } from '@waveform-playlist/core';
 import {
@@ -39,6 +43,7 @@ import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { drawnAxisKind } from './utils/timelineAxisProp';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { requestedSelection } from './utils/requestedSelection';
 import { callReadyCallback } from './providerInternals/callReadyCallback';
@@ -83,6 +88,7 @@ import {
   DisplaySettingsContext,
   TimelineContext,
   AudioSettingsContext,
+  TimelineAxisContext,
   ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
@@ -148,6 +154,13 @@ export interface MediaElementProviderProps {
    *  no zoom control under this provider, so the prop is the only place the
    *  level is set. */
   samplesPerPixel?: number;
+  /**
+   * What is spaced evenly along the timeline: time (core's `timeAxis`, the default),
+   * or the bars of `musicalTime`, with `timelineAxis={beatsAxis}` from
+   * `@waveform-playlist/core`. With even bars `samplesPerPixel` is the zoom at 120 bpm.
+   * Anything else draws even time, with a warning.
+   */
+  timelineAxis?: TimelineAxisKind;
   /** Playback rate (default 1). Any finite number (text read by HTML's float
    *  rules, as `<daw-player playback-rate>` reads it) is handed to the audio
    *  element, which decides which rates it plays (`HTMLMediaElement.playbackRate`):
@@ -243,6 +256,8 @@ export interface MediaElementProviderProps {
   children: ReactNode;
 }
 
+const NO_TEMPOS: readonly TempoChange[] = [];
+
 /**
  * MediaElementProvider
  *
@@ -277,6 +292,7 @@ function dataSamplesPerPixel(data: WaveformDataObject): number {
 export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   track,
   samplesPerPixel: samplesPerPixelProp,
+  timelineAxis: timelineAxisProp,
   playbackRate: playbackRateProp,
   preservesPitch = true,
   automaticScroll = false,
@@ -442,24 +458,34 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // The zoom level follows the prop (#828), no finer than the waveform data:
   // peaks cannot be drawn below the data's own samples per pixel.
   // A value that cannot be drawn at is the default, with one warning.
-  const samplesPerPixel = Math.max(
-    drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider'),
-    dataSamplesPerPixel(track.waveformData)
-  );
+  const axisKind = drawnAxisKind(timelineAxisProp, 'MediaElementProvider');
+  const askedZoom = drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider');
+  const dataZoom = dataSamplesPerPixel(track.waveformData);
   // Get sample rate from waveform data
   const sampleRate = track.waveformData.sample_rate;
-  // The committed level for the animation loop. A change keeps a point of the
+  // The tempos of a value that cannot be a song's are not drawn at.
+  const tempos = songTempo ? musicalTime.tempos : NO_TEMPOS;
+  const axis = useMemo(() => {
+    const at = (samplesPerPixel: number) =>
+      axisKind.create({ tempos, sampleRate, samplesPerPixel });
+    const asked = at(askedZoom);
+    // On even bars a pixel holds other samples than `samplesPerPixel` says, by the tempo.
+    const drawnZoom = firstTempoZoom(asked, tempos);
+    if (drawnZoom >= dataZoom) return asked;
+    return at(asked.timebase === 'seconds' ? dataZoom : (askedZoom * dataZoom) / drawnZoom);
+  }, [axisKind, tempos, sampleRate, askedZoom, dataZoom]);
+  const { samplesPerPixel } = axis;
+  // The committed axis for the animation loop. A change keeps a point of the
   // view in place, as under the WebAudio provider: the hovering pointer, else
   // the selection, else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
     () => ({ ...selectionRef.current, cursorTime: currentTimeRef.current }),
     [currentTimeRef]
   );
-  const samplesPerPixelRef = useZoomAnchor({
+  const axisRef = useZoomAnchor({
     getScrollContainers,
     containerDocuments,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     getTimes: getZoomAnchorTimes,
   });
   // The length of the audio is known from the waveform data: it does not wait
@@ -473,6 +499,30 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const trackPeaks = useMemo<{ peaks: PeakData; durationSamples: number } | null>(() => {
     try {
       const durationSamples = Math.ceil(trackWaveformData.duration * sampleRate);
+      if (axis.timebase === 'beats') {
+        const clip = { start: 0, offset: 0, duration: durationSamples / sampleRate };
+        const extract = (offset: number, length: number): PeakData => {
+          const {
+            data,
+            bits,
+            length: count,
+          } = extractPeaksFromWaveformData(
+            trackWaveformData as WaveformData,
+            trackWaveformData.scale,
+            0, // channel index
+            offset,
+            length
+          );
+          return { length: count, data: [data], bits };
+        };
+        const peaks = cutSegmentPeaks(
+          clip,
+          axis,
+          { peaks: trackWaveformData as WaveformData, extract },
+          { samplesPerPixel: firstTempoZoom(axis, tempos), mono: false }
+        );
+        return { peaks, durationSamples };
+      }
       const lineZoom = sampleLineZoom(dataSamplesPerPixel(trackWaveformData), samplesPerPixel);
       const extractedPeaks = extractPeaksFromWaveformData(
         trackWaveformData as WaveformData,
@@ -493,7 +543,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       );
       return null;
     }
-  }, [trackWaveformData, samplesPerPixel, sampleRate]);
+  }, [trackWaveformData, samplesPerPixel, sampleRate, axis, tempos]);
 
   // The one clip of the one track. It carries the track's fades, so the view
   // draws them as it draws any clip's (#685).
@@ -627,7 +677,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       const time = isSilent()
         ? currentTimeRef.current
         : (playoutRef.current?.getCurrentTime() ?? 0);
-      return { time, visualTime: time, sampleRate, samplesPerPixel: samplesPerPixelRef.current };
+      return { time, visualTime: time, axis: axisRef.current };
     },
     refused(error) {
       // The player has warned of one that it reports itself.
@@ -1096,69 +1146,77 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                 <PlaybackControlsContext value={controlsValue}>
                                                   <AudioSettingsContext value={viewValue}>
                                                     <ZoomContext value={zoomValue}>
-                                                      <DisplaySettingsContext value={settingsValue}>
-                                                        <MediaElementTrackContext
-                                                          value={trackValue}
+                                                      <TimelineAxisContext value={axis}>
+                                                        <DisplaySettingsContext
+                                                          value={settingsValue}
                                                         >
-                                                          <PlaybackRateContext
-                                                            value={playbackRateValue}
+                                                          <MediaElementTrackContext
+                                                            value={trackValue}
                                                           >
-                                                            <AnnotationsContext
-                                                              value={annotationsValue}
+                                                            <PlaybackRateContext
+                                                              value={playbackRateValue}
                                                             >
-                                                              <IsPlayingContext
-                                                                value={isPlayingValue}
+                                                              <AnnotationsContext
+                                                                value={annotationsValue}
                                                               >
-                                                                <PlaybackPhaseContext
-                                                                  value={playbackPhaseValue}
+                                                                <IsPlayingContext
+                                                                  value={isPlayingValue}
                                                                 >
-                                                                  <ActiveAnnotationContext
-                                                                    value={activeAnnotationValue}
+                                                                  <PlaybackPhaseContext
+                                                                    value={playbackPhaseValue}
                                                                   >
-                                                                    <AnnotationTabStopContext
-                                                                      value={annotationTabStopValue}
+                                                                    <ActiveAnnotationContext
+                                                                      value={activeAnnotationValue}
                                                                     >
-                                                                      <CurrentTimeContext
-                                                                        value={currentTimeValue}
+                                                                      <AnnotationTabStopContext
+                                                                        value={
+                                                                          annotationTabStopValue
+                                                                        }
                                                                       >
-                                                                        <SelectionContext
-                                                                          value={selection}
+                                                                        <CurrentTimeContext
+                                                                          value={currentTimeValue}
                                                                         >
-                                                                          <SelectedRowContext
-                                                                            value={
-                                                                              ONLY_ROW_SELECTED
-                                                                            }
+                                                                          <SelectionContext
+                                                                            value={selection}
                                                                           >
-                                                                            <RecordingTrackContext
-                                                                              value={BLOCKED}
+                                                                            <SelectedRowContext
+                                                                              value={
+                                                                                ONLY_ROW_SELECTED
+                                                                              }
                                                                             >
-                                                                              <DragGuardContext
+                                                                              <RecordingTrackContext
                                                                                 value={BLOCKED}
                                                                               >
-                                                                                <SelectionDragContext
-                                                                                  value={
-                                                                                    selectionDragTarget
-                                                                                  }
+                                                                                <DragGuardContext
+                                                                                  value={BLOCKED}
                                                                                 >
-                                                                                  <TrackUseContext
-                                                                                    value={BLOCKED}
+                                                                                  <SelectionDragContext
+                                                                                    value={
+                                                                                      selectionDragTarget
+                                                                                    }
                                                                                   >
-                                                                                    {children}
-                                                                                  </TrackUseContext>
-                                                                                </SelectionDragContext>
-                                                                              </DragGuardContext>
-                                                                            </RecordingTrackContext>
-                                                                          </SelectedRowContext>
-                                                                        </SelectionContext>
-                                                                      </CurrentTimeContext>
-                                                                    </AnnotationTabStopContext>
-                                                                  </ActiveAnnotationContext>
-                                                                </PlaybackPhaseContext>
-                                                              </IsPlayingContext>
-                                                            </AnnotationsContext>
-                                                          </PlaybackRateContext>
-                                                        </MediaElementTrackContext>
-                                                      </DisplaySettingsContext>
+                                                                                    <TrackUseContext
+                                                                                      value={
+                                                                                        BLOCKED
+                                                                                      }
+                                                                                    >
+                                                                                      {children}
+                                                                                    </TrackUseContext>
+                                                                                  </SelectionDragContext>
+                                                                                </DragGuardContext>
+                                                                              </RecordingTrackContext>
+                                                                            </SelectedRowContext>
+                                                                          </SelectionContext>
+                                                                        </CurrentTimeContext>
+                                                                      </AnnotationTabStopContext>
+                                                                    </ActiveAnnotationContext>
+                                                                  </PlaybackPhaseContext>
+                                                                </IsPlayingContext>
+                                                              </AnnotationsContext>
+                                                            </PlaybackRateContext>
+                                                          </MediaElementTrackContext>
+                                                        </DisplaySettingsContext>
+                                                      </TimelineAxisContext>
                                                     </ZoomContext>
                                                   </AudioSettingsContext>
                                                 </PlaybackControlsContext>

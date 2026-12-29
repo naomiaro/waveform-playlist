@@ -17,6 +17,7 @@ import { useFrameCallbacks } from '../providerInternals/useFrameCallbacks';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
 import { useMergedTheme } from '../providerInternals/useMergedTheme';
 import { defaultTheme } from '@waveform-playlist/ui-components';
+import { evenTime } from './helpers/evenTime';
 
 const ANNOTATIONS: AnnotationData[] = [
   { id: 'a', start: 0, end: 1, lines: ['a'] },
@@ -36,14 +37,14 @@ describe('centrePlayhead', () => {
 
   it('scrolls so the playhead is in the middle, in whole pixels', () => {
     const element = container(301);
-    // 10.013 s * 1000 Hz / 10 spp = 1001.3 px; minus 150.5 = 850.8
-    centrePlayhead(element, 10.013, 1000, 10);
+    // Minus half the view, 150.5, is 850.8.
+    centrePlayhead(element, 1001.3);
     expect(element.scrollLeft).toBe(851);
   });
 
   it('does not scroll before the start', () => {
     const element = container(400);
-    centrePlayhead(element, 1, 1000, 10);
+    centrePlayhead(element, 100);
     expect(element.scrollLeft).toBe(0);
   });
 });
@@ -72,7 +73,7 @@ describe('useFrameCallbacks', () => {
   it('runs every registered callback with the frame data, in registration order', () => {
     const { result, rerender } = renderHook(() => useFrameCallbacks());
     const calls: string[] = [];
-    const frame = { time: 1, visualTime: 0.9, sampleRate: 48000, samplesPerPixel: 1024 };
+    const frame = { time: 1, visualTime: 0.9, axis: evenTime(1024) };
     result.current.registerFrameCallback('one', (data) => calls.push('one:' + data.visualTime));
     result.current.registerFrameCallback('two', (data) => calls.push('two:' + data.time));
     result.current.runFrameCallbacks(frame);
@@ -90,7 +91,7 @@ describe('useFrameCallbacks', () => {
     const first = vi.fn();
     const second = vi.fn();
     const other = vi.fn();
-    const frame = { time: 0, visualTime: 0, sampleRate: 1, samplesPerPixel: 1 };
+    const frame = { time: 0, visualTime: 0, axis: evenTime(1, 1) };
     result.current.registerFrameCallback('id', first);
     result.current.registerFrameCallback('id', second);
     result.current.registerFrameCallback('other', other);

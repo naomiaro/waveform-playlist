@@ -26,6 +26,7 @@ import {
 } from '../contexts/providerContexts';
 import { ClipInteractionOptions } from '../index';
 import { useSelectionDrag } from '../hooks/useSelectionDrag';
+import { evenTime } from './helpers/evenTime';
 
 const RATE = 48000;
 const SAMPLES_PER_PIXEL = 960; // 50 px per second
@@ -37,8 +38,7 @@ let removeView: () => void;
 
 const Surface: React.FC = () => {
   const { handleMouseDown } = useSelectionDrag({
-    samplesPerPixel: SAMPLES_PER_PIXEL,
-    sampleRate: RATE,
+    axis: evenTime(SAMPLES_PER_PIXEL, RATE),
   });
   return (
     <div

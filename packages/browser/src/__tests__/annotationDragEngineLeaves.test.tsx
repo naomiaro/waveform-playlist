@@ -18,6 +18,7 @@ import { recordingAdapter, renderWithArrangement } from './helpers/arrangementPr
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAdapterSource } from '../providerInternals/useAdapterSource';
 import { useEngineRefs, usePlaybackControls } from '../contexts/providerContexts';
+import { evenTime } from './helpers/evenTime';
 
 const annotation = (id: string, start: number, end: number): AnnotationData => ({
   id,
@@ -41,8 +42,7 @@ const Boxes: React.FC<{ store: AnnotationStore; hasPreview: boolean }> = ({
   shown = annotationPreview.source.getSnapshot;
   handlers = useAnnotationDragHandlers({
     store,
-    samplesPerPixel: 480,
-    sampleRate: 48000,
+    axis: evenTime(480),
     duration: Infinity,
     linkEndpoints: true,
     preview: hasPreview ? annotationPreview : undefined,

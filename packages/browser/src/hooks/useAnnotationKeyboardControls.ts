@@ -30,13 +30,13 @@ import type {
   AnnotationStore,
   KeyBinding,
   KeyboardShortcut,
+  TimelineAxis,
 } from '@waveform-playlist/core';
 import {
   useAnnotationTabStopOptional,
-  useAudioSettingsOptional,
   useSongTempoSource,
   useShortcutsEditor,
-  useZoomOptional,
+  useTimelineAxisOptional,
 } from '../contexts/providerContexts';
 import { warnNoTempo } from '../utils/annotationBeatBased';
 
@@ -113,13 +113,11 @@ interface UseAnnotationKeyboardControlsOptions {
    */
   onPlay?: (annotation: AnnotationData) => void;
   /**
-   * Samples per pixel, for the scroll position. Defaults to the zoom of the
-   * provider above (either provider); pass it when the hook is used outside
-   * one.
+   * Where the annotations are drawn, for the scroll position. Defaults to the axis of
+   * the provider above (`useTimelineAxis()`, either provider); pass it when the hook is
+   * used outside one.
    */
-  samplesPerPixel?: number;
-  /** Sample rate, for the scroll position. Defaults to the provider's. */
-  sampleRate?: number;
+  axis?: TimelineAxis;
 }
 
 /**
@@ -213,8 +211,7 @@ export function useAnnotationKeyboardControls({
   shortcuts: shortcutMap,
   getScrollContainers,
   onPlay,
-  samplesPerPixel: samplesPerPixelProp,
-  sampleRate: sampleRateProp,
+  axis: axisProp,
 }: UseAnnotationKeyboardControlsOptions) {
   // Called on every render, with a stand-in when there is no store.
   // Wrapped, so a store whose methods use `this` keeps working.
@@ -231,14 +228,9 @@ export function useAnnotationKeyboardControls({
   const stored = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const annotations = stored;
 
-  // The scroll position needs samplesPerPixel/sampleRate. Prefer explicit
-  // options; otherwise read them from the provider's contexts (either
-  // provider renders them). The optional readers
-  // return null instead of throwing, so this hook is safe outside a provider.
-  const audioSettings = useAudioSettingsOptional();
-  const zoom = useZoomOptional();
-  const samplesPerPixel = samplesPerPixelProp ?? zoom?.samplesPerPixel;
-  const sampleRate = sampleRateProp ?? audioSettings?.sampleRate;
+  // The optional reader returns null instead of throwing: safe outside a provider.
+  const providerAxis = useTimelineAxisOptional();
+  const axis = axisProp ?? providerAxis;
 
   const activeIndex = useMemo(() => {
     if (!activeAnnotationId) return -1;
@@ -256,13 +248,13 @@ export function useAnnotationKeyboardControls({
   const scrollToAnnotation = useCallback(
     (annotationId: string) => {
       const containers = getScrollContainersRef.current?.();
-      if (!containers || !samplesPerPixel || !sampleRate) return;
+      if (!containers || !axis) return;
 
       const annotation = annotations.find((a) => a.id === annotationId);
       if (!annotation) return;
 
-      const startPixel = (annotation.start * sampleRate) / samplesPerPixel;
-      const endPixel = (annotation.end * sampleRate) / samplesPerPixel;
+      const startPixel = axis.pixelAtSeconds(annotation.start);
+      const endPixel = axis.pixelAtSeconds(annotation.end);
       const annotationCenter = (startPixel + endPixel) / 2;
 
       for (const container of containers) {
@@ -278,7 +270,7 @@ export function useAnnotationKeyboardControls({
         }
       }
     },
-    [annotations, samplesPerPixel, sampleRate]
+    [annotations, axis]
   );
 
   const songTempo = useSongTempoSource();

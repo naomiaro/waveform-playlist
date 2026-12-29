@@ -1,17 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 
 /**
- * Scrolls so that the playhead is in the middle of the container. Whole
+ * Scrolls so that the playhead, at `pixelPosition`, is in the middle of the container. Whole
  * pixels: a fractional `scrollLeft` is rounded by the browser anyway, and not
  * always the same way from frame to frame, which shows as jitter.
  */
-export function centrePlayhead(
-  container: HTMLElement,
-  time: number,
-  sampleRate: number,
-  samplesPerPixel: number
-): void {
-  const pixelPosition = (time * sampleRate) / samplesPerPixel;
+export function centrePlayhead(container: HTMLElement, pixelPosition: number): void {
   container.scrollLeft = Math.round(Math.max(0, pixelPosition - container.clientWidth / 2));
 }
 

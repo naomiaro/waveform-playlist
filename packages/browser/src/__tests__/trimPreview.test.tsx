@@ -96,7 +96,7 @@ import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
   ArrangementContext,
   AudioSettingsContext,
-  ZoomContext,
+  TimelineAxisContext,
   TrimPreviewContext,
   useEngineRefs,
   useSelectedClipId,
@@ -123,6 +123,7 @@ import {
   moveEvent,
   type Boundary,
 } from './trimPreviewFixtures';
+import { drawnAt, evenTime } from './helpers/evenTime';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -459,8 +460,7 @@ describe('a trim previews in the view (#812)', () => {
       },
       't1',
       {
-        samplesPerPixel: SPP,
-        sampleRate: SAMPLE_RATE,
+        ...drawnAt(SPP, SAMPLE_RATE),
         tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
@@ -689,13 +689,12 @@ function renderHandlers(
     subscribe: () => () => {},
   };
   const view = { sampleRate: SAMPLE_RATE, mono: false };
-  const zoom = { samplesPerPixel: SPP, canZoomIn: false, canZoomOut: false };
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <ArrangementContext value={engine as unknown as Arrangement}>
       <AudioSettingsContext value={view}>
-        <ZoomContext value={zoom}>
+        <TimelineAxisContext value={evenTime(SPP, SAMPLE_RATE)}>
           <TrimPreviewContext value={handle}>{children}</TrimPreviewContext>
-        </ZoomContext>
+        </TimelineAxisContext>
       </AudioSettingsContext>
     </ArrangementContext>
   );

@@ -137,7 +137,7 @@ const CONTROLLED_AND_BOUND = [
 ] as const;
 
 // Entries that export nothing a consumer imports by name: a worker script.
-const NO_NAMED_EXPORTS = ['dawcore-spectrogram/worker/spectrogram.worker'];
+const NO_NAMED_EXPORTS = ['dawcore-spectrogram/worker/spectrogram.worker', 'dawcore/beats-axis'];
 
 // A subpath entry that offers part of its own package's main entry on a narrower
 // import: the same names, one package, so one owner. Not compared with that entry.

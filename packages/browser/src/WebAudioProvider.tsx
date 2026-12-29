@@ -23,6 +23,7 @@ import {
   type Fade,
   type MidiNoteData,
   type PixelAtBeat,
+  type TimelineAxisKind,
 } from '@waveform-playlist/core';
 import {
   DevicePixelRatioProvider,
@@ -34,7 +35,9 @@ import type { CreateAdapter } from './playout/createAdapter';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
 import { reportAdapterError } from './utils/reportAdapterError';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
+import { takeZoom } from './utils/axisSamples';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { drawnAxisKind } from './utils/timelineAxisProp';
 import type { PanLaw, PeakData, ClipId } from '@waveform-playlist/core';
 import type { AnnotationStore } from '@waveform-playlist/core';
 import {
@@ -89,8 +92,9 @@ export interface ClipPeaks {
   peaks: PeakData;
   /**
    * Where the clip starts on the timeline, in samples at the provider's rate
-   * (`useAudioSettings().sampleRate`): what the pixel math divides by
-   * `samplesPerPixel`. The clip itself holds seconds (`start`).
+   * (`useAudioSettings().sampleRate`). A whole number, but not with
+   * `timelineAxis={beatsAxis}`, where a clip on a bar line is drawn on the line's
+   * pixel. The clip itself holds seconds (`start`).
    */
   startSample: number;
   /** How long the clip is on the timeline, in samples at the provider's rate. */
@@ -165,6 +169,7 @@ import {
   DisplaySettingsContext,
   TimelineContext,
   AudioSettingsContext,
+  TimelineAxisContext,
   ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
@@ -233,6 +238,14 @@ export interface WebAudioProviderProps {
    * starts at 1024, with a warning.
    */
   samplesPerPixel?: number;
+  /**
+   * What is spaced evenly along the timeline: time (core's `timeAxis`, the default),
+   * or the bars, with `timelineAxis={beatsAxis}` from `@waveform-playlist/core`. With
+   * even bars a clip is wider over a slower tempo, `samplesPerPixel` is the zoom at
+   * 120 bpm, and the clips of an audio track without a `timebase` keep their beat
+   * when the tempo changes. Anything else draws even time, with a warning.
+   */
+  timelineAxis?: TimelineAxisKind;
   zoomLevels?: number[]; // Array of zoom levels in samples per pixel (lower = more zoomed in)
   /**
    * Whether automatic scroll (the view keeps the playhead centred during
@@ -363,6 +376,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     mono = false,
     regeneratePeaks = false,
     samplesPerPixel: samplesPerPixelProp,
+    timelineAxis: timelineAxisProp,
     zoomLevels,
     automaticScroll = false,
     theme: userThemeProp,
@@ -499,6 +513,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     drawnSamplesPerPixel(samplesPerPixelProp, 'WebAudioProvider')
   );
   const zoomSamplesPerPixelRef = useRef(initialSamplesPerPixel);
+  const axisKind = drawnAxisKind(timelineAxisProp, 'WebAudioProvider');
   // A play that ran, or waited for this engine, has failed: no engine is
   // coming, and nothing starts by itself after a later build (maintainer, D3).
   const onBuildFailure = useCallback(() => playback.send({ type: 'playerFailed' }), [playback]);
@@ -529,6 +544,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     sampleRateProp,
     zoomLevels: stableZoomLevels,
     samplesPerPixelRef: zoomSamplesPerPixelRef,
+    audioTimebase: axisKind.timebase,
     seedEngine,
     onEngine,
     onEngineLeaves,
@@ -545,6 +561,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     zoomLevels: stableZoomLevels,
   });
   const { samplesPerPixel } = zoom;
+  // Where everything is drawn: made for the tempos of the song that is.
+  const musicalTime = useMusicalTime(arrangement);
+  const { tempos } = musicalTime;
+  const axis = useMemo(
+    () => axisKind.create({ tempos, sampleRate, samplesPerPixel }),
+    [axisKind, tempos, sampleRate, samplesPerPixel]
+  );
   const { masterVolume, setMasterVolume, masterVolumeRef } = useMasterVolume({
     engineRef,
     initialVolume: 1.0,
@@ -558,7 +581,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     selectionStartRef,
     selectionEndRef,
   } = useSelectionState({ engineRef });
-  // The committed zoom level for the animation loop. A zoom change keeps a
+  // The committed axis for the animation loop. A zoom change keeps a
   // point of the view in place: the hovering pointer, else the selection,
   // else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
@@ -569,11 +592,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     }),
     [selectionStartRef, selectionEndRef, visualTimeRef]
   );
-  const samplesPerPixelRef = useZoomAnchor({
+  const axisRef = useZoomAnchor({
     getScrollContainers,
     containerDocuments,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     getTimes: getZoomAnchorTimes,
   });
   const {
@@ -610,13 +632,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const musicalTime = useMusicalTime(arrangement);
   const view = useArrangementView(arrangement, {
-    samplesPerPixel,
-    sampleRate,
+    axis,
     mono,
     regeneratePeaks,
-    placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
+    isRateKnown: isSampleRateKnown,
   });
   const { tracks, duration } = view;
   const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
@@ -646,8 +666,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     preview: trimPreview,
     dragGuard,
     announcer,
-    samplesPerPixel,
-    sampleRate,
+    axis,
   });
   useLayoutEffect(() => {
     clipEditingRef.current = clipEditing;
@@ -723,7 +742,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     position: () =>
       playback.getSnapshot().kind === 'playing' ? getPlaybackTime() : currentTimeRef.current,
     sampleRate,
-    samplesPerPixel,
+    samplesPerPixel: takeZoom(axis, view.peaksOptions.zoom),
+    audioTimebase: axis.timebase,
     takesChanged,
     followTempo(moved) {
       followTempoWithSelection(moved);
@@ -802,8 +822,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       return {
         time,
         visualTime: Number.isFinite(audible) ? Math.max(0, audible) : 0,
-        sampleRate,
-        samplesPerPixel: samplesPerPixelRef.current,
+        axis: axisRef.current,
       };
     },
     refused(error) {
@@ -1107,79 +1126,83 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
                                             <AudioSettingsContext value={viewValue}>
                                               <DisplaySettingsContext value={settingsValue}>
                                                 <ZoomContext value={zoomValue}>
-                                                  <UndoRedoContext value={undoRedoValue}>
-                                                    <SelectedTrackIdContext
-                                                      value={selectedTrackIdValue}
-                                                    >
-                                                      <SelectedClipIdContext
-                                                        value={selectedClipIdValue}
+                                                  <TimelineAxisContext value={axis}>
+                                                    <UndoRedoContext value={undoRedoValue}>
+                                                      <SelectedTrackIdContext
+                                                        value={selectedTrackIdValue}
                                                       >
-                                                        <SelectedRowContext
-                                                          value={selectedTrackIdValue}
+                                                        <SelectedClipIdContext
+                                                          value={selectedClipIdValue}
                                                         >
-                                                          <LoopContext value={loopValue}>
-                                                            <AnnotationOptionsContext
-                                                              value={annotationOptionsValue}
-                                                            >
-                                                              <AnnotationsContext
-                                                                value={annotationsValue}
+                                                          <SelectedRowContext
+                                                            value={selectedTrackIdValue}
+                                                          >
+                                                            <LoopContext value={loopValue}>
+                                                              <AnnotationOptionsContext
+                                                                value={annotationOptionsValue}
                                                               >
-                                                                <IsPlayingContext
-                                                                  value={isPlayingValue}
+                                                                <AnnotationsContext
+                                                                  value={annotationsValue}
                                                                 >
-                                                                  <PlaybackPhaseContext
-                                                                    value={playbackPhaseValue}
+                                                                  <IsPlayingContext
+                                                                    value={isPlayingValue}
                                                                   >
-                                                                    <ActiveAnnotationContext
-                                                                      value={activeAnnotationValue}
+                                                                    <PlaybackPhaseContext
+                                                                      value={playbackPhaseValue}
                                                                     >
-                                                                      <AnnotationTabStopContext
+                                                                      <ActiveAnnotationContext
                                                                         value={
-                                                                          annotationTabStopValue
+                                                                          activeAnnotationValue
                                                                         }
                                                                       >
-                                                                        <CurrentTimeContext
-                                                                          value={currentTimeValue}
+                                                                        <AnnotationTabStopContext
+                                                                          value={
+                                                                            annotationTabStopValue
+                                                                          }
                                                                         >
-                                                                          <SelectionContext
-                                                                            value={selectionValue}
+                                                                          <CurrentTimeContext
+                                                                            value={currentTimeValue}
                                                                           >
-                                                                            <TrackReorderPreviewContext
-                                                                              value={
-                                                                                reorderPreviewValue
-                                                                              }
+                                                                            <SelectionContext
+                                                                              value={selectionValue}
                                                                             >
-                                                                              <MixerContext
-                                                                                value={mixerValue}
+                                                                              <TrackReorderPreviewContext
+                                                                                value={
+                                                                                  reorderPreviewValue
+                                                                                }
                                                                               >
-                                                                                <TimelineContext
-                                                                                  value={
-                                                                                    timelineValue
-                                                                                  }
+                                                                                <MixerContext
+                                                                                  value={mixerValue}
                                                                                 >
-                                                                                  <RecordingTrackContext
+                                                                                  <TimelineContext
                                                                                     value={
-                                                                                      editing.recordingTrack
+                                                                                      timelineValue
                                                                                     }
                                                                                   >
-                                                                                    {children}
-                                                                                  </RecordingTrackContext>
-                                                                                </TimelineContext>
-                                                                              </MixerContext>
-                                                                            </TrackReorderPreviewContext>
-                                                                          </SelectionContext>
-                                                                        </CurrentTimeContext>
-                                                                      </AnnotationTabStopContext>
-                                                                    </ActiveAnnotationContext>
-                                                                  </PlaybackPhaseContext>
-                                                                </IsPlayingContext>
-                                                              </AnnotationsContext>
-                                                            </AnnotationOptionsContext>
-                                                          </LoopContext>
-                                                        </SelectedRowContext>
-                                                      </SelectedClipIdContext>
-                                                    </SelectedTrackIdContext>
-                                                  </UndoRedoContext>
+                                                                                    <RecordingTrackContext
+                                                                                      value={
+                                                                                        editing.recordingTrack
+                                                                                      }
+                                                                                    >
+                                                                                      {children}
+                                                                                    </RecordingTrackContext>
+                                                                                  </TimelineContext>
+                                                                                </MixerContext>
+                                                                              </TrackReorderPreviewContext>
+                                                                            </SelectionContext>
+                                                                          </CurrentTimeContext>
+                                                                        </AnnotationTabStopContext>
+                                                                      </ActiveAnnotationContext>
+                                                                    </PlaybackPhaseContext>
+                                                                  </IsPlayingContext>
+                                                                </AnnotationsContext>
+                                                              </AnnotationOptionsContext>
+                                                            </LoopContext>
+                                                          </SelectedRowContext>
+                                                        </SelectedClipIdContext>
+                                                      </SelectedTrackIdContext>
+                                                    </UndoRedoContext>
+                                                  </TimelineAxisContext>
                                                 </ZoomContext>
                                               </DisplaySettingsContext>
                                             </AudioSettingsContext>

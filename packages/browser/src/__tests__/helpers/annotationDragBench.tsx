@@ -21,7 +21,7 @@ import {
   useEditorControls,
   useEngineRefs,
   usePlaybackControls,
-  useZoom,
+  useTimelineAxis,
 } from '../../contexts/providerContexts';
 import { useAnnotationDragHandlers } from '../../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../../hooks/useAnnotationKeyboardControls';
@@ -80,8 +80,7 @@ export async function mountDragBench({
     preview = annotationPreview.source.getSnapshot;
     const drawn = useAnnotationDragHandlers({
       store,
-      samplesPerPixel: useZoom().samplesPerPixel,
-      sampleRate: 48000,
+      axis: useTimelineAxis(),
       duration: Infinity,
       linkEndpoints,
       preview: hasPreview ? annotationPreview : undefined,
