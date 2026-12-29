@@ -42,9 +42,10 @@ export async function openBundleProbe(
       '@waveform-playlist/worklets': source('worklets'),
       '@dawcore/components': source('dawcore'),
       '@dawcore/transport': source('transport'),
+      '@dawcore/midi': source('dawcore-midi'),
     },
     // Optional peers of dawcore, imported when a page uses them.
-    external: ['@dawcore/wam', '@dawcore/faust', '@dawcore/midi'],
+    external: ['@dawcore/wam', '@dawcore/faust'],
     define: { 'process.env.NODE_ENV': '"development"' },
     bundle: true,
     // The worklets' URLs are made from `import.meta.url`.
