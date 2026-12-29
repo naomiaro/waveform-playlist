@@ -1,6 +1,6 @@
 # `<daw-midi-clip src>`: a clip that loads its notes from a MIDI file
 
-Status: draft for review. Nothing is built. The names are proposals until the maintainer has approved them. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
+Status: corrected after a first review (by reading, nothing run). Nothing is built. The names are proposals until the maintainer has approved them. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
 
 ## Goal
 
@@ -35,7 +35,7 @@ Not the goal: adding a whole song. `editor.loadMidi()` and `loadMidiTracks()` wi
 | How a file is parsed                            | `@dawcore/midi`; the arrangement is given a function        | `ArrangementSources`                        |
 | `src` and `midi-track` as written               | The element's attributes (the declaration, never rewritten) | The editor, once, when the clip enters      |
 
-Rejected: the element or the editor loads the file and then sets `midiNotes`. The arrangement would hold an empty clip that looks loaded. An Undo during the load could bring back the empty one, the length would be wrong until the notes came, and pending, failed and retry would need a second owner. React would have none of it.
+Rejected: the element or the editor loads the file and sets `midiNotes`, or adds the clip only once it is parsed. Either way the editor would own pending, failed and retry beside `sources`. The first also holds an empty clip that looks loaded; the second has no placeholder and holds no place on the track. React would have none of it.
 
 ## The data
 
@@ -45,29 +45,30 @@ interface LoadingMidiClip {
   readonly kind: 'midi';
   readonly id: ClipId;
   readonly src: ClipSource;
-  /** Which track of the file, from 0, counting those that have notes. Left out: see question 1. */
+  /** Which track of the file, from 0. */
   readonly midiTrack?: number;
-  // As on NewMidiClip, all optional; beats count before seconds
-  readonly start?;
-  duration?;
-  offset?: number;
-  readonly startBeat?;
-  durationBeats?;
-  offsetBeats?: number;
-  readonly name?;
-  color?: string;
-  readonly midiChannel?;
-  midiProgram?: number;
+  readonly start?: number;
+  readonly duration?: number;
+  readonly offset?: number;
+  readonly startBeat?: number;
+  readonly durationBeats?: number;
+  readonly offsetBeats?: number;
+  readonly name?: string;
+  readonly color?: string;
+  readonly midiChannel?: number;
+  readonly midiProgram?: number;
 }
 ```
 
-- The type of today's `LoadingClip` becomes `LoadingAudioClip`, and `LoadingClip` the union of both. `isLoadingClip` stays true for either; a new `isLoadingMidiClip` tells them apart by `kind: 'midi'`. `isMidiClip` stays "has notes".
-- `kind` is needed: a loading clip has neither notes nor audio, and its file name proves nothing.
-- `assertTrackKind` takes a loading MIDI clip on a MIDI track only.
-- On entry its given times become beats at the song's tempo, by the rules of `spanOfNew`. A later tempo change before the notes arrive keeps its beats. This makes `startBeat` a field here, while an audio loading clip's beat stays in `_places`.
-- When the file arrives, the clip becomes a `MidiClip` with the same id and the notes. `midiClipAt` works out its times. Without a length it ends with its last note, at least one quarter note long.
-- A clip with no known length holds only its start until then, as an audio one does. Notes that run into the next clip are cut where that one starts, with one warning. This cut is counted in beats.
-- The loaded clip does not keep `src`. Nothing reads it, and no state asks for the file again.
+- **The number counts what `loadMidi()` adds, in its order, not the tracks of the file.** The parser splits a track that has several channels or programs and leaves out those with no notes. The documentation and the error say so.
+- **One rule for the kind of a clip:** `clipKind` answers `'midi'` for a clip with notes and for a loading one with `kind: 'midi'`. Every branch on the kind of a held clip asks it. `isMidiClip` stays "has notes". The places that take "loading" for "audio" today:
+  - core: `clipKind`, `splitTrackByKind`, `assertTrackKind`
+  - engine: `_recomputeTimes`, `MidiClips.enter`, `_ingestLoading`, `timesOnBeat`, `fitArrivals`, `resolveLoadingClip`, `places.ts`, the "until its audio has loaded" warning
+  - dawcore: `_clipValues`, `_requestClipChange`, `_updateLoadingClip`, `clip-rehome.ts`, `_takeOverMovedClips`, `isMidiDescriptor`, `wrongFieldError`
+  - browser: `placeholderPeaks.ts`
+- **Its times are written by `clipOnSpan`, like those of a loaded MIDI clip, without the notes.** Its beats count, and `start` and `duration` in seconds are worked out again at each tempo change, in every state held. It does not use `_places`. With no length given it has no `duration`.
+- When the file arrives the clip becomes a `MidiClip` with the same id. Without a length it ends with its last note, at least one quarter note long. Notes that run into the next clip are cut where that one starts, in beats, with one warning.
+- The loaded clip does not keep `src`.
 
 ## Loading
 
@@ -81,7 +82,6 @@ interface LoadingMidiClip {
   /** The tracks of a file that have notes, in file order. */
   interface MidiSource {
     readonly tracks: readonly {
-      readonly name: string;
       readonly notes: readonly MidiNoteData[];
       readonly channel: number;
       readonly programNumber: number;
@@ -89,12 +89,11 @@ interface LoadingMidiClip {
   }
   ```
 
-- `@dawcore/midi` exports `loadMidiSource`, which fits it. A React app writes `useCreateArrangement({ loadMidiSource })`.
-- `<daw-editor>` supplies one that imports `@dawcore/midi` when it is first called, with the install hint of `loadMidi()` when the package is missing. An arrangement that a page hands in may have none. The editor attaches its own for as long as it follows that arrangement, as an engine attaches its decode context: `arrangement.attachMidiLoader(load)` returns a function that detaches. One given at creation counts first.
-- With no loader, a loading MIDI clip waits, as an audio one waits for a context.
-- One load per file, however many clips name it. Each clip takes its own track.
-- The MIDI files get a source loader of their own beside the audio one, with the same limits (`sourceTimeout`, `sourceStallTimeout`). `sources` lists both. It needs no audio context.
-- A file that one clip names as audio and another as MIDI is one entry in `sources` today. Proposal: it is pending while either is, and failed when either failed.
+- `@dawcore/midi` exports `loadMidiSource`, which fits it.
+- `<daw-editor>` gives one to the arrangement it creates itself. It imports `@dawcore/midi` when it is first called, through the import that `loadMidi()` uses. An arrangement that a page hands in brings its own, as in React.
+- With no loader the source fails at once, with a message that names the option. Waiting would keep the song from ever being ready.
+- **MIDI files load from when an engine is attached, and stop when it leaves, like audio,** although they need no audio context. `useCreateArrangement` promises that an arrangement without an engine fetches nothing (StrictMode makes two and drops one).
+- One load per file, however many clips name it. A second source loader beside the audio one, with the same limits. `sources` lists both. A file named by an audio clip and by a MIDI clip is pending while either is, and failed when either failed.
 
 ## What fails, and how
 
@@ -113,7 +112,10 @@ interface LoadingMidiClip {
 - `src` and `midi-track` (`midiTrack`) are read when the clip enters. A change on a live clip changes nothing, as for `<daw-audio-clip>`.
 - `midi-channel` and `midi-program` count before the file's. Without them the clip takes those of its track of the file.
 - While the file loads, `midiNotes` reads `null`. Afterwards it reads the notes and is live.
-- `midiNotes` set while the file loads: the clip becomes a loaded one with those notes and lets the file go, in one undo step.
+- `midiNotes` set while the file loads: the clip becomes a loaded one with those notes, in one undo step. An Undo brings back the loading clip, whose file is still wanted. `midiNotes = null` changes nothing.
+- A wrong `midi-track` is mended by taking the element out and adding one again: `retryTrack()` only loads a file again.
+- `<daw-track kind="midi" src="/song.mid">` makes one loading MIDI clip, as the shorthand does for audio. Today it is refused.
+- An instrument belongs to the track: its first clip with notes names it. Two clips of one `<daw-track>` play with one instrument, whatever their `midi-track`. The documentation says so.
 - Other edits on a loading clip do what they do on an audio one.
 - `name` stays empty when the page gives none; the track's name is shown.
 - Events, ready and announcements are those of an audio clip that loads.
@@ -126,12 +128,11 @@ A clip never gives the song the tempos of its file, also when the song has none.
 ## React
 
 - The arrangement does the work, so a loading MIDI clip in a track loads by itself.
-- Core gets `midiTrack({ src, midiTrack, … })` beside `audioTrack()`: see question 3.
 - `WebAudioProvider` draws a loading MIDI clip of known length as a loading clip without peaks, as `<daw-editor>` does.
 
 ## Tests
 
-- Engine: every state switches (undo, redo, an open transaction); one load for several clips; a tempo change, a neighbour's edit and a split of a neighbour while loading; the cut against the next clip, in beats; each failure and `retry`; a loader attached late, detached, and given at creation.
+- Engine: every state switches (undo, redo, an open transaction); one load for several clips; a tempo change, a neighbour's edit and a split of a neighbour while loading; the cut against the next clip, in beats; each failure and `retry`; no loader; no load before an engine is attached, and none left running when it leaves.
 - A seeded random sequence of edits, loads that settle out of order, undos and tempo changes, against a model.
 - dawcore: every row of both tables above; a move to another track and a reconnect while loading.
 - React: the provider draws it and becomes ready.
@@ -141,9 +142,13 @@ A clip never gives the song the tempos of its file, also when the song has none.
 
 One PR: core types, engine, `@dawcore/midi`, dawcore, React, documentation.
 
+## Documentation
+
+`COMPONENTS.md`, dawcore's README (attributes, "Upgrading") and notes, `web-components-migration.md`; `llm-reference.md`, `llms.txt`, the React upgrade guide (`LoadingClip` is in the stable release, so the union is a major for core); the READMEs of core, engine and `@dawcore/midi`; the engine's CLAUDE.md, whose line on the kind check describes an older one.
+
 ## Questions for the maintainer
 
-1. **A file with several tracks and no `midi-track`.** (a) All notes of the file in one clip; each note keeps its channel, but the clip has one program, that of the first track. (b) The clip fails and names the number of tracks. (c) The first track, silently. Proposal: (a), since `src` then plays the whole file.
-2. **The attribute's name and value.** `midi-track`, a number from 0 that counts only tracks with notes, in the order `loadMidi()` adds them. By name is not offered: names repeat and can be empty.
-3. **A React helper `midiTrack()`** in core, or only the loading clip written out.
-4. **The union.** `LoadingClip` for both kinds, with `LoadingAudioClip` for today's shape.
+1. **No `midi-track` given.** The first track (the attribute defaults to 0), or a failure when the file has more than one. Merging all is out: the parts would share the first one's instrument, and a file is loaded whole by `loadMidi()`.
+2. **The attribute's name:** `midi-track` or `source-track`. "MIDI track" already means a `<daw-track kind="midi">`.
+3. **The loader in React:** the app passes `loadMidiSource`, or `useCreateArrangement` imports `@dawcore/midi` itself, as `<daw-editor>` does, which makes it an optional peer of browser.
+4. **The types:** `LoadingClip` for both kinds with `LoadingAudioClip` for today's shape, or `LoadingClip` stays audio beside a separate `LoadingMidiClip`.
