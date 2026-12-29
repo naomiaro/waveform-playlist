@@ -1,6 +1,6 @@
-# `<daw-midi-clip src>`: a clip that loads its notes from a MIDI file
+# MIDI files in markup: `<daw-midi-clip src>` and `<daw-midi-file>`
 
-Status: corrected after a first review (by reading, nothing run). Nothing is built. The names are proposals until the maintainer has approved them. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
+Status: corrected after a first review (by reading, nothing run). Nothing is built. Approved (maintainer, 2026-12-28): `midi-track`; the first track with a warning that lists the tracks when none is given; a React app passes `loadMidiSource`; `LoadingClip` covers both kinds; an element for a whole file, in the same PR. The rest is a proposal. For #1234. Everything under "Today" was read in the source at 0a1ba8575; nothing was run.
 
 ## Goal
 
@@ -12,7 +12,15 @@ Status: corrected after a first review (by reading, nothing run). Nothing is bui
 
 The page declares a MIDI clip as it declares an audio clip. Both editors get the behaviour, since the arrangement owns it.
 
-Not the goal: adding a whole song. `editor.loadMidi()` and `loadMidiTracks()` with `addMidiTracks()` stay for that: they make a track per track of the file and can give the song its tempos.
+A page that does not know what is in the file adds all of it, one track per part:
+
+```html
+<daw-editor>
+  <daw-midi-file src="/song.mid"></daw-midi-file>
+</daw-editor>
+```
+
+The first part of this design is the clip. "The whole file" is the second.
 
 ## Today
 
@@ -82,6 +90,8 @@ interface LoadingMidiClip {
   /** The tracks of a file that have notes, in file order. */
   interface MidiSource {
     readonly tracks: readonly {
+      /** For messages. */
+      readonly name: string;
       readonly notes: readonly MidiNoteData[];
       readonly channel: number;
       readonly programNumber: number;
@@ -95,13 +105,19 @@ interface LoadingMidiClip {
 - **MIDI files load from when an engine is attached, and stop when it leaves, like audio,** although they need no audio context. `useCreateArrangement` promises that an arrangement without an engine fetches nothing (StrictMode makes two and drops one).
 - One load per file, however many clips name it. A second source loader beside the audio one, with the same limits. `sources` lists both. A file named by an audio clip and by a MIDI clip is pending while either is, and failed when either failed.
 
+## Which track
+
+- Without `midi-track` the clip plays track 0. When the file has several, one warning per clip lists them: `/song.mid has 3 tracks with notes: 0 "Piano", 1 "Bass", 2 "Drums". Set midi-track to choose one, or add them all with <daw-midi-file> or loadMidi().` In React the warning names `midiTrack` and `loadMidiTracks()`.
+- `midi-track="0"` written out gives no warning, nor does a file with one track.
+- A number the file does not have fails, with the same list.
+
 ## What fails, and how
 
 | Case                                            | Result                                                                                       |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | The file cannot be fetched or parsed            | The source fails; the clip stays, drawn failed; `daw-clip-error`; `retryTrack()` loads again |
 | `@dawcore/midi` is not installed                | The same, with the install hint as the error                                                 |
-| `midi-track` names no track of the file         | The clip cannot be made: failed, with how many tracks with notes the file has                |
+| `midi-track` names no track of the file         | The clip cannot be made: failed, with the list of the file's tracks                          |
 | The file has no notes                           | Failed: "has no notes"                                                                       |
 | `midi-track` is not a whole number of 0 or more | Ignored with a warning, as the other data numbers are                                        |
 | `src` and `midiNotes` both given                | The notes count and the file is not loaded, as `srcObject` counts before `src`. One warning  |
@@ -130,7 +146,26 @@ A clip never gives the song the tempos of its file, also when the song has none.
 - The arrangement does the work, so a loading MIDI clip in a track loads by itself.
 - `WebAudioProvider` draws a loading MIDI clip of known length as a loading clip without peaks, as `<daw-editor>` does.
 
+## The whole file: `<daw-midi-file>`
+
+It declares what `editor.loadMidi(src, { undoable: false })` does, and uses the same code.
+
+- **Attributes:** `src`; `start`, in seconds (`startTime` of `loadMidi()`); `musical-time`, `if-unset` (the default), `replace` or `keep`. All are read when the element's load starts. A change afterwards changes nothing, as on a clip.
+- **A direct child of `<daw-editor>`.** It draws nothing and makes no elements: its tracks are the arrangement's, as those of `loadMidi()` are.
+- **`trackIds`,** read-only: the tracks it added, empty until then. With them a page reaches the mix and the names (`editor.updateTrack()`).
+- **Events:** `daw-midi-file-ready` with what `loadMidi()` resolves to, and `daw-midi-file-error` with the error. Nothing of a failed file stays. To try again the page takes the element out and adds one.
+- **Place:** its tracks enter where the element is among the `<daw-track>`s, in the order of the file.
+- **Several files enter in document order,** whichever arrives first: one waits for those before it to settle. Which file gives the song its tempos then does not depend on the network.
+- **Tempo:** the approved rule. A song with no tracks takes what it has not set. A `<daw-track>` beside the element enters before the file has arrived, so the song keeps its own tempo then, and `musical-time="replace"` is the way to take the file's.
+- **The first ready waits for it,** as for a `loadMidi()` in progress.
+- **Taking the element out** takes its tracks out for good, out of the undo states too, as for a `<daw-track>`; while it loads, it cancels the load. A track the user removed (`editor.removeTrack()`) goes alone, as one undo step, and the element stays.
+- **Moving it inside the editor** changes nothing: the user may have ordered its tracks by then.
+- **An editor out of the page, or one that plays an arrangement handed in:** it waits, as a `<daw-track>` does. A load that a disconnect cut off starts again at the reconnect; one that was finished does not.
+- **React** has no such element, since its tracks are not declared in JSX: `addMidiTracks(arrangement, await loadMidiTracks(src))`.
+
 ## Tests
+
+- `<daw-midi-file>`: each point above; two files whose loads settle in the wrong order; removed, moved and disconnected while it loads and after; a failure among several.
 
 - Engine: every state switches (undo, redo, an open transaction); one load for several clips; a tempo change, a neighbour's edit and a split of a neighbour while loading; the cut against the next clip, in beats; each failure and `retry`; no loader; no load before an engine is attached, and none left running when it leaves.
 - A seeded random sequence of edits, loads that settle out of order, undos and tempo changes, against a model.
@@ -148,7 +183,6 @@ One PR: core types, engine, `@dawcore/midi`, dawcore, React, documentation.
 
 ## Questions for the maintainer
 
-1. **No `midi-track` given.** The first track (the attribute defaults to 0), or a failure when the file has more than one. Merging all is out: the parts would share the first one's instrument, and a file is loaded whole by `loadMidi()`.
-2. **The attribute's name:** `midi-track` or `source-track`. "MIDI track" already means a `<daw-track kind="midi">`.
-3. **The loader in React:** the app passes `loadMidiSource`, or `useCreateArrangement` imports `@dawcore/midi` itself, as `<daw-editor>` does, which makes it an optional peer of browser.
-4. **The types:** `LoadingClip` for both kinds with `LoadingAudioClip` for today's shape, or `LoadingClip` stays audio beside a separate `LoadingMidiClip`.
+1. The name `<daw-midi-file>`, with `start` and `musical-time`.
+2. A change of `src` on a loaded `<daw-midi-file>`: nothing, or its tracks are replaced (the user's edits to them go).
+3. An audio track beside a MIDI file in the markup: whether the file still gives the song its tempo without `musical-time="replace"`.
