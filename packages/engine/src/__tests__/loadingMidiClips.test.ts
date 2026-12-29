@@ -375,6 +375,24 @@ describe('while it loads', () => {
     expect(clipsOf(arrangement)[0].midiNotes).toEqual(PIANO.notes);
   });
 
+  it('is failed when the audio of the same file failed, before its notes are there', async () => {
+    const loads = heldLoads();
+    const arrangement = createArrangement({
+      loadMidiSource: loads.loadMidiSource,
+      loadSource: () => Promise.reject(new Error('no audio')),
+      tracks: [
+        track([loading('a')]),
+        { ...createTrack({ name: 'A' }), id: 'A', clips: [{ id: 'x', src: '/song.mid' }] },
+      ],
+    });
+    newEngine(arrangement);
+    await loads.flush();
+    expect(stateOf(arrangement)).toMatchObject({
+      status: 'failed',
+      error: { message: 'no audio' },
+    });
+  });
+
   it('is pending while either kind of a file is, and failed when either failed', async () => {
     const loads = heldLoads();
     let decoded: (buffer: AudioBuffer) => void = () => {};
