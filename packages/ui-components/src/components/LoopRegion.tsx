@@ -4,7 +4,32 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   isMainButtonPress,
+  isPastDragThreshold,
 } from '@waveform-playlist/core';
+
+/**
+ * Follows the mouse from a press at `startX` to its release, which is one last
+ * move: the drag ends where the mouse is let go, also when no `mousemove` told
+ * of that place. A release with no move before it, up to the drag threshold
+ * from the press, is a click and moves nothing.
+ */
+function followMouse(startX: number, onMove: (clientX: number) => void, onEnd: () => void): void {
+  let toldX: number | null = null;
+  const moveTo = (clientX: number) => {
+    toldX = clientX;
+    onMove(clientX);
+  };
+  const handleMouseMove = (event: MouseEvent) => moveTo(event.clientX);
+  const handleMouseUp = ({ clientX }: MouseEvent) => {
+    document.removeEventListener('mousemove', handleMouseMove);
+    document.removeEventListener('mouseup', handleMouseUp);
+    const isLastMove = toldX === null ? isPastDragThreshold(clientX - startX) : clientX !== toldX;
+    if (isLastMove) moveTo(clientX);
+    onEnd();
+  };
+  document.addEventListener('mousemove', handleMouseMove);
+  document.addEventListener('mouseup', handleMouseUp);
+}
 
 // Draggable marker handle for timescale area
 interface DraggableMarkerHandleProps {
@@ -159,8 +184,8 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
       dragStartX.current = e.clientX;
       dragStartPosition.current = marker === 'start' ? startPosition : endPosition;
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const delta = moveEvent.clientX - dragStartX.current;
+      const moveTo = (clientX: number) => {
+        const delta = clientX - dragStartX.current;
         const newPosition = dragStartPosition.current + delta;
 
         if (marker === 'start') {
@@ -174,14 +199,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
         }
       };
 
-      const handleMouseUp = () => {
-        setDraggingMarker(null);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo, () => setDraggingMarker(null));
     },
     [startPosition, endPosition, minPosition, maxPosition, onLoopStartChange, onLoopEndChange]
   );
@@ -199,8 +217,8 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
 
       const regionWidth = endPosition - startPosition;
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const delta = moveEvent.clientX - dragStartX.current;
+      const moveTo = (clientX: number) => {
+        const delta = clientX - dragStartX.current;
         let newStart = dragStartPosition.current + delta;
         let newEnd = dragStartEnd.current + delta;
 
@@ -217,14 +235,7 @@ export const LoopRegionMarkers: React.FC<LoopRegionMarkersProps> = ({
         onLoopRegionMove?.(newStart, newEnd);
       };
 
-      const handleMouseUp = () => {
-        setDraggingMarker(null);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo, () => setDraggingMarker(null));
     },
     [startPosition, endPosition, minPosition, maxPosition, onLoopRegionMove]
   );
@@ -337,8 +348,8 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
       // Set initial position (will be a point until dragged)
       onLoopRegionChange?.(clampedX, clampedX);
 
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const currentX = moveEvent.clientX - rect.left;
+      const moveTo = (clientX: number) => {
+        const currentX = clientX - rect.left;
         const clampedCurrentX = Math.max(minPosition, Math.min(maxPosition, currentX));
 
         const newStart = Math.min(createStartX.current, clampedCurrentX);
@@ -347,14 +358,7 @@ export const TimescaleLoopRegion: React.FC<TimescaleLoopRegionProps> = ({
         onLoopRegionChange?.(newStart, newEnd);
       };
 
-      const handleMouseUp = () => {
-        setIsCreating(false);
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      followMouse(e.clientX, moveTo, () => setIsCreating(false));
     },
     [minPosition, maxPosition, onLoopRegionChange]
   );

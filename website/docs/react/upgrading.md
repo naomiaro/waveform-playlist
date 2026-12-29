@@ -2917,9 +2917,9 @@ const longer: AnnotationAction = {
 
 ## A drag ends where the pointer is let go
 
-**Packages:** `@waveform-playlist/browser`.
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-The release of a drag is one last move, with its snap and limits: a clip, a clip's edge and an annotation's edge end at its position, as a selection did already, and a track is moved there before dnd-kit gives it its place. (A track dragged past another in one or two jumps with no pause can still go back, as before; seen in Playwright's Firefox, and in its WebKit also in a slower drag.) In v18 the pointer's way since the last frame was lost, so a fast drag ended too early, and one let go before its start was drawn was lost whole. A release more than 3 px from the press with no move before it is a drag now; up to 3 px it is a click, as before. Escape and a `pointercancel` take no position. A `DragDropProvider` of your own has the same with the sensors of `useDragSensors`.
+The release of a drag is one last move, with its snap and limits: a clip, a clip's edge and an annotation's edge end at its position, as a selection did already, and a track is moved there before dnd-kit gives it its place. (A track dragged past another in one or two jumps with no pause can still go back, as before; seen in Playwright's Firefox, and in its WebKit also in a slower drag.) In v18 the pointer's way since the last frame was lost, so a fast drag ended too early, and one let go before its start was drawn was lost whole. A release more than 3 px from the press with no move before it is a drag now; up to 3 px it is a click, as before. The loop region in the timescale does the same, its two markers, the region and a new one drawn on the ruler, also where you render `TimescaleLoopRegion` or `LoopRegionMarkers` yourself. Escape and a `pointercancel` take no position. A `DragDropProvider` of your own has the same with the sensors of `useDragSensors`.
 
 A clip drag also ends at once, as with Escape, when an `Activity` hides the `ClipInteractionProvider` around it. Before, it lasted until the provider was shown again, with the grabbing cursor over the page.
 
