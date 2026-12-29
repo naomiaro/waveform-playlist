@@ -88,6 +88,27 @@ test.describe(
       expect((await state(page)).bpm).toBeNull();
     });
 
+    test('<daw-midi-file musical-time="region"> plays at the tempo of the file in a song at 120', async ({
+      page,
+    }) => {
+      await openElements(
+        page,
+        `<daw-track name="Own"></daw-track><daw-midi-file src="${FILE}" start="8" musical-time="region"></daw-midi-file>`
+      );
+      await expect.poll(async () => (await state(page)).canPlay).toBe(true);
+      const song = await page.evaluate(() => {
+        const { editor } = window as unknown as {
+          editor: { arrangement: { musicalTime: { tempos: { beat: number; bpm: number }[] } } };
+        };
+        return editor.arrangement.musicalTime.tempos.map(({ beat, bpm }) => ({ beat, bpm }));
+      });
+      expect(song[0]).toEqual({ beat: 0, bpm: 120 });
+      expect(song[1].beat).toBe(16);
+      expect(Math.abs(song[1].bpm - 120)).toBeGreaterThan(1);
+      expect(song[song.length - 1].bpm).toBe(120);
+      expect(await inPage<number>(page, 'exported')).toBeGreaterThan(0.001);
+    });
+
     test('<daw-midi-file> adds the tracks of a file where it is, and moves them', async ({
       page,
     }) => {

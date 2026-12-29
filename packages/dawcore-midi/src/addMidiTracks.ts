@@ -1,6 +1,13 @@
-import { shownValue, tempoOf, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
-import { rememberStart, startOfFile } from './fileTime';
+import {
+  shownValue,
+  tempoOf,
+  type MusicalTime,
+  type NewMidiClip,
+  type NewTrack,
+} from '@waveform-playlist/core';
+import { SAME_PLACE, SAME_TEMPO, metersFrom, temposFrom } from './fileTime';
 import type { LoadedMidi } from './loadMidiTracks';
+import { withRegion, type FileStretch } from './tempoRegion';
 
 interface StepOptions {
   undoable?: boolean;
@@ -26,9 +33,12 @@ export interface MidiArrangement {
  *   the time signatures each on their own. One with tracks keeps its own.
  * - `'replace'`: any song takes both, in place of its own: 120 bpm or 4/4 where
  *   the file has none.
+ * - `'region'`: any song takes both only where the file plays, up to the end of the
+ *   bar its last note ends in, and has its own again after that. The time signatures
+ *   of the file only when it starts on a bar line of the song.
  * - `'keep'`: no song does.
  */
-export type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'keep';
+export type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'region' | 'keep';
 
 export interface AddMidiTracksOptions {
   /**
@@ -46,51 +56,63 @@ export interface AddMidiTracksOptions {
 
 type SongTime = Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>;
 
-const CHOICES: readonly unknown[] = ['ifUnset', 'replace', 'keep'];
+const CHOICES: readonly unknown[] = ['ifUnset', 'replace', 'region', 'keep'];
 
-/** The time a song has with a file loaded into it; null when it keeps its own. */
-function timeWith(song: SongTime, file: MusicalTime, choice: MidiMusicalTimeChoice) {
-  if (choice === 'keep') return null;
-  if (choice === 'replace') return file;
-  if (song.getTracks().length > 0) return null;
-  const own = song.musicalTime;
-  const takesTempos = own.tempos.length === 0 && file.tempos.length > 0;
-  const takesMeters = own.meters.length === 0 && file.meters.length > 0;
-  if (!takesTempos && !takesMeters) return null;
-  return {
-    tempos: takesTempos ? file.tempos : own.tempos,
-    meters: takesMeters ? file.meters : own.meters,
-  };
+type LoadedTime = Pick<LoadedMidi, 'tracks' | 'musicalTime'>;
+
+/** Where the clips of a file are, all with one start, and how far its notes go. */
+function stretchOf({ tracks }: LoadedTime): FileStretch {
+  const clips = tracks.flatMap((track) => track.clips) as readonly NewMidiClip[];
+  const { start, duration } = clips[0] ?? {};
+  const lengthBeats = clips.reduce(
+    (end, { midiNotes }) =>
+      (midiNotes ?? []).reduce(
+        (max, note) => Math.max(max, note.startBeat + note.durationBeats),
+        end
+      ),
+    0
+  );
+  return { start: Number.isFinite(start) ? start! : 0, lengthBeats, duration };
 }
 
-/**
- * Bpm. A MIDI file holds whole microseconds per beat, so a tempo comes back up to 0.0084
- * off (at 1000 bpm). Tempos further apart than this print as two numbers below.
- */
-const SAME_TEMPO = 0.01;
-/** Beats. A file is put on its own grid of beats, so it can start a hair before a tempo change of the song. */
-const SAME_PLACE = 0.01;
+/** The time a song has with a file loaded into it; null when it keeps its own. */
+function timeWith(
+  song: SongTime,
+  loaded: LoadedTime,
+  choice: MidiMusicalTimeChoice
+): MusicalTime | null {
+  const { musicalTime: file } = loaded;
+  const own = song.musicalTime;
+  if (choice === 'keep') return null;
+  if (choice === 'region') return withRegion(own, file, stretchOf(loaded));
+  const isReplaced = choice === 'replace';
+  if (!isReplaced && song.getTracks().length > 0) return null;
+  const takesTempos = isReplaced || (own.tempos.length === 0 && file.tempos.length > 0);
+  const takesMeters = isReplaced || (own.meters.length === 0 && file.meters.length > 0);
+  if (!takesTempos && !takesMeters) return null;
+  const { start } = stretchOf(loaded);
+  const tempos = takesTempos ? temposFrom(file, start) : own.tempos;
+  return { tempos, meters: takesMeters ? metersFrom(file, start, tempos) : own.meters };
+}
 
 /** A warning when a file sets a tempo where the song it is added to has another. */
-function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
+function warnOfOtherTempo(song: SongTime, loaded: LoadedTime): void {
   if (song.getTracks().length === 0) return;
   const inSong = tempoOf(song.musicalTime);
-  // Where the notes are in the song: a `start` is in seconds, and has moved the file's
-  // tempos at the file's own tempo.
-  const { start, beats } = startOfFile(file);
-  const startBeat = inSong.secondsToBeat(start);
+  const startBeat = inSong.secondsToBeat(stretchOf(loaded).start);
   const isPlayedAt = (beat: number, bpm: number) =>
     [beat, beat + SAME_PLACE].some((at) => Math.abs(inSong.bpmAt(at) - bpm) <= SAME_TEMPO);
-  const other = (file?.tempos ?? [])
-    .map(({ beat, bpm }) => ({ beat: startBeat + Math.max(0, beat - beats), bpm }))
+  const other = (loaded.musicalTime?.tempos ?? [])
+    .map(({ beat, bpm }) => ({ beat: startBeat + beat, bpm }))
     .find(({ beat, bpm }) => Number.isFinite(bpm) && !isPlayedAt(beat, bpm));
   if (!other) return;
   const shown = (bpm: number) => Number(bpm.toFixed(2));
   console.warn(
     `[waveform-playlist] a MIDI file is at ${shown(other.bpm)} bpm at beat ${shown(other.beat)} of the song ` +
       `it is added to, which plays at ${shown(inSong.bpmAt(other.beat))} there. Its notes follow the song. ` +
-      'musicalTime: \'replace\' (musical-time="replace" in HTML) gives the whole song the tempos of ' +
-      "the file; 'ifUnset' or 'keep' keeps those of the song without this warning"
+      'musicalTime: \'region\' (musical-time="region" in HTML) gives the song the tempos of the file ' +
+      "where the file plays, 'replace' the whole song; 'ifUnset' or 'keep' keeps those of the song " +
+      'without this warning'
   );
 }
 
@@ -99,24 +121,25 @@ function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
  * `options.musicalTime` says. The notes of the file follow the song's tempo either
  * way. `addMidiTracks` and `<daw-editor>`'s `loadMidi()` both ask here.
  *
+ * @param loaded what `loadMidiTracks` loaded: its clips say where the file is in the song.
  * @returns `false` when the song keeps its own; always `true` for `'replace'`.
  * @throws what `setMusicalTime()` throws: another tempo needs the song at rest.
- * @throws RangeError for a `musicalTime` that is none of the three.
+ * @throws RangeError for a `musicalTime` that is none of the four.
  */
 export function takeMidiTempos(
   arrangement: SongTime,
-  musicalTime: MusicalTime,
+  loaded: Pick<LoadedMidi, 'tracks' | 'musicalTime'>,
   options: AddMidiTracksOptions = {}
 ): boolean {
   const choice = options?.musicalTime ?? 'ifUnset';
   if (!CHOICES.includes(choice)) {
     throw new RangeError(
-      `[waveform-playlist] musicalTime must be 'ifUnset', 'replace' or 'keep', got ${shownValue(choice)}`
+      `[waveform-playlist] musicalTime must be 'ifUnset', 'replace', 'region' or 'keep', got ${shownValue(choice)}`
     );
   }
-  const time = timeWith(arrangement, musicalTime, choice);
+  const time = timeWith(arrangement, loaded, choice);
   if (!time) {
-    if (options?.musicalTime == null) warnOfOtherTempo(arrangement, musicalTime);
+    if (options?.musicalTime == null) warnOfOtherTempo(arrangement, loaded);
     return false;
   }
   arrangement.setMusicalTime(time, { undoable: options?.undoable !== false });
@@ -148,11 +171,9 @@ export function addMidiTracks(
   const before = arrangement.musicalTime;
   const held = new Set(arrangement.getTracks().map(({ id }) => id));
   let tookTempos = false;
-  // A copy of what was loaded (`structuredClone()`, from a worker) still says where its clips are.
-  rememberStart(loaded.musicalTime, loaded.tracks[0]?.clips[0]?.start);
   if (isOwnStep) arrangement.beginTransaction();
   try {
-    tookTempos = takeMidiTempos(arrangement, loaded.musicalTime, {
+    tookTempos = takeMidiTempos(arrangement, loaded, {
       undoable,
       musicalTime: options?.musicalTime,
     });

@@ -3141,7 +3141,7 @@ function loadMidiTracks(
 
 interface LoadedMidi {
   readonly tracks: readonly NewTrack[]; // One per MIDI track that has notes, in file order
-  readonly musicalTime: MusicalTime; // The file's tempos and time signatures; with a start, moved along with the clips
+  readonly musicalTime: MusicalTime; // The file's tempos and time signatures, in quarter notes from its own beginning, whatever the start
   readonly durationBeats: number; // Where the last note of the file ends, in quarter notes from its beginning
   readonly name: string; // From the file's header, or ''
 }
@@ -3190,7 +3190,7 @@ function addMidiTracks(
 
 function takeMidiTempos(
   arrangement: Pick<MidiArrangement, 'getTracks' | 'musicalTime' | 'setMusicalTime'>,
-  musicalTime: MusicalTime,
+  loaded: Pick<LoadedMidi, 'tracks' | 'musicalTime'>, // its clips say where the file is in the song
   options?: AddMidiTracksOptions
 ): boolean; // false when the song keeps its own; always true for 'replace'
 
@@ -3201,8 +3201,10 @@ interface AddMidiTracksOptions {
 
 // 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own
 // 'replace': any song takes both, in place of its own: 120 bpm or 4/4 where the file has none
+// 'region': any song takes both only where the file plays, up to the end of the bar its last note ends in; then its own tempo and time signature come back.
+//   The time signatures only when the file starts on a bar line of the song and the song's later ones stay on theirs (else one console warning)
 // 'keep': no song does
-type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'keep';
+type MidiMusicalTimeChoice = 'ifUnset' | 'replace' | 'region' | 'keep';
 
 // What addMidiTracks uses of an arrangement
 interface MidiArrangement {
@@ -3299,7 +3301,7 @@ Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls, with no `<
 class DawMidiFileElement extends LitElement {
   src: string; // attribute src
   start: number; // attribute start: where the file begins, in seconds (default 0)
-  musicalTime: 'ifUnset' | 'replace' | 'keep'; // attribute musical-time (default 'ifUnset')
+  musicalTime: 'ifUnset' | 'replace' | 'region' | 'keep'; // attribute musical-time (default 'ifUnset')
   readonly trackIds: readonly TrackId[]; // in the order of the file; empty until it has loaded
   retry(): void; // after a failure
 }

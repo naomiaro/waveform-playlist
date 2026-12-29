@@ -1417,7 +1417,7 @@ await editor.loadMidi('/midi/bridge.mid', { startTime: 30.0 });
 
 Created tracks are MIDI tracks (`kind="midi"`), drawn as piano rolls. Each track's clip carries `midiNotes` data for the piano-roll renderer. Track names are derived from the MIDI file (instrument name, channel, or GM program name).
 
-**Tempos:** a song with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default. The notes follow the song's tempo, since they are in quarter notes. The tempos are an undo step of their own, before the one of the tracks.
+**Tempos:** a song with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `options.musicalTime`: `'replace'` takes both in any song, `'region'` only where the file plays, up to the end of the bar its last note ends in, `'keep'` neither, `'ifUnset'` is the default. The notes follow the song's tempo, since they are in quarter notes. The tempos are an undo step of their own, before the one of the tracks.
 
 **Cleanup-on-failure:** if any of the N track creations fails, `loadMidi` removes all successfully-created tracks, with no undo step, before rejecting — the editor returns to its pre-call state. An abort of `options.signal` (or a swap of `editor.arrangement`) in any phase does the same and rejects with the signal's reason (#848).
 

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadMidiTracks, parseMidiFile } from '../src';
+import type { MusicalTime } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
+import { addMidiTracks, loadMidiTracks, parseMidiFile } from '../src';
 import { exampleFile, midiBytes } from './helpers';
 
 afterEach(() => vi.restoreAllMocks());
@@ -103,63 +105,63 @@ describe('the tempos and time signatures of a file', () => {
 });
 
 describe('a start', () => {
-  const load = (file: Parameters<typeof midiBytes>[0], start?: number) =>
+  type File = Parameters<typeof midiBytes>[0];
+  const load = (file: File, start?: number) =>
     loadMidiTracks(new Blob([midiBytes(file)]), { start });
+  /** The time of an empty song, or one with `own`, the file is added to. */
+  const added = async (file: File, start: number, own: Partial<MusicalTime> = {}) => {
+    const arrangement = createArrangement({ musicalTime: { tempos: [], meters: [], ...own } });
+    addMidiTracks(arrangement, await load(file, start));
+    return arrangement.musicalTime;
+  };
+  const FILE: File = {
+    tempos: [
+      [0, 60],
+      [480, 90],
+    ],
+    meters: [
+      [0, 2, 4],
+      [960, 3, 4],
+    ],
+  };
 
-  it('moves the tempos with the notes; the first one covers the time before them', async () => {
-    const { tracks, musicalTime } = await load(
-      {
-        tempos: [
-          [0, 60],
-          [480, 90],
-        ],
-        meters: [
-          [0, 2, 4],
-          [960, 3, 4],
-        ],
-      },
-      2
-    );
+  it('does not change what the file says', async () => {
+    const { tracks, musicalTime } = await load(FILE, 2);
     expect(tracks[0].clips[0].start).toBe(2);
-    expect(musicalTime.tempos.map(({ beat }) => beat)).toEqual([0, 2 + 1]);
-    expect(musicalTime.meters).toEqual([meter(0, 2, 4), meter(2 + 2, 3, 4)]);
+    expect(musicalTime).toEqual((await load(FILE)).musicalTime);
+    expect(musicalTime.tempos.map(({ beat }) => beat)).toEqual([0, 1]);
+    expect(musicalTime.meters).toEqual([meter(0, 2, 4), meter(2, 3, 4)]);
+  });
+
+  it('moves them with the notes in a song; the first one covers the time before them', async () => {
+    const { tempos, meters } = await added(FILE, 2);
+    expect(tempos.map(({ beat }) => beat)).toEqual([0, 2 + 1]);
+    expect(meters).toEqual([meter(0, 2, 4), meter(2 + 2, 3, 4)]);
+  });
+
+  it('moves the time signatures at the tempo of a song that keeps its own', async () => {
+    const { tempos, meters } = await added(FILE, 2, { tempos: [{ beat: 0, bpm: 120 }] });
+    expect(tempos.map(({ bpm }) => bpm)).toEqual([120]);
+    expect(meters).toEqual([meter(0, 2, 4), meter(4 + 2, 3, 4)]);
   });
 
   it('is on the grid of beats, so that both move by the same', async () => {
-    const { tracks, musicalTime } = await load(
-      {
-        tempos: [
-          [0, 60],
-          [480, 90],
-        ],
-      },
-      1.0000004
-    );
-    expect(tracks[0].clips[0].start).toBe(1);
-    expect(musicalTime.tempos[1].beat).toBe(2);
+    expect((await load(FILE, 1.0000004)).tracks[0].clips[0].start).toBe(1);
+    expect((await added(FILE, 1.0000004, { meters: [meter(0, 4, 4)] })).tempos[1].beat).toBe(2);
   });
 
   it('leaves time signatures out that it takes off the bar line, with one warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const file: Parameters<typeof midiBytes>[0] = {
-      tempos: [[0, 60]],
-      meters: [
-        [0, 4, 4],
-        [1920, 3, 4],
-      ],
-    };
-    expect((await load(file)).musicalTime.meters).toHaveLength(2);
+    expect((await added(FILE, 0)).meters).toHaveLength(2);
     expect(warn).not.toHaveBeenCalled();
-    expect((await load(file, 1)).musicalTime.meters).toEqual([]);
+    expect((await added(FILE, 1)).meters).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('left out, or less than half a unit: nothing moves', async () => {
-    const file: Parameters<typeof midiBytes>[0] = { tempos: [[0, 60]] };
     for (const start of [undefined, 0, 0.0000005]) {
-      const { tracks, musicalTime } = await load(file, start);
+      const { tracks } = await load({ tempos: [[0, 60]] }, start);
       expect(tracks[0].clips[0].start).toBe(0);
-      expect(musicalTime.tempos).toEqual([{ beat: 0, bpm: 60 }]);
     }
   });
 });

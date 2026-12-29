@@ -7,7 +7,7 @@ import { hostEditorOf } from '../utils/host-editor';
 import { MIDI_FILE_NUMBERS } from '../utils/number-specs';
 
 type MusicalTimeChoice = NonNullable<MidiLoadOptions['musicalTime']>;
-const CHOICES: readonly MusicalTimeChoice[] = ['ifUnset', 'replace', 'keep'];
+const CHOICES: readonly MusicalTimeChoice[] = ['ifUnset', 'replace', 'region', 'keep'];
 
 /** What the element asks its `<daw-editor>`. */
 interface MidiFileHost {
@@ -52,7 +52,8 @@ export class DawMidiFileElement extends LitElement {
 
   /**
    * Whether the song takes the tempos and time signatures of the file: `'ifUnset'`
-   * (a song with no tracks takes those it has not set), `'replace'` or `'keep'`.
+   * (a song with no tracks takes those it has not set), `'replace'`, `'region'` (only
+   * where the file plays) or `'keep'`.
    * Another value is ignored with a warning. Left out, a console warning says so when
    * the file sets a tempo where a song with tracks has another.
    */
@@ -63,7 +64,7 @@ export class DawMidiFileElement extends LitElement {
   set musicalTime(given: MusicalTimeChoice | null) {
     if (given != null && !CHOICES.includes(given)) {
       console.warn(
-        "[dawcore] <daw-midi-file>: musical-time must be 'ifUnset', 'replace' or 'keep', got " +
+        "[dawcore] <daw-midi-file>: musical-time must be 'ifUnset', 'replace', 'region' or 'keep', got " +
           `${shownValue(given)}; ignored`
       );
       return;

@@ -1,10 +1,11 @@
 import type { Midi } from '@tonejs/midi';
 import {
-  BEAT_UNITS_PER_QUARTER,
   beatOfUnits,
+  beatUnits,
   isValidTempo,
   meterChangesProblem,
   shownValue,
+  tempoOf,
   type MusicalTime,
 } from '@waveform-playlist/core';
 
@@ -60,54 +61,46 @@ export function musicalTimeOf({ header }: Midi): MusicalTime {
   });
 }
 
+/**
+ * Bpm. A MIDI file holds whole microseconds per beat, so a tempo comes back up to 0.0084
+ * off (at 1000 bpm). Tempos further apart than this print as two numbers with two decimals.
+ */
+export const SAME_TEMPO = 0.01;
+/** Beats. A file is put on its own grid of beats, so it can start a hair before a tempo change or a bar line of the song. */
+export const SAME_PLACE = 0.01;
+
 const movedBy =
   (beats: number) =>
   <T extends { readonly beat: number }>(entry: T): T =>
-    entry.beat === 0 ? entry : { ...entry, beat: entry.beat + beats };
+    entry.beat === 0
+      ? entry
+      : { ...entry, beat: beatOfUnits(beatUnits(entry.beat) + beatUnits(beats)) };
 
-const beatsPerSecond = ({ tempos }: MusicalTime): number => (tempos?.[0]?.bpm ?? DEFAULT_BPM) / 60;
-
-/** The beats of the file's first tempo in `start` seconds, on the grid of beats. */
-const beatsBefore = (time: MusicalTime, start: number): number =>
-  beatOfUnits(Math.round(start * beatsPerSecond(time) * BEAT_UNITS_PER_QUARTER));
-
-interface FileStart {
-  /** Seconds into the song. */
-  readonly start: number;
-  /** How far the file's tempos after the first were moved. */
-  readonly beats: number;
-}
-
-const AT_ZERO: FileStart = { start: 0, beats: 0 };
-/** By the object `startingAt` made: an app hands it on with the tracks. */
-const starts = new WeakMap<object, FileStart>();
-
-/** The clips that `time` came with start `start` seconds into the song: also for a copy of what `startingAt` made. */
-export function rememberStart(time: MusicalTime | undefined, start: number | undefined): void {
-  if (typeof time !== 'object' || time === null || !Number.isFinite(start)) return;
-  starts.set(time, { start: start!, beats: beatsBefore(time, start!) });
-}
-
-/** Where the clips of a file start whose time `startingAt` moved; at 0 for any other time. */
-export const startOfFile = (time: MusicalTime | undefined): FileStart =>
-  (time && starts.get(time)) ?? AT_ZERO;
+const secondsPerBeat = ({ tempos }: MusicalTime): number => 60 / (tempos[0]?.bpm ?? DEFAULT_BPM);
 
 /**
- * A file's time for clips that start `start` seconds into a song, and where that
- * is: its first tempo and time signature also cover the time before the clips.
- * The start is on the grid of beats, so that the tempos stay on the notes they
- * are for.
+ * `start` on the grid of beats at the file's first tempo, in seconds: the tempos of
+ * the file then stay on the notes they are for.
  */
-export function startingAt(
-  time: MusicalTime,
-  start: number
-): { readonly start: number; readonly musicalTime: MusicalTime } {
-  const beats = beatsBefore(time, start);
-  const musicalTime = withUsableMeters({
-    tempos: time.tempos.map(movedBy(beats)),
-    meters: time.meters.map(movedBy(beats)),
-  });
-  const moved = { start: beats / beatsPerSecond(time), musicalTime };
-  starts.set(musicalTime, { start: moved.start, beats });
-  return moved;
+export function startOnGrid(time: MusicalTime, start: number): number {
+  const beat = secondsPerBeat(time);
+  return beatOfUnits(beatUnits(start / beat)) * beat;
 }
+
+/**
+ * The tempos of a song that takes those of a file whose clips start at `start`
+ * seconds. The first one also covers the time before the clips.
+ */
+export const temposFrom = (time: MusicalTime, start: number): MusicalTime['tempos'] =>
+  time.tempos.map(movedBy(start / secondsPerBeat(time)));
+
+/** The same for the time signatures, in a song at `tempos`. Those it cannot count in are left out (one warning). */
+export const metersFrom = (
+  { meters }: MusicalTime,
+  start: number,
+  tempos: MusicalTime['tempos']
+): MusicalTime['meters'] =>
+  withUsableMeters({
+    tempos,
+    meters: meters.map(movedBy(tempoOf({ tempos }).secondsToBeat(start))),
+  }).meters;
