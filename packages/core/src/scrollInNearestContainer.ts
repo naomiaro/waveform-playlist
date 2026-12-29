@@ -20,7 +20,7 @@ export interface ScrollInNearestContainerOptions {
  * the reader. `scrollIntoView({ container: 'nearest' })` says the same, but a
  * browser without that option (Firefox 159) leaves it out without a word and
  * scrolls the page too. Unlike it: up and down only, and `scroll-padding` and
- * `scroll-margin` do not count. An element in no such container has the page
+ * `scroll-margin` count only in the scroll that `keepFocusInView` adds. An element in no such container has the page
  * as its container, which is scrolled then.
  *
  * Why `keepFocusInView`: the browser's own scroll to a focused element is not
