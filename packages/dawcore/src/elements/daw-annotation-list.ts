@@ -14,6 +14,7 @@ import {
   DEFAULT_ANNOTATION_WIDGET_LABEL,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  scrollInNearestContainer,
 } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
@@ -379,8 +380,7 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.active');
-      // happy-dom lacks scrollIntoView — guard.
-      (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
+      if (row) scrollInNearestContainer(row, { block: 'center' });
     });
   };
 
@@ -422,8 +422,7 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.playing');
-      // happy-dom lacks scrollIntoView — guard.
-      (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
+      if (row) scrollInNearestContainer(row, { block: 'center' });
     });
   }
 

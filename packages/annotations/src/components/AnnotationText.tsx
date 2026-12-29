@@ -20,6 +20,7 @@ import {
   isComposingKey,
   isContextMenuClick,
   updateAnnotationsIfValid,
+  scrollInNearestContainer,
 } from '@waveform-playlist/core';
 import styled from 'styled-components';
 import { defaultTheme } from '@waveform-playlist/ui-components';
@@ -524,11 +525,9 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   const scrollRowIntoView = useCallback(
     (row: HTMLDivElement | null) => {
       if (!row || !shouldScrollToActive) return;
-      row.scrollIntoView({
-        behavior: 'smooth',
-        block: scrollActivePosition,
-        container: scrollActiveContainer,
-      } as ScrollIntoViewOptions);
+      const options = { behavior: 'smooth', block: scrollActivePosition } as const;
+      if (scrollActiveContainer === 'all') row.scrollIntoView(options);
+      else scrollInNearestContainer(row, options);
     },
     [shouldScrollToActive, scrollActivePosition, scrollActiveContainer]
   );

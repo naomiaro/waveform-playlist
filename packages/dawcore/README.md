@@ -3168,6 +3168,24 @@ An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-bu
 
 Nothing to change in a page. For a button of your own whose repeat does harm, `@waveform-playlist/core` has the rule: `button.addEventListener('keydown', ignoreHeldEnter)`.
 
+### `<daw-annotation-list>` scrolls itself and not the page
+
+When an annotation is selected, or playback moves on to the next one, the list scrolls to its row. Before, the page scrolled as well, which put the list in the middle of the window and could move the timeline out of it. Now the page stays where it is, as with the React list. A list that does not scroll itself (`overflow-y: visible` set on it) still scrolls what does: the nearest element around it, or the page.
+
+**Find:** a page that counts on the list coming into view:
+
+```bash
+grep -rn "<daw-annotation-list" src
+```
+
+**Replace with:** nothing for most pages. To bring the list into view on a selection, scroll to it yourself:
+
+```js
+annotationTrack.addEventListener('daw-annotation-select', () => {
+  document.querySelector('daw-annotation-list').scrollIntoView({ block: 'nearest' });
+});
+```
+
 ### From 0.0.39 to 0.0.40
 
 The changes since 0.0.39.
