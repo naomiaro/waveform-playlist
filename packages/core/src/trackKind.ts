@@ -1,4 +1,5 @@
 import type { TrackId } from './ids';
+import { isLoadingMidiClip } from './types/clip';
 import type {
   ClipTrack,
   LoadingClip,
@@ -10,20 +11,21 @@ import type {
 } from './types';
 
 /**
- * What a clip is: MIDI when it carries `midiNotes` (an empty array included),
- * audio otherwise (decoded, or peaks-only before the decode finishes).
+ * What a clip is: MIDI when it carries `midiNotes` (an empty array included)
+ * or is still loading them (`kind: 'midi'`), audio otherwise (decoded, loading,
+ * or peaks only). The one rule for it, for a loaded clip and one that loads.
  */
-export function clipKind(clip: Pick<TrackClip, 'midiNotes'>): TrackKind {
-  return clip.midiNotes != null ? 'midi' : 'audio';
+export function clipKind(clip: TrackClip | LoadingClip | NewMidiClip): TrackKind {
+  return isMidiClip(clip) || isLoadingMidiClip(clip) ? 'midi' : 'audio';
 }
 
-/** `clipKind` as a type guard, also for a clip still loading (which is audio). */
+/** Whether a clip has notes: a MIDI clip that is still loading has none yet (`clipKind` tells what it is). */
 export function isMidiClip(clip: TrackClip | LoadingClip): clip is MidiClip;
 export function isMidiClip(
   clip: TrackClip | LoadingClip | NewMidiClip
 ): clip is MidiClip | NewMidiClip;
 export function isMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): boolean {
-  return clipKind(clip as TrackClip) === 'midi';
+  return (clip as Partial<TrackClip>).midiNotes != null;
 }
 
 /**
@@ -54,12 +56,10 @@ export function assertTrackKind(track: NewTrack): void {
         "\"; a track's kind is 'audio' or 'midi'."
     );
   }
-  const kindOf = (clip: NewTrack['clips'][number]): TrackKind =>
-    isMidiClip(clip) ? 'midi' : 'audio';
-  const stray = track.clips.find((clip) => kindOf(clip) !== kind);
+  const stray = track.clips.find((clip) => clipKind(clip) !== kind);
   if (!stray) return;
 
-  const strayKind = kindOf(stray);
+  const strayKind = clipKind(stray);
   const fix =
     track.kind === undefined
       ? "The track has no kind, which is read as 'audio': set kind: 'midi' on a track of MIDI clips."

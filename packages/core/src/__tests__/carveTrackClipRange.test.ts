@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { carveTrackClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
 import { loadingClipSpan } from '../loadingClipSpan';
-import type { AudioClip, LoadingClip } from '../types/clip';
+import type { AudioClip, LoadingAudioClip, LoadingClip } from '../types/clip';
 
 function loaded(id: string, start: number, duration: number): AudioClip {
   return {
@@ -16,7 +16,7 @@ function loaded(id: string, start: number, duration: number): AudioClip {
   } as AudioClip;
 }
 
-function loading(fields: Partial<LoadingClip> & { id: string }): LoadingClip {
+function loading(fields: Partial<LoadingAudioClip> & { id: string }): LoadingClip {
   return { src: `${fields.id}.mp3`, ...fields };
 }
 
