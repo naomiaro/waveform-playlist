@@ -8,7 +8,7 @@
  * in the editor's entry queue: it enters in one go, once the editor has an engine
  * and plays its own arrangement.
  */
-import type { TrackId } from '@waveform-playlist/core';
+import { sourceLabel, type TrackId } from '@waveform-playlist/core';
 import type { DawMidiFileElement } from '../elements/daw-midi-file';
 import type { DawMidiFileErrorDetail } from '../events';
 import { enterMidi, parseMidi } from './midi-loader';
@@ -111,10 +111,24 @@ export class MidiFiles {
     return this._host.elements().filter((el) => this._isOnItsWay(el)).length;
   }
 
+  /**
+   * The state of what the element declares now. Until a file is in, one that has
+   * another `src`, `start` or `musical-time` than was loaded is to be loaded anew;
+   * `changed()` hears of that a microtask late.
+   */
+  private _stateOf(el: DawMidiFileElement): FileState {
+    const state = this._states.get(el) ?? WAITING;
+    if (state.kind === 'waiting' || state.kind === 'entering' || state.kind === 'loaded') {
+      return state;
+    }
+    return isSame(state.declared, el) ? state : WAITING;
+  }
+
   /** One that has not announced itself yet counts too. */
   private _isOnItsWay(el: DawMidiFileElement): boolean {
-    const kind = this._states.get(el)?.kind ?? 'waiting';
-    return kind === 'waiting' ? el.src !== '' : kind !== 'loaded' && kind !== 'failed';
+    const { kind } = this._stateOf(el);
+    // A `src` that was removed, or that a page set to null or undefined, is none.
+    return kind === 'waiting' ? Boolean(el.src) : kind !== 'loaded' && kind !== 'failed';
   }
 
   /** An attribute changed. Until the file is in, it is loaded again as declared now. */
@@ -128,7 +142,7 @@ export class MidiFiles {
     if (isSame(state.declared, el)) return;
     if (state.kind === 'loaded' || state.kind === 'entering') {
       console.warn(
-        `[dawcore] <${MIDI_FILE_TAG}>: "${state.declared.src}" has loaded, so a change of src, ` +
+        `[dawcore] <${MIDI_FILE_TAG}>: "${sourceLabel(state.declared.src)}" has loaded, so a change of src, ` +
           'start or musical-time changes nothing. Remove the element and add a new one to load another file.'
       );
       return;
@@ -164,7 +178,11 @@ export class MidiFiles {
     if (!this._host.playsOwn()) return;
     const elements = this._host.elements();
     for (const el of elements) {
-      if (this._states.get(el)?.kind === 'waiting' && el.src) void this._load(el);
+      const state = this._states.get(el);
+      if (!state || this._stateOf(el).kind !== 'waiting') continue;
+      if ('ends' in state) state.ends.abort();
+      this._states.set(el, WAITING);
+      if (el.src) void this._load(el);
     }
     const next = elements.find((el) => this._isOnItsWay(el));
     const state = next && this._states.get(next);
@@ -214,12 +232,14 @@ export class MidiFiles {
       this._host.flush();
       result = await entered;
     } catch (error) {
-      if (!ends.signal.aborted) this._fail(el, declared, error);
+      if (ends.signal.aborted) return;
+      // An arrangement was handed in during the entry: the file waits, as any does then.
+      if (this._host.playsOwn()) this._fail(el, declared, error);
+      else this._states.set(el, WAITING);
       return;
     }
     if (ends.signal.aborted) return;
     setTracks('loaded', result.trackIds);
-    this.advance();
     el.dispatchEvent(
       new CustomEvent<MidiLoadResult>('daw-midi-file-ready', {
         bubbles: true,
@@ -227,12 +247,20 @@ export class MidiFiles {
         detail: result,
       })
     );
+    this.advance();
   }
 
   private _fail(el: DawMidiFileElement, declared: Declared, error: unknown): void {
+    if (!this._host.elements().includes(el)) {
+      // It has left an editor that is out of the page, which hears of it at its reconnect.
+      this.remove(el);
+      return;
+    }
     this._states.set(el, { kind: 'failed', declared });
-    this.advance();
-    console.warn(`[dawcore] <${MIDI_FILE_TAG}> "${declared.src}" failed to load: ${String(error)}`);
+    console.warn(
+      `[dawcore] <${MIDI_FILE_TAG}> "${sourceLabel(declared.src)}" failed to load: ${String(error)}`
+    );
+    // Before the next file is let in: a handler can give this one another `src`, or retry().
     el.dispatchEvent(
       new CustomEvent<DawMidiFileErrorDetail>('daw-midi-file-error', {
         bubbles: true,
@@ -240,6 +268,7 @@ export class MidiFiles {
         detail: { error },
       })
     );
+    this.advance();
   }
 }
 

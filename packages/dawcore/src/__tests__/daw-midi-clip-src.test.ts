@@ -293,6 +293,42 @@ describe('while it loads', () => {
     expect(clip.midiNotes).toEqual(FILE.tracks[0].notes);
   });
 
+  it.each([
+    ['a note with no start', [{ midi: 60 }]],
+    ['no list', 5],
+  ])('given notes that are none (%s) does what a clip with notes does', async (_, notes) => {
+    const outcomes: unknown[] = [];
+    for (const isLoading of [true, false]) {
+      const { editor, clip, seen } = await mounted(
+        inTrack('<daw-midi-clip src="/a.mid" midi-track="0"></daw-midi-clip>')
+      );
+      if (!isLoading) await arrive();
+      seen.length = 0;
+      warn.mockClear();
+      expect(() => (clip.midiNotes = notes as never)).not.toThrow();
+      // One that loaded is ready with the notes that are left.
+      const failed = seen.filter(({ type }) => type.endsWith('error'));
+      outcomes.push([failed.map(({ type }) => type), warnings().length, editor.canUndo]);
+      editor.remove();
+    }
+    expect(outcomes[0]).toEqual(outcomes[1]);
+  });
+
+  it('a new offset or length in seconds counts over the beats it had', async () => {
+    const { editor, clip } = await mounted(
+      inTrack('<daw-midi-clip src="/a.mid" midi-track="0" offset="1" duration="2"></daw-midi-clip>')
+    );
+    clip.offset = 0.5;
+    clip.duration = 1;
+    expect(held(editor)[0]).toMatchObject({
+      offset: 0.5,
+      offsetBeats: 1,
+      duration: 1,
+      durationBeats: 2,
+    });
+    expect([clip.offset, clip.duration]).toEqual([0.5, 1]);
+  });
+
   it('moves to another MIDI track, and is refused by an audio one', async () => {
     const { editor, clip } = await mounted(
       inTrack('<daw-midi-clip src="/a.mid" midi-track="0"></daw-midi-clip>') +

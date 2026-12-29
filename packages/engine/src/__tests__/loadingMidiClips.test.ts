@@ -192,6 +192,20 @@ describe('when it loads', () => {
     expect(loads.calls).toHaveLength(2);
   });
 
+  it('fetches nothing for an engine that is gone at once', async () => {
+    const loads = heldLoads();
+    const arrangement = createArrangement({
+      tracks: [track([loading('a')])],
+      loadMidiSource: loads.loadMidiSource,
+    });
+    newEngine(arrangement).dispose();
+    await loads.flush();
+    expect(loads.calls).toHaveLength(0);
+    newEngine(arrangement);
+    await loads.flush();
+    expect(loads.calls).toHaveLength(1);
+  });
+
   it('keeps the first ready back until the notes are there', async () => {
     const { arrangement, arrive } = await setup([loading('a')]);
     expect(arrangement.canPlay).toBe(false);
@@ -432,4 +446,115 @@ describe('while it loads', () => {
     await loads.flush();
     expect(stateOf(arrangement)?.status).toBe('loaded');
   });
+});
+
+describe('a loading clip of unknown length', () => {
+  const NEXT = {
+    id: 'next',
+    midiNotes: [note(0), note(5)],
+    startBeat: 8,
+    offsetBeats: 0,
+  } as NewMidiClip;
+
+  it.each([1, 60, 110, 120, 999])(
+    'holds its start at %s bpm: nothing goes over it',
+    async (bpm) => {
+      for (const edit of ['move', 'trim']) {
+        const next = edit === 'move' ? NEXT : { ...NEXT, offsetBeats: 40, midiNotes: [note(50)] };
+        const { arrangement, arrive } = await setup([loading('a', { startBeat: 2 }), next], bpm);
+        if (edit === 'move') arrangement.moveClip('next', -100_000);
+        else arrangement.trimClip('next', 'left', -100_000);
+        const [a, b] = clipsOf(arrangement).map(({ startBeat }) => beatUnits(startBeat!));
+        expect(b - a).toBe(1);
+        await arrive();
+        expect(beatUnits(clipsOf(arrangement)[0].durationBeats!)).toBe(1);
+        expect(() => arrangement.setTracks(arrangement.getTracks())).not.toThrow();
+      }
+    }
+  );
+});
+
+describe('what a loader gives', () => {
+  it('has the notes a clip can hold, as a clip given with notes', async () => {
+    const { arrangement, arrive } = await setup([loading('a')]);
+    await arrive({ tracks: [{ ...PIANO, notes: [note(0), note(1, 0), note(NaN), note(3)] }] });
+    expect(clipsOf(arrangement)[0].midiNotes).toEqual([note(0), note(3)]);
+    const said = warnings().length;
+    expect(said).toBe(2);
+    arrangement.updateTrack('M', (t) => ({
+      ...t,
+      clips: t.clips.map((clip) => ({ ...clip, name: 'Other' })),
+    }));
+    expect(clipsOf(arrangement)[0].midiNotes).toEqual([note(0), note(3)]);
+    expect(warnings()).toHaveLength(said);
+  });
+
+  it.each([
+    ['null', null],
+    ['a list', [PIANO]],
+    ['a track with no list of notes', { tracks: [{ name: 'Piano' }] }],
+    ['no track', { tracks: [null] }],
+  ])('%s fails the source, and the song goes on', async (_, file) => {
+    const { arrangement, arrive, flush } = await setup([loading('a')]);
+    await arrive(file as unknown as MidiSource);
+    const state = stateOf(arrangement);
+    expect(state?.status).toBe('failed');
+    expect(state?.error?.message).toContain('loadMidiSource gave no MIDI file for /song.mid');
+    expect(arrangement.canPlay).toBe(true);
+    arrangement.addTrack(track([], 'Other'));
+    await flush();
+    expect(arrangement.getTracks()).toHaveLength(2);
+    expect(warnings()).toEqual([]);
+  });
+
+  it('too long for the limit of clip times fails it too, and the track can be edited', async () => {
+    const { arrangement, arrive } = await setup([
+      loading('a', { start: CLIP_TIME_LIMIT_SECONDS - 100 }),
+    ]);
+    await arrive({ tracks: [{ ...PIANO, notes: [note(0, 1e6)] }] });
+    expect(stateOf(arrangement)?.error?.message).toMatch(/clip "a": the end .* must be less than/);
+    arrangement.updateTrack('M', (t) => ({ ...t, name: 'Other' }));
+    expect(arrangement.getTracks()[0].name).toBe('Other');
+  });
+});
+
+it('a clip from a file is held as one given with notes', async () => {
+  const { arrangement, arrive } = await setup([
+    loading('a', { duration: 2, gain: 3, fadeIn: { duration: 1 } } as object),
+    loading('b', { startBeat: 8 }),
+    // Cuts the one before it.
+    { id: 'c', midiNotes: [note(0)], startBeat: 10 } as NewMidiClip,
+  ]);
+  const whileLoading = arrangement.getTracks();
+  setBpm(arrangement, 60);
+  // Its seconds are of the tempo before: nobody changed them.
+  arrangement.setTracks(whileLoading);
+  expect(warnings()).toEqual([]);
+  await arrive();
+  expect(clipsOf(arrangement)[0]).not.toHaveProperty('gain');
+  expect(clipsOf(arrangement)[0]).not.toHaveProperty('fadeIn');
+  expect(clipsOf(arrangement)[1].durationBeats).toBe(2);
+  const before = arrangement.getTracks();
+  setBpm(arrangement, 90);
+  warn.mockClear();
+  arrangement.setTracks(before);
+  expect(warnings()).toEqual([]);
+});
+
+it('a start changed beside the beat of a clip that loads is not read, with the warning of a loaded one', async () => {
+  const { arrangement } = await setup([loading('a', { startBeat: 4 })]);
+  arrangement.updateTrack('M', (t) => ({
+    ...t,
+    clips: t.clips.map((clip) => ({ ...clip, start: 9 })),
+  }));
+  expect(clipsOf(arrangement)[0].startBeat).toBe(4);
+  expect(warnings()).toHaveLength(1);
+  expect(warnings()[0]).toContain('startBeat');
+  expect(warnings()[0]).not.toContain("timebase to 'seconds'");
+});
+
+it('an edit of a clip that loads says that its notes are awaited', async () => {
+  const { arrangement } = await setup([loading('a')]);
+  expect(arrangement.moveClip('a', 1)).toBe(0);
+  expect(warnings()[0]).toContain('cannot be edited until its notes have loaded');
 });

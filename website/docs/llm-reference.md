@@ -1296,7 +1296,7 @@ clipSourceSamples(clip, rate): { offsetSamples: number; durationSamples: number 
 // Each end is rounded from its own time and the length is their difference: clips that touch in seconds touch in samples.
 
 createTrack(options: { name: string; kind?: TrackKind /* default 'audio' */; timebase?: Timebase; clips?: readonly TrackClip[]; /* … */ }): ClipTrack;   // With NewMidiClips in clips (CreateNewTrackOptions): a NewTrack
-clipKind(clip): TrackKind;              // 'midi' when clip.midiNotes != null
+clipKind(clip): TrackKind;              // 'midi' for a clip with midiNotes, or a loading clip with kind: 'midi'
 trackKind(track): TrackKind;            // track.kind, or 'audio' when it is missing (plain JS)
 assertTrackKind(track): void;           // Throws when a clip is not of the track's kind
 assertTimebase(track): void;            // Throws a TypeError for a timebase that is none, and for 'seconds' on a MIDI track
@@ -1551,7 +1551,7 @@ interface SelectionTimeInputsProps {
 
 _From `@waveform-playlist/browser/web-audio`_
 
-`WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
+`WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `LoadMidiSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
 
 ```typescript
 function useCreateArrangement(
@@ -3196,7 +3196,7 @@ function takeMidiTempos(
 
 interface AddMidiTracksOptions {
   undoable?: boolean; // Default: undo steps, one for the tracks and, before it, one for the tempos when the song takes them. false: none
-  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'; left out, a song with tracks that keeps another tempo than the file's warns in the console. Another value throws a RangeError
+  musicalTime?: MidiMusicalTimeChoice; // Default 'ifUnset'; left out, a console warning says so when the file sets a tempo where a song with tracks has another. Another value throws a RangeError
 }
 
 // 'ifUnset': a song with no tracks takes the tempos and the time signatures it has not set, each on their own; one with tracks keeps its own
@@ -3268,7 +3268,7 @@ interface MidiLoadOptions {
   signal?: AbortSignal;                        // Cancels the fetch, the parse and the addTrack waits (a swap of editor.arrangement aborts too); rejects with its reason, the tracks added are taken out, no undo step
   stallTimeout?: number;                       // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit); a stall rejects with an Error named 'TimeoutError' and adds no tracks. A File is not timed
   undoable?: boolean;                          // Left out: one undo step for all the call's tracks and, before it, one for the tempos when the song takes them (a user's load). false: no step, for content the page loads itself (no clearHistory() needed)
-  musicalTime?: MidiMusicalTimeChoice;         // Whether the song takes the file's tempos and time signatures, as for addMidiTracks (default 'ifUnset')
+  musicalTime?: MidiMusicalTimeChoice;         // Whether the song takes the file's tempos and time signatures, as for addMidiTracks, the warning included (default 'ifUnset')
 }
 
 interface MidiLoadResult {
@@ -3401,6 +3401,7 @@ interface CreateArrangementOptions {
   musicalTime?: MusicalTime; // The first tempos and time signatures. Default: none set (120 bpm, 4/4)
   undoLimit?: number; // Maximum number of undo steps (default 100)
   loadSource?: LoadSource; // How a clip's source becomes an AudioBuffer. Default: defaultLoadSource
+  loadMidiSource?: LoadMidiSource; // How a MIDI file a clip names becomes notes: loadMidiSource of @dawcore/midi. Without it such a clip fails
   // The two limits on a load, in milliseconds. Infinity: no limit; undefined or null: the default; any other
   // value that is not a number above 0 throws. A load that runs into one fails its source (status 'failed',
   // an Error whose name is 'TimeoutError'); retry(src) starts it again. The wait for a decode context is not counted.
@@ -3416,6 +3417,20 @@ type LoadSource = (
     stallTimeout?: number; // the arrangement's sourceStallTimeout (ms); defaultLoadSource applies it
   }
 ) => Promise<AudioBuffer>;
+
+type LoadMidiSource = (
+  src: ClipSource,
+  context: { signal: AbortSignal; stallTimeout?: number }
+) => Promise<MidiSource>;
+interface MidiSource {
+  readonly tracks: readonly MidiSourceTrack[]; // those with notes; a clip's midiTrack counts them from 0
+}
+interface MidiSourceTrack {
+  readonly name: string;
+  readonly notes: readonly MidiNoteData[];
+  readonly channel: number;
+  readonly programNumber: number;
+}
 
 // fetch for a string, arrayBuffer() for a Blob or File, then audioContext.decodeAudioData. The signal is checked before
 // the work starts and after each await. Its own messages ('Failed to fetch <source>: <status> <statusText>',

@@ -259,7 +259,7 @@ describe('a song with tracks that keeps another tempo than the file', () => {
     const messages = await said(own, 90);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toContain('is at 90 bpm at beat 0');
-    expect(messages[0]).toContain(`plays at ${plays}.`);
+    expect(messages[0]).toContain(`plays at ${plays} there.`);
     expect(messages[0]).toContain("'replace'");
   });
 
@@ -280,7 +280,50 @@ describe('a song with tracks that keeps another tempo than the file', () => {
   it('is with two tempos that are close, printed as two numbers', async () => {
     const [message] = await said(90, 90.02);
     expect(message).toContain('is at 90.02 bpm');
-    expect(message).toContain('plays at 90.');
+    expect(message).toContain('plays at 90 there.');
+  });
+
+  /** A song at 120 bpm that goes to 90 at beat 8 (4 s), and what is said of a file added at `start`. */
+  const saidAt = async (start: number, tempos: [number, number][]) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+    const song = [
+      { beat: 0, bpm: 120 },
+      { beat: 8, bpm: 90 },
+    ];
+    arrangement.setMusicalTime({ tempos: song, meters: [] });
+    const file = new Blob([midiBytes({ tempos })]);
+    warn.mockClear();
+    addMidiTracks(arrangement, await loadMidiTracks(file, { start }));
+    return warn.mock.calls.map(([message]) => String(message));
+  };
+
+  it('is judged where the notes are in the song, with a start too', async () => {
+    expect(await saidAt(4, [[0, 90]])).toEqual([]);
+    const [here] = await saidAt(4, [[0, 120]]);
+    expect(here).toContain('is at 120 bpm at beat 8 of the song it is added to, which plays at 90');
+    const [later] = await saidAt(3, [
+      [0, 120],
+      [960, 120],
+      [1920, 100],
+    ]);
+    expect(later).toContain('is at 120 bpm at beat 8 ');
+  });
+
+  it('never makes a load fail that plain JavaScript gives no tempos, or tempos that are none', async () => {
+    const { tracks } = await at(120);
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120));
+    addMidiTracks(arrangement, { tracks } as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(2);
+    const tempos = [
+      { beat: 0, bpm: '100' },
+      { beat: 1, bpm: null },
+    ];
+    const odd = { tracks: (await at(120)).tracks, musicalTime: { tempos, meters: [] } };
+    addMidiTracks(arrangement, odd as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(3);
   });
 
   it('is when only a later tempo of the file differs', async () => {

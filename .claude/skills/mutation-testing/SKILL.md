@@ -11,6 +11,7 @@ The `probes/mutate….py` scripts named below are not in the repository (skill `
 
 ## Running mutants
 
+- **Run the unbroken tests first, in the same script, and stop when they fail.** A run that already fails reports every mutant as killed: with one wrong new test in the filter, 14 mutants read as killed, and three of them survived once it was right.
 - **Mutation checks in bulk:** a small script that copies the file, applies one `perl -0pi -e 's/…/…/'`, refuses to continue when the file did not change (a mutation that silently did not apply looks like a test that caught nothing), runs the one test file, prints the failing test names and restores the file. Check `git status --short` for leftovers afterwards.
 - **vitest writes its `FAIL  <file> > <test name>` lines to stderr; stdout has only `× <test name>` lines.** A runner that looks for `FAIL` lines in stdout alone finds none and reports every mutant as surviving. Read both streams and the exit code, and count a non-zero exit with no failing name as a broken mutant, not a kill.
 - **Give each mutant only the test files that can see its source file** (40 s per mutant with 16 files, 3 s with the right 2 to 8; `probes/mutate687.py`, `BY_FILE`). Stop a run with `pkill -INT -f mutate…` so the `finally` restores the file; a background command is killed after 10 minutes without that.

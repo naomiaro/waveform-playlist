@@ -5,7 +5,7 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 ## Features
 
 - **Pure Web Components** — Works with vanilla HTML, React, Vue, Svelte, or any framework
-- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>` and `<daw-midi-clip>` elements define your timeline in HTML
+- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>` and `<daw-midi-file>` elements define your timeline in HTML
 - **Canvas waveforms** — Chunked rendering with virtual scrolling for large timelines
 - **Drag interactions** — Move clips, trim boundaries, split at playhead
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
@@ -200,7 +200,7 @@ With `@dawcore/midi` installed, a page declares a MIDI file as it declares an au
 </daw-editor>
 ```
 
-A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that have notes; without it the clip plays the first, and a warning lists the others by number and name:
+A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that have notes; without it the clip plays the first, and, when there are several, a warning lists them all by number and name:
 
 ```html
 <daw-track kind="midi" name="Bass">
@@ -208,7 +208,7 @@ A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that h
 </daw-track>
 ```
 
-`<daw-midi-file>` gives a song with no other track the tempos of the file. Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. A console warning tells you when the two differ and no `musical-time` is written. A clip never sets the tempo.
+`<daw-midi-file>` gives a song with no other track the tempos of the file, unless the song has its own (`bpm` on the editor). Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file. With no `musical-time` written, a console warning says so when the file sets another tempo. A clip never sets the tempo.
 
 ### MIDI clips from a script
 
@@ -639,7 +639,7 @@ JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrange
 Methods:
 
 - Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`). During a take `pause()`, `stop()` and `togglePlayPause()` end and save it, and the playhead cannot be moved ([Recording](#recording))
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); `loadMidi` gives an editor with no tracks the tempos and time signatures of the file that it has not set, which is an undo step of its own before the tracks (`options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default; the notes follow the song's tempo), and resolves to `{ trackIds, musicalTime, durationBeats, name }`; the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); `loadMidi` gives an editor with no tracks the tempos and time signatures of the file that it has not set, which is an undo step of its own before the tracks (`options.musicalTime`: `'replace'` takes both in any song, `'keep'` neither, `'ifUnset'` is the default; left out, a console warning says so when the file sets a tempo where a song with tracks has another; the notes follow the song's tempo), and resolves to `{ trackIds, musicalTime, durationBeats, name }`; the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
 - Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
 - Screen readers: `announce(message, options?)` says a message of your own (`{ assertive: true }` interrupts: for failures only); the editor announces its edits, loads, stops, exports and takes itself
@@ -2582,7 +2582,7 @@ An editor with no tracks takes the tempos and the time signatures of the file, e
 
 - The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in beats from its beginning, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
 - The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
-- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default. Left out, a song with tracks that has another tempo than the file keeps it with a console warning; `'ifUnset'` or `'keep'` leaves the warning out.
+- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'keep'` neither, and `'ifUnset'` is the default. Left out, a console warning says so when the file sets a tempo where a song with tracks has another; `'ifUnset'` or `'keep'` leaves the warning out.
 - When the song would take another tempo than it has (120 when none is set) while the editor plays or records, the call rejects and adds nothing. A load that fails or is aborted puts the tempos back.
 - It needs `@dawcore/midi` 0.0.8.
 

@@ -52,6 +52,14 @@ describe('loadMidiSource', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('rejects with the reason of an abort while a Blob is read', async () => {
+    const ends = new AbortController();
+    const reason = new Error('gone');
+    const load = loadMidiSource(song(), { signal: ends.signal });
+    ends.abort(reason);
+    await expect(load).rejects.toBe(reason);
+  });
+
   it('names itself for a Blob that cannot be read', async () => {
     const blob = new Blob(['x']);
     blob.arrayBuffer = () => Promise.reject(new Error('disk'));

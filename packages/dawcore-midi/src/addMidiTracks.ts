@@ -1,4 +1,5 @@
 import { shownValue, tempoOf, type MusicalTime, type NewTrack } from '@waveform-playlist/core';
+import { startOfFile } from './fileTime';
 import type { LoadedMidi } from './loadMidiTracks';
 
 interface StepOptions {
@@ -72,16 +73,22 @@ const SAME_TEMPO = 0.01;
 function warnOfOtherTempo(song: SongTime, file: MusicalTime): void {
   if (song.getTracks().length === 0) return;
   const inSong = tempoOf(song.musicalTime);
-  const other = file.tempos.find(
-    ({ beat, bpm }) => Math.abs(inSong.bpmAt(beat) - bpm) > SAME_TEMPO
-  );
+  // Where the notes are in the song: a `start` is in seconds, and has moved the file's
+  // tempos at the file's own tempo.
+  const { start, beats } = startOfFile(file);
+  const startBeat = inSong.secondsToBeat(start);
+  const other = (file?.tempos ?? [])
+    .map(({ beat, bpm }) => ({ beat: startBeat + Math.max(0, beat - beats), bpm }))
+    .find(
+      ({ beat, bpm }) => Number.isFinite(bpm) && Math.abs(inSong.bpmAt(beat) - bpm) > SAME_TEMPO
+    );
   if (!other) return;
   const shown = (bpm: number) => Number(bpm.toFixed(2));
   console.warn(
-    `[waveform-playlist] a MIDI file is at ${shown(other.bpm)} bpm at beat ${shown(other.beat)}, where the ` +
-      `song it is added to plays at ${shown(inSong.bpmAt(other.beat))}. Its notes follow the song. ` +
-      'musicalTime: \'replace\' (musical-time="replace" in HTML) gives the song the tempos of the ' +
-      "file; 'ifUnset' or 'keep' keeps those of the song without this warning"
+    `[waveform-playlist] a MIDI file is at ${shown(other.bpm)} bpm at beat ${shown(other.beat)} of the song ` +
+      `it is added to, which plays at ${shown(inSong.bpmAt(other.beat))} there. Its notes follow the song. ` +
+      'musicalTime: \'replace\' (musical-time="replace" in HTML) gives the whole song the tempos of ' +
+      "the file; 'ifUnset' or 'keep' keeps those of the song without this warning"
   );
 }
 

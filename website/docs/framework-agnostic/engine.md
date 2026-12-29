@@ -634,8 +634,8 @@ A `src` is a URL string, a `Blob` or a `File`. A string is one source however ma
 #### What a loading clip is, and is not
 
 - It is copied on its way in, stays the same object through every operation on its track, keeps its place among the track's clips and is part of the undo steps. It has no `startBeat`; the arrangement keeps its beat beside it.
-- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one unit of the clip-time grid, a few nanoseconds), which nothing may cover.
-- It is an audio clip, whatever else it carries. `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` throw for a `kind: 'midi'` track that holds one, with the same error as for a MIDI track that holds a loaded audio clip, and change nothing.
+- It cannot be edited. `moveClip()`, `trimClip()` and `splitClip()` on it log a console warning (`… is still loading and cannot be edited until its audio has loaded`, or `its notes have loaded` for a MIDI clip) and change nothing; `getClipBounds()` returns `null` and `constrainTrimDelta()` returns `0`. A move or a trim of a loaded clip stops at its span: at its start or its end when its length is known (a `duration`, or `waveformData`); when it is not, the clip holds its start (one unit of the clip-time grid, a few nanoseconds), which nothing may cover.
+- It is an audio clip, or with `kind: 'midi'` a MIDI clip ([Loading MIDI files](#loading-midi-files)). `createArrangement({ tracks })`, `setTracks()`, `addTrack()` and `updateTrack()` throw for a track that holds one of the other kind, with the same error as for a loaded clip of the other kind, and change nothing.
 - An engine neither plays nor reports it. The tracks an adapter is sent and `getState().tracks` are each track without its loading clips, and `getState().duration` counts loaded clips only. Read `arrangement.getTracks()` to draw the clips that are still loading.
 - A change that leaves a track's loaded clips (the same objects in the same order) and its own fields other than the view fields as they were makes no adapter call for that track: adding, replacing or removing a loading clip, a change of a view field, and an undo or a redo of those. The `statechange` is still emitted. `engine.updateTrack(id)` with no track always sends.
 
@@ -647,7 +647,7 @@ A loaded clip that carries both `src` and `audioBuffer` (what `audioTrack({ src,
 
 #### When the audio arrives
 
-Every loading clip that names the source becomes an `AudioClip`:
+Every audio clip that names the source becomes an `AudioClip` (a MIDI clip becomes a `MidiClip`: [Loading MIDI files](#loading-midi-files)):
 
 - It keeps its `start`, `offset` and `duration` in seconds. Without a `duration` the clip runs from `offset` to the end of the audio, and its `sourceDuration` is the buffer's duration.
 - The clip keeps its `id`, and its `name`, `color`, `gain`, `fadeIn`, `fadeOut`, `waveformData` and `src`.
@@ -688,6 +688,8 @@ A source is `failed` in two cases:
 | The load failed: the fetch, the decode, or getting the audio context                                                                                                                                                                                                                     | No track changes; the clips stay loading clips                                                                                          | What the loader rejected with                                                                        | `arrangement.retry(src)` starts the load again. Nothing else does         |
 | A clip in the current tracks cannot be made from the audio: its `start`, `offset`, `duration` or `gain` is not a usable number, or a `fadeIn` or `fadeOut` is not an object with a usable `duration` and a `type` of core's `FADE_TYPES` (a `null` gain, fade or fade type is not given) | That clip stays a loading clip; other clips of the same source are loaded                                                               | An `Error` with the message `clip "<id>": <reason>`                                                  | When that clip is no longer in the current tracks. `retry()` does nothing |
 | Nothing of a clip's audio is left after its `offset` (the offset is at or past the end of the audio)                                                                                                                                                                                     | That clip is removed from every state that holds it, with a console warning; not an undo step, and a step that only added it is dropped | None: the source is not failed (`loaded` while another clip names it; otherwise it leaves `sources`) | Nothing to do                                                             |
+
+A MIDI clip is in the second case too when its file has no notes or no track of the number in `midiTrack`.
 
 For the second case, replace or remove the clip with `updateTrack()`: the failure is cleared at once. Only clips in the current tracks count, so an undo step that still holds the clip does not keep the failure, and an undo that brings the clip back brings the failure back.
 
@@ -767,7 +769,7 @@ const arrangement = createArrangement({
 - `midiTrack` counts the tracks of the file that have notes, from 0, in the order `loadMidiTracks()` gives them. Left out, the clip plays the first, with a warning that lists them when there are several.
 - The clip becomes a [`MidiClip`](#midi-clips) when the file arrives. With no length it ends with its last note, at least a quarter note long; notes that run into the next clip are cut there, with a warning.
 - The tempos of the file are not read. `loadMidiTracks()` and `addMidiTracks()` of `@dawcore/midi` add a whole file, with its tempos.
-- The file is in `sources`, and `retry()` and the limits below apply to it. It is `failed` when it cannot be read, has no notes or no track of that number, or when the arrangement has no `loadMidiSource`.
+- The file is in `sources`, and the limits below apply to it. It is `failed` when it cannot be read or when the arrangement has no `loadMidiSource`: `retry()` loads it again. It is `failed` too when it has no notes or no track of that number, which `retry()` does not change: replace or remove the clip.
 
 #### A load that takes too long
 

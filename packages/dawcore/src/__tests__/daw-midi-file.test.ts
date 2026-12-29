@@ -422,6 +422,95 @@ describe('a change of its attributes', () => {
     expect(names(editor)).toEqual(['Drums']);
   });
 
+  it.each([
+    ['start', '4'],
+    ['musical-time', 'keep'],
+  ])('%s changed while it loads, or once parsed, loads it as declared now', async (name, value) => {
+    for (const isParsed of [false, true]) {
+      const { editor, el } = await mounted(FILE, isParsed ? null : undefined);
+      const before = loads.length;
+      if (isParsed) await arrive('/a.mid');
+      el.setAttribute(name, value);
+      if (isParsed) {
+        // In the task that lets it in: Lit tells of the change a microtask later.
+        (editor as unknown as { adapter: unknown }).adapter = makeFakeAdapter().adapter;
+      }
+      await tick(6);
+      expect(names(editor)).toEqual([]);
+      expect(loads).toHaveLength(before + 1);
+      expect(loadOf('/a.mid').options.start).toBe(name === 'start' ? 4 : 0);
+      await arrive('/a.mid');
+      expect(names(editor)).toEqual(['Piano', 'Bass']);
+      expect(bpm(editor)).toBe(name === 'start' ? 90 : 120);
+      editor.remove();
+    }
+  });
+
+  it.each([[null], [undefined], ['']])(
+    'a src set to %s is none: the editor can play and the next file enters',
+    async (none) => {
+      const { editor, el } = await mountedTwo();
+      const first = loadOf('/a.mid');
+      (el as { src: unknown }).src = none;
+      await tick(3);
+      expect(first.options.signal.aborted).toBe(true);
+      await arrive('/b.mid', file(['Drums']));
+      expect(names(editor)).toEqual(['Drums']);
+      expect(editor.canPlay).toBe(true);
+    }
+  );
+
+  it('a src attribute taken off is none too', async () => {
+    const { editor, el } = await mounted(FILE);
+    el.removeAttribute('src');
+    await tick(3);
+    expect(editor.canPlay).toBe(true);
+    expect(loads).toHaveLength(1);
+  });
+
+  it('made by the handler of its failure goes before the file after it', async () => {
+    const { editor, el } = await mountedTwo();
+    el.addEventListener('daw-midi-file-error', () => (el.src = '/c.mid'), { once: true });
+    await arrive('/b.mid', file(['Drums']));
+    loadOf('/a.mid').fail(new Error('404'));
+    await tick(6);
+    expect(names(editor)).toEqual([]);
+    expect(editor.canPlay).toBe(false);
+    await arrive('/c.mid');
+    expect(names(editor)).toEqual(['Piano', 'Bass', 'Drums']);
+    expect(bpm(editor)).toBe(90);
+  });
+
+  it('on the next file, made as the first one is ready, counts', async () => {
+    const { editor, el, files } = await mountedTwo();
+    const [, second] = [...editor.querySelectorAll('daw-midi-file')];
+    expect(files).toHaveLength(1);
+    el.addEventListener('daw-midi-file-ready', () => (second.src = '/c.mid'));
+    await arrive('/b.mid', file(['Drums']));
+    await arrive('/a.mid');
+    await tick(3);
+    expect(names(editor)).toEqual(['Piano', 'Bass']);
+    await arrive('/c.mid', file(['Strings']));
+    expect(names(editor)).toEqual(['Piano', 'Bass', 'Strings']);
+  });
+
+  it('names no query of a URL in its messages', async () => {
+    const signed = '<daw-midi-file src="https://a.test/a.mid?token=secret"></daw-midi-file>';
+    const { el } = await mounted(signed);
+    loads[0].fail(new Error('404'));
+    await tick(3);
+    el.retry();
+    await tick(3);
+    loads[1].ok(file(['Piano']));
+    await tick(3);
+    el.start = 3;
+    await tick(3);
+    const said = warnings().filter((text) => text.includes('daw-midi-file'));
+    expect(said).toHaveLength(2);
+    expect(said.join()).toContain('a.mid');
+    expect(said.join()).not.toContain('secret');
+  });
+
   it('changes nothing once it has loaded, with a warning', async () => {
     const { editor, el } = await mounted(FILE);
     await arrive('/a.mid');
@@ -467,6 +556,25 @@ describe('an arrangement handed in', () => {
     await arrive('/b.mid', file(['Drums']));
     expect(names(editor)).toEqual(['Piano', 'Bass', 'Drums']);
   });
+
+  it.each([true, false])(
+    'gone again: a file changed in the same task loads as declared now (parsed: %s)',
+    async (isParsed) => {
+      const { editor, el } = await mounted(FILE);
+      editor.arrangement = createArrangement({ tracks: [] });
+      if (isParsed) await arrive('/a.mid');
+      const first = loadOf('/a.mid');
+      // The editor goes on before Lit tells of the change.
+      (editor as { arrangement: unknown }).arrangement = null;
+      el.src = '/b.mid';
+      await tick(3);
+      expect(first.options.signal.aborted).toBe(true);
+      expect(names(editor)).toEqual([]);
+      await arrive('/b.mid', file(['Drums']));
+      expect(names(editor)).toEqual(['Drums']);
+      expect(loads).toHaveLength(2);
+    }
+  );
 
   it('keeps its own tracks when the element goes', async () => {
     const { editor, el } = await mounted(FILE);
@@ -546,6 +654,18 @@ describe('while its tracks enter', () => {
     await isGoneFor(editor, el);
   });
 
+  it('a change of its attributes changes nothing, with the warning', async () => {
+    const { editor, el } = await mounted(FILE);
+    onFirstTrack(editor, () => {
+      el.src = '/b.mid';
+      (el as unknown as { performUpdate(): void }).performUpdate();
+    });
+    await arrive('/a.mid');
+    expect(names(editor)).toEqual(['Piano', 'Bass']);
+    expect(loads).toHaveLength(1);
+    expect(warnings().join()).toContain('"/a.mid" has loaded');
+  });
+
   it('a swap asked for meanwhile comes after all of them', async () => {
     const { editor, seen } = await mounted(FILE);
     const own = editor.arrangement;
@@ -558,6 +678,66 @@ describe('while its tracks enter', () => {
     expect(own.getTracks().map((t) => t.name)).toEqual(['Piano', 'Bass']);
     expect(seen).toEqual(['ready /a.mid 2']);
   });
+});
+
+it('a move into another editor takes its tracks there', async () => {
+  const { editor, el } = await mounted(FILE);
+  await arrive('/a.mid');
+  const other = await mounted(track('T'));
+  other.editor.append(el);
+  await tick(3);
+  await arrive('/a.mid');
+  expect(names(editor)).toEqual([]);
+  expect(names(other.editor)).toEqual(['T', 'Piano', 'Bass']);
+  expect(el.trackIds).toEqual(
+    other.editor.arrangement
+      .getTracks()
+      .map((t) => t.id)
+      .slice(1)
+  );
+});
+
+it('a move with moveBefore() announces the new place', async () => {
+  const { el } = await mounted(FILE);
+  const heard = vi.fn();
+  el.addEventListener('daw-midi-file-connected', heard);
+  el.connectedMoveCallback();
+  await tick();
+  expect(heard).toHaveBeenCalledTimes(1);
+});
+
+it('one that left an editor out of the page hears no failure of its load there', async () => {
+  const { editor, el } = await mounted(FILE);
+  const left = loadOf('/a.mid');
+  editor.remove();
+  const other = await mounted('');
+  other.editor.append(el);
+  await tick(3);
+  left.fail(new Error('404'));
+  await tick(3);
+  expect(other.seen).toEqual([]);
+  expect(warnings()).toEqual([]);
+  await arrive('/a.mid');
+  expect(names(other.editor)).toEqual(['Piano', 'Bass']);
+});
+
+it('an arrangement handed in as its first track enters makes it wait, and it loads again', async () => {
+  const { editor, seen } = await mounted(FILE);
+  const own = editor.arrangement;
+  const stop = own.subscribe(() => {
+    if (own.getTracks().length === 0) return;
+    stop();
+    editor.arrangement = createArrangement({ tracks: [] });
+  });
+  await arrive('/a.mid');
+  await tick(3);
+  expect(own.getTracks()).toEqual([]);
+  expect(seen).toEqual([]);
+  (editor as { arrangement: unknown }).arrangement = null;
+  await tick(3);
+  await arrive('/a.mid');
+  expect(names(editor)).toEqual(['Piano', 'Bass']);
+  expect(seen).toEqual(['ready /a.mid 2']);
 });
 
 it('a parsed file outlives a disconnect without an engine', async () => {

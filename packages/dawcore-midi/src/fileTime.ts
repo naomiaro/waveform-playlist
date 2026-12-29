@@ -65,6 +65,21 @@ const movedBy =
   <T extends { readonly beat: number }>(entry: T): T =>
     entry.beat === 0 ? entry : { ...entry, beat: entry.beat + beats };
 
+interface FileStart {
+  /** Seconds into the song. */
+  readonly start: number;
+  /** How far the file's tempos after the first were moved. */
+  readonly beats: number;
+}
+
+const AT_ZERO: FileStart = { start: 0, beats: 0 };
+/** By the object `startingAt` made: an app hands it on with the tracks. */
+const starts = new WeakMap<object, FileStart>();
+
+/** Where the clips of a file start whose time `startingAt` moved; at 0 for any other time. */
+export const startOfFile = (time: MusicalTime | undefined): FileStart =>
+  (time && starts.get(time)) ?? AT_ZERO;
+
 /**
  * A file's time for clips that start `start` seconds into a song, and where that
  * is: its first tempo and time signature also cover the time before the clips.
@@ -77,11 +92,11 @@ export function startingAt(
 ): { readonly start: number; readonly musicalTime: MusicalTime } {
   const beatsPerSecond = (time.tempos[0]?.bpm ?? DEFAULT_BPM) / 60;
   const beats = beatOfUnits(Math.round(start * beatsPerSecond * BEAT_UNITS_PER_QUARTER));
-  return {
-    start: beats / beatsPerSecond,
-    musicalTime: withUsableMeters({
-      tempos: time.tempos.map(movedBy(beats)),
-      meters: time.meters.map(movedBy(beats)),
-    }),
-  };
+  const musicalTime = withUsableMeters({
+    tempos: time.tempos.map(movedBy(beats)),
+    meters: time.meters.map(movedBy(beats)),
+  });
+  const moved = { start: beats / beatsPerSecond, musicalTime };
+  starts.set(musicalTime, { start: moved.start, beats });
+  return moved;
 }

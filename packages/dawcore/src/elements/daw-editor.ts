@@ -84,6 +84,7 @@ import {
   isDecidedPanLaw,
   clipKind,
   sourceLabel,
+  validMidiNotes,
   isLoadingClip,
   isLoadingMidiClip,
   isMidiClip,
@@ -4836,17 +4837,25 @@ export class DawEditorElement
     } catch (error) {
       // Times the arrangement refuses (a time at the limit, no length left):
       // nothing changes, and the page hears of it, as for an overlap.
-      console.warn('[dawcore] ' + String(error));
-      this.dispatchEvent(
-        new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
-          bubbles: true,
-          composed: true,
-          detail: { trackId, clipId, error },
-        })
-      );
+      this._reportClipRefusal(trackId, clipId, error, String(error));
       return false;
     }
     return true;
+  }
+  private _reportClipRefusal(
+    trackId: TrackId,
+    clipId: ClipId,
+    error: unknown,
+    message: string
+  ): void {
+    console.warn('[dawcore] ' + message);
+    this.dispatchEvent(
+      new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
+        bubbles: true,
+        composed: true,
+        detail: { trackId, clipId, error },
+      })
+    );
   }
   /**
    * A clip change that would make `clip` overlap another clip of its track
@@ -4865,14 +4874,7 @@ export class DawEditorElement
       track.clips
     );
     if (!error) return false;
-    console.warn('[dawcore] ' + error.message);
-    this.dispatchEvent(
-      new CustomEvent<DawClipErrorDetail>('daw-clip-error', {
-        bubbles: true,
-        composed: true,
-        detail: { trackId, clipId: clip.id, error },
-      })
-    );
+    this._reportClipRefusal(trackId, clip.id, error, error.message);
     return true;
   }
   /** Change a MIDI clip, one undo step. The values the arrangement holds already change nothing (#848). */
@@ -4945,7 +4947,15 @@ export class DawEditorElement
       return;
     }
     const { kind: _kind, src: _src, midiTrack: _midiTrack, ...rest } = next;
-    const loaded = midiClipAt({ ...rest, midiNotes }, songTempoOf(this._arrangement));
+    let loaded: MidiClip;
+    try {
+      // Checked before its length is worked out from them.
+      const notes = validMidiNotes(midiNotes);
+      loaded = midiClipAt({ ...rest, midiNotes: notes }, songTempoOf(this._arrangement));
+    } catch (error) {
+      this._reportClipRefusal(trackId, clip.id, error, String(error));
+      return;
+    }
     this._replaceClip(trackId, clip.id, loaded);
   }
   /** Change a loaded audio clip, one undo step. The values the arrangement holds already change nothing (#848). */

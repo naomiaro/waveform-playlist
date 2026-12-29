@@ -55,6 +55,7 @@ import {
   assertTimeLimit,
   isDecidedPanLaw,
   isLoadingClip,
+  clipKind,
   isLoadingMidiClip,
   isMidiClip,
   loadingClipSpan,
@@ -434,7 +435,8 @@ export class ArrangementImpl implements Arrangement {
     this._sources = new ArrangementSources(
       { audio: options.loadSource ?? defaultLoadSource, midi: options.loadMidiSource ?? null },
       () => this._onSourceSettled(),
-      { timeout, stallTimeout }
+      { timeout, stallTimeout },
+      this._midi
     );
     if (this._timeBase) this._sources.setEngineAttached(true);
     if (options.musicalTime != null) this.setMusicalTime(options.musicalTime);
@@ -1402,7 +1404,7 @@ export class ArrangementImpl implements Arrangement {
     const moves = noMappedClips();
     const change: PlaceChange = (clip, timebase) => {
       if (isMidiClip(clip)) return this._midi.at(clip, this.tempo);
-      if (isLoadingMidiClip(clip)) return loadingMidiClipAt(clip, this.tempo);
+      if (isLoadingMidiClip(clip)) return this._midi.loadingAt(clip, this.tempo);
       const beat = this._places.beatOf(clip);
       if (beat === undefined) return clip;
       return timebase === 'beats' ? this._onBeat(clip, beat) : this._onNearestBeat(clip, beat);
@@ -1582,7 +1584,7 @@ export class ArrangementImpl implements Arrangement {
             `[waveform-playlist] Clip "${clip.id}": its track is in beats, so its ${beatField} ${beats} ` +
               `${does} and the ${field} of ${seconds} s is ignored. Set ${beatField}, or leave it out to ` +
               (field === 'start' ? 'place the clip by its start' : 'give the length in seconds') +
-              (clip.midiNotes != null ? '' : ". Or set the track's timebase to 'seconds'") +
+              (clipKind(clip) === 'midi' ? '' : ". Or set the track's timebase to 'seconds'") +
               '. A clip object from before a tempo change has an old start'
           );
         }
@@ -1631,7 +1633,7 @@ export class ArrangementImpl implements Arrangement {
   private _ingestLoading(given: LoadingClip): LoadingClip {
     const clip = { ...given };
     // A MIDI clip has its beat as a field (`MidiClips.enter`).
-    if (isLoadingMidiClip(clip)) return clip;
+    if (isLoadingMidiClip(clip)) return this._midi.own(clip);
     const start = loadingClipSpan(clip)?.start;
     if (start !== undefined) this._places.set(clip, this._beatAt(start));
     return clip;

@@ -72,7 +72,7 @@ function MidiPlayer() {
 }
 ```
 
-The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) is the arrangement's first and waits only for audio sources: a provider mounted over the empty arrangement would be ready at once (or hold it with `arrangement.holdFirstReady()` while the file loads). For a `.mid` file the user drops later, call `addMidiTracks(arrangement, await loadMidiTracks(file))`: without `{ undoable: false }` an Undo takes it out again.
+The provider is rendered after the tracks are in because the playlist's [ready](/docs/react/guides/loading-audio#ready) is the arrangement's first and waits only for the files its clips name, which a call of `loadMidiTracks` is not: a provider mounted over the empty arrangement would be ready at once (or hold it with `arrangement.holdFirstReady()` while the file loads). For a `.mid` file the user drops later, call `addMidiTracks(arrangement, await loadMidiTracks(file))`: without `{ undoable: false }` an Undo takes it out again.
 
 `loadMidiTracks` takes no sample rate: notes are in quarter notes, which mean the same on every `AudioContext`.
 
@@ -109,7 +109,7 @@ The other options are `flatten` (merge all MIDI tracks of the file into one), `s
 | `'replace'`           | Any song takes both, in place of its own: 120 bpm or 4/4 where the file has none                                                                                                        |
 | `'keep'`              | None                                                                                                                                                                                    |
 
-The notes follow the song's tempo either way: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120. With no `musicalTime` in the options, a console warning says so when a song with tracks keeps a tempo other than the file's. Beside a recording of the same piece, pass `'replace'`; pass `'ifUnset'` or `'keep'` to keep the song's tempo without the warning. When you load with a `start`, the changes of the file are moved along at the file's own tempo, so in a song that keeps its tempo and takes the time signatures, those after the first can miss the bars of the notes: use `'replace'` or `'keep'` there.
+The notes follow the song's tempo either way: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120. With no `musicalTime` in the options, a console warning says so when the file sets a tempo where a song with tracks has another (time signatures are not compared). Beside a recording of the same piece, pass `'replace'`; pass `'ifUnset'` or `'keep'` to keep the song's tempo without the warning. When you load with a `start`, the changes of the file are moved along at the file's own tempo, so in a song that keeps its tempo and takes the time signatures, those after the first can miss the bars of the notes: use `'replace'` or `'keep'` there.
 
 - **Undo steps:** one for the tracks and, before it, one for the tempos when the song takes them. The first Undo takes the tracks out, also while the song plays. The next one brings back the tempos, and waits until nothing plays. `{ undoable: false }` makes no steps.
 - **All or nothing:** when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
@@ -128,7 +128,7 @@ import { createTrack } from '@waveform-playlist/core';
 const keys = createTrack({ name: 'Keys', kind: 'midi', clips: [midiClip] });
 ```
 
-The arrangement refuses a track whose clips do not match its kind, and a clip that is still loading (an audio clip naming its `src`) on a MIDI track. The throw reaches the caller: from the `useCreateArrangement` initializer it is a render error for an error boundary, from `arrangement.addTrack()` it is your handler's exception (see [Where Errors Land](/docs/react/guides/loading-audio#where-errors-land)).
+The arrangement refuses a track whose clips do not match its kind, and a clip that is still loading without `kind: 'midi'` on a MIDI track. The throw reaches the caller: from the `useCreateArrangement` initializer it is a render error for an error boundary, from `arrangement.addTrack()` it is your handler's exception (see [Where Errors Land](/docs/react/guides/loading-audio#where-errors-land)).
 
 ### Pre-Parsed Notes
 
@@ -270,7 +270,7 @@ The file runs on after the last clip until its last note has faded out. `<daw-ed
 
 ### Mixing MIDI and Audio Tracks
 
-MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo:
+MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo. `musicalTime: 'keep'` says that this is meant; `'replace'` takes the tempos of the file, for a recording of the same piece. With neither, a console warning says so when the file sets another tempo:
 
 ```tsx
 import { useEffect, useState } from 'react';
@@ -288,7 +288,9 @@ function useMixedArrangement() {
   useEffect(() => {
     const controller = new AbortController();
     loadMidiTracks('/music/song.mid', { signal: controller.signal })
-      .then((loaded) => addMidiTracks(arrangement, loaded, { undoable: false }))
+      .then((loaded) =>
+        addMidiTracks(arrangement, loaded, { undoable: false, musicalTime: 'keep' })
+      )
       .catch((err: unknown) => {
         // An abort (unmount, StrictMode's first run) is not an error
         if (!controller.signal.aborted)
@@ -334,7 +336,7 @@ npm install @dawcore/components @dawcore/midi
 </script>
 ```
 
-An editor with no tracks takes the tempos and time signatures of the file that it has not set (`bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4). The option `musicalTime` changes that, as [for `addMidiTracks`](#tempos-and-undo), and the notes follow the tempo of the editor. When the editor would take another tempo than it has while something plays, the call rejects and adds nothing: call `editor.stop()` first, or load the file before the user can press Play.
+An editor with no tracks takes the tempos and time signatures of the file that it has not set (`bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4). The option `musicalTime` changes that, as [for `addMidiTracks`](#tempos-and-undo), the warning included, and the notes follow the tempo of the editor. When the editor would take another tempo than it has while something plays, the call rejects and adds nothing: call `editor.stop()` first, or load the file before the user can press Play.
 
 ### API
 

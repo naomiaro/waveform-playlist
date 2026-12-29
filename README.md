@@ -263,14 +263,14 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 **Packages:**
 
-| Package                | Description                                                                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@dawcore/components`  | Lit Web Components for multi-track editing                                                                                                                      |
-| `@dawcore/transport`   | Native Web Audio transport — scheduling, looping, tempo automation, time signatures, metronome                                                                  |
-| `@dawcore/spectrogram` | Framework-agnostic spectrogram orchestrator, FFT worker pool, and color maps — used by `render-mode="spectrogram"`                                              |
-| `@dawcore/midi`        | Framework-agnostic MIDI parser (`parseMidiFile`, `parseMidiUrl`), `loadMidiTracks` and `addMidiTracks` — used by `editor.loadMidi()` and by React apps          |
-| `@dawcore/wam`         | Web Audio Modules (WAM 2.0) plugin hosting and generic parameter GUIs — used by `editor.addWamPlugin()` and the effects chain (optional peer, loaded on demand) |
-| `@dawcore/faust`       | In-browser Faust DSP → WAM 2.0 compilation — used by `editor.addFaustEffect()` (optional peer, loaded on demand)                                                |
+| Package                | Description                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@dawcore/components`  | Lit Web Components for multi-track editing                                                                                                                              |
+| `@dawcore/transport`   | Native Web Audio transport — scheduling, looping, tempo automation, time signatures, metronome                                                                          |
+| `@dawcore/spectrogram` | Framework-agnostic spectrogram orchestrator, FFT worker pool, and color maps — used by `render-mode="spectrogram"`                                                      |
+| `@dawcore/midi`        | Framework-agnostic MIDI parser (`parseMidiFile`, `parseMidiUrl`), `loadMidiTracks`, `addMidiTracks` and `loadMidiSource` — used by the web components and by React apps |
+| `@dawcore/wam`         | Web Audio Modules (WAM 2.0) plugin hosting and generic parameter GUIs — used by `editor.addWamPlugin()` and the effects chain (optional peer, loaded on demand)         |
+| `@dawcore/faust`       | In-browser Faust DSP → WAM 2.0 compilation — used by `editor.addFaustEffect()` (optional peer, loaded on demand)                                                        |
 
 Run the examples locally:
 

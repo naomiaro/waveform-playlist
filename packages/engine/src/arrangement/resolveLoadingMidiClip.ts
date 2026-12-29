@@ -1,7 +1,7 @@
 /**
  * A loading MIDI clip and its parsed file become a MIDI clip: the notes of one
- * track of the file, at the beats the loading clip has. Never throws: a clip
- * that cannot be made stays, and its source shows failed with the reason.
+ * track of the file, at the beats the loading clip has. Never throws, for a file
+ * that passed `assertMidiSource`: a clip that cannot be made stays, and its source shows failed with the reason.
  */
 
 import { beatOfUnits, beatUnits, sourceLabel } from '@waveform-playlist/core';
@@ -13,6 +13,16 @@ import type {
   NewMidiClip,
 } from '@waveform-playlist/core';
 import type { MidiSource } from './loadMidiSource';
+
+/** An app's own `loadMidiSource` can give anything: what is no file fails the source, with the reason. */
+export function assertMidiSource(file: unknown, src: ClipSource): asserts file is MidiSource {
+  const tracks: unknown = (file as Partial<MidiSource> | null | undefined)?.tracks;
+  if (Array.isArray(tracks) && tracks.every((track) => Array.isArray(track?.notes))) return;
+  throw new TypeError(
+    `loadMidiSource gave no MIDI file for ${sourceLabel(src)}: it must resolve to ` +
+      '{ tracks: [{ name, notes, channel, programNumber }] }'
+  );
+}
 
 const listOf = ({ tracks }: MidiSource): string =>
   tracks.map(({ name }, i) => `${i} "${name}"`).join(', ');

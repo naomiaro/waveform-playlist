@@ -106,6 +106,13 @@ So: the attribute is never refused, the element draws the default, and the prope
 
 For each state an element can be in (pending, live, detached, the container swapped out), what happens when the page: adds a child; removes it; moves it to another parent, to a parent that is not live yet, to one of the wrong kind; moves the parent out and back; and what an Undo and a Redo of each do to the page. Put the whole matrix to the maintainer at once; a ruling on one operation is a question about its siblings (the same situation for every other call).
 
+## Work kept beside what the element declares
+
+- **A container that loads for an element compares what it loaded with what the element declares now, at the moment it uses the result.** Lit tells of a changed attribute a microtask late (`updated()`), and the container can go on in the same task (an arrangement given back, an engine built): the result of the old `src` went in. Read the elements there; do not wait for the `changed()` call (`MidiFiles._stateOf`).
+- **Send an element's event before going on to the next one.** A handler of `error` that sets another `src`, or one of `ready` that changes the next element, is then read; with the next step queued before the event, it runs first.
+- **"Has no `src`" is `!el.src`, in every place that asks.** `removeAttribute('src')` makes a Lit string property `null`, and a framework can set `undefined`. One place that asked `el.src !== ''` counted such an element as on its way for ever, which held back Play and every element after it.
+- **An editor out of the page does not hear that a child has left it.** Work that ends then checks that the element is still its own before it warns or dispatches on it: the element can be in another editor.
+
 ## Moves
 
 - **A framework's node reuse and an app's id swap reach a track as the same change: renames between live elements.** In a node reuse the id is the annotation (it moved to another node with its times and text); in a swap the element is (the ids moved, the times stayed). A rule for what follows a rename gets one of the two wrong. Both editors use one, core's `annotationIdAfterChange`: an id still listed after the change is kept, so a swap keeps the id and a node reuse keeps the annotation, and every holder (the selection, the Tab stop memory, focus, `<daw-annotation-list>`'s edited row) uses it, so they never disagree.

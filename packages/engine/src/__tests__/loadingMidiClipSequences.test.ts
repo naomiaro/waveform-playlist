@@ -50,7 +50,8 @@ interface Load {
   fail(error: Error): void;
 }
 
-async function run(seed: number): Promise<void> {
+/** With `isMoving`, clips are moved and trimmed too: each is where the edits left it, over no other. */
+async function run(seed: number, isMoving = false): Promise<void> {
   const random = mulberry32(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
   let open: Load[] = [];
@@ -83,13 +84,14 @@ async function run(seed: number): Promise<void> {
     clips.forEach((clip, i) => {
       const from = given.get(clip.id)!;
       const at = `seed ${seed}, clip ${clip.id}`;
-      expect(clip.startBeat, at).toBe(from.startBeat);
-      expect(clip.start, at).toBe(secondsAtBeat(tempo, from.startBeat));
+      const next = clips[i + 1];
+      if (!isMoving) expect(clip.startBeat, at).toBe(from.startBeat);
+      expect(clip.start, at).toBe(secondsAtBeat(tempo, clip.startBeat!));
+      if (next) expect(beatUnits(clip.startBeat!), at).toBeLessThan(beatUnits(next.startBeat!));
       if (isLoadingClip(clip)) return;
       const source = fileOf(from.src).tracks[from.midiTrack];
       expect(clip.midiNotes, at).toEqual(source.notes);
       expect(clip.midiProgram, at).toBe(source.programNumber);
-      const next = clips[i + 1];
       if (next) {
         expect(beatUnits(clip.startBeat!) + beatUnits(clip.durationBeats!), at).toBeLessThanOrEqual(
           beatUnits(next.startBeat!)
@@ -143,6 +145,14 @@ async function run(seed: number): Promise<void> {
       if (load) await settle(load, random() < 0.7);
     },
   ];
+  if (isMoving) {
+    const anyClip = () => pick(arrangement.getTracks()[0]?.clips ?? [])?.id ?? 'none';
+    const delta = () => pick([-1000, -1, -0.3, 0.3, 1, 1000]) * random();
+    steps.push(
+      () => void arrangement.moveClip(anyClip(), delta()),
+      () => arrangement.trimClip(anyClip(), pick(['left', 'right'] as const), delta())
+    );
+  }
   for (let i = 0; i < 50; i++) {
     await pick(steps)();
     await flush();
@@ -177,5 +187,9 @@ afterEach(() => {
 describe('random sequences on MIDI clips that load', { timeout: 60_000 }, () => {
   it('leave every clip with its notes, on its beat, over no other', async () => {
     for (let seed = 1; seed <= 150; seed++) await run(seed);
+  });
+
+  it('leave every clip over no other when clips are moved and trimmed too', async () => {
+    for (let seed = 1; seed <= 300; seed++) await run(seed, true);
   });
 });

@@ -15,6 +15,8 @@
  */
 
 import {
+  clipTimeLimitMessage,
+  clipTimeOverLimit,
   createSourceLoader,
   createValueSource,
   followSignal,
@@ -33,6 +35,7 @@ import type {
   LoadingClip,
   LoadingMidiClip,
   MidiClip,
+  NewMidiClip,
   SongTempo,
   SourceLoader,
   SourceState,
@@ -40,8 +43,13 @@ import type {
 } from '@waveform-playlist/core';
 import type { LoadSource } from './loadSource';
 import type { LoadMidiSource, MidiSource } from './loadMidiSource';
-import { midiClipAt, midiClipOfLength } from './midiClips';
-import { beatsUntilNext, notesOfLoadingClip, unnamedTrackWarning } from './resolveLoadingMidiClip';
+import { midiClipOfLength, type MidiClips } from './midiClips';
+import {
+  assertMidiSource,
+  beatsUntilNext,
+  notesOfLoadingClip,
+  unnamedTrackWarning,
+} from './resolveLoadingMidiClip';
 import { fitArrivedClip, resolveLoadingClip } from './resolveLoadingClip';
 import type { ClipPlaces } from './places';
 import type { NextClip, ResolvedLoadingClip } from './resolveLoadingClip';
@@ -169,8 +177,14 @@ export class ArrangementSources {
    * @param loads how a source becomes an AudioBuffer, or the notes of a MIDI file
    * @param onSettled called when a source settled by itself (a load finished or failed)
    * @param limits how long a load may take
+   * @param _midi makes the MIDI clips, as of clips that come in with their notes
    */
-  constructor(loads: SourceLoads, onSettled: () => void, limits: SourceLoadLimits) {
+  constructor(
+    loads: SourceLoads,
+    onSettled: () => void,
+    limits: SourceLoadLimits,
+    private readonly _midi: MidiClips
+  ) {
     const { source, publish } = createValueSource<ArrangementSourcesValue>(EMPTY_VALUE);
     this.value = source;
     this._publish = publish;
@@ -195,13 +209,15 @@ export class ArrangementSources {
       load: async (src, signal) => {
         // It needs no context, and waits like audio: an arrangement without an
         // engine fetches nothing (React's StrictMode makes one it drops).
-        while (!this._getContext) await this._attached.promise;
+        if (!this._getContext) await this._attached.promise;
         signal.throwIfAborted();
         const { midi } = loads;
         if (!midi) throw new Error(NO_MIDI_LOADER);
-        return loadWithin(limits, src, signal, (own) =>
+        const file: unknown = await loadWithin(limits, src, signal, (own) =>
           midi(src, { signal: own, stallTimeout: limits.stallTimeout })
         );
+        assertMidiSource(file, src);
+        return file;
       },
     });
     const settled = () => {
@@ -229,7 +245,7 @@ export class ArrangementSources {
     this._attached.resolve();
     // Loads a detach aborted are pending without a load: this starts them.
     this._loader.setWanted(this._wanted);
-    if (this._wantedMidi.size > 0) this._midiLoader.setWanted(this._wantedMidi);
+    this._midiLoader.setWanted(this._wantedMidi);
     return () => {
       if (this._getContext !== getContext) return;
       this._getContext = null;
@@ -446,13 +462,23 @@ export class ArrangementSources {
     const memo = this._resolvedMidi.get(loading);
     if (memo && memo.file === file) return memo.result;
     const notes = notesOfLoadingClip(loading, file);
-    const result = 'clip' in notes ? { clip: midiClipAt(notes.clip, tempo) } : notes;
+    const result = 'clip' in notes ? this._withNotes(notes.clip, tempo) : notes;
     if ('clip' in result) {
       const warning = unnamedTrackWarning(loading, file);
       if (warning !== null) this._sayOnce(warning);
     }
     this._resolvedMidi.set(loading, { file, result });
     return result;
+  }
+
+  private _withNotes(
+    given: NewMidiClip,
+    tempo: SongTempo
+  ): { clip: MidiClip } | { unusable: string } {
+    const clip = this._midi.enterClip(given, tempo);
+    const over = clipTimeOverLimit(clip);
+    if (over === null) return { clip };
+    return { unusable: `clip "${clip.id}": ${clipTimeLimitMessage(over, clip)}` };
   }
 
   /**
@@ -475,7 +501,7 @@ export class ArrangementSources {
       this._midiCuts.set(clip, cuts);
       const same = cuts.get(cut.durationBeats);
       if (same) return same;
-      const fitted = midiClipOfLength(clip, cut.durationBeats, tempo);
+      const fitted = this._midi.own(midiClipOfLength(clip, cut.durationBeats, tempo));
       cuts.set(cut.durationBeats, fitted);
       return fitted;
     });
