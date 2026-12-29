@@ -8,9 +8,9 @@ export default defineConfig({
   entry: ['src/index.ts', 'src/beats-axis.ts'],
   format: ['cjs', 'esm'],
   dts: true,
-  // Shared chunks: the registry of `beats-axis` exists once, whichever entry is loaded
-  // first. For `cjs` this is tsup's own splitting (esbuild splits ESM only).
-  splitting: true,
+  // The entries share nothing but what `utils/beats-axis-registry.ts` keeps on the page.
+  // Split, the CommonJS file keeps `import.meta` and does not load.
+  splitting: false,
   sourcemap: true,
   clean: true,
   // What the install hints name (src/utils/install-command.ts, scripts/build/install-specs.mjs).

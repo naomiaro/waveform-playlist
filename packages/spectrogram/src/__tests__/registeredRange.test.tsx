@@ -8,7 +8,14 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
-import type { ClipTrack, AudioClip, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import { beatsAxis } from '@waveform-playlist/core';
+import { MusicalTimeContext } from '@waveform-playlist/ui-components';
+import type {
+  ClipTrack,
+  AudioClip,
+  SpectrogramCanvasRegistration,
+  TimelineAxis,
+} from '@waveform-playlist/core';
 
 const fake = vi.hoisted(() => ({
   arrangement: { updateTrack() {} },
@@ -27,6 +34,10 @@ const fake = vi.hoisted(() => ({
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
+  /** Another axis than even time at that zoom. */
+  axis: undefined as TimelineAxis | undefined,
+  /** The samples of a pixel in the last draw. */
+  drawnZoom: 0,
 }));
 
 vi.mock('@dawcore/spectrogram', async (importOriginal) => {
@@ -55,7 +66,12 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           });
           return { cacheKey: `key-${fake.computeFFT.length}` };
         },
-        async renderChunks(params: { canvasIds: string[]; columnSamples?: Float64Array[] }) {
+        async renderChunks(params: {
+          canvasIds: string[];
+          columnSamples?: Float64Array[];
+          samplesPerPixel: number;
+        }) {
+          fake.drawnZoom = params.samplesPerPixel;
           fake.columnSamples = params.columnSamples;
           fake.renderChunks.push({ canvasIds: params.canvasIds });
           await fake.holdDraw?.();
@@ -79,7 +95,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useTimelineAxis: () => evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
+  useTimelineAxis: () => fake.axis ?? evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
@@ -251,6 +267,28 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
     await register(registration({ ...range, widthPx: 150 }));
     expect(fake.columnSamples).toBeUndefined();
+  });
+
+  it('a clip of a song of one tempo is drawn at the zoom of that tempo, on even bars too', async () => {
+    const tempos = [{ beat: 0, bpm: 60 }];
+    fake.axis = beatsAxis.create({ tempos, sampleRate: SAMPLE_RATE, samplesPerPixel: 480 });
+    try {
+      fake.timeline = { tracks: [makeTrack({ durationSamples: 96_000 })], isReady: true };
+      render(
+        <MusicalTimeContext value={{ tempos, meters: [{ beat: 0, numerator: 4, denominator: 4 }] }}>
+          <SpectrogramProvider>
+            <div />
+          </SpectrogramProvider>
+        </MusicalTimeContext>
+      );
+      await act(async () => {});
+      // Two seconds are two beats of 50 px.
+      await register(registration({ widthPx: 100 }));
+      expect(fake.drawnZoom).toBe(960);
+      expect(fake.columnSamples).toBeUndefined();
+    } finally {
+      fake.axis = undefined;
+    }
   });
 
   it('a registration without geometry is rendered from the committed track', async () => {

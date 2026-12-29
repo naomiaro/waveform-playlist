@@ -15,6 +15,6 @@ Both editors space time evenly or bars, as the app chooses (#1234). Time is the 
 
 **Breaking (`@dawcore/components`):** `scale-mode="beats"` says only that the ruler and the grid show bars; for the evenly spaced bars it had, add `timeline-axis="beats"` and the import. `ticks-per-pixel` is removed: `samples-per-pixel` is the zoom of both timelines (`ticksPerPixel * sampleRate / (2 * 960)` with the native adapter). `<daw-ruler>` and `<daw-grid>` take `axis` and `musicalTime`. The beats ruler no longer keeps 32 bars at least.
 
-New in core: `timeAxis`, `beatsAxis`, `TimelineAxis`, `TimelineAxisKind`, `TimelineAxisView`, `secondsMoved`, `firstTempoZoom`, `isSameZoom`, `isMovedOnAxis`, `timeGrid`, `TimeGrid`, `SecondsAxis`, `drawnClipFades`, `cutSegmentPeaks`, `takeSegments`, `segmentDrawing`, `sameSegments`, `PeakData.segments`. `songGrid` and `beatPixels` take an axis.
+New in core: `timeAxis`, `beatsAxis`, `TimelineAxis`, `TimelineAxisKind`, `TimelineAxisView`, `secondsMoved`, `firstTempoZoom`, `isSameZoom`, `isMovedOnAxis`, `timeGrid`, `TimeGrid`, `SecondsAxis`, `drawnClipFades`, `DrawnFade`, `FadedClip`, `cutSegmentPeaks`, `SegmentPeaksSource`, `takeSegments`, `RunningTake`, `segmentDrawing`, `SegmentDrawing`, `SegmentLine`, `sameSegments`, `PeakData.segments`, `SpectrogramCanvasRegistration.segments`. `songGrid` and `beatPixels` take an axis.
 
 `@dawcore/components` needs core 15.0.0-next.56.

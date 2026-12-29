@@ -90,6 +90,7 @@ vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-pl
 vi.mock('@waveform-playlist/ui-components', () => ({
   // The ratio of the DevicePixelRatioProvider above (each app provider mounts one).
   useDevicePixelRatio: () => fake.ratio,
+  useBeatsAndBars: () => ({ musicalTime: { tempos: [{ beat: 0, bpm: 120 }], meters: [] } }),
 }));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';

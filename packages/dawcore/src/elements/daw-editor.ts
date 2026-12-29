@@ -982,6 +982,8 @@ export class DawEditorElement
     this.requestUpdate('timelineAxis', old);
   }
   private _timelineAxis: 'time' | 'beats' = 'time';
+  /** The missing import of even bars is told once. */
+  private _isAxisMissed = false;
   /** Stops waiting for the import of even bars, and the warning that it is missing. */
   private _stopAxisWait: (() => void) | null = null;
   /** Tells the engine what is even, and waits for even bars that are not imported yet. */
@@ -996,6 +998,8 @@ export class DawEditorElement
     });
     // Not at once: the import may be the next line of the page.
     const timer = setTimeout(() => {
+      if (this._isAxisMissed) return;
+      this._isAxisMissed = true;
       console.warn(
         '[dawcore] daw-editor: timeline-axis="beats" needs import \'@dawcore/components/beats-axis\'. Until it is imported, time is even.'
       );

@@ -108,6 +108,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
   SpectrogramChannel: (await importOriginal<typeof import('@waveform-playlist/ui-components')>())
     .SpectrogramChannel,
   useDevicePixelRatio: () => fake.ratio,
+  useBeatsAndBars: () => ({ musicalTime: { tempos: [{ beat: 0, bpm: 120 }], meters: [] } }),
 }));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';

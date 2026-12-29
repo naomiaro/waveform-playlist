@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, type ReactNod
 import {
   MAX_CANVAS_WIDTH,
   clipSourceSamples,
+  firstTempoZoom,
   segmentPosition,
   type ClipSegment,
   trackKind,
@@ -56,7 +57,7 @@ import {
 import { usePlaybackControls, useAudioSettings, useTimelineAxis } from '@waveform-playlist/browser';
 import { callPastAdapter } from '@waveform-playlist/engine';
 import { useArrangement, useTimeline } from '@waveform-playlist/browser/web-audio';
-import { useDevicePixelRatio } from '@waveform-playlist/ui-components';
+import { useBeatsAndBars, useDevicePixelRatio } from '@waveform-playlist/ui-components';
 
 export interface SpectrogramProviderProps {
   config?: SpectrogramConfig;
@@ -77,7 +78,9 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const spectrogramColorMap = useStableByContent(colorMap);
   const { mono, sampleRate: viewSampleRate } = useAudioSettings();
   const axis = useTimelineAxis();
-  const { samplesPerPixel } = axis;
+  const { tempos } = useBeatsAndBars().musicalTime;
+  // For a clip without `segments`, which has one tempo: on even bars not the zoom at 120 bpm.
+  const samplesPerPixel = firstTempoZoom(axis, tempos);
   const { tracks } = useTimeline();
   const { getScrollContainers } = usePlaybackControls();
   // The ratio the view's canvases are sized for: the app provider's

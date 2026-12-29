@@ -59,6 +59,15 @@ describe('minutes over even time', () => {
 });
 
 describe('minutes over even bars', () => {
+  it('choose their steps for the typical tempo, not the first', () => {
+    // Of two the faster: a beat of 24000 / 1024 px is a quarter of a second at 240.
+    const { time } = on(beatsAxis, [
+      { beat: 0, bpm: 60 },
+      { beat: 8, bpm: 240 },
+    ]);
+    expect(time.samplesPerPixel).toBeCloseTo(512, 9);
+  });
+
   const ticksOf = (tempos: TempoChange[], spp = 1024, startPixel = 0, endPixel = 3000) => {
     const { axis, time } = on(beatsAxis, tempos, spp);
     const ticks = computeTimeTicks({ ...time, width: 1e6, startPixel, endPixel });

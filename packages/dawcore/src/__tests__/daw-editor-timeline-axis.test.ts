@@ -66,6 +66,22 @@ describe('before even bars are imported', () => {
     expect(missing()).toEqual([]);
   });
 
+  it('an editor that is not in the page says nothing', () => {
+    const editor = document.createElement('daw-editor') as unknown as Editor;
+    editor.timelineAxis = 'beats';
+    vi.advanceTimersByTime(60_000);
+    expect(missing()).toEqual([]);
+  });
+
+  it('warns once, also when the editor is put back into the page', async () => {
+    const editor = await mounted({ 'timeline-axis': 'beats' });
+    vi.advanceTimersByTime(60_000);
+    editor.remove();
+    document.body.append(editor);
+    vi.advanceTimersByTime(60_000);
+    expect(missing()).toHaveLength(1);
+  });
+
   it('warns once, for the last of several sets', async () => {
     const editor = await mounted();
     editor.timelineAxis = 'beats';
@@ -126,6 +142,29 @@ describe('once even bars are imported', () => {
     expect(drawn.scaleMode).toBe(ruler);
     expect(drawn.axis).toBe(editor._axis);
     expect(missing()).toEqual([]);
+  });
+
+  it('a switch cuts the peaks, places the notes and starts the playhead again', async () => {
+    const editor = await mounted();
+    editor.bpm = 60;
+    await editor.updateComplete;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const inner = editor as any;
+    const clip = { id: 'c', start: 0, duration: 4, offset: 0, startBeat: 0, offsetBeats: 0 };
+    const beat = () => inner._pixelAtBeat(clip)(2);
+    expect(beat()).toBeCloseTo((2 * 48000) / 1024, 6);
+    const recut = vi.spyOn(inner._peaksFiles, 'recut');
+    const playhead = vi.spyOn(inner, '_startPlayhead').mockImplementation(() => {});
+    const { getSnapshot } = inner._playback;
+    vi.spyOn(inner._playback, 'getSnapshot').mockImplementation(() => ({
+      ...getSnapshot.call(inner._playback),
+      kind: 'playing',
+    }));
+    editor.timelineAxis = 'beats';
+    expect(beat()).toBeCloseTo((2 * 24000) / 1024, 6);
+    await editor.updateComplete;
+    expect(recut).toHaveBeenCalled();
+    expect(playhead).toHaveBeenCalled();
   });
 
   it('the axis stays one object until the song, the zoom or the rate is another', async () => {

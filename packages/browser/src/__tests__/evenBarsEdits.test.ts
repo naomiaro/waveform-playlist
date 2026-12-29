@@ -1,6 +1,6 @@
 // What a pointer does on even bars, where a pixel is a stretch of beats: the drop, the
 // trim, the snap. Even time is covered by the tests of each function.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   beatUnits,
   clipEndUnits,
@@ -90,6 +90,53 @@ describe('a snapped move on even bars', () => {
     expect(x).toBeCloseTo(4 * drawn.pixelAtBeat(1), 6);
     const dropped = start + moveDeltaSeconds(x, drawn, start);
     expect(beatUnits(tempo.secondsToBeat(dropped))).toBe(beatUnits(5));
+  });
+
+  it.each(['seconds', 'beats'] as const)(
+    'stays on the line where no neighbour is in the way, on a track in %s',
+    (timebase) => {
+      let seed = 7;
+      const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+      for (const tempos of [[{ beat: 0, bpm: 110 }], STEP, RAMP]) {
+        const tempo = tempoOf({ tempos });
+        for (const samplesPerPixel of [80, 1024, 8192]) {
+          const drawn = evenBars(tempos, samplesPerPixel);
+          const toBeat = (sample: number) =>
+            tempo.beatToSeconds(Math.round(tempo.secondsToBeat(sample / RATE))) * RATE;
+          for (let i = 0; i < 60; i++) {
+            const arrangement = createArrangement();
+            arrangement.setMusicalTime({ tempos, meters: [] });
+            arrangement.addTrack({ ...track('t', [clip('a', random() * 20, 2)]), timebase });
+            const start = arrangement.getTracks()[0].clips[0].start!;
+            const source = { clipId: 'a', trackId: 't', startSample: start * RATE };
+            const snapped = new SnapToGridModifier({} as never, {
+              snap: toBeat,
+              axis: drawn,
+            }).apply(dragOf(random() * 400, source));
+            const { x } = new ClipCollisionModifier({} as never, {
+              arrangement,
+              axis: drawn,
+            }).apply(dragOf(snapped.x, source));
+            expect(x).toBe(snapped.x);
+            arrangement.moveClip('a', moveDeltaSeconds(x, drawn, start));
+            const moved = arrangement.getTracks()[0].clips[0].start!;
+            const beat = tempo.secondsToBeat(moved);
+            expect(Math.abs(moved - tempo.beatToSeconds(Math.round(beat)))).toBeLessThan(2e-8);
+          }
+        }
+      }
+    }
+  );
+
+  it('without an axis is left where the pointer is, and says so once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const modifier = new SnapToGridModifier({} as never, { snap: () => 0 } as never);
+    for (const x of [10, 20]) expect(modifier.apply(dragOf(x, { startSample: 5 })).x).toBe(x);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('SnapToGridModifier needs an `axis`')
+    );
+    warn.mockRestore();
   });
 });
 

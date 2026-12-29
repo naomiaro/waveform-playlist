@@ -510,6 +510,12 @@ describe('PeakPipeline', () => {
       pipeline.segmentPeaks(of, buf, axis, { samplesPerPixel: 1024, mono: false });
     const first = cut(clip);
     expect(cut(clip)).toBe(first);
+    // Another tempo is another axis: cut again.
+    const slower = drawnSong({ bpm: 60 }).axis;
+    const view = { samplesPerPixel: 1024, mono: false };
+    const again = pipeline.segmentPeaks(clip, buf, slower, view)!;
+    expect(again).not.toBe(first);
+    expect(again.length).not.toBe(first!.length);
     // The undo history holds each clip object: it holds no cut.
     for (const start of [1, 2, 3]) cut({ ...clip, start });
     expect((pipeline as any)._segmentCuts.size).toBe(1);

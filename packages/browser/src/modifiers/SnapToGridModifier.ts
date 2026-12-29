@@ -34,6 +34,8 @@ export class SnapToGridModifier extends Modifier<
   DragDropManager<any, any>,
   SnapToGridOptions
 > {
+  private warnedMissing = false;
+
   apply(operation: DragOperation): { x: number; y: number } {
     const { transform, source } = operation;
 
@@ -51,6 +53,17 @@ export class SnapToGridModifier extends Modifier<
     if (transform.x === 0) return { x: 0, y: 0 };
 
     const { snap, axis } = this.options;
+    // As ClipCollisionModifier: the drag is left alone, and it is said once.
+    if (typeof axis?.pixelAtSeconds !== 'function') {
+      if (!this.warnedMissing) {
+        this.warnedMissing = true;
+        console.warn(
+          '[waveform-playlist] SnapToGridModifier needs an `axis` option (useTimelineAxis()): it says ' +
+            'where the clips are drawn. The drag does not snap while it is missing.'
+        );
+      }
+      return transform;
+    }
 
     // Snap the absolute position (not just the delta) so clips land exactly
     // on grid lines even if they started off-grid.

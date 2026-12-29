@@ -170,6 +170,7 @@ Do not assume any of these exists. Each is a feature to design (`design-proposal
 ## Tests that find timing bugs
 
 - Use two tempos and a ramp, a signature that is not 4/4, and an adapter with a ppqn other than 960. At one tempo of 120 bpm in 4/4 most wrong conversions pass.
+- Test even bars at one tempo that is not 120 as well as at several: a clip in one tempo has no stretches (`clipSegments` is `undefined`) and takes the path of one zoom, which is `firstTempoZoom(axis, tempos)` and not `axis.samplesPerPixel`.
 - Check a late position (minutes in) as well as an early one: a wrong rate is invisible in the first bar.
 - Check seek, loop wrap, pause and resume, and a tempo change, each after the others.
 - Compare a formula with an independent sum of small steps, not only with its own inverse.

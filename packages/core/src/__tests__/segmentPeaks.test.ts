@@ -47,6 +47,19 @@ describe('firstTempoZoom', () => {
     expect(firstTempoZoom(AXIS, TEMPOS)).toBeCloseTo(480, 9);
     expect(firstTempoZoom(evenBars(240, []), [])).toBeCloseTo(240, 9);
   });
+
+  it('is a whole number where the zoom is one, so that rounding it up adds nothing', () => {
+    for (const spp of [600, 700, 1000, 1024, 3000]) {
+      for (const bpm of [60, 120, 240]) {
+        const tempos = [{ beat: 0, bpm }];
+        const axis = beatsAxis.create({ tempos, sampleRate: 48000, samplesPerPixel: spp });
+        expect(firstTempoZoom(axis, tempos)).toBe((spp * 120) / bpm);
+      }
+    }
+    const tempos = [{ beat: 0, bpm: 119.99999 }];
+    const axis = beatsAxis.create({ tempos, sampleRate: 48000, samplesPerPixel: 700 });
+    expect(firstTempoZoom(axis, tempos)).toBeGreaterThan(700);
+  });
 });
 
 describe('cutSegmentPeaks', () => {

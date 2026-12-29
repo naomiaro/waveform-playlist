@@ -8,6 +8,7 @@ import {
   CLIP_TIME_LIMIT_UNITS,
   clipTimeSeconds,
   DRAG_THRESHOLD,
+  tempoOf,
   type AnnotationData,
   type AnnotationStore,
   type SnapTo,
@@ -137,6 +138,28 @@ describe('AnnotationDragHandler', () => {
     expect(track.annotations[0].end).toBeCloseTo(2.5);
     handler._onPointerUp(fakePointer(boundary, 250));
     expect(track.annotations[0].end).toBeCloseTo(2.5);
+  });
+
+  it('on even bars moves by the seconds of where the edge is', async () => {
+    // 100 px to a beat; from beat 2 (1 s) a beat is a second, before it half a second.
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    const song = drawnHost({ tempos, ticksPerPixel: 9.6 });
+    const bars = new AnnotationDragHandler({
+      ...host,
+      ...song,
+      _songTempo: () => tempoOf(song._musicalTime),
+    });
+    const lone = await trackWithLane(
+      '<daw-annotation id="z" start="0" end="2">Z</daw-annotation>',
+      [['z', 'end']]
+    );
+    bars.onPointerDown(fakePointer(lone.boundary('z'), 300), lone.track);
+    bars._onPointerMove(fakePointer(lone.boundary('z'), 350));
+    bars._onPointerUp(fakePointer(lone.boundary('z'), 350));
+    expect(lone.data('z')!.end).toBeCloseTo(2.5, 6);
   });
 
   it("an edge moves once the pointer is past core's DRAG_THRESHOLD, not at it (#1264)", () => {

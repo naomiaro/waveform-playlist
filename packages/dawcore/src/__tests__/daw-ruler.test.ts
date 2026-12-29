@@ -144,6 +144,24 @@ describe('DawRulerElement', () => {
   });
 });
 
+describe('<daw-ruler> of minutes over even bars', () => {
+  it('has the seconds where the song has them', async () => {
+    mockCanvasContext();
+    // 200 px to a beat: a second is 400 px at 120 bpm and 200 px from beat 2 (1 s).
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 2, bpm: 60 },
+    ];
+    const song = drawnSong({ tempos, ticksPerPixel: 4.8 });
+    const el = await mountRuler({ duration: 4, ...song, visibleStart: 0, visibleEnd: 1000 });
+    const at = new Map(labelSpans(el).map((span) => [span.textContent!.trim(), leftOf(span)]));
+    const second = (n: number) =>
+      [...at].find(([text]) => new RegExp(`0:0?${n}(\\.0+)?$`).test(text))![1];
+    expect(second(2) - second(1)).toBe(200);
+    expect(second(3) - second(2)).toBe(200);
+  });
+});
+
 describe('<daw-ruler> draws only the visible chunks', () => {
   it.each([
     ['a duration of 1e300 s at the default zoom', { duration: 1e300 }],

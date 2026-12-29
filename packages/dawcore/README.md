@@ -2175,7 +2175,7 @@ When the zoom (`samplesPerPixel`, `timelineAxis`) changes or the `editable` of i
 **Find:** code that zooms or switches editing off while the pointer may be down (a shortcut, a timer, a resize):
 
 ```bash
-grep -rnE "samplesPerPixel|samples-per-pixel|timelineAxis|timeline-axis|editable" src
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode|editable" src
 ```
 
 **Replace with:** nothing has to change. Where the drag must go on, wait for its release first.
@@ -2206,7 +2206,7 @@ timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 16
 **Find:** code that zooms or sets the tempo while the pointer may be down (a shortcut, a timer):
 
 ```bash
-grep -rnE "samplesPerPixel|samples-per-pixel|timelineAxis|timeline-axis|\.bpm" src
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode|\.bpm" src
 ```
 
 **Replace with:** nothing has to change. Where the drag must go on, wait for its release before zooming.

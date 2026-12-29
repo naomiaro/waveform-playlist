@@ -154,6 +154,17 @@ describe('<daw-grid> time mode', () => {
       labelCharWidth: labelCharWidth(),
     });
 
+  it('over even bars draws the seconds where the song has them', async () => {
+    // 60 px to a beat: a second is 120 px at 120 bpm and 80 px from beat 8 (4 s, 480 px).
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 8, bpm: 80 },
+    ];
+    const el = await mountGrid({ ...TIME, ...drawnSong({ tempos, ticksPerPixel: 16 }) });
+    const at = lines(el).map(([pixel]) => pixel);
+    for (const pixel of [120, 480, 560, 640]) expect(at).toContain(pixel);
+  });
+
   it('defaults to time mode', () => {
     expect(document.createElement('daw-grid').scaleMode).toBe('temporal');
   });

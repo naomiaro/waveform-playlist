@@ -28,7 +28,7 @@
 
 ## Theme Provider Pattern
 
-The theme stays on the providers: it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ sampleRate, samplesPerPixel, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`). Core's `barStep()` (`peakBars.ts`) gives `Channel`'s bar loop its step: `barWidth + barGap` rounded up, at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
+The theme stays on the providers: it is not an option of one view, the controls outside a view read it. The view's sizes and bar style are `<WaveformViewOptions>` in the browser package, published to the primitives through `WaveformViewInfoContext` (`{ axis, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth }`). Core's `barStep()` (`peakBars.ts`) gives `Channel`'s bar loop its step: `barWidth + barGap` rounded up, at least one pixel. `SpectrogramChannel` keys its canvases on `waveHeight` so a new height registers new canvases.
 
 **Decision:** Use styled-components `ThemeProvider` at the provider level (`WebAudioProvider` and `MediaElementProvider`).
 
@@ -227,7 +227,7 @@ Firefox enforces a `will-change` memory budget of 3× document surface area. Onl
 **Two modes in SmartScale, both from core:**
 
 - **Temporal:** `computeTimeTicks` (steps from `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, labels from `formatRulerTime`).
-- **Beats & bars:** `computeMusicalTicks` with core's `songGrid(musicalTime, { sampleRate, samplesPerPixel })`, in units of the beat grid; its `pixelOf` puts a tick at the pixel a clip starting at it is drawn at.
+- **Beats & bars:** `computeMusicalTicks` with core's `songGrid(musicalTime, axis)`, in units of the beat grid; its `pixelOf` puts a tick at the pixel a clip starting at it is drawn at.
 
 **Label spacing:** core thins the labels by their width, a character width times the label's length; `SmartScale` passes 0.625 × the label font (0.75rem) at the root font size, followed by `useRootFontSize` (core's `observeRootFontSize` in `useSyncExternalStore`; 16 px on the server and in the hydrating render), or its `labelCharWidth` prop. Labels sit 2 px right of their tick at the top, a major label bold, minor labels in `timeMinorLabelColor`, else `timeColor` at 75 % opacity.
 
@@ -263,7 +263,7 @@ All three draggables in `Clip.tsx` include `startSample` and `durationSamples` i
 
 **No style that depends on the device pixel ratio is rendered.** A server does not know the ratio, and hydration keeps the server's style. `Playhead`, `PlayheadWithMarker` and browser's `AnimatedPlayhead` render the exact width (and position), and a layout effect writes them on whole device pixels. Tests: the hydration cases of `playheadEdge.test.tsx` and browser's `onePlayheadOneProgress.test.tsx`.
 
-`PlayheadProps` holds what BOTH providers of the browser package can give: `position`, `color`, `edgeColor`, `isPlaying`, `visualTimeRef` (required), `samplesPerPixel`, `sampleRate`. Do not add a prop that only one provider has: the other would have to pass a placeholder. The raw position is not a prop (no built-in playhead reads it): a consumer's playhead reads `usePlaybackRefs().currentTimeRef`, and engine values with `useEngineRefs()`. `PlayheadWithMarker` places itself from `visualTimeRef` (kept current by the provider per frame and on seek, pause, stop and the end of playback, under both providers; it has no fallback for a missing `visualTimeRef`, so hand-built props without it throw in its effect) and runs its own animation loop while playing; a new field means updating it and the upgrade guide, because custom playheads only pick it up when their authors do.
+`PlayheadProps` holds what BOTH providers of the browser package can give: `position`, `color`, `edgeColor`, `isPlaying`, `visualTimeRef` (required), `axis`. Do not add a prop that only one provider has: the other would have to pass a placeholder. The raw position is not a prop (no built-in playhead reads it): a consumer's playhead reads `usePlaybackRefs().currentTimeRef`, and engine values with `useEngineRefs()`. `PlayheadWithMarker` places itself from `visualTimeRef` (kept current by the provider per frame and on seek, pause, stop and the end of playback, under both providers; it has no fallback for a missing `visualTimeRef`, so hand-built props without it throw in its effect) and runs its own animation loop while playing; a new field means updating it and the upgrade guide, because custom playheads only pick it up when their authors do.
 
 ## Error Boundary
 

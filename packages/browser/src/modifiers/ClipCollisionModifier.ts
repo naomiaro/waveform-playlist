@@ -93,10 +93,11 @@ export class ClipCollisionModifier extends Modifier<
 
     if (axis.timebase === 'seconds') return { x: axis.pixelAtSeconds(constrainedDelta), y: 0 };
     const x = axis.pixelAtSeconds(clip.start + constrainedDelta) - axis.pixelAtSeconds(clip.start);
-    // A pixel of even bars is not exact: a hair past what holds the clip, where the drop
-    // stops it, never short of it.
-    const isHeld = Math.abs(constrainedDelta) < Math.abs(asked);
-    return { x: isHeld ? x + Math.sign(transform.x) * PAST_NEIGHBOUR : x, y: 0 };
+    // A pixel of even bars is not exact. A clip that goes where it is asked to keeps the
+    // pixel it was given (a snapped one is on its line); one that is held goes a hair past
+    // what holds it, where the drop stops it, never short of it.
+    const isHeld = Math.abs(transform.x - x) > PAST_NEIGHBOUR;
+    return { x: isHeld ? x + Math.sign(transform.x) * PAST_NEIGHBOUR : transform.x, y: 0 };
   }
 
   static configure = configurator(ClipCollisionModifier);

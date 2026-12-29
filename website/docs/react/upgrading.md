@@ -350,7 +350,7 @@ const axis = useMemo(
 );
 ```
 
-TypeScript reports each place. In plain JavaScript a number that is left is not read: a playhead of your own that computes with it draws at `NaN` pixels, `ClipCollisionModifier` leaves the drag free with a console warning, `useAnnotationKeyboardControls` uses the provider's axis, and the other parts throw when they need the missing one.
+TypeScript reports each place. In plain JavaScript a number that is left is not read: a playhead of your own that computes with it draws at `NaN` pixels, `ClipCollisionModifier` and `SnapToGridModifier` leave the drag free with a console warning, `useAnnotationKeyboardControls` uses the provider's axis, and the other parts throw when they need the missing one.
 
 Arithmetic with `useZoom()` and `useAudioSettings()` that you leave stays right while time is even, which is the default.
 
@@ -373,7 +373,8 @@ grep -rnw calculateSplitPoint src
 const at = calculateSplitPoint(sample, samplesPerPixel) / sampleRate;
 
 // After
-const at = axis.secondsAtPixel(Math.floor(axis.pixelAtSeconds(seconds)));
+// (a time on a pixel can come back a hair under it)
+const at = axis.secondsAtPixel(Math.floor(axis.pixelAtSeconds(seconds) + 1e-3));
 ```
 
 ## `ClipCollisionModifier` takes the arrangement

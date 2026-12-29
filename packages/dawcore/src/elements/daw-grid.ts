@@ -40,7 +40,7 @@ import { RootFontSizeController } from '../controllers/root-font-size-controller
  * border) at its tick's pixel, and each stripe an element over its pixels,
  * under the lines. Only the visible 1000 px chunks are rendered, each a
  * positioned box holding its own lines; a chunk is rebuilt only when the zoom,
- * mode, meter or width changes. The ticks come from the same range and
+ * mode, tempos, meter or width change. The ticks come from the same range and
  * parameters as the ruler's, so both read one cache entry.
  *
  * CSS custom properties:
@@ -166,7 +166,7 @@ export class DawGridElement extends LitElement {
     const inputs = [
       this.scaleMode,
       this.axis,
-      // By value: the editor derives a new list from its time signature on every render.
+      // By value: an equal list is the same signatures.
       this.musicalTime.meters.map((m) => `${m.beat}:${m.numerator}/${m.denominator}`).join(),
       this.length,
     ];

@@ -243,7 +243,7 @@ function drawnClipFades(
 ): { readonly fadeIn: DrawnFade; readonly fadeOut: DrawnFade };
 // The SVG path data of one fade's drawing in a width x height box, left to right as shown (no
 // mirror for a fade-out), from fadeGainAt: `area` (closed, above the curve) and `curve` (open).
-// 20 to 100 segments; xAt(fraction) places a point by the fade's time (beats mode with a tempo
+// 20 to 100 segments; xAt(fraction) places a point by the fade's time (even bars with a tempo
 // change). Throws a RangeError for a width or height that is not a finite number above 0.
 // React's FadeOverlay and <daw-editor fades> draw it.
 function fadeCurvePaths(options: {
@@ -2996,7 +2996,7 @@ interface UseClipDragHandlersOptions {
 }
 ```
 
-Reads the provider's arrangement (`useArrangement()`) and axis (`useTimelineAxis()`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement, so a move stops where the drop does). The move of a MIDI clip is drawn through the same preview: it keeps its beats, so over another tempo it has another length (`<Clip drawsOwnMove>` leaves dnd-kit's own movement off). Pass `onDragMove` to DragDropProvider as it is, or hand on both of its arguments: without the second the preview is one pointer move behind (the drop is not). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` changes with `samplesPerPixel` or the sample rate and `onDragEnd` with `samplesPerPixel`.
+Reads the provider's arrangement (`useArrangement()`) and axis (`useTimelineAxis()`): throws outside `WebAudioProvider` and under `MediaElementProvider` (#812 removed the options `tracks` and `engineRef`, #828 `samplesPerPixel`). A move is one `arrangement.moveClip()` on drop and a trim one `arrangement.trimClip()` on release: each is one undo step, and neither opens a transaction. A move, trim or split made while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. While a trim handle is dragged, each move is constrained by `arrangement.constrainTrimDelta` and drawn as a preview of the dragged clip only (the preview is internal: no exported hook or context reads it); the tracks do not change until the release. Escape (`event.canceled`) clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim commits the clip and track picked up at drag start, by their ids (also if the row moves or other clips change position during the drag); a move whose clip is no longer among the track's loaded clips at the drop is dropped with a console warning; `clipIndex` of the drag data is not read. The drag data carries `trackId`, the id of the clip's track, for every clip `<WaveformTracks>` draws: the hook, `ClipCollisionModifier` and the track selection of `ClipInteractionProvider` find the track by it, and by `trackIndex` only for data that has none. The draggable ids are `clip/<trackId>/<clipId>`, `clip-boundary-left/<trackId>/<clipId>` and `clip-boundary-right/<trackId>/<clipId>` (each part `encodeURIComponent`-encoded). A clip still loading has no handles. Collision detection is handled separately by `ClipCollisionModifier` (passed to DragDropProvider's `modifiers` prop; give it the arrangement, so a move stops where the drop does). The move of a MIDI clip is drawn through the same preview: it keeps its beats, so over another tempo it has another length (`<Clip drawsOwnMove>` leaves dnd-kit's own movement off). Pass `onDragMove` to DragDropProvider as it is, or hand on both of its arguments: without the second the preview is one pointer move behind (the drop is not). Within one provider mount (the arrangement and the provider's trim preview do not change then) `onDragStart` keeps its identity, `onDragMove` and `onDragEnd` change with the axis (a zoom, a tempo change, the sample rate).
 
 ### useDragSensors
 
@@ -3099,7 +3099,7 @@ interface UseClipSplittingResult {
 }
 ```
 
-Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), snapped at the provider's zoom level (`useZoom()`): an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine, and also when the playout adapter threw on the split (the split stands; `onAdapterError`). In the rare case that the id generated for the new right half is already a clip's, the arrangement refuses the split: a console warning, and `false`.
+Each split is one `arrangement.splitClip()` on the provider's arrangement (`useArrangement()`), at the exact time given or of the playhead, whatever the zoom: an undo step, kept with no engine attached. Throws outside `WebAudioProvider` and under `MediaElementProvider`. `splitClipAt` takes the clip's id (the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to an edge (with a console warning); otherwise `true`, also with no engine, and also when the playout adapter threw on the split (the split stands; `onAdapterError`). In the rare case that the id generated for the new right half is already a clip's, the arrangement refuses the split: a console warning, and `false`.
 
 ---
 
@@ -5774,11 +5774,13 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audi
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
 // in @waveform-playlist/core; browser and ui-components do not export it:
 //   { canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx,
-//     offsetSamples?, durationSamples?, viewNumber?, getScrollContainer?, onDrawn? }
+//     offsetSamples?, durationSamples?, segments?, viewNumber?, getScrollContainer?, onDrawn? }
 // offsetSamples / durationSamples: the range of the audio the canvas is drawn for, in samples of
 // the clip's own buffer (ClipPeaks.offsetSamples / sourceSamples at ClipPeaks.sampleRate; the view
 // draws a trim being dragged before the tracks have it); SpectrogramProvider draws a clip for
 // the range its canvases registered with, and for the clip's own when they are omitted.
+// segments: ClipSegment[], the stretches of a clip whose pixels are of different lengths, in samples
+// from offsetSamples; omitted: pixels of one length.
 // SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:
 // spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change;
 // the old ones stay under them, unregistered, until the new ones are drawn.
@@ -6124,6 +6126,45 @@ function isMovedOnAxis(
   clip: { start: number; duration: number },
   before: TimelineAxis,
   now: TimelineAxis
+): boolean;
+
+// The waveform of a clip whose pixels are of different lengths (segmentPeaks.ts), for a view of your own.
+
+/** PeakData of such a clip has `segments?: readonly ClipSegment[]`: which pairs each stretch of pixels is
+ *  drawn from. Without it every pixel (or, with `lineSamplesPerPixel`, every sample) has one pair. */
+interface SegmentPeaksSource {
+  readonly peaks: GeneratedAudioPeaks & { readonly sample_rate: number };
+  readonly audio?: AudioBuffer; // only with peaks generated from it
+  readonly extract: (offsetSamples: number, durationSamples: number) => PeakData; // for peaks without `audio`
+}
+/** What to draw of the clip, as wide as its box. `samplesPerPixel`: `firstTempoZoom(axis, tempos)`. */
+function cutSegmentPeaks(
+  clip: Pick<AudioClip, 'start' | 'offset' | 'duration'>,
+  axis: TimelineAxis,
+  source: SegmentPeaksSource,
+  options: { readonly samplesPerPixel: number; readonly mono: boolean }
+): PeakData;
+interface RunningTake {
+  readonly start: number; // seconds on the timeline
+  readonly samples: number; // taken so far
+  readonly lateSamples: number; // of them, the first ones its clip will leave out
+  readonly rate: number;
+  readonly scale: number; // samples per peak
+  readonly skippedPeaks: number; // of the peaks, the first ones that are not drawn
+}
+/** The stretches a take being recorded is drawn in, as places in the peaks that are drawn. */
+function takeSegments(axis: TimelineAxis, take: RunningTake): readonly ClipSegment[];
+interface SegmentLine extends ClipSegment {
+  readonly samplesPerPixel: number;
+}
+interface SegmentDrawing {
+  readonly lines: (from: number, to: number) => SegmentLine[]; // drawn as a line, between two pixels
+  readonly peaksUnder: (from: number, to: number) => { start: number; end: number } | undefined; // of a bar
+}
+function segmentDrawing(segments: readonly ClipSegment[], isSamples: boolean): SegmentDrawing;
+function sameSegments(
+  a: readonly ClipSegment[] | undefined,
+  b: readonly ClipSegment[] | undefined
 ): boolean;
 
 // Where the notes of a MIDI clip are drawn and heard (noteBoxes.ts, midiClipTime.ts), in both editors.

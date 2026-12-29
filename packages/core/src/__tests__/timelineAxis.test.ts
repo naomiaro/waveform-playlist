@@ -193,6 +193,11 @@ describe('isMovedOnAxis', () => {
     expect(isMovedOnAxis(clip, even, at([{ beat: 0, bpm: 120 }]))).toBe(false);
   });
 
+  it('sees a tempo that moves it by less than a pixel', () => {
+    // Half a pixel at the clip's start.
+    expect(isMovedOnAxis(clip, even, at([{ beat: 0, bpm: 120.3 }]))).toBe(true);
+  });
+
   it('sees a tempo that changes between the ends and leaves both where they were', () => {
     // Beat 5 at 120 comes at 2.5 s; here half a beat late, made up for by the end.
     const uneven = at([

@@ -107,10 +107,13 @@ export const secondsMoved = (axis: TimelineAxis, from: number, pixels: number): 
  * How many samples of the view a pixel holds: on even bars, where the song has its first
  * tempo. The zoom to choose and cut a clip's peaks for.
  */
-export const firstTempoZoom = (axis: TimelineAxis, tempos: readonly TempoChange[]): number =>
-  axis.timebase === 'seconds'
-    ? axis.samplesPerPixel
-    : (60 * axis.sampleRate) / (tempoOf({ tempos }).bpmAt(0) * axis.pixelAtBeat(1));
+export function firstTempoZoom(axis: TimelineAxis, tempos: readonly TempoChange[]): number {
+  if (axis.timebase === 'seconds') return axis.samplesPerPixel;
+  const zoom = (60 * axis.sampleRate) / (tempoOf({ tempos }).bpmAt(0) * axis.pixelAtBeat(1));
+  // A whole zoom that is a hair off would be rounded up to the next one by who cuts peaks.
+  const whole = Math.round(zoom);
+  return Math.abs(zoom - whole) < whole * 1e-12 ? whole : zoom;
+}
 
 /** Whether a pixel is as long on both: neither the zoom nor what is spaced evenly has changed. */
 export const isSameZoom = (a: TimelineAxis, b: TimelineAxis): boolean =>

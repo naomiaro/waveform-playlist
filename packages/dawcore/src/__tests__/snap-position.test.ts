@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tempoOf } from '@waveform-playlist/core';
+import { computeTimeTicks, tempoOf, timeGrid } from '@waveform-playlist/core';
 import {
   isSnapping,
   snapSecondsAt,
@@ -42,6 +42,33 @@ describe('isSnapping', () => {
 describe('snapSecondsAt', () => {
   it('snaps seconds to a time unit in time mode', () => {
     expect(snapSecondsAt(host({ snapTo: 'centisecond' }), 1.234)).toBeCloseTo(1.23, 12);
+  });
+
+  it('over even bars "smart" snaps to the minutes that are drawn there', () => {
+    // 60 px to a beat: at 240 bpm (the typical tempo) a second is 240 px, at 60 it is 60.
+    const tempos = [
+      { beat: 0, bpm: 60 },
+      { beat: 8, bpm: 240 },
+    ];
+    const song = {
+      tempos,
+      timebase: 'beats' as const,
+      ticksPerPixel: 16,
+      samplesPerPixel: undefined,
+    };
+    const drawn = host({ snapTo: 'smart', song });
+    const { sampleRate } = drawn._axis;
+    const ticks = computeTimeTicks({
+      ...timeGrid(drawn._musicalTime, drawn._axis),
+      width: 1e4,
+      startPixel: 0,
+      endPixel: 1000,
+    });
+    const lines = ticks.map(({ seconds }) => seconds);
+    for (const at of [0.61, 1.77, 3.3, 8.31, 9.12]) {
+      const nearest = Math.min(...lines.map((line) => Math.abs(line - snapSecondsAt(drawn, at))));
+      expect(nearest * sampleRate, String(at)).toBeLessThan(1e-6);
+    }
   });
 
   it('snaps to beats in time mode through the tempo', () => {

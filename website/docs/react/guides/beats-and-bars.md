@@ -155,12 +155,13 @@ import { beatsAxis } from '@waveform-playlist/core';
 
 `MediaElementProvider` takes the same prop, and spaces the bars of its `musicalTime` evenly. Without the prop, or with core's `timeAxis`, time is even. An app that does not name `beatsAxis` has none of its code in the bundle.
 
-|                                                                                       | Even time              | Even bars                                                                                                    |
-| ------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------ |
-| As wide everywhere                                                                    | a second               | a beat (a quarter note)                                                                                      |
-| `samplesPerPixel`                                                                     | the samples of a pixel | the samples of a pixel at 120 bpm: a beat is `sampleRate / (2 * samplesPerPixel)` pixels wide at every tempo |
-| Audio tracks without a `timebase`, at a [tempo change](#audio-that-follows-the-tempo) | stay where they are    | stay on their beats                                                                                          |
-| A clip dragged to another tempo                                                       | is as wide there       | is as wide as its sound is long there                                                                        |
+|                                                                                       | Even time                              | Even bars                                                                                                    |
+| ------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| As wide everywhere                                                                    | a second                               | a beat (a quarter note)                                                                                      |
+| `samplesPerPixel`                                                                     | the samples of a pixel                 | the samples of a pixel at 120 bpm: a beat is `sampleRate / (2 * samplesPerPixel)` pixels wide at every tempo |
+| Audio tracks without a `timebase`, at a [tempo change](#audio-that-follows-the-tempo) | stay where they are                    | stay on their beats                                                                                          |
+| An audio clip dragged to another tempo                                                | is as wide there                       | is as wide as its sound is long there                                                                        |
+| A MIDI clip dragged to another tempo                                                  | is as wide as its beats are long there | is as wide there                                                                                             |
 
 Changing the prop moves nothing and plays nothing differently. `scaleMode` is another choice: it says whether the timescale shows bars or minutes, on either timeline. `<daw-editor timeline-axis="beats">` is the same in the web components.
 
