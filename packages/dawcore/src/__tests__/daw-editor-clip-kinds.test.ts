@@ -87,8 +87,8 @@ describe('addClip() on a MIDI track', () => {
     });
     const trackId = editor.tracks[0].trackId;
     await expect(
-      editor.addClip(trackId, { src: '/a.wav' } satisfies AudioClipConfig)
-    ).rejects.toThrow(/src is a field of an audio clip/);
+      editor.addClip(trackId, { src: '/a.wav', gain: 0.5 } satisfies AudioClipConfig)
+    ).rejects.toThrow(/gain is a field of an audio clip/);
     const clip = editor.addClip(trackId, NO_SOUND);
     (editor as unknown as { adapter: unknown }).adapter = makeFakeAdapter().adapter;
     expect(arranged(editor)).toEqual([[await clip]]);
@@ -249,7 +249,6 @@ describe('a field of the other kind', () => {
   });
 
   it.each([
-    ['src', '/a.wav'],
     ['peaksSrc', '/a.dat'],
     ['gain', 0.5],
     ['fadeIn', 0.1],
@@ -297,7 +296,7 @@ describe('a field of the other kind', () => {
 
   it('a waiting track does not list its refused clips', async () => {
     const { editor } = await mounted({ adapter: null });
-    void editor.addTrack({ kind: 'midi', clips: [{ src: '/a.wav' }, NO_SOUND] });
+    void editor.addTrack({ kind: 'midi', clips: [{ src: '/a.wav', gain: 1 }, NO_SOUND] });
     expect(editor.tracks[0].clips).toHaveLength(1);
     expect(editor.tracks[0]).not.toHaveProperty('refusedClips');
   });
@@ -428,17 +427,6 @@ describe('the warnings', () => {
     });
     await settle(editor);
     expect(warn).not.toHaveBeenCalled();
-    expect(arranged(editor)[0]).toHaveLength(1);
-  });
-
-  it('a src on a <daw-midi-clip> warns that no file is loaded; the clip enters', async () => {
-    const warn = silence();
-    const { editor, errors } = await mounted({
-      html: '<daw-track kind="midi"><daw-midi-clip src="/song.mid"></daw-midi-clip></daw-track>',
-    });
-    await settle(editor);
-    expect(about(warn, 'its src is ignored')).toHaveLength(1);
-    expect(errors).toEqual([]);
     expect(arranged(editor)[0]).toHaveLength(1);
   });
 });

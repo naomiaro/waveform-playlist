@@ -151,9 +151,9 @@ describe('DawMidiClipElement', () => {
     document.body.removeChild(trackEl);
   });
 
-  it('has none of the audio fields: a src or a gain on it is a plain attribute', () => {
+  it('has none of the audio fields: a gain on it is a plain attribute', () => {
     const el = document.createElement('daw-midi-clip');
-    for (const field of ['src', 'peaksSrc', 'gain', 'fadeIn', 'fadeOut']) {
+    for (const field of ['peaksSrc', 'gain', 'fadeIn', 'fadeOut']) {
       expect(field in el).toBe(false);
     }
   });

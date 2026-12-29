@@ -51,6 +51,7 @@ export const MIDI_CLIP_NUMBERS = {
   ...clipTimes('daw-midi-clip'),
   midiChannel: spec('daw-midi-clip', 'midi-channel', null, strictIntegerFrom(0, 15)),
   midiProgram: spec('daw-midi-clip', 'midi-program', null, strictIntegerFrom(0, 127)),
+  midiTrack: spec('daw-midi-clip', 'midi-track', null, strictIntegerFrom(0)),
 } as const satisfies Record<string, DataNumberSpec>;
 
 /**

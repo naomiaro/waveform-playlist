@@ -10,7 +10,7 @@
 import type { MidiClip, MusicalTime, TrackId } from '@waveform-playlist/core';
 import type { MidiLoadOptions, MidiLoadResult } from '@dawcore/midi';
 import type { EditorCallOptions, TrackConfig } from '../types';
-import type { Arrangement } from '@waveform-playlist/engine';
+import type { Arrangement, LoadMidiSource } from '@waveform-playlist/engine';
 import { assertTimeLimit, refuseSignalAsOptions, shownValue } from '@waveform-playlist/core';
 import { installCommand } from '../utils/install-command';
 import { reasonOf } from './abort';
@@ -46,9 +46,30 @@ export interface MidiLoaderHost {
   _operationSignal(signal?: AbortSignal): AbortSignal;
 }
 
-// Built when thrown, so a bundler can drop it with the code that throws it.
-const installHint = (): string =>
-  '@dawcore/midi is required for loadMidi(). Install with: ' + installCommand('@dawcore/midi');
+/**
+ * The optional peer, imported when a MIDI file is first loaded. Rejects with the
+ * install hint for `caller`. The original error is logged: the failure can be
+ * something other than "not installed" (a broken exports map, a 404 chunk, CSP).
+ */
+async function importMidi(caller: string): Promise<typeof import('@dawcore/midi')> {
+  try {
+    return await import('@dawcore/midi');
+  } catch (originalErr) {
+    console.warn('[dawcore] @dawcore/midi dynamic import failed: ' + String(originalErr));
+    throw new Error(
+      '@dawcore/midi is required for ' +
+        caller +
+        '. Install with: ' +
+        installCommand('@dawcore/midi')
+    );
+  }
+}
+
+/** The notes of a file that a MIDI clip names, for the arrangement the editor makes. */
+export const loadMidiSource: LoadMidiSource = async (src, context) => {
+  const midi = await importMidi('a MIDI clip with a src');
+  return midi.loadMidiSource(src, context);
+};
 
 /**
  * Loads a `.mid` file (URL or `File`) and adds N tracks, one per note-bearing
@@ -83,23 +104,12 @@ export async function loadMidiImpl(
   // Checked for a File too, as for a URL (whose fetch would check it).
   if (options.stallTimeout != null) assertTimeLimit(options.stallTimeout, 'stallTimeout');
 
-  // (1) Dynamic-import the optional peer dep. Log the original error so
-  // debugging isn't blocked when the failure is something other than
-  // "not installed" (broken exports map, 404 chunk, CSP, etc.). Targeting
-  // ES2020 means we can't use Error.cause yet; console.warn carries the
-  // diagnostic detail.
+  // (1) The optional peer.
   const signal = host._operationSignal(options.signal);
   // The arrangement the tracks enter: a cleanup after a swap removes them there.
   const target = host.arrangement;
   if (signal.aborted) throw reasonOf(signal);
-  let midiModule: typeof import('@dawcore/midi');
-  try {
-    midiModule = await import('@dawcore/midi');
-  } catch (originalErr) {
-    console.warn('[dawcore] @dawcore/midi dynamic import failed: ' + String(originalErr));
-    throw new Error(installHint());
-  }
-  const { loadMidiTracks, takeMidiTempos } = midiModule;
+  const { loadMidiTracks, takeMidiTempos } = await importMidi('loadMidi()');
 
   // (2) Fetch or read, and parse.
   const loaded = await loadMidiTracks(source, {

@@ -202,13 +202,13 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     expect(sent.clips[0].midiNotes).toEqual(NOTES);
   });
 
-  it('addClip with a src onto a loaded MIDI track rejects and fetches nothing', async () => {
+  it('addClip with an audio clip onto a loaded MIDI track rejects and fetches nothing', async () => {
     const { editor, adapter } = makeEditor();
     const trackId = await editor.addTrack({ name: 'Keys', midi: { notes: NOTES } });
     adapter.updateTrack.mockClear();
 
-    await expect(editor.addClip(trackId, { src: '/audio/take.mp3' })).rejects.toThrow(
-      'addClip: src is a field of an audio clip, and the clip is on a MIDI track'
+    await expect(editor.addClip(trackId, { src: '/audio/take.mp3', gain: 1 })).rejects.toThrow(
+      'addClip: gain is a field of an audio clip, and the clip is on a MIDI track'
     );
 
     expect(fetchSpy).not.toHaveBeenCalled();

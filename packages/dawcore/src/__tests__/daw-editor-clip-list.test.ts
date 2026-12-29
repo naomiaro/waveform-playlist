@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FORCED_SYSTEM_COLORS, registerShortcutsFirst } from '@waveform-playlist/core';
+import type { TrackClip } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawClipControlsElement } from '../elements/daw-clip-controls';
@@ -446,7 +447,7 @@ describe('the keys that move and trim', () => {
     arrangement.setTracks(
       arrangement.getTracks().map((t) => ({
         ...t,
-        clips: t.clips.map((c) => (c.name === 'a' ? { ...c, startBeat: 2 } : c)),
+        clips: t.clips.map((c) => (c.name === 'a' ? ({ ...c, startBeat: 2 } as TrackClip) : c)),
       }))
     );
     await editor.updateComplete;

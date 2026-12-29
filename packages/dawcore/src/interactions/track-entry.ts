@@ -1,12 +1,14 @@
 /**
  * How a track the page (or an editor method) declared becomes a track of the
  * editor's arrangement (#848): each audio clip a `LoadingClip` that the
- * arrangement loads, each MIDI clip one with its times in seconds as declared,
+ * arrangement loads, each MIDI clip one with its times in seconds as declared
+ * (a `LoadingMidiClip` when it names a file),
  * a clip of the wrong kind or one that overlaps another refused.
  * Pure functions; the editor
  * calls the arrangement.
  */
 import {
+  clipKind,
   createMidiClip,
   createTrack,
   DEFAULT_FADE_TYPE,
@@ -21,6 +23,7 @@ import type {
   Fade,
   FadeType,
   LoadingClip,
+  LoadingMidiClip,
   NewMidiClip,
   SongTempo,
   TrackClip,
@@ -49,6 +52,11 @@ export function clipSourceOf(clipDesc: DeclaredAudioClipDescriptor): ClipSource 
   return (!isDomClip(clipDesc) && clipDesc.file) || clipDesc.src;
 }
 
+/** Whether the clip of a descriptor is loaded from a file: every audio clip, and a MIDI clip with a `src`. */
+export function loadsFile(clipDesc: DeclaredClipDescriptor): boolean {
+  return !isMidiDescriptor(clipDesc) || !!clipDesc.src;
+}
+
 /** Whether a descriptor is a MIDI clip's: one with notes, an empty list too, as for a clip. */
 export function isMidiDescriptor(
   clipDesc: DeclaredClipDescriptor
@@ -58,17 +66,18 @@ export function isMidiDescriptor(
 
 /** How a clip is named in a message: its name, else its source (with no query string), else its id. */
 function clipLabel(clipDesc: DeclaredClipDescriptor): string {
-  const source = isMidiDescriptor(clipDesc) ? '' : clipSourceOf(clipDesc);
+  const source = isMidiDescriptor(clipDesc) ? clipDesc.src : clipSourceOf(clipDesc);
   return clipDesc.name || (source && sourceLabel(source)) || clipDesc.clipId || '';
 }
 
-type AudioOnlyField = Exclude<keyof AudioClipConfig, 'start' | 'duration' | 'offset' | 'name'>;
-type MidiOnlyField = Exclude<keyof MidiClipConfig, 'start' | 'duration' | 'offset' | 'name'>;
+type CommonField = 'start' | 'duration' | 'offset' | 'name' | 'src';
+type AudioOnlyField = Exclude<keyof AudioClipConfig, CommonField>;
+type MidiOnlyField = Exclude<keyof MidiClipConfig, CommonField>;
 
 /** The config fields one kind of clip takes and the other does not. */
 const FIELDS_OF_KIND: Record<TrackKind, readonly (AudioOnlyField & MidiOnlyField)[]> = {
-  audio: ['src', 'peaksSrc', 'gain', 'fadeIn', 'fadeOut', 'fadeInType', 'fadeOutType'],
-  midi: ['midiNotes', 'midiChannel', 'midiProgram'],
+  audio: ['peaksSrc', 'gain', 'fadeIn', 'fadeOut', 'fadeInType', 'fadeOutType'],
+  midi: ['midiNotes', 'midiTrack', 'midiChannel', 'midiProgram'],
 };
 
 /**
@@ -163,9 +172,10 @@ export function declaredFades(clipDesc: DeclaredAudioClipDescriptor): {
  * A MIDI clip from its descriptor, its times in seconds as declared. Without
  * a declared duration it ends where its last note does, at the tempo of the
  * song it enters. Core's factory throws a `RangeError` for a time at the
- * clip-time limit.
+ * clip-time limit. One that names a file is a loading clip.
  */
-export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): NewMidiClip {
+export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): NewMidiClip | LoadingMidiClip {
+  if (clipDesc.src) return buildLoadingMidiClip(clipDesc, clipDesc.src);
   const clip = createMidiClip({
     midiNotes: clipDesc.midiNotes,
     start: clipDesc.start,
@@ -176,6 +186,23 @@ export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): NewMidiClip
     midiProgram: clipDesc.midiProgram ?? undefined,
   });
   return clipDesc.clipId ? { ...clip, id: clipDesc.clipId } : clip;
+}
+
+/** The loading clip of a MIDI clip that names a file; its notes and length are not known yet. */
+function buildLoadingMidiClip(clipDesc: DeclaredMidiClipDescriptor, src: string): LoadingMidiClip {
+  const { midiTrack, midiChannel, midiProgram, duration, name } = clipDesc;
+  return {
+    kind: 'midi',
+    id: clipDesc.clipId ?? createClipId(),
+    src,
+    start: clipDesc.start,
+    offset: clipDesc.offset,
+    ...(duration > 0 && { duration }),
+    ...(name && { name }),
+    ...(midiTrack != null && { midiTrack }),
+    ...(midiChannel != null && { midiChannel }),
+    ...(midiProgram != null && { midiProgram }),
+  };
 }
 
 /**
@@ -245,8 +272,8 @@ export interface BuiltTrack {
 
 /**
  * The arrangement track for a declared track: `trackId`, its name, kind and
- * the mix it enters with; a loading clip per audio clip and a clip that needs
- * no loading per MIDI clip. A clip of the wrong kind, or one that overlaps an earlier clip
+ * the mix it enters with; a loading clip per clip that names a file, and one
+ * that needs no loading per MIDI clip with notes. A clip of the wrong kind, or one that overlaps an earlier clip
  * of the descriptor (#859), is left out and listed in `refused` (the
  * arrangement throws for a track that holds both kinds or overlapping clips).
  */
@@ -287,7 +314,7 @@ export function buildArrangementTrack(
       return identified;
     }
     const held = heldOf(identified.clipId);
-    if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
+    if (held && clipKind(held) !== descriptor.kind) {
       // Held by another track and of the other kind: the editor refuses to
       // take it over (`daw-clip-error` there), so it is nowhere on this track.
       clips.push(clip);

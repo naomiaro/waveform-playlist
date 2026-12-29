@@ -15,7 +15,10 @@ import type {
   FadeType,
   Timebase,
   TrackKind,
+  LoadingAudioClip,
   LoadingClip,
+  LoadingMidiClip,
+  MidiNoteData,
   MidiClip,
   NotesPlace,
   PixelAtBeat,
@@ -79,7 +82,10 @@ import {
   clipTimeUnits,
   clipTimelineSamples,
   isDecidedPanLaw,
+  clipKind,
+  sourceLabel,
   isLoadingClip,
+  isLoadingMidiClip,
   isMidiClip,
   isSnapTo,
   isValidTempo,
@@ -226,6 +232,7 @@ import type { EntryGroup } from '../interactions/entry-group';
 import { loadFiles as loadFilesImpl, type DroppedFileEntry } from '../interactions/file-loader';
 import {
   loadMidiImpl,
+  loadMidiSource,
   type MidiLoaderHost,
   type MidiLoadOptions,
   type MidiLoadResult,
@@ -253,6 +260,7 @@ import {
   clipSourceOf,
   entryIndex,
   isMidiDescriptor,
+  loadsFile,
   wrongFieldError,
 } from '../interactions/track-entry';
 import { LoadAnnouncer } from '../interactions/load-announcer';
@@ -357,16 +365,22 @@ interface RowInfo {
 function baseClipValues(clip: TrackClip | LoadingClip): BaseClipLinkValues {
   return { ...clipSeconds(clip), name: clip.name ?? '' };
 }
-function audioClipValues(clip: AudioClip | LoadingClip) {
+function audioClipValues(clip: AudioClip | LoadingAudioClip) {
   return { ...baseClipValues(clip), gain: clip.gain ?? 1, ...fadeValues(clip) };
 }
-function midiClipValues(clip: MidiClip) {
+/** `midiNotes` is `null` while they load. */
+function midiClipValues(clip: MidiClip | LoadingMidiClip): MidiClipLinkValues {
   return {
     ...baseClipValues(clip),
-    midiNotes: clip.midiNotes,
+    midiNotes: isMidiClip(clip) ? clip.midiNotes : null,
     midiChannel: clip.midiChannel ?? null,
     midiProgram: clip.midiProgram ?? null,
   };
+}
+
+/** Whether a clip of the arrangement is a MIDI clip, one whose notes still load too. */
+function isMidiKind(clip: TrackClip | LoadingClip): clip is MidiClip | LoadingMidiClip {
+  return isMidiClip(clip) || isLoadingMidiClip(clip);
 }
 
 /** Whether two times share a unit of the clip-time grid: the same time to the arrangement. */
@@ -415,9 +429,10 @@ function clipDescriptorOf(
     name: config.name ?? '',
   };
   if (kind === 'midi') {
+    if (config.src && config.midiNotes != null) warnNotesCount(call, config.src);
     return {
       ...base,
-      midiNotes: config.midiNotes ?? [],
+      ...midiSourceOf(config),
       midiChannel: config.midiChannel ?? null,
       midiProgram: config.midiProgram ?? null,
     };
@@ -432,6 +447,25 @@ function clipDescriptorOf(
     fadeInType: config.fadeInType ?? null,
     fadeOutType: config.fadeOutType ?? null,
   };
+}
+
+/** What a declared MIDI clip is made of: the notes it was given, else the file it names. */
+function midiSourceOf(given: {
+  midiNotes?: readonly MidiNoteData[] | null;
+  src?: string;
+  midiTrack?: number | null;
+}): { midiNotes: readonly MidiNoteData[]; src?: string; midiTrack?: number | null } {
+  if (given.midiNotes != null || !given.src) return { midiNotes: given.midiNotes ?? [] };
+  return { midiNotes: [], src: given.src, midiTrack: given.midiTrack ?? null };
+}
+const notesCountMessage = (subject: string, src: string): string =>
+  '[dawcore] ' +
+  subject +
+  ': a MIDI clip was given notes and src "' +
+  sourceLabel(src) +
+  '": the notes count, and the file is not loaded.';
+function warnNotesCount(subject: string, src: string): void {
+  console.warn(notesCountMessage(subject, src));
 }
 
 /** The extras of a track entering with this declaration: every clip it takes, with its `peaks-src`. */
@@ -1259,7 +1293,7 @@ export class DawEditorElement
    * clips, the mix, the undo history and loading of what the `<daw-track>`
    * children declare. Made with the editor, kept across a disconnect.
    */
-  readonly _ownArrangement: Arrangement = createArrangement();
+  readonly _ownArrangement: Arrangement = createArrangement({ loadMidiSource });
   /** An arrangement the app handed in (`editor.arrangement`), played alone; null: the own one. */
   _handedIn: Arrangement | null = null;
   /** The arrangement played now: a handed-in one, else the editor's own. */
@@ -2779,7 +2813,16 @@ export class DawEditorElement
       const origin = elementIds.has(clipId)
         ? { kind: 'dom' as const, clipId }
         : { kind: 'drop' as const, clipId };
-      if (isMidiClip(clip)) return { ...origin, ...midiClipValues(clip) };
+      if (isMidiKind(clip)) {
+        const { midiNotes, ...values } = midiClipValues(clip);
+        const file = isMidiClip(clip)
+          ? {}
+          : {
+              src: typeof clip.src === 'string' ? clip.src : '',
+              midiTrack: clip.midiTrack ?? null,
+            };
+        return { ...origin, ...values, midiNotes: midiNotes ?? [], ...file };
+      }
       return {
         ...origin,
         src: typeof clip.src === 'string' ? clip.src : '',
@@ -2966,7 +3009,7 @@ export class DawEditorElement
   _clipValues(trackId: TrackId, clipId: ClipId): AudioClipLinkValues | MidiClipLinkValues | null {
     const clip = this._heldClip(trackId, clipId)?.clip;
     if (!clip) return null;
-    return isMidiClip(clip) ? midiClipValues(clip) : audioClipValues(clip);
+    return isMidiKind(clip) ? midiClipValues(clip) : audioClipValues(clip);
   }
   /** A clip and the track that holds it: `trackId`, or the one it is on after an Undo of a move. */
   private _heldClip(
@@ -3011,6 +3054,10 @@ export class DawEditorElement
     const { clip, holderId } = held;
     if (isMidiClip(clip)) {
       this._updateMidiClip(holderId, clip, { ...midiClipValues(clip), ...change });
+      return;
+    }
+    if (isLoadingMidiClip(clip)) {
+      this._updateLoadingMidiClip(holderId, clip, { ...midiClipValues(clip), ...change });
       return;
     }
     // Only the fades the request names change (#489): another one stays
@@ -3093,7 +3140,7 @@ export class DawEditorElement
     const finalOf = (c: NewTrack['clips'][number]): (TrackClip | LoadingClip)[] => {
       const held = this._heldElsewhere(trackId, c.id);
       if (!held) return [placed(c)];
-      return isMidiClip(held) === (kind === 'midi') ? [held] : [];
+      return clipKind(held) === kind ? [held] : [];
     };
     for (const [i, clip] of track.clips.entries()) {
       const holder = others.find((t) => t.clips.some((c) => c.id === clip.id));
@@ -3104,7 +3151,7 @@ export class DawEditorElement
       }
       const neighbours = [...clips.map(placed), ...track.clips.slice(i + 1).flatMap(finalOf)];
       const error =
-        clipKindError(track.name || 'Untitled', kind, isMidiClip(held), held.name || held.id) ??
+        clipKindError(track.name || 'Untitled', kind, isMidiKind(held), held.name || held.id) ??
         clipOverlapError(track.name || 'Untitled', neighbours, held, held.name || held.id);
       if (error) {
         refused.push({ clipId: clip.id, error });
@@ -4631,7 +4678,7 @@ export class DawEditorElement
     // connect must not add it again. One from addClip() has no element.
     if (isDomClip(clipDesc)) this._takeClip(trackId, clipDesc.clipId, clipDesc.peaksSrc ?? '');
     const refusal = clipRefusal(track.name || 'Untitled', trackKind(track), clipDesc);
-    if (!isMidiDescriptor(clipDesc)) this._announcer.expectClip(clipDesc.clipId);
+    if (loadsFile(clipDesc)) this._announcer.expectClip(clipDesc.clipId);
     let adapterErrors: readonly unknown[];
     try {
       if (refusal) throw refusal;
@@ -4689,11 +4736,11 @@ export class DawEditorElement
     this._spectrogramController?.unregisterClipAudio(clipId);
   }
   /**
-   * Replace one loaded clip of a track in the arrangement: an undo step. The
+   * Replace one clip of a track in the arrangement: an undo step. The
    * function form, so the track's loading clips stay as they are (#848).
    * False when the change was refused (reported with `daw-clip-error`).
    */
-  private _replaceClip(trackId: TrackId, clipId: ClipId, clip: TrackClip): boolean {
+  private _replaceClip(trackId: TrackId, clipId: ClipId, clip: TrackClip | LoadingClip): boolean {
     if (this._refusedForOverlap(trackId, clip)) return false;
     try {
       // A change the playout adapter threw on stands (#1224): not a refusal.
@@ -4774,6 +4821,50 @@ export class DawEditorElement
       midiProgram: values.midiProgram ?? undefined,
     });
   }
+  /**
+   * Change a MIDI clip whose notes still load, one undo step. Notes take the
+   * place of the file: the clip is a loaded one then, and an Undo brings back
+   * the one that loads.
+   */
+  private _updateLoadingMidiClip(
+    trackId: TrackId,
+    clip: LoadingMidiClip,
+    values: MidiClipLinkValues
+  ): void {
+    const { midiNotes, start, offset } = values;
+    const name = values.name || clip.name;
+    const midiChannel = values.midiChannel ?? undefined;
+    const midiProgram = values.midiProgram ?? undefined;
+    const isNewLength = values.duration > 0 && !sameTime(values.duration, clip.duration ?? 0);
+    const isSamePlace = sameTime(start, clip.start ?? 0) && sameTime(offset, clip.offset ?? 0);
+    if (
+      midiNotes === null &&
+      isSamePlace &&
+      !isNewLength &&
+      name === clip.name &&
+      midiChannel === clip.midiChannel &&
+      midiProgram === clip.midiProgram
+    ) {
+      return;
+    }
+    // Beats count before seconds: a time that is given leaves its beats.
+    const next: LoadingMidiClip = {
+      ...clip,
+      ...(!sameTime(start, clip.start ?? 0) && { start, startBeat: undefined }),
+      ...(!sameTime(offset, clip.offset ?? 0) && { offset, offsetBeats: undefined }),
+      ...(isNewLength && { duration: values.duration, durationBeats: undefined }),
+      name,
+      midiChannel,
+      midiProgram,
+    };
+    if (midiNotes === null) {
+      this._replaceClip(trackId, clip.id, next);
+      return;
+    }
+    const { kind: _kind, src: _src, midiTrack: _midiTrack, ...rest } = next;
+    const loaded = midiClipAt({ ...rest, midiNotes }, songTempoOf(this._arrangement));
+    this._replaceClip(trackId, clip.id, loaded);
+  }
   /** Change a loaded audio clip, one undo step. The values the arrangement holds already change nothing (#848). */
   private _updateAudioClip(trackId: TrackId, oldClip: AudioClip, values: AudioClipUpdate): void {
     const clipId = oldClip.id;
@@ -4827,10 +4918,14 @@ export class DawEditorElement
    * name in seconds on the `LoadingClip`, one undo step; the audio loads into
    * it.
    */
-  private _updateLoadingClip(trackId: TrackId, clip: LoadingClip, values: AudioClipUpdate): void {
+  private _updateLoadingClip(
+    trackId: TrackId,
+    clip: LoadingAudioClip,
+    values: AudioClipUpdate
+  ): void {
     const { fadeIn, fadeOut } = values;
     // Built without a fade key the request removed (#489).
-    const next: LoadingClip = withFades(
+    const next: LoadingAudioClip = withFades(
       {
         ...clip,
         start: values.start,
@@ -4972,20 +5067,33 @@ export class DawEditorElement
     if (clipEls.length === 0 && trackEl.src) {
       // <daw-track src> shorthand — synthetic descriptor with no clip element
       // backing element. No DOM clipId to align with.
-      clips.push({
-        kind: 'drop',
+      const base = {
+        kind: 'drop' as const,
         src: trackEl.src,
-        peaksSrc: '',
         start: 0,
         duration: 0,
         offset: 0,
-        gain: 1,
         name: trackEl.name || '',
-        fadeIn: 0,
-        fadeOut: 0,
-        fadeInType: null,
-        fadeOutType: null,
-      });
+      };
+      if (trackEl.kind === 'midi') {
+        clips.push({
+          ...base,
+          midiNotes: [],
+          midiTrack: null,
+          midiChannel: null,
+          midiProgram: null,
+        });
+      } else {
+        clips.push({
+          ...base,
+          peaksSrc: '',
+          gain: 1,
+          fadeIn: 0,
+          fadeOut: 0,
+          fadeInType: null,
+          fadeOutType: null,
+        });
+      }
     } else {
       // A clip element not defined yet enters from its own event when it
       // upgrades (#981); its plain element has none of the clip's values.
@@ -5007,16 +5115,12 @@ export class DawEditorElement
     const { clipId, start, duration, offset, name } = clipEl;
     const base = { kind: 'dom' as const, clipId, start, duration, offset, name };
     if (isMidiClipElement(clipEl)) {
-      if (clipEl.hasAttribute('src')) {
-        warnOnce(
-          this,
-          '[dawcore] <daw-midi-clip> does not load a file yet: its src is ignored. ' +
-            'Set its midiNotes, or load the file with editor.loadMidi().'
-        );
+      if (clipEl.src && clipEl.midiNotes != null) {
+        warnOnce(this, notesCountMessage('<daw-midi-clip>', clipEl.src));
       }
       return {
         ...base,
-        midiNotes: clipEl.midiNotes ?? [],
+        ...midiSourceOf(clipEl),
         midiChannel: clipEl.midiChannel,
         midiProgram: clipEl.midiProgram,
       };
@@ -6323,7 +6427,8 @@ export class DawEditorElement
    * Add a clip to a track (with or without an element) and resolve with its
    * id: an audio clip's once its audio has loaded (`daw-clip-ready`, before
    * its peaks are drawn; it enters the arrangement as a loading clip), a MIDI
-   * clip's once it is in the arrangement. The track decides the kind: a field
+   * clip's once the notes of its `src` have loaded, or with no `src` once it is
+   * in the arrangement. The track decides the kind: a field
    * of the other kind rejects the call. No clip element is created (#848). Not an undo step unless
    * `options.undoable` (#994). Rejects when it fails to load, is refused
    * (its kind, an overlap), or leaves the arrangement before it loads (a
@@ -6438,10 +6543,10 @@ export class DawEditorElement
         }
         if (isPresent()) {
           seen = true;
-          // A MIDI clip has nothing to load: it is ready once it is there. A
+          // A clip with nothing to load is ready once it is there. A
           // microtask later, so that a clip another subscriber takes out in
           // the same change rejects the call instead.
-          if (kind === 'midi') {
+          if (!loadsFile(clipDesc)) {
             queueMicrotask(() => {
               if (!settled && !call.signal.aborted && isPresent()) ready();
             });
@@ -6455,7 +6560,8 @@ export class DawEditorElement
             if (settled) return;
             settled = true;
             cleanup();
-            reject(new Error('clip "' + clipId + '" was removed before its audio loaded'));
+            const what = kind === 'midi' ? 'notes' : 'audio';
+            reject(new Error('clip "' + clipId + '" was removed before its ' + what + ' loaded'));
           });
         }
       });
@@ -6686,7 +6792,7 @@ export class DawEditorElement
     // A number field the rules refuse is left out, with a warning (#980).
     const valid = validClipFields(given, kind === 'midi', 'editor.updateClip');
     // What the clip is made of cannot change, and a field that is undefined is not given.
-    const { src: _src, peaksSrc: _peaksSrc, ...fields } = valid;
+    const { src: _src, peaksSrc: _peaksSrc, midiTrack: _midiTrack, ...fields } = valid;
     const change = Object.fromEntries(
       Object.entries(fields).filter(([, value]) => value !== undefined)
     ) as ClipChange;

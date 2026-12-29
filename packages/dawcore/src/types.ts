@@ -182,15 +182,19 @@ interface AudioClipFields extends BaseClipFields {
   midiNotes?: undefined;
   midiChannel?: undefined;
   midiProgram?: undefined;
+  midiTrack?: undefined;
 }
 
-/** What a MIDI clip's descriptor has: its notes, and no source, gain or fades. */
+/** What a MIDI clip's descriptor has: its notes or the file they are loaded from, and no gain or fades. */
 interface MidiClipFields extends BaseClipFields {
-  /** Empty for a clip with no notes yet. */
+  /** Empty for a clip with no notes yet, one that is still loading too. */
   midiNotes: readonly MidiNoteData[];
   midiChannel: number | null;
   midiProgram: number | null;
-  src?: undefined;
+  /** The MIDI file, until its notes are loaded. */
+  src?: string;
+  /** Which track of `src`, `null` when the clip does not say. */
+  midiTrack?: number | null;
   peaksSrc?: undefined;
   gain?: undefined;
   fadeIn?: undefined;
@@ -371,6 +375,7 @@ export interface AudioClipConfig extends BaseClipConfig {
   midiNotes?: never;
   midiChannel?: never;
   midiProgram?: never;
+  midiTrack?: never;
 }
 
 /**
@@ -380,11 +385,23 @@ export interface AudioClipConfig extends BaseClipConfig {
  * velocities: it has no gain and no fades.
  */
 export interface MidiClipConfig extends BaseClipConfig {
-  /** Left out: a clip with no notes yet (`updateClip` gives it some). */
+  /**
+   * Its notes. Left out: those of `src`, or a clip with no notes yet
+   * (`updateClip` gives it some). They count before `src`.
+   */
   midiNotes?: readonly MidiNoteData[];
+  /** A MIDI file to load the notes from, with `@dawcore/midi`. */
+  src?: string;
+  /**
+   * Which track of `src`, from 0, in the order `loadMidi()` adds them: the
+   * tracks that have notes. Left out: the first, with a warning that lists them
+   * when the file has several.
+   */
+  midiTrack?: number;
+  /** Left out: the channel of the track of `src`. */
   midiChannel?: number;
+  /** Left out: the program of the track of `src`. */
   midiProgram?: number;
-  src?: never;
   peaksSrc?: never;
   gain?: never;
   fadeIn?: never;
