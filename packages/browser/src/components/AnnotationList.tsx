@@ -8,7 +8,7 @@ import {
   useAnnotations,
   usePlaybackControls,
   useAnnotationEdgeEnd,
-  usePlayoutAdapterSource,
+  useSongTempoSource,
   useShortcutsEditor,
 } from '../contexts/providerContexts';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
@@ -121,8 +121,8 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     (event: KeyboardEvent) => takenByShortcutsFirst(editor, event),
     [editor]
   );
-  const adapters = usePlayoutAdapterSource();
-  const hasTempo = useCallback(() => adapters !== null, [adapters]);
+  const isTempoThere = useSongTempoSource() !== null;
+  const hasTempo = useCallback(() => isTempoThere, [isTempoThere]);
 
   if (annotations.length === 0) return null;
 

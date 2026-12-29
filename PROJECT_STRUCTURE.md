@@ -159,7 +159,8 @@ waveform-playlist/
   - `utils/timeRuler.ts` — the time ruler of both editors: `timeRulerSteps(pixelsPerSecond, sampleRate)` (the major, minor and minorMinor steps of a zoom as fractions of seconds, from a table keyed by pixels per second, never under one sample), `formatRulerTime` (`m:ss`, `h:mm:ss`), `computeTimeTicks` (the ticks and drawn labels in a pixel range), types `RulerStep`, `TimeRulerSteps`, `TimeTick`, `TimeTickParams`
   - `utils/rulerTickStyle.ts` — how both rulers draw a tick: `rulerTickHeight(type, height)` (major full, minor half, minorMinor a quarter) and `RULER_MINOR_TICK_ALPHA` (0.6)
   - `utils/beatRuler.ts` — the beats ruler's tiers: `beatRulerSteps(pixelsPerBeat, numerator)` (`BeatRulerSteps`), and the ticks and labels of one meter segment in a range (internal, `segmentTicks`)
-  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; the grid stripes, `beatStripeRanges`, read them too), `snapTickToGrid`, `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
+  - `utils/musicalTicks.ts` — `computeMusicalTicks` (the beats ruler's ticks in a pixel range, segment by segment over the meter entries), `meterSegmentsInRange` (those segments in a tick range; the grid stripes, `beatStripeRanges`, read them too), `snapToTicks`, `ticksToBarBeat`, `SnapTo` (the one snap value of both editors: musical values, time values, `'smart'`, `'off'`), `TickType`, `MusicalTick`
+  - `utils/gridSnap.ts` — `snapTickToGrid`, and internal: the two lines of a musical value around a tick and the nearer of two on the timeline drawn
   - `utils/rulerLabels.ts` — (internal) the width rule both rulers thin their labels with: characters × `labelCharWidth` plus padding
   - `utils/snap.ts` — the snaps of both editors, for every `SnapTo` value: `snapTick` (a position in ticks: a musical value through `snapTickToGrid`, `'smart'` on the beats ruler's drawn step), `snapTickLine` (the same line, or `null` where there is no grid) and `snapSample` (a position in samples: time values through `snapSampleToStep`, musical values through ticks with a `SnapTempo`), `constantTempo`; and `snapSampleToStep` (a ruler step, through the tick's index, so it lands on the ruler's ticks) and `snapSampleToBeats` (the musical grid at one bpm), to compose a snap of one's own
   - `utils/snapValues.ts` — the list of snap values for both editors: `SNAP_TO_VALUES`, `isSnapTo`, `isTimeSnap`, `isMusicalSnap`, `snapsInTicks`
@@ -415,7 +416,7 @@ interface AudioClip {
   │   ├── useArrangementEditing.ts      # WebAudioProvider: mixer setters, reorder, undo and redo on the arrangement; the take's track (RecordingTrackContext)
   │   ├── useReadyOnce.ts               # WebAudioProvider: isReady, onReady and the ready event once per mount for each arrangement; Play refused before the first ready
   │   ├── useAnnotationState.ts         # the annotationStore prop's list (read, never written), getAnnotations for the loop, preview, the selected annotation and the playing one (two values, one writer each), the three options (state that follows the annotationList prop); AnnotationListProp
-  │   ├── useAnnotationSeconds.ts       # WebAudioProvider: the seconds of beat-based annotations follow the tempo (when core's sweep runs)
+  │   ├── useAnnotationSeconds.ts       # The seconds of beat-based annotations follow the tempo (when core's sweep runs)
   │   ├── useScrollFollow.ts            # the views' scrolling elements (registry, view numbers, their documents), automatic scroll, centrePlayhead()
   │   ├── zoomAnchor.ts                 # useZoomAnchor: a zoom keeps each view anchored on the hovering pointer, else the selection, else the cursor, else the centre; the committed zoom for the loop
   │   ├── useFrameCallbacks.ts          # frame-callback registry + FrameData
@@ -979,7 +980,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`), which is not one of the 35.
+`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`) and `SongTempoContext` (the tempos an edit of a beat-based annotation counts with), which are not among the 35.
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
@@ -1058,7 +1059,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
 
 27. **TrackUseContext** (internal, not exported) - How the use of a control in a track's slot selects the track (`useSelectedTrack`'s `trackUse`); the value never changes
 
-28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, the edits of beat-based annotations read the song's tempo from it, and an annotation edge drag is told when the adapter leaves; the value never changes
+28. **PlayoutAdapterContext** (internal, not exported) - The adapter of the running engine: `useExportWav` renders with it, and an annotation edge drag is told when the adapter leaves; the value never changes
 
 29. **ClipListContext** (internal, not exported) - What the list of clips and the clip panel edit with, and the clip selected last, for the list's Tab stop; the value never changes
 

@@ -2,6 +2,7 @@ export * from './conversions';
 export * from './beatsAndBars';
 export * from './dBUtils';
 export * from './musicalTicks';
+export { snapTickToGrid } from './gridSnap';
 export { beatRulerSteps, type BeatRulerSteps } from './beatRuler';
 export type { TickAxis } from './beatLines';
 export * from './timeRuler';

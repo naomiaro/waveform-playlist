@@ -11,6 +11,7 @@ import { ThemeProvider } from 'styled-components';
 import {
   announceArrangement,
   endTakes,
+  songTempoOf,
   type Arrangement,
   type EditorEngine,
 } from '@waveform-playlist/engine';
@@ -152,6 +153,7 @@ import {
   EditorControlsContext,
   EngineRefsContext,
   PlayoutAdapterContext,
+  SongTempoContext,
   IsPlayingContext,
   PlaybackPhaseContext,
   LoopContext,
@@ -584,7 +586,18 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     isLoopEnabledRef,
     seedLoop,
   } = useLoopState({ engineRef, arrangement });
-  useAnnotationSeconds({ annotationStore, arrangement });
+  const [songTempo, onTempoChange] = useMemo(
+    () =>
+      [
+        () => songTempoOf(arrangement),
+        (listener: () => void) =>
+          arrangement.subscribe((change) => {
+            if (change?.type === 'recompute') listener();
+          }),
+      ] as const,
+    [arrangement]
+  );
+  useAnnotationSeconds({ annotationStore, tempo: songTempo, onTempoChange });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
@@ -1076,111 +1089,115 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
         <PlaybackRateContext value={BLOCKED}>
           <MediaElementTrackContext value={BLOCKED}>
             <MusicalTimeContext value={musicalTime}>
-              <ArrangementContext value={arrangement}>
-                <AnnouncerContext value={announcer}>
-                  <PlaybackRefsContext value={refsValue}>
-                    <EngineRefsContext value={engineRefsValue}>
-                      <PlayoutAdapterContext value={adapterSource}>
-                        <SelectionDragContext value={selectionDragTarget}>
-                          <DragGuardContext value={dragGuard}>
-                            <TrackUseContext value={trackUse}>
-                              <ClipListContext value={clipListWiring}>
-                                <TrimPreviewContext value={trimPreview}>
-                                  <TrimPreviewPeaksContext value={trimPreviewPeaks}>
-                                    <PeaksOptionsContext value={view.peaksOptions}>
-                                      <PlaybackControlsContext value={controlsValue}>
-                                        <EditorControlsContext value={editorControlsValue}>
-                                          <AudioSettingsContext value={viewValue}>
-                                            <DisplaySettingsContext value={settingsValue}>
-                                              <ZoomContext value={zoomValue}>
-                                                <UndoRedoContext value={undoRedoValue}>
-                                                  <SelectedTrackIdContext
-                                                    value={selectedTrackIdValue}
-                                                  >
-                                                    <SelectedClipIdContext
-                                                      value={selectedClipIdValue}
+              <SongTempoContext value={songTempo}>
+                <ArrangementContext value={arrangement}>
+                  <AnnouncerContext value={announcer}>
+                    <PlaybackRefsContext value={refsValue}>
+                      <EngineRefsContext value={engineRefsValue}>
+                        <PlayoutAdapterContext value={adapterSource}>
+                          <SelectionDragContext value={selectionDragTarget}>
+                            <DragGuardContext value={dragGuard}>
+                              <TrackUseContext value={trackUse}>
+                                <ClipListContext value={clipListWiring}>
+                                  <TrimPreviewContext value={trimPreview}>
+                                    <TrimPreviewPeaksContext value={trimPreviewPeaks}>
+                                      <PeaksOptionsContext value={view.peaksOptions}>
+                                        <PlaybackControlsContext value={controlsValue}>
+                                          <EditorControlsContext value={editorControlsValue}>
+                                            <AudioSettingsContext value={viewValue}>
+                                              <DisplaySettingsContext value={settingsValue}>
+                                                <ZoomContext value={zoomValue}>
+                                                  <UndoRedoContext value={undoRedoValue}>
+                                                    <SelectedTrackIdContext
+                                                      value={selectedTrackIdValue}
                                                     >
-                                                      <SelectedRowContext
-                                                        value={selectedTrackIdValue}
+                                                      <SelectedClipIdContext
+                                                        value={selectedClipIdValue}
                                                       >
-                                                        <LoopContext value={loopValue}>
-                                                          <AnnotationOptionsContext
-                                                            value={annotationOptionsValue}
-                                                          >
-                                                            <AnnotationsContext
-                                                              value={annotationsValue}
+                                                        <SelectedRowContext
+                                                          value={selectedTrackIdValue}
+                                                        >
+                                                          <LoopContext value={loopValue}>
+                                                            <AnnotationOptionsContext
+                                                              value={annotationOptionsValue}
                                                             >
-                                                              <IsPlayingContext
-                                                                value={isPlayingValue}
+                                                              <AnnotationsContext
+                                                                value={annotationsValue}
                                                               >
-                                                                <PlaybackPhaseContext
-                                                                  value={playbackPhaseValue}
+                                                                <IsPlayingContext
+                                                                  value={isPlayingValue}
                                                                 >
-                                                                  <ActiveAnnotationContext
-                                                                    value={activeAnnotationValue}
+                                                                  <PlaybackPhaseContext
+                                                                    value={playbackPhaseValue}
                                                                   >
-                                                                    <AnnotationTabStopContext
-                                                                      value={annotationTabStopValue}
+                                                                    <ActiveAnnotationContext
+                                                                      value={activeAnnotationValue}
                                                                     >
-                                                                      <CurrentTimeContext
-                                                                        value={currentTimeValue}
+                                                                      <AnnotationTabStopContext
+                                                                        value={
+                                                                          annotationTabStopValue
+                                                                        }
                                                                       >
-                                                                        <SelectionContext
-                                                                          value={selectionValue}
+                                                                        <CurrentTimeContext
+                                                                          value={currentTimeValue}
                                                                         >
-                                                                          <TrackReorderPreviewContext
-                                                                            value={
-                                                                              reorderPreviewValue
-                                                                            }
+                                                                          <SelectionContext
+                                                                            value={selectionValue}
                                                                           >
-                                                                            <MixerContext
-                                                                              value={mixerValue}
+                                                                            <TrackReorderPreviewContext
+                                                                              value={
+                                                                                reorderPreviewValue
+                                                                              }
                                                                             >
-                                                                              <TimelineContext
-                                                                                value={
-                                                                                  timelineValue
-                                                                                }
+                                                                              <MixerContext
+                                                                                value={mixerValue}
                                                                               >
-                                                                                <RecordingTrackContext
+                                                                                <TimelineContext
                                                                                   value={
-                                                                                    editing.recordingTrack
+                                                                                    timelineValue
                                                                                   }
                                                                                 >
-                                                                                  {children}
-                                                                                </RecordingTrackContext>
-                                                                              </TimelineContext>
-                                                                            </MixerContext>
-                                                                          </TrackReorderPreviewContext>
-                                                                        </SelectionContext>
-                                                                      </CurrentTimeContext>
-                                                                    </AnnotationTabStopContext>
-                                                                  </ActiveAnnotationContext>
-                                                                </PlaybackPhaseContext>
-                                                              </IsPlayingContext>
-                                                            </AnnotationsContext>
-                                                          </AnnotationOptionsContext>
-                                                        </LoopContext>
-                                                      </SelectedRowContext>
-                                                    </SelectedClipIdContext>
-                                                  </SelectedTrackIdContext>
-                                                </UndoRedoContext>
-                                              </ZoomContext>
-                                            </DisplaySettingsContext>
-                                          </AudioSettingsContext>
-                                        </EditorControlsContext>
-                                      </PlaybackControlsContext>
-                                    </PeaksOptionsContext>
-                                  </TrimPreviewPeaksContext>
-                                </TrimPreviewContext>
-                              </ClipListContext>
-                            </TrackUseContext>
-                          </DragGuardContext>
-                        </SelectionDragContext>
-                      </PlayoutAdapterContext>
-                    </EngineRefsContext>
-                  </PlaybackRefsContext>
-                </AnnouncerContext>
-              </ArrangementContext>
+                                                                                  <RecordingTrackContext
+                                                                                    value={
+                                                                                      editing.recordingTrack
+                                                                                    }
+                                                                                  >
+                                                                                    {children}
+                                                                                  </RecordingTrackContext>
+                                                                                </TimelineContext>
+                                                                              </MixerContext>
+                                                                            </TrackReorderPreviewContext>
+                                                                          </SelectionContext>
+                                                                        </CurrentTimeContext>
+                                                                      </AnnotationTabStopContext>
+                                                                    </ActiveAnnotationContext>
+                                                                  </PlaybackPhaseContext>
+                                                                </IsPlayingContext>
+                                                              </AnnotationsContext>
+                                                            </AnnotationOptionsContext>
+                                                          </LoopContext>
+                                                        </SelectedRowContext>
+                                                      </SelectedClipIdContext>
+                                                    </SelectedTrackIdContext>
+                                                  </UndoRedoContext>
+                                                </ZoomContext>
+                                              </DisplaySettingsContext>
+                                            </AudioSettingsContext>
+                                          </EditorControlsContext>
+                                        </PlaybackControlsContext>
+                                      </PeaksOptionsContext>
+                                    </TrimPreviewPeaksContext>
+                                  </TrimPreviewContext>
+                                </ClipListContext>
+                              </TrackUseContext>
+                            </DragGuardContext>
+                          </SelectionDragContext>
+                        </PlayoutAdapterContext>
+                      </EngineRefsContext>
+                    </PlaybackRefsContext>
+                  </AnnouncerContext>
+                </ArrangementContext>
+              </SongTempoContext>
             </MusicalTimeContext>
           </MediaElementTrackContext>
         </PlaybackRateContext>

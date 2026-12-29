@@ -117,7 +117,9 @@ The time ruler is not a provider prop. It is a part of the view: `<MediaElementW
 **Type:** `MusicalTime` (from `@waveform-playlist/core`)
 **Default:** 120 bpm in 4/4
 
-The tempos and time signatures of the audio, by beat (a quarter note from 0): where the beats ruler ([`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars)) has its bars, and what a musical `snap` value of `ClipInteractionOptions` snaps to. It changes nothing about what plays.
+The tempos and time signatures of the audio, by beat (a quarter note from 0): where the beats ruler ([`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars)) has its bars, and what a musical `snap` value of `ClipInteractionOptions` snaps to. It changes nothing about how the audio plays.
+
+It is also the tempo of the annotations placed by beats: with it they can be [edited](/docs/react/guides/annotations#editing-a-beat-based-list), and their `start` and `end` follow their beats. Without it they are left as they are, and an edit of their times is refused.
 
 ```tsx
 <MediaElementProvider
@@ -129,7 +131,7 @@ The tempos and time signatures of the audio, by beat (a quarter note from 0): wh
 >
 ```
 
-An empty list is 120 bpm or 4/4. The provider follows the prop and compares it by content, so an object written in the JSX is fine. A value that cannot be a song's (a `bpm` of 0, a time signature of 4/6) draws the default, with a development warning that says what is wrong.
+An empty list is 120 bpm or 4/4. The provider follows the prop and compares it by content, so an object written in the JSX is fine. A value that cannot be a song's (a `bpm` of 0, a time signature of 4/6) draws the default, with a development warning that says what is wrong, and counts as no tempo for the annotations.
 
 ### Web Audio
 

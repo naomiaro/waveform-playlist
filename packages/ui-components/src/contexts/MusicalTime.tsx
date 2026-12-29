@@ -16,18 +16,11 @@ const NOTHING_SET: MusicalTime = Object.freeze({
  */
 export const MusicalTimeContext = createContext<MusicalTime>(NOTHING_SET);
 
-/** What each value was found to be: every reader of a context gets the same object. */
-const checked = new WeakMap<object, MusicalTime>();
 const warned = new Set<string>();
 
 /** The value given, or, for one that cannot be a song's, 120 bpm in 4/4 with a warning. */
 function drawnMusicalTime(given: MusicalTime): MusicalTime {
-  const key = Object(given) as MusicalTime;
-  const known = checked.get(key);
-  if (known) return known;
-  const problem = musicalTimeProblem(key);
-  const drawn = problem === null ? key : NOTHING_SET;
-  checked.set(key, drawn);
+  const problem = musicalTimeProblem(Object(given) as MusicalTime);
   try {
     if (process.env.NODE_ENV !== 'production' && problem !== null && !warned.has(problem)) {
       warned.add(problem);
@@ -36,7 +29,7 @@ function drawnMusicalTime(given: MusicalTime): MusicalTime {
   } catch {
     /* no process: production */
   }
-  return drawn;
+  return problem === null ? given : NOTHING_SET;
 }
 
 /** The musical time to draw and snap with. */

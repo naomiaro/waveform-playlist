@@ -26,13 +26,13 @@ const createAdapter = useToneAdapter();
 
 `<WaveformEditor />` is `<Waveform />` with clip headers and fade curves; both draw the timescale, and neither draws the [timeline grid](#the-timeline-grid). Under a `BeatsAndBarsProvider` the timescale shows bars and beats instead of minutes and seconds. They are those of the song: give the arrangement its [tempo and time signature](#the-tempo-of-the-song). Without any it is 120 bpm in 4/4.
 
-The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a beat when zoomed in, beats, then a tick every few bars when zoomed out, restarting at every bar line. Bars are labelled with their number (thinned when zoomed out so labels never overlap), and beats with `bar.beat` (`2.3`) from 48 pixels a beat, where the label fits. Only the visible part of the timescale is computed and drawn.
+The beats timescale adapts its ticks to the zoom: subdivisions down to 1/32 of a beat when zoomed in, beats, then a tick every few bars when zoomed out, restarting at every bar line. Bars are labelled with their number (thinned when zoomed out so labels never overlap), and beats with `bar.beat` (`2.3`) from 48 pixels a beat (at the [typical tempo](#several-tempos-and-time-signatures) of a song with several), where the label fits. Only the visible part of the timescale is computed and drawn.
 
 A song of [several tempos](#several-tempos-and-time-signatures) has its bars and beats where it plays them.
 
 ## The Timeline Grid
 
-`<WaveformGrid />` inside `<WaveformTracks>` draws a grid under the track rows. Under a `BeatsAndBarsProvider` in beats mode it draws a line at every tick of the beats ruler (bar lines in the major colour, beats and subdivisions in the minor one) and a stripe on every other beat, counted from the first beat of the timeline, where a beat is 12 pixels or more and under 512. The lines fall on the ruler's ticks: both are computed from the same tempos, time signatures and zoom. No ready-made composition draws it, so write the view out:
+`<WaveformGrid />` inside `<WaveformTracks>` draws a grid under the track rows. Under a `BeatsAndBarsProvider` in beats mode it draws a line at every tick of the beats ruler (bar lines in the major colour, beats and subdivisions in the minor one) and a stripe on every other beat, counted from the first beat of each time signature, where a beat is 12 pixels or more and under 512. In a song of several tempos that is measured at the typical one, and a beat that is under 12 pixels wide where it is drawn has no stripe either. The lines fall on the ruler's ticks: both are computed from the same tempos, time signatures and zoom. No ready-made composition draws it, so write the view out:
 
 ```tsx
 import {
@@ -93,6 +93,10 @@ arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm
 `useMusicalTime(arrangement)` reads them in a component, for a tempo field for example, and renders it again when they change:
 
 ```tsx
+import type { Arrangement } from '@waveform-playlist/engine';
+import { useIsPlaying } from '@waveform-playlist/browser';
+import { useMusicalTime } from '@waveform-playlist/browser/web-audio';
+
 function TempoField({ arrangement }: { arrangement: Arrangement }) {
   const { tempos, meters } = useMusicalTime(arrangement);
   const { isPlaying, isStarting } = useIsPlaying();
@@ -107,7 +111,7 @@ function TempoField({ arrangement }: { arrangement: Arrangement }) {
 }
 ```
 
-Under `MediaElementProvider`, which has no arrangement, give them to the provider: `<MediaElementProvider musicalTime={{ tempos: [{ beat: 0, bpm: 98 }], meters: [] }}>`. They say where the bars of the recording are and change nothing about how it plays.
+Under `MediaElementProvider`, which has no arrangement, give them to the provider: `<MediaElementProvider musicalTime={{ tempos: [{ beat: 0, bpm: 98 }], meters: [] }}>`. They say where the bars of the recording are and change nothing about how it plays. Annotations placed by beats [follow them](/docs/react/guides/annotations#beat-based-annotations-and-the-tempo) too.
 
 A view built from ui-components alone, with neither provider, gives them with `<MusicalTimeContext value={musicalTime}>` (`import { MusicalTimeContext } from '@waveform-playlist/ui-components'`). Keep the object while nothing changes. A value there, or in the `musicalTime` prop, that cannot be a song's is drawn as 120 bpm in 4/4, with a development warning that says what is wrong.
 
@@ -128,7 +132,7 @@ const musicalTime = {
 };
 ```
 
-The timeline spaces time evenly, so a bar is wider where the song is slower. The timescale chooses which subdivisions it draws once for the whole timeline, from the tempo in the middle of the song's tempos (the faster of two). Where the song is so much faster that beats would be under 12 pixels apart, only the bar lines are drawn there, and only every second, fourth, eighth … of those where they too would be. `'smart'` snapping goes to the lines that are drawn; `'beat'` and the other musical values snap everywhere.
+The timeline spaces time evenly, so a bar is wider where the song is slower. The timescale chooses which subdivisions it draws once for each time signature, from the song's typical tempo: the middle one of its tempos by size, the faster of two. Where the song is so much faster that two neighbouring lines (beats, or the subdivisions drawn at that zoom) would be under 12 pixels apart, only the bar lines are drawn there, and only every second, fourth, eighth … of those where they too would be. `'smart'` snapping goes to the lines that are drawn; `'beat'` and the other musical values snap everywhere. Each goes to the line that is nearest on the timeline, so also where the tempo changes between two lines a drag never jumps to the farther one.
 
 ## Provider Props
 

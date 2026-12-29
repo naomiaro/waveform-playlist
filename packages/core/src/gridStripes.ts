@@ -94,7 +94,8 @@ function segmentStripes(
  * of each meter segment, counted from the segment's first beat, as pixel ranges
  * sorted by start. A stripe that starts before the range and reaches into it is
  * included. A segment gets stripes only when its beat is 12 px or more and
- * under 512 px and its numerator is a whole number of 1 or more, and there are
+ * under 512 px (at `ticksPerPixel`; with an `axis`, a beat under 12 px where it
+ * is drawn has none either) and its numerator is a whole number of 1 or more, and there are
  * none past `Number.MAX_SAFE_INTEGER` ticks, where the ruler draws no ticks
  * either. The work is bounded by the range and the meter entries in it.
  * Empty `meterEntries` mean 4/4 from tick 0; empty when the zoom is not a

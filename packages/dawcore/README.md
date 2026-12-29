@@ -1012,6 +1012,10 @@ editor.arrangement.setMusicalTime({
 
 To convert a time yourself: `tempoOf(editor.arrangement.musicalTime)` from `@waveform-playlist/core` has `secondsToBeat(seconds)` and `beatToSeconds(beat)`.
 
+### A musical `snap-to` goes to the line that is nearest on the scale drawn
+
+In 0.0.40 `snap-to="bar"` and the other musical values went to the line that is nearest in beats, on both scales. On the time scale (`scale-mode="temporal"`) it is now the one nearest in time, which is the nearest on screen. The two differ only where the tempo changes between two lines. With 120 bpm, and 60 bpm from beat 2 on, the bar lines are at 0 and 3 s: a clip dropped at 1.1 s went to 3 s, and goes to 0. With `scale-mode="beats"` nothing changes. There is nothing to replace.
+
 ### Clip fades play and export, and change through the arrangement
 
 In 0.0.40 a clip's fades were a declaration only: a `<daw-audio-clip>`'s `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:

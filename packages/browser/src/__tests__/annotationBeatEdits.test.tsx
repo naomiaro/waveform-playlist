@@ -16,7 +16,6 @@ import {
 } from '../AnnotationIntegrationContext';
 import { MediaElementProvider } from '../MediaElementProvider';
 import { AnnotationList } from '../components/AnnotationList';
-import { PlayoutAdapterContext, BLOCKED } from '../contexts/providerContexts';
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import type { SnapFunction } from '../contexts/ClipInteractionContext';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -31,7 +30,7 @@ const beats = (list: readonly AnnotationData[]) => list.map((a) => [a.startBeat,
 const seconds = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
 const NO_TEMPO =
   '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats by: ' +
-  'that needs a WebAudioProvider. The change is refused.';
+  'that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.';
 
 afterEach(async () => {
   await act(async () => cleanup());
@@ -187,24 +186,15 @@ it('a snapped edge in seconds is on the line itself, not on the nearest sample',
 });
 
 describe('a boundary key on a beat-based annotation', () => {
-  type Tempo = typeof BLOCKED | null;
-  const keys = (tempo: Tempo, store = createAnnotationStore(LIST)) => {
-    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) =>
-      tempo === null ? (
-        <>{children}</>
-      ) : (
-        <PlayoutAdapterContext value={tempo as never}>{children}</PlayoutAdapterContext>
-      );
-    const { result } = renderHook(
-      () =>
-        useAnnotationKeyboardControls({
-          store,
-          activeAnnotationId: 'a',
-          duration: Infinity,
-          linkEndpoints: true,
-          editable: true,
-        }),
-      { wrapper }
+  const keys = (store = createAnnotationStore(LIST)) => {
+    const { result } = renderHook(() =>
+      useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: 'a',
+        duration: Infinity,
+        linkEndpoints: true,
+        editable: true,
+      })
     );
     const press = (key: string) =>
       act(() => result.current.shortcuts.find((s) => s.key === key)!.action());
@@ -226,12 +216,9 @@ describe('a boundary key on a beat-based annotation', () => {
     expect(beats(store.getAnnotations())[0][1]).toBeCloseTo(2.005 - 0.01 / 60, 5);
   });
 
-  it.each<[string, Tempo]>([
-    ['under MediaElementProvider', BLOCKED],
-    ['outside a provider', null],
-  ])('is refused %s, with one warning', (_, tempo) => {
+  it('is refused without a tempo, with one warning', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { store, press } = keys(tempo);
+    const { store, press } = keys();
     const before = store.getAnnotations();
     press('}');
     expect(store.getAnnotations()).toBe(before);
@@ -267,7 +254,10 @@ describe("the list's action buttons: `hasTempo`", () => {
     expect(new Set(asked).size).toBe(1);
   });
 
-  it('is false under MediaElementProvider', () => {
+  it.each([
+    ['is false under MediaElementProvider', undefined, false],
+    ['and true with its `musicalTime`', { tempos: [], meters: [] }, true],
+  ])('%s', (_, musicalTime, expected) => {
     const waveformData = WaveformData.create({
       version: 2,
       channels: 1,
@@ -281,18 +271,19 @@ describe("the list's action buttons: `hasTempo`", () => {
       <MediaElementProvider
         track={{ source: 'x.mp3', name: 'x', waveformData }}
         annotationStore={createAnnotationStore(LIST)}
+        musicalTime={musicalTime}
       >
         {list}
       </MediaElementProvider>
     );
-    expect(asked[0]!()).toBe(false);
+    expect(asked[0]!()).toBe(expected);
   });
 });
 
 describe('the app writes only the seconds of a beat-based annotation', () => {
   const alone = (id: string) =>
     `[waveform-playlist] annotation "${id}": start/end of a beat-based annotation follow its ` +
-    'beats under WebAudioProvider. The seconds were put back; set startBeat/endBeat.';
+    'beats at the tempos of the song. The seconds were put back; set startBeat/endBeat.';
   const put = (id: string, fields: Partial<AnnotationData>) => (list: readonly AnnotationData[]) =>
     list.map((a) => (a.id === id ? { ...a, ...fields } : a));
 

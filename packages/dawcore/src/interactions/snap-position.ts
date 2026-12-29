@@ -30,12 +30,22 @@ export function isSnapping(host: SnapHost): boolean {
   return isSnapTo(host.snapTo) && host.snapTo !== 'off';
 }
 
+/** Where a view that spaces time evenly has its beats: the nearest line is the nearest in time. */
+function timeAxis(host: SnapHost): TickSnapGrid['axis'] {
+  const tempo = host._songTempo();
+  return {
+    pixelAt: (units) => tempo.beatToSeconds(beatOfUnits(units)),
+    tickAt: (seconds) => tempo.secondsToBeat(seconds) * BEAT_UNITS_PER_QUARTER,
+  };
+}
+
 /** The musical grid, in units of the beat grid. */
 function beatGrid(host: SnapHost): TickSnapGrid {
   return {
     meterEntries: meterUnits(host._meters),
     ppqn: BEAT_UNITS_PER_QUARTER,
     ticksPerPixel: unitsPerPixel(host),
+    ...(host.scaleMode === 'beats' ? {} : { axis: timeAxis(host) }),
   };
 }
 

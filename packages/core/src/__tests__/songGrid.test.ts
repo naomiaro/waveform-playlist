@@ -10,6 +10,7 @@ import {
   songGrid,
   tempoOf,
   type MusicalTime,
+  type SnapTo,
   type SongGrid,
   type TempoChange,
 } from '../index';
@@ -101,6 +102,15 @@ describe('songGrid', () => {
     const meters = [{ beat: 0, numerator: 3, denominator: 4 }];
     expect(meterUnits(meters)).toBe(meterUnits(meters));
   });
+
+  it('counts a list that was changed in place again', () => {
+    const meters = [{ beat: 0, numerator: 4, denominator: 4 }];
+    meterUnits(meters);
+    meters[0].numerator = 3;
+    expect(meterUnits(meters)).toEqual([{ tick: 0, numerator: 3, denominator: 4 }]);
+    meters.push({ beat: 6, numerator: 2, denominator: 4 });
+    expect(meterUnits(meters)).toHaveLength(2);
+  });
 });
 
 describe('the beats ruler of a song of several tempos', () => {
@@ -172,18 +182,129 @@ describe('the beats ruler of a song of several tempos', () => {
   });
 
   it('leaves out the label of a beat that the bar number before it would reach', () => {
-    // The first beat is 12 px wide, under the 15 px of "1"; the others are 50 px.
+    // The first beat of bar 101 has 26 px, under the 29 px of "101"; every other has 50.
     const grid = songGrid(
       song([
-        { beat: 0, bpm: 500 },
-        { beat: 1, bpm: 120 },
-        { beat: 2, bpm: 120 },
+        { beat: 0, bpm: 60 },
+        { beat: 400, bpm: (60 * 50) / 26 },
+        { beat: 401, bpm: 60 },
       ]),
-      { sampleRate: 48000, samplesPerPixel: 480 }
+      { sampleRate: 48000, samplesPerPixel: 960 }
     );
-    const labels = linesOf(grid, 0, 220).flatMap(({ label }) => (label ? [label] : []));
-    expect(labels).toEqual(['1', '1.3', '1.4', '2', '2.2']);
+    const onBeat = linesOf(grid, 19950, 20130).filter(({ beat }) => beat !== undefined);
+    expect(onBeat.map(({ pixel, label }) => [pixel, label])).toEqual([
+      [19950, '100.4'],
+      [20000, '101'],
+      [20026, undefined],
+      [20076, '101.3'],
+      [20126, '101.4'],
+    ]);
   });
+
+  it('draws every second, fourth … bar line where bars are too close, by a count of all of them', () => {
+    const [from, to] = [8, 8 + 4 * 400];
+    for (const bpm of [900, 3000, 7000, 40000, 300000]) {
+      const grid = songGrid(
+        song([
+          { beat: 0, bpm: 120 },
+          { beat: from, bpm },
+          { beat: to, bpm: 120 },
+        ]),
+        VIEW
+      );
+      const at = (bar: number) => grid.axis!.pixelAt(bar * 4 * UNITS);
+      const expected: number[] = [];
+      for (let bar = 0; bar <= to / 4 + 8; bar++) {
+        let power = 1;
+        while (bar > 0 && bar % (power * 2) === 0) power *= 2;
+        const hasRoom = at(bar) - at(bar - power) >= 12 && at(bar + power) - at(bar) >= 12;
+        if (bar === 0 || hasRoom) expected.push(bar);
+      }
+      const drawn = linesOf(grid, 0, Math.ceil(at(to / 4 + 8)) + 1).filter(
+        ({ type }) => type === 'major'
+      );
+      expect(
+        drawn.map(({ barIndex }) => barIndex),
+        `${bpm} bpm`
+      ).toEqual(expected);
+      expect(expected.some((bar) => bar > from / 4 && bar < to / 4)).toBe(true);
+    }
+  });
+
+  it('draws a stripe wherever a beat has 12 px, by a count of all of them', () => {
+    const ends = [1201.5, 1202.5, 1203.25, 1204.5];
+    for (const [bpm, to] of [300, 5000, 77777, 1e6].flatMap((b) => ends.map((e) => [b, e]))) {
+      const grid = songGrid(
+        song([
+          { beat: 0, bpm: 120 },
+          { beat: 9.5, bpm },
+          { beat: to, bpm: 100 },
+        ]),
+        VIEW
+      );
+      const [start, end] = [0, Math.ceil(grid.axis!.pixelAt(1220 * UNITS))];
+      const expected: { start: number; end: number }[] = [];
+      for (let beat = 0; grid.pixelOf(beat * UNITS) < end; beat += 2) {
+        const [a, b] = [beat, beat + 1].map((n) => n * UNITS);
+        if (grid.axis!.pixelAt(b) - grid.axis!.pixelAt(a) >= 12) {
+          expected.push({ start: grid.pixelOf(a), end: grid.pixelOf(b) });
+        }
+      }
+      expect(beatStripeRanges({ ...grid, startPixel: start, endPixel: end }), `${bpm} bpm`).toEqual(
+        expected
+      );
+    }
+  });
+
+  it('snaps to the first bar of a time signature that begins in a very fast stretch', () => {
+    const meters = [0, 404].map((beat) => ({ beat, numerator: 4, denominator: 4 }));
+    const tempos = [120, 1e6, 120].map((bpm, i) => ({ beat: [0, 8, 520][i], bpm }));
+    const grid = songGrid(song(tempos, meters), VIEW);
+    expect(snapTick(300.5 * UNITS, 'smart', grid)).toBe(404 * UNITS);
+  });
+
+  it('leaves a place that is past every view', { timeout: 5000 }, () => {
+    const tempos = [120, 1e-300].map((bpm, i) => ({ beat: i * 4, bpm }));
+    expect(snapTick(1e15, 'smart', songGrid(song(tempos), VIEW))).toBe(1e15);
+  });
+
+  it('draws beats that are 12 px apart, however that was rounded', () => {
+    for (let bpm = 90; bpm < 150; bpm++) {
+      const tempos = [0, 6, 13].map((beat) => ({ beat, bpm }));
+      const view = { sampleRate: 48000, samplesPerPixel: (60 / bpm) * (48000 / 12) };
+      const lines = linesOf(songGrid(song(tempos), view), 0, 600);
+      expect(lines, `${bpm} bpm`).toHaveLength(
+        linesOf(songGrid(song([tempos[0]]), view), 0, 600).length
+      );
+    }
+  });
+
+  it.each([1e308, 1e300, 1e12, 1e-9, 1e-300, 1e-320])(
+    'draws and snaps in a song with a tempo of %d bpm, without a throw',
+    { timeout: 10_000 },
+    (extreme) => {
+      const places = [-5, 0, 1000, 1e6, 1e15, 1e200, 1e308, Infinity, NaN];
+      for (const bpms of [[extreme], [120, extreme, 120], [120, 120, extreme], [extreme, 120]]) {
+        const tempos = bpms.map((bpm, i) => ({ beat: i * 4, bpm }));
+        for (const samplesPerPixel of [1, 1024, 1e9]) {
+          const view = { sampleRate: 48000, samplesPerPixel };
+          const grid = songGrid(song(tempos), view);
+          for (const startPixel of [0, 1e6]) {
+            const range = { startPixel, endPixel: startPixel + 1000 };
+            expect(linesOf(grid, startPixel, range.endPixel).length).toBeLessThan(200);
+            expect(beatStripeRanges({ ...grid, ...range }).length).toBeLessThan(200);
+          }
+          for (const snapTo of ['smart', 'beat', 'bar', '1/8T'] as const) {
+            for (const sample of places) {
+              const snapped = snapSample(sample, snapTo, { ...grid, ...view, scaleMode: 'beats' });
+              if (Number.isFinite(sample)) expect(Number.isFinite(snapped)).toBe(true);
+              else expect(snapped).toBe(sample);
+            }
+          }
+        }
+      }
+    }
+  );
 
   it('snaps a place before a new time signature to its first bar, and leaves one before the song', () => {
     const grid = songGrid(
@@ -282,5 +403,103 @@ describe('a musical snap value in a song of several tempos', () => {
     expect(snapSample(4.3 * 48000, 'beat', grid)).toBeCloseTo(4 * 48000, 6);
     expect(snapSample(4.6 * 48000, 'beat', grid)).toBeCloseTo(5 * 48000, 6);
     expect(snapSample(4.3 * 48000, 'bar', grid)).toBeCloseTo(6 * 48000, 6);
+  });
+
+  // Beat 2 is at 1 s, where the tempo halves: bars at 0 and 3 s.
+  const slower = song([
+    { beat: 0, bpm: 120 },
+    { beat: 2, bpm: 60 },
+  ]);
+  const at = (musicalTime: MusicalTime, samplesPerPixel = 1024) => {
+    const view = { sampleRate: 48000, samplesPerPixel };
+    const grid = { ...songGrid(musicalTime, view), scaleMode: 'beats' as const, ...view };
+    return { grid, snap: (s: number, to: SnapTo) => snapSample(s * 48000, to, grid) / 48000 };
+  };
+
+  it('goes to the line that is nearest on the timeline, not in beats', () => {
+    const { grid, snap } = at(slower);
+    expect(snap(1.1, 'bar')).toBe(0);
+    expect(snap(1.49, 'bar')).toBe(0);
+    expect(snap(1.51, 'bar')).toBeCloseTo(3, 9);
+    // The middle goes to the later one.
+    expect(snap(1.5, 'bar')).toBeCloseTo(3, 9);
+    expect(snapTick(2.1 * UNITS, 'bar', grid)).toBe(0);
+    // Without an axis the ticks are evenly spaced.
+    expect(snapTick(2.1 * UNITS, 'bar', { ...grid, axis: undefined })).toBe(4 * UNITS);
+  });
+
+  it('gives the middle of a beat to the later line, as at one tempo, and leaves a line where it is', () => {
+    for (let bpm = 90; bpm < 150; bpm++) {
+      const { grid } = at(song([0, 3].map((beat) => ({ beat, bpm }))));
+      for (let beat = 0; beat < 40; beat++) {
+        expect(snapTick((beat + 0.5) * UNITS, 'beat', grid)).toBe((beat + 1) * UNITS);
+      }
+    }
+    // All of these beats are at one time.
+    const { grid } = at(song([120, 1e300].map((bpm, i) => ({ beat: i * 4, bpm }))));
+    expect(snapTick(6 * UNITS, 'beat', grid)).toBe(6 * UNITS);
+  });
+
+  it.each([NaN, Infinity, -Infinity])('leaves %d as it is, with every value', (sample) => {
+    const { grid } = at(slower);
+    for (const to of ['sample', 'second', 'smart', 'bar'] as const) {
+      expect(snapSample(sample, to, grid)).toBe(sample);
+    }
+  });
+
+  it('leaves a place where a denominator of 0 gives no grid', () => {
+    const { grid } = at(slower);
+    const wrong = { ...grid, meterEntries: [{ tick: 0, numerator: 4, denominator: 0 }] };
+    for (const to of ['bar', 'beat', '1/8', 'smart'] as const) {
+      expect(snapTick(1.1 * UNITS, to, wrong)).toBe(1.1 * UNITS);
+      expect(snapSample(48000, to, { ...wrong, tempo: { ...grid.tempo, ...wrong } })).toBe(48000);
+    }
+  });
+
+  it('"smart" goes to the nearest line drawn', () => {
+    // 4.7 px a beat, then 2.3: bars and no beats.
+    const { snap } = at(slower, 4800);
+    expect(snap(1.1, 'smart')).toBe(0);
+    expect(snap(1.6, 'smart')).toBeCloseTo(3, 9);
+  });
+
+  it('a place just under the middle goes back, also where a unit of the beat grid is long', () => {
+    // A beat is 6000 s, and a unit of the grid 893 samples.
+    const { snap } = at(song([{ beat: 0, bpm: 0.01 }]));
+    expect(snap(3000 - 0.005, 'beat')).toBe(0);
+    expect(snap(3000 + 0.005, 'beat')).toBeCloseTo(6000, 6);
+  });
+
+  it('is the nearest line in random songs, and stays there', { timeout: 60_000 }, () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const next = random(seed);
+      const musicalTime = randomSong(next);
+      const { grid, snap } = at(musicalTime, 2 ** (6 + Math.floor(next() * 9)));
+      const tempo = tempoOf(musicalTime);
+      const change = musicalTime.meters[1];
+      const [{ numerator, denominator }] = musicalTime.meters;
+      const end = tempo.beatToSeconds(change.beat);
+      for (const [to, step] of [
+        ['bar', (numerator * 4) / denominator],
+        ['beat', 4 / denominator],
+      ] as const) {
+        const lines: number[] = [];
+        for (let i = 0; i * step <= change.beat + 1e-9; i++)
+          lines.push(tempo.beatToSeconds(i * step));
+        for (let i = 0; i < 30; i++) {
+          const place = next() * end;
+          const snapped = snap(place, to);
+          const least = Math.min(...lines.map((line) => Math.abs(line - place)));
+          expect(Math.abs(snapped - place), `seed ${seed}, ${to} at ${place}`).toBeCloseTo(
+            least,
+            6
+          );
+          expect(snap(snapped, to)).toBeCloseTo(snapped, 9);
+        }
+      }
+      // "smart" never passes the first bar of a time signature.
+      const tick = grid.meterEntries[1].tick;
+      expect(snapTick(tick - 1, 'smart', grid)).toBeLessThanOrEqual(tick);
+    }
   });
 });

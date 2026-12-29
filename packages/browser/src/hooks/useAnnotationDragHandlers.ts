@@ -25,6 +25,7 @@ import {
   useAnnotationOptionsOptional,
   useDragGuardOptional,
   usePlayoutAdapterSource,
+  useSongTempoSource,
   useZoomOptional,
 } from '../contexts/providerContexts';
 import {
@@ -310,6 +311,16 @@ export function useAnnotationDragHandlers({
   const adapters = usePlayoutAdapterSource();
   React.useEffect(() => adapters?.onLeaves(cancel), [adapters, cancel]);
 
+  // And another `musicalTime` of `MediaElementProvider`, in the commit that brings
+  // it: the provider's own effect, which runs after this one, derives the seconds.
+  const songTempo = useSongTempoSource();
+  const drawnTempoRef = React.useRef(songTempo);
+  React.useLayoutEffect(() => {
+    if (drawnTempoRef.current === songTempo) return;
+    drawnTempoRef.current = songTempo;
+    cancel();
+  }, [songTempo, cancel]);
+
   // And `editable` switched off, as clip editing for a held clip.
   const isEditable = useAnnotationOptionsOptional()?.editable;
   React.useLayoutEffect(() => {
@@ -354,7 +365,7 @@ export function useAnnotationDragHandlers({
       // By id: the store can hold another order than the boxes on the screen.
       const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
       if (!edges) return;
-      if (edges.from.beat !== null && !adapters) {
+      if (edges.from.beat !== null && !songTempo) {
         warnNoTempo(edges.id);
         stopDrag(manager);
         return;
@@ -368,7 +379,7 @@ export function useAnnotationDragHandlers({
         warned: false,
       };
     },
-    [adapters, cancel]
+    [songTempo, cancel]
   );
 
   const onDragMove = React.useCallback(
@@ -394,7 +405,7 @@ export function useAnnotationDragHandlers({
       // A pointer at its press moves nothing (no preview either, until it has moved).
       if (rawDeltaX === 0 && drag.edges.touched.size === 0) return;
 
-      const tempo = adapters?.tempo() ?? null;
+      const tempo = songTempo?.() ?? null;
       const moved = moveAnnotationEdgeDrag(drag.edges, drag.store.getAnnotations(), {
         // The view is even in seconds, in both scale modes.
         by: { seconds: (rawDeltaX * samplesPerPixel) / sampleRate },
@@ -422,7 +433,7 @@ export function useAnnotationDragHandlers({
       abandon,
       cancel,
       edgeSnap,
-      adapters,
+      songTempo,
       dragGuard,
       drawnZoom,
     ]

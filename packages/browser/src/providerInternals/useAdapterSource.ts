@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react';
-import { songTempoOf, type Arrangement, type PlayoutAdapter } from '@waveform-playlist/engine';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { deferred, type Deferred } from '../utils/deferred';
 
@@ -22,11 +22,10 @@ export interface AdapterSource {
 /**
  * The playout adapter for a reader that can wait for it (the WAV export, #759):
  * an export asked for while an engine is being built gets the one it brings,
- * as a play does. Keeps its identity: another arrangement is another mount.
+ * as a play does. Keeps its identity.
  */
 export function useAdapterSource(
-  adapterRef: React.RefObject<PlayoutAdapter | null>,
-  arrangement: Arrangement
+  adapterRef: React.RefObject<PlayoutAdapter | null>
 ): AdapterSource {
   // True before the first build too: its effect has not run yet.
   const isComingRef = useRef(true);
@@ -55,7 +54,6 @@ export function useAdapterSource(
             leavesRef.current = new Set([...leavesRef.current].filter((e) => e !== entry));
           };
         },
-        tempo: () => songTempoOf(arrangement),
       },
       isExpected() {
         isComingRef.current = true;
@@ -79,5 +77,5 @@ export function useAdapterSource(
         });
       },
     };
-  }, [adapterRef, arrangement]);
+  }, [adapterRef]);
 }

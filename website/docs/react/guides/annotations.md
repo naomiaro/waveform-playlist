@@ -100,7 +100,7 @@ A beat-based list is edited in beats, a seconds-based one in seconds: an edge dr
 
 ### Beat-Based Annotations and the Tempo
 
-An annotation with both `startBeat` and `endBeat` stays on its beats. A beat is a quarter note, counted from 0, in every time signature. Under `WebAudioProvider` its `start` and `end` are worked out from the beats at the tempos of the arrangement (`arrangement.musicalTime`), with or without an engine, and written to your store: when the provider mounts, when the tempo changes and when the store changes. `<daw-editor>` does the same.
+An annotation with both `startBeat` and `endBeat` stays on its beats. A beat is a quarter note, counted from 0, in every time signature. Under `WebAudioProvider` its `start` and `end` are worked out from the beats at the tempos of the arrangement (`arrangement.musicalTime`), with or without an engine, and written to your store: when the provider mounts, when the tempo changes and when the store changes. `<daw-editor>` does the same, and so does `MediaElementProvider` at the tempos of its prop [`musicalTime`](/docs/react/api/providers/media-element-provider#musicaltime).
 
 ```tsx
 const annotationStore = useCreateAnnotationStore(() => [
@@ -118,22 +118,22 @@ annotationStore.getAnnotations()[0].start; // about 1.71
 - Give every provider that shares a store the same store object, not a copy or a wrapper of it. The providers know by the object that they share one: with two wrappers at different tempos, each corrects the other's seconds until the stop after 10 writes.
 - An annotation whose beats give a time the store refuses keeps its seconds, with one warning.
 - A change of the tempo ends an edge drag that is in progress, and the edges go back to where they were before it.
-- A seconds-based annotation stays on its seconds. `MediaElementProvider` has no tempo, and leaves both kinds as they are.
+- A seconds-based annotation stays on its seconds. `MediaElementProvider` without a `musicalTime` has no tempo, and leaves both kinds as they are.
 - When your app changes only the seconds of a beat-based annotation, they are put back, with one warning per annotation. Set `startBeat` and `endBeat`. The warning also comes when an app puts back an older list after a tempo change (its seconds are those of the old tempo), and when a `beforeChange` rounds the beats of a change and leaves its seconds: the list is right in both cases.
 
 ### Editing a Beat-Based List
 
-Under `WebAudioProvider`, dragging an edge and the boundary keys move `startBeat` and `endBeat`, as in `<daw-editor>`, also before the engine is ready. An edge lands where you put it, and the seconds follow.
+Under `WebAudioProvider`, and under `MediaElementProvider` with a `musicalTime`, dragging an edge and the boundary keys move `startBeat` and `endBeat`, as in `<daw-editor>`, also before the engine is ready. An edge lands where you put it, and the seconds follow.
 
-- **The tempo is the arrangement's** (`arrangement.musicalTime`), with every tempo in it.
+- **The tempo is the arrangement's** (`arrangement.musicalTime`), or that of the prop `musicalTime`, with every tempo in it.
 - **A boundary key** moves an edge by 10 ms at the tempo there.
 - **An annotation is a 128th note long at the least** (in a seconds-based list, 0.1 s).
 - **A musical [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid)** (`'beat'`, `'1/16'`) snaps to the beats of the song, as the ruler draws them and as a clip snaps, also where the tempo changes. A time value (`'second'`), and a snap function of your own, work on the seconds: the edge lands at that time.
 
-`MediaElementProvider` has no tempo, so the change is refused there. Nothing changes, and the console says:
+`MediaElementProvider` without a `musicalTime`, or with one that cannot be a song's, has no tempo, so the change is refused there. Nothing changes, and the console says:
 
 ```text
-[waveform-playlist] annotation "verse" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. The change is refused.
+[waveform-playlist] annotation "verse" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.
 ```
 
 Text and id edits, and adding or removing an annotation, work without a tempo. For buttons that change beats, see [Action Buttons](#action-buttons).

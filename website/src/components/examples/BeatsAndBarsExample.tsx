@@ -31,9 +31,9 @@ import {
   useCreateArrangement,
   useArrangementSources,
   useMusicalTime,
-  type Arrangement,
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import type { Arrangement } from '@waveform-playlist/engine';
 import {
   BeatsAndBarsProvider,
   BaseSelectSmall,

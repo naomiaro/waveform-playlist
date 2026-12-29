@@ -4,13 +4,15 @@ import {
   createAnnotationSecondsSweep,
   type AnnotationData,
   type AnnotationStore,
+  type SongTempo,
 } from '@waveform-playlist/core';
-import { songTempoOf, type Arrangement } from '@waveform-playlist/engine';
 
 export interface UseAnnotationSecondsOptions {
   annotationStore: AnnotationStore | undefined;
-  /** Has the tempo, and says when it has changed. */
-  arrangement: Arrangement;
+  /** The tempos there are now; `null` for none, and then the seconds are left as they are. */
+  tempo: (() => SongTempo) | null;
+  /** Says when what `tempo` gives has changed, where one function lasts for a mount. */
+  onTempoChange?: (listener: () => void) => () => void;
 }
 
 /**
@@ -57,7 +59,7 @@ function followStore(store: AnnotationStore, sweep: () => void): () => void {
       console.warn(
         '[waveform-playlist] annotation "' +
           id +
-          '": start/end of a beat-based annotation follow its beats under WebAudioProvider. ' +
+          '": start/end of a beat-based annotation follow its beats at the tempos of the song. ' +
           'The seconds were put back; set startBeat/endBeat.'
       );
     }
@@ -66,20 +68,21 @@ function followStore(store: AnnotationStore, sweep: () => void): () => void {
 
 /**
  * The seconds of the beat-based annotations in the app's store follow the tempos
- * of the arrangement (#1099), engine or not, by core's rule, which `<daw-editor>`
+ * of the song (#1099), engine or not, by core's rule, which `<daw-editor>`
  * has too. Derived after every change of the store and when the tempo changes. The
  * store stays the one owner: nothing is kept here.
  */
 export function useAnnotationSeconds({
   annotationStore,
-  arrangement,
+  tempo,
+  onTempoChange,
 }: UseAnnotationSecondsOptions): void {
   const sweep = useMemo(() => {
-    if (!annotationStore) return () => {};
+    if (!annotationStore || !tempo) return null;
     const derive = createAnnotationSecondsSweep({
       annotations: readerOf(annotationStore),
       update: (fn) => annotationStore.update(fn),
-      tempo: () => songTempoOf(arrangement).beatToSeconds,
+      tempo: () => tempo().beatToSeconds,
       warn: (message) => console.warn('[waveform-playlist] ' + message),
     });
     return () => {
@@ -93,18 +96,13 @@ export function useAnnotationSeconds({
         );
       }
     };
-  }, [annotationStore, arrangement]);
+  }, [annotationStore, tempo]);
 
   // Before any passive effect of the tree, so that a change a child makes in one is heard.
   useLayoutEffect(() => {
+    if (!annotationStore || !sweep) return;
     sweep();
-    return annotationStore && followStore(annotationStore, sweep);
+    return followStore(annotationStore, sweep);
   }, [annotationStore, sweep]);
-  useLayoutEffect(
-    () =>
-      arrangement.subscribe((change) => {
-        if (change?.type === 'recompute') sweep();
-      }),
-    [arrangement, sweep]
-  );
+  useLayoutEffect(() => (sweep ? onTempoChange?.(sweep) : undefined), [onTempoChange, sweep]);
 }

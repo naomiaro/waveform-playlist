@@ -529,7 +529,7 @@ export const WaveformFades: React.FC = () => {
 
 /**
  * Marker: the timeline grid is drawn under the rows, at the ruler's ticks (the
- * beats in beats mode, where it needs a tempo). The rows are transparent over
+ * beats in beats mode). The rows are transparent over
  * it. Nothing under `MediaElementProvider`, whose one clip fills the row.
  * Renders nothing itself.
  */

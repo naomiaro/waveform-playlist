@@ -129,8 +129,9 @@ export interface MusicalTickParams {
   /**
    * Where the ticks are when they are not evenly spaced (`songGrid` makes one for
    * a song of several tempos). A line closer than 12 px to those beside it is
-   * left out: where the beats are too close that leaves the bar lines, and of
-   * those every second, fourth … where they are too close as well.
+   * left out: where the lines inside a bar are too close, subdivisions included,
+   * that leaves the bar lines, and of those every second, fourth … where they are
+   * too close as well.
    */
   axis?: TickAxis;
   /** First visible pixel (inclusive). */
@@ -392,65 +393,4 @@ export function ticksToBarBeat(
   const barIndexInSegment = Math.floor(offset / tpBar);
   const beatInBar = Math.floor((offset % tpBar) / tpBeat);
   return { bar: barIndexInSegment + 1, beat: beatInBar + 1 };
-}
-
-/**
- * Snaps a tick position to the nearest grid boundary defined by `snapTo`.
- *
- * Finds the meter entry active at the tick position, then the BAR containing
- * the tick, and snaps relative to that bar's start: grid lines restart at
- * each bar line (the same rule as `@dawcore/transport`'s `quantizeTick` and
- * the drawn ruler grid), so odd meters stay aligned — in 7/8 at 960 PPQN a
- * quarter-note grid is 0, 960, 1920, 2880 and then the bar line at 3360,
- * never 3840. A subdivision longer than the bar leaves only the bar lines.
- * An exact tie snaps up; a tick already on a line stays put. Unlike
- * `quantizeTick`, the result is not rounded (a fractional grid size at an
- * unusual PPQN gives a fractional tick), triplet steps use the rounded
- * `snapToTicks` value, negative ticks are accepted (the lattice extends
- * backwards) and meter entries need not sit on bar boundaries of the
- * preceding meter (the next line is capped at the following entry).
- *
- * Returns the original tick unchanged when `snapTo` is not a musical value
- * (`'off'`, `'smart'`, a time value, or a string that is not a `SnapTo`), or
- * when `ppqn` is one `isValidPpqn` refuses.
- */
-export function snapTickToGrid(
-  tick: number,
-  snapTo: SnapTo,
-  meterEntries: readonly MeterEntry[],
-  ppqn = 960
-): number {
-  if (snapTo === 'off') return tick;
-
-  // Find the active meter entry for this tick, and where the next one starts
-  let meter = meterEntries[0] ?? { tick: 0, numerator: 4, denominator: 4 };
-  let nextEntryTick = Infinity;
-  for (const entry of meterEntries) {
-    if (entry.tick <= tick) {
-      meter = entry;
-    } else {
-      nextEntryTick = entry.tick;
-      break;
-    }
-  }
-
-  const ts: [number, number] = [meter.numerator, meter.denominator];
-  const gridSize = snapToTicks(snapTo, ts, ppqn);
-  if (gridSize <= 0) return tick;
-
-  const barLength = ticksPerBar(ts, ppqn);
-  if (!(barLength > 0)) {
-    // Degenerate entry (numerator 0): no bars to anchor to — plain snap from
-    // the entry rather than a NaN that would flow into clip positions.
-    return meter.tick + Math.round((tick - meter.tick) / gridSize) * gridSize;
-  }
-
-  // Snap within the bar containing the tick; the line after the bar's last
-  // whole subdivision is the next bar line — or the next meter entry, when
-  // a hand-built map puts one off the bar grid (the drawn grid ends the
-  // segment there too).
-  const barStart = meter.tick + Math.floor((tick - meter.tick) / barLength) * barLength;
-  const previous = barStart + Math.floor((tick - barStart) / gridSize) * gridSize;
-  const next = Math.min(previous + gridSize, barStart + barLength, nextEntryTick);
-  return tick - previous < next - tick ? previous : next;
 }

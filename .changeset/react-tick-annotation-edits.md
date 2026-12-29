@@ -6,7 +6,7 @@
 '@dawcore/components': patch
 ---
 
-React edits beat-based annotation lists in beats (#1099). Under `WebAudioProvider`, dragging an edge and the boundary keys move `startBeat` and `endBeat` at the tempos of the song, as in `<daw-editor>`. They were refused with a warning. Without a tempo they still are, under `MediaElementProvider`.
+React edits beat-based annotation lists in beats (#1099). Under `WebAudioProvider`, dragging an edge and the boundary keys move `startBeat` and `endBeat` at the tempos of the song, as in `<daw-editor>`. They were refused with a warning. Without a tempo they still are, under `MediaElementProvider` without its `musicalTime`.
 
 An action button of the annotation list may change `startBeat` and `endBeat`, or the kind of the list. One that changes only the seconds of a beat-based annotation is refused, with a warning that names the beats. `AnnotationTextProps` and `AnnotationTextIntegrationProps` have the new optional prop `hasTempo`, which `AnnotationList` passes; an `AnnotationText` without it refuses every change of a beat-based annotation's times, as before.
 

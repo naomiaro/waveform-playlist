@@ -125,6 +125,18 @@ describe('MediaElementProvider', () => {
     expect(snap!(0.6 * 48000)).toBe(24000);
   });
 
+  it('follows an object the app changed in place, at the next render', async () => {
+    const tempos = [{ beat: 0, bpm: 120 }];
+    const given = { tempos, meters: [] };
+    const rerender = await mount(given);
+    tempos[0].bpm = 60;
+    // Nothing has rendered with it yet.
+    expect(seen.musicalTime.tempos[0].bpm).toBe(120);
+    rerender(given);
+    expect(seen.musicalTime.tempos[0].bpm).toBe(60);
+    expect(snap!(0.6 * 48000)).toBe(48000);
+  });
+
   it('draws 120 bpm for a value that is not a song, with one warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bad = { tempos: [{ beat: 0, bpm: NaN }], meters: [] };

@@ -958,7 +958,7 @@ describe('useAnnotationDragHandlers', () => {
       expect(store.getAnnotations()).toBe(before);
       expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
         '[waveform-playlist] annotation "a" is beat-based, and there is no tempo to move its beats ' +
-          'by: that needs a WebAudioProvider. The change is refused.',
+          'by: that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.',
       ]);
       warn.mockRestore();
     });

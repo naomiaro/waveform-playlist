@@ -1009,7 +1009,7 @@ Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}
 
 An action button of the list may change `startBeat` and `endBeat` too, or turn a list from one kind into the other. One that changes only the seconds of a beat-based annotation is still refused, with a warning that names the beats.
 
-Under `MediaElementProvider` there is no tempo, and all of these are refused as in v18, with a new text.
+Under `MediaElementProvider` they work once it has the new prop `musicalTime`, the tempos of the audio. The seconds of the beat-based annotations then follow their beats at those tempos. Without the prop there is no tempo, and all of these are refused as in v18, with a new text.
 
 If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a beat-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
 
@@ -1166,13 +1166,13 @@ What a user sees:
 
 - **A tempo that was only on the provider is gone** until the arrangement has it: the ruler shows 120 bpm in 4/4. TypeScript reports the props. In plain JavaScript they are ignored.
 - **Setting it on the arrangement also sets what plays:** MIDI clips and clips on a track in beats move to it. It is refused while something plays or a take is recorded, so make a tempo field unavailable then.
-- **A musical `snap` value works without a `BeatsAndBarsProvider`.** In v18 it did nothing, with a warning.
+- **A musical `snap` value works without a `BeatsAndBarsProvider`.** In v18 it did nothing, with a warning. Look at each `snap` value in a view with no such provider: clips snap there now.
 - **An invalid tempo draws 120 bpm in 4/4**, with a development warning, in `MusicalTimeContext` and the `musicalTime` prop. `setMusicalTime()` throws. In v18 an invalid `bpm` drew no beats.
 
 **Find:**
 
 ```bash
-grep -rnE "BeatsAndBarsProvider|useBeatsAndBars|isGridDrawn" src
+grep -rnE "BeatsAndBars(Provider|ContextValue)|useBeatsAndBars|isGridDrawn" src
 ```
 
 **Replace with:**

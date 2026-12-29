@@ -268,7 +268,7 @@ interface MediaElementProviderProps {
   track: MediaElementTrackConfig;
   children: ReactNode;
   audioContext?: AudioContext; // Enables Web Audio routing (fades, effects)
-  musicalTime?: MusicalTime; // the tempos and time signatures of the audio, by beat ({ tempos, meters }), for the beats ruler, the grid and a musical snap; changes nothing about what plays. Default (and for an empty list): 120 bpm in 4/4. Followed, compared by content (an inline object is fine). One that cannot be a song's draws the default with a development warning
+  musicalTime?: MusicalTime; // the tempos and time signatures of the audio, by beat ({ tempos, meters }), for the beats ruler, a musical snap and the beat-based annotations (with it they are edited in beats and their seconds follow; without it, or with an invalid one, such an edit is refused); changes nothing about how the audio plays. Default (and for an empty list): 120 bpm in 4/4. Followed, compared by content (an inline object is fine). One that cannot be a song's draws the default with a development warning
   samplesPerPixel?: number; // Default: 1024. Followed: a new value redraws the waveform at it (no zoom control here); no finer than the waveform data's scale. Text is read by HTML's float rules ('512px' is 512). Not a number above 0: drawn as 1024 with one warning
   playbackRate?: number; // Default: 1 (also for undefined/null). Any finite number goes to the audio element, which decides which rates play (a refused one keeps the rate that plays, with a warning). Text is read by HTML's float rules ('1.5' is 1.5). Not a finite number: plays at 1 with one console warning
   preservesPitch?: boolean; // Default: true (set false for external pitch processor)
@@ -2229,12 +2229,12 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 ```
 
 - Validation, in every build: the initial list, `set`, `update`'s result and `beforeChange`'s result, each put in time order first. Every annotation needs finite numeric `start` and `end` (and finite beats, when given), each time from 0 to less than 2^22 s on the clip-time grid (`isAnnotationTime`) and each given beat 0 or more and less than 2^32; ids are unique; the list is all beat-based (both beats) or all seconds-based; no annotation ends before it starts (equal is allowed); no two overlap (touching is fine). A beat-based list is judged on the beat grid, a seconds-based one on the clip-time grid (an end of `0.1 + 0.2` touches a start of `0.3`). Otherwise a `TypeError` (`[waveform-playlist] Invalid annotations: ` and `annotation "<id>" needs numeric start and end (got <type> and <type>). …`, `two annotations have the id "<id>".`, `annotation "<id>" has a startBeat or endBeat that is not a number.`, or the sentence of `annotationProblemMessage`) and the store keeps its value.
-- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A beat-based list is edited in beats under `WebAudioProvider`: the drag and the boundary keys move `startBeat`/`endBeat` at the arrangement's tempos, and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a beat-based annotation is refused with `[waveform-playlist] annotation "<id>" is beat-based: its start and end follow its startBeat and endBeat; change those. The change is refused.` Without a tempo (`MediaElementProvider`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their beats are put back under `WebAudioProvider`, with one warning per annotation.
+- The library's own edits that would break a rule (Escape or a preview release after the app added an annotation where the drag's bounds go, a boundary key, an `AnnotationList` action button) change nothing and warn, every build, once per drag: `[waveform-playlist] <annotationProblemMessage> The change is refused.` A drag move is computed over the current list. A carried neighbour the app moves during a drag is left where the app put it. A beat-based list is edited in beats under `WebAudioProvider` and under `MediaElementProvider` with a `musicalTime`: the drag and the boundary keys move `startBeat`/`endBeat` at the tempos of the song, and an action button may change them. A musical `snap` value snaps to the beats of the list, any other by the seconds. An action that changes only the seconds of a beat-based annotation is refused with `[waveform-playlist] annotation "<id>" is beat-based: its start and end follow its startBeat and endBeat; change those. The change is refused.` Without a tempo (`MediaElementProvider` without a valid `musicalTime`) the drag, the keys and an action that changes its times are refused with `[waveform-playlist] annotation "<id>" is beat-based, and there is no tempo to move its beats by: that needs a WebAudioProvider, or a MediaElementProvider with a musicalTime. The change is refused.` (text and id edits, additions and removals are not). Seconds an app writes to the store without their beats are put back under `WebAudioProvider`, with one warning per annotation.
 - In a development build (`process.env.NODE_ENV` is not `'production'`, unset included; with no `process` at all nothing is frozen) the list, each annotation and its `lines` are frozen, including the objects passed in: an array write (`annotations.sort()`) throws in any code, a field assignment throws in strict code (every module). Copy first: `[...list].sort(…)`.
 - Subscribers are told synchronously after a change; one that throws is warned about and the others are still told.
 - Two `update`s in one tick both land, in either order, whoever makes them (an app write, a drag release, a boundary key, a list edit).
 - What the library writes: an edge drag keeps the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation it touched (also one moved back) and works out each move over the store's current list with them on top (a neighbour moved elsewhere stops the edge, or is carried by it, from where it is now). With the preview, the release writes the touched bounds, by id, onto the store's list as it is then (an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound the app gave a neighbour the drag had moved; Escape writes nothing); without it every move writes them and Escape writes back the bounds each had before the drag moved it. The drag ends, clearing its preview, when the dragged annotation is removed (also "clear all"), when the app changes its times (those stay; a change to another annotation, and what `beforeChange` answers to a move, do not end it), when the provider is given another store, or on unmount. Without the preview what it had written goes back, in one more write just after; when an old place is covered now, the edges stay where the drag had them. During a drag with the preview, the boxes and the list show the store's current list with the drag's bounds on top. Boundary keys find the active annotation by id when the key is pressed; a key at a clamp changes nothing and tells nobody. List text, id and action edits find their row by id; a blur with unchanged text tells nobody.
-- Beat-based annotations follow the tempo under `WebAudioProvider`, as in `<daw-editor>`: their `start`/`end` are derived from the beats by the arrangement's tempos and written to the store in one `update`, when the provider mounts, when the tempo changes and when the store changes, with an engine or without. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. Beats that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` has no tempo and does none of this.
+- Beat-based annotations follow the tempo under `WebAudioProvider` (the arrangement's) and `MediaElementProvider` (its `musicalTime`), as in `<daw-editor>`: their `start`/`end` are derived from the beats by those tempos and written to the store in one `update`, when the provider mounts, when the tempo changes and when the store changes, with an engine or without. `beforeChange` is asked and subscribers are told, as for any change; `current` from it leaves the old seconds, until it is asked again at the next change of the store or the tempo. Beats that give a time the store refuses: the seconds stay, with one warning. A tempo change cancels an annotation edge drag in progress, and so does an engine that leaves (a new `createAdapter`, an unmount of the provider): the edges go back. `MediaElementProvider` without a `musicalTime` has no tempo and does none of this.
 - `beforeChange` is not called when the proposed list is the current array, nor for a list that fails validation (validation runs first).
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
@@ -5521,7 +5521,7 @@ interface WaveformTheme {
 }
 ```
 
-Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode with a tempo, every other beat, where a beat is 12 px or more and under 512 px. In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
+Each line is an element 1 CSS pixel wide (a 0-wide element with a 1 px left border) at its tick's pixel, as tall as the box; each stripe an element under the lines. Only the visible 1000 px chunks are rendered, and a chunk is rebuilt only when its ticks change (a scroll or a root font-size change rebuilds none). Stripes only in beats mode, every other beat, where a beat is 12 px or more and under 512 px (at the song's typical tempo; under 12 px where it is drawn has none either). In forced colours (a stylesheet rule; the box opts out of forcing): `FORCED_SYSTEM_COLORS.gridLine`, the major lines solid and the others dashed, no stripes. The box carries `data-waveform-grid`, is `aria-hidden` and `pointer-events: none`.
 
 ### The selected track and MIDI clips (theme keys)
 
@@ -7093,7 +7093,7 @@ function snapSampleToStep(samplePos: number, step: RulerStep, sampleRate: number
  * `bpm`: `snapSample` with `constantTempo`, rounded to a whole sample. The
  * position goes to ticks without rounding, so a position just under a
  * midpoint between two lines goes to the earlier one. `ppqn` defaults to `PPQN`
- * (192), the PPQN of the React editor's beats mode. A value that is not
+ * (192). A value that is not
  * musical returns `samplePos`, and so does a `bpm` or `sampleRate` that is not
  * a finite number above 0, a `ppqn` that `isValidPpqn` refuses, or
  * `meterEntries` that is not an array. A zero result is `+0`, never `-0`.
@@ -7111,7 +7111,8 @@ function snapSampleToBeats(
 
 /**
  * The tempo a musical snap value converts through: between seconds and ticks,
- * and the meters of the ticks. `constantTempo` makes one for a single bpm.
+ * and the meters of the ticks. `songGrid` makes one for a song, `constantTempo`
+ * one for a single bpm.
  */
 interface SnapTempo {
   ppqn: number;
@@ -7129,7 +7130,7 @@ interface SampleSnapGrid {
   samplesPerPixel: number;
   /** The beats ruler's zoom, for `'smart'` in beats mode. */
   ticksPerPixel?: number;
-  /** Where the ticks are drawn, for `'smart'` in a song of several tempos: it goes to the drawn lines. */
+  /** Where the ticks are drawn when they are not evenly spaced (`songGrid`): the nearest line is the nearest there. */
   axis?: TickAxis;
   /** Present when a tempo exists; without it a musical value does not snap. */
   tempo?: SnapTempo;
@@ -7151,7 +7152,7 @@ interface TickSnapGrid {
   ppqn: number;
   /** The beats ruler's zoom, for `'smart'`. */
   ticksPerPixel: number;
-  /** Where the ticks are drawn, for `'smart'` in a song of several tempos. */
+  /** Where the ticks are drawn when they are not evenly spaced: the nearest line is the nearest there. */
   axis?: TickAxis;
 }
 
@@ -7188,7 +7189,8 @@ function snapTickLine(tick: number, snapTo: SnapTo, grid: TickSnapGrid): number 
  * `'off'`, a value that is not a `SnapTo`, a musical value with no tempo, a
  * tempo or meter that gives no grid (a bpm of 0, `NaN` or `Infinity`, a
  * `ppqn` that `isValidPpqn` refuses, a denominator of 0) and a zoom at which
- * the ruler draws no step return `sample` unchanged, never `NaN`.
+ * the ruler draws no step return `sample` unchanged, never `NaN`. So does a
+ * `sample` that is not finite, or too far for the tempo to say its tick.
  */
 function snapSample(sample: number, snapTo: SnapTo, grid: SampleSnapGrid): number;
 ```
