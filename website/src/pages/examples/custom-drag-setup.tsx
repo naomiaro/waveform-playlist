@@ -58,17 +58,16 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
           }}>
 {`const sensors = useDragSensors({ touchOptimized });
 const arrangement = useArrangement();
-const { samplesPerPixel } = useZoom();
-const { sampleRate } = useAudioSettings();
+const axis = useTimelineAxis();
 const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 // Memoized: a list built in the JSX is a new \`modifiers\` prop on every render.
 const modifiers = useMemo(
   () => [
     RestrictToHorizontalAxis,
     // Reads the tracks and the tempo at each move
-    ClipCollisionModifier.configure({ arrangement, samplesPerPixel, sampleRate }),
+    ClipCollisionModifier.configure({ arrangement, axis }),
   ],
-  [arrangement, samplesPerPixel, sampleRate]
+  [arrangement, axis]
 );
 
 <DragDropProvider

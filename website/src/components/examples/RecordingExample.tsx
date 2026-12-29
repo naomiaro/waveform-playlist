@@ -27,7 +27,7 @@ import {
   KeyboardShortcuts,
   useAudioSettings,
   useDisplaySettings,
-  useZoom,
+  useTimelineAxis,
   useIsPlaying,
   WaveformTimescale,
   WaveformTracks,
@@ -193,7 +193,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
   const { isPlaying, isStarting } = useIsPlaying();
   const { sampleRate } = useAudioSettings();
   const { isAutomaticScroll } = useDisplaySettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { getScrollContainers, play, seekTo } = usePlaybackControls();
   const trackCount = useArrangementTracks(arrangement).length;
   // Dropped files that could not be decoded: their tracks are removed, the list stays
@@ -359,8 +359,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
     const follow = ({ duration }: { duration: number }) => {
       // The preview shows what the clip will: without the latency and a count-in
       const shown = Math.max(0, duration - takeSkip(arrangement, recordingTrackId));
-      const recordingEndSample = recordingStartSample + Math.floor(shown * sampleRate);
-      const recordingEndPixel = Math.floor(recordingEndSample / samplesPerPixel);
+      const recordingEndPixel = Math.floor(axis.pixelAtSeconds(recordingStartSample / sampleRate + shown));
 
       for (const scrollContainer of getScrollContainers()) {
         const visibleEnd = scrollContainer.scrollLeft + scrollContainer.clientWidth;
@@ -373,7 +372,7 @@ const RecordingControlsInner: React.FC<RecordingControlsInnerProps> = ({
 
     follow(recordingProgress.getSnapshot());
     return recordingProgress.subscribe(follow);
-  }, [arrangement, isAutomaticScroll, recordingProgress, recordingTrackId, recordingStartSample, sampleRate, samplesPerPixel, getScrollContainers]);
+  }, [arrangement, isAutomaticScroll, recordingProgress, recordingTrackId, recordingStartSample, sampleRate, axis, getScrollContainers]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one

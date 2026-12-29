@@ -9,6 +9,7 @@ import {
 } from '@waveform-playlist/browser/web-audio';
 import { ClipInteractionOptions, WaveformClipHeaders, WaveformTracks } from '@waveform-playlist/browser';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+import { beatsAxis } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '@dawcore/transport';
 
@@ -44,18 +45,22 @@ function App({ children }) {
   return h(Activity, { mode }, children);
 }
 
-window.mountClip = ({ clip, samplesPerPixel, config }) => {
+/** `renderMode` and `tempos` for the tests that need others; with `tempos`, on even bars. */
+window.mountClip = ({ clip, samplesPerPixel, config, renderMode = 'spectrogram', tempos }) => {
   const track = {
     id: 't',
     name: 't',
+    kind: clip.midiNotes ? 'midi' : 'audio',
     clips: [clip],
     muted: false,
     soloed: false,
     volume: 1,
     pan: 0,
   };
-  const arrangement = createArrangement({ tracks: [{ ...track, renderMode: 'spectrogram' }] });
-  const { sampleRate } = clip.audioBuffer;
+  const arrangement = createArrangement();
+  if (tempos) arrangement.setMusicalTime({ tempos, meters: [] });
+  arrangement.addTrack(clip.midiNotes ? track : { ...track, renderMode });
+  const sampleRate = clip.audioBuffer?.sampleRate ?? 48000;
   const createAdapter = () => new NativePlayoutAdapter(new AudioContext({ sampleRate }));
   const root = createRoot(document.getElementById('root'));
   window.unmount = () => root.unmount();
@@ -71,6 +76,7 @@ window.mountClip = ({ clip, samplesPerPixel, config }) => {
           samplesPerPixel,
           zoomLevels: [samplesPerPixel, 2 * samplesPerPixel],
           sampleRate,
+          timelineAxis: tempos && beatsAxis,
         },
         h(ZoomOut),
         h(SpectrogramProvider, { config }, h(ClipInteractionProvider, null, h(View)))

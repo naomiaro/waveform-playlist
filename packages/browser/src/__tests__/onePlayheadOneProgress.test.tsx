@@ -40,14 +40,7 @@ import {
   useZoom,
 } from '../contexts/providerContexts';
 
-const SHARED_PROPS = [
-  'axis',
-  'color',
-  'edgeColor',
-  'isPlaying',
-  'position',
-  'visualTimeRef',
-];
+const SHARED_PROPS = ['axis', 'color', 'edgeColor', 'isPlaying', 'position', 'visualTimeRef'];
 const REMOVED_PROPS = [
   'sampleRate',
   'samplesPerPixel',
