@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MusicalTime } from '@waveform-playlist/core';
+import { beatOfUnits, beatUnits, type MusicalTime } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { addMidiTracks, loadMidiTracks, parseMidiFile } from '../src';
+import { temposFrom } from '../src/fileTime';
 import { exampleFile, midiBytes } from './helpers';
 
 afterEach(() => vi.restoreAllMocks());
@@ -148,6 +149,19 @@ describe('a start', () => {
   it('is on the grid of beats, so that both move by the same', async () => {
     expect((await load(FILE, 1.0000004)).tracks[0].clips[0].start).toBe(1);
     expect((await added(FILE, 1.0000004, { meters: [meter(0, 4, 4)] })).tempos[1].beat).toBe(2);
+  });
+
+  it('puts the changes of a file on the grid of beats at any start', async () => {
+    for (const start of [1.1, 2.7, 13.37]) {
+      const file: File = {
+        tempos: [
+          [0, 130],
+          [160, 90],
+        ],
+      };
+      const { beat } = temposFrom((await load(file)).musicalTime, start)[1];
+      expect(beatOfUnits(beatUnits(beat))).toBe(beat);
+    }
   });
 
   it('leaves time signatures out that it takes off the bar line, with one warning', async () => {

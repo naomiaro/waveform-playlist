@@ -4,10 +4,11 @@ import {
   tempoOf,
   type MeterChange,
   type MusicalTime,
+  type NewMidiClip,
   type TempoChange,
 } from '@waveform-playlist/core';
 import { attachPlayback, createArrangement } from '@waveform-playlist/engine';
-import { addMidiTracks, loadMidiTracks, takeMidiTempos } from '../src';
+import { addMidiTracks, loadMidiTracks, takeMidiTempos, type LoadedMidi } from '../src';
 import { withRegion } from '../src/tempoRegion';
 import { midiBytes } from './helpers';
 
@@ -77,6 +78,19 @@ describe("musicalTime: 'region'", () => {
     expect(takeMidiTempos(arrangement, { ...loaded, tracks: [] }, options)).toBe(false);
   });
 
+  it('takes clips an app made with no start, or no notes, as they are', async () => {
+    const { tracks, musicalTime } = await load(0, [0]);
+    const [{ start: _start, ...clip }] = tracks[0].clips as NewMidiClip[];
+    const arrangement = createArrangement();
+    const empty = { ...clip, midiNotes: undefined };
+    const loaded = { tracks: [{ ...tracks[0], clips: [clip, empty] }], musicalTime };
+    takeMidiTempos(arrangement, loaded as unknown as LoadedMidi, { musicalTime: 'region' });
+    expect(shown(arrangement.musicalTime)).toEqual([
+      [0, 90],
+      [4, 120],
+    ]);
+  });
+
   it('ends where the clips do when a duration makes them shorter than the notes', async () => {
     const file = new Blob([midiBytes({ tempos: [[0, 60]], beats: [0, 20] })]);
     const arrangement = createArrangement();
@@ -123,6 +137,31 @@ describe('withRegion', () => {
   ])('a ramp (%s) that begins where the file ends stays as it is', (_, interpolation) => {
     const song = time([tempo(0, 90), tempo(4, 90), tempo(8, 60, interpolation)]);
     expect(withRegion(song, at90, stretch(0, 4))).toBeNull();
+  });
+
+  it("keeps a tempo the song has twice outside the file's stretch", () => {
+    const song = time([tempo(0, 120), tempo(4, 120), tempo(20, 120)]);
+    expect(withRegion(song, at90, stretch(4, 4))!.tempos.map(({ beat }) => beat)).toEqual([
+      0, 4, 8, 12, 20,
+    ]);
+  });
+
+  it.each([
+    ['another tempo at the same beats', [tempo(0, 90)], [tempo(0, 90), tempo(4, 100)]],
+    [
+      'the same tempos at other beats',
+      [tempo(0, 120), tempo(3, 100)],
+      [tempo(0, 120), tempo(3, 100)],
+    ],
+  ])('is a change with as many tempos as before: %s', (_, file, expected) => {
+    const song = time([tempo(0, 120), tempo(expected[1].beat === 4 ? 4 : 2, 100)]);
+    expect(withRegion(song, time(file), stretch(0, 4))!.tempos).toEqual(expected);
+  });
+
+  it("puts off a time signature of the song that begins under the file's own", () => {
+    const song = time([], [meter(0, 4), meter(4, 5)]);
+    const file = time([tempo(0, 90)], [meter(0, 4)]);
+    expect(withRegion(song, file, stretch(0, 7))!.meters).toEqual([meter(0, 4), meter(8, 5)]);
   });
 
   it("drops the song's tempos under the file and keeps those after it", () => {

@@ -39,10 +39,8 @@ const entryAt = <T extends { readonly beat: number }>(entries: readonly T[], uni
 function barLineFrom(units: number, meters: readonly MeterChange[]): number {
   const meter = entryAt(meters, units);
   const from = beatUnits(meter.beat);
-  const line = from + Math.ceil((units - NEAR - from) / barUnits(meter)) * barUnits(meter);
-  // Another time signature begins on a bar line too.
-  const next = meters.find(({ beat }) => beatUnits(beat) > units - NEAR);
-  return next ? Math.min(line, beatUnits(next.beat)) : line;
+  // Not past the next time signature, which begins on a bar line of this one.
+  return from + Math.ceil((units - NEAR - from) / barUnits(meter)) * barUnits(meter);
 }
 
 const before = <T extends { readonly beat: number }>(entries: readonly T[], units: number) =>
@@ -91,14 +89,13 @@ function temposFrom(tempos: readonly TempoChange[], end: number): TempoChange[] 
   return [own, { ...next, interpolation: rest }, ...later];
 }
 
-/** Without the tempos at `places` that go on with the one before them. */
+/** Without the tempos at `places`, all steps, that go on with the one before them. */
 function withoutRepeats(tempos: readonly TempoChange[], places: readonly number[]): TempoChange[] {
   return tempos.reduce<TempoChange[]>((kept, tempo, index) => {
     const last = kept[kept.length - 1];
     const isRepeat =
       last !== undefined &&
       places.includes(beatUnits(tempo.beat)) &&
-      !isReached(tempo) &&
       !isReached(tempos[index + 1]) &&
       Math.abs(last.bpm - tempo.bpm) <= SAME_TEMPO;
     return isRepeat ? kept : [...kept, tempo];
