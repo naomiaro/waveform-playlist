@@ -35,7 +35,9 @@ export interface MidiLoadOptions {
   /**
    * Whether the song takes the tempos and time signatures of the file. `'ifUnset'`
    * (default): a song with no tracks takes those it has not set. `'replace'`: any
-   * song takes both. `'keep'`: none does, and the notes follow the song's tempo.
+   * song takes both. `'region'`: any song takes both where the file plays, up to the
+   * end of the bar its last note ends in. `'keep'`: none does, and the notes follow the
+   * song's tempo.
    */
   musicalTime?: MidiMusicalTimeChoice;
 }
@@ -48,8 +50,8 @@ export interface MidiLoadResult {
   /** IDs of the tracks added (no `<daw-track>` element is created), in MIDI track order. */
   readonly trackIds: readonly TrackId[];
   /**
-   * The tempos and time signatures of the file, in quarter notes, moved along with
-   * `startTime`. `musicalTime` in the options says whether the song took them.
+   * The tempos and time signatures of the file, in quarter notes from its own
+   * beginning, whatever the `startTime`. `musicalTime` in the options says whether the song took them.
    */
   readonly musicalTime: MusicalTime;
   /** Where the last note of the file ends, in quarter notes (0 with no notes). */

@@ -186,7 +186,7 @@ export async function enterMidi(
       options.onEntry?.(trackIds);
       const before = arrangement.musicalTime;
       if (
-        takeMidiTempos(isPartOfSong ? withATrack(arrangement) : arrangement, loaded.musicalTime, {
+        takeMidiTempos(isPartOfSong ? withATrack(arrangement) : arrangement, loaded, {
           undoable,
           musicalTime: options.musicalTime,
         })

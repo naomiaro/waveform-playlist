@@ -193,6 +193,25 @@ describe('the tempos of the file', () => {
     expect(bpm(editor)).toBe(expected);
   });
 
+  it('musical-time="region": only where the file plays', async () => {
+    const { editor } = await mounted(
+      `${track('T')}<daw-midi-file src="/a.mid" start="6" musical-time="region"></daw-midi-file>`
+    );
+    await arrive('/a.mid', file(['Piano'], 90, 6));
+    const { tempos, meters } = editor.arrangement.musicalTime;
+    // 6 s at 120 bpm is bar 4; the one-beat note is in a bar of the file's 3/4.
+    expect(tempos.map(({ beat, bpm }) => [beat, bpm])).toEqual([
+      [0, 120],
+      [12, 90],
+      [15, 120],
+    ]);
+    expect(meters.map(({ beat, numerator }) => [beat, numerator])).toEqual([
+      [0, 4],
+      [12, 3],
+      [15, 4],
+    ]);
+  });
+
   it.each([
     ['', true],
     ['musical-time="ifUnset"', false],

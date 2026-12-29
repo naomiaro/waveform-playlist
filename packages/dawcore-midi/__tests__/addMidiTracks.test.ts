@@ -188,7 +188,7 @@ describe('addMidiTracks', () => {
       const loaded = await load();
       const options = { musicalTime: 'always' as 'keep' };
       expect(() => addMidiTracks(arrangement, loaded, options)).toThrow(
-        /musicalTime must be 'ifUnset', 'replace' or 'keep', got .*always/
+        /musicalTime must be 'ifUnset', 'replace', 'region' or 'keep', got .*always/
       );
       expect([ids(arrangement), arrangement.canUndo]).toEqual([[], false]);
     });

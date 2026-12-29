@@ -18,8 +18,8 @@ An arrangement set on `editor.arrangement` by a listener, while several `<daw-tr
 
 **`@dawcore/midi`:** new `loadMidiSource`, the function for that option.
 
-`addMidiTracks()`, `takeMidiTempos()`, `editor.loadMidi()` and `<daw-midi-file>` warn in the console when the file sets a tempo where a song with tracks has another and no `musicalTime` (`musical-time`) was given. `'replace'` takes the file's; `'ifUnset'` or `'keep'` keeps the song's without the warning.
+`addMidiTracks()`, `takeMidiTempos()`, `editor.loadMidi()` and `<daw-midi-file>` warn in the console when the file sets a tempo where a song with tracks has another and no `musicalTime` (`musical-time`) was given. `'region'` takes the file's where it plays, `'replace'` for the whole song; `'ifUnset'` or `'keep'` keeps the song's without the warning.
 
 **Breaking (core):** `LoadingClip` is a union of `LoadingAudioClip`, which it was, and `LoadingMidiClip`. An interface cannot extend it any more. New `isLoadingMidiClip`. `clipKind()` answers `'midi'` for a loading MIDI clip and takes a whole clip, no longer any object with `midiNotes`. A track of an arrangement can hold either kind, so `getTracks()` and `useArrangementTracks()` can return both.
 
-Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.57`, and `@dawcore/components` for that, `@waveform-playlist/engine` `>=16.0.0-next.31` and `@dawcore/midi` `>=0.0.8-next.57`.
+Peer ranges: `@waveform-playlist/engine` asks for `@waveform-playlist/core` `>=15.0.0-next.57`, and `@dawcore/components` for that, `@waveform-playlist/engine` `>=16.0.0-next.31` and `@dawcore/midi` `>=0.0.8-next.58`.

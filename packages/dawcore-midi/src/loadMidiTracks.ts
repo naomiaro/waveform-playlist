@@ -7,7 +7,7 @@ import {
   createTrack,
   shownValue,
 } from '@waveform-playlist/core';
-import { startingAt } from './fileTime';
+import { startOnGrid } from './fileTime';
 import type { ParsedMidi } from './parseMidiFile';
 import { parseSource } from './parseSource';
 
@@ -16,9 +16,8 @@ export interface LoadedMidi {
   /** One track per MIDI track that has notes, in file order. */
   readonly tracks: readonly NewTrack[];
   /**
-   * The tempos and time signatures of the file, for a song that has none of its
-   * own. With a `start` they are moved along with the clips: the first tempo also
-   * covers the time before them.
+   * The tempos and time signatures of the file, in quarter notes from its own
+   * beginning, whatever the `start`: `addMidiTracks` puts them where the clips are.
    */
   readonly musicalTime: MusicalTime;
   /** Where the last note of the file ends, in quarter notes from its beginning. */
@@ -146,12 +145,12 @@ export async function loadMidiTracks(
   // A fetch that resolved although the signal aborted meanwhile.
   signal?.throwIfAborted();
   // A null `start` or `duration` was not given.
-  const placed = startingAt(parsed.musicalTime, start ?? 0);
-  const built = buildMidiTracks(parsed, placed.start, duration ?? undefined);
+  const placed = startOnGrid(parsed.musicalTime, start ?? 0);
+  const built = buildMidiTracks(parsed, placed, duration ?? undefined);
   const tracks = name !== undefined && built.length === 1 ? [renamed(built[0], name)] : built;
   return {
     tracks,
-    musicalTime: placed.musicalTime,
+    musicalTime: parsed.musicalTime,
     durationBeats: parsed.durationBeats,
     name: parsed.name,
   };

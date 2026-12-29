@@ -107,9 +107,23 @@ The other options are `flatten` (merge all MIDI tracks of the file into one), `s
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `'ifUnset'` (default) | A song with no tracks takes those it has not set, the tempos and the time signatures each on their own: one set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own |
 | `'replace'`           | Any song takes both, in place of its own: 120 bpm or 4/4 where the file has none                                                                                                        |
+| `'region'`            | Any song takes both only where the file plays, up to the end of the bar its last note ends in. Its own tempo and time signature come back there                                         |
 | `'keep'`              | None                                                                                                                                                                                    |
 
-The notes follow the song's tempo either way: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120. With no `musicalTime` in the options, a console warning says so when the file sets a tempo where a song with tracks has another (time signatures are not compared). Beside a recording of the same piece, pass `'replace'`; pass `'ifUnset'` or `'keep'` to keep the song's tempo without the warning. When you load with a `start`, the changes of the file are moved along at the file's own tempo, so in a song that keeps its tempo and takes the time signatures, those after the first can miss the bars of the notes: use `'replace'` or `'keep'` there.
+The notes follow the song's tempo either way: they are in quarter notes, so a file made at 90 bpm plays at 120 in a song at 120. With no `musicalTime` in the options, a console warning says so when the file sets a tempo where a song with tracks has another (time signatures are not compared). Beside a recording of the same piece, pass `'replace'`; for a file that is one part of a longer song, `'region'`; pass `'ifUnset'` or `'keep'` to keep the song's tempo without the warning. `loaded.musicalTime` counts from the beginning of the file, whatever the `start`; `addMidiTracks` moves the changes to where the notes are.
+
+With `'region'`, a file at 90 bpm loaded with `start: 8` into a song at 120 plays at 90 from bar 5 on, and the song is at 120 again from the bar line after its last note:
+
+```ts
+const bridge = await loadMidiTracks('/bridge.mid', { start: 8 });
+addMidiTracks(arrangement, bridge, { musicalTime: 'region' });
+```
+
+- **With a `duration`** that makes the clips shorter than the notes, the stretch ends in the bar the clips end in.
+- **What comes after the file** on a track in beats, MIDI clips included, keeps its beat, so it moves in time. A clip on a track in seconds stays where it is, as at any tempo change.
+- **Time signatures** are taken along when the file starts on a bar line of the song and the song's later time signatures still begin on bar lines. Otherwise the song keeps its own, and a console warning says why. After a file in another time signature, the song's bars go on from the end of the stretch.
+- **Where two files overlap,** the one added later counts, and after it the song has the tempo it had there before.
+- **It is worked out once,** when the file is added: moving or removing its tracks later leaves the tempos where they are.
 
 - **Undo steps:** one for the tracks and, before it, one for the tempos when the song takes them. The first Undo takes the tracks out, also while the song plays. The next one brings back the tempos, and waits until nothing plays. `{ undoable: false }` makes no steps.
 - **All or nothing:** when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
@@ -270,7 +284,7 @@ The file runs on after the last clip until its last note has faded out. `<daw-ed
 
 ### Mixing MIDI and Audio Tracks
 
-MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo. `musicalTime: 'keep'` says that this is meant; `'replace'` takes the tempos of the file, for a recording of the same piece. With neither, a console warning says so when the file sets another tempo:
+MIDI and audio tracks can be played together: they are tracks of one arrangement. Declare the audio in the initializer and add the MIDI tracks once they have loaded. The song has a track by then, so it keeps its own tempo. `musicalTime: 'keep'` says that this is meant; `'replace'` takes the tempos of the file, for a recording of the same piece, and `'region'` takes them only where the file plays. With none of these, a console warning says so when the file sets another tempo:
 
 ```tsx
 import { useEffect, useState } from 'react';
@@ -348,7 +362,7 @@ interface MidiLoadOptions {
   signal?: AbortSignal;     // Cancels the fetch, the parse and the tracks waiting to enter — see "AbortSignal Scope" below
   stallTimeout?: number;    // A URL: ms the fetch may go without receiving data (default 30000; Infinity: no limit). A File is not timed
   undoable?: boolean;       // Left out: one undo step for all the call's tracks, and one before it for the tempos when the editor takes them (a user's load). false: no step, for content the page loads itself
-  musicalTime?: 'ifUnset' | 'replace' | 'keep'; // Whether the editor takes the tempos and time signatures of the file (default 'ifUnset')
+  musicalTime?: 'ifUnset' | 'replace' | 'region' | 'keep'; // Whether the editor takes the tempos and time signatures of the file (default 'ifUnset')
 }
 
 interface MidiLoadResult {
