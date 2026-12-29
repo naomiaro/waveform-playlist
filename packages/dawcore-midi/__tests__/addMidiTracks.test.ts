@@ -353,6 +353,34 @@ describe('a song with tracks that keeps another tempo than the file', () => {
     expect(messages[1]).toEqual(messages[0]);
   });
 
+  it('goes by the clips a time comes with, also when it came with others before', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const file = new Blob([midiBytes({ tempos: [[0, 90]] })]);
+    const { musicalTime, tracks } = structuredClone(await loadMidiTracks(file, { start: 4 }));
+    const counts: number[] = [];
+    for (const added of [tracks, (await loadMidiTracks(file)).tracks]) {
+      const arrangement = createArrangement();
+      addMidiTracks(arrangement, await at(120), { musicalTime: 'keep' });
+      const tempos = [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 90 },
+      ];
+      arrangement.setMusicalTime({ tempos, meters: [] });
+      warn.mockClear();
+      addMidiTracks(arrangement, { tracks: added, musicalTime });
+      counts.push(warn.mock.calls.length);
+    }
+    expect(counts).toEqual([0, 1]);
+  });
+
+  it('is not said, and nothing throws, for a time that is no object', async () => {
+    const { tracks } = await loadMidiTracks(new Blob([midiBytes()]), { start: 4 });
+    const arrangement = createArrangement();
+    addMidiTracks(arrangement, await at(120));
+    addMidiTracks(arrangement, { tracks, musicalTime: 'x' } as unknown as LoadedMidi);
+    expect(arrangement.getTracks()).toHaveLength(2);
+  });
+
   it('never makes a load fail that plain JavaScript gives no tempos, or tempos that are none', async () => {
     const { tracks } = await at(120);
     const arrangement = createArrangement();

@@ -82,10 +82,10 @@ const AT_ZERO: FileStart = { start: 0, beats: 0 };
 /** By the object `startingAt` made: an app hands it on with the tracks. */
 const starts = new WeakMap<object, FileStart>();
 
-/** For the time of a file that is not the object `startingAt` made: its clips start `start` seconds into the song. */
+/** The clips that `time` came with start `start` seconds into the song: also for a copy of what `startingAt` made. */
 export function rememberStart(time: MusicalTime | undefined, start: number | undefined): void {
-  if (time && start && !starts.has(time))
-    starts.set(time, { start, beats: beatsBefore(time, start) });
+  if (typeof time !== 'object' || time === null || !Number.isFinite(start)) return;
+  starts.set(time, { start: start!, beats: beatsBefore(time, start!) });
 }
 
 /** Where the clips of a file start whose time `startingAt` moved; at 0 for any other time. */
