@@ -7,7 +7,8 @@ import {
   meterUnits,
   snapSample,
   snapTick,
-  songGrid,
+  songGrid as gridOn,
+  timeAxis,
   tempoOf,
   type MusicalTime,
   type SnapTo,
@@ -21,6 +22,10 @@ const song = (tempos: TempoChange[], meters: MusicalTime['meters'] = []): Musica
   tempos,
   meters,
 });
+type View = { sampleRate: number; samplesPerPixel: number };
+/** The grid of a song where time is evenly spaced. */
+const songGrid = (musicalTime: MusicalTime, { sampleRate, samplesPerPixel }: View) =>
+  gridOn(musicalTime, timeAxis.create({ tempos: musicalTime.tempos, sampleRate, samplesPerPixel }));
 const linesOf = (grid: SongGrid, startPixel: number, endPixel: number) =>
   computeMusicalTicks({ ...grid, startPixel, endPixel }).ticks;
 

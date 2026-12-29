@@ -1,7 +1,7 @@
 /** Where the tempo of the timeline changes, for drawing clips over it. */
 
-import { BEAT_UNITS_PER_QUARTER } from '@waveform-playlist/core';
-import type { ClipSegment, TrackClip } from '@waveform-playlist/core';
+import { BEAT_UNITS_PER_QUARTER } from './beatTime';
+import type { ClipSegment } from './clipSegments';
 
 /** A beat, in units of the beat grid, and its time. */
 export interface TempoEdge {
@@ -9,35 +9,22 @@ export interface TempoEdge {
   readonly seconds: number;
 }
 
-/** The times a clip's box is drawn from. */
-export type DrawnTimes = Pick<TrackClip, 'start' | 'duration'>;
-
 /** The units of a step: a twelfth of a beat. Farther out, where a pixel is longer, a step is longer too. */
 const STEP = BEAT_UNITS_PER_QUARTER / 12;
 /** How far a tempo inside a part may move a sound: this part of a pixel, and at the
  *  closest zooms this many seconds, a thousandth of a sample. */
 const EVEN_PIXELS = 1e-4;
-export const EVEN_SECONDS = 2e-8;
+const EVEN_SECONDS = 2e-8;
 
 const NONE: readonly TempoEdge[] = [];
-
-export interface TempoView {
-  /** The list of tempos: another object is another tempo. */
-  tempos: object;
-  /** The zoom, in units of the beat grid. */
-  unitsPerPixel: number;
-}
 
 /**
  * The timeline in steps of a part of a beat, each cut again where the tempo changes
  * inside it, down to a unit, until it is even in each part for the zoom: also a
  * ramp is, in enough parts. One for all clips
- * of an editor: a cut in it costs the same for one clip and for many.
+ * of a song: a cut in it costs the same for one clip and for many.
  */
 export class TempoSteps {
-  /** Another object after each change of the tempo or the steps. */
-  stamp: object = {};
-  private _tempos: object | null = null;
   private _step = STEP;
   /** The zoom the steps are cut for. They do for a zoom farther out too. */
   private _unitsPerPixel = Infinity;
@@ -46,17 +33,15 @@ export class TempoSteps {
 
   constructor(private readonly _secondsAt: (units: number) => number) {}
 
-  /** Before each render: forgets the steps when the tempo is another one, or the zoom needs finer ones. */
-  refresh({ tempos, unitsPerPixel }: TempoView): void {
+  /** Before the edges are asked for: forgets the steps when the zoom, in units of the beat grid, needs other ones. */
+  refresh(unitsPerPixel: number): void {
     const step = STEP * 2 ** Math.max(0, Math.floor(Math.log2(unitsPerPixel / STEP)));
     const isFineEnough = step === this._step && unitsPerPixel >= this._unitsPerPixel;
-    if (isFineEnough && tempos === this._tempos) return;
-    this._tempos = tempos;
+    if (isFineEnough) return;
     this._step = step;
     this._unitsPerPixel = unitsPerPixel;
     this._starts.clear();
     this._inside.clear();
-    this.stamp = {};
   }
 
   /** The edges of the parts from one unit to another, these two included. */
