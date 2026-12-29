@@ -5,7 +5,7 @@
  */
 import './jsdom-polyfills'; // must be first
 import React from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { AnnotationText } from '../components/AnnotationText';
@@ -62,6 +62,21 @@ describe('AnnotationText follows the selected row', () => {
     render(list(undefined, { playingAnnotationId: 'b' }));
     expect(lists).toHaveBeenCalledOnce();
     expect(page).not.toHaveBeenCalled();
+  });
+
+  it('leaves the page alone when playback enters a row that still has the focus', () => {
+    const { rerender } = render(list(undefined, {}));
+    const row = screen.getAllByRole('gridcell')[1];
+    row.tabIndex = -1;
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    rerender(list(undefined, { playingAnnotationId: 'b' }));
+    expect(lists).toHaveBeenCalledOnce();
+    expect(page).not.toHaveBeenCalled();
+
+    // A selection shows it, as an arrow key asks for.
+    rerender(list(undefined, { playingAnnotationId: 'b', activeAnnotationId: 'b' }));
+    expect(page).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' });
   });
 
   it('scrolls the page too with scrollActiveContainer="all"', () => {

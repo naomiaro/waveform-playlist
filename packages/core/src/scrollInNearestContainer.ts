@@ -4,6 +4,14 @@ export interface ScrollInNearestContainerOptions {
   /** Where the element is put in its container, as in `scrollIntoView()`. */
   block: ScrollLogicalPosition;
   behavior?: ScrollBehavior;
+  /**
+   * Keeps an element that has or holds the focus in the window: what is around
+   * the container is scrolled too then, as little as that takes, and all of it at
+   * once, whatever `behavior`. For a scroll the user asked for with a key or a
+   * press, never for one that follows playback: the focus can be in a row the
+   * user has long scrolled away from.
+   */
+  keepFocusInView?: boolean;
 }
 
 /**
@@ -15,14 +23,13 @@ export interface ScrollInNearestContainerOptions {
  * `scroll-margin` do not count. An element in no such container has the page
  * as its container, which is scrolled then.
  *
- * An element that has or holds the focus stays on the screen: what is around the
- * container is scrolled too then, as little as that takes. The browser's own
- * scroll to a focused element is not enough: this one can move it out again,
- * and WebKit, which makes its own later, drops it when something else scrolls.
+ * Why `keepFocusInView`: the browser's own scroll to a focused element is not
+ * enough. This one can move it out again, and WebKit, which makes its own later,
+ * drops it when something else scrolls.
  */
 export function scrollInNearestContainer(
   element: Element,
-  { block, behavior }: ScrollInNearestContainerOptions
+  { block, behavior, keepFocusInView = false }: ScrollInNearestContainerOptions
 ): void {
   const container = nearestContainer(element);
   if (!container) {
@@ -33,12 +40,18 @@ export function scrollInNearestContainer(
   const box = element.getBoundingClientRect();
   const around = container.getBoundingClientRect();
   // A transform or `zoom` changes the boxes and not the lengths of the container.
-  const drawn = around.height / (container as HTMLElement).offsetHeight;
-  const scale = isPositiveFinite(drawn) ? drawn : 1;
+  // `offsetHeight` is rounded: less than a pixel apart is no scale.
+  const { offsetHeight } = container as HTMLElement;
+  const drawn = around.height / offsetHeight;
+  const isScaled = isPositiveFinite(drawn) && Math.abs(around.height - offsetHeight) >= 1;
+  const scale = isScaled ? drawn : 1;
   const start = (box.top - around.top) / scale - container.clientTop;
   const by = distance(block, start, box.height / scale, container.clientHeight);
-  if (by !== 0) container.scrollTo?.({ top: container.scrollTop + by, behavior });
-  if (holdsFocus(element)) element.scrollIntoView?.({ block: 'nearest' });
+  const follows = keepFocusInView && holdsFocus(element);
+  // At once: a scroll still on its way would be replaced by the second one.
+  const how = follows ? 'instant' : behavior;
+  if (by !== 0) container.scrollTo?.({ top: container.scrollTop + by, behavior: how });
+  if (follows) element.scrollIntoView?.({ block: 'nearest', behavior: how });
 }
 
 /** `:focus-within`, which happy-dom does not have. */

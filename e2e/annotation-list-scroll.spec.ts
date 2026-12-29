@@ -79,6 +79,48 @@ async function arrowDownKeepsRowInWindow(
   }
 }
 
+/** Plays with Space from a row that kept the focus, after the reader scrolled away from the list. */
+async function playbackLeavesPage(page: Page, list: Locator, cells: Locator) {
+  await expect(cells.nth(2)).toBeAttached({ timeout: 30000 });
+  await list.evaluate((el) => {
+    (el as HTMLElement).style.marginTop = '1500px';
+    document.body.style.paddingBottom = '900px';
+  });
+  const cell = cells.first();
+  await cell.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.keyboard.press('Space');
+  await expect(cell).toHaveAttribute('aria-current', 'true', { timeout: 10000 });
+  await expect(cell).toBeFocused();
+  // A scroll of the page would be under way.
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
+test(
+  'React: playback that enters the row with the focus leaves the page where it is',
+  { tag: ['@react', '@annotations'] },
+  async ({ page, baseURL }) => {
+    await page.goto(`${baseURL}/examples/annotations`);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+    const list = page.getByRole('grid').first();
+    await playbackLeavesPage(page, list, list.getByRole('gridcell'));
+  }
+);
+
+test(
+  '<daw-annotation-list>: playback that enters the row with the focus leaves the page where it is',
+  { tag: ['@webcomponents', '@annotations'] },
+  async ({ page }) => {
+    await page.goto(`${DAWCORE_BASE}/annotations.html`);
+    await page.waitForFunction(
+      () => (document.querySelector('daw-editor') as { canPlay?: boolean } | null)?.canPlay === true
+    );
+    const list = page.locator('daw-annotation-list');
+    await playbackLeavesPage(page, list, list.getByRole('gridcell'));
+  }
+);
+
 for (const [what, reactHeight, dawcoreHeight] of [
   ['shows all its rows', 'auto', 'auto'],
   ['scrolls', '300px', '100px'],

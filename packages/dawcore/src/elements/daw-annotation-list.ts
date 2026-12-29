@@ -380,7 +380,7 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.active');
-      if (row) scrollInNearestContainer(row, { block: 'center' });
+      if (row) scrollInNearestContainer(row, { block: 'center', keepFocusInView: true });
     });
   };
 

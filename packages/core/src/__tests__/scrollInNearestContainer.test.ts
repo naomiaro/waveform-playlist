@@ -100,36 +100,67 @@ describe('scrollInNearestContainer', () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 720, behavior: undefined });
   });
 
-  it('keeps an element that has or holds the focus on the screen, after its own scroll', () => {
-    const { list, scrollTo } = makeList();
-    const row = addRow(list, 300);
-    const cell = document.createElement('div');
-    cell.tabIndex = -1;
-    row.append(cell);
-    for (const focused of [cell, row]) {
-      focused.tabIndex = -1;
-      focused.focus();
-      scrollInNearestContainer(row, { block: 'center' });
-      expect(page).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
-      expect(page.mock.invocationCallOrder[0]).toBeGreaterThan(
-        scrollTo.mock.invocationCallOrder[0]
-      );
-      page.mockClear();
-      scrollTo.mockClear();
+  it.each([200.4, 199.5])(
+    'counts one to one in a list %s px high, which rounds to 200',
+    (height) => {
+      const { list, scrollTo } = makeList();
+      const row = addRow(list, 0);
+      Object.defineProperty(list, 'offsetHeight', { value: 200 });
+      place(list, LIST.top, height);
+      place(row, LIST.top + LIST.border + 20000, 40);
+      scrollInNearestContainer(row, { block: 'start' });
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+        top: LIST.scrollTop + 20000,
+        behavior: undefined,
+      });
     }
-  });
+  );
 
-  it('keeps it there in a shadow root too, and no element beside the focused one', () => {
-    const { list } = makeList();
-    const root = list.attachShadow({ mode: 'open' });
-    const row = addRow(root, 300);
-    const other = addRow(root, 340);
-    row.tabIndex = -1;
-    row.focus();
-    scrollInNearestContainer(other, { block: 'center' });
-    expect(page).not.toHaveBeenCalled();
-    scrollInNearestContainer(row, { block: 'center' });
-    expect(page).toHaveBeenCalledOnce();
+  describe('keepFocusInView', () => {
+    const FOLLOW = { block: 'center', behavior: 'smooth', keepFocusInView: true } as const;
+
+    it('shows an element that has or holds the focus, after the list and at once', () => {
+      const { list, scrollTo } = makeList();
+      const row = addRow(list, 300);
+      const cell = document.createElement('div');
+      cell.tabIndex = -1;
+      row.append(cell);
+      row.tabIndex = -1;
+      for (const focused of [cell, row]) {
+        focused.focus();
+        scrollInNearestContainer(row, FOLLOW);
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 720, behavior: 'instant' });
+        expect(page).toHaveBeenCalledExactlyOnceWith({ block: 'nearest', behavior: 'instant' });
+        expect(page.mock.invocationCallOrder[0]).toBeGreaterThan(
+          scrollTo.mock.invocationCallOrder[0]
+        );
+        page.mockClear();
+        scrollTo.mockClear();
+      }
+    });
+
+    it('is not on by itself: playback leaves the page alone, wherever the focus is', () => {
+      const { list, scrollTo } = makeList();
+      const row = addRow(list, 300);
+      row.tabIndex = -1;
+      row.focus();
+      scrollInNearestContainer(row, { block: 'center', behavior: 'smooth' });
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 720, behavior: 'smooth' });
+      expect(page).not.toHaveBeenCalled();
+    });
+
+    it('finds the focus in a shadow root, and leaves the page for a row beside it', () => {
+      const { list } = makeList();
+      const root = list.attachShadow({ mode: 'open' });
+      const row = addRow(root, 300);
+      const other = addRow(root, 340);
+      row.tabIndex = -1;
+      row.focus();
+      scrollInNearestContainer(other, FOLLOW);
+      expect(page).not.toHaveBeenCalled();
+      scrollInNearestContainer(row, FOLLOW);
+      expect(page).toHaveBeenCalledOnce();
+    });
   });
 
   it('passes the behavior on', () => {

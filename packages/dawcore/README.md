@@ -3170,7 +3170,7 @@ Nothing to change in a page. For a button of your own whose repeat does harm, `@
 
 ### `<daw-annotation-list>` scrolls itself and not the page
 
-When an annotation is selected, or playback moves on to the next one, the list scrolls to its row. Before, the page scrolled as well, which put the list in the middle of the window and could move the timeline out of it. Now the page stays where it is, as with the React list; it follows only a row that has the focus, as after an arrow key in the list. With `overflow-y: visible` set on it the list is no scroll box: the nearest one around it is scrolled, or the page.
+When an annotation is selected, or playback moves on to the next one, the list scrolls to its row. Before, the page scrolled as well, which put the list in the middle of the window and could move the timeline out of it. Now the page stays where it is, as with the React list. Only a newly selected row that has the focus and is partly or wholly out of the window brings the page along, as after an arrow key in the list. With `overflow-y: visible` set on it the list is no scroll box: the nearest one around it is scrolled, or the page.
 
 **Find:** a page that counts on the list coming into view:
 

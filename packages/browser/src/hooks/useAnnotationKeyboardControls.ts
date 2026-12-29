@@ -110,7 +110,9 @@ interface UseAnnotationKeyboardControlsOptions {
    * selects into view in each view it is not fully in, as does a call of the
    * returned `scrollToAnnotation`; nothing else scrolls (#824). `null`
    * entries are skipped. Called when it scrolls; the latest function given is
-   * the one called, so an inline one rebuilds nothing.
+   * the one called, so an inline one rebuilds nothing. In a widget outside
+   * these views, or without the option, the browser scrolls to the item a
+   * navigation key focuses, the page included.
    */
   getScrollContainers?: () => readonly (HTMLElement | null)[];
   /**

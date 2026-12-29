@@ -523,20 +523,20 @@ const AnnotationTextComponent: FunctionComponent<AnnotationTextProps> = ({
   // selection and a selection does not wait for playback.
   // Only if the parent says so (no scroll on a remount after a pause).
   const scrollRowIntoView = useCallback(
-    (row: HTMLDivElement | null) => {
+    (row: HTMLDivElement | null, keepFocusInView: boolean) => {
       if (!row || !shouldScrollToActive) return;
       const options = { block: scrollActivePosition };
       // Not in every DOM of a test.
       if (scrollActiveContainer === 'all') row.scrollIntoView?.(options);
-      else scrollInNearestContainer(row, options);
+      else scrollInNearestContainer(row, { ...options, keepFocusInView });
     },
     [shouldScrollToActive, scrollActivePosition, scrollActiveContainer]
   );
   useEffect(() => {
-    if (activeAnnotationId) scrollRowIntoView(activeAnnotationRef.current);
+    if (activeAnnotationId) scrollRowIntoView(activeAnnotationRef.current, true);
   }, [activeAnnotationId, scrollRowIntoView]);
   useEffect(() => {
-    if (playingAnnotationId) scrollRowIntoView(playingAnnotationRef.current);
+    if (playingAnnotationId) scrollRowIntoView(playingAnnotationRef.current, false);
   }, [playingAnnotationId, scrollRowIntoView]);
 
   // The three handlers below are props of every memoized row. Each row gives

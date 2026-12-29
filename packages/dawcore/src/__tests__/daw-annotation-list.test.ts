@@ -565,6 +565,8 @@ describe('<daw-annotation-list>', () => {
       row.scrollIntoView = page;
       row.getBoundingClientRect = () => ({ top: 300, height: 40 }) as DOMRect;
       list.getBoundingClientRect = () => ({ top: 0, height: 0 }) as DOMRect;
+      // The focus was left in the row.
+      row.querySelector<HTMLElement>('[role="gridcell"]')!.focus();
       dispatchTimeUpdate(3.5);
       await list.updateComplete;
       await flush();
