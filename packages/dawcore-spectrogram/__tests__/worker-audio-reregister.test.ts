@@ -63,12 +63,13 @@ function noise(length: number): Float32Array {
   return channel;
 }
 
-function register(clipId: string, channel: Float32Array): void {
+function register(clipId: string, channel: Float32Array | Float32Array[]): void {
+  const channelDataArrays = Array.isArray(channel) ? channel : [channel];
   handler({
     data: {
       type: 'register-audio-data',
       clipId,
-      channelDataArrays: [channel],
+      channelDataArrays,
       sampleRate: SAMPLE_RATE,
     },
   });
@@ -79,7 +80,12 @@ function unregister(clipId: string): void {
 }
 
 /** Sends a `compute-fft` that reads the registered audio; returns its request id. */
-function sendCompute(clipId: string, durationSamples: number): string {
+function sendCompute(
+  clipId: string,
+  durationSamples: number,
+  mono = false,
+  channelFilter?: number
+): string {
   const id = 'fft-' + ++requestCounter;
   handler({
     data: {
@@ -92,7 +98,8 @@ function sendCompute(clipId: string, durationSamples: number): string {
       sampleRate: SAMPLE_RATE,
       offsetSamples: 0,
       durationSamples,
-      mono: false,
+      mono,
+      channelFilter,
     },
   });
   return id;
@@ -206,6 +213,83 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
       const fresh = await responseTo(sendCompute(clipId, LONG_DURATION));
       expect(fresh.type, fresh.error).toBe('cache-key');
       expect(renderBrightestRed(clipId, fresh.cacheKey!, LONG_DURATION)).toBe(0);
+    }
+  );
+
+  // 600,000 samples at fftSize 256 / hop 64 is 9,372 frames: 4 yields per
+  // channel (at frames 2000, 4000, 6000, 8000) if run to completion.
+  const MULTI_YIELD_DURATION = 600_000;
+
+  it.each<{
+    name: string;
+    channels: number;
+    mono: boolean;
+    channelFilter?: number;
+    supersede: (clipId: string) => void;
+  }>([
+    {
+      name: 'single-channel replaced mid-computation',
+      channels: 1,
+      mono: false,
+      supersede: (clipId) => register(clipId, new Float32Array(MULTI_YIELD_DURATION)),
+    },
+    {
+      name: 'single-channel unregistered mid-computation',
+      channels: 1,
+      mono: false,
+      supersede: (clipId) => unregister(clipId),
+    },
+    {
+      name: 'stereo mono-mix replaced mid-computation',
+      channels: 2,
+      mono: true,
+      supersede: (clipId) =>
+        register(clipId, [
+          new Float32Array(MULTI_YIELD_DURATION),
+          new Float32Array(MULTI_YIELD_DURATION),
+        ]),
+    },
+    {
+      name: 'stereo pool channelFilter replaced mid-computation',
+      channels: 2,
+      mono: false,
+      channelFilter: 0,
+      supersede: (clipId) =>
+        register(clipId, [
+          new Float32Array(MULTI_YIELD_DURATION),
+          new Float32Array(MULTI_YIELD_DURATION),
+        ]),
+    },
+    {
+      name: 'stereo multi-channel unregistered mid-computation',
+      channels: 2,
+      mono: false,
+      supersede: (clipId) => unregister(clipId),
+    },
+  ])(
+    'a superseded computation stops at its first yield instead of computing remaining frames ($name)',
+    async ({ name, channels, mono, channelFilter, supersede }) => {
+      const clipId = 'early-abort-' + name.replace(/\s+/g, '-');
+      const initial = Array.from({ length: channels }, () => noise(MULTI_YIELD_DURATION));
+      register(clipId, initial);
+
+      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      try {
+        const staleId = sendCompute(clipId, MULTI_YIELD_DURATION, mono, channelFilter);
+        expect(posted.find((m) => m.id === staleId)).toBeUndefined();
+
+        supersede(clipId);
+
+        const stale = await responseTo(staleId);
+        expect(stale.type).toBe('aborted');
+
+        // yieldToMessageQueue schedules setTimeout(resolve, 0); responseTo polls
+        // with delay 2, so delay-0 calls count worker yields alone.
+        const workerYields = timeoutSpy.mock.calls.filter(([, delay]) => delay === 0).length;
+        expect(workerYields).toBe(1);
+      } finally {
+        timeoutSpy.mockRestore();
+      }
     }
   );
 });
