@@ -170,9 +170,9 @@ const versionDropdown = {
 };
 
 const releaseAnnouncement = {
-  id: 'v19_release',
+  id: 'v20_release',
   content:
-    '🎉 <strong>v19 Released!</strong> — songs are counted in beats and can change tempo, clips can be edited without a drag, and MIDI is part of the WAV export. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v19.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#from-v18-to-v19">upgrade guide</a>.',
+    '🎉 <strong>v20 Released!</strong> — the five React packages are one package, <code>@dawcore/react</code>, with an entry for each of them. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v20.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#from-v19-to-v20">upgrade guide</a>.',
   isCloseable: true,
 };
 

@@ -40,7 +40,7 @@ so edits to the library are picked up without a rebuild. Audio + pre-computed
 Install only what the MediaElement path needs:
 
 ```bash
-npm install @dawcore/react@next @waveform-playlist/media-element-playout@next \
+npm install @dawcore/react @waveform-playlist/media-element-playout \
   @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react react react-dom styled-components
 ```
 
