@@ -3,6 +3,7 @@ import { PointerActivationConstraints, PointerSensor, type Draggable } from '@dn
 import { getEventCoordinates, getFrameTransform } from '@dnd-kit/dom/utilities';
 import { movesHeldItem } from '@waveform-playlist/core';
 import { pointerEventLike } from './pointerEventLike';
+import { viewOfPress } from './viewOfPress';
 
 /** A clip, a trim handle or an annotation's edge: what the pointer drags sideways only. */
 export function isAlongTimeline(data: unknown): boolean {
@@ -98,8 +99,7 @@ export class HoldPointerSensor extends PointerSensor {
   private followRelease(press: PointerEvent, source: Draggable): void {
     this.stopFollowing?.();
     this.isReleased = false;
-    const target = press.target;
-    const view = target instanceof Node ? target.ownerDocument?.defaultView : null;
+    const view = viewOfPress(press);
     if (!view) return;
     const listeners = new AbortController();
     this.stopFollowing = () => listeners.abort();

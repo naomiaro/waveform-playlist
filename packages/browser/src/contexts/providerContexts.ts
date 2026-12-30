@@ -42,6 +42,7 @@ import type { TrackDragPreview } from '../utils/trackOrderPreview';
 import type { TrimPreviewHandle, TrimPreviewPeaksValue } from '../providerInternals/useTrimPreview';
 import type { DerivePeaksOptions } from '../utils/derivePeaks';
 import type { DragGuard } from '../providerInternals/dragGuard';
+import type { Hold } from '../providerInternals/hold';
 import type { ClipEditingHandle } from '../providerInternals/useClipEditing';
 import type { TrackUse } from '../hooks/useSelectedTrack';
 import type { TrackClipPeaks, TrackState } from '../WebAudioProvider';
@@ -657,6 +658,12 @@ export const PeaksOptionsContext = slot<DerivePeaksOptions>();
  */
 export const DragGuardContext = slot<DragGuard>();
 /**
+ * INTERNAL (not exported from the package): held by `useDragSensors` from the
+ * press on a trim handle or an annotation's edge to its end. Automatic scroll
+ * waits meanwhile. Both providers serve it; it never changes for a mount.
+ */
+export const ScrollHoldContext = slot<Hold>();
+/**
  * INTERNAL (#1116; not exported from the package): how the use of a control
  * in a track's slot selects the track. Never changes for a mount.
  */
@@ -991,6 +998,8 @@ export const useClipListWiringOptional = () => orNull(use(ClipListContext));
 export const useClipListWiring = () => useSlot(ClipListContext, '<ClipControls>', WEB_AUDIO);
 /** The provider's drag guard; null outside a `WebAudioProvider`. */
 export const useDragGuardOptional = () => orNull(use(DragGuardContext));
+/** What makes automatic scroll wait; null outside a provider. */
+export const useScrollHoldOptional = () => orNull(use(ScrollHoldContext));
 /** INTERNAL (not exported from the package): for the slots of the controls column. */
 export const useTrackUse = () => useSlot(TrackUseContext, 'useTrackUse', WEB_AUDIO);
 /**

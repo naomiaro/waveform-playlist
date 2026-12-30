@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { endCentring } from '@waveform-playlist/core';
+import { createHold, type Hold } from './hold';
 
 export interface ScrollFollow {
   /** The registered views' scrolling elements, in registration order (#803). */
@@ -21,6 +22,8 @@ export interface ScrollFollow {
   /** For the animation loop: current without waiting for a render. */
   isAutomaticScrollRef: React.RefObject<boolean>;
   setAutomaticScroll: (enabled: boolean) => void;
+  /** An edge under the pointer: automatic scroll waits, or the edge would leave the pointer. */
+  scrollHold: Hold;
 }
 
 /** The page's own document; null where there is none (a server render). */
@@ -87,6 +90,7 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   });
   const [isAutomaticScroll, setIsAutomaticScroll] = useState(initialAutomaticScroll);
   const isAutomaticScrollRef = useRef<boolean>(initialAutomaticScroll);
+  const [scrollHold] = useState(createHold);
 
   const getScrollContainers = useCallback(() => {
     if (listStaleRef.current) {
@@ -165,5 +169,6 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
+    scrollHold,
   };
 }
