@@ -881,7 +881,7 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
 
 ### From 0.0.41 to 0.0.42
 
@@ -889,7 +889,7 @@ The changes since 0.0.41.
 
 ### The error for an annotation time that is not a number names `@dawcore/react/annotations`
 
-The message comes from `@waveform-playlist/core`, and from core 15.0.1 on its last sentence names the entry of the React package that has the parsers, where it named `@waveform-playlist/annotations`. A page gets it as a `TypeError` from `moveStartBoundary()` or `moveEndBoundary()` of a `<daw-annotation-track>` called with an amount that is not a number.
+The message comes from `@waveform-playlist/core`, and from core 15.0.1 on its last sentence names the entry of the React package that has the parsers, where it named `@waveform-playlist/annotations`. A page gets it as a `TypeError` from `moveStartBoundary()` or `moveEndBoundary()` of a `<daw-annotation-track>` called with an amount that does not convert to a number (no argument, text that is not numeric, `NaN`).
 
 | With core 15.0.0                                                                    | With core 15.0.1                                                                |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -902,6 +902,19 @@ grep -rnF --exclude-dir=node_modules "parseAeneas() from @waveform-playlist/anno
 ```
 
 **Replace with** `parseAeneas() from @dawcore/react/annotations`.
+
+### A take that splits a clip leaves the clip's fades on its outer edges
+
+A take recorded over the middle of a clip splits the clip in two. With core 15.0.0 each piece carried both of the clip's fades, so the two edges beside the take faded too. From core 15.0.1 on the first piece keeps the fade-in and the second the fade-out, as a split in the editor leaves them. A clip that a take only shortens keeps both fades, as it did.
+
+| A clip with a fade-in and a fade-out, a take over its middle | With core 15.0.0    | With core 15.0.1 |
+| ------------------------------------------------------------ | ------------------- | ---------------- |
+| The piece before the take                                    | `fadeIn`, `fadeOut` | `fadeIn`         |
+| The piece after the take                                     | `fadeIn`, `fadeOut` | `fadeOut`        |
+
+**Find:** tests that record over a clip with fades and read the pieces' `fadeIn` and `fadeOut` from `editor.tracks` or the arrangement.
+
+**Replace with:** nothing to change in a page.
 
 ### From 0.0.40 to 0.0.41
 

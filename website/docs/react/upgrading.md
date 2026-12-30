@@ -11,7 +11,7 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v19 to v20
 
-v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and nothing they do changed: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename.
+v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.
 
 ## Rename first: the five React packages are `@dawcore/react`
 
@@ -153,6 +153,27 @@ Three name a module, and name the new one. The Replace of the rename entry chang
 ```bash
 grep -rnE "[Ii]nstall @(waveform-playlist|dawcore/react)/(annotations|spectrogram)|built from ui-components|a-view-built-from-ui-components" src
 ```
+
+## A take that splits a clip leaves the clip's fades on its outer edges
+
+**Packages:** `@waveform-playlist/core` (15.0.1), whose `withTake` the recording hooks of `@dawcore/react/recording` place a take with.
+
+A take recorded over the middle of a clip splits the clip in two. In v19 each piece carried both of the clip's fades, so the two edges beside the take faded too. Now the first piece keeps the fade-in and the second the fade-out, as a split in the editor leaves them. A clip that a take only shortens keeps both fades, as it did.
+
+| A clip with a fade-in and a fade-out, a take over its middle | In v19              | Now       |
+| ------------------------------------------------------------ | ------------------- | --------- |
+| The piece before the take                                    | `fadeIn`, `fadeOut` | `fadeIn`  |
+| The piece after the take                                     | `fadeIn`, `fadeOut` | `fadeOut` |
+
+The same holds for core's `carveClipRange` and `carveTrackClipRange`, which do the split.
+
+**Find:** `carveClipRange`, `carveTrackClipRange` and `withTake` in your own code, and tests that record over a clip with fades and read the pieces.
+
+```bash
+grep -rnE "carve(Track)?ClipRange|withTake" src
+```
+
+**Replace with:** nothing to change in an app; a test that expected a fade on an edge beside the take expects none.
 
 ## From v18 to v19
 

@@ -49,7 +49,7 @@ Waveform Playlist requires the following peer dependencies:
 npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react
 ```
 
-An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter`, `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An app that imports none of those entries never resolves them, so no bundler asks for an engine you did not install. An entry you do import needs its engine. `/tone` and `/recording` import theirs at the top of the file: without `@waveform-playlist/playout` an esbuild build stops with `Could not resolve`. `/tone-adapter` and `/media-element` load theirs with `import()` when the engine is made, so the build succeeds and the missing package shows then.
+An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter`, `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An app that imports none of those entries never resolves them, so no bundler asks for an engine you did not install. An entry you do import needs its engine. `/tone` and `/recording` import theirs at the top of the file: without `@waveform-playlist/playout` an esbuild build stops with `Could not resolve`. `/tone-adapter` and `/media-element` load theirs with `import()` when the engine is made: esbuild builds such an app, and the missing package shows then, in an error that names it. A Vite production build stops for these two entries as well.
 
 ### Which Tone.js version?
 

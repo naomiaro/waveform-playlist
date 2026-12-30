@@ -12,7 +12,7 @@ Everything React is this package. An app installs `@dawcore/react` and imports f
 | `/recording`                                                  | `src/recording/`                                                                                  | `notes/recording-entry.md`   |
 | `/spectrogram`                                                | `src/spectrogram/`                                                                                | `notes/spectrogram-entry.md` |
 
-- **Build:** `pnpm --filter @dawcore/react build` (typecheck, tsup with `splitting: true` so the entries share chunks with `import.meta.url` defined as `undefined` in the `cjs` files, where it is a syntax error, then `scripts/build/entry-engines-check.mjs` over `dist`).
+- **Build:** `pnpm --filter @dawcore/react build` (typecheck, tsup with `splitting: true` so the entries share chunks, and `import.meta.url` defined as `undefined` in the `cjs` files, where it is a syntax error, then `scripts/build/entry-engines-check.mjs` over `dist`).
 - **Tests:** `npx vitest run` here runs every test of the package, in two projects (`vitest.config.ts`): `jsdom` for the tests under `src/ui`, `src/recording` and `src/spectrogram`, `node` for the rest (a test there that needs a DOM names its environment in its first line). `npx vitest run --project jsdom src/ui` runs one folder.
 - **Which folder an entry may reach** is `src/__tests__/entryLayers.test.ts`. Before importing across folders, read its table: `ui` imports nothing outside `src/ui`, and no provider file imports from `annotations`, `recording` or `spectrogram`.
 - **Storybook:** `pnpm storybook` from the repository root; the config is `.storybook/`, the stories are in `src/ui/stories/` (outside every typecheck).

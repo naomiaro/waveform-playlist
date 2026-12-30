@@ -647,7 +647,7 @@ Guide: [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/docs/reac
 
 - [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/) — guides, API reference, and live examples
 - [Basic Usage guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/basic-usage) — walkthrough of the provider pattern
-- [`examples/media-element-player`](https://github.com/naomiaro/waveform-playlist/tree/main/examples/media-element-player) — `MediaElementProvider` starter (`pnpm example:media-element`)
+- [`examples/media-element-player`](https://github.com/naomiaro/waveform-playlist/tree/dev/examples/media-element-player) — `MediaElementProvider` starter (`pnpm example:media-element`)
 
 ## License
 
