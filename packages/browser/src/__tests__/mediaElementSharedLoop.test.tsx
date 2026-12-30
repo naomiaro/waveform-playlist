@@ -776,9 +776,9 @@ describe('MediaElement playback runs one animation loop', () => {
     Object.defineProperty(container, 'clientWidth', { value: 101, configurable: true });
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, half the view
     await runFrame();
-    expect(container.scrollLeft).toBe(150);
+    expect(container.scrollLeft).toBe(151);
     await act(async () => probe.controls.stop());
   });
 
@@ -789,7 +789,7 @@ describe('MediaElement playback runs one animation loop', () => {
 
     await act(async () => probe.controls.play());
     await act(async () => setSamplesPerPixel(SAMPLES_PER_PIXEL * 2));
-    playout.time = 4.013; // 100.325 px at half the pixels; minus 50.5 = 49.825
+    playout.time = 4.013; // 100.325 px at half the pixels, drawn at 100; minus 50
     await runFrame();
     expect(container.scrollLeft).toBe(50);
     await act(async () => probe.controls.stop());
@@ -804,10 +804,10 @@ describe('MediaElement playback runs one animation loop', () => {
     probe.controls.registerScrollContainer(second);
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15, minus 100.5 = 100.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, and minus 100
     await runFrame();
-    expect(first.scrollLeft).toBe(150);
-    expect(second.scrollLeft).toBe(100);
+    expect(first.scrollLeft).toBe(151);
+    expect(second.scrollLeft).toBe(101);
     await act(async () => probe.controls.stop());
   });
 });

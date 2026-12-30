@@ -1,10 +1,13 @@
 import React, { useRef, useLayoutEffect } from 'react';
 import styled from 'styled-components';
+import { SCROLL_PINNED_ATTRIBUTE } from '@waveform-playlist/core';
 import { useDevicePixelRatio } from '../contexts';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { CLIP_HEADER_HEIGHT } from './ClipHeader';
 
 const LABELS_WIDTH = 72;
+/** Stays in place while automatic scroll moves the timeline (core's `centrePlayhead`). */
+const PINNED = { [SCROLL_PINNED_ATTRIBUTE]: '' };
 
 interface LabelsStickyWrapperProps {
   readonly $height: number;
@@ -129,7 +132,7 @@ export const SpectrogramLabels: React.FC<SpectrogramLabelsProps> = ({
   ]);
 
   return (
-    <LabelsStickyWrapper $height={totalHeight + clipHeaderOffset}>
+    <LabelsStickyWrapper {...PINNED} $height={totalHeight + clipHeaderOffset}>
       <canvas
         aria-hidden="true"
         ref={canvasRef}

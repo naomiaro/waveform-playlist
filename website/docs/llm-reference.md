@@ -6021,6 +6021,16 @@ function snapToDevicePixel(px: number, devicePixelRatio: number): number;
 /** `width` as a whole number of device pixels, 1 at least, in CSS px. */
 function snapWidthToDevicePixel(width: number, devicePixelRatio: number): number;
 
+// Automatic scroll (followPlayhead.ts): the playhead stands still in the middle of the view.
+/** Call in every frame that follows playback. `pixelPosition`: the playhead's pixel on the timeline. */
+function centrePlayhead(container: HTMLElement, pixelPosition: number): void;
+/** Call when nothing follows any more: takes back the part of a pixel `centrePlayhead` added. */
+function endCentring(container: HTMLElement): void;
+/** On the container's first child, which holds the timeline (WaveformFrame's has it). Without it: whole pixels. */
+const SCROLL_CONTENT_ATTRIBUTE = 'data-scroll-content';
+/** On a `position: sticky` element inside that child: it stays in place. */
+const SCROLL_PINNED_ATTRIBUTE = 'data-scroll-pinned';
+
 /** The fill-opacity of a fade's FORCED_SYSTEM_COLORS.fade fill in forced colours, in both editors. */
 const FORCED_FADE_FILL_OPACITY = 0.3;
 

@@ -25,7 +25,7 @@ import {
   type FrameData,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
-import { createAnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore, SCROLL_CONTENT_ATTRIBUTE } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -237,8 +237,8 @@ describe('WebAudioProvider loop, shared steps', () => {
     });
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
-    // (5.013 - 0.25) s * 93.75 px/s = 446.53 px; minus 100.5 = 346.03
-    expect(container.scrollLeft).toBe(346);
+    // (5.013 - 0.25) s * 93.75 px/s = 446.53 px, drawn at 447; minus 100, half the view
+    expect(container.scrollLeft).toBe(347);
     await act(async () => probe.controls.stop());
   });
 
@@ -254,7 +254,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     act(() => probe.editor.zoomOut());
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
-    // (5.013 - 0.25) s * 46.875 px/s = 223.27 px; minus 100.5 = 122.77
+    // (5.013 - 0.25) s * 46.875 px/s = 223.27 px, drawn at 223; minus 100
     expect(container.scrollLeft).toBe(123);
     await act(async () => probe.controls.stop());
   });
@@ -273,9 +273,9 @@ describe('WebAudioProvider loop, shared steps', () => {
     });
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
-    // 446.53 px: minus 100.5 = 346.03, minus 200.5 = 246.03
-    expect(narrow.scrollLeft).toBe(346);
-    expect(wide.scrollLeft).toBe(246);
+    // Drawn at 447 px: minus 100, and minus 200
+    expect(narrow.scrollLeft).toBe(347);
+    expect(wide.scrollLeft).toBe(247);
     await act(async () => probe.controls.stop());
   });
 
@@ -294,7 +294,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     removeFirst?.();
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
-    expect(second.scrollLeft).toBe(346);
+    expect(second.scrollLeft).toBe(347);
     expect(first.scrollLeft).toBe(0);
     await act(async () => probe.controls.stop());
   });
@@ -312,9 +312,62 @@ describe('WebAudioProvider loop, shared steps', () => {
     });
     act(() => adapter.setNow(5.013));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(5.013));
-    // As with audio: (5.013 - 0.25) s * 93.75 px/s - 100.5 = 346.03
-    expect(container.scrollLeft).toBe(346);
+    // As with audio: (5.013 - 0.25) s * 93.75 px/s = 446.53 px, drawn at 447; minus 100
+    expect(container.scrollLeft).toBe(347);
     await act(async () => probe.controls.stop());
+  });
+
+  describe('on a dense screen, the part of a pixel automatic scroll adds', () => {
+    const playInMarkedView = async () => {
+      vi.stubGlobal('devicePixelRatio', 2);
+      const adapter = await mount(true);
+      const container = document.createElement('div');
+      const content = container.appendChild(document.createElement('div'));
+      content.setAttribute(SCROLL_CONTENT_ATTRIBUTE, '');
+      Object.defineProperty(container, 'clientWidth', { value: 200 });
+      const remove = probe.controls.registerScrollContainer(container);
+      await act(async () => {
+        await probe.controls.play(0);
+      });
+      // (5.013 - 0.25) s * 93.75 px/s = 446.53 px, drawn at 446.5; minus 100
+      const at = async (time: number) => {
+        act(() => adapter.setNow(time));
+        await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(time));
+      };
+      await at(5.013);
+      expect(container.scrollLeft).toBe(346);
+      expect(content.style.translate).toBe('-0.5px');
+      return { content, remove, at };
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('goes at a pause', async () => {
+      const { content } = await playInMarkedView();
+      await act(async () => probe.controls.pause());
+      expect(content.style.translate).toBe('');
+      await act(async () => probe.controls.stop());
+    });
+
+    it('goes when automatic scroll is switched off, while playback goes on', async () => {
+      const { content, at } = await playInMarkedView();
+      act(() => probe.controls.setAutomaticScroll(false));
+      await at(5.1);
+      expect(content.style.translate).toBe('');
+      await act(async () => probe.controls.stop());
+    });
+
+    it('goes from a view that is taken away, and not from one attached again at once', async () => {
+      const { content, remove } = await playInMarkedView();
+      const container = content.parentElement!;
+      remove?.();
+      const removeAgain = probe.controls.registerScrollContainer(container);
+      await act(async () => {});
+      expect(content.style.translate).toBe('-0.5px');
+      removeAgain?.();
+      await act(async () => {});
+      expect(content.style.translate).toBe('');
+      await act(async () => probe.controls.stop());
+    });
   });
 
   it('automatic scroll stays off when the prop is not set', async () => {
@@ -334,7 +387,7 @@ describe('WebAudioProvider loop, shared steps', () => {
     act(() => probe.controls.setAutomaticScroll(true));
     act(() => adapter.setNow(6));
     await waitFor(() => expect(probe.refs.currentTimeRef.current).toBe(6));
-    expect(container.scrollLeft).toBe(439); // 5.75 s * 93.75 - 100.5 = 438.56
+    expect(container.scrollLeft).toBe(439); // 5.75 s * 93.75 = 539.06, drawn at 539; minus 100
     await act(async () => probe.controls.stop());
   });
 

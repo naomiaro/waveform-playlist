@@ -11,7 +11,6 @@ import {
   type AnnotationData,
   type AnnotationStore,
 } from '@waveform-playlist/core';
-import { centrePlayhead } from '../providerInternals/useScrollFollow';
 import { useScrollFollow } from '../providerInternals/useScrollFollow';
 import { useFrameCallbacks } from '../providerInternals/useFrameCallbacks';
 import { useAnnotationState } from '../providerInternals/useAnnotationState';
@@ -29,24 +28,6 @@ const ANNOTATIONS: AnnotationData[] = [
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-
-describe('centrePlayhead', () => {
-  const container = (clientWidth: number) =>
-    ({ clientWidth, scrollLeft: -1 }) as unknown as HTMLDivElement;
-
-  it('scrolls so the playhead is in the middle, in whole pixels', () => {
-    const element = container(301);
-    // Minus half the view, 150.5, is 850.8.
-    centrePlayhead(element, 1001.3);
-    expect(element.scrollLeft).toBe(851);
-  });
-
-  it('does not scroll before the start', () => {
-    const element = container(400);
-    centrePlayhead(element, 100);
-    expect(element.scrollLeft).toBe(0);
-  });
 });
 
 describe('useScrollFollow', () => {
