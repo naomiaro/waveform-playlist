@@ -21,10 +21,11 @@ Migrate to native Web Components under the **dawcore** brand, making the library
 
 ## Package Landscape
 
-The original plan renamed every `@waveform-playlist/*` package into the `@dawcore/*` scope and replaced the React packages outright. **Decision (shipped): the two ecosystems coexist instead.**
+The original plan renamed every `@waveform-playlist/*` package into the `@dawcore/*` scope and replaced the React surface outright. **Decision (shipped): the two surfaces coexist instead.**
 
-- **`@waveform-playlist/*`** remains the React surface (`browser`, `ui-components`, `recording`, `annotations`, `spectrogram`) plus the shared framework-agnostic foundations (`core`, `engine`, `playout`, `worklets`, `webaudio-peaks`, `loaders`, `media-element-playout`). No renames.
-- **`@dawcore/*`** is the Web Components ecosystem, versioned independently at 0.x:
+- **`@dawcore/react`** (`packages/react`) is the React surface, one package: the providers and the view, with the entries `/ui`, `/annotations`, `/recording` and `/spectrogram`.
+- **`@waveform-playlist/*`** is the shared framework-agnostic foundations (`core`, `engine`, `playout`, `worklets`, `webaudio-peaks`, `media-element-playout`).
+- **The other `@dawcore/*` packages** are the Web Components ecosystem, versioned independently at 0.x:
 
 | Package                | Directory                      | Description                                                                        |
 | ---------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
@@ -35,9 +36,9 @@ The original plan renamed every `@waveform-playlist/*` package into the `@dawcor
 | `@dawcore/wam`         | `packages/dawcore-wam`         | WAM 2.0 plugin hosting (optional peer)                                             |
 | `@dawcore/faust`       | `packages/dawcore-faust`       | In-browser Faust DSP → WAM compilation (optional peer)                             |
 
-`@dawcore/components` consumes the shared foundations as peers (`@waveform-playlist/core`, `@waveform-playlist/engine`) and `@waveform-playlist/worklets` as a dependency (the peaks worker and the recording processor) — the engine and type layer serve both surfaces. When a React package has framework-agnostic logic worth sharing, it follows the two-flavor split convention: `@dawcore/X` core + `@waveform-playlist/X` React wrapper (precedent: spectrogram). A wrapper with no React code left is removed: `@waveform-playlist/midi` went in #807, and React apps import `loadMidiTracks` from `@dawcore/midi`.
+`@dawcore/components` consumes the shared foundations as peers (`@waveform-playlist/core`, `@waveform-playlist/engine`) and `@waveform-playlist/worklets` as a dependency (the peaks worker and the recording processor) — the engine and type layer serve both surfaces. When a part of the React package has framework-agnostic logic worth sharing, it follows the two-flavor split convention: a `@dawcore/X` core package + the React layer in `@dawcore/react` (precedent: `@dawcore/spectrogram` and the entry `@dawcore/react/spectrogram`). A wrapper with no React code left is removed: `@waveform-playlist/midi` went in #807, and React apps import `loadMidiTracks` from `@dawcore/midi`.
 
-React packages without a Web Components equivalent yet: the recording arming surface (epic #453).
+Parts of the React package without a Web Components equivalent yet: the recording arming surface (epic #453).
 
 ---
 
@@ -294,7 +295,7 @@ editor.armedTrackIds.forEach((id) => {
 
 ### Optional Elements
 
-> Annotation elements shipped under epic #455. `parseAeneas`/`serializeAeneas` remain React-only in `@waveform-playlist/annotations` — the dawcore elements consume `<daw-annotation>` light-DOM children directly, not those parsers. Hosting `<daw-annotation-track>`/`<daw-annotation>` children inside `<daw-player>` is still open (#477); today they're documented under `<daw-editor>`.
+> Annotation elements shipped under epic #455. `parseAeneas`/`serializeAeneas` remain React-only in `@dawcore/react/annotations` — the dawcore elements consume `<daw-annotation>` light-DOM children directly, not those parsers. Hosting `<daw-annotation-track>`/`<daw-annotation>` children inside `<daw-player>` is still open (#477); today they're documented under `<daw-editor>`.
 
 | Element                  | Package    | Responsibilities                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1291,7 +1292,7 @@ const buffer = await editor.exportAudio({
 });
 ```
 
-The result is an `AudioBuffer`. `@dawcore/*` ships no WAV encoder: the page encodes the buffer itself (`examples/dawcore-wam/index.html` has a small one; `encodeWav()` in `@waveform-playlist/browser` is the React package's).
+The result is an `AudioBuffer`. `@dawcore/*` ships no WAV encoder: the page encodes the buffer itself (`examples/dawcore-wam/index.html` has a small one; `encodeWav()` in `@dawcore/react` is the React package's).
 
 ---
 
@@ -2551,12 +2552,12 @@ Storybook was dropped from the plan (decision 2026-06-11).
 
 ## React ↔ Web Components API Map
 
-The React packages are **not** being replaced — both surfaces coexist (see Package Landscape). This table maps React APIs to their Web Components equivalents for consumers moving between them:
+The React package is **not** being replaced — both surfaces coexist (see Package Landscape). This table maps React APIs to their Web Components equivalents for consumers moving between them:
 
-| React (`@waveform-playlist/*`)                                        | Web Components (`@dawcore/*`)                                                                                                       |
+| React (`@dawcore/react`)                                              | Web Components (`@dawcore/*`)                                                                                                       |
 | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `@waveform-playlist/browser` (React)                                  | `@dawcore/components` (Web Components)                                                                                              |
-| `@waveform-playlist/ui-components` (React)                            | Merged into `@dawcore/components`                                                                                                   |
+| `@dawcore/react` (React)                                              | `@dawcore/components` (Web Components)                                                                                              |
+| `@dawcore/react/ui` (React)                                           | Part of `@dawcore/components`: the web components have no UI package of their own                                                   |
 | `WebAudioProvider` (React context)                                    | `<daw-editor>` element                                                                                                              |
 | `usePlaybackControls()`, `useEditorControls()`                        | `element.play()`, `element.stop()`, etc.                                                                                            |
 | `useIsPlaying()`                                                      | `element.isPlaying`                                                                                                                 |

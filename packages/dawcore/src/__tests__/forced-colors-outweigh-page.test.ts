@@ -2,7 +2,7 @@
 // colours of a control: a rule outside the shadow root wins over one inside it
 // unless that one is !important, and shows after the opt-out; the colour of an
 // unavailable button would be forced to that of an available one. As in React
-// (ui-components' forcedColorsOutweighApp.test.tsx). The rules for the page's
+// (React's forcedColorsOutweighApp.test.tsx). The rules for the page's
 // own content (`::slotted()`) and the ring of a control that does not opt out
 // (the browser forces it to a system colour) are left alone.
 import { describe, it, expect, beforeAll } from 'vitest';

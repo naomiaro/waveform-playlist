@@ -12,8 +12,8 @@ Customize the appearance of Waveform Playlist with the built-in theming system.
 Themes are applied at the provider level, under both `WebAudioProvider` and `MediaElementProvider`:
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const myTheme = {
   waveOutlineColor: '#005BBB',
@@ -41,7 +41,7 @@ The provider renders styled-components' `ThemeProvider` with `{ ...defaultTheme,
 ### Light Theme (Default)
 
 ```tsx
-import { defaultTheme } from '@waveform-playlist/ui-components';
+import { defaultTheme } from '@dawcore/react/ui';
 
 // defaultTheme values
 const lightTheme = {
@@ -115,7 +115,7 @@ const lightTheme = {
 ### Dark Theme
 
 ```tsx
-import { darkTheme } from '@waveform-playlist/ui-components';
+import { darkTheme } from '@dawcore/react/ui';
 
 // darkTheme values
 const dark = {
@@ -252,8 +252,8 @@ Automatically sync with Docusaurus theme:
 
 ```tsx
 import { useColorMode } from '@docusaurus/theme-common';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { defaultTheme, darkTheme } from '@waveform-playlist/ui-components';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { defaultTheme, darkTheme } from '@dawcore/react/ui';
 
 function DocusaurusExample() {
   const createAdapter = useToneAdapter();
@@ -274,7 +274,7 @@ Create a reusable theme hook:
 
 ```tsx
 import { useMemo } from 'react';
-import { defaultTheme, darkTheme } from '@waveform-playlist/ui-components';
+import { defaultTheme, darkTheme } from '@dawcore/react/ui';
 
 function useCustomTheme(isDark: boolean) {
   return useMemo(() => {
@@ -325,13 +325,9 @@ This approach allows theme switching without re-rendering the React component tr
 ## Complete Theme Example
 
 ```tsx
-import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 const oceanTheme = {
@@ -392,7 +388,7 @@ function OceanThemedPlaylist() {
 
 ## Full Theme Type Definition
 
-From `packages/ui-components/src/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of the body of a `Clip` drawn with `isPlaceholder` (a clip whose audio or notes are still loading): its channels, not its header, which stays at full opacity so its name keeps the contrast of a loaded clip's; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. `WebAudioProvider` draws a placeholder for a clip still loading that has a `duration` or `waveformData` ([Loading Audio](./loading-audio.md)). `timeMinorTickColor` and `timeMinorLabelColor` colour the timescale's minor ticks and labels; neither built-in theme sets them, and when a key is missing the timescale draws them in `timeColor` faded (ticks at 60 % opacity, labels at 75 %). Set them for solid colours, for example where the faded colour does not have enough contrast with `timescaleBackgroundColor`. In forced colours (a high-contrast theme) the timescale's ticks are drawn in the system text colour and its labels are not faded, whatever the theme says.
+From `packages/react/src/ui/wfpl-theme.ts`. `WaveformColor` is a string or a gradient (see [Gradient Colors](#gradient-colors)). The optional keys have a fallback in the component that reads them: `spectrogramBackgroundColor` is the background of the area a spectrogram is drawn in. It is what shows until the spectrogram has been drawn and where a part of it is not mounted; a drawn spectrogram is opaque and covers it. It is `#000` in both built-in themes and when the key is missing. `placeholderClipOpacity` is the opacity of the body of a `Clip` drawn with `isPlaceholder` (a clip whose audio or notes are still loading): its channels, not its header, which stays at full opacity so its name keeps the contrast of a loaded clip's; neither built-in theme sets it, and it is 0.5 when the key is missing or is not a number from 0 to 1. `WebAudioProvider` draws a placeholder for a clip still loading that has a `duration` or `waveformData` ([Loading Audio](./loading-audio.md)). `timeMinorTickColor` and `timeMinorLabelColor` colour the timescale's minor ticks and labels; neither built-in theme sets them, and when a key is missing the timescale draws them in `timeColor` faded (ticks at 60 % opacity, labels at 75 %). Set them for solid colours, for example where the faded colour does not have enough contrast with `timescaleBackgroundColor`. In forced colours (a high-contrast theme) the timescale's ticks are drawn in the system text colour and its labels are not faded, whatever the theme says.
 
 ```typescript
 import type { WaveformDrawMode } from '@waveform-playlist/core'; // 'inverted' | 'normal'

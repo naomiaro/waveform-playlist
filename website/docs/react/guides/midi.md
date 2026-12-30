@@ -29,13 +29,9 @@ Load the `.mid` file with `loadMidiTracks`, add it to the arrangement with `addM
 ```tsx
 import { useEffect, useState } from 'react';
 import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
-import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function MidiPlayer() {
   const createAdapter = useToneAdapter();
@@ -150,7 +146,7 @@ If you already have note data (e.g., from a custom parser or algorithm), build t
 
 ```tsx
 import { createMidiClip, createTrack } from '@waveform-playlist/core';
-import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
+import { useCreateArrangement } from '@dawcore/react/web-audio';
 
 // Built in the initializer, not on every render
 const arrangement = useCreateArrangement(() => [
@@ -207,7 +203,7 @@ For realistic instrument sounds, load a SoundFont file and pass the cache to `us
 
 ```tsx
 import { SoundFontCache } from '@waveform-playlist/playout';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // Load the SoundFont (do this once, e.g., in a hook or effect).
 // fromUrl resolves only after the file is fetched and parsed.
@@ -264,8 +260,8 @@ capability is `adapter.setSoundFontCache(cache)` on the adapter returned by
 `useExportWav()` and `ExportWavButton` render MIDI tracks with the voices that play them. Give the SoundFont to `useToneAdapter` and nothing else: the provider's adapter renders the notes for the export, also when the button is your own.
 
 ```tsx
-import { useMixer, useTimeline } from '@waveform-playlist/browser/web-audio';
-import { useExportWav } from '@waveform-playlist/browser/tone';
+import { useMixer, useTimeline } from '@dawcore/react/web-audio';
+import { useExportWav } from '@dawcore/react/tone';
 
 function MyExportButton() {
   const { tracks, isReady } = useTimeline();
@@ -289,7 +285,7 @@ MIDI and audio tracks can be played together: they are tracks of one arrangement
 ```tsx
 import { useEffect, useState } from 'react';
 import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
-import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
+import { useCreateArrangement } from '@dawcore/react/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 function useMixedArrangement() {

@@ -33,13 +33,13 @@ import {
   ClipCollisionModifier,
   SnapToGridModifier, // Only if using snap-to-grid
   useSnapFunction, // The built-in snap of a SnapTo value
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   useArrangement, // The arrangement, for the collision modifier
   useEditorControls,
   useClipDragHandlers,
   WaveformEditor,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 ```
 
 ## Basic Setup (No Snap)
@@ -164,7 +164,7 @@ For a grid none of the values gives, write the function yourself. Core exports t
 
 ```tsx
 import { snapSample, songGrid, timeGrid } from '@waveform-playlist/core';
-import { useBeatsAndBars } from '@waveform-playlist/ui-components';
+import { useBeatsAndBars } from '@dawcore/react/ui';
 
 const { musicalTime } = useBeatsAndBars();
 

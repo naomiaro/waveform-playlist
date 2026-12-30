@@ -2,7 +2,7 @@
 // button, a key, the page, the engine), the end of a take stops the playback
 // that runs with it, a take starts at rest, and nothing moves the playhead
 // during one. The React editor does the same
-// (playbackDuringTake.test.tsx in browser).
+// (playbackDuringTake.test.tsx in `packages/react`).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({

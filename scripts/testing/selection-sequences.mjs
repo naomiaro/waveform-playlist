@@ -2,7 +2,7 @@
  * Random sequences of what a user and an app can do to the selected track and
  * to the tracks, with the editor on the page and out of sight (React: a hidden
  * `<Activity>`; `<daw-editor>`: out of the page), and a model of which track is
- * then selected (#1039). The tests of browser and dawcore run the same
+ * then selected (#1039). The tests of React and dawcore run the same
  * sequence on their real editor and compare after every step:
  * `compareSelections`.
  *

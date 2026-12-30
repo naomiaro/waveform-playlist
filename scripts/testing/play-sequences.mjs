@@ -1,7 +1,7 @@
 /**
  * Random sequences of what a user, an app and a player can do to playback, and
  * a small player that does them through core's `createPlayback` (#1341). The
- * tests of browser and dawcore run the same sequence on their real player and
+ * tests of React and dawcore run the same sequence on their real player and
  * compare after every step: `comparePlayers`.
  */
 

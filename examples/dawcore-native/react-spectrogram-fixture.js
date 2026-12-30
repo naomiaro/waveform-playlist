@@ -6,9 +6,9 @@ import {
   useEditorControls,
   WaveformRoot,
   WebAudioProvider,
-} from '@waveform-playlist/browser/web-audio';
-import { ClipInteractionOptions, WaveformClipHeaders, WaveformTracks } from '@waveform-playlist/browser';
-import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+} from '@dawcore/react/web-audio';
+import { ClipInteractionOptions, WaveformClipHeaders, WaveformTracks } from '@dawcore/react';
+import { SpectrogramProvider } from '@dawcore/react/spectrogram';
 import { beatsAxis } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '@dawcore/transport';

@@ -12,7 +12,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
@@ -26,9 +26,9 @@ import {
   TrackReorderGrip,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { PlayheadWithMarker } from '@dawcore/react/ui';
 import { audioTrack } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';

@@ -15,7 +15,8 @@
 //   - a name must be a public package here
 //   - a version must be the NEXT prerelease of that package: counted one up
 //     from the version here, on a patch, minor or major step from the stable
-//     version pre mode started at (`@dawcore/*`: the patch step only)
+//     version pre mode started at (a zerover package, `isZerover`: the patch
+//     step only)
 //   - each package.json keeps this checkout's text; one `"version"` value is
 //     replaced, and the result is read back and compared
 //   - pre.json's list of consumed changesets is the changeset files here, as
@@ -28,7 +29,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readPublicPackages, repoRoot } from './workspace.mjs';
+import { isZerover, readPublicPackages, repoRoot } from './workspace.mjs';
 
 const PRE_JSON = '.changeset/pre.json';
 const STABLE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -67,7 +68,7 @@ function checkVersion(pkg, proposedText, initialText) {
   if (!current) return `the version here, "${pkg.manifest.version}", is not one this script knows`;
   if (!initial) return `pre.json has no stable initial version for it (${initialText})`;
 
-  const bases = reachableBases(initial.slice(1, 4).map(Number), pkg.name.startsWith('@dawcore/'));
+  const bases = reachableBases(initial.slice(1, 4).map(Number), isZerover(pkg.name));
   if (!bases.some((base) => compareBase(base, next.base) === 0)) {
     const list = bases.map((base) => base.join('.')).join(', ');
     return `${proposedText} is not a step from ${initialText} (${list})`;

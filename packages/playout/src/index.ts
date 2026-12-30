@@ -37,7 +37,7 @@ export {
   hasMediaStreamSource,
 } from './mediaStreamSourceManager';
 
-// The offline context of a WAV export, for browser's `renderToneOffline`
+// The offline context of a WAV export, for React's `renderToneOffline`
 export { createExportOfflineContext } from './exportOfflineContext';
 export type { ExportOfflineContext } from './exportOfflineContext';
 

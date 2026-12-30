@@ -14,19 +14,19 @@ import {
   PlayPauseButton,
   StopButton,
   // ... other components
-} from '@waveform-playlist/browser';
-import { Waveform } from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react';
+import { Waveform } from '@dawcore/react/web-audio';
 ```
 
 ## Which Provider Each Control Needs
 
-The controls on this page read the nearest playlist provider. The controls that work under either provider are exports of `@waveform-playlist/browser`; those of one provider come from its entry (`@waveform-playlist/browser/web-audio`, `@waveform-playlist/browser/media-element`, and `ExportWavButton` from `@waveform-playlist/browser/tone`), except the three annotation checkboxes and `DownloadAnnotationsButton`, which are exports of `@waveform-playlist/annotations`.
+The controls on this page read the nearest playlist provider. The controls that work under either provider are exports of `@dawcore/react`; those of one provider come from its entry (`@dawcore/react/web-audio`, `@dawcore/react/media-element`, and `ExportWavButton` from `@dawcore/react/tone`), except the three annotation checkboxes and `DownloadAnnotationsButton`, which are exports of `@dawcore/react/annotations`.
 
-| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
-| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls)                                                                                                                                                                                                                                                                                            |
+| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (it draws nothing without `<AnnotationProvider>`), `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@dawcore/react/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton`, and, among the children of `<WaveformTrackControls>`, `DefaultTrackControls` and the [track control pieces](#track-controls)                                                                                                                                                                                                                                                                                        |
 
 A control under a provider that does not serve it throws when it renders, also when a provider of the right kind is further out. The message names the hook and both providers, for example: "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
@@ -46,7 +46,7 @@ import {
   WaveformPlayhead,
   WaveformViewOptions,
   AnnotationList,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   Waveform,
   WaveformEditor,
@@ -54,11 +54,8 @@ import {
   WaveformLoopRegion,
   WaveformTrackControls,
   WaveformRecordingPreview,
-} from '@waveform-playlist/browser/web-audio';
-import {
-  MediaElementWaveform,
-  MediaElementWaveformRoot,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/web-audio';
+import { MediaElementWaveform, MediaElementWaveformRoot } from '@dawcore/react/media-element';
 ```
 
 The roots, the parts and the three ready-made compositions take no option for row height or bar style. Those are set with [`<WaveformViewOptions>`](#waveformviewoptions).
@@ -101,7 +98,7 @@ The two annotation components draw nothing while the playlist has no annotations
 
 What the view is made of is not an option of `Waveform`. To leave a part out, give a part an option (a label for the annotation boxes, a height or action buttons for the annotation list), set the width of the controls column or add your own element, write the composition yourself with `WaveformRoot`.
 
-Whether clips can be dragged and trimmed, how a pointer snaps and whether the parts are set up for touch are not props either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions` (from `@waveform-playlist/browser`; `snap` and `touchOptimized` work under `MediaElementProvider` too):
+Whether clips can be dragged and trimmed, how a pointer snaps and whether the parts are set up for touch are not props either. Wrap the view in `ClipInteractionProvider`, or, with your own `DragDropProvider`, in `ClipInteractionOptions` (from `@dawcore/react`; `snap` and `touchOptimized` work under `MediaElementProvider` too):
 
 | `ClipInteractionOptions` prop | Type                     | Default                                               | Description                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------- | ------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -124,7 +121,7 @@ See [Custom Drag Setup](/docs/react/guides/custom-drag-setup#clipinteractionopti
 
 ### ClipControls
 
-From `@waveform-playlist/browser/web-audio`. The panel of the selected clip: its name, fields for its start and length, a button for each step and one that removes it. `<WaveformEditor>` draws it; in a view of your own, place it under the same `ClipInteractionProvider` as the view, whose `snap` is the step. See [Editing Clips](/docs/react/guides/editing-clips#the-clip-panel).
+From `@dawcore/react/web-audio`. The panel of the selected clip: its name, fields for its start and length, a button for each step and one that removes it. `<WaveformEditor>` draws it; in a view of your own, place it under the same `ClipInteractionProvider` as the view, whose `snap` is the step. See [Editing Clips](/docs/react/guides/editing-clips#the-clip-panel).
 
 | Prop   | Type                        | Default | Description                                                                       |
 | ------ | --------------------------- | ------- | --------------------------------------------------------------------------------- |
@@ -253,7 +250,7 @@ It only draws the take. While it runs, the take's track plays muted (the mixer s
 
 #### WaveformAnnotationBoxes
 
-The row of annotation boxes, under either root. It needs the `AnnotationProvider` of `@waveform-playlist/annotations` and draws nothing without it or without annotations.
+The row of annotation boxes, under either root. It needs the `AnnotationProvider` of `@dawcore/react/annotations` and draws nothing without it or without annotations.
 
 | Prop         | Type                      | Default             | Description                                                                                                                                                          |
 | ------------ | ------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -286,9 +283,9 @@ Sets the options that only affect how a view draws, and the word for a track wit
 It goes above a root, not inside one. A root reads the options above itself: a `<WaveformViewOptions>` among a root's children does nothing for that root, the parts inside it are not recognised (they count as wrapped in a component), and a development build warns once.
 
 ```tsx
-import { WaveformViewOptions } from '@waveform-playlist/browser';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WaveformViewOptions } from '@dawcore/react';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const createAdapter = useToneAdapter();
 
@@ -347,7 +344,7 @@ An `untitledTrack` that is empty or only whitespace keeps `Untitled`; one that i
 
 `null` for an option means "left out".
 
-**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`. `useAudioSettings()` does not have them.
+**Reading the values.** A component drawn inside a root reads the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` with `useWaveformViewInfo()` from `@dawcore/react/ui`. `useAudioSettings()` does not have them.
 
 `mono` and `theme` stay on the provider: the provider computes the peaks with `mono`, and the theme is also read by controls drawn outside a view.
 
@@ -380,7 +377,7 @@ The annotation text list, under either provider. It is not a part of a root: ren
 | `aria-label`            | `string`                                         | `'Annotations'` | The name of the list, a grid (core's `DEFAULT_ANNOTATION_WIDGET_LABEL`)                                                                                                                                                                                                                                                                                              |
 
 - It draws nothing while there are no annotations.
-- It needs the `AnnotationProvider` of `@waveform-playlist/annotations`. Without it the list draws nothing, and a development build warns once in the console.
+- It needs the `AnnotationProvider` of `@dawcore/react/annotations`. Without it the list draws nothing, and a development build warns once in the console.
 - A click on a row selects the annotation and plays it from its start, as a click on its box does. In the default row a click in a field that is being edited, or on an action button, does not.
 - The list is a `grid`, one Tab stop: each annotation is a `row` holding one `gridcell`, the element that takes focus. While a row has focus the keys of the box row work there too; F2 moves focus into the row's fields, buttons and links, and Escape (or Enter in a text field of the default row) back to the row; Escape cancels a field's edit, Enter keeps it. See [Keyboard](/docs/react/guides/annotations#keyboard).
 - The cell of the playing annotation's row has `aria-current="true"` (with a custom row, the cell around it has) and, when it is not the selected row, a lighter look (theme key `annotationTextItemPlayingBackground`, optional).
@@ -430,7 +427,7 @@ The raw playback position is not a prop: a playhead that needs it reads `current
 Import pre-built playhead variants:
 
 ```tsx
-import { Playhead, PlayheadWithMarker } from '@waveform-playlist/ui-components';
+import { Playhead, PlayheadWithMarker } from '@dawcore/react/ui';
 ```
 
 #### Playhead
@@ -468,7 +465,7 @@ import {
   snapToDevicePixel,
   snapWidthToDevicePixel,
 } from '@waveform-playlist/core';
-import { type PlayheadProps, useDevicePixelRatio } from '@waveform-playlist/ui-components';
+import { type PlayheadProps, useDevicePixelRatio } from '@dawcore/react/ui';
 
 const LINE_WIDTH = 3;
 
@@ -723,7 +720,7 @@ The format is the provider's current time format (`TimeFormatSelect`, or `setTim
 | `rates`     | `readonly number[]` | `[0.5, 0.75, 1, 1.25, 1.5, 2]` | The speeds to offer, in the order to list them |
 | `className` | `string`            | -                              | Class for the wrapper element                  |
 
-A current speed that is not among `rates` (set from code with `setPlaybackRate`) is listed as an extra option. The base component of the same name in `@waveform-playlist/ui-components` takes `value`, `onChange`, `rates`, `disabled` and `className`, for use without the provider.
+A current speed that is not among `rates` (set from code with `setPlaybackRate`) is listed as an extra option. The base component of the same name in `@dawcore/react/ui` takes `value`, `onChange`, `rates`, `disabled` and `className`, for use without the provider.
 
 ---
 
@@ -759,7 +756,7 @@ Either provider. Two text inputs for the start and the end of the selection; an 
 
 `notATime` is the message. The default is English, with an example in the format shown: `Not a time. Write it like 00:01:23.500`. Its space under the input is always kept, so nothing moves when it appears; in a row, `align-items: baseline` keeps the inputs level with what is beside them.
 
-The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@waveform-playlist/ui-components` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`, `notATime`. `TimeInput`, from the same package, is one such input.
+The times are shown and parsed in the provider's time format: the one `TimeFormatSelect` shows and `usePlaybackControls().setTimeFormat()` sets. No select has to be on the page. The controlled component of the same name in `@dawcore/react/ui` takes the format as a prop: `selectionStart`, `selectionEnd`, `onSelectionChange`, `format` (default `hh:mm:ss.uuu`), `className`, `notATime`. `TimeInput`, from the same entry, is one such input.
 
 ## Checkboxes
 
@@ -773,19 +770,19 @@ Toggle for continuous play, which governs annotation playback:
 Switching it on while an annotation is playing lets playback continue past that annotation. Playing the selection (the Play button or Space with a selection highlighted) is not affected by the toggle: the selection plays from its start to its end either way. An annotation you click follows the toggle even while a selection is highlighted elsewhere, and the selection stays highlighted. It is not the loop control; see `LoopButton`.
 
 ```tsx
-import { ContinuousPlayCheckbox } from '@waveform-playlist/annotations';
+import { ContinuousPlayCheckbox } from '@dawcore/react/annotations';
 
 <ContinuousPlayCheckbox />;
 ```
 
-It is an export of `@waveform-playlist/annotations`, as `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` are. The four need a playlist provider above them (either one) and throw without one; they do not need `<AnnotationProvider>`. It shows the provider's `continuousPlay` option (`useAnnotationOptions()`) and sets it with `setContinuousPlay` of `usePlaybackControls()`.
+It is an export of `@dawcore/react/annotations`, as `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` are. The four need a playlist provider above them (either one) and throw without one; they do not need `<AnnotationProvider>`. It shows the provider's `continuousPlay` option (`useAnnotationOptions()`) and sets it with `setContinuousPlay` of `usePlaybackControls()`.
 
 ### LinkEndpointsCheckbox and EditableCheckbox
 
 Either provider. `LinkEndpointsCheckbox` shows and sets the provider's `linkEndpoints` option: whether a dragged annotation edge takes the edge it touches along. `EditableCheckbox` shows and sets the `editable` option: whether the edges of the annotation boxes can be dragged, and whether the text and ids in the annotation list can be edited and its action buttons are shown.
 
 ```tsx
-import { LinkEndpointsCheckbox, EditableCheckbox } from '@waveform-playlist/annotations';
+import { LinkEndpointsCheckbox, EditableCheckbox } from '@dawcore/react/annotations';
 
 <LinkEndpointsCheckbox />
 <EditableCheckbox>Allow editing</EditableCheckbox>
@@ -793,7 +790,7 @@ import { LinkEndpointsCheckbox, EditableCheckbox } from '@waveform-playlist/anno
 
 The three annotation checkboxes take `disabled`, `children`, the label (default "Continuous Play", "Link Endpoints" and "Editable Annotations"), and a `className`, set on the element that wraps the input and its label. The `id` of each input is generated, so the same checkbox can be rendered twice on a page.
 
-`DownloadAnnotationsButton` (also `@waveform-playlist/annotations`, either provider) downloads the provider's annotations as an array of Aeneas fragments. Props: `filename` (default `annotations.json`), `children` (the label, default "Download JSON"), `title` (the tooltip), `disabled`, `className`. It is unavailable (`aria-disabled="true"`) while `disabled` is set and while there are no annotations.
+`DownloadAnnotationsButton` (also `@dawcore/react/annotations`, either provider) downloads the provider's annotations as an array of Aeneas fragments. Props: `filename` (default `annotations.json`), `children` (the label, default "Download JSON"), `title` (the tooltip), `disabled`, `className`. It is unavailable (`aria-disabled="true"`) while `disabled` is set and while there are no annotations.
 
 ### AutomaticScrollCheckbox
 
@@ -820,7 +817,7 @@ import {
   TrackMenuButton,
   TrackRemoveButton,
   TrackReorderGrip,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 ```
 
 Each control is named with its track, after the word it shows: `Mute, Vocals`, `Volume, Vocals`, `Remove track Vocals`, so a screen reader's list of controls and a voice-control command ("click Mute") tell the tracks apart; the sliders speak their value (`75%`, `Left 30`, `Centre`). A track whose name is empty or only whitespace is `Untitled` (`<WaveformViewOptions untitledTrack>`). Every word can be supplied by the app: the visible word is `children`, a spoken name built from the track's name is a `label` function, a spoken value a `formatValueText` function. A function that throws or returns something that is not a string falls back to the English default, with one development warning per piece and prop; one that returns an empty or blank string falls back too, with no warning. The English defaults are core's `DEFAULT_TRACK_CONTROL_TEXT`, which dawcore's track controls speak too.
@@ -966,7 +963,7 @@ Export the playlist to a WAV file.
 
 ```tsx
 import { useState } from 'react';
-import { ExportWavButton } from '@waveform-playlist/browser/tone';
+import { ExportWavButton } from '@dawcore/react/tone';
 
 function ExportMix() {
   const [exportError, setExportError] = useState<string | null>(null);
@@ -991,8 +988,8 @@ function ExportMix() {
 The track named by `trackId` is exported as it sounds on its own: with its volume, pan and track effects, and through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up when each is exported after loading has finished. For all of them at once, see [One File per Track](./hooks.md#one-file-per-track).
 
 ```tsx
-import { useTimeline } from '@waveform-playlist/browser/web-audio';
-import { ExportWavButton } from '@waveform-playlist/browser/tone';
+import { useTimeline } from '@dawcore/react/web-audio';
+import { ExportWavButton } from '@dawcore/react/tone';
 
 function ExportFirstTrack() {
   const { tracks } = useTimeline();
@@ -1047,7 +1044,7 @@ import {
   AudioPosition,
   TimeFormatSelect,
   AutomaticScrollCheckbox,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
@@ -1059,9 +1056,9 @@ import {
   ZoomOutButton,
   MasterVolumeControl,
   useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { ExportWavButton } from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { ExportWavButton } from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function FullFeaturedPlaylist() {

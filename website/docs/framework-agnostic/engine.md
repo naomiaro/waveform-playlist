@@ -1074,7 +1074,7 @@ const engine = new EditorEngine({
 The clips and the loop reach the adapter in seconds, and again when a tempo moves them, so an adapter that plays audio alone needs no `setMusicalTime`. The notes of a MIDI clip are in beats: core's `timedNotes(clip, tempo)` gives their seconds. With `setMusicalTime`, the engine tells the adapter the lists when it is built, before the tracks, and before each change, placed in beats (core's `tempoOf(time)` converts with them). An adapter that counts ticks works out its own: core's `tickOfBeatUnits(beatUnits(beat), ppqn)`. Throw for a list you cannot play: the change is then made nowhere. The engine calls it with `null` when it lets go of the adapter; keep what is there. Your app can also call it on an adapter it holds, but should not while an engine uses the adapter: the arrangement would not know.
 
 :::tip Built-in adapter
-The `@waveform-playlist/playout` package provides `createToneAdapter()` — a production `PlayoutAdapter` built on Tone.js. The React provider uses this internally.
+The `@waveform-playlist/playout` package provides `createToneAdapter()` — a production `PlayoutAdapter` built on Tone.js. In React, `useToneAdapter` from `@dawcore/react/tone-adapter` makes one for `WebAudioProvider`.
 :::
 
 ## Pure Operations

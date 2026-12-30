@@ -7,9 +7,9 @@
 
 import React from 'react';
 import styled, { css, keyframes } from 'styled-components';
-import type { MicrophoneDevice } from '@waveform-playlist/recording';
+import type { MicrophoneDevice } from '@dawcore/react/recording';
 import { ignoreHeldEnter } from '@waveform-playlist/core';
-import { BaseSelectSmall, stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { BaseSelectSmall, stopUnavailableClicks } from '@dawcore/react/ui';
 import { Record as RecordIcon } from '@phosphor-icons/react';
 
 // --- Record button (icon only) ---

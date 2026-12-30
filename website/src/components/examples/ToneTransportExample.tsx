@@ -20,7 +20,7 @@ import {
   WaveformClipHeaders,
   WaveformViewOptions,
   useIsPlaying,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
@@ -32,16 +32,16 @@ import {
   useEngineRefs,
   useMixer,
   useTimeline,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { useExportWav } from '@waveform-playlist/browser/tone';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { useExportWav } from '@dawcore/react/tone';
 import {
   BaseButton,
   BaseCheckbox,
   BaseInputSmall,
   BaseSelectSmall,
   InlineLabel,
-} from '@waveform-playlist/ui-components';
+} from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import {
   AT_REST_HINT,

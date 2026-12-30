@@ -2,7 +2,7 @@
 
 Framework-agnostic MIDI file parsing, and loading a `.mid` file as waveform-playlist tracks. No React, no DOM, no Lit — plain functions built on `@tonejs/midi`.
 
-Used by `@dawcore/components` (the Lit web component layer, via `editor.loadMidi()`, `<daw-midi-file>` and `<daw-midi-clip src>`) and by React apps on `@waveform-playlist/browser` (`loadMidiTracks` and `addMidiTracks`, which adds what was loaded to the arrangement). It replaces `@waveform-playlist/midi`, which is no longer published.
+Used by `@dawcore/components` (the Lit web component layer, via `editor.loadMidi()`, `<daw-midi-file>` and `<daw-midi-clip src>`) and by React apps on `@dawcore/react` (`loadMidiTracks` and `addMidiTracks`, which adds what was loaded to the arrangement). It replaces `@waveform-playlist/midi`, which is no longer published.
 
 ## Installation
 
@@ -40,8 +40,8 @@ Notes are in quarter notes from the beginning of the file: `{ midi, name, startB
 ```tsx
 import { useEffect, useState } from 'react';
 import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
-import { WebAudioProvider, useCreateArrangement } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function MidiPlaylist() {
   const createAdapter = useToneAdapter();
@@ -83,7 +83,7 @@ A song with no tracks takes the tempos and the time signatures of the file, each
 
 Without `{ undoable: false }`, as for a file the user drops, `addMidiTracks` makes one undo step for the tracks and, before it, one for the tempos when the song takes them: the first undo takes the tracks out, also while the song plays, and the next one, at rest, brings back the tempos. When a track or the tempos are refused, the arrangement is as before and the error is thrown; a song that would take another tempo than it has refuses it while something plays. In a transaction the app has begun, both go into its steps.
 
-Notes are in quarter notes, so no sample rate is passed and the tracks play on any hardware. Playing the notes (piano roll, SoundFont or PolySynth) is `@waveform-playlist/browser` with `@waveform-playlist/playout`; see the MIDI guide.
+Notes are in quarter notes, so no sample rate is passed and the tracks play on any hardware. Playing the notes (piano roll, SoundFont or PolySynth) is `@dawcore/react` with `@waveform-playlist/playout`; see the MIDI guide.
 
 ## API
 

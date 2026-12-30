@@ -40,7 +40,7 @@ export const INSET_RING_OFFSET = unsafeCSS(`${INSET_FOCUS_RING_OFFSET}px`);
  * The focus ring of a button at the strip's edge, which clips: inside its box.
  * In forced colours the highlight colour is also that of the selected track's
  * mark, which it touches, so it is `CanvasText` there, as in React
- * (ui-components' `insetFocusRing`).
+ * (React's `insetFocusRing`).
  */
 export const INSET_BUTTON_RING = css`
   button:focus-visible {

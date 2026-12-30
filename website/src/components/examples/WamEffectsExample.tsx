@@ -17,7 +17,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   LoopButton,
@@ -31,8 +31,8 @@ import {
   useArrangement,
   useArrangementTracks,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import {
   useDynamicEffects,
   useTrackDynamicEffects,
@@ -43,8 +43,8 @@ import {
   type TrackActiveEffect,
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/tone';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { AddEffectButton } from '../effects/AddEffectButton';
 import { useRemovalFocus } from '../effects/useRemovalFocus';

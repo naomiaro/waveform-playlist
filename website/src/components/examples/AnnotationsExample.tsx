@@ -24,7 +24,7 @@ import {
   usePlaybackRefs,
   useCreateAnnotationStore,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ZoomInButton,
@@ -37,8 +37,8 @@ import {
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import {
   AnnotationProvider,
   parseAeneas,
@@ -46,7 +46,7 @@ import {
   LinkEndpointsCheckbox,
   DownloadAnnotationsButton,
   EditableCheckbox,
-} from '@waveform-playlist/annotations';
+} from '@dawcore/react/annotations';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { sonnetNotes as defaultNotes } from './sonnetAnnotations';
 import { SourceLoadError } from './SourceLoadError';

@@ -12,12 +12,8 @@ The tracks of a multitrack playlist belong to an **arrangement**: the object tha
 Declare the tracks in the initializer of `useCreateArrangement`. `audioTrack()` from `@waveform-playlist/core` builds a track with one clip that names its audio:
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
@@ -81,7 +77,7 @@ The mixer fields (`volume`, `muted`, `soloed`, `pan`) are the values a track ent
 A track can hold several clips, each naming a part of a file in seconds. Write the clips as `LoadingClip` objects on an `ArrangementTrack`:
 
 ```tsx
-import { useCreateArrangement } from '@waveform-playlist/browser/web-audio';
+import { useCreateArrangement } from '@dawcore/react/web-audio';
 import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
 
 const buildTracks = (): ArrangementTrack[] => {
@@ -105,7 +101,7 @@ One URL is one source however many clips name it: it is fetched once, and every 
 Change the arrangement through its methods, from an event handler or an effect. The provider and the engine follow; no engine is rebuilt for a track change:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement } from '@dawcore/react/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 // Inside the provider (or call the arrangement you made directly)
@@ -159,7 +155,7 @@ interface ArrangementSourcesValue {
 ```
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useArrangementSources } from '@dawcore/react/web-audio';
 
 function LoadingStatus() {
   const arrangement = useArrangement();
@@ -198,7 +194,7 @@ A clip whose audio is still loading is not in `useTimeline().tracks` and is not 
 | a `duration` (no `waveformData`) | A placeholder box with no waveform in it, at its place and length, filled with the colour the waveform's bars are drawn in (`waveFillColor`, or `selectedWaveFillColor` on the selected track; `grey` when the theme gives no usable colour); it carries `data-clip-placeholder-body="true"` and is drawn with or without clip headers, on a spectrogram track too |
 | only a `src`                     | Nothing, until its audio has loaded (the track's row and controls are there)                                                                                                                                                                                                                                                                                       |
 
-A placeholder is drawn with its body dimmed (theme key `placeholderClipOpacity`, 0.5 by default; the header keeps full opacity), no drag handle and no trim handles; its container carries `data-clip-placeholder="true"`. The box of a placeholder without peaks is `<ClipPlaceholderBody />` from `@waveform-playlist/ui-components`, the clip's first child: the played-portion tint (`waveProgressColor`) and the fade curves of `<WaveformFades />` are drawn over it. Its record is in `useTimeline().peaksDataArray` with `isPlaceholder: true`; there is no clip for it in `tracks`, so look a record up by `clipId`, not by its position in the row.
+A placeholder is drawn with its body dimmed (theme key `placeholderClipOpacity`, 0.5 by default; the header keeps full opacity), no drag handle and no trim handles; its container carries `data-clip-placeholder="true"`. The box of a placeholder without peaks is `<ClipPlaceholderBody />` from `@dawcore/react/ui`, the clip's first child: the played-portion tint (`waveProgressColor`) and the fade curves of `<WaveformFades />` are drawn over it. Its record is in `useTimeline().peaksDataArray` with `isPlaceholder: true`; there is no clip for it in `tracks`, so look a record up by `clipId`, not by its position in the row.
 
 No placeholder is drawn until the provider has a sample rate: from mount at the provider's `sampleRate` prop when you pass it (a request: when the first adapter's context runs at another rate, placeholders are drawn again at that rate), otherwise once its first adapter exists. If the adapter can never be built (a missing optional peer, a `createAdapter` that throws) and no `sampleRate` prop is given, no placeholder is ever drawn. Pass `sampleRate` if placeholders must appear whatever happens to the engine. A placeholder's position and length are at the provider's sample rate, also when its peaks file was made at another rate.
 
@@ -320,13 +316,9 @@ Load the peaks first, then add the tracks with the peaks attached, and render th
 
 ```tsx
 import { useEffect, useState } from 'react';
-import { loadWaveformData } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { loadWaveformData } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
@@ -497,7 +489,7 @@ Waveform Playlist supports all formats supported by the Web Audio API:
 - A request that hangs is failed by the default loader after 30 seconds without data ([A Load That Takes Too Long](#a-load-that-takes-too-long)), and a failed source is settled. A source can still load for ever where the stall limit does not look: a `loadSource` of your own, a download that keeps arriving and never ends (a live stream), a file read or a decode that never finishes, a limit set to `Infinity`. `sourceTimeout` ends each of these. Until the playlist is ready Play does nothing, so show the loading state while it lasts: `useArrangementSources(arrangement)` has `pendingCount` (sources still loading) and `isLoading` (`pendingCount > 0`).
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useArrangementSources } from '@dawcore/react/web-audio';
 
 function LoadingStatus() {
   const { pendingCount, isLoading } = useArrangementSources(useArrangement());
@@ -537,7 +529,7 @@ useEffect(() => {
 Under `MediaElementProvider` there is no `webaudio-provider:ready` event, and the hook is `useMediaElementTrack().isReady`. Under `WebAudioProvider`, read `isReady` from `useTimeline()`:
 
 ```tsx
-import { useTimeline } from '@waveform-playlist/browser/web-audio';
+import { useTimeline } from '@dawcore/react/web-audio';
 
 function LoadingIndicator() {
   const { isReady, tracks } = useTimeline();
@@ -608,8 +600,8 @@ Each kind of failure reaches a different place:
 The arrangement refuses a track whose clips do not match its `kind` (a clip still loading is an audio clip unless it has `kind: 'midi'`), a duplicate track id, two clips with one id on a track, and a track whose clips overlap (clips that touch are accepted). It checks before changing anything.
 
 ```tsx
-import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WaveformErrorBoundary } from '@dawcore/react/ui';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // The boundary wraps the component that calls useCreateArrangement
 function MyEditor() {

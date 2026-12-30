@@ -5,9 +5,6 @@
     { "path": "packages/webaudio-peaks" },
     { "path": "packages/playout" },
     { "path": "packages/media-element-playout" },
-    { "path": "packages/ui-components" },
-    { "path": "packages/annotations" },
-    { "path": "packages/recording" },
-    { "path": "packages/browser" }
+    { "path": "packages/react" }
   ]
 }

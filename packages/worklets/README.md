@@ -2,7 +2,7 @@
 
 AudioWorklet processors for waveform-playlist — metering (VU) and recording capture — and the peaks worker both editors use.
 
-Used by `@waveform-playlist/recording`, `@waveform-playlist/browser` (output metering, peaks) and `@dawcore/components` (recording, peaks).
+Used by `@dawcore/react` (recording, output metering, peaks) and `@dawcore/components` (recording, peaks).
 
 ## Features
 

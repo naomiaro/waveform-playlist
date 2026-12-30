@@ -1,6 +1,6 @@
 /**
  * The rule of #1115 without a DOM (core's tests run in node). `createRowFocus`
- * is tested through real elements in browser (`focusAfterTrackRemoval.test.tsx`),
+ * is tested through real elements in React (`focusAfterTrackRemoval.test.tsx`),
  * dawcore (`daw-editor-focus-after-track-removal.test.ts`) and e2e.
  */
 import { describe, expect, it, vi } from 'vitest';

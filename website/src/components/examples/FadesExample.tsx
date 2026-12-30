@@ -22,11 +22,11 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   MediaElementProvider,
   MediaElementWaveformRoot,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/media-element';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import type { FadeType } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';

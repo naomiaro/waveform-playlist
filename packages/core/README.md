@@ -2,7 +2,7 @@
 
 Core types, interfaces and utilities for waveform-playlist — pure functions and TypeScript types with zero runtime dependencies.
 
-Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, `playout`, `media-element-playout`, `browser`, `ui-components`, `recording`, `annotations`, `spectrogram`, `midi`, `transport`, `dawcore`, `dawcore-spectrogram`, `dawcore-midi`, `webaudio-peaks`, `loaders`, and more). Most consumers get it transitively — install it directly only if you're building on the clip model, timeline math, or fade curves yourself.
+Used by nearly every `@waveform-playlist/*` and `@dawcore/*` package (`engine`, `playout`, `media-element-playout`, `react`, `transport`, `dawcore`, `dawcore-spectrogram`, `dawcore-midi`, `dawcore-wam`, `webaudio-peaks`, `worklets`). Most consumers get it transitively — install it directly only if you're building on the clip model, timeline math, or fade curves yourself.
 
 ## Features
 

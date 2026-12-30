@@ -47,8 +47,9 @@ When a hero section uses `min-height: 100vh` + `align-items: center` and an elem
 - CSS calc warnings during build are harmless
 - Dev server: `pnpm --filter website start`
 - Build: `pnpm --filter website build`
-- **Bundler is Rspack** (Docusaurus 3.10.2 + `@docusaurus/faster`; the `future: { v4: true }` flag selects it). The `configureWebpack` hook — `babel-loader` source-transpilation + `resolve.alias` (incl. `'@dawcore/faust': false`) — works verbatim under Rspack; no config changes. Storybook (`ui-components`, `@storybook/react-webpack5`) still uses webpack — two bundlers in the monorepo, so webpack can't be removed.
+- **Bundler is Rspack** (Docusaurus 3.10.2 + `@docusaurus/faster`; the `future: { v4: true }` flag selects it). The `configureWebpack` hook — `babel-loader` source-transpilation + `resolve.alias` (incl. `'@dawcore/faust': false`) — works verbatim under Rspack; no config changes. Storybook (`packages/react`, `@storybook/react-webpack5`) still uses webpack — two bundlers in the monorepo, so webpack can't be removed.
 - Explicit heading ids (`## Heading {#custom-id}`) do not compile here: the root `CLAUDE.md`, "Heading ids". Renamed headings change their auto-slugs: update in-file anchor links; the build's broken-anchor check catches misses.
+- An id that a released runtime message links is kept when its heading is renamed: a `<span id="old-id" />` on a line of its own above the new heading, with the heading's `scroll-margin-top` as its `style` so the navbar does not cover the heading (`docs/react/guides/composing-the-view.md` keeps `a-view-built-from-ui-components`, which the v19 spectrogram warning links). No comment beside it: prettier turns an MDX comment (`{/* … */}`) into emphasis.
 - Stopping a harness background task kills the pnpm wrapper but can orphan the docusaurus node child holding port 3000 — check `lsof -nP -iTCP:3000 -sTCP:LISTEN`, verify the PID's command path is this repo, kill it, then restart.
 
 ## Versions of the Site
@@ -66,7 +67,7 @@ One GitHub Pages deployment holds two builds (`.github/workflows/deploy-website.
   - **Test:** `node --test website/src/remark/nextInstallTag.test.ts`, which is also `website`'s `test` script (`node --test "src/remark/*.test.ts"`, Node's own runner: it reads the `.ts` files directly, so it needs a Node that strips types without a flag: Node's release notes for v22.18.0 say type stripping is enabled by default; it runs on the Node 24 line here, and CI runs 24). The root script for it is `pnpm test:website`, a step of its own in `ci.yml`'s unit job. It is not part of `pnpm test:unit`, which the publish workflow runs: the website must not be able to stop a publish (maintainer, 2026-12-02).
 - **To try the next build locally:** `cd website && DOCS_CHANNEL=next DOCS_BASE_URL=/waveform-playlist/next/ pnpm exec docusaurus build --out-dir <dir>/waveform-playlist/next`, then serve `<dir>` with any static server. Count the requests that leave `/waveform-playlist/next/`: there should be none.
 - **A link from one build to the other is a full page load to a path outside the base URL:** `href: 'pathname://…'` with `autoAddBaseUrl: false` and `target: '_self'`. Without `autoAddBaseUrl: false` Docusaurus puts the base in front of it.
-- **`deploy-website.yml` is the same on `main` and `dev`,** since a push runs the copy on the pushed branch and every run builds both.
+- **`deploy-website.yml` has to be the same on `main` and `dev`,** since a push runs the copy on the pushed branch and every run builds both: while one branch lacks a change to it, a push there runs the copy without the change.
 - **Docs of earlier releases are not kept** (maintainer, 2026-11-23: stable and next for now, to be revisited). Archiving each major under `/waveform-playlist/v<major>/` does not fit: a built site is about 210 MB (Storybook 83 MB, media 66 MB) against GitHub Pages' roughly 1 GB, and committing built sites to a branch adds that much history per run unless the branch is rewritten with a forced push.
 
 ## Custom Pages
@@ -89,8 +90,7 @@ Each example page should have OG/Twitter meta tags with a social image. Pattern:
 - Custom Docusaurus module types live in `src/types/docusaurus.d.ts` (Head, Link, Layout, BrowserOnly, etc.)
 - Do NOT add `@docusaurus/module-type-aliases` to `tsconfig.json` `compilerOptions.types` — its `Layout` type only has `children` (no `title`/`description`), overriding our more complete local declarations
 - When adding new Docusaurus virtual module imports, add the type declaration to `docusaurus.d.ts`
-- 3 known `DefaultTheme` errors from browser package source (styled-components augmentation not picked up via webpack aliases) — these are expected
-- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and has known module-resolution errors (`@waveform-playlist/spectrogram`, Tone `BitCrusher`) — the website relies on bundler aliases, not tsconfig paths. Don't chase these.
+- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and does not pass: some 2,400 errors, nearly all `TS2339` on `JSX.IntrinsicElements` and `TS2741` for `children` (the website installs no `@types/react`). Don't chase these. Nothing typechecks `website/src`: a removed or renamed field a page reads is found only by an e2e run.
 
 ## Static Media Assets
 
@@ -113,7 +113,7 @@ Each example page should have OG/Twitter meta tags with a social image. Pattern:
 
 ## Docusaurus Native Examples
 
-**Webpack aliases** in `website/docusaurus.config.ts` — packages transpiled from source (aliased to `packages/<name>/src`): `@waveform-playlist/browser`, `core`, `playout`, `engine`, `ui-components`, `annotations`, `spectrogram`, `recording`. A source change in one of these needs no rebuild for the website. `worklets`, `webaudio-peaks` and the `@dawcore/*` family (also `@dawcore/midi`, whose `loadMidiTracks` the MIDI example imports) are NOT aliased: the website uses their built `dist` through node_modules. **Rebuild those after pulling/merging source changes** (`pnpm --filter @waveform-playlist/worklets build`, `pnpm --filter @dawcore/components build`) — a stale `dist` runs old behaviour despite correct source.
+**Webpack aliases** in `website/docusaurus.config.ts` — packages transpiled from source (aliased to `packages/<name>/src`): `@dawcore/react` (`packages/react/src`, so each of its entries is a file or a folder there: `@dawcore/react/ui` is `src/ui`), `core`, `playout`, `engine`. A source change in one of these needs no rebuild for the website. `worklets`, `webaudio-peaks` and the other `@dawcore/*` packages (also `@dawcore/midi`, whose `loadMidiTracks` the MIDI example imports) are NOT aliased: the website uses their built `dist` through node_modules. **Rebuild those after pulling/merging source changes** (`pnpm --filter @waveform-playlist/worklets build`, `pnpm --filter @dawcore/components build`) — a stale `dist` runs old behaviour despite correct source.
 
 **SSR/SSG pattern:** Example components use browser APIs (AudioContext, Canvas, window) that aren't available during static site generation. Use `createLazyExample` from `BrowserOnlyWrapper`:
 

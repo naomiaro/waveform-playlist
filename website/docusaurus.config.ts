@@ -333,14 +333,10 @@ const config: Config = {
                 {
                   test: /\.tsx?$/,
                   include: [
-                    /packages[\\/]browser[\\/]src/,
+                    /packages[\\/]react[\\/]src/,
                     /packages[\\/]core[\\/]src/,
                     /packages[\\/]engine[\\/]src/,
                     /packages[\\/]playout[\\/]src/,
-                    /packages[\\/]ui-components[\\/]src/,
-                    /packages[\\/]annotations[\\/]src/,
-                    /packages[\\/]midi[\\/]src/,
-                    /packages[\\/]recording[\\/]src/,
                   ],
                   use: [
                     {
@@ -367,15 +363,12 @@ const config: Config = {
                 // through a guarded dynamic import (addFaustEffect).
                 '@dawcore/faust': false,
                 // These packages we transpile from source
-                '@waveform-playlist/browser': path.resolve(__dirname, '../packages/browser/src'),
+                // Its entries are files and folders of `src`: `@dawcore/react/ui` is `src/ui`.
+                '@dawcore/react': path.resolve(__dirname, '../packages/react/src'),
                 '@waveform-playlist/core': path.resolve(__dirname, '../packages/core/src'),
                 '@waveform-playlist/playout': path.resolve(__dirname, '../packages/playout/src'),
                 '@waveform-playlist/engine': path.resolve(__dirname, '../packages/engine/src'),
-                '@waveform-playlist/ui-components': path.resolve(__dirname, '../packages/ui-components/src'),
-                '@waveform-playlist/annotations': path.resolve(__dirname, '../packages/annotations/src'),
-                '@waveform-playlist/spectrogram': path.resolve(__dirname, '../packages/spectrogram/src'),
-                '@waveform-playlist/recording': path.resolve(__dirname, '../packages/recording/src'),
-                // worklets, loaders, webaudio-peaks, and the @dawcore/* family use their built dist versions via node_modules
+                // worklets, webaudio-peaks, and the other @dawcore/* packages use their built dist versions via node_modules
                 // (@dawcore/components uses Lit decorators which babel-loader doesn't parse without extra config)
 
                 // Force single instance of styled-components to avoid "several instances" warning

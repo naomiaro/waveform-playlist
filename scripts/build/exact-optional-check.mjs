@@ -1,6 +1,6 @@
 // Type check of a snippet as an app with `exactOptionalPropertyTypes` compiles
 // it (the packages' own typecheck runs without that option), shared by the
-// tests of playout, transport and browser. Test support only: no build reads
+// tests of playout, transport and `@dawcore/react`. Test support only: no build reads
 // this file.
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

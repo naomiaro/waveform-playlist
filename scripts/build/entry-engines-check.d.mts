@@ -3,10 +3,11 @@ export interface EntryEngineRule {
   types: string[];
 }
 export const ENGINES: string[];
-export const BROWSER_RULES: Record<string, EntryEngineRule>;
+export const REACT_RULES: Record<string, EntryEngineRule>;
 export function entryEngineProblems(
   distDir: string,
   rules: Record<string, EntryEngineRule>
 ): string[];
 export const CONTEXTS_MARKER: string;
 export function sharedModuleProblems(distDir: string, marker: string): string[];
+export function commonJsSyntaxProblems(distDir: string): string[];

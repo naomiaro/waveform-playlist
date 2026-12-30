@@ -17,7 +17,7 @@ import {
   WaveformPlayhead,
   WaveformViewOptions,
   useIsPlaying,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
@@ -31,8 +31,8 @@ import {
   useCreateArrangement,
   useArrangementSources,
   useMusicalTime,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   BeatsAndBarsProvider,
@@ -40,7 +40,7 @@ import {
   BaseInputSmall,
   InlineLabel,
   type ScaleMode,
-} from '@waveform-playlist/ui-components';
+} from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';

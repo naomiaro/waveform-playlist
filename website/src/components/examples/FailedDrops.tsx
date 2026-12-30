@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useArrangementSources, useArrangementTracks } from '@waveform-playlist/browser/web-audio';
+import { useArrangementSources, useArrangementTracks } from '@dawcore/react/web-audio';
 import { isLoadingClip } from '@waveform-playlist/core';
 import type {
   AnnouncementText,

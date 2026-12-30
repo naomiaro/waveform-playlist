@@ -22,9 +22,11 @@
     "@waveform-playlist/ui-components": "17.0.0",
     "@waveform-playlist/webaudio-peaks": "13.0.1",
     "@waveform-playlist/worklets": "14.0.0",
-    "website": "0.0.0"
+    "website": "0.0.0",
+    "@dawcore/react": "0.0.0"
   },
   "changesets": [
+    "one-react-package",
     "punch-split-fades"
   ]
 }

@@ -1,6 +1,6 @@
 // #1039: random sequences of what a user and an app can do to the selected
 // track and to the tracks, with `<daw-editor>` in the page and out of it,
-// compared with one model after every step. browser's test of this name runs
+// compared with one model after every step. React's test of this name runs
 // the same sequences on the React provider.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';

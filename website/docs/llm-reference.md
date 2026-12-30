@@ -8,27 +8,31 @@ description: Machine-readable API reference for LLMs and coding agents. All Type
 
 This page contains all TypeScript interfaces extracted from source code. Designed for LLMs and coding agents — no prose, just types.
 
-**Source of truth:** `packages/browser/src/contexts/providerContexts.ts` (context value types and hooks), `packages/browser/src/WebAudioProvider.tsx`, `packages/browser/src/MediaElementProvider.tsx`
+**Source of truth:** `packages/react/src/contexts/providerContexts.ts` (context value types and hooks), `packages/react/src/WebAudioProvider.tsx`, `packages/react/src/MediaElementProvider.tsx`
 
-**Requirements:** the React packages need `react` / `react-dom` `^19.0.0` and `styled-components` `^6.0.0`.
+**Requirements:** the React package, `@dawcore/react`, needs `react` / `react-dom` `^19.0.0`, `styled-components` `^6.0.0`, and `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` `^0.5.0`.
 
 **Upgrading from an earlier major:** see the [upgrade guide](./react/upgrading.md) — one Find / Replace-with entry per breaking change.
 
-**One owner per name (#770, #807):** a name is exported by one package, and no package re-exports from another. `KeyBinding` is core's (`@dawcore/components` no longer exports a copy); `ExportOptions`, `MeterEntry` and `RecordingOptions` are each two different types in two packages. Import data types and helpers (`ClipTrack`, `AudioClip`, `Fade`, `AnnotationData`, `createTrack`, `KeyboardShortcut`, `handleKeyboardEvent`, the sample/pixel/second conversions, `SpectrogramCanvasRegistration`) from `@waveform-playlist/core`; `TimeFormat` and `TrackMenuItem` from `@waveform-playlist/ui-components`; `SnapTo` (the snap value of both editors) from `@waveform-playlist/core`; `EffectsFunction` and `TrackEffectsFunction` from `@waveform-playlist/playout`; the annotation checkboxes and `DownloadAnnotationsButton` from `@waveform-playlist/annotations`. The names two entry points share on purpose are `AutomaticScrollCheckbox`, `MasterVolumeControl`, `PlaybackRateSelect`, `SelectionTimeInputs` and `TimeFormatSelect`: the one in `ui-components` is driven by props, the one in `browser` reads the provider and wraps it. (`Track` is two different things under one name: a type in `@waveform-playlist/core` and a component in `@waveform-playlist/ui-components`.) `createEffectInstance` is the effect registry's, in `@waveform-playlist/core`; the Tone.js factory of `@waveform-playlist/browser/tone` is `createToneEffectInstance`.
+**One owner per name (#770, #807):** a name is exported by one entry point, and no package re-exports from another. `KeyBinding` is core's (`@dawcore/components` no longer exports a copy); `ExportOptions`, `MeterEntry` and `RecordingOptions` are each two different types in two packages. Import data types and helpers (`ClipTrack`, `AudioClip`, `Fade`, `AnnotationData`, `createTrack`, `KeyboardShortcut`, `handleKeyboardEvent`, the sample/pixel/second conversions, `SpectrogramCanvasRegistration`) from `@waveform-playlist/core`; `TimeFormat` and `TrackMenuItem` from `@dawcore/react/ui`; `SnapTo` (the snap value of both editors) from `@waveform-playlist/core`; `EffectsFunction` and `TrackEffectsFunction` from `@waveform-playlist/playout`; the annotation checkboxes and `DownloadAnnotationsButton` from `@dawcore/react/annotations`. The names two entry points share on purpose are `AutomaticScrollCheckbox`, `MasterVolumeControl`, `PlaybackRateSelect`, `SelectionTimeInputs` and `TimeFormatSelect`: the one in `@dawcore/react/ui` is driven by props, the other one (in the main entry, or in the entry of its provider) reads the provider and wraps it. (`Track` is two different things under one name: a type in `@waveform-playlist/core` and a component in `@dawcore/react/ui`.) `createEffectInstance` is the effect registry's, in `@waveform-playlist/core`; the Tone.js factory of `@dawcore/react/tone` is `createToneEffectInstance`.
 
 ---
 
 ## Entries
 
-| Import from                                | What                                                                                                                                                                                                                                                                                                                              | Engine it loads                                                                |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `@waveform-playlist/browser`               | what works under both providers: the "either provider" context hooks, the shared controls and view parts, `KeyboardShortcuts`, the annotation store hooks, snap and drag helpers, the peaks loaders                                                                                                                               | none                                                                           |
-| `@waveform-playlist/browser/web-audio`     | `WebAudioProvider` and everything that works under it alone: the "WebAudioProvider only" hooks, the arrangement hooks, `Waveform`, `WaveformEditor`, `WaveformRoot`, the track controls, `ClipInteractionProvider`, `useClipDragHandlers`, `useClipSplitting`, `LoopButton`, zoom buttons, `MasterVolumeControl`, `CreateAdapter` | none: the app passes `createAdapter`                                           |
-| `@waveform-playlist/browser/media-element` | `MediaElementProvider`, `MediaElementTrackConfig`, `MediaElementWaveform`, `MediaElementWaveformRoot`, `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateSelect`                                                                                                                                                            | `@waveform-playlist/media-element-playout`, by `import()` (or `createPlayout`) |
-| `@waveform-playlist/browser/tone-adapter`  | `useToneAdapter`, `UseToneAdapterOptions`                                                                                                                                                                                                                                                                                         | `@waveform-playlist/playout` + `tone`, by `import()` when an engine is built   |
-| `@waveform-playlist/browser/tone`          | effects hooks, WAM pieces, `useExportWav`, `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`                                                                                                                                                                                                                               | `tone`, `@waveform-playlist/playout` (static); `@dawcore/wam` by `import()`    |
+| Import from                    | What                                                                                                                                                                                                                                                                                                                              | Engine it loads                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `@dawcore/react`               | what works under both providers: the "either provider" context hooks, the shared controls and view parts, `KeyboardShortcuts`, the annotation store hooks, snap and drag helpers, the peaks loaders                                                                                                                               | none                                                                           |
+| `@dawcore/react/web-audio`     | `WebAudioProvider` and everything that works under it alone: the "WebAudioProvider only" hooks, the arrangement hooks, `Waveform`, `WaveformEditor`, `WaveformRoot`, the track controls, `ClipInteractionProvider`, `useClipDragHandlers`, `useClipSplitting`, `LoopButton`, zoom buttons, `MasterVolumeControl`, `CreateAdapter` | none: the app passes `createAdapter`                                           |
+| `@dawcore/react/media-element` | `MediaElementProvider`, `MediaElementTrackConfig`, `MediaElementWaveform`, `MediaElementWaveformRoot`, `usePlaybackRate`, `useMediaElementTrack`, `PlaybackRateSelect`                                                                                                                                                            | `@waveform-playlist/media-element-playout`, by `import()` (or `createPlayout`) |
+| `@dawcore/react/tone-adapter`  | `useToneAdapter`, `UseToneAdapterOptions`                                                                                                                                                                                                                                                                                         | `@waveform-playlist/playout` + `tone`, by `import()` when an engine is built   |
+| `@dawcore/react/tone`          | effects hooks, WAM pieces, `useExportWav`, `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`                                                                                                                                                                                                                               | `tone`, `@waveform-playlist/playout` (static); `@dawcore/wam` by `import()`    |
+| `@dawcore/react/ui`            | the components driven by props (`Track`, `Clip`, `Channel`, `WaveformFrame`, the controlled controls), the theme, the view's contexts, the virtual scrolling hooks, `BeatsAndBarsProvider`, `SegmentedVUMeter`, `useMeterLevels`, the time formats                                                                                | none                                                                           |
+| `@dawcore/react/annotations`   | `AnnotationProvider`, `AnnotationBox`, `AnnotationBoxesWrapper`, `AnnotationText`, the three annotation checkboxes, `DownloadAnnotationsButton`, `parseAeneas`, `serializeAeneas`                                                                                                                                                 | none                                                                           |
+| `@dawcore/react/recording`     | `useRecording`, `useIntegratedRecording`, `useMicrophoneAccess`, `useMicrophoneLevel`, `useRecordingProgress`                                                                                                                                                                                                                     | `@waveform-playlist/playout` (static), which needs `tone`                      |
+| `@dawcore/react/spectrogram`   | `SpectrogramProvider`, `spectrogramMenuItems`, `SpectrogramSettingsModal`                                                                                                                                                                                                                                                         | none                                                                           |
 
-## useToneAdapter (`@waveform-playlist/browser/tone-adapter`)
+## useToneAdapter (`@dawcore/react/tone-adapter`)
 
 ```typescript
 interface UseToneAdapterOptions {
@@ -73,7 +77,7 @@ function useToneAdapter(options?: UseToneAdapterOptions): CreateAdapter;
 
 ## Provider Props (WebAudioProvider)
 
-Import the provider and its props type from its own entry: `import { WebAudioProvider, type WebAudioProviderProps } from '@waveform-playlist/browser/web-audio'`. The Tone.js engine is `useToneAdapter` from `@waveform-playlist/browser/tone-adapter` (see "Entries" and "useToneAdapter" above). On a zoom change either provider keeps one point of the view in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A click on a zoom button puts the pointer on the button, so it uses the range, the cursor or the centre; the button pressed from the keyboard while the mouse rests over the timeline keeps the time under the mouse.
+Import the provider and its props type from its own entry: `import { WebAudioProvider, type WebAudioProviderProps } from '@dawcore/react/web-audio'`. The Tone.js engine is `useToneAdapter` from `@dawcore/react/tone-adapter` (see "Entries" and "useToneAdapter" above). On a zoom change either provider keeps one point of the view in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A click on a zoom button puts the pointer on the button, so it uses the range, the cursor or the centre; the button pressed from the keyboard while the mouse rests over the timeline keeps the time under the mouse.
 
 ```typescript
 interface WebAudioProviderProps {
@@ -155,7 +159,7 @@ interface WebAudioProviderProps {
   sampleRate?: number;
   /** REQUIRED. Makes the playout adapter of each engine; the provider owns and
    *  disposes it. May return a promise. The provider loads no engine of its own:
-   *  for Tone.js pass `useToneAdapter()` (`@waveform-playlist/browser/tone-adapter`).
+   *  for Tone.js pass `useToneAdapter()` (`@dawcore/react/tone-adapter`).
    *  A NEW FUNCTION BUILDS A NEW ENGINE (playback stops): keep it stable (module
    *  level, or useCallback); a function new on 3 renders in a row warns once in
    *  development. Audio is decoded with the current adapter's AudioContext: an
@@ -200,7 +204,7 @@ type CreateAdapter = () => PlayoutAdapter | Promise<PlayoutAdapter>; // exported
 
 ## Provider Props (MediaElementProvider)
 
-Import the provider and its props type from its own entry: `import { MediaElementProvider, type MediaElementProviderProps } from '@waveform-playlist/browser/media-element'`.
+Import the provider and its props type from its own entry: `import { MediaElementProvider, type MediaElementProviderProps } from '@dawcore/react/media-element'`.
 
 ```typescript
 // FadeConfig is from @waveform-playlist/core
@@ -461,7 +465,7 @@ Not announced: the start of playback, mute / solo / volume / pan / a new name (t
 
 ## Context Hooks: either provider
 
-Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads the nearest one. Outside both: `<hook> must be used within WebAudioProvider or MediaElementProvider`. Interfaces copied from `packages/browser/src/contexts/providerContexts.ts`. These hooks and their value types are exported from `@waveform-playlist/browser`, with `ClipPeaks`, `TrackClipPeaks` and `FrameData`; the value types of the provider-only hooks, `TrackDragPreview` and `TrackState`, from the provider's entry. Removed hooks and where their fields went: [upgrade guide](./react/upgrading.md#one-set-of-hooks-and-controls-for-both-providers).
+Rendered by both `WebAudioProvider` and `MediaElementProvider`; each hook reads the nearest one. Outside both: `<hook> must be used within WebAudioProvider or MediaElementProvider`. Interfaces copied from `packages/react/src/contexts/providerContexts.ts`. These hooks and their value types are exported from `@dawcore/react`, with `ClipPeaks`, `TrackClipPeaks` and `FrameData`; the value types of the provider-only hooks, `TrackDragPreview` and `TrackState`, from the provider's entry. Removed hooks and where their fields went: [upgrade guide](./react/upgrading.md#one-set-of-hooks-and-controls-for-both-providers).
 
 ### useIsPlaying()
 
@@ -689,7 +693,7 @@ interface PlaybackControlsContextValue {
    * Adds a view's scrolling element and returns the function that removes it;
    * `null` returns `undefined`. A React 19 ref callback: a view built from
    * parts passes it, or a callback that returns its result, as the scroll
-   * element's ref (ui-components' `WaveformFrame` takes one as
+   * element's ref (`WaveformFrame` of `@dawcore/react/ui` takes one as
    * `scrollContainerRef`). Every registered view follows playback and keeps
    * its zoom anchor on its own. A removal takes the element out of the list at
    * once and is settled a microtask later: an element registered again before
@@ -795,8 +799,8 @@ interface PlaybackRefsContextValue {
  *
  * The options that only affect how a view draws (row height, bar style,
  * playhead width) are not here: they are
- * `<WaveformViewOptions>`, and what is drawn reads them from ui-components'
- * `useWaveformViewInfo()` inside a root.
+ * `<WaveformViewOptions>`, and what is drawn reads them from
+ * `useWaveformViewInfo()` of `@dawcore/react/ui` inside a root.
  */
 interface AudioSettingsContextValue {
   sampleRate: number;
@@ -870,7 +874,7 @@ interface AnnounceOptions {
 
 ## Context Hooks: WebAudioProvider only
 
-Imported from `@waveform-playlist/browser/web-audio`. Each throws under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider`: `<hook> needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`.
+Imported from `@dawcore/react/web-audio`. Each throws under `MediaElementProvider`, also when that provider is nested inside a `WebAudioProvider`: `<hook> needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`.
 
 ### useArrangement()
 
@@ -1096,7 +1100,7 @@ interface UndoRedoContextValue {
 
 ## Context Hooks: MediaElementProvider only
 
-Imported from `@waveform-playlist/browser/media-element`. Each throws under `WebAudioProvider`, also when that provider is nested inside a `MediaElementProvider`.
+Imported from `@dawcore/react/media-element`. Each throws under `WebAudioProvider`, also when that provider is nested inside a `MediaElementProvider`.
 
 ### usePlaybackRate()
 
@@ -1488,7 +1492,7 @@ interface TrackDragPreview {
 
 ### Time formats
 
-_`TimeFormat`, `formatTime` and `parseTime` from `@waveform-playlist/ui-components`; `useTimeFormat` from `@waveform-playlist/browser`_
+_`TimeFormat`, `formatTime` and `parseTime` from `@dawcore/react/ui`; `useTimeFormat` from `@dawcore/react`_
 
 ```typescript
 type TimeFormat =
@@ -1520,7 +1524,7 @@ function useTimeFormat(): {
 ```
 
 ```typescript
-/** From @waveform-playlist/ui-components. */
+/** From @dawcore/react/ui. */
 interface TimeInputProps {
   id: string;
   label: string;
@@ -1539,7 +1543,7 @@ interface SelectionTimeInputsProps {
   className?: string;
   notATime?: string;
 }
-// The bound SelectionTimeInputs of @waveform-playlist/browser: { className?: string; notATime?: string }
+// The bound SelectionTimeInputs of @dawcore/react: { className?: string; notATime?: string }
 ```
 
 `TimeInput` / `SelectionTimeInputs` call `onChange` / `onSelectionChange` on Enter (the focus stays) and on blur, once per edit, and only for a time other than `value`; the shown text itself is no edit (a rounded `1` stays 1.4, a typed `1.0` sets 1). Escape puts the value back. Text that `parseTime` cannot read stays, with `aria-invalid` and the `notATime` message (`role="alert"`, tied by `aria-describedby`, under the input in a space that is always kept), until it is changed, or the value or the format is.
@@ -1550,7 +1554,7 @@ interface SelectionTimeInputsProps {
 
 ## Arrangement Hooks
 
-_From `@waveform-playlist/browser/web-audio`_
+_From `@dawcore/react/web-audio`_
 
 `WebAudioProvider` takes the arrangement as its `arrangement` prop. `Arrangement`, `LoadSource`, `LoadMidiSource`, `ArrangementSourcesValue` and `ArrangementSourceState` are from `@waveform-playlist/engine`; `ArrangementTrack`, `LoadingClip`, `ClipSource`, `audioTrack` and `isLoadingClip` are from `@waveform-playlist/core`. The arrangement's methods: see `Arrangement` under the engine below.
 
@@ -1587,12 +1591,8 @@ function useArrangementSources(arrangement: Arrangement): ArrangementSourcesValu
 `useCreateArrangement` makes one arrangement per component instance and returns it on every render. `init` and `options` are read on the first render only, and only `musicalTime`, `loadSource`, `loadMidiSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options (a `musicalTime` that cannot be played throws out of the render, and so does a limit that is neither `undefined` nor `null` and is not a number above 0; a load that runs into one fails its source with an `Error` named `TimeoutError`, and `arrangement.retry(src)` starts it again); the initial tracks are not an undo step. An initializer that throws (a track whose clips are not of its kind, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, to the nearest error boundary above the calling component, not to a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept. Creating an arrangement fetches nothing: `WebAudioProvider` attaches its first adapter's `AudioContext` as the decode context (and detaches it on unmount or an `<Activity>` hide, which aborts loads in flight; they start again on reveal). `useArrangementTracks` returns `arrangement.getTracks()`, loading clips included, and re-renders when the tracks change, not on a mixer change. `useArrangementSources` returns the same object until a source's status changes or a source is added or dropped. All three take a REQUIRED argument, so they work above the provider.
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 const createAdapter = useToneAdapter();
@@ -1608,15 +1608,15 @@ const arrangement = useCreateArrangement(() => [
 </WebAudioProvider>;
 ```
 
-Placeholders: a clip still loading that has a `duration` or `waveformData` is drawn as a placeholder record in `peaksDataArray` (`isPlaceholder: true`; from its peaks, else a box of the clip's extent in the colour the waveform's bars are drawn in (`waveFillColor`, `selectedWaveFillColor` on the selected track, `grey` when the theme gives no usable colour), `<ClipPlaceholderBody />` from ui-components, `data-clip-placeholder-body="true"`, with or without clip headers and on spectrogram tracks too; the played-portion tint and fade curves draw over it), dimmed, without handles; a clip that names only its `src` is drawn once loaded. No placeholder is drawn before the provider has a sample rate (from mount the `sampleRate` prop's, which is a request; the first adapter's context rate replaces it). A placeholder's geometry is at the provider's sample rate, also when its peaks file has another.
+Placeholders: a clip still loading that has a `duration` or `waveformData` is drawn as a placeholder record in `peaksDataArray` (`isPlaceholder: true`; from its peaks, else a box of the clip's extent in the colour the waveform's bars are drawn in (`waveFillColor`, `selectedWaveFillColor` on the selected track, `grey` when the theme gives no usable colour), `<ClipPlaceholderBody />` from `@dawcore/react/ui`, `data-clip-placeholder-body="true"`, with or without clip headers and on spectrogram tracks too; the played-portion tint and fade curves draw over it), dimmed, without handles; a clip that names only its `src` is drawn once loaded. No placeholder is drawn before the provider has a sample rate (from mount the `sampleRate` prop's, which is a request; the first adapter's context rate replaces it). A placeholder's geometry is at the provider's sample rate, also when its peaks file has another.
 
 Rule for apps: change tracks from a handler, an effect or a `sources` listener, not from inside `arrangement.subscribe()` or an engine `statechange` listener: two or more track edits made inside one listener run make the engine send the adapter every track (`setTracks`), which can interrupt playback.
 
-Removed (#812) from `@waveform-playlist/browser/tone`: `useAudioTracks`, `useDynamicTracks`, and the types `AudioTrackConfig`, `TrackSource`, `TrackLoadError`, `UseDynamicTracksReturn`. Replacement: `audioTrack({ src | audioBuffer | waveformData, name, start, duration, offset, … })` in the arrangement (`start`, not `startTime`); loading state from `useArrangementSources`.
+Removed (#812) from `@dawcore/react/tone`: `useAudioTracks`, `useDynamicTracks`, and the types `AudioTrackConfig`, `TrackSource`, `TrackLoadError`, `UseDynamicTracksReturn`. Replacement: `audioTrack({ src | audioBuffer | waveformData, name, start, duration, offset, … })` in the arrangement (`start`, not `startTime`); loading state from `useArrangementSources`.
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@waveform-playlist/browser` (core entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@dawcore/react` (the main entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -2281,14 +2281,10 @@ function useStoredAnnotations(store: AnnotationStore): readonly AnnotationData[]
 - Saving: `store.subscribe(() => save(store.getAnnotations()))`, or `useStoredAnnotations(store)` read in an effect.
 
 ```tsx
-import { useCreateAnnotationStore } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { AnnotationProvider, parseAeneas } from '@waveform-playlist/annotations';
+import { useCreateAnnotationStore } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { AnnotationProvider, parseAeneas } from '@dawcore/react/annotations';
 
 const createAdapter = useToneAdapter();
 const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas), {
@@ -2308,7 +2304,7 @@ const annotationStore = useCreateAnnotationStore(() => fragments.map(parseAeneas
 // annotationStore?.update((current) => [...current, { id, start, end, lines: [''] }]);
 ```
 
-`AnnotationText` (`@waveform-playlist/annotations`), for a list outside the provider:
+`AnnotationText` (`@dawcore/react/annotations`), for a list outside the provider:
 
 ```typescript
 interface AnnotationTextProps {
@@ -2370,7 +2366,7 @@ interface AnnotationTextProps {
 // moves focus into the row (core's annotationRowKey); Escape inside it, or Enter in a text
 // field, gives focus back to the cell (Escape cancels the field's edit: nothing is written). A focused cell has an outline (forced colours:
 // FORCED_SYSTEM_COLORS.focusRing).
-// The browser package types what it passes as AnnotationTextIntegrationProps (in
+// The main entry types what it passes as AnnotationTextIntegrationProps (in
 // AnnotationIntegration): the same fields, `store` and `playingAnnotationId` included; the
 // box it passes is typed AnnotationBoxIntegrationProps, which has `isActive?: boolean` (the
 // box is the selected annotation's) and `isPlaying?: boolean` (the playhead is in the box's
@@ -2386,16 +2382,16 @@ interface AnnotationTextProps {
 //     'aria-orientation': 'horizontal'; 'aria-label': string; onKeyDown; onFocus }, spread onto
 //     the element that holds the boxes.
 //   AnnotationTextIntegrationProps: gridProps, tabStopId, takesKeyFirst and hasTempo, as AnnotationTextProps above.
-// AnnotationBox (annotations package) takes the same tabIndex (default -1),
+// AnnotationBox (@dawcore/react/annotations) takes the same tabIndex (default -1),
 // accessibleName and touchOptimized (default false); its edge handles are out of the Tab order and the accessibility tree
 // (tabIndex -1, role="none", aria-hidden). AnnotationBoxesWrapper takes widgetProps. <AnnotationProvider> provides
 // it; code of your own provides one with <AnnotationIntegrationContext value={…}>
-// (`AnnotationIntegrationContext` and `useAnnotationIntegration` from @waveform-playlist/browser).
+// (`AnnotationIntegrationContext` and `useAnnotationIntegration` from @dawcore/react).
 ```
 
 ## Effects Hooks
 
-_All effects hooks and factory/definition exports are from `@waveform-playlist/browser/tone`_
+_All effects hooks and factory/definition exports are from `@dawcore/react/tone`_
 
 ### useDynamicEffects
 
@@ -2757,7 +2753,7 @@ interface CreatedNativeEffect {
 
 ## WAM Plugins (`@dawcore/wam` + native AudioContext mode)
 
-_Native-context management is from `@waveform-playlist/playout`. `WamEffectGui`/`WamEffectInstance` are from `@waveform-playlist/browser/tone`. See the [WAM Plugins guide](/docs/wam-plugins)._
+_Native-context management is from `@waveform-playlist/playout`. `WamEffectGui`/`WamEffectInstance` are from `@dawcore/react/tone`. See the [WAM Plugins guide](/docs/wam-plugins)._
 
 ```typescript
 interface AudioContextOptions {
@@ -2829,7 +2825,7 @@ function isLatency(value: unknown): value is number;
 function latencySamples(seconds: number, sampleRate: number): number; // whole samples, rounded down; 0 for a latency or rate that is not above 0
 
 /** The offline context of a WAV export (Tone's OfflineContext with a clock that a hidden tab does not
- *  slow down), for @waveform-playlist/browser's renderer. renderAudio(seconds) runs it. */
+ *  slow down), for @dawcore/react's renderer. renderAudio(seconds) runs it. */
 function createExportOfflineContext(
   channels: number,
   frames: number,
@@ -2838,7 +2834,7 @@ function createExportOfflineContext(
 ```
 
 ```typescript
-// From @waveform-playlist/browser/tone
+// From @dawcore/react/tone
 
 interface WamEffectInstance extends EffectInstance {
   kind: 'wam';
@@ -3039,7 +3035,7 @@ Returns configured PointerSensor descriptors for DragDropProvider's `sensors` pr
 ### useProviderGatedDragRefs
 
 ```typescript
-import { useProviderGatedDragRefs } from '@waveform-playlist/ui-components';
+import { useProviderGatedDragRefs } from '@dawcore/react/ui';
 
 function useProviderGatedDragRefs(): (
   ref: (element: Element | null) => void
@@ -3092,7 +3088,7 @@ Snap-to-grid modifier for clip moves, by the `snap` function it is given: `useSn
 ### useSnapFunction
 
 ```typescript
-import { useSnapFunction } from '@waveform-playlist/browser';
+import { useSnapFunction } from '@dawcore/react';
 import type { SnapTo } from '@waveform-playlist/core';
 
 /**
@@ -3334,7 +3330,7 @@ class SoundFontCache {
 
 ## Engine (`@waveform-playlist/engine`)
 
-Framework-agnostic timeline engine. Used internally by the browser package provider.
+Framework-agnostic timeline engine. Used internally by `WebAudioProvider` of `@dawcore/react`.
 
 `setTracks(tracks)`, `addTrack(track)` and `updateTrack(id, track)` throw an `Error` when a track's clips are not all of its `kind` (see `ClipTrack` under Data Types), when a track id is a duplicate, when two clips of one track have the same id or a clip has an id another track holds (clip ids are unique in the arrangement), and when clips of one track overlap (a tempo change can make clips overlap; `updateTrack` and `addClip` then refuse only an overlap the edit adds). The arrangement's `addClip(trackId, clip)` checks the track with the clip added the same way. The check runs before any state changes: no undo step, no adapter call. A `LoadingClip` is an audio clip for this check unless it has `kind: 'midi'`. They, and `addClip`, also refuse numbers that cannot be played (#985): a track's `volume` (finite, 0 or more) or `pan` (finite, -1 to 1), and a loaded clip's `start`, `offset`, `sourceDuration`, `gain` or `startBeat` (finite, 0 or more; a `startBeat` also less than 2^32), `duration` (above 0, at least one unit of the clip-time grid on the timeline, and with `start`, `offset`, the clip's end and its end in the source (`offset + duration`) under 2^22 seconds, `CLIP_TIME_LIMIT_SECONDS`, about 48 days: else a `RangeError`), or a `fadeIn` or `fadeOut` that is not an object with a finite `duration` of 0 or more and a `type` that is one of `FADE_TYPES` or not given: a `TypeError` for a non-number, a non-finite value, a fade that is not an object or a fade `type` that is not a fade curve type, a `RangeError` for a number out of range. An optional field (`volume`, `pan`, `gain`, `sourceDuration`, `startBeat`, `fadeIn`, `fadeOut`) that is `undefined` or `null` was not given: the default applies, and a `null` fade is no fade. A missing or `null` `start`, `offset` or `duration` throws a `TypeError`; so does a clip in the older shape (sample counts and a `sampleRate`, no `start`), whose old fields are not read. A clip, loaded or loading, that gives a value for `startSample`, `durationSamples`, `offsetSamples` or `sourceDurationSamples` is refused with a `TypeError` too, also when it has its times in seconds beside them (`… startSample is no longer a clip field; give start, offset and duration in seconds`). A clip that names a `src` and has neither an `audioBuffer` nor `midiNotes` is a loading clip (`isLoadingClip`), also when it carries `waveformData`: it is loaded from its `src`, and its `start`, `offset` and `duration` are checked when the audio arrives (those of a loading MIDI clip at once). A loaded clip whose end in the source runs past its source by more than a sample at 44100 Hz is a `RangeError` (#1093), the source's length read with `clipSourceDuration` (the buffer, else `sourceDuration`, else the peaks; #1096); the arrangement stores that length as every loaded clip's `sourceDuration` (else `offset + duration`), and a loaded audio clip without `gain` gets a gain of 1. A MIDI clip has no `gain`, `fadeIn` or `fadeOut`: one given from plain JavaScript is not checked and not kept. A MIDI clip that carries an `audioBuffer` is a `TypeError` on a `kind: 'midi'` track and in `addClip` (on an audio track the kind check refuses it first). `addClip` checks a loaded clip's numbers also for a track id no track has.
 
@@ -4050,7 +4046,7 @@ interface DawMoveTrackButtonProps extends TrackControlElementProps {
 
 ---
 
-## Recording (`@waveform-playlist/recording`)
+## Recording (`@dawcore/react/recording`)
 
 ### Value sources (`@waveform-playlist/core`)
 
@@ -4089,8 +4085,8 @@ Ways to read a source:
 <WaveformRecordingPreview recordingState={{ isRecording: true, trackId, startSample, progress, bits: 16 }} /> // a child of <WaveformTracks>
 
 // 2. Throttled React state (default 10 updates per second).
-import { useMeterLevels, useThrottledValue } from '@waveform-playlist/ui-components';
-import { useRecordingProgress } from '@waveform-playlist/recording';
+import { useMeterLevels, useThrottledValue } from '@dawcore/react/ui';
+import { useRecordingProgress } from '@dawcore/react/recording';
 
 function useThrottledValue<T>(source: ValueSource<T>, options?: { updateRate?: number }): T;
 function useMeterLevels(meter: MeterSource, options?: { updateRate?: number }): MeterLevels;
@@ -4332,7 +4328,7 @@ interface MicrophoneDeviceInfo {
 
 ### useOutputMeter
 
-_From `@waveform-playlist/browser/tone`_
+_From `@dawcore/react/tone`_
 
 ```typescript
 function useOutputMeter(options?: UseOutputMeterOptions): UseOutputMeterReturn;
@@ -4387,7 +4383,7 @@ interface SegmentedVUMeterProps {
 
 ## Export
 
-_From `@waveform-playlist/browser/tone`_
+_From `@dawcore/react/tone`_
 
 ### useExportWav
 
@@ -4649,7 +4645,7 @@ function usePlaybackShortcuts(options?: UsePlaybackShortcutsOptions): UsePlaybac
 
 ## The View: Roots, Parts, Ready-Made Compositions
 
-The view is composed. A part is drawn because it is rendered inside a root; there are no props that switch a part on. All names are exported from `@waveform-playlist/browser`. Guide: [Composing the View](./react/guides/composing-the-view.md). Coming from the props that used to switch the parts: [upgrade guide](./react/upgrading.md#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed).
+The view is composed. A part is drawn because it is rendered inside a root; there are no props that switch a part on. The parts that work under both providers are exported from `@dawcore/react`, the roots and the parts of one provider from its entry (`/web-audio`, `/media-element`; the [Entries](#entries) table). Guide: [Composing the View](./react/guides/composing-the-view.md). Coming from the props that used to switch the parts: [upgrade guide](./react/upgrading.md#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed).
 
 ```tsx
 // What <Waveform /> renders (WebAudioProvider):
@@ -4707,7 +4703,7 @@ interface MediaElementWaveformProps {
 interface WaveformRootProps {
   className?: string;
   /** The spoken name of the view, a role="group" around the track controls and the timeline.
-   *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). ui-components' WaveformFrame takes
+   *  Default: 'Audio editor' (core's DEFAULT_EDITOR_LABEL). WaveformFrame of @dawcore/react/ui takes
    *  the same two props, and is no group without them. */
   'aria-label'?: string;
   /** The id of the element that names the view; it wins over aria-label, which is used when the page has no such element. */
@@ -4964,7 +4960,7 @@ interface WaveformTracksProps {
   clipLabel?: string;
 }
 
-// '@waveform-playlist/browser/web-audio': the panel that moves, trims and removes the selected clip without a
+// '@dawcore/react/web-audio': the panel that moves, trims and removes the selected clip without a
 // drag. <WaveformEditor> draws it below the tracks while clips can be dragged; place it yourself in a view of
 // your own, under the same ClipInteractionProvider (its snap is the step of a button).
 interface ClipControlsProps {
@@ -5146,10 +5142,10 @@ Rules:
 
 ### View options
 
-Row height, bar style, playhead width, the word for an untitled track and the height of an empty tracks area are set with `<WaveformViewOptions>` (`@waveform-playlist/browser`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
+Row height, bar style, playhead width, the word for an untitled track and the height of an empty tracks area are set with `<WaveformViewOptions>` (`@dawcore/react`), for every root below it, under either provider. It may sit above the provider and above several providers. The roots, the parts, the ready-made compositions and the providers take none of these options. Upgrade entry: [view options](./react/upgrading.md#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 ```typescript
-// packages/browser/src/components/WaveformViewOptions.tsx
+// packages/react/src/components/WaveformViewOptions.tsx
 interface WaveformViewOptionsProps {
   /** Height in pixels of one channel of a track. Default: 100 */
   waveHeight?: number;
@@ -5174,7 +5170,7 @@ interface WaveformViewOptionsProps {
    *  given the width only: the area does not scroll vertically).
    *  Default: 'Timeline' (core's DEFAULT_TIMELINE_LABEL); an empty or blank text keeps it,
    *  one that is not a string keeps it with a development warning. Give each view on a page
-   *  its own name. ui-components' WaveformFrame takes the same `timelineLabel` prop. */
+   *  its own name. WaveformFrame of `@dawcore/react/ui` takes the same `timelineLabel` prop. */
   timelineLabel?: string;
   children?: ReactNode;
 }
@@ -5194,12 +5190,12 @@ interface WaveformViewOptionsProps {
 - A prop left out is inherited from the `<WaveformViewOptions>` above (`??`, so `0` and `false` are values), then from the defaults. A nested one cannot return an option to its default: write the value (`progressBarWidth={7}` outside and `barWidth={4}` inside leaves the playhead 7 px).
 - It goes ABOVE a root. A root reads the options above itself, so one written among a root's children does nothing for that root, the parts inside it are not recognised, and a development build warns once.
 - Corrected by the root with core's rules (the ones `<daw-editor>` draws with), one development warning per message: `waveHeight` is cut to whole pixels and becomes the default (100) when it is then not from 1 to `MAX_PIXELS` (`drawnPixels`); a `barWidth` that is not a finite number above 0 becomes 1 (`isValidBarWidth`); a `barGap` that is not a finite number of 0 or more becomes 0 (`isValidBarGap`); a `progressBarWidth` that is not a finite number above 0 becomes 1 (leave `<WaveformPlayhead>` out to draw no playhead); an `emptyTracksHeight` is cut to whole pixels and becomes 200 when it is then not from 0 to `MAX_PIXELS` (`WHOLE_PIXELS_OR_ZERO_RULE`). A `barWidth + barGap` under 1 is drawn with a step of 1 (core's `barStep`); the gap is not raised. `null` means not given. Text (from plain JavaScript) is read by HTML's rules, as `<daw-editor>` reads its attributes: `'40px'` is 40 (core's `numberUnder`; `<WaveformTimescale height>` and `<WaveformAnnotationBoxes height>` too).
-- Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
+- Inside a root, the resolved values are read with `useWaveformViewInfo()` from `@dawcore/react/ui`.
 - The multitrack view (`<Waveform />`, `<WaveformEditor />`, `WaveformRoot`) always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, in steps of one container width (core's `endlessTimelineEnd`), and to the end of the furthest annotation. The `<MediaElementWaveform />` timeline is as long as its audio.
 - Two roots under one provider share zoom, selection and playback and may differ in view options. Each registers its scrolling element with the provider (`usePlaybackControls().getScrollContainers()` lists them): automatic scroll centres the playhead in every view, a zoom keeps each view anchored on its own (the pointer anchors only the view under it), and a spectrogram track draws in every view. Another zoom level: under `MediaElementProvider`, another provider (each is independent); under `WebAudioProvider` with the Tone.js engine (`useToneAdapter`), not available by adding a provider (one instance per page, shared Tone.js transport; issue #805).
 
 ```typescript
-// packages/ui-components/src/contexts/WaveformViewInfo.tsx
+// packages/react/src/ui/contexts/WaveformViewInfo.tsx
 type WaveformViewInfo = {
   /** Where times and beats are drawn: `timeAxis.create(…)` or `beatsAxis.create(…)` of core, for the tempos of
    *  the MusicalTimeContext above. Keep the object until the tempos, the zoom or the rate change. */
@@ -5225,8 +5221,8 @@ const useWaveformViewInfo: () => WaveformViewInfo; // use(WaveformViewInfoContex
 // Removed (#689): controls, zoomLevels. A <WaveformViewInfoContext value={…}> of your own must give this shape.
 // Theme key spectrogramBackgroundColor (optional, '#000' without it): the background of the area a
 // spectrogram is drawn in; it shows until the spectrogram has been drawn and where a chunk is not mounted.
-// Track (ui-components) takes selectedBackgroundColor?: string, the background of a selected row instead of
-// theme.selectedTrackBackground; Clip takes backgroundColor?: string, a fill for the whole clip box. Browser sets
+// Track (@dawcore/react/ui) takes selectedBackgroundColor?: string, the background of a selected row instead of
+// theme.selectedTrackBackground; Clip takes backgroundColor?: string, a fill for the whole clip box. The library's views set
 // both while <WaveformGrid /> is drawn (gridSelectedTrackBackground; the row's colour without the grid), and
 // selectedBackgroundColor also without the grid, on a MIDI row (pianoRollSelectedBackgroundColor).
 // Theme key placeholderClipOpacity (optional, 0.5 without it or with a value that is not a number from 0 to 1): the opacity of the body (the channels) of a Clip with isPlaceholder; the header keeps full opacity.
@@ -5245,7 +5241,7 @@ const ClipPlaceholderBody: React.FC<ClipPlaceholderBodyProps>;
 ## Pre-built Components
 
 ```
-Under either provider (from @waveform-playlist/browser):
+Under either provider (from @dawcore/react):
          PlayPauseButton, StopButton, RewindButton, FastForwardButton,
          SkipBackwardButton, SkipForwardButton, ClearAllButton,
          AudioPosition, TimeFormatSelect, SelectionTimeInputs, AutomaticScrollCheckbox,
@@ -5253,8 +5249,8 @@ Under either provider (from @waveform-playlist/browser):
          KeyboardShortcuts (clipSplitting and undo act under WebAudioProvider only)
          AudioPosition: role="timer" (not live), props { className?, 'aria-label'? }
            (type AudioPositionProps; name default "Audio position")
-Under either provider (from @waveform-playlist/annotations; no <AnnotationProvider> needed,
-a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
+Under either provider (from @dawcore/react/annotations; no <AnnotationProvider> needed,
+a playlist provider is; NOT exported by the main entry since #770):
          ContinuousPlayCheckbox, LinkEndpointsCheckbox, EditableCheckbox
            props { className?, disabled?, children? }  (children = the label; type AnnotationCheckboxProps)
          DownloadAnnotationsButton
@@ -5264,13 +5260,13 @@ a playlist provider is; NOT exported by @waveform-playlist/browser since #770):
          Every string the four draw can be supplied: children on all four, title on the button.
          They read useAnnotationOptions() / usePlaybackControls() / useAnnotations() and have no
          controlled form: `checked`, `onChange` and `annotations` props are ignored.
-MediaElementProvider only (from @waveform-playlist/browser/media-element):
+MediaElementProvider only (from @dawcore/react/media-element):
          PlaybackRateSelect
-WebAudioProvider only (from @waveform-playlist/browser/web-audio):
+WebAudioProvider only (from @dawcore/react/web-audio):
          LoopButton props { className?, children? } (a toggle: aria-pressed while looping is on; label
            children, default 'Loop', the same in both states),
          SetLoopRegionButton, ZoomInButton, ZoomOutButton, MasterVolumeControl
-WebAudioProvider only (from @waveform-playlist/browser/tone):
+WebAudioProvider only (from @dawcore/react/tone):
          ExportWavButton
            props { label?, exportingLabel?, filename?, trackId?, channels?, bitDepth?, effectsFunction?,
            createOfflineTrackEffects?, className?, onExportStart?, onExportComplete?, onExportError? }
@@ -5281,11 +5277,11 @@ WebAudioProvider only (from @waveform-playlist/browser/tone):
            rejection, and after one from onExportStart no export starts);
            while it exports it shows exportingLabel, default 'Exporting WAV…', and no percentage;
            its isExporting/progress are its own: call useExportWav() to show them elsewhere)
-Playheads: Playhead, PlayheadWithMarker (from @waveform-playlist/ui-components)
+Playheads: Playhead, PlayheadWithMarker (from @dawcore/react/ui)
            both take PlayheadProps; see "Custom playhead" below
-Error Handling: WaveformErrorBoundary (from @waveform-playlist/ui-components)
-Track control primitives (from @waveform-playlist/ui-components; browser's TrackRemoveButton
-and TrackReorderGrip draw them with the track's name):
+Error Handling: WaveformErrorBoundary (from @dawcore/react/ui)
+Track control primitives (from @dawcore/react/ui; TrackRemoveButton and TrackReorderGrip
+of @dawcore/react/web-audio draw them with the track's name):
          CloseButton props { onClick, 'aria-label'?, title?, 'aria-disabled'? }: an × button, type="button";
            'aria-label' defaults to title when given, else 'Remove track'; title defaults
            to the name
@@ -5301,7 +5297,7 @@ and TrackReorderGrip draw them with the track's name):
 ### Custom playhead
 
 ```typescript
-// from @waveform-playlist/ui-components. The same seven props under
+// from @dawcore/react/ui. The same seven props under
 // WebAudioProvider and MediaElementProvider.
 interface PlayheadProps {
   position: number; // px from the left edge; valid while not playing
@@ -5322,10 +5318,10 @@ type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 Removed from `PlayheadProps`: `currentTimeRef` (draw from `visualTimeRef`; the raw position is `usePlaybackRefs().currentTimeRef`, under either provider), `getPlaybackTime`, `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef` (call `useEngineRefs()` in the playhead, `WebAudioProvider` only) and `controlsOffset` (always 0). The props are a plain object: a removed name reads `undefined`. The playhead (default or custom) is always rendered, also while a range is highlighted and playback is stopped or paused, under either provider. `PlayheadWithMarker` rendered by your own code needs `visualTimeRef`.
 
 ```typescript
-// @waveform-playlist/browser/media-element: reads usePlaybackRate(). MediaElementProvider only.
+// @dawcore/react/media-element: reads usePlaybackRate(). MediaElementProvider only.
 const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className?: string }>;
 
-// @waveform-playlist/ui-components: the base component, driven by props.
+// @dawcore/react/ui: the base component, driven by props.
 const DEFAULT_PLAYBACK_RATES: readonly number[]; // [0.5, 0.75, 1, 1.25, 1.5, 2]
 interface PlaybackRateSelectProps {
   /** The current speed, where 1 is normal. */
@@ -5339,7 +5335,7 @@ interface PlaybackRateSelectProps {
 // A native <select> with aria-label="Playback speed". A current speed that is not
 // among `rates` is listed as an extra option.
 
-// @waveform-playlist/browser, either provider (#726: replaces PlayButton and PauseButton).
+// @dawcore/react, either provider (#726: replaces PlayButton and PauseButton).
 interface PlayPauseButtonProps {
   playLabel?: string; // the label while stopped or paused. Default 'Play'
   pauseLabel?: string; // the label while playing, while a play waits (isStarting) and while a take runs. Default 'Pause'
@@ -5364,7 +5360,7 @@ const PlayPauseButton: React.FC<PlayPauseButtonProps>;
 // seekTo(currentTimeRef.current ± skipAmount) (skipAmount default 5).
 // These four are unavailable only while a take runs.
 
-// @waveform-playlist/ui-components: core's stopUnavailablePresses as a callback ref. A click
+// @dawcore/react/ui: core's stopUnavailablePresses as a callback ref. A click
 // while aria-disabled="true" stops at the button (stopImmediatePropagation): neither onClick
 // nor a page's listener on a parent runs. So does the click of a press that began then and ended
 // once the button was available. A listener a parent added for the capture phase still sees the
@@ -5378,7 +5374,7 @@ All button/control components connect to context automatically. No props require
 ### ClipInteractionProvider
 
 ```typescript
-import { ClipInteractionProvider } from '@waveform-playlist/browser/web-audio';
+import { ClipInteractionProvider } from '@dawcore/react/web-audio';
 
 interface ClipInteractionProviderProps {
   snap?: SnapTo | SnapFunction | null; // Snapping of clip moves and trims, drawn selections, seek clicks and annotation edges (SnapTo from @waveform-playlist/core). Left out or null: inherited from a ClipInteractionOptions/ClipInteractionProvider above ('off' at the top)
@@ -5391,7 +5387,7 @@ interface ClipInteractionProviderProps {
 Declarative wrapper that encapsulates all clip drag/move/trim/snap/collision setup. Replaces manual `DragDropProvider` + `useClipDragHandlers` + `useDragSensors` + modifier configuration. Every clip below it (drawn by `WaveformTracks`, so under `Waveform`, `WaveformEditor` or your own `WaveformRoot`) can be dragged and trimmed: the provider renders `ClipInteractionOptions` (next), which is the only source of that; `Waveform` has no `interactiveClips` or `touchOptimized` prop. `snap` is a value of core's `SnapTo`, or a function. `'off'`: no snap. `'smart'`: the smallest step the ruler on screen draws at the zoom (the time ruler's `minorMinor` of core's `timeRulerSteps(sampleRate / samplesPerPixel, sampleRate)`, never under one sample; under a `BeatsAndBarsProvider` in beats mode, the beats ruler's `stepBeats` of `beatRulerSteps`); no snap at a zoom where the ruler draws no step. A musical value (`'bar'`, `'beat'`, `'1/2'` … `'1/128'`, `'1/2T'` … `'1/64T'`) snaps to the beats of the song, through all its tempos and time signatures, whichever ruler is drawn. A time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`) snaps to that step whatever the ruler shows; `'sample'` rounds to the nearest whole sample. A value that is not a `SnapTo` (a leftover boolean from plain JavaScript) does not snap, with a development warning. A function is your own snap, for all of these: it receives an absolute timeline position in samples (of the view's sample rate) and returns the snapped position. Keep its identity stable (`useMemo`, `useCallback`): the drag modifiers are rebuilt when it changes. The provider builds its snap with `useSnapFunction(snap)`, which a drag setup of your own can call too.
 
 ```typescript
-import type { SnapFunction } from '@waveform-playlist/browser';
+import type { SnapFunction } from '@dawcore/react';
 
 /** A snap: an absolute timeline position in samples in, the snapped position out. */
 type SnapFunction = (samplePosition: number) => number;
@@ -5400,7 +5396,7 @@ type SnapFunction = (samplePosition: number) => number;
 #### `ClipInteractionOptions`
 
 ```typescript
-import { ClipInteractionOptions } from '@waveform-playlist/browser'; // both providers
+import { ClipInteractionOptions } from '@dawcore/react'; // both providers
 
 interface ClipInteractionOptionsProps {
   enabled?: boolean; // Clips below can be dragged and trimmed (WebAudioProvider: a MediaElementProvider's track is not edited). Left out: inherited (false at the top)
@@ -5416,7 +5412,7 @@ The one source of the clip interaction options. Each clip reads `enabled` and `t
 #### `useClipInteractionEnabled()`
 
 ```typescript
-import { useClipInteractionEnabled } from '@waveform-playlist/browser/web-audio';
+import { useClipInteractionEnabled } from '@dawcore/react/web-audio';
 
 function useClipInteractionEnabled(): boolean;
 ```
@@ -5426,7 +5422,7 @@ Returns `true` when clips at this point of the tree can be dragged and trimmed: 
 ### KeyboardShortcuts
 
 ```typescript
-import { KeyboardShortcuts } from '@waveform-playlist/browser';
+import { KeyboardShortcuts } from '@dawcore/react';
 
 interface KeyboardShortcutsProps {
   playback?: boolean; // Default: false — Space (play/pause), Escape (stop), 0 (rewind)
@@ -5453,7 +5449,7 @@ Self-closing component that sets up keyboard shortcuts declaratively, under eith
 ### WaveformErrorBoundary
 
 ```typescript
-import { WaveformErrorBoundary } from '@waveform-playlist/ui-components';
+import { WaveformErrorBoundary } from '@dawcore/react/ui';
 
 interface WaveformErrorBoundaryProps {
   children: React.ReactNode;
@@ -5481,7 +5477,7 @@ function Editor() {
 
 ---
 
-## Beats & Bars (@waveform-playlist/ui-components)
+## Beats & Bars (@dawcore/react/ui)
 
 ```typescript
 type ScaleMode = 'beats' | 'temporal';
@@ -5566,7 +5562,7 @@ interface TimeScaleProps {
   readonly renderChunkLabels: (chunkIndex: number) => ReactNode;
 }
 
-// Theme keys of the timescale (WaveformTheme, from @waveform-playlist/ui-components)
+// Theme keys of the timescale (WaveformTheme, from @dawcore/react/ui)
 interface WaveformTheme {
   // …
   /** Major ticks and major labels of the timescale. */
@@ -5632,7 +5628,7 @@ interface WaveformTheme {
 ### Track buttons and trim handles (theme keys)
 
 ```typescript
-// WaveformTheme keys, from @waveform-playlist/ui-components; optional, set in defaultTheme and
+// WaveformTheme keys, from @dawcore/react/ui; optional, set in defaultTheme and
 // darkTheme; a theme without one gets defaultTheme's value (#818)
 interface WaveformTheme {
   // …
@@ -5652,7 +5648,7 @@ A trim handle is drawn over the clip header. The default line colours are at lea
 
 ---
 
-## Virtual Scrolling (@waveform-playlist/ui-components)
+## Virtual Scrolling (@dawcore/react/ui)
 
 Viewport-aware canvas rendering — only mounts canvas chunks visible in the scroll container plus a 1.5x overscan buffer.
 
@@ -5697,14 +5693,14 @@ Used internally by `Channel`, `SpectrogramChannel`, `PianoRollChannel` and `Time
 
 ---
 
-## Spectrogram (`@waveform-playlist/spectrogram` + `@dawcore/spectrogram`)
+## Spectrogram (`@dawcore/react/spectrogram` + `@dawcore/spectrogram`)
 
-The computation, Web Worker, and orchestrator are framework-agnostic and live in `@dawcore/spectrogram`. `@waveform-playlist/spectrogram` is the React Provider + UI layer on top.
+The computation, Web Worker, and orchestrator are framework-agnostic and live in `@dawcore/spectrogram`. `@dawcore/react/spectrogram` is the React Provider + UI layer on top.
 
-Spectrogram is an **optional** package. Integrate via `SpectrogramProvider`:
+Spectrogram is an **optional** entry: an app that does not import it does not load it. Integrate via `SpectrogramProvider`:
 
 ```typescript
-import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+import { SpectrogramProvider } from '@dawcore/react/spectrogram';
 
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
   <SpectrogramProvider config={spectrogramConfig} colorMap="viridis">
@@ -5836,7 +5832,7 @@ function clipAudioChanges<A>(
 
 // Key exports — note the split:
 //   computation/worker/orchestrator → @dawcore/spectrogram (framework-agnostic, used by both layers)
-//   React Provider + UI components  → @waveform-playlist/spectrogram (no re-exports of @dawcore/spectrogram symbols)
+//   React Provider + UI components  → @dawcore/react/spectrogram (no re-exports of @dawcore/spectrogram symbols)
 export {
   computeSpectrogram,
   computeSpectrogramMono,
@@ -5861,7 +5857,7 @@ export {
   SpectrogramProvider,
   spectrogramMenuItems,
   SpectrogramSettingsModal,
-} from '@waveform-playlist/spectrogram';
+} from '@dawcore/react/spectrogram';
 
 interface SpectrogramSettingsModalProps {
   open: boolean;
@@ -5875,15 +5871,12 @@ interface SpectrogramSettingsModalProps {
   sampleRate?: number;
 }
 
-// Integration context (from @waveform-playlist/browser/web-audio)
-export {
-  useSpectrogramIntegration,
-  SpectrogramIntegrationContext,
-} from '@waveform-playlist/browser/web-audio'; // <SpectrogramIntegrationContext value>
-export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audio';
-// SpectrogramWorkerApi (above) is a type of @dawcore/spectrogram; browser does not export it.
+// Integration context (from @dawcore/react/web-audio)
+export { useSpectrogramIntegration, SpectrogramIntegrationContext } from '@dawcore/react/web-audio'; // <SpectrogramIntegrationContext value>
+export type { SpectrogramIntegration } from '@dawcore/react/web-audio';
+// SpectrogramWorkerApi (above) is a type of @dawcore/spectrogram; @dawcore/react does not export it.
 // SpectrogramCanvasRegistration (what a spectrogram canvas registers with) is declared once,
-// in @waveform-playlist/core; browser and ui-components do not export it:
+// in @waveform-playlist/core; no entry of @dawcore/react exports it:
 //   { canvasId, canvas, clipId, channelIndex, chunkIndex, widthPx, heightPx,
 //     offsetSamples?, durationSamples?, segments?, viewNumber?, getScrollContainer?, onDrawn? }
 // offsetSamples / durationSamples: the range of the audio the canvas is drawn for, in samples of
@@ -5892,7 +5885,7 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audi
 // the range its canvases registered with, and for the clip's own when they are omitted.
 // segments: ClipSegment[], the stretches of a clip whose pixels are of different lengths, in samples
 // from offsetSamples; omitted: pixels of one length.
-// SpectrogramChannel (ui-components) takes them as optional props of the same names (SmartChannel:
+// SpectrogramChannel (@dawcore/react/ui) takes them as optional props of the same names (SmartChannel:
 // spectrogramOffsetSamples, spectrogramDurationSamples) and mounts new canvases when they change;
 // the old ones stay under them, unregistered, until the new ones are drawn.
 // onDrawn: () => void, called by SpectrogramProvider once the canvas is drawn for the first time. An
@@ -5912,7 +5905,7 @@ export type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audi
 // In development SpectrogramProvider warns when one canvas id is registered by a second canvas
 // while the first is registered (two views that give no view number).
 // TrackMenuItem (what spectrogramMenuItems returns an array of) is from
-// @waveform-playlist/ui-components; the spectrogram package does not export it.
+// @dawcore/react/ui; the spectrogram entry does not export it.
 ```
 
 ---
@@ -6094,8 +6087,8 @@ const ANNOTATION_HANDLE_STRIP_WIDTH = 8;
  *  in a shorter one (24 px stay between the two down to 40 px), never past its middle. `box` is the box's width as a CSS length ('100%'). */
 function annotationHandleWidth(box?: string): string;
 
-// The timeline's scroll area in both editors (timelineArea.ts, #1122): ui-components'
-// WaveformFrame and <daw-editor>'s .scroll-area are a role="region" named by the page.
+// The timeline's scroll area in both editors (timelineArea.ts, #1122): WaveformFrame of
+// @dawcore/react/ui and <daw-editor>'s .scroll-area are a role="region" named by the page.
 /** The name when the page gives none. */
 const DEFAULT_TIMELINE_LABEL = 'Timeline';
 /** The page's text, trimmed; else 'Timeline'. Empty, blank or not a string is no text. */
@@ -6436,8 +6429,8 @@ function exportEndFrame(rendered: AudioBuffer, contentFrames: number): number;
  *  when the output still sounds after them. */
 function cutExport(rendered: AudioBuffer, endFrame: number): AudioBuffer;
 
-// Waveform bars (peakBars.ts): the bar drawing of both editors, ui-components'
-// Channel and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
+// Waveform bars (peakBars.ts): the bar drawing of both editors, Channel of
+// @dawcore/react/ui and dawcore's <daw-waveform>. Peaks are interleaved [min, max] pairs,
 // one pair per pixel.
 
 /** 'normal' paints the peak region; 'inverted' paints the regions without audio. */
@@ -6516,7 +6509,7 @@ function calculateFirstBarPosition(
 // A value that cannot be drawn is replaced by its default, with a warning.
 
 const DEFAULT_WAVE_HEIGHT = 100; // one channel of a track's waveform
-const DEFAULT_CLIP_HEADER_HEIGHT = 24; // a clip's header, its 1 px line included (ui-components' CLIP_HEADER_HEIGHT, dawcore's clip-header-height default); a row with headers is this much higher
+const DEFAULT_CLIP_HEADER_HEIGHT = 24; // a clip's header, its 1 px line included (CLIP_HEADER_HEIGHT of @dawcore/react/ui, dawcore's clip-header-height default); a row with headers is this much higher
 const DEFAULT_BAR_WIDTH = 1;
 const DEFAULT_BAR_GAP = 0;
 const DEFAULT_ANNOTATION_LANE_HEIGHT = 32;
@@ -6753,8 +6746,8 @@ function parseClockTime(text: string): number | null;
 /** Keeps a button that can be unavailable (`aria-disabled="true"`) from acting, as `disabled` would, while it keeps the
  * focus: a click stops at it while it is unavailable, and so does the click of a press (a pointer's, Space or Enter)
  * that began then and ends once it is available. `button` may also be a custom element that draws one in its open
- * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass ui-components'
- * `stopUnavailableClicks` as the button's `ref`. */
+ * shadow root. Prevents the default of the `keydown` of Space and Enter meanwhile. Returns the cleanup. In React pass
+ * `stopUnavailableClicks` of `@dawcore/react/ui` as the button's `ref`. */
 function stopUnavailablePresses(button: Element): () => void;
 /** The largest whole number of pixels, as <canvas height> takes it. */
 const MAX_PIXELS = 2147483647;
@@ -7479,7 +7472,7 @@ sourceLabel(src: string | Blob): string;                  // what a message call
 interface SourceWorker { readonly worker: Worker; terminate(): void }
 startSourceWorker(source: string): SourceWorker;
 workerErrorText(event: unknown): string;                  // 'worker error: <message> at <file>:<line>' for a warning; names a messageerror
-// From @waveform-playlist/worklets (a dependency of browser, recording and @dawcore/components): the peaks
+// From @waveform-playlist/worklets (a dependency of @dawcore/react and @dawcore/components): the peaks
 // worker both editors use, started with core's startSourceWorker. Resolves the waveform-data binary
 // (WaveformData.create reads it). A refused worker rejects every request with the CSP hint; a worker that fails
 // (error, or an unreadable answer: messageerror) rejects what runs and isTerminated() is true.
@@ -7528,7 +7521,7 @@ getWaveformDataMetadata(src: string, options?: WaveformDataLoadOptions): Promise
 // in steps of one visible width. Both editors draw to max(what the timeline holds, this).
 endlessTimelineEnd(reach: number, visible: number): number;
 
-// Effects (from `@waveform-playlist/browser/tone`; built-in Tone.js effects only)
+// Effects (from `@dawcore/react/tone`; built-in Tone.js effects only)
 effectDefinitions: EffectDefinition[];
 effectCategories: { id: EffectCategory; name: string }[];
 getEffectDefinition(id: string): EffectDefinition | undefined;
@@ -7584,7 +7577,7 @@ panMatrix(pan: number, panLaw: DecidedPanLaw): PanMatrix;
 createPanStage(context: PanStageContext, pan: number, panLaw: DecidedPanLaw): PanStage;
 
 // Keyboard: the `KeyboardShortcut` type and `handleKeyboardEvent` are from
-// `@waveform-playlist/core` (not exported by `@waveform-playlist/browser`).
+// `@waveform-playlist/core` (not exported by `@dawcore/react`).
 // `getShortcutLabel` is removed from both packages (#770): build a label from the
 // shortcut's fields (key, metaKey, ctrlKey, altKey, shiftKey) with the app's own strings.
 ```

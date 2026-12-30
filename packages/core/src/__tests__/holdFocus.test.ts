@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * `holdFocus()` (#1116, #1256). Its use is tested in dawcore
- * (`focus-across-reorder.test.ts`), ui-components
+ * (`focus-across-reorder.test.ts`), React
  * (`useFocusKeptThroughDrag.test.tsx`) and in e2e.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

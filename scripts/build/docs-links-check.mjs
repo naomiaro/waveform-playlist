@@ -1,5 +1,5 @@
 // Checks for the docs links of a package's runtime messages (docs-base.mjs),
-// shared by the docsUrl tests of browser and spectrogram. Test support only:
+// used by the docsUrl test of `@dawcore/react`. Test support only:
 // no build reads this file.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -11,8 +11,8 @@ const docsDir = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 
 /**
  * The ids Docusaurus gives the headings of a Markdown page, as github-slugger
  * makes them: lower case, backticks and other punctuation dropped (the text of
- * a code span stays), each space a `-` (`### A View Built From ui-components`
- * is `a-view-built-from-ui-components`), nothing trimmed, and `-1`, `-2` …
+ * a code span stays), each space a `-` (`### A View Built From the ui Entry`
+ * is `a-view-built-from-the-ui-entry`), nothing trimmed, and `-1`, `-2` …
  * after an id the page already has. Lines in fenced code are not headings.
  *
  * Not handled, and on no page under website/docs (compared with github-slugger

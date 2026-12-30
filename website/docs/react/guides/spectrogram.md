@@ -7,7 +7,7 @@ description: 'FFT spectrogram visualization for tracks — color maps, frequency
 
 Waveform Playlist can render tracks as FFT spectrograms — color-mapped time-frequency plots derived from the audio. Two flavors:
 
-- **React** — the `@waveform-playlist/spectrogram` package provides `<SpectrogramProvider>` (plus optional menu / modal UI), which goes inside `<WebAudioProvider>`, around the view.
+- **React** — the `@dawcore/react/spectrogram` entry provides `<SpectrogramProvider>` (plus optional menu / modal UI), which goes inside `<WebAudioProvider>`, around the view.
 - **Web Components** — `<daw-track render-mode="spectrogram">` on `<daw-editor>`, backed by `@dawcore/spectrogram`.
 
 Both paths share the same framework-agnostic computation and Web Worker pool. The dawcore elements also use `SpectrogramOrchestrator` (viewport-aware chunked rendering, generation-based abort, color LUT cache); the React Provider keeps its own chunked pipeline.
@@ -16,25 +16,17 @@ Both paths share the same framework-agnostic computation and Web Worker pool. Th
 
 ### Installation
 
-```bash
-npm install @waveform-playlist/spectrogram
-```
-
-`@dawcore/spectrogram` (which carries the FFT, worker, and orchestrator) is a regular dependency and will be installed automatically.
+`@dawcore/react/spectrogram` is an entry of `@dawcore/react`: there is nothing more to install, and an app that does not import the entry does not load it. `@dawcore/spectrogram` (which carries the FFT, worker, and orchestrator) is a regular dependency of `@dawcore/react` and is installed with it.
 
 ### Basic Usage
 
 Put `<SpectrogramProvider>` inside `<WebAudioProvider>`, around the view, and set a track's `renderMode`:
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
-import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+import { SpectrogramProvider } from '@dawcore/react/spectrogram';
 
 function MyEditor() {
   const createAdapter = useToneAdapter();
@@ -68,10 +60,10 @@ Each track has a `renderMode` field:
 
 ### Optional UI
 
-Under a `SpectrogramProvider` the default track controls show a track menu on every audio track (not on MIDI tracks): radio buttons for the render mode (Waveform, Spectrogram, Both) and a "Spectrogram Settings..." entry that opens the settings dialog of that track. When the menu closes on Escape or after a choice, and when the dialog closes, the keyboard focus goes back to the menu button. In a control panel you compose yourself, the menu is the piece `<TrackMenuButton />` from `@waveform-playlist/browser/web-audio`, and a component of your own reaches the same two things through `useTrack()`:
+Under a `SpectrogramProvider` the default track controls show a track menu on every audio track (not on MIDI tracks): radio buttons for the render mode (Waveform, Spectrogram, Both) and a "Spectrogram Settings..." entry that opens the settings dialog of that track. When the menu closes on Escape or after a choice, and when the dialog closes, the keyboard focus goes back to the menu button. In a control panel you compose yourself, the menu is the piece `<TrackMenuButton />` from `@dawcore/react/web-audio`, and a component of your own reaches the same two things through `useTrack()`:
 
 ```tsx
-import { useTrack } from '@waveform-playlist/browser/web-audio';
+import { useTrack } from '@dawcore/react/web-audio';
 
 // Among the children of <WaveformTrackControls>
 function SpectrogramButtons() {
@@ -91,9 +83,9 @@ function SpectrogramButtons() {
 
 See [The Panel of a Track](/docs/react/guides/track-management#the-panel-of-a-track).
 
-The package also exports the two pieces the provider builds that UI from, for a menu or dialog of your own:
+The entry also exports the two pieces the provider builds that UI from, for a menu or dialog of your own:
 
-- `spectrogramMenuItems(options)` is a function, not a component (named `SpectrogramMenuItems` until #828): it takes `{ renderMode, onRenderModeChange, onOpenSettings, onClose? }` and returns an array of `TrackMenuItem` (the render-mode radios and the settings entry) for the `items` of `TrackMenu`. Both `TrackMenu` and the `TrackMenuItem` type are exports of `@waveform-playlist/ui-components`; the spectrogram package does not export the type. It has no colour-map items; the colour map is chosen in the settings dialog.
+- `spectrogramMenuItems(options)` is a function, not a component (named `SpectrogramMenuItems` until #828): it takes `{ renderMode, onRenderModeChange, onOpenSettings, onClose? }` and returns an array of `TrackMenuItem` (the render-mode radios and the settings entry) for the `items` of `TrackMenu`. Both `TrackMenu` and the `TrackMenuItem` type are exports of `@dawcore/react/ui`; the spectrogram entry does not export the type. It has no colour-map items; the colour map is chosen in the settings dialog.
 - `<SpectrogramSettingsModal open onClose config colorMap onApply sampleRate />` is the settings dialog (FFT size, frequency scale, gain, range and the rest). It reads no context: you pass the current `config` and `colorMap`, and `onApply` gets the `config` you passed with the fields the user changed on top (the others, `alpha` and the label colours included, are kept as they were) and the colour map (yours, unless the user picked a named one). A field set back to what the dialog showed for it (the default, for a field `config` does not have) is not a change and is not written. When nothing was changed, Apply only closes the dialog and `onApply` is not called. The optional `sampleRate` is what the Max Frequency field shows half of when `config` has no `maxFrequency`: the top the spectrogram is drawn to by default. An emptied Min Frequency, Max Frequency, Gain or Range means unset: the field is left out of the `config` that `onApply` gets, and in a track's config the provider's value counts, or the default without one. A `hopSize` in `config` that is none of the dialog's four overlap steps is shown as an option of its own ("300 (custom)") and kept until the user picks another or changes the FFT size.
 
 ## Web Components

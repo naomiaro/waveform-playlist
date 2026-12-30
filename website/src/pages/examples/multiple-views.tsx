@@ -58,8 +58,8 @@ export default function MultipleViewsExamplePage(): React.ReactElement {
               pointer, the other keeps the selection, the cursor or its centre
             </li>
             <li>
-              View 1 composed from the browser package's parts (<code>&lt;WaveformRoot&gt;</code>
-              ); view 2 built from ui-components' <code>WaveformFrame</code>,{' '}
+              View 1 composed from the view parts (<code>&lt;WaveformRoot&gt;</code>
+              ); view 2 built from <code>@dawcore/react/ui</code>: <code>WaveformFrame</code>,{' '}
               <code>SmartScale</code>, <code>SpectrogramChannel</code> and{' '}
               <code>PlayheadWithMarker</code>. It registers its scrolling element with{' '}
               <code>usePlaybackControls().registerScrollContainer</code>, and its spectrogram rows
