@@ -21,7 +21,6 @@ function makeAdapter(
     : { sampleRate: 48000, state: 'running', outputLatency }) as unknown as AudioContext;
   const adapter: PlayoutAdapter = {
     audioContext,
-    ppqn: 960,
     lookAhead,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
@@ -133,12 +132,12 @@ describe('EditorEngine.getAudibleTime', () => {
     engine.dispose();
   });
 
-  it('guards non-finite outputLatency', () => {
+  it('counts an outputLatency that is no latency as 0', () => {
     const { adapter, setPosition } = makeAdapter({ lookAhead: 0.1, outputLatency: NaN });
     const engine = new EditorEngine({ adapter });
     engine.play(1);
     setPosition(4);
-    expect(engine.getAudibleTime()).toBe(0);
+    expect(engine.getAudibleTime()).toBeCloseTo(3.9, 9);
     engine.dispose();
   });
 

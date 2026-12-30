@@ -17,7 +17,8 @@ beforeAll(async () => {
   };
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track-name');
 });
 

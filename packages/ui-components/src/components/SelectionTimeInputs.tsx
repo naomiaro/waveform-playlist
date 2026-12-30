@@ -9,6 +9,8 @@ export interface SelectionTimeInputsProps {
   /** How the two times are shown and parsed. Default: `hh:mm:ss.uuu`. */
   format?: TimeFormat;
   className?: string;
+  /** The message of a field whose text is not a time; see `TimeInput`. */
+  notATime?: string;
 }
 
 export const SelectionTimeInputs: React.FC<SelectionTimeInputsProps> = ({
@@ -17,6 +19,7 @@ export const SelectionTimeInputs: React.FC<SelectionTimeInputsProps> = ({
   onSelectionChange,
   format = 'hh:mm:ss.uuu',
   className,
+  notATime,
 }) => {
   // Generated: two of this component on one page must not share ids.
   const id = useId();
@@ -41,6 +44,7 @@ export const SelectionTimeInputs: React.FC<SelectionTimeInputsProps> = ({
         format={format}
         className="audio-start form-control mr-sm-2"
         onChange={handleStartChange}
+        notATime={notATime}
       />
       <TimeInput
         id={`${id}-end`}
@@ -49,6 +53,7 @@ export const SelectionTimeInputs: React.FC<SelectionTimeInputsProps> = ({
         format={format}
         className="audio-end form-control mr-sm-2"
         onChange={handleEndChange}
+        notATime={notATime}
       />
     </div>
   );

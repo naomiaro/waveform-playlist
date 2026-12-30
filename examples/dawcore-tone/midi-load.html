@@ -13,14 +13,13 @@
     }
     h1 { font-size: 1.2rem; margin-bottom: 16px; }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
       --daw-ruler-color: #c49a6c;
       --daw-ruler-background: #0f0f1a;
-      --daw-piano-roll-note-color: #2a7070;
-      --daw-piano-roll-selected-note-color: #3d9e9e;
+      --daw-piano-roll-note-color: #ffc47a;
       --daw-piano-roll-background: #1a1a2e;
       margin-bottom: 12px;
     }
@@ -38,6 +37,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore + Tone.js — Load a .mid file</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -59,10 +59,11 @@
     <daw-stop-button></daw-stop-button>
   </daw-transport>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { createToneAdapter } from '@waveform-playlist/playout';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
 
     const editor = document.getElementById('editor');
     editor.adapter = createToneAdapter({ ppqn: 960 });
@@ -81,10 +82,9 @@
     async function loadMidi(source) {
       try {
         const result = await editor.loadMidi(source);
-        addLog('loaded ' + result.trackIds.length + ' track(s); bpm=' + result.bpm.toFixed(1) + ' ts=' + result.timeSignature.join('/'));
-        // Apply tempo / time signature from the file (caller decides).
-        editor.bpm = result.bpm;
-        editor.timeSignature = result.timeSignature;
+        addLog('loaded ' + result.trackIds.length + ' track(s) of ' + result.durationBeats.toFixed(0) + ' beats; tempos in the file: ' + result.musicalTime.tempos.length);
+        // The first file gave the song its tempos and time signatures. One loaded
+        // beside other tracks follows theirs.
       } catch (err) {
         // Cancellation isn't a failure — surface it differently.
         if (err && err.name === 'AbortError') {
@@ -98,6 +98,7 @@
       }
     }
 
+    document.getElementById('load-url').addEventListener('keydown', ignoreHeldEnter);
     document.getElementById('load-url').addEventListener('click', () => {
       loadMidi('/media/midi/RedHotChiliPeppers-Otherside.mid');
     });
@@ -107,5 +108,6 @@
       if (file) loadMidi(file);
     });
   </script>
+</main>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import {
   Volume,
   Gain,
@@ -14,6 +15,8 @@ import { ToneTrack, ToneTrackOptions, type ClipInfo } from './ToneTrack';
 import { MidiToneTrack, MidiToneTrackOptions } from './MidiToneTrack';
 import type { PlayableTrack } from './MidiToneTrack';
 import { SoundFontToneTrack, SoundFontToneTrackOptions } from './SoundFontToneTrack';
+import type { SongLoop } from './songPlay';
+import { songTempo } from './songTempo';
 
 export type EffectsFunction = (
   masterGainNode: Volume,
@@ -28,19 +31,17 @@ export interface TonePlayoutOptions {
 }
 
 export class TonePlayout {
-  private tracks: Map<string, PlayableTrack> = new Map();
+  private tracks: Map<TrackId, PlayableTrack> = new Map();
   private masterVolume: Volume;
   private _masterTap: Gain;
   private isInitialized = false;
-  private soloedTracks: Set<string> = new Set();
+  private soloedTracks: Set<TrackId> = new Set();
   private manualMuteState: Map<string, boolean> = new Map();
   private effectsCleanup?: () => void;
   private onPlaybackCompleteCallback?: () => void;
-  private _completionEventId: number | null = null;
-  private _loopHandler: (() => void) | null = null;
-  private _loopEnabled = false;
-  private _loopStart = 0;
-  private _loopEnd = 0;
+  // The song on the Transport of the context this playout was made on.
+  private readonly _song = songTempo();
+  private _loop: SongLoop | null = null;
   private _masterChainNode: AudioNode | null = null;
 
   constructor(options: TonePlayoutOptions = {}) {
@@ -70,16 +71,13 @@ export class TonePlayout {
     }
   }
 
-  private clearCompletionEvent(): void {
-    if (this._completionEventId !== null) {
-      try {
-        getTransport().clear(this._completionEventId);
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] Error clearing Transport completion event:' + ' ' + String(err)
-        );
-      }
-      this._completionEventId = null;
+  private reportCompletion(): void {
+    try {
+      this.onPlaybackCompleteCallback?.();
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] Error in playback completion callback:' + ' ' + String(err)
+      );
     }
   }
 
@@ -141,21 +139,39 @@ export class TonePlayout {
     this.updateSoloMuting();
   }
 
-  removeTrack(trackId: string): void {
-    const track = this.tracks.get(trackId);
-    if (track) {
-      track.dispose();
-      this.tracks.delete(trackId);
-      this.manualMuteState.delete(trackId);
-      this.soloedTracks.delete(trackId);
-    }
+  /** Removes a track. The others sound again when it was the last one soloed. */
+  removeTrack(trackId: TrackId): void {
+    const wasSoloed = this.soloedTracks.has(trackId);
+    this.takeOutTrack(trackId);
+    if (wasSoloed) this.updateSoloMuting();
   }
 
-  getTrack(trackId: string): PlayableTrack | undefined {
+  /**
+   * Removes a track and leaves the muting of the others as it is, for a caller
+   * that builds the track again: a soloed one would let them sound in between.
+   * `applyInitialSoloState()` has to follow.
+   * @internal
+   */
+  takeOutTrack(trackId: TrackId): void {
+    this.tracks.get(trackId)?.dispose();
+    this.tracks.delete(trackId);
+    this.manualMuteState.delete(trackId);
+    this.soloedTracks.delete(trackId);
+  }
+
+  /**
+   * The ids of the tracks, and those a solo is held for without a track.
+   * @internal
+   */
+  heldTrackIds(): TrackId[] {
+    return [...this.tracks.keys(), ...this.soloedTracks];
+  }
+
+  getTrack(trackId: TrackId): PlayableTrack | undefined {
     return this.tracks.get(trackId);
   }
 
-  getTrackIds(): string[] {
+  getTrackIds(): TrackId[] {
     return [...this.tracks.keys()];
   }
 
@@ -167,7 +183,7 @@ export class TonePlayout {
    * throws (core's pan stage) before the clips are replaced.
    */
   replaceTrackClips(
-    trackId: string,
+    trackId: TrackId,
     newClips: ClipInfo[],
     newStartTime?: number,
     panLaw?: DecidedPanLaw
@@ -188,21 +204,21 @@ export class TonePlayout {
    * Call after adding/updating a track during active playback so clips that span
    * the current position produce audio immediately.
    */
-  resumeTrackMidPlayback(trackId: string): void {
+  resumeTrackMidPlayback(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
     if (!track) return;
-    const transport = getTransport();
-    if (transport.state !== 'started') return;
-    const context = getContext();
-    // Use audible position (transportOffset - lookAhead) so new sources
-    // overlap with remaining buffered audio for a seamless transition
-    const lookAhead = context.lookAhead ?? 0;
-    const audibleOffset = Math.max(0, transport.seconds - lookAhead);
-    track.startMidClipSources(audibleOffset, context.currentTime);
-    // Fades were last prepared at play(), before this track was added or
-    // swapped in — schedule its envelopes for the current cycle (no-op for
-    // MIDI tracks, whose prepareFades is empty).
-    track.prepareFades(context.currentTime, audibleOffset);
+    // From the audible position, so new sources overlap with remaining buffered
+    // audio for a seamless transition; what the Transport has yet to schedule
+    // is left to its events.
+    for (const { time, audible, scheduling, until } of this._song.stretches()) {
+      track.setScheduleGuardOffset(scheduling);
+      track.startMidClipSources(audible, time);
+      // Fades were last prepared at play(), before this track was added or
+      // swapped in — schedule its envelopes for the current cycle (no-op for
+      // MIDI tracks, whose prepareFades is empty).
+      track.prepareFades(time, audible);
+      if (until !== undefined) track.stopAllSources(until);
+    }
   }
 
   play(when?: number, offset?: number, duration?: number): void {
@@ -210,83 +226,34 @@ export class TonePlayout {
       throw new Error('[waveform-playlist] TonePlayout not initialized. Call init() first.');
     }
 
-    const startTime = when ?? now();
-    const transport = getTransport();
+    const time = when ?? now();
+    const seconds = offset ?? 0;
+    const eachTrack = (run: (track: PlayableTrack) => void) => this.tracks.forEach(run);
 
-    this.clearCompletionEvent();
-
-    const transportOffset = offset ?? 0;
-    this.tracks.forEach((track) => {
-      track.cancelFades();
-      track.prepareFades(startTime, transportOffset);
-    });
-
-    // Schedule duration-limited stop via Transport
-    if (duration !== undefined) {
-      this._completionEventId = transport.scheduleOnce(() => {
-        this._completionEventId = null;
-        try {
-          this.onPlaybackCompleteCallback?.();
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] Error in playback completion callback:' + ' ' + String(err)
-          );
-        }
-      }, transportOffset + duration);
-    }
-
-    // Start Transport — triggers schedule() callbacks for clips at/after offset
     try {
-      // Stop all active native sources before restarting to prevent layered audio.
-      // Native AudioBufferSourceNodes don't respond to Transport state changes.
-      if (transport.state !== 'stopped') {
-        transport.stop();
-      }
-      this.tracks.forEach((track) => track.stopAllSources());
-
-      // Set loop boundaries BEFORE enabling loop. _processTick checks
-      // `ticks >= _loopEnd` every tick; _loopEnd defaults to 0.
-      transport.loopStart = this._loopStart;
-      transport.loopEnd = this._loopEnd;
-      transport.loop = this._loopEnabled;
-
-      // Set schedule guard BEFORE transport.start(). Ghost ticks from stale
-      // Clock._lastUpdate can fire schedule callbacks at past positions;
-      // the guard suppresses callbacks for clips before the play offset
-      // (those are handled by startMidClipSources below).
-      this.tracks.forEach((track) => track.setScheduleGuardOffset(transportOffset));
-
-      if (offset !== undefined) {
-        transport.start(startTime, offset);
-      } else {
-        transport.start(startTime);
-      }
-
-      // Advance Clock._lastUpdate past the stop/start boundary.
-      //
-      // After stop/start cycles, _lastUpdate is stale (set by the previous
-      // context tick, before our stop/start). The next Clock._loop() processes
-      // ticks from [_lastUpdate, now()]. In the gap [_lastUpdate, startTime),
-      // the TickSource is still "started" from the PREVIOUS play cycle with
-      // its old tick offset. Those accumulated ticks can exceed _loopEnd,
-      // causing _processTick to wrap immediately to loopStart.
-      //
-      // By advancing _lastUpdate to startTime, we skip the stale range.
-      // The next Clock._loop() only processes [startTime, now()] — ticks
-      // from the current play cycle with the correct offset.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Tone.js private internal, see CLAUDE.md ghost tick fix
-      (transport as any)._clock._lastUpdate = startTime;
-
-      // Start sources for clips that span the current Transport position.
-      // Transport.schedule() only fires for clips at/after the offset;
-      // clips whose start time is before the offset need manual creation.
-      this.tracks.forEach((track) => {
-        track.startMidClipSources(transportOffset, startTime);
+      // Native sources do not respond to the Transport: those of a play that
+      // still runs would sound on.
+      eachTrack((track) => track.stopAllSources());
+      eachTrack((track) => track.cancelFades());
+      this._song.start(this, {
+        time,
+        seconds,
+        loop: this._loop,
+        end: duration === undefined ? undefined : seconds + duration,
+        onPass: (passTime, passSeconds) => this.startPass(passTime, passSeconds),
+        onStop: (stopTime) => eachTrack((track) => track.stopAllSources(stopTime)),
+        onEnd: () => this.reportCompletion(),
+      });
+      eachTrack((track) => {
+        track.prepareFades(time, seconds);
+        // What begins after the position is left to its event; the rest, the
+        // clips the position is inside of among them, is started here.
+        track.setScheduleGuardOffset(seconds);
+        track.startMidClipSources(seconds, time);
       });
     } catch (err) {
-      // Clean up scheduled events since Transport failed to start
-      this.clearCompletionEvent();
-      this.tracks.forEach((track) => track.cancelFades());
+      eachTrack((track) => track.cancelFades());
+      this._song.rest(this, seconds);
       console.warn(
         '[waveform-playlist] Transport.start() failed. Audio playback could not begin.' +
           ' ' +
@@ -296,39 +263,48 @@ export class TonePlayout {
     }
   }
 
+  /**
+   * The loop went back to `seconds` at the context time `time`, which is up to
+   * the lookahead after now. The pass that ends is heard until then, so nothing
+   * here acts before it: a clip that sounds keeps the gain node and the fades it
+   * has, and what is cancelled is not heard yet.
+   */
+  private startPass(time: number, seconds: number): void {
+    this.tracks.forEach((track) => {
+      try {
+        track.stopAllSources(time);
+        track.cancelFades();
+        track.setScheduleGuardOffset(seconds);
+        track.startMidClipSources(seconds, time);
+        track.prepareFades(time, seconds);
+      } catch (err) {
+        console.warn(
+          `[waveform-playlist] Error re-scheduling track "${track.id}" on loop:` + ' ' + String(err)
+        );
+      }
+    });
+  }
+
+  /**
+   * Moves the end of the play that runs (`undefined`: it has none). The sources
+   * play on untouched. An end that is already heard is reported now.
+   */
+  setPlayEnd(endTime?: number): void {
+    this._song.setEnd(this, endTime);
+  }
+
   pause(): void {
-    const transport = getTransport();
-    try {
-      transport.pause();
-    } catch (err) {
-      console.warn('[waveform-playlist] Transport.pause() failed:' + ' ' + String(err));
-    }
+    const position = this.getCurrentTime();
+    this.haltTransport('pause');
     // Native AudioBufferSourceNodes ignore Transport state changes —
     // they must be explicitly stopped.
     this.tracks.forEach((track) => track.stopAllSources());
     this.tracks.forEach((track) => track.cancelFades());
-    this.clearCompletionEvent();
+    this._song.rest(this, position);
   }
 
   stop(): void {
-    const transport = getTransport();
-    try {
-      transport.stop();
-    } catch (err) {
-      console.warn('[waveform-playlist] Transport.stop() failed:' + ' ' + String(err));
-    }
-    // Remove loop handler before stopping sources. Prevents any deferred
-    // loop event from creating new sources via startMidClipSources() after
-    // stopAllSources() runs. Defense-in-depth — setLoop(false) should
-    // already have removed it, but stop() must be self-contained.
-    if (this._loopHandler) {
-      try {
-        transport.off('loop', this._loopHandler);
-      } catch (err) {
-        console.warn('[waveform-playlist] Error removing loop handler:' + ' ' + String(err));
-      }
-      this._loopHandler = null;
-    }
+    this.haltTransport('stop');
     // Stop all native sources explicitly
     this.tracks.forEach((track) => {
       try {
@@ -348,7 +324,17 @@ export class TonePlayout {
         );
       }
     });
-    this.clearCompletionEvent();
+    this._song.rest(this, 0);
+  }
+
+  /** Pauses or stops the Transport, unless another playout plays on it. */
+  private haltTransport(how: 'pause' | 'stop'): void {
+    if (this._song.isPlayedByAnother(this)) return;
+    try {
+      getTransport()[how]();
+    } catch (err) {
+      console.warn(`[waveform-playlist] Transport.${how}() failed:` + ' ' + String(err));
+    }
   }
 
   setMasterGain(gain: number): void {
@@ -375,7 +361,7 @@ export class TonePlayout {
    * Insert an external chain on a track, PRE-FADER (#660): clips → input …
    * output → volume → pan → mute. The track wires both edges.
    */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void {
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void {
     const track = this.tracks.get(trackId);
     if (!track) {
       throw new Error('[waveform-playlist] connectTrackEffects: unknown track "' + trackId + '"');
@@ -392,7 +378,7 @@ export class TonePlayout {
   }
 
   /** Restore a track's direct connection. No-op for unknown or MIDI tracks. */
-  disconnectTrackEffects(trackId: string): void {
+  disconnectTrackEffects(trackId: TrackId): void {
     const track = this.tracks.get(trackId);
     if (track instanceof ToneTrack) {
       track.disconnectEffects();
@@ -434,17 +420,15 @@ export class TonePlayout {
     this._masterChainNode = null;
   }
 
-  setSolo(trackId: string, soloed: boolean): void {
-    const track = this.tracks.get(trackId);
-    if (track) {
-      track.setSolo(soloed);
-      if (soloed) {
-        this.soloedTracks.add(trackId);
-      } else {
-        this.soloedTracks.delete(trackId);
-      }
-      this.updateSoloMuting();
+  /** Also for an id with no track here: a soloed track with nothing to play keeps the others silent. */
+  setSolo(trackId: TrackId, soloed: boolean): void {
+    this.tracks.get(trackId)?.setSolo(soloed);
+    if (soloed) {
+      this.soloedTracks.add(trackId);
+    } else {
+      this.soloedTracks.delete(trackId);
     }
+    this.updateSoloMuting();
   }
 
   private updateSoloMuting(): void {
@@ -465,7 +449,7 @@ export class TonePlayout {
     });
   }
 
-  setMute(trackId: string, muted: boolean): void {
+  setMute(trackId: TrackId, muted: boolean): void {
     const track = this.tracks.get(trackId);
     if (track) {
       this.manualMuteState.set(trackId, muted);
@@ -476,68 +460,18 @@ export class TonePlayout {
     }
   }
 
+  /** The loop of this playout's plays, the one that runs included. */
   setLoop(enabled: boolean, loopStart: number, loopEnd: number): void {
-    // Update cached state first — play() uses these values to configure
-    // the Transport on next start, so they must reflect the caller's intent
-    // regardless of whether Transport property setting succeeds.
-    this._loopEnabled = enabled;
-    this._loopStart = loopStart;
-    this._loopEnd = loopEnd;
-
-    const transport = getTransport();
-    try {
-      // Set boundaries BEFORE enabling loop. Tone.js's _processTick checks
-      // `ticks >= _loopEnd` on every tick. If we set transport.loop = true
-      // first, a tick could fire before loopEnd is updated, seeing the stale
-      // _loopEnd value (0 from Transport default) and wrapping immediately.
-      transport.loopStart = loopStart;
-      transport.loopEnd = loopEnd;
-      transport.loop = enabled;
-    } catch (err) {
-      console.warn('[waveform-playlist] Error configuring Transport loop:' + ' ' + String(err));
-      return;
-    }
-
-    if (enabled && !this._loopHandler) {
-      this._loopHandler = () => {
-        // On loop boundary: stop old sources, re-schedule fades, start mid-clip sources.
-        // Event ordering in Transport's tick processing (Tone.js 15.x _processTick):
-        //   loopEnd → ticks reset → loopStart → loop → forEachAtTime(ticks)
-        // Our loop handler fires BEFORE schedule callbacks, so:
-        // 1. stopAllSources + cancelFades — clean slate
-        // 2. startMidClipSources — for clips spanning loopStart boundary
-        // 3. prepareFades — fresh fade envelopes
-        // Then Transport fires schedule callbacks for clips at/after loopStart.
-        const currentTime = now();
-        this.tracks.forEach((track) => {
-          try {
-            track.stopAllSources();
-            track.cancelFades();
-            track.setScheduleGuardOffset(this._loopStart);
-            track.startMidClipSources(this._loopStart, currentTime);
-            track.prepareFades(currentTime, this._loopStart);
-          } catch (err) {
-            console.warn(
-              `[waveform-playlist] Error re-scheduling track "${track.id}" on loop:` +
-                ' ' +
-                String(err)
-            );
-          }
-        });
-      };
-      transport.on('loop', this._loopHandler);
-    } else if (!enabled && this._loopHandler) {
-      transport.off('loop', this._loopHandler);
-      this._loopHandler = null;
-    }
+    this._loop = enabled ? { start: loopStart, end: loopEnd } : null;
+    this._song.setLoop(this, this._loop);
   }
 
   getCurrentTime(): number {
-    return getTransport().seconds;
+    return this._song.position(this);
   }
 
   seekTo(time: number): void {
-    getTransport().seconds = time;
+    this._song.rest(this, time);
   }
 
   dispose(): void {
@@ -563,6 +497,7 @@ export class TonePlayout {
       }
     });
     this.tracks.clear();
+    this._song.letGo(this);
 
     if (this.effectsCleanup) {
       try {

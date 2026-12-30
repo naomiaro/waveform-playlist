@@ -7,10 +7,12 @@
  * Tone.Offline's, so non-WAM exports behave exactly as before. Unlike
  * upstream, the previous global context is restored in a finally block, so a
  * failed graph build can't leave the offline context installed as the app's
- * global context.
+ * global context. The clock is playout's `ExportOfflineContext`'s, which a hidden tab
+ * does not slow down.
  */
-import { getContext, setContext, OfflineContext } from 'tone';
-import { isNativeGlobalContext } from '@waveform-playlist/playout';
+import { getContext, setContext, type OfflineContext } from 'tone';
+import { createExportOfflineContext } from '@waveform-playlist/playout';
+import { readyToRender } from './beforeRender';
 
 /** Builds the offline graph. Runs while `context` is the global Tone context. */
 export type OfflineBuildCallback = (context: OfflineContext) => Promise<void> | void;
@@ -40,15 +42,8 @@ async function renderToneOfflineSerial(
   channels: number,
   sampleRate: number
 ): Promise<AudioBuffer> {
-  const offlineContext = isNativeGlobalContext()
-    ? new OfflineContext(
-        new OfflineAudioContext({
-          numberOfChannels: channels,
-          length: Math.round(duration * sampleRate),
-          sampleRate,
-        })
-      )
-    : new OfflineContext(channels, duration, sampleRate);
+  const frames = Math.round(duration * sampleRate);
+  const offlineContext = createExportOfflineContext(channels, frames, sampleRate);
 
   const previousContext = getContext();
   setContext(offlineContext);
@@ -58,10 +53,6 @@ async function renderToneOfflineSerial(
     setContext(previousContext);
   }
 
-  const toneBuffer = await offlineContext.render();
-  const audioBuffer = toneBuffer.get();
-  if (!audioBuffer) {
-    throw new Error('Offline rendering produced no audio buffer');
-  }
-  return audioBuffer;
+  await readyToRender(offlineContext.rawContext);
+  return offlineContext.renderAudio(frames / sampleRate);
 }

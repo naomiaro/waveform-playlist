@@ -205,6 +205,12 @@ describe('extractPeaks', () => {
 // makeMono
 // ============================================================
 describe('makeMono', () => {
+  it('gives one empty channel for no channels (it threw before core mixed them)', () => {
+    const result = makeMono([], 16);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(new Int16Array(0));
+  });
+
   it('should average stereo peaks into mono', () => {
     // 2 peaks each channel, interleaved [min, max, min, max]
     const ch1 = new Int16Array([100, 200, -50, 150]);

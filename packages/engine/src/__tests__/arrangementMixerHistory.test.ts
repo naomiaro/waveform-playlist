@@ -15,11 +15,7 @@ import { sampleClip, toSamples } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {
@@ -48,7 +44,7 @@ function setup() {
 }
 
 function startOf(arrangement: Arrangement, clipId: string): number | undefined {
-  const found = arrangement.getClipBounds('A', clipId);
+  const found = arrangement.getClipBounds(clipId);
   return toSamples(found?.start, SAMPLE_RATE);
 }
 
@@ -143,7 +139,7 @@ describe('a saved state holds the mix', () => {
   it('abort takes back a mixer change made inside the transaction', () => {
     const { arrangement, changes } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.2);
     const moved = arrangement.getTracks();
     const mixed = arrangement.getMixer();
@@ -171,7 +167,7 @@ describe('a saved state holds the mix', () => {
   it('an undo of a move that came with a mix change brings both back in one change', () => {
     const { arrangement, changes } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackMute('B', true);
     arrangement.commitTransaction();
     const { tracksVersion, mixerVersion } = arrangement;
@@ -188,7 +184,7 @@ describe('a saved state holds the mix', () => {
 
   it('an undo of a move without a mix change leaves mixerVersion and the Map as they were', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     const mixer = arrangement.getMixer();
     const { mixerVersion } = arrangement;
     arrangement.undo();

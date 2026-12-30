@@ -444,12 +444,12 @@ describe('the selection is played, and setting it moves the cursor', () => {
     expect(probe.animation.currentTime).toBe(2);
   });
 
-  it('a range set during playback restarts as selection playback', async () => {
+  it('a range set during playback moves it there, as selection playback', async () => {
     const { playout } = await mount();
     await playing(playout(), 0, 1);
 
     await act(async () => probe.controls.setSelection(3, 4));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 3);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(3);
     expect(probe.animation.isPlaying).toBe(true);
 
     playout().time = 4;
@@ -466,7 +466,7 @@ describe('the selection is played, and setting it moves the cursor', () => {
     });
 
     await act(async () => probe.controls.setSelection(6, 6));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 6);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(6);
     playout().time = 7;
     await runFrame();
     expect(probe.animation.isPlaying).toBe(true);
@@ -511,9 +511,9 @@ describe('the drag in the MediaElement view', () => {
   it('a drag shorter than a tenth of a second is a click: nothing stays selected', async () => {
     await mount({ playlist: true });
     await press(100);
-    await moveTo(102);
-    expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2.04 });
-    await release(102);
+    await moveTo(104);
+    expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2.08 });
+    await release(104);
     expect(probe.selection).toEqual({ selectionStart: 2, selectionEnd: 2 });
     expect(probe.animation.currentTime).toBe(2);
   });
@@ -521,12 +521,12 @@ describe('the drag in the MediaElement view', () => {
   it('while playing: the press changes nothing, the drag is previewed, the release selects the range and plays it', async () => {
     const { playout } = await mount({ playlist: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
     const selectionBefore = probe.selection;
     const highlights = () => document.querySelectorAll('[data-selection]').length;
 
     await press(250);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
     expect(probe.selection).toEqual(selectionBefore);
     expect(highlights()).toBe(0);
 
@@ -534,51 +534,48 @@ describe('the drag in the MediaElement view', () => {
     // Drawn, and not the selection yet: playback has not been touched.
     expect(highlights()).toBe(1);
     expect(probe.selection).toEqual(selectionBefore);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
 
     await release(350);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 7 });
     expect(highlights()).toBe(1);
     expect(probe.animation.isPlaying).toBe(true);
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
   });
 
   it('while playing: a click moves playback there on the release, not on the press', async () => {
     const { playout } = await mount({ playlist: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
 
     await press(250);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
     await release(250);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
     expect(probe.animation.isPlaying).toBe(true);
   });
 
   it('while playing with automatic scroll on: no range is drawn, and the release seeks once to the press', async () => {
     const { playout } = await mount({ playlist: true, automaticScroll: true });
     await playing(playout(), 0, 1);
-    const playsBefore = playout().play.mock.calls.length;
+    playout().seekTo.mockClear();
 
     await press(250);
     await moveTo(350);
     expect(document.querySelectorAll('[data-selection]').length).toBe(0);
-    expect(playout().play.mock.calls.length).toBe(playsBefore);
+    expect(playout().seekTo).not.toHaveBeenCalled();
 
     await release(350);
     expect(probe.selection).toEqual({ selectionStart: 5, selectionEnd: 5 });
     expect(document.querySelectorAll('[data-selection]').length).toBe(0);
-    expect(playout().play.mock.calls.length).toBe(playsBefore + 1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(5);
     expect(probe.animation.isPlaying).toBe(true);
   });
 });
 
 describe('seekTo', () => {
-  it('while playing restarts playback at the position, so fades are scheduled again', async () => {
+  it('while playing moves the play, which is not started again', async () => {
     const { playout } = await mount();
     await playing(playout(), 0, 1);
     playout().play.mockClear();
@@ -586,13 +583,12 @@ describe('seekTo', () => {
 
     await act(async () => probe.controls.seekTo(6));
 
-    expect(playout().play).toHaveBeenCalledTimes(1);
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 6);
-    expect(playout().seekTo).not.toHaveBeenCalled();
+    expect(playout().seekTo).toHaveBeenCalledExactlyOnceWith(6);
+    expect(playout().play).not.toHaveBeenCalled();
     expect(probe.animation.isPlaying).toBe(true);
     expect(probe.animation.currentTime).toBe(6);
 
-    // It is a new play: Stop returns here, and the old end is gone.
+    // Stop returns here, and the old end is gone.
     await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(6);
   });
@@ -699,7 +695,7 @@ describe('Play before the player exists is queued', () => {
   it('starts when the player arrives; isPlaying stays false until then', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     expect(probe.animation.isPlaying).toBe(false);
     expect(playout().play).not.toHaveBeenCalled();
@@ -717,7 +713,7 @@ describe('Play before the player exists is queued', () => {
   it('a queued range keeps its end, and returns to its start there', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1, 2);
+      void probe.controls.play(1, 2);
     });
     await deliver();
     playout().time = 2.9;
@@ -732,7 +728,7 @@ describe('Play before the player exists is queued', () => {
   it.each(['stop', 'pause'] as const)('%s cancels it', async (action) => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => probe.controls[action]());
     // The cancelled play had moved the cursor to its start: the state shows
@@ -747,7 +743,7 @@ describe('Play before the player exists is queued', () => {
   it('new audio drops it', async () => {
     const { playout, deliver, changeTrack } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await changeTrack(OTHER_TRACK);
     await deliver();
@@ -759,11 +755,17 @@ describe('Play before the player exists is queued', () => {
   it('is not queued when the player failed to arrive', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const onError = vi.fn();
+    const onPlayRefused = vi.fn();
     const createPlayout = (() => {
       throw new Error('no engine');
     }) as unknown as () => MediaElementPlayout;
     render(
-      <MediaElementProvider track={TRACK} createPlayout={createPlayout} onError={onError}>
+      <MediaElementProvider
+        track={TRACK}
+        createPlayout={createPlayout}
+        onError={onError}
+        onPlayRefused={onPlayRefused}
+      >
         <ProbeChild />
       </MediaElementProvider>
     );
@@ -771,8 +773,9 @@ describe('Play before the player exists is queued', () => {
     await act(async () => {
       await probe.controls.play(3);
     });
-    // Nothing will ever start it: the cursor is left alone.
-    expect(probe.animation.currentTimeRef.current).toBe(0);
+    // Nothing will ever start it: it is refused, as under WebAudioProvider.
+    expect(onPlayRefused).toHaveBeenCalledTimes(1);
+    expect(probe.animation.currentTimeRef.current).toBe(3);
     expect(probe.animation.isPlaying).toBe(false);
   });
 });
@@ -911,6 +914,67 @@ describe('what counts as playing the selection', () => {
   });
 });
 
+describe('new audio clears the selection (#1298)', () => {
+  const NONE = { selectionStart: 0, selectionEnd: 0 };
+
+  it.each([
+    ['shorter audio', { source: 'other.mp3', waveformData: waveform(20), name: 'Other' }],
+    ['another encoding of the same recording', { ...TRACK, source: 'other.mp3' }],
+    ['another waveform data', { ...TRACK, waveformData: waveform(LENGTH) }],
+  ])('%s: nothing is selected, and Play plays from 0 with no end', async (_name, track) => {
+    const { playout, changeTrack } = await mount({ playlist: true });
+    await act(async () => probe.controls.setSelection(4, 6));
+    expect(document.querySelectorAll('[data-selection]')).toHaveLength(1);
+
+    await changeTrack(track);
+    expect(probe.selection).toEqual(NONE);
+    expect(document.querySelectorAll('[data-selection]')).toHaveLength(0);
+    await act(async () => probe.controls.play());
+    expect(playout().play).toHaveBeenLastCalledWith(undefined, 0);
+    await act(async () => probe.controls.stop());
+
+    // The same range again is a new selection, inside this audio.
+    const length = track.waveformData.duration;
+    await act(async () => probe.controls.setSelection(4, 6));
+    expect(probe.selection).toEqual({
+      selectionStart: Math.min(4, length),
+      selectionEnd: Math.min(6, length),
+    });
+  });
+
+  it('the same audio in a new player keeps it', async () => {
+    const { changeTrack } = await mount();
+    await act(async () => probe.controls.setSelection(4, 6));
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    expect(probe.selection).toEqual({ selectionStart: 4, selectionEnd: 6 });
+  });
+
+  it("one that a child's effect sets for the new audio is kept, with its cursor", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const createPlayout = (() => createFakePlayout()) as unknown as () => MediaElementPlayout;
+    const Restore: React.FC<{ source: string }> = ({ source }) => {
+      const { setSelection } = usePlaybackControls();
+      React.useEffect(() => {
+        if (source === OTHER_TRACK.source) setSelection(1, 3);
+      }, [setSelection, source]);
+      return null;
+    };
+    const tree = (track: typeof TRACK) => (
+      <MediaElementProvider track={track} createPlayout={createPlayout}>
+        <ProbeChild />
+        <Restore source={track.source} />
+      </MediaElementProvider>
+    );
+    const view = render(tree(TRACK));
+    await act(async () => {});
+    await act(async () => probe.controls.setSelection(4, 6));
+    view.rerender(tree(OTHER_TRACK));
+    await act(async () => {});
+    expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 3 });
+    expect(probe.animation.currentTime).toBe(1);
+  });
+});
+
 describe('setSelection, the remaining cases', () => {
   it('while stopped it is the new resting place: Stop does not go back to an old play start', async () => {
     const { playout } = await mount();
@@ -942,7 +1006,7 @@ describe('a queued play follows what happens before the player arrives', () => {
   it('a seek re-points it and drops its end', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1, 2);
+      void probe.controls.play(1, 2);
     });
     await act(async () => probe.controls.seekTo(4));
     await deliver();
@@ -955,7 +1019,7 @@ describe('a queued play follows what happens before the player arrives', () => {
   it('a selection re-points it and gives it the selection end', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1);
+      void probe.controls.play(1);
     });
     await act(async () => probe.controls.setSelection(3, 4));
     await deliver();
@@ -966,14 +1030,14 @@ describe('a queued play follows what happens before the player arrives', () => {
     expect(probe.animation.currentTime).toBe(3);
   });
 
-  it('once started it is no longer queued: a seek restarts the running play', async () => {
+  it('once started it is no longer queued: a seek moves the running play', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(1);
+      void probe.controls.play(1);
     });
     await deliver();
     await act(async () => probe.controls.seekTo(5));
-    expect(playout().play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(playout().seekTo).toHaveBeenLastCalledWith(5);
   });
 });
 
@@ -1027,10 +1091,10 @@ describe('a hidden tab: no animation frames, the media element still reports its
     expect(probe.animation.isPlaying).toBe(true);
   });
 
-  it('while not playing it only keeps the cursor ref current', async () => {
+  it('while not playing it changes nothing: the cursor is where it was put', async () => {
     const { playout } = await mount({ annotationList: { annotations: ANNOTATIONS } });
     await act(async () => playout().emit('timeupdate', 2.5));
-    expect(probe.animation.currentTimeRef.current).toBe(2.5);
+    expect(probe.animation.currentTimeRef.current).toBe(0);
     expect(probe.state).toEqual({ activeAnnotationId: null, playingAnnotationId: null });
     expect(playout().pause).not.toHaveBeenCalled();
   });
@@ -1066,7 +1130,7 @@ describe('players that are gone', () => {
     const view = render(tree(TRACK));
     await act(async () => {});
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => fail(new Error('no engine')));
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -1258,7 +1322,7 @@ describe('review round 1 (#782)', () => {
     const onPlayRefused = vi.fn();
     const { playout, deliver } = await mount({ holdPlayer: true, onError, onPlayRefused });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await deliver();
     expect(probe.animation.isPlaying).toBe(true);
@@ -1388,7 +1452,7 @@ describe('review round 2 (#782)', () => {
     await act(async () => probe.controls.setSelection(2, 5));
     // Resume part-way: the cursor is at 3.5, the selection starts at 2.
     await act(async () => {
-      await probe.controls.play(3.5, 1.5);
+      void probe.controls.play(3.5, 1.5);
     });
     await changeTrack({ ...TRACK, name: 'Renamed' });
     await deliver();
@@ -1404,7 +1468,7 @@ describe('review round 2 (#782)', () => {
   it('Stop while a play is queued cancels it and leaves cursor and state at its start', async () => {
     const { playout, deliver } = await mount({ holdPlayer: true });
     await act(async () => {
-      await probe.controls.play(3);
+      void probe.controls.play(3);
     });
     await act(async () => probe.controls.stop());
     expect(probe.animation.currentTime).toBe(3);
@@ -1474,6 +1538,16 @@ describe('review round 2 (#782)', () => {
     await playing(playout(), 1, 4);
     await changeTrack({ ...TRACK, name: 'Renamed' });
     expect(probe.phase).toBe('stopped');
+  });
+
+  it('a seek after the player was replaced during playback starts nothing', async () => {
+    const { playout, changeTrack } = await mount();
+    await playing(playout(), 1, 4);
+    await changeTrack({ ...TRACK, name: 'Renamed' });
+    await act(async () => probe.controls.seekTo(6));
+    expect(playout().play).not.toHaveBeenCalled();
+    expect(probe.phase).toBe('stopped');
+    expect(probe.animation.currentTime).toBe(6);
   });
 
   it('a pause, then new audio: stopped (#726)', async () => {

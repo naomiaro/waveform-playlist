@@ -8,16 +8,28 @@ import { test, expect } from '@playwright/test';
 async function playbackSpeed(page: import('@playwright/test').Page): Promise<number> {
   return page.evaluate(async () => {
     const element = document.querySelector('[aria-label="Audio position"]');
-    const read = () => {
-      const [hours, minutes, rest] = (element?.textContent ?? '').split(':');
-      return {
-        position: Number(hours) * 3600 + Number(minutes) * 60 + Number(rest),
-        clock: performance.now() / 1000,
-      };
-    };
-    const before = read();
+    // Read as the text changes: on a loaded machine the page can go a second
+    // without a frame, and the text is then older than the clock.
+    const nextReading = () =>
+      new Promise<{ position: number; clock: number }>((resolve, reject) => {
+        const observer = new MutationObserver(() => {
+          clearTimeout(limit);
+          observer.disconnect();
+          const [hours, minutes, rest] = (element?.textContent ?? '').split(':');
+          resolve({
+            position: Number(hours) * 3600 + Number(minutes) * 60 + Number(rest),
+            clock: performance.now() / 1000,
+          });
+        });
+        const limit = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error('The time readout has not changed for 10 s: is it playing?'));
+        }, 10000);
+        observer.observe(element!, { childList: true, characterData: true, subtree: true });
+      });
+    const before = await nextReading();
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    const after = read();
+    const after = await nextReading();
     return (after.position - before.position) / (after.clock - before.clock);
   });
 }
@@ -37,6 +49,123 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/media-element`);
     await page.waitForSelector('h1:has-text("Media Element")', { timeout: 30000 });
+  });
+
+  // A media key, or the page on the element. `<daw-player>`: dawcore-player.spec.ts.
+  test.describe('Played and paused on the audio element (#1341)', () => {
+    type Made = { __audio: { element: HTMLAudioElement; context: BaseAudioContext | null }[] };
+
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        const made: Made['__audio'] = [];
+        Object.assign(window, { __audio: made });
+        const Native = window.Audio;
+        window.Audio = function (src?: string) {
+          const element = new Native(src);
+          made.push({ element, context: null });
+          return element;
+        } as unknown as typeof Audio;
+        const createSource = AudioContext.prototype.createMediaElementSource;
+        AudioContext.prototype.createMediaElementSource = function (element) {
+          for (const entry of made) if (entry.element === element) entry.context = this;
+          return createSource.call(this, element);
+        };
+      });
+      await page.reload();
+    });
+
+    const position = (page: import('@playwright/test').Page) =>
+      page.evaluate(() =>
+        Math.max(...(window as unknown as Made).__audio.map(({ element }) => element.currentTime))
+      );
+    /** On the element that has played. */
+    const onElement = (page: import('@playwright/test').Page, call: 'pause' | 'play') =>
+      page.evaluate((name) => {
+        const { __audio } = window as unknown as Made;
+        void __audio.find(({ element }) => element.currentTime > 0)!.element[name]();
+      }, call);
+
+    test('is followed: the button, the readout and Stop', async ({ page }) => {
+      const button = page.locator('button', { hasText: /^(Play|Pause)$/ }).first();
+      await expect(button).toHaveText('Play');
+      await button.click();
+      await expect.poll(() => position(page)).toBeGreaterThan(0.3);
+
+      await onElement(page, 'pause');
+      await expect(button).toHaveText('Play');
+      const paused = await position(page);
+      await onElement(page, 'play');
+      await expect(button).toHaveText('Pause');
+      // Carried on from there, and the readout runs with it.
+      await expect.poll(() => position(page)).toBeGreaterThan(paused + 0.3);
+      expect(await playbackSpeed(page)).toBeGreaterThan(0.5);
+      // The provider's own pause, then a play from outside, and its Stop.
+      await button.click();
+      await expect(button).toHaveText('Play');
+      await onElement(page, 'play');
+      await expect(button).toHaveText('Pause');
+      await page
+        .locator('button', { hasText: /^Stop$/ })
+        .first()
+        .click();
+      await expect(button).toHaveText('Play');
+      const stopped = await position(page);
+      await page.waitForTimeout(300);
+      expect(await position(page)).toBe(stopped);
+    });
+
+    test('a paused selection played on stops at its end, as with the Play button', async ({
+      page,
+    }) => {
+      const container = page.locator('[data-scroll-container]').first();
+      await expect(container.locator('canvas').first()).toBeVisible({ timeout: 30000 });
+      const button = page.locator('button', { hasText: /^(Play|Pause)$/ }).first();
+      await expect(button).toHaveText('Play');
+      const box = (await container.boundingBox())!;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + 40, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 120, y, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator('[data-selection]').first()).toBeVisible();
+
+      await button.click();
+      await expect.poll(() => position(page)).toBeGreaterThan(0);
+      const start = await position(page);
+      await page.waitForTimeout(300);
+      await onElement(page, 'pause');
+      await expect(button).toHaveText('Play');
+      await onElement(page, 'play');
+      await expect(button).toHaveText('Pause');
+      // Its end is reached without a press, and the cursor is back at its start.
+      await expect(button).toHaveText('Play', { timeout: 15000 });
+      expect(await position(page)).toBeLessThanOrEqual(start);
+      await page.waitForTimeout(300);
+      expect(await position(page)).toBeLessThanOrEqual(start);
+    });
+
+    test('a play while the audio context is suspended has it resumed', async ({ page }) => {
+      const heard = () =>
+        page.evaluate(() => {
+          const { __audio } = window as unknown as Made;
+          const routed = __audio.find(({ context }) => context !== null);
+          return {
+            context: routed?.context?.state,
+            isMoving: (routed?.element.currentTime ?? 0) > 0.2,
+          };
+        });
+      await expect(page.locator('button', { hasText: /^Play$/ }).first()).toBeVisible();
+      await expect.poll(async () => (await heard()).context).toBeDefined();
+      // A click elsewhere on the page allows sound.
+      await page.locator('h1').first().click();
+      await page.evaluate(async () => {
+        const { __audio } = window as unknown as Made;
+        const { element, context } = __audio.find((entry) => entry.context !== null)!;
+        await (context as AudioContext).suspend();
+        void element.play().catch(() => {});
+      });
+      await expect.poll(heard).toEqual({ context: 'running', isMoving: true });
+    });
   });
 
   test.describe('Selection', () => {
@@ -552,36 +681,36 @@ test.describe('Media Element Example', { tag: ['@react', '@media-element'] }, ()
       await page.mouse.move(box!.x + 160, y, { steps: 5 });
       await page.mouse.up();
 
-      // At rest with a range highlighted there is no playhead (#688, part 3:
-      // the same rule as the multitrack view). The cursor is at the start of
-      // the range all the same.
+      // At rest with a range highlighted the playhead is at its start (the same
+      // rule as the multitrack view and <daw-editor>).
       const selection = player.locator('[data-selection]');
       await expect(selection).toHaveCount(1);
-      await expect(playhead).toHaveCount(0);
+      await expect(playhead).toHaveCount(1);
       const selectionLeft = () => selection.evaluate((el) => (el as HTMLElement).offsetLeft);
       let startX = 0;
       await expect(async () => {
         startX = await selectionLeft();
         expect(Math.abs(startX - 100)).toBeLessThanOrEqual(2);
+        expect(Math.abs((await playheadX()) - startX)).toBeLessThanOrEqual(1);
       }).toPass({ timeout: 5000 });
       const startText = await position.textContent();
       expect(startText).not.toBe('00:00:00.000');
 
-      // During playback the playhead is shown and moves through the range.
+      // During playback the playhead moves through the range.
       await toggle.click();
-      await expect(playhead).toHaveCount(1);
       await expect(async () => {
         expect(await playheadX()).toBeGreaterThan(startX + 5);
       }).toPass({ timeout: 10000 });
 
-      // It stops by itself at the end of the range: the toggle is named Play again, the
-      // playhead is hidden again, and the cursor is back at the start of the
-      // selection, not at its end.
+      // It stops by itself at the end of the range: the toggle is named Play again, and the
+      // cursor and the playhead are back at the start of the selection, not at its end.
       await expect(toggle).toHaveAccessibleName('Play', { timeout: 15000 });
-      await expect(playhead).toHaveCount(0);
+      await expect(async () => {
+        expect(Math.abs((await playheadX()) - startX)).toBeLessThanOrEqual(1);
+      }).toPass({ timeout: 5000 });
       await expect(position).toHaveText(startText ?? '');
 
-      // A click collapses the selection: the playhead is back, where the click was.
+      // A click collapses the selection: the playhead is where the click was.
       await page.mouse.click(box!.x + 240, y);
       await expect(selection).toHaveCount(0);
       await expect(playhead).toHaveCount(1);

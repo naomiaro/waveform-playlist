@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Track } from '@waveform-playlist/core';
 
-// Capture Part instances so tests can invoke the scheduled callback directly,
-// and created GainNodes so tests can inspect the scheduled envelope automation.
-const { mockPartInstances, createdGainNodes, mockRawContext } = vi.hoisted(() => {
+// Capture created GainNodes so tests can inspect the scheduled envelope automation.
+const { createdGainNodes, mockRawContext } = vi.hoisted(() => {
   const createdGainNodes: Array<{
     gain: {
       value: number;
@@ -43,12 +42,6 @@ const { mockPartInstances, createdGainNodes, mockRawContext } = vi.hoisted(() =>
     })),
   };
   return {
-    mockPartInstances: [] as Array<{
-      callback: (time: number, event: unknown) => void;
-      events: unknown[];
-      start: ReturnType<typeof vi.fn>;
-      dispose: ReturnType<typeof vi.fn>;
-    }>,
     createdGainNodes,
     mockRawContext,
   };
@@ -68,6 +61,7 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
@@ -91,14 +85,6 @@ vi.mock('tone', () => ({
       input: { gain: { setValueAtTime: vi.fn() } },
     };
   }),
-  Part: vi.fn().mockImplementation(function (
-    callback: (time: number, event: unknown) => void,
-    events: unknown[]
-  ) {
-    const instance = { callback, events, start: vi.fn(), dispose: vi.fn() };
-    mockPartInstances.push(instance);
-    return instance;
-  }),
   getDestination: vi.fn(() => ({})),
   getContext: vi.fn(() => ({ rawContext: mockRawContext })),
   ToneAudioNode: vi.fn(),
@@ -106,6 +92,8 @@ vi.mock('tone', () => ({
 
 import { SoundFontToneTrack, envelopeValueAt } from '../SoundFontToneTrack';
 import type { SoundFontCache } from '../SoundFontCache';
+import { song } from './helpers/fakeSong';
+import { timed } from './helpers/notes';
 
 function makeTrack(id = 'sf1'): Track {
   return {
@@ -120,16 +108,15 @@ function makeTrack(id = 'sf1'): Track {
   };
 }
 
-describe('SoundFontToneTrack Part callback', () => {
+describe('SoundFontToneTrack events', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
   });
 
   it('a throwing triggerNote does not escape into the Transport tick chain', () => {
-    // Nothing in Tone.js catches a throw from a Part callback
-    // (ToneEvent._tick → Transport._processTick → Clock._loop are all
-    // unguarded) — an escape aborts every other same-tick event across
+    // Nothing in Tone.js catches a throw from an event's callback
+    // (Transport._processTick and Clock._loop are unguarded) — an escape aborts every other same-tick event across
     // ALL tracks. The callback must contain its own failures.
     const throwingCache = {
       isLoaded: true,
@@ -143,21 +130,18 @@ describe('SoundFontToneTrack Part callback', () => {
     new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
           startTime: 0,
           duration: 1,
-          offset: 0,
         },
       ],
       track: makeTrack(),
       soundFontCache: throwingCache,
     });
 
-    expect(mockPartInstances).toHaveLength(1);
-    const part = mockPartInstances[0];
-    expect(part.events).toHaveLength(1);
+    expect(song.events).toHaveLength(1);
 
-    expect(() => part.callback(0.1, part.events[0])).not.toThrow();
+    expect(() => song.events[0].callback(0.1)).not.toThrow();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('SoundFont note'));
 
     warnSpy.mockRestore();
@@ -173,21 +157,18 @@ describe('SoundFontToneTrack Part callback', () => {
     } as unknown as SoundFontCache;
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const clip = {
-      notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+      notes: [timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
       startTime: 0,
       duration: 1,
-      offset: 0,
     };
 
     new SoundFontToneTrack({ clips: [clip], track: makeTrack('sf-a'), soundFontCache: nullCache });
-    const p1 = mockPartInstances[0];
-    p1.callback(0.1, p1.events[0]);
+    song.events[0].callback(0.1);
     const warnsAfterFirst = warnSpy.mock.calls.length;
     expect(warnsAfterFirst).toBeGreaterThan(0);
 
     new SoundFontToneTrack({ clips: [clip], track: makeTrack('sf-b'), soundFontCache: nullCache });
-    const p2 = mockPartInstances[1];
-    p2.callback(0.1, p2.events[0]);
+    song.events[1].callback(0.1);
 
     expect(warnSpy.mock.calls.length).toBeGreaterThan(warnsAfterFirst);
     warnSpy.mockRestore();
@@ -239,7 +220,7 @@ describe('envelopeValueAt', () => {
 describe('note-off envelope scheduling (truncated AHD — no click)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
     createdGainNodes.length = 0;
   });
 
@@ -267,17 +248,15 @@ describe('note-off envelope scheduling (truncated AHD — no click)', () => {
     new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0, duration, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0, duration, velocity: 0.8 })],
           startTime: 0,
           duration: Math.max(3, duration + 0.5),
-          offset: 0,
         },
       ],
       track: makeTrack(),
       soundFontCache: cache,
     });
-    const part = mockPartInstances[mockPartInstances.length - 1];
-    part.callback(0.1, part.events[0]); // note-on at t=0.1
+    song.events[song.events.length - 1].callback(0.1); // note-on at t=0.1
     return createdGainNodes[createdGainNodes.length - 1].gain;
   }
 
@@ -354,12 +333,12 @@ describe('SoundFontToneTrack duration', () => {
       isLoaded: true,
       getAudioBuffer: vi.fn(() => null),
     } as unknown as SoundFontCache;
-    const note = { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 };
+    const note = timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 });
 
     const track = new SoundFontToneTrack({
       clips: [
-        { notes: [note], startTime: 0, duration: 10, offset: 0 },
-        { notes: [note], startTime: 2, duration: 2, offset: 0 }, // array-last ends at 4
+        { notes: [note], startTime: 0, duration: 10 },
+        { notes: [note], startTime: 2, duration: 2 }, // array-last ends at 4
       ],
       track: makeTrack(),
       soundFontCache: cache,
@@ -372,13 +351,13 @@ describe('SoundFontToneTrack duration', () => {
 describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
   });
 
-  const notes = [
-    { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
-    { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
-    { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+  const notesFrom = (offset: number) => [
+    timed({ midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 }, offset),
+    timed({ midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 }, offset),
+    timed({ midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 }, offset),
   ];
   const cache = { isLoaded: true, getAudioBuffer: vi.fn(() => null) } as unknown as SoundFontCache;
 
@@ -386,8 +365,8 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
   function halves() {
     const track = new SoundFontToneTrack({
       clips: [
-        { notes, startTime: 0, duration: 1, offset: 0 },
-        { notes, startTime: 1, duration: 1, offset: 1 },
+        { notes: notesFrom(0), startTime: 0, duration: 1 },
+        { notes: notesFrom(1), startTime: 1, duration: 1 },
       ],
       track: makeTrack(),
       soundFontCache: cache,
@@ -402,18 +381,21 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
 
   it('the right half starts only the notes of its window, for what is left of them', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(1.1);
     track.startMidClipSources(1.1, 0.1);
     expect(started).toEqual([[64, 0.15]]);
   });
 
   it('nothing is started where the window holds no sounding note', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(1.3);
     track.startMidClipSources(1.3, 0.1);
     expect(started).toEqual([]);
   });
 
   it('the left half cuts a crossing note at the split', () => {
     const { track, started } = halves();
+    track.setScheduleGuardOffset(0.9);
     track.startMidClipSources(0.9, 0.1);
     expect(started).toEqual([[64, 0.1]]);
   });
@@ -422,10 +404,9 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     const track = new SoundFontToneTrack({
       clips: [
         {
-          notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+          notes: [timed({ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 })],
           startTime: 0,
           duration: 1,
-          offset: 0,
         },
       ],
       track: makeTrack(),
@@ -436,6 +417,7 @@ describe('SoundFontToneTrack startMidClipSources keeps to the clip window (#838)
     vi.spyOn(track as any, 'triggerNote').mockImplementation((...args: unknown[]) => {
       started.push([args[0] as number, Number((args[1] as number).toFixed(6))]);
     });
+    track.setScheduleGuardOffset(0.75);
     track.startMidClipSources(0.75, 0.1);
     expect(started).toEqual([[60, 0.25]]);
   });

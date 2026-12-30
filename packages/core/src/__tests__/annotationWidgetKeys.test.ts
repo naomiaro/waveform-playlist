@@ -53,6 +53,28 @@ describe('annotationWidgetAction', () => {
     ).toBeNull();
   });
 
+  it('keeps a held key it does nothing with from scrolling, and only such a key', () => {
+    const defaultPrevented = (key: string, target?: Element, state = selectedState) => {
+      const event = keydown(key, { repeat: true }, target);
+      annotationWidgetAction(event, bindings, state);
+      return event.defaultPrevented;
+    };
+    expect(defaultPrevented('ArrowDown')).toBe(true);
+    expect(defaultPrevented('Home')).toBe(true);
+    // Not used by the widget, held or not.
+    expect(defaultPrevented('PageDown')).toBe(false);
+    expect(defaultPrevented('ArrowDown', document.createElement('input'))).toBe(false);
+    expect(defaultPrevented('ArrowDown', undefined, { ...selectedState, count: 0 })).toBe(false);
+  });
+
+  it('ignores a key that belongs to an active IME composition (#1292)', () => {
+    for (const key of ['Enter', 'Escape', 'ArrowDown']) {
+      expect(
+        annotationWidgetAction(keydown(key, { isComposing: true }), bindings, selectedState)
+      ).toBeNull();
+    }
+  });
+
   it('ignores a key with Ctrl, Meta or Alt held', () => {
     expect(
       annotationWidgetAction(keydown('ArrowLeft', { metaKey: true }), bindings, selectedState)
@@ -172,6 +194,13 @@ describe('annotationRowKey', () => {
     expect(annotationRowKey(keydown('Escape'), false)).toBeNull();
     expect(annotationRowKey(keydown('Enter'), false)).toBeNull();
     expect(annotationRowKey(keydown('F2', { shiftKey: true }), false)).toBeNull();
+  });
+
+  it('ignores keys that belong to an active IME composition (#1292)', () => {
+    expect(annotationRowKey(keydown('Escape', { isComposing: true }), true)).toBeNull();
+    const legacyEscape = keydown('Escape');
+    Object.defineProperty(legacyEscape, 'keyCode', { value: 229 });
+    expect(annotationRowKey(legacyEscape, true)).toBeNull();
   });
 });
 

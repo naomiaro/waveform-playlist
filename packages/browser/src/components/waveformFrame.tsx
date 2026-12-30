@@ -28,7 +28,7 @@ import {
   type WaveformViewInfo,
   type WaveformTheme,
 } from '@waveform-playlist/ui-components';
-import { usePlaybackControls, useAudioSettings, useZoom } from '../contexts/providerContexts';
+import { usePlaybackControls, useTimelineAxis } from '../contexts/providerContexts';
 import {
   useSelectionDrag,
   AutomaticScrollFlag,
@@ -65,6 +65,9 @@ function keyedByKind(parts: ReactNode[]): ReactElement[] {
 }
 import type { TracksMarkers } from './TrackRows';
 import type { ResolvedViewOptions } from './WaveformViewOptions';
+
+/** A press on the ruler is the tracks' press, with the pointer they show. */
+const RULER_STYLE: React.CSSProperties = { cursor: 'crosshair' };
 
 export interface WaveformPartsByPlace {
   /** The parts of the timescale strip in one element, or null when there is none. */
@@ -118,6 +121,10 @@ export function useWaveformParts(children: ReactNode): WaveformPartsByPlace {
 
 export interface WaveformFrameOptions {
   className: string | undefined;
+  /** The spoken name of the view as a `role="group"`; none without one (#481). */
+  ariaLabel?: string;
+  /** The id of the element that names it, which wins over `ariaLabel`. */
+  ariaLabelledby?: string;
   /** From `useResolvedViewOptions()`; published here, memoized on its values, for everything drawn. */
   viewOptions: ResolvedViewOptions;
   parts: WaveformPartsByPlace;
@@ -138,8 +145,7 @@ export interface WaveformFrameOptions {
    */
   onScrollContainer?: (element: HTMLDivElement) => void;
   /** See `useSelectionDrag`. */
-  onPress?: UseSelectionDragOptions['onPress'];
-  onClickWhileStopped: UseSelectionDragOptions['onClickWhileStopped'];
+  onRelease?: UseSelectionDragOptions['onRelease'];
 }
 
 /**
@@ -154,6 +160,8 @@ export interface WaveformFrameOptions {
  */
 export function useWaveformFrame({
   className,
+  ariaLabel,
+  ariaLabelledby,
   viewOptions,
   parts,
   displayDuration,
@@ -162,17 +170,15 @@ export function useWaveformFrame({
   waveformState,
   controlsWidth,
   onScrollContainer,
-  onPress,
-  onClickWhileStopped,
+  onRelease,
 }: WaveformFrameOptions): ReactElement {
   const theme = useTheme() as WaveformTheme;
   const { registerScrollContainer, getViewNumber } = usePlaybackControls();
-  const { sampleRate } = useAudioSettings();
   const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = viewOptions;
   // The strip exists when a part is drawn in it: rendering the timescale (or
   // the loop region) is the one switch, and the timescale part says how tall.
   const timeScaleHeight = parts.timescaleHeight;
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
   // Stable while its inputs are (both are), so React does not detach and
   // attach the element on each render. The registration's removal is the
@@ -202,24 +208,24 @@ export function useWaveformFrame({
     [getViewNumber]
   );
 
-  const tracksFullWidth = Math.floor((displayDuration * sampleRate) / samplesPerPixel);
+  const tracksFullWidth = Math.floor(axis.pixelAtSeconds(displayDuration));
 
   const {
     isSelecting,
     handleMouseDown,
+    handleRulerMouseDown,
     preview: selectionPreview,
     automaticScrollRef,
-  } = useSelectionDrag({ samplesPerPixel, sampleRate, onPress, onClickWhileStopped });
+  } = useSelectionDrag({ axis, onRelease });
 
   // The one publication of what a view draws with (#689): the options of
-  // `<WaveformViewOptions>`, resolved by the root, with the zoom, the sample
-  // rate and the strip height. Memoized so that its readers (every channel,
+  // `<WaveformViewOptions>`, resolved by the root, with the axis and the
+  // strip height. Memoized so that its readers (every channel,
   // the timescale, the playhead) are not re-rendered by a render of the root
   // that changed none of it.
   const viewInfo = useMemo<WaveformViewInfo>(
     () => ({
-      samplesPerPixel,
-      sampleRate,
+      axis,
       waveHeight,
       timeScaleHeight,
       barWidth,
@@ -227,16 +233,7 @@ export function useWaveformFrame({
       roundedBars,
       progressBarWidth,
     }),
-    [
-      samplesPerPixel,
-      sampleRate,
-      waveHeight,
-      timeScaleHeight,
-      barWidth,
-      barGap,
-      roundedBars,
-      progressBarWidth,
-    ]
+    [axis, waveHeight, timeScaleHeight, barWidth, barGap, roundedBars, progressBarWidth]
   );
 
   const extent = useMemo<WaveformExtentValue>(
@@ -259,6 +256,8 @@ export function useWaveformFrame({
                     <SelectionPreviewContext value={selectionPreview}>
                       <WaveformFrame
                         className={className}
+                        aria-label={ariaLabel}
+                        aria-labelledby={ariaLabelledby}
                         backgroundColor={
                           theme.tracksBackgroundColor || waveformColorToCss(theme.waveOutlineColor)
                         }
@@ -271,8 +270,21 @@ export function useWaveformFrame({
                         isSelecting={isSelecting}
                         data-waveform-state={waveformState}
                         trackControlsSlots={parts.controls}
-                        timescaleGapHeight={timeScaleHeight > 0 ? timeScaleHeight + 1 : 0}
-                        timescale={parts.timescale ?? undefined}
+                        timescaleGapHeight={timeScaleHeight}
+                        timescale={
+                          parts.timescale === null ? undefined : (
+                            // The strip is as wide as the tracks, so a press on it is at
+                            // the same time as one below it.
+                            <div
+                              data-ruler=""
+                              style={RULER_STYLE}
+                              onMouseDown={handleRulerMouseDown}
+                            >
+                              {parts.timescale}
+                            </div>
+                          )
+                        }
+                        timelineLabel={viewOptions.timelineLabel}
                       >
                         {parts.content}
                       </WaveformFrame>

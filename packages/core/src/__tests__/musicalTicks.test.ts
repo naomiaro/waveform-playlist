@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   snapToTicks,
-  snapTickToGrid,
   computeMusicalTicks,
   meterSegmentsInRange,
   ticksToBarBeat,
 } from '../utils/musicalTicks';
+import { snapTickToGrid } from '../utils/gridSnap';
 import type { MeterEntry, MusicalTick, MusicalTickParams, SnapTo } from '../utils/musicalTicks';
 
 const PPQN = 960;

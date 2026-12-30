@@ -7,6 +7,7 @@ import {
   AutomaticScrollCheckbox as BaseAutomaticScrollCheckbox,
   SelectionTimeInputs as BaseSelectionTimeInputs,
   formatTime,
+  defaultTheme,
 } from '@waveform-playlist/ui-components';
 import styled from 'styled-components';
 import {
@@ -50,7 +51,7 @@ const PositionDisplay = styled.span`
   font-family: 'Courier New', Monaco, monospace;
   font-size: 1rem;
   font-weight: 600;
-  color: ${(props) => props.theme?.textColor || '#333'};
+  color: ${(props) => props.theme?.textColor || defaultTheme.textColor};
   user-select: none;
 `;
 
@@ -71,7 +72,8 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   'aria-label': ariaLabel = 'Audio position',
 }) => {
   const timeRef = useRef<HTMLSpanElement>(null);
-  const { currentTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
+  // The position that is heard, as the playhead beside it.
+  const { visualTimeRef, registerFrameCallback, unregisterFrameCallback } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: what is shown comes from the ref.
   useCurrentTime();
@@ -81,12 +83,12 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   // under the same provider replaced the first one's callback.
   const id = useId();
 
-  // Register per-frame callback during playback — uses raw time for display
+  // Register per-frame callback during playback
   useEffect(() => {
     if (isPlaying) {
-      registerFrameCallback(id, ({ time }) => {
+      registerFrameCallback(id, ({ visualTime }) => {
         if (timeRef.current) {
-          timeRef.current.textContent = formatTime(time, format);
+          timeRef.current.textContent = formatTime(visualTime, format);
         }
       });
     }
@@ -96,13 +98,13 @@ export const AudioPosition: React.FC<AudioPositionProps> = ({
   // Update when stopped (for seeks)
   useEffect(() => {
     if (!isPlaying && timeRef.current) {
-      timeRef.current.textContent = formatTime(currentTimeRef.current, format);
+      timeRef.current.textContent = formatTime(visualTimeRef.current, format);
     }
   });
 
   return (
     <PositionDisplay ref={timeRef} className={className} role="timer" aria-label={ariaLabel}>
-      {formatTime(currentTimeRef.current, format)}
+      {formatTime(visualTimeRef.current, format)}
     </PositionDisplay>
   );
 };
@@ -128,9 +130,13 @@ export const PlaybackRateSelect: React.FC<{ rates?: readonly number[]; className
 
 /**
  * Selection time inputs bound to the provider: its selection, and its time
- * format (the one `TimeFormatSelect` and `setTimeFormat()` set).
+ * format (the one `TimeFormatSelect` and `setTimeFormat()` set). `notATime` is
+ * shown and spoken for text that is not a time (English by default).
  */
-export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ className }) => {
+export const SelectionTimeInputs: React.FC<{ className?: string; notATime?: string }> = ({
+  className,
+  notATime,
+}) => {
   const { selectionStart, selectionEnd } = useSelection();
   const { timeFormat } = useDisplaySettings();
   const { setSelection } = usePlaybackControls();
@@ -142,6 +148,7 @@ export const SelectionTimeInputs: React.FC<{ className?: string }> = ({ classNam
       onSelectionChange={setSelection}
       format={timeFormat}
       className={className}
+      notATime={notATime}
     />
   );
 };

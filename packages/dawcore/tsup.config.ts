@@ -5,9 +5,11 @@ import { installSpecsDefine } from '../../scripts/build/install-specs.mjs';
 const installSpecs = installSpecsDefine('dawcore', ['@waveform-playlist/playout']);
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: ['src/index.ts', 'src/beats-axis.ts'],
   format: ['cjs', 'esm'],
   dts: true,
+  // The entries share nothing but what `utils/beats-axis-registry.ts` keeps on the page.
+  // Split, the CommonJS file keeps `import.meta` and does not load.
   splitting: false,
   sourcemap: true,
   clean: true,

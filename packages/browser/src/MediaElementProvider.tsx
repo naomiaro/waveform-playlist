@@ -8,39 +8,66 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from 'styled-components';
-import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
+import type {
+  MediaElementPlayout,
+  MediaElementTrack,
+} from '@waveform-playlist/media-element-playout';
 import { resolveMediaElementPlayout } from './playout/resolveMediaElementPlayout';
 import type {
   MediaElementTrackContextValue,
   PlaybackRateContextValue,
 } from './contexts/mediaElementContexts';
-import { type WaveformDataObject } from '@waveform-playlist/core';
-import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import {
+  cutSegmentPeaks,
+  fadeProblem,
+  firstTempoZoom,
+  isSelectionPlay,
+  selectionOrCursorPlay,
+  sampleLinePeaks,
+  sampleLineZoom,
+  shownTrackName,
+  type AnnouncementText,
+  type TempoChange,
+  type TimelineAxisKind,
+  type WaveformDataObject,
+} from '@waveform-playlist/core';
+import {
+  DevicePixelRatioProvider,
+  MusicalTimeContext,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
+import type { AnnotationStore, MusicalTime } from '@waveform-playlist/core';
 import { extractPeaksFromWaveformData } from './waveformDataLoader';
 import type WaveformData from 'waveform-data';
 import type { FadeConfig, PeakData } from '@waveform-playlist/core';
 import type { ClipPeaks, TrackClipPeaks } from './WebAudioProvider';
 import { useAnimationFrameLoop } from './hooks/useAnimationFrameLoop';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
+import { drawnAxisKind } from './utils/timelineAxisProp';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
+import { requestedSelection } from './utils/requestedSelection';
 import { callReadyCallback } from './providerInternals/callReadyCallback';
 import { playableRate } from './utils/playbackRateProp';
-import { followAnnotations } from './providerInternals/followAnnotations';
 import {
   useAnnotationState,
   type AnnotationListProp,
 } from './providerInternals/useAnnotationState';
 import { useFrameCallbacks } from './providerInternals/useFrameCallbacks';
-import { centrePlayhead, useScrollFollow } from './providerInternals/useScrollFollow';
+import { useScrollFollow } from './providerInternals/useScrollFollow';
 import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
-import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { AnnouncementRegions, useAnnouncer } from './providerInternals/useAnnouncer';
+import { usePlayback, usePlayer } from './providerInternals/usePlayback';
+import { useNextPlayer } from './providerInternals/useNextPlayer';
+import { SelectionDragContext, useSelectionDragTarget } from './hooks/useSelectionDragTarget';
 import { useTimeFormat } from './hooks/useTimeFormat';
 import { useShallowStable } from './hooks/useShallowStable';
+import { useStableMusicalTime } from './hooks/useStableMusicalTime';
+import { useAnnotationSeconds } from './providerInternals/useAnnotationSeconds';
 import {
   BLOCKED,
   ActiveAnnotationContext,
+  AnnouncerContext,
   AnnotationTabStopContext,
   ArrangementContext,
   AnnotationOptionsContext,
@@ -48,6 +75,8 @@ import {
   CurrentTimeContext,
   EditorControlsContext,
   EngineRefsContext,
+  PlayoutAdapterContext,
+  SongTempoContext,
   IsPlayingContext,
   PlaybackPhaseContext,
   LoopContext,
@@ -59,6 +88,7 @@ import {
   DisplaySettingsContext,
   TimelineContext,
   AudioSettingsContext,
+  TimelineAxisContext,
   ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
@@ -68,6 +98,11 @@ import {
   TrimPreviewContext,
   RecordingTrackContext,
   DragGuardContext,
+  ScrollHoldContext,
+  TrackUseContext,
+  ClipListContext,
+  SelectedClipIdContext,
+  PeaksOptionsContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
   type CurrentTimeContextValue,
@@ -87,6 +122,8 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 
+/** Nothing is selected: a mount, and new audio (#1298). */
+const NO_SELECTION: SelectionContextValue = { selectionStart: 0, selectionEnd: 0 };
 // The one row of the view is always drawn as selected. One object, so the
 // context value never changes.
 const ONLY_ROW_SELECTED = { selectedTrackId: MEDIA_ELEMENT_TRACK_ID };
@@ -118,6 +155,13 @@ export interface MediaElementProviderProps {
    *  no zoom control under this provider, so the prop is the only place the
    *  level is set. */
   samplesPerPixel?: number;
+  /**
+   * What is spaced evenly along the timeline: time (core's `timeAxis`, the default),
+   * or the bars of `musicalTime`, with `timelineAxis={beatsAxis}` from
+   * `@waveform-playlist/core`. With even bars `samplesPerPixel` is the zoom at 120 bpm.
+   * Anything else draws even time, with a warning.
+   */
+  timelineAxis?: TimelineAxisKind;
   /** Playback rate (default 1). Any finite number (text read by HTML's float
    *  rules, as `<daw-player playback-rate>` reads it) is handed to the audio
    *  element, which decides which rates it plays (`HTMLMediaElement.playbackRate`):
@@ -136,13 +180,27 @@ export interface MediaElementProviderProps {
    *  (or the `AutomaticScrollCheckbox`) changes. A later change of this prop
    *  is not followed. */
   automaticScroll?: boolean;
+  /**
+   * The tempos and time signatures of the audio, by beat: where the beats ruler
+   * (`BeatsAndBarsProvider`) has its lines, and what a musical snap value snaps
+   * to. Default: 120 bpm in 4/4, as for an empty list. Followed, and compared by
+   * content, so a value written in the JSX is fine. One that cannot be a song's
+   * (core's `musicalTimeProblem`) draws the default, with a warning. It changes
+   * nothing about how the audio plays.
+   *
+   * With it, a beat-based annotation can be edited, and its `start` and `end`
+   * follow its beats, as under `WebAudioProvider`. Without it, or with one that
+   * cannot be a song's, such an edit is refused and the seconds stay as they are.
+   */
+  musicalTime?: MusicalTime;
   /** Theme configuration */
   theme?: Partial<WaveformTheme>;
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy. With a
+   * `musicalTime` it writes one thing to it: the seconds of beat-based
+   * annotations, at those tempos. Without a store there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**
@@ -172,19 +230,34 @@ export interface MediaElementProviderProps {
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Called when the browser refuses to start a play (most often a play
-   *  without a user gesture). Receives the browser's error after the provider
+   *  without a user gesture), when the player throws on a Stop, a Pause, a
+   *  seek or a selection, playing or not, and for a `play()` after the player
+   *  could not be built. Receives the error after the provider
    *  has ended the play in its own state: a `play()` from the callback starts
    *  a new play, and the `isPlaying` components read turns false with the
-   *  next render. The cursor stays where it was. Read when called: a new
-   *  function identity does not recreate the player. */
+   *  next render. The cursor is where the play was to start, or where the
+   *  seek or selection was to go; after a Stop where the play began, after a
+   *  Pause where playback was. Read when called: a new function identity does
+   *  not recreate the player. */
   onPlayRefused?: (error: Error) => void;
   /** Factory for a custom MediaElement playout. When omitted, the bundled engine
    *  (@waveform-playlist/media-element-playout) is dynamically imported. A
    *  custom playout must implement `on()` and emit `loadedmetadata`: the
-   *  provider is not ready until it does. */
+   *  provider is not ready until it does. Its `isPlaying`, read at its `play`
+   *  and `pause` events, says what a media key or the page did. */
   createPlayout?: () => MediaElementPlayout;
+  /**
+   * The words announced to a screen reader when something happened that is not
+   * where the focus is: a pause, a stop, the audio that loaded or failed to
+   * (core's `AnnouncementText`). A key left out is said in English; a function
+   * that returns `''` silences its message. Read for each message. Announce
+   * something of your own with `useAnnounce()`.
+   */
+  announcementText?: Partial<AnnouncementText>;
   children: ReactNode;
 }
+
+const NO_TEMPOS: readonly TempoChange[] = [];
 
 /**
  * MediaElementProvider
@@ -220,9 +293,11 @@ function dataSamplesPerPixel(data: WaveformDataObject): number {
 export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   track,
   samplesPerPixel: samplesPerPixelProp,
+  timelineAxis: timelineAxisProp,
   playbackRate: playbackRateProp,
   preservesPitch = true,
   automaticScroll = false,
+  musicalTime: musicalTimeProp,
   theme: userThemeProp,
   annotationStore,
   annotationList,
@@ -231,24 +306,15 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   onError,
   onPlayRefused,
   createPlayout,
+  announcementText,
   children,
 }) => {
   const mergedTheme = useMergedTheme(userThemeProp);
+  const { musicalTime, tempo: songTempo } = useStableMusicalTime(musicalTimeProp);
   // The speed the prop asks for, or 1 for one that cannot be played (#954).
   const initialPlaybackRate = playableRate(playbackRateProp);
 
   // State
-  // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
-  const {
-    phase: playbackPhase,
-    isPlaying,
-    setIsPlaying: setPlaybackPhase,
-    markPaused,
-    endPlayKeepingPause,
-  } = usePlaybackPhase();
-  // Read by `seekTo` and `setSelection`, which must know at call time whether
-  // playback is running; written together with the state, never by a render.
-  const isPlayingRef = useRef(false);
   // The latest committed callback, read when a refusal arrives: not a
   // dependency of the init effect, so a new identity does not recreate the
   // player (as `onReady` and `onError` do).
@@ -256,19 +322,6 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   useLayoutEffect(() => {
     onPlayRefusedRef.current = onPlayRefused;
   });
-  const setIsPlaying = useCallback(
-    (playing: boolean) => {
-      isPlayingRef.current = playing;
-      setPlaybackPhase(playing);
-    },
-    [setPlaybackPhase]
-  );
-  // A pause: a running play becomes paused (Stop stays available).
-  const pausePlayback = useCallback(() => {
-    isPlayingRef.current = false;
-    markPaused();
-  }, [markPaused]);
-  const [currentTime, setCurrentTime] = useState(0);
   const [isReady, setIsReady] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(initialPlaybackRate);
   // The latest instruction wins: the `playbackRate` prop when it changes, or
@@ -301,17 +354,16 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // The annotations are the annotation store's (#867); the provider derives
   // what it publishes from it. Shared with the WebAudio provider (#769).
   const {
+    annotations,
     getAnnotations,
     annotationLookup,
     annotationPreview,
     setActiveAnnotationId,
     playingAnnotationIdRef,
     setPlayingAnnotationId,
-    playEndsWithAnnotationRef,
-    annotationPlayPausedRef,
-    annotationPlaybackStopped,
     activeAnnotationValue,
     annotationTabStopValue,
+    continuousPlay,
     continuousPlayRef,
     setContinuousPlay,
     setAnnotationsEditable,
@@ -322,6 +374,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     annotationStore,
     annotationList,
   });
+  useAnnotationSeconds({ annotationStore, tempo: songTempo });
   const {
     getScrollContainers,
     registerScrollContainer,
@@ -330,70 +383,112 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
+    scrollHold,
   } = useScrollFollow(automaticScroll);
   // The playhead, the progress overlay and `AudioPosition` register here; the
   // one loop below draws them.
   const { registerFrameCallback, unregisterFrameCallback, runFrameCallbacks } = useFrameCallbacks();
 
-  // The time selection. Setting it moves the cursor to its start, and Play
-  // plays it (see `setSelection` and `play` below), as under the WebAudio
-  // provider (#688).
-  const [selection, setSelectionState] = useState<SelectionContextValue>({
-    selectionStart: 0,
-    selectionEnd: 0,
+  const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
+    useAnimationFrameLoop();
+  // What the provider says to a screen reader.
+  const announcer = useAnnouncer(announcementText);
+  /** The audio that was last said to have loaded. */
+  const announcedSourceRef = useRef<string | null>(null);
+
+  // Stopped, waiting to play, playing or paused, and where the cursor rests:
+  // one owner, with the WebAudio provider's rules (#688, #1341). What it asks
+  // of the media player is `usePlayer`, below.
+  const {
+    playback,
+    phase: playbackPhase,
+    isPlaying,
+    isStarting,
+    currentTime,
+    currentTimeRef,
+    playerRef,
+    drawDragCursor,
+    audioChanged,
+    dropDragCursor,
+    play: playPlayback,
+    playAnnotation,
+    pause,
+    stop,
+    seekTo: seekPlayback,
+    playerReports,
+    playerRestsAt,
+  } = usePlayback({
+    scrollHold,
+    announcer,
+    annotationStore,
+    annotations,
+    getAnnotations,
+    annotationLookup,
+    continuousPlay,
+    continuousPlayRef,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    setActiveAnnotationId,
+    animationFrameRef,
+    startAnimationFrameLoop,
+    stopAnimationFrameLoop,
+    runFrameCallbacks,
+    isAutomaticScrollRef,
+    getScrollContainers,
   });
+
+  // The time selection. Setting it moves the cursor to its start, and Play
+  // plays it (see `setSelection` below), as under the WebAudio provider (#688).
+  const [selection, setSelectionState] = useState<SelectionContextValue>(NO_SELECTION);
   const selectionRef = useRef(selection);
 
   const { timeFormat, setTimeFormat } = useTimeFormat();
 
   // Refs
   const playoutRef = useRef<MediaElementPlayout | null>(null);
-  const currentTimeRef = useRef<number>(0);
+  // A play asked for while there is no player (the first one is loading, or
+  // one is being replaced) waits for the next.
+  const nextPlayer = useNextPlayer(playoutRef);
+  const warnedRefusalRef = useRef<unknown>(null);
+  // The app has loaded the audio element itself: what it does since is not ours to silence.
+  const isLoadedByAppRef = useRef(false);
+  const elementRef = useRef<HTMLAudioElement | undefined>(undefined);
+  // Silent by the app's hand, or at its end, with the event of that to come:
+  // what the element says of its place is no progress of the play.
+  const isSilent = useCallback(() => elementRef.current?.paused === true, []);
+  // Moves the cursor of a silent player to where the app has put its audio element.
+  const followPlaceRef = useRef(() => {});
   // The zoom level follows the prop (#828), no finer than the waveform data:
   // peaks cannot be drawn below the data's own samples per pixel.
   // A value that cannot be drawn at is the default, with one warning.
-  const samplesPerPixel = Math.max(
-    drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider'),
-    dataSamplesPerPixel(track.waveformData)
-  );
-  const { startAnimationFrameLoop, stopAnimationFrameLoop } = useAnimationFrameLoop();
-
-  // What the play that is running (or queued) is, in the WebAudio provider's
-  // terms (#688):
-  //  - where Stop, the end of the audio and the end of an annotation return
-  //    the cursor (for the selection: its start, even when resumed part-way);
-  //  - where a bounded play ends (null: it runs on);
-  //  - whether it is the highlighted selection that is playing. Then
-  //    continuous play is out of the picture: annotation ends do not stop it.
-  const playStartPositionRef = useRef(0);
-  const playbackEndTimeRef = useRef<number | null>(null);
-  const isSelectionPlayRef = useRef(false);
-  // Where a queued play ends is `playbackEndTimeRef`, as for a running one.
-  // A play asked for while there is no player (the first one is loading, or
-  // one is being replaced). Started by the init effect when the player
-  // arrives; cleared by Stop, Pause, new audio and a failed init.
-  const pendingPlayRef = useRef<{ position: number } | null>(null);
-  // False only after an init failed: otherwise there is a player, or one on
-  // its way, for a play to start on or wait for. It starts true: a child's
-  // mount effect runs before this provider's init effect, and a `play()`
-  // there must be queued like any other. The init's cleanup sets it true
-  // again for the same reason (cleanups run before any effect of the commit).
-  const playoutInFlightRef = useRef(true);
-
+  const axisKind = drawnAxisKind(timelineAxisProp, 'MediaElementProvider');
+  const askedZoom = drawnSamplesPerPixel(samplesPerPixelProp, 'MediaElementProvider');
+  const dataZoom = dataSamplesPerPixel(track.waveformData);
   // Get sample rate from waveform data
   const sampleRate = track.waveformData.sample_rate;
-  // The committed level for the animation loop. A change keeps a point of the
+  // The tempos of a value that cannot be a song's are not drawn at.
+  const tempos = songTempo ? musicalTime.tempos : NO_TEMPOS;
+  const axis = useMemo(() => {
+    const at = (samplesPerPixel: number) =>
+      axisKind.create({ tempos, sampleRate, samplesPerPixel });
+    const asked = at(askedZoom);
+    // On even bars a pixel holds other samples than `samplesPerPixel` says, by the tempo.
+    const drawnZoom = firstTempoZoom(asked, tempos);
+    if (drawnZoom >= dataZoom) return asked;
+    return at(asked.timebase === 'seconds' ? dataZoom : (askedZoom * dataZoom) / drawnZoom);
+  }, [axisKind, tempos, sampleRate, askedZoom, dataZoom]);
+  const { samplesPerPixel } = axis;
+  // The committed axis for the animation loop. A change keeps a point of the
   // view in place, as under the WebAudio provider: the hovering pointer, else
   // the selection, else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
     () => ({ ...selectionRef.current, cursorTime: currentTimeRef.current }),
-    []
+    [currentTimeRef]
   );
-  const samplesPerPixelRef = useZoomAnchor({
+  const axisRef = useZoomAnchor({
     getScrollContainers,
     containerDocuments,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     getTimes: getZoomAnchorTimes,
   });
   // The length of the audio is known from the waveform data: it does not wait
@@ -407,28 +502,51 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   const trackPeaks = useMemo<{ peaks: PeakData; durationSamples: number } | null>(() => {
     try {
       const durationSamples = Math.ceil(trackWaveformData.duration * sampleRate);
+      if (axis.timebase === 'beats') {
+        const clip = { start: 0, offset: 0, duration: durationSamples / sampleRate };
+        const extract = (offset: number, length: number): PeakData => {
+          const {
+            data,
+            bits,
+            length: count,
+          } = extractPeaksFromWaveformData(
+            trackWaveformData as WaveformData,
+            trackWaveformData.scale,
+            0, // channel index
+            offset,
+            length
+          );
+          return { length: count, data: [data], bits };
+        };
+        const peaks = cutSegmentPeaks(
+          clip,
+          axis,
+          { peaks: trackWaveformData as WaveformData, extract },
+          { samplesPerPixel: firstTempoZoom(axis, tempos), mono: false }
+        );
+        return { peaks, durationSamples };
+      }
+      const lineZoom = sampleLineZoom(dataSamplesPerPixel(trackWaveformData), samplesPerPixel);
       const extractedPeaks = extractPeaksFromWaveformData(
         trackWaveformData as WaveformData,
-        samplesPerPixel,
+        lineZoom ? 1 : samplesPerPixel,
         0, // channel index
         0, // offset
         durationSamples
       );
-      return {
-        peaks: {
-          length: extractedPeaks.length,
-          data: [extractedPeaks.data],
-          bits: extractedPeaks.bits,
-        } as PeakData,
-        durationSamples,
+      const peaks: PeakData = {
+        length: extractedPeaks.length,
+        data: [extractedPeaks.data],
+        bits: extractedPeaks.bits,
       };
+      return { peaks: lineZoom ? sampleLinePeaks(peaks, lineZoom) : peaks, durationSamples };
     } catch (err) {
       console.warn(
         '[waveform-playlist] Failed to extract peaks from waveform data: ' + String(err)
       );
       return null;
     }
-  }, [trackWaveformData, samplesPerPixel, sampleRate]);
+  }, [trackWaveformData, samplesPerPixel, sampleRate, axis, tempos]);
 
   // The one clip of the one track. It carries the track's fades, so the view
   // draws them as it draws any clip's (#685).
@@ -446,8 +564,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       peaks: trackPeaks.peaks,
       startSample: 0,
       durationSamples: trackPeaks.durationSamples,
-      fadeIn: trackFadeIn,
-      fadeOut: trackFadeOut,
+      // A fade the player does not play (core's `fadeProblem`: a duration or
+      // a type it refuses, with a warning) is not drawn either (#489).
+      fadeIn: fadeProblem(trackFadeIn, 'fadeIn') ? undefined : trackFadeIn,
+      fadeOut: fadeProblem(trackFadeOut, 'fadeOut') ? undefined : trackFadeOut,
       isPlaceholder: false,
     };
     return [[clipPeaks]];
@@ -470,37 +590,115 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     latestAudioRef.current = { source: track.source, waveformData: track.waveformData };
   }, [track.source, track.waveformData]);
 
-  // Ends playback with the cursor resting at `cursor`. The player is paused
-  // and moved there too (not `stop()`, which rewinds the element to 0): its
-  // own time must agree with the cursor, because the element reports its
-  // position back (`timeupdate` writes `currentTimeRef`).
-  const restAt = useCallback(
-    (cursor: number) => {
-      const playout = playoutRef.current;
-      if (playout) {
-        playout.pause();
-        playout.seekTo(cursor);
-      }
-      stopAnimationFrameLoop();
-      setIsPlaying(false);
-      playbackEndTimeRef.current = null;
-      currentTimeRef.current = cursor;
-      setCurrentTime(cursor);
-      // Where playback came to rest is where the next one starts from: a Stop
-      // pressed while stopped must not move the cursor (to the start of a
-      // range that has played out, say). A pause is not a rest.
-      playStartPositionRef.current = cursor;
-      // Stopped, not paused: nothing is playing. The selection stays (#1080).
-      annotationPlaybackStopped();
-    },
-    [stopAnimationFrameLoop, setIsPlaying, annotationPlaybackStopped]
-  );
+  /**
+   * The range two requested times give: ordered and inside the audio, whoever
+   * asks. The highlight, the cursor and what Play plays must be one range
+   * (typed times can be reversed or past the end). The multitrack provider
+   * orders its pair too, and holds it at 0 only: its view can be drawn past
+   * the audio (#825). Refused under both (null) unless the two are finite
+   * numbers: nothing changes, playback included.
+   */
+  const heldSelection = useCallback((requestedStart: number, requestedEnd: number) => {
+    const length = latestAudioRef.current.waveformData.duration;
+    const stored = requestedSelection(requestedStart, requestedEnd);
+    return stored && { start: Math.min(stored.start, length), end: Math.min(stored.end, length) };
+  }, []);
 
-  // The init effect starts a queued play when its player arrives, long after
-  // the render that created the effect: it reads the loop starter from here.
-  const startAnimationLoopRef = useRef<() => void>(() => {});
-  // Likewise the step that ends playback, for the engine's `timeupdate`.
-  const endPlaybackIfDueRef = useRef<(time: number) => boolean>(() => false);
+  const showSelection = useCallback((start: number, end: number) => {
+    const previous = selectionRef.current;
+    if (previous.selectionStart === start && previous.selectionEnd === end) return;
+    selectionRef.current = { selectionStart: start, selectionEnd: end };
+    setSelectionState(selectionRef.current);
+  }, []);
+
+  // What a selection drag draws while nothing plays; its release is a
+  // `setSelection`.
+  const { target: selectionDragTarget, endHold: endDragHold } = useSelectionDragTarget({
+    drawSelection: (start, end) => {
+      const stored = heldSelection(start, end);
+      if (stored === null) return null;
+      showSelection(stored.start, stored.end);
+      return stored.start;
+    },
+    holdSelection: () => {
+      const held = selectionRef.current;
+      const { source, waveformData } = latestAudioRef.current;
+      return () => {
+        // New audio since: what there was is not its own (#1298).
+        const latest = latestAudioRef.current;
+        const isSameAudio = latest.source === source && latest.waveformData === waveformData;
+        selectionRef.current = isSameAudio ? held : NO_SELECTION;
+        setSelectionState(selectionRef.current);
+      };
+    },
+    drawCursor: drawDragCursor,
+    dropCursor: dropDragCursor,
+  });
+
+  usePlayer(playerRef, {
+    position: () => playoutRef.current?.getCurrentTime() ?? null,
+    facts: () => ({
+      // The media element accepts a play before its metadata has loaded.
+      isReady: playoutRef.current !== null,
+      canPlay: true,
+      isTakeRunning: false,
+      isLooping: false,
+      selection: {
+        start: selectionRef.current.selectionStart,
+        end: selectionRef.current.selectionEnd,
+      },
+    }),
+    refusesPlay: () => false,
+    async prepare() {
+      await nextPlayer.next();
+    },
+    // The player is given no end: its own timer does not follow a pause or a
+    // change of the speed. The frames and `timeupdate` watch the end.
+    start: (from) => playoutRef.current?.play(undefined, from),
+    // Not another `play()`: the app may have loaded or paused the element in
+    // this task, and its event, which ends the play, is still to come.
+    move: (to) => playoutRef.current?.seekTo(to),
+    setEnd: () => {},
+    pause: () => playoutRef.current?.pause(),
+    // Not its `stop()`, which rewinds the element to 0.
+    silence(at) {
+      if (isLoadedByAppRef.current) {
+        isLoadedByAppRef.current = false;
+        return;
+      }
+      playoutRef.current?.pause();
+      playoutRef.current?.seekTo(at);
+    },
+    place(at) {
+      // Not where the app has put the element itself: it is there.
+      if (playoutRef.current?.getCurrentTime() !== at) playoutRef.current?.seekTo(at);
+    },
+    endTakes: () => {},
+    // A media element reports the audible position: one time for logic and
+    // for drawing.
+    readFrame() {
+      const time = isSilent()
+        ? currentTimeRef.current
+        : (playoutRef.current?.getCurrentTime() ?? 0);
+      return { time, visualTime: time, axis: axisRef.current };
+    },
+    refused(error) {
+      // The player has warned of one that it reports itself.
+      if (error !== warnedRefusalRef.current) {
+        console.warn('[waveform-playlist] Playback failed: ' + String(error));
+      }
+      warnedRefusalRef.current = null;
+      reportRefusedPlay(onPlayRefusedRef.current, error);
+    },
+  });
+
+  /** Shows the speed the audio element plays at: it may have refused one, or the app has set it. */
+  const showPlayedRate = useCallback((playout: MediaElementPlayout) => {
+    const played = playout.playbackRate;
+    if (Object.is(played, playbackRateRef.current)) return;
+    playbackRateRef.current = played;
+    setPlaybackRateState(played);
+  }, []);
 
   // Initialize playout and load track
   useEffect(() => {
@@ -509,7 +707,13 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     // The audio this run's player is for.
     const source = track.source;
     const waveformData = track.waveformData;
-    playoutInFlightRef.current = true;
+    nextPlayer.isExpected();
+    const name = track.name;
+    const shownName = () => shownTrackName(name, announcer.untitledTrack());
+    const sayNotLoaded = () => {
+      announcedSourceRef.current = null;
+      announcer.say('loadFailed', () => ({ names: [shownName()] }));
+    };
 
     (async () => {
       try {
@@ -538,6 +742,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         playout.on('loadedmetadata', () => {
           if (cancelled) return;
           setIsReady(true);
+          // Once per audio: a new player for the same audio (new fades, say)
+          // is not news.
+          if (announcedSourceRef.current !== source) {
+            announcedSourceRef.current = source;
+            announcer.say('tracksLoaded', () => ({ tracks: [shownName()] }));
+          }
           // A throw from the app's callback goes to `onError`, as under
           // WebAudioProvider (the player would only warn).
           callReadyCallback(onReady, onError);
@@ -555,7 +765,8 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           const error = new Error('Media failed to load' + detail);
           console.warn('[waveform-playlist] ' + error.message);
           // Nothing is audible any more: do not go on showing "playing".
-          if (isPlayingRef.current) restAt(currentTimeRef.current);
+          playback.send({ type: 'playerFailed' });
+          sayNotLoaded();
           onError?.(error);
         });
         // The browser refused to start playback (no user gesture, most often
@@ -563,12 +774,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         // Reported as under WebAudioProvider, once the play has ended; a
         // refusal while nothing plays ended nothing, and says nothing.
         playout.on('playrejected', (refusal) => {
-          if (cancelled || !isPlayingRef.current) return;
-          restAt(currentTimeRef.current);
-          reportRefusedPlay(onPlayRefusedRef.current, refusal);
+          if (cancelled) return;
+          warnedRefusalRef.current = refusal;
+          playback.send({ type: 'refused', error: refusal });
         });
 
-        playout.addTrack({
+        const added: MediaElementTrack | undefined = playout.addTrack({
           source: track.source,
           peaks: track.waveformData,
           name: track.name,
@@ -577,15 +788,65 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           fadeOut: trackFadeOut,
         });
 
+        // A media key, or the app on the audio element: the player's
+        // `isPlaying` tells it from the late event of a call of ours, and from
+        // the end; its time is then where that play started.
+        playout.on('pause', () => {
+          if (!cancelled && !playout.isPlaying) playback.send({ type: 'enginePaused' });
+        });
+        playout.on('play', () => {
+          if (cancelled || !playout.isPlaying) return;
+          if (playback.getSnapshot().kind === 'playing') return;
+          const from = playout.getCurrentTime();
+          const { selectionStart, selectionEnd } = selectionRef.current;
+          // It stops at the selection's end, as the Play button's would from
+          // here. Outside the selection that one would start elsewhere: the
+          // audio is not moved, and plays on.
+          const { end } = selectionOrCursorPlay({
+            selectionStart,
+            selectionEnd,
+            cursor: from,
+            isLooping: false,
+          });
+          const isSelection = isSelectionPlay({ start: from, end, selectionStart, selectionEnd });
+          playback.send({ type: 'enginePlayed', from, end: isSelection ? end : undefined });
+        });
+
+        // What the app does to the audio element itself. The player hears of it
+        // first, and says where that is. One of a custom `createPlayout` may
+        // give no element.
+        const element = added?.element;
+        elementRef.current = element;
+        const followPlace = () => {
+          if (!cancelled) playerRestsAt(playout.getCurrentTime());
+        };
+        if (element) followPlaceRef.current = followPlace;
+        element?.addEventListener('seeking', followPlace);
+        // A load, `element.load()` or another `src`, ends what played or was
+        // paused, silently, as a new `track.source` does (maintainer,
+        // 2026-12-25). One the app plays again in the same task goes on.
+        element?.addEventListener('emptied', () => {
+          if (cancelled) return;
+          // Here too: a second load in the task drops the first one's `ratechange`.
+          showPlayedRate(playout);
+          if (playout.isPlaying) return;
+          if (playback.getSnapshot().kind !== 'stopped') {
+            isLoadedByAppRef.current = true;
+            audioChanged();
+          }
+          followPlace();
+        });
+        element?.addEventListener('ratechange', () => {
+          if (!cancelled) showPlayedRate(playout);
+        });
+
         // The media element reports its position about four times a second,
         // also while the tab is hidden and animation frames are not running.
         // It keeps the cursor current, and it is the fallback that ends a
         // range or an annotation in a hidden tab (up to a quarter of a second
         // late); in a visible tab the animation loop sees the end first.
         playout.on('timeupdate', (time) => {
-          if (cancelled) return;
-          currentTimeRef.current = time;
-          if (isPlayingRef.current) endPlaybackIfDueRef.current(time);
+          if (!cancelled && !isSilent()) playerReports(time);
         });
 
         // The audio played to its end. The cursor returns to where playback
@@ -596,8 +857,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
           // The element's `ended` also arrives after the loop or `timeupdate`
           // has already ended a range that reaches the end of the audio;
           // that rest stands.
-          if (cancelled || !isPlayingRef.current) return;
-          restAt(playStartPositionRef.current);
+          if (!cancelled) playback.send({ type: 'ended' });
         });
 
         playoutRef.current = playout;
@@ -618,36 +878,21 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
         if (tell) {
           playout.setPlaybackRate(speed);
         }
-        const played = playout.playbackRate;
-        if (!Object.is(played, speed)) {
-          playbackRateRef.current = played;
-          setPlaybackRateState(played);
-        }
+        showPlayedRate(playout);
         // The cursor may not be at 0: a position kept across a same-audio
         // replacement, or one stored by `seekTo` while there was no player (a
         // restore for this file). Move the new player there now, so its own
         // time agrees with the cursor before Play is pressed (`pause()` reads
         // it, and the media element reports it).
-        if (currentTimeRef.current > 0) {
-          playout.seekTo(currentTimeRef.current);
-        }
-        // A play asked for while there was no player starts now. The media
-        // element accepts play() before its metadata has loaded.
-        const queued = pendingPlayRef.current;
-        if (queued) {
-          pendingPlayRef.current = null;
-          currentTimeRef.current = queued.position;
-          playout.play(undefined, queued.position);
-          setIsPlaying(true);
-          startAnimationLoopRef.current();
-        }
+        const { cursor } = playback.getSnapshot();
+        if (cursor > 0) playout.seekTo(cursor);
+        // Starts a play that was asked for while there was no player.
+        nextPlayer.arrived(playout);
       } catch (err) {
         if (!cancelled) {
-          // Nothing will arrive for a queued play to wait for.
-          playoutInFlightRef.current = false;
-          pendingPlayRef.current = null;
-          // A play that was queued moved the cursor ref to its start; show it.
-          setCurrentTime(currentTimeRef.current);
+          nextPlayer.failed();
+          playback.send({ type: 'playerFailed' });
+          sayNotLoaded();
         }
         console.warn('[waveform-playlist] MediaElement playout init failed: ' + String(err));
         onError?.(err instanceof Error ? err : new Error(String(err)));
@@ -656,54 +901,35 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
 
     return () => {
       cancelled = true;
-      stopAnimationFrameLoop();
-      // The player that was playing is about to be disposed: playback has
-      // stopped, whatever replaces it. Left true, the UI showed "playing"
-      // with no audio and no loop, and the playhead and progress overlay
-      // (drawn at rest only while not playing) stopped following seeks.
-      // The phase is set below: a pause is kept for the same audio (#726).
-      const wasPlaying = isPlayingRef.current;
-      isPlayingRef.current = false;
       // Whatever replaces this player has its own metadata to load.
       setIsReady(false);
       // A player is on its way again, also after an init that failed.
-      playoutInFlightRef.current = true;
+      nextPlayer.isExpected();
       const latest = latestAudioRef.current;
       if (latest.source !== source || latest.waveformData !== waveformData) {
-        // New audio: the old position, the selected annotation and the
-        // playing one mean nothing in it. Done here, in the cleanup, and not when the next
-        // player is set up: React runs every cleanup of a commit before any
-        // effect, so an effect of a child that restores a saved position for
-        // the new audio (`seekTo`, `setActiveAnnotationId`) runs after this
-        // and is kept.
-        setIsPlaying(false);
-        currentTimeRef.current = 0;
-        setCurrentTime(0);
+        // New audio: the old position, the selection (#1298), the selected
+        // annotation and the playing one mean nothing in it. Done here, in the
+        // cleanup, and not when the next player is set up: React runs every
+        // cleanup of a commit before any effect, so an effect of a child that
+        // restores a saved position for the new audio (`seekTo`,
+        // `setSelection`, `setActiveAnnotationId`) runs after this and is kept.
+        // Its player is let go of first: only its disposal is left to do.
+        playoutRef.current = null;
+        audioChanged();
+        // A selection drag in progress does not bring the old position back.
+        dropDragCursor();
+        selectionRef.current = NO_SELECTION;
+        setSelectionState(NO_SELECTION);
         setActiveAnnotationId(null);
-        annotationPlaybackStopped();
-        // A play queued for the old audio, and where a Stop would return to
-        // in it, mean nothing either. (A play queued AFTER this cleanup, for
-        // the new audio, is kept: the cleanup has already run by then.)
-        pendingPlayRef.current = null;
-        playStartPositionRef.current = 0;
-        isSelectionPlayRef.current = false;
       } else {
-        // The same audio (or an unmount): a play that was running has ended
-        // with its player, and a pause is kept, as WebAudioProvider keeps
-        // one through an engine rebuild (#726): Stop stays available.
-        endPlayKeepingPause();
-        // Keep the listener's place, and bring the state up to it. During
-        // playback only the ref advances.
-        setCurrentTime(currentTimeRef.current);
-        // A running play came to rest there, so that place is where a Stop
-        // leaves the cursor from now on. A kept pause is not a rest and a
-        // replacement is not a cursor move: Stop still returns to where the
-        // paused play began (#726). A queued play is not running either: it
-        // has set its own play start (the selection's start for a resumed
-        // selection), and it is kept; nor is a paused play of an annotation,
-        // whose resume returns the cursor to where that play began.
-        if (wasPlaying) {
-          playStartPositionRef.current = currentTimeRef.current;
+        // The same audio (or an unmount): a play that ran ends with its player,
+        // where it was, a pause is kept, and one that waits goes on waiting,
+        // for the next player also when this one has just come (#726).
+        nextPlayer.leaves(true);
+        try {
+          playback.send({ type: 'playerSwapped' });
+        } finally {
+          nextPlayer.leaves(false);
         }
       }
       if (createdPlayout) {
@@ -722,332 +948,48 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     preservesPitch,
     onReady,
     onError,
-    stopAnimationFrameLoop,
+    announcer,
     setActiveAnnotationId,
-    annotationPlaybackStopped,
-    annotationPlayPausedRef,
-    setIsPlaying,
-    endPlayKeepingPause,
-    restAt,
     createPlayout,
+    playback,
+    audioChanged,
+    playerReports,
+    playerRestsAt,
+    showPlayedRate,
+    isSilent,
+    nextPlayer,
+    dropDragCursor,
   ]);
 
-  // The step that follows the annotations and ends playback when it is due.
-  // Returns true when it ended playback. Run by the animation loop on every
-  // frame and by the engine's `timeupdate` (see the init effect), so it must
-  // give the same result when it runs twice for one position.
-  const endPlaybackIfDue = useCallback(
-    (time: number): boolean => {
-      // Continuous play takes the end of the annotation being played away
-      // for the rest of this play: switched off again, playback runs on.
-      if (continuousPlayRef.current) playEndsWithAnnotationRef.current = null;
-      // The playing highlight follows the playhead; the selection is the
-      // user's and is not written here (#1080). As in the WebAudio loop.
-      const playedAnnotationEnded = followAnnotations({
-        annotations: getAnnotations(),
-        lookup: annotationLookup,
-        time,
-        playingId: playingAnnotationIdRef.current,
-        endsWithId: playEndsWithAnnotationRef.current,
-        setPlayingAnnotationId,
-      });
-      if (playedAnnotationEnded) {
-        // Stop at the end of the annotation that was played (`playAnnotation`,
-        // continuous play off) and return the cursor to where playback started.
-        restAt(playStartPositionRef.current);
-        return true;
-      }
-
-      // A bounded play (`play(start, duration)`, the selection) has reached
-      // its end: the cursor returns to where it began (the selection's start
-      // for the selection), as under WebAudioProvider (#851).
-      const endTime = playbackEndTimeRef.current;
-      if (endTime !== null && time >= endTime) {
-        restAt(playStartPositionRef.current);
-        return true;
-      }
-      return false;
-    },
-    [
-      getAnnotations,
-      annotationLookup,
-      playingAnnotationIdRef,
-      setPlayingAnnotationId,
-      playEndsWithAnnotationRef,
-      continuousPlayRef,
-      restAt,
-    ]
-  );
-
-  // Animation loop
-  const startAnimationLoop = useCallback(() => {
-    const updateTime = () => {
-      const time = playoutRef.current?.getCurrentTime() ?? 0;
-      currentTimeRef.current = time;
-
-      // The media element reports the audible position: one time for logic
-      // and for drawing.
-      runFrameCallbacks({
-        time,
-        visualTime: time,
-        sampleRate,
-        samplesPerPixel: samplesPerPixelRef.current,
-      });
-
-      if (endPlaybackIfDue(time)) return;
-
-      if (isAutomaticScrollRef.current) {
-        const spp = samplesPerPixelRef.current;
-        // The cached list: an index loop makes nothing per frame.
-        const views = getScrollContainers();
-        for (let i = 0; i < views.length; i++) centrePlayhead(views[i], time, sampleRate, spp);
-      }
-
-      startAnimationFrameLoop(updateTime);
-    };
-
-    startAnimationFrameLoop(updateTime);
-  }, [
-    samplesPerPixelRef,
-    sampleRate,
-    startAnimationFrameLoop,
-    isAutomaticScrollRef,
-    getScrollContainers,
-    runFrameCallbacks,
-    endPlaybackIfDue,
-  ]);
-  useLayoutEffect(() => {
-    startAnimationLoopRef.current = startAnimationLoop;
-    endPlaybackIfDueRef.current = endPlaybackIfDue;
-  }, [startAnimationLoop, endPlaybackIfDue]);
-
-  const stopAnimationLoop = stopAnimationFrameLoop;
-
-  // Playback controls. The rules are the WebAudio provider's (#688), so that
-  // one Play, Stop or seek control means the same under either provider.
-  // `endsWithAnnotationId`: the annotation this play is a play OF, which
-  // only `playAnnotation` passes.
-  const startPlay = useCallback(
-    async (
-      startTime: number | undefined,
-      playDuration: number | undefined,
-      endsWithAnnotationId: string | null
-    ) => {
-      const actualStartTime = startTime ?? currentTimeRef.current;
-      const endTime = playDuration !== undefined ? actualStartTime + playDuration : undefined;
-      // A start that is not a finite time, or a length that leaves the end
-      // NaN, plays nothing and changes nothing (#954), as under
-      // WebAudioProvider.
-      if (!Number.isFinite(actualStartTime)) return;
-      if (endTime !== undefined && Number.isNaN(endTime)) return;
-
-      const playout = playoutRef.current;
-      // No player and none on its way (the init failed): nothing to do.
-      if (!playout && !playoutInFlightRef.current) return;
-      // An open-ended play from the cursor (the Play button, Space, `play()`)
-      // while a play of an annotation is paused carries on with that play:
-      // it still ends at the annotation's end (maintainer, #1080). A Stop, a
-      // seek or a cursor move has cleared the flag, and a play from another
-      // position or with a length of its own is a plain play.
-      const wasPaused = annotationPlayPausedRef.current;
-      annotationPlayPausedRef.current = false;
-      const pausedId =
-        wasPaused &&
-        playDuration === undefined &&
-        actualStartTime === currentTimeRef.current &&
-        !continuousPlayRef.current
-          ? playEndsWithAnnotationRef.current
-          : null;
-      const pausedAnnotation =
-        pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
-      const resumesAnnotation =
-        pausedAnnotation !== undefined &&
-        actualStartTime >= pausedAnnotation.start &&
-        actualStartTime < pausedAnnotation.end;
-      playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
-
-      // Is this the highlighted selection being played? It may start inside
-      // the selection (resuming after a pause) but always runs to its end.
-      const { selectionStart, selectionEnd } = selectionRef.current;
-      isSelectionPlayRef.current =
-        endTime !== undefined &&
-        selectionEnd > selectionStart &&
-        actualStartTime >= selectionStart - 1e-6 &&
-        actualStartTime < selectionEnd &&
-        Math.abs(endTime - selectionEnd) < 1e-6;
-      // Where a Stop (or the play finishing) returns the cursor. For the
-      // selection that is its start even when this play resumed part-way in.
-      // A resumed play of an annotation is the same play: where it began stays.
-      if (isSelectionPlayRef.current) playStartPositionRef.current = selectionStart;
-      else if (!resumesAnnotation) playStartPositionRef.current = actualStartTime;
-      playbackEndTimeRef.current = endTime ?? null;
-      currentTimeRef.current = actualStartTime;
-
-      if (!playout) {
-        // The player is loading or being replaced: the init effect starts
-        // this when it arrives. `isPlaying` stays false until audio starts.
-        pendingPlayRef.current = { position: actualStartTime };
-        return;
-      }
-      pendingPlayRef.current = null;
-
-      // The engine schedules the track's fades in `play()`, relative to the
-      // start position; the end is watched by the loop, not by the engine
-      // (its own duration timer does not follow a pause or a rate change).
-      playout.play(undefined, actualStartTime);
-      setIsPlaying(true);
-      startAnimationLoop();
-    },
-    [
-      startAnimationLoop,
-      setIsPlaying,
-      playEndsWithAnnotationRef,
-      annotationPlayPausedRef,
-      continuousPlayRef,
-      annotationLookup,
-      getAnnotations,
-    ]
-  );
   const play = useCallback(
-    (startTime?: number, playDuration?: number) => startPlay(startTime, playDuration, null),
-    [startPlay]
+    (startTime?: number, playDuration?: number) => {
+      // The app may have moved the audio element in this task: its event is to come.
+      followPlaceRef.current();
+      return playPlayback(startTime, playDuration);
+    },
+    [playPlayback]
   );
-
-  const pause = useCallback(() => {
-    // Cancels a play queued for a player that has not arrived.
-    pendingPlayRef.current = null;
-    if (!playoutRef.current) {
-      // The play it cancelled moved the cursor ref to its start; show it.
-      setCurrentTime(currentTimeRef.current);
-      return;
-    }
-
-    // A play of an annotation that is running is paused here: Play from the
-    // cursor carries on with it. A pause while already paused changes nothing.
-    if (isPlayingRef.current && playEndsWithAnnotationRef.current !== null) {
-      annotationPlayPausedRef.current = true;
-    }
-    playoutRef.current.pause();
-    pausePlayback();
-    stopAnimationLoop();
-    // The ref too, so the cursor an app reads and the one Play starts from
-    // are the same time from here on.
-    const pausedAt = playoutRef.current.getCurrentTime();
-    currentTimeRef.current = pausedAt;
-    setCurrentTime(pausedAt);
-  }, [stopAnimationLoop, pausePlayback, annotationPlayPausedRef, playEndsWithAnnotationRef]);
-
-  const stop = useCallback(() => {
-    // Cancels a play queued for a player that has not arrived.
-    pendingPlayRef.current = null;
-    // Return the cursor to where playback started (Audacity-style), with or
-    // without a player.
-    restAt(playStartPositionRef.current);
-  }, [restAt]);
 
   const seekTo = useCallback(
-    (time: number) => {
-      // Held between 0 and the length of the audio (an infinity is its
-      // end). A time that leaves the clamp NaN (NaN itself, or `undefined`
-      // from plain JavaScript) is not a position: it would go into the time
-      // ref, into the state and into the player. It is ignored (#954).
-      const trackDuration = latestAudioRef.current.waveformData.duration;
-      const clampedTime = Math.max(0, Math.min(time, trackDuration));
-      if (Number.isNaN(clampedTime)) return;
-      currentTimeRef.current = clampedTime;
-      setCurrentTime(clampedTime);
-
-      // Whatever play was running or queued started somewhere else and may
-      // have had an end: from here on this position is where playback began.
-      playStartPositionRef.current = clampedTime;
-      playbackEndTimeRef.current = null;
-      isSelectionPlayRef.current = false;
-      playEndsWithAnnotationRef.current = null;
-      annotationPlayPausedRef.current = false;
-      const queued = pendingPlayRef.current;
-      if (queued) {
-        queued.position = clampedTime;
-        return;
-      }
-
-      const playout = playoutRef.current;
-      if (!playout) return;
-      if (isPlayingRef.current) {
-        // Restart at the new position instead of moving the element under
-        // the running play: the engine schedules fades in `play()`, so a bare
-        // seek would land mid-fade at the wrong gain.
-        playout.play(undefined, clampedTime);
-      } else {
-        playout.seekTo(clampedTime);
-      }
-    },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef]
+    // Held to the length of the audio: `Infinity` is its end. A time that is
+    // no number is refused with a warning (#954).
+    (time: number) => seekPlayback(Math.min(time, latestAudioRef.current.waveformData.duration)),
+    [seekPlayback]
   );
 
-  // Selection. As under the WebAudio provider: the cursor moves to its start,
-  // a range set during playback is played start to end, and a collapsed one
-  // (a cursor move) carries on open-ended from there.
+  // As under the WebAudio provider: the cursor moves to its start, a range set
+  // during playback is played start to end, and a collapsed one (a cursor
+  // move) carries on open-ended from there.
   const setSelection = useCallback(
     (requestedStart: number, requestedEnd: number) => {
-      // Ordered and inside the audio, whoever asks: the highlight, the cursor
-      // and what Play plays must be one range (typed times can be reversed
-      // or past the end). The multitrack provider orders its pair too, and
-      // holds it at 0 only: its view can be drawn past the audio (#825).
-      const length = latestAudioRef.current.waveformData.duration;
-      const clamp = (time: number) => Math.max(0, Math.min(time, length));
-      const start = clamp(Math.min(requestedStart, requestedEnd));
-      const end = clamp(Math.max(requestedStart, requestedEnd));
-      // A NaN time (or from plain JavaScript one that does not convert to a
-      // number) is refused under both: nothing changes, playback included
-      // (`Math.max(0, NaN)` is NaN, and would reach the cursor and the play).
-      if (Number.isNaN(start) || Number.isNaN(end)) return;
-      const previous = selectionRef.current;
-      if (previous.selectionStart !== start || previous.selectionEnd !== end) {
-        selectionRef.current = { selectionStart: start, selectionEnd: end };
-        setSelectionState(selectionRef.current);
-      }
-      const cursorMoved = currentTimeRef.current !== start;
-      currentTimeRef.current = start;
-      setCurrentTime(start);
-
-      const playsRange = end > start;
-      const endTime = playsRange ? end : undefined;
-      // Whatever bounded play was running or queued is over: its end, its
-      // start and the annotation it ended with must not outlive it. The
-      // selected annotation is not part of a play and stays.
-      const replaceBoundedPlay = () => {
-        playbackEndTimeRef.current = endTime ?? null;
-        isSelectionPlayRef.current = playsRange;
-        playStartPositionRef.current = start;
-        playEndsWithAnnotationRef.current = null;
-      };
-
-      const queued = pendingPlayRef.current;
-      if (queued) {
-        queued.position = start;
-        replaceBoundedPlay();
-        return;
-      }
-
-      const playout = playoutRef.current;
-      if (!isPlayingRef.current) {
-        // Nothing is playing: an earlier play no longer says anything about
-        // this position.
-        playStartPositionRef.current = start;
-        // A paused play of an annotation is over too: the next Play is plain.
-        annotationPlayPausedRef.current = false;
-        // Only when the start moved: a rightward drag keeps its start, and
-        // must not seek the media element on every pointer move.
-        if (playout && cursorMoved) playout.seekTo(start);
-        return;
-      }
-
-      if (playout) {
-        replaceBoundedPlay();
-        playout.play(undefined, start);
-      }
+      const stored = heldSelection(requestedStart, requestedEnd);
+      if (stored === null) return;
+      endDragHold();
+      showSelection(stored.start, stored.end);
+      playback.send({ type: 'select', ...stored });
+      dropDragCursor();
     },
-    [playEndsWithAnnotationRef, annotationPlayPausedRef]
+    [heldSelection, endDragHold, showSelection, playback, dropDragCursor]
   );
 
   const setPlaybackRate = useCallback((given: number) => {
@@ -1082,11 +1024,12 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
   // `canPlay` is always true here: a play before the player arrives is
   // queued until it does (#1203).
   const isPlayingValue: IsPlayingContextValue = useMemo(
-    () => ({ isPlaying, canPlay: true }),
-    [isPlaying]
+    () => ({ isPlaying, isStarting, canPlay: true }),
+    [isPlaying, isStarting]
   );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
-    () => ({ phase: playbackPhase }),
+    // Nothing records under this provider.
+    () => ({ phase: playbackPhase, isTakeRunning: false }),
     [playbackPhase]
   );
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
@@ -1104,36 +1047,10 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       registerFrameCallback,
       unregisterFrameCallback,
     }),
-    [registerFrameCallback, unregisterFrameCallback]
+    [currentTimeRef, registerFrameCallback, unregisterFrameCallback]
   );
 
-  // What a click on an annotation does (#686). An open-ended play: where it
-  // ends (the annotation's end, or not at all with continuous play) is the
-  // animation loop's job, which follows the option and the annotation as they
-  // are at that moment. Changes with `play`, which changes only with the
-  // sample rate of the track's waveform data (the animation loop reads it).
-  const playAnnotation = useCallback(
-    (annotation: AnnotationData) => {
-      setActiveAnnotationId(annotation.id);
-      const started = startPlay(
-        annotation.start,
-        undefined,
-        continuousPlayRef.current ? null : annotation.id
-      );
-      started.catch((err) => {
-        console.warn(
-          '[waveform-playlist] Failed to start playback for annotation ' +
-            annotation.id +
-            ': ' +
-            String(err)
-        );
-      });
-    },
-    [startPlay, setActiveAnnotationId, continuousPlayRef]
-  );
-
-  // Changes only with the `annotationStore` prop and with the sample rate of
-  // the track's waveform data (through `play`).
+  // Changes only with the `annotationStore` prop.
   const controlsValue: PlaybackControlsContextValue = useMemo(
     () => ({
       play,
@@ -1201,7 +1118,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     [duration, isReady, peaksDataArray]
   );
 
-  // The thirteen contexts only the WebAudio provider serves are blocked, so that
+  // The contexts only the WebAudio provider serves are blocked, so that
   // inside this provider `useLoop()` (say) throws instead of reading a
   // WebAudio provider further out. Outermost: what changes least.
   return (
@@ -1209,76 +1126,131 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
       {/* One device pixel ratio for the whole app under this provider: the view
           and SpectrogramProvider read it, and follow its changes (#998). */}
       <DevicePixelRatioProvider>
-        <ArrangementContext value={BLOCKED}>
-          <EditorControlsContext value={BLOCKED}>
-            <EngineRefsContext value={BLOCKED}>
-              <AnnotationOptionsContext value={annotationOptionsValue}>
-                <LoopContext value={BLOCKED}>
-                  <SelectedTrackIdContext value={BLOCKED}>
-                    <UndoRedoContext value={BLOCKED}>
-                      <TimelineContext value={BLOCKED}>
-                        <MixerContext value={BLOCKED}>
-                          <TrackReorderPreviewContext value={BLOCKED}>
-                            <TrimPreviewContext value={BLOCKED}>
-                              <TrimPreviewPeaksContext value={BLOCKED}>
-                                <PlaybackRefsContext value={refsValue}>
-                                  <PlaybackControlsContext value={controlsValue}>
-                                    <AudioSettingsContext value={viewValue}>
-                                      <ZoomContext value={zoomValue}>
-                                        <DisplaySettingsContext value={settingsValue}>
-                                          <MediaElementTrackContext value={trackValue}>
-                                            <PlaybackRateContext value={playbackRateValue}>
-                                              <AnnotationsContext value={annotationsValue}>
-                                                <IsPlayingContext value={isPlayingValue}>
-                                                  <PlaybackPhaseContext value={playbackPhaseValue}>
-                                                    <ActiveAnnotationContext
-                                                      value={activeAnnotationValue}
-                                                    >
-                                                      <AnnotationTabStopContext
-                                                        value={annotationTabStopValue}
-                                                      >
-                                                        <CurrentTimeContext
-                                                          value={currentTimeValue}
+        <MusicalTimeContext value={musicalTime}>
+          <SongTempoContext value={songTempo}>
+            <ArrangementContext value={BLOCKED}>
+              <AnnouncerContext value={announcer}>
+                <EditorControlsContext value={BLOCKED}>
+                  <EngineRefsContext value={BLOCKED}>
+                    <PlayoutAdapterContext value={BLOCKED}>
+                      <AnnotationOptionsContext value={annotationOptionsValue}>
+                        <LoopContext value={BLOCKED}>
+                          <SelectedTrackIdContext value={BLOCKED}>
+                            <SelectedClipIdContext value={BLOCKED}>
+                              <ClipListContext value={BLOCKED}>
+                                <UndoRedoContext value={BLOCKED}>
+                                  <TimelineContext value={BLOCKED}>
+                                    <MixerContext value={BLOCKED}>
+                                      <TrackReorderPreviewContext value={BLOCKED}>
+                                        <TrimPreviewContext value={BLOCKED}>
+                                          <TrimPreviewPeaksContext value={BLOCKED}>
+                                            <PeaksOptionsContext value={BLOCKED}>
+                                              <PlaybackRefsContext value={refsValue}>
+                                                <PlaybackControlsContext value={controlsValue}>
+                                                  <AudioSettingsContext value={viewValue}>
+                                                    <ZoomContext value={zoomValue}>
+                                                      <TimelineAxisContext value={axis}>
+                                                        <DisplaySettingsContext
+                                                          value={settingsValue}
                                                         >
-                                                          <SelectionContext value={selection}>
-                                                            <SelectedRowContext
-                                                              value={ONLY_ROW_SELECTED}
+                                                          <MediaElementTrackContext
+                                                            value={trackValue}
+                                                          >
+                                                            <PlaybackRateContext
+                                                              value={playbackRateValue}
                                                             >
-                                                              <RecordingTrackContext
-                                                                value={BLOCKED}
+                                                              <AnnotationsContext
+                                                                value={annotationsValue}
                                                               >
-                                                                <DragGuardContext value={BLOCKED}>
-                                                                  {children}
-                                                                </DragGuardContext>
-                                                              </RecordingTrackContext>
-                                                            </SelectedRowContext>
-                                                          </SelectionContext>
-                                                        </CurrentTimeContext>
-                                                      </AnnotationTabStopContext>
-                                                    </ActiveAnnotationContext>
-                                                  </PlaybackPhaseContext>
-                                                </IsPlayingContext>
-                                              </AnnotationsContext>
-                                            </PlaybackRateContext>
-                                          </MediaElementTrackContext>
-                                        </DisplaySettingsContext>
-                                      </ZoomContext>
-                                    </AudioSettingsContext>
-                                  </PlaybackControlsContext>
-                                </PlaybackRefsContext>
-                              </TrimPreviewPeaksContext>
-                            </TrimPreviewContext>
-                          </TrackReorderPreviewContext>
-                        </MixerContext>
-                      </TimelineContext>
-                    </UndoRedoContext>
-                  </SelectedTrackIdContext>
-                </LoopContext>
-              </AnnotationOptionsContext>
-            </EngineRefsContext>
-          </EditorControlsContext>
-        </ArrangementContext>
+                                                                <IsPlayingContext
+                                                                  value={isPlayingValue}
+                                                                >
+                                                                  <PlaybackPhaseContext
+                                                                    value={playbackPhaseValue}
+                                                                  >
+                                                                    <ActiveAnnotationContext
+                                                                      value={activeAnnotationValue}
+                                                                    >
+                                                                      <AnnotationTabStopContext
+                                                                        value={
+                                                                          annotationTabStopValue
+                                                                        }
+                                                                      >
+                                                                        <CurrentTimeContext
+                                                                          value={currentTimeValue}
+                                                                        >
+                                                                          <SelectionContext
+                                                                            value={selection}
+                                                                          >
+                                                                            <SelectedRowContext
+                                                                              value={
+                                                                                ONLY_ROW_SELECTED
+                                                                              }
+                                                                            >
+                                                                              <RecordingTrackContext
+                                                                                value={BLOCKED}
+                                                                              >
+                                                                                <DragGuardContext
+                                                                                  value={BLOCKED}
+                                                                                >
+                                                                                  <SelectionDragContext
+                                                                                    value={
+                                                                                      selectionDragTarget
+                                                                                    }
+                                                                                  >
+                                                                                    <ScrollHoldContext
+                                                                                      value={
+                                                                                        scrollHold
+                                                                                      }
+                                                                                    >
+                                                                                      <TrackUseContext
+                                                                                        value={
+                                                                                          BLOCKED
+                                                                                        }
+                                                                                      >
+                                                                                        {children}
+                                                                                      </TrackUseContext>
+                                                                                    </ScrollHoldContext>
+                                                                                  </SelectionDragContext>
+                                                                                </DragGuardContext>
+                                                                              </RecordingTrackContext>
+                                                                            </SelectedRowContext>
+                                                                          </SelectionContext>
+                                                                        </CurrentTimeContext>
+                                                                      </AnnotationTabStopContext>
+                                                                    </ActiveAnnotationContext>
+                                                                  </PlaybackPhaseContext>
+                                                                </IsPlayingContext>
+                                                              </AnnotationsContext>
+                                                            </PlaybackRateContext>
+                                                          </MediaElementTrackContext>
+                                                        </DisplaySettingsContext>
+                                                      </TimelineAxisContext>
+                                                    </ZoomContext>
+                                                  </AudioSettingsContext>
+                                                </PlaybackControlsContext>
+                                              </PlaybackRefsContext>
+                                            </PeaksOptionsContext>
+                                          </TrimPreviewPeaksContext>
+                                        </TrimPreviewContext>
+                                      </TrackReorderPreviewContext>
+                                    </MixerContext>
+                                  </TimelineContext>
+                                </UndoRedoContext>
+                              </ClipListContext>
+                            </SelectedClipIdContext>
+                          </SelectedTrackIdContext>
+                        </LoopContext>
+                      </AnnotationOptionsContext>
+                    </PlayoutAdapterContext>
+                  </EngineRefsContext>
+                </EditorControlsContext>
+              </AnnouncerContext>
+            </ArrangementContext>
+          </SongTempoContext>
+        </MusicalTimeContext>
       </DevicePixelRatioProvider>
+      <AnnouncementRegions announcer={announcer} />
     </ThemeProvider>
   );
 };

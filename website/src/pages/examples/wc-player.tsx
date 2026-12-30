@@ -45,7 +45,8 @@ export default function WcPlayerPage(): React.ReactElement {
             <li>
               Events: <code>daw-ready</code>, <code>daw-play</code>, <code>daw-pause</code>,{' '}
               <code>daw-stop</code>, <code>daw-timeupdate</code> (<code>{'{ time }'}</code>),{' '}
-              <code>daw-ended</code>, <code>daw-error</code> — the readout above is driven by them
+              <code>daw-ended</code>, <code>daw-error</code> — the readout and the buttons above
+              follow them, so a media key moves the buttons too
             </li>
           </ul>
           <h2>Run it locally</h2>

@@ -22,14 +22,14 @@ const themeColors = vi.hoisted(() => ({
 // What usePlaybackRefs() gives: the position to draw and the frame-callback
 // registry the provider's one animation loop drives (#769, #688).
 const internals = vi.hoisted(() => {
-  const callbacks = new Map<string, (data: { visualTime: number; sampleRate: number }) => void>();
+  const callbacks = new Map<string, (data: { visualTime: number; axis: TimelineAxis }) => void>();
   return {
     callbacks,
     visualTimeRef: { current: 0 },
     currentTimeRef: { current: 0 },
     registerFrameCallback: (
       id: string,
-      cb: (data: { visualTime: number; sampleRate: number }) => void
+      cb: (data: { visualTime: number; axis: TimelineAxis }) => void
     ) => {
       callbacks.set(id, cb);
     },
@@ -44,8 +44,7 @@ vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useIsPlaying: () => animation,
   useCurrentTime: () => ({ currentTime: 0 }),
-  useAudioSettings: () => ({ sampleRate: 1000 }),
-  useZoom: () => ({ samplesPerPixel: 100 }),
+  useTimelineAxis: () => evenTime(100, 1000),
   usePlaybackRefs: () => internals,
 }));
 
@@ -56,6 +55,8 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
 }));
 
 import { ChannelWithProgress } from '../components/ChannelWithProgress';
+import type { TimelineAxis } from '@waveform-playlist/core';
+import { evenTime } from './helpers/evenTime';
 
 // 10 s clip at 1000 Hz, 100 samples per pixel -> 100 px wide.
 const props = {
@@ -96,7 +97,9 @@ afterEach(() => {
 /** One frame of the provider's loop at `time` seconds. */
 function runFrame(time: number) {
   // FrameData: callbacks take the sample rate from the frame, not from a render.
-  act(() => internals.callbacks.forEach((cb) => cb({ visualTime: time, sampleRate: 1000 })));
+  act(() =>
+    internals.callbacks.forEach((cb) => cb({ visualTime: time, axis: evenTime(100, 1000) }))
+  );
 }
 
 describe('ChannelWithProgress overlay', () => {

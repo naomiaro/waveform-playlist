@@ -12,6 +12,7 @@ import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
 import { useRootFontSize } from '../hooks/useRootFontSize';
+import { evenTime } from './helpers/evenTime';
 
 const observers: Array<{ callback: () => void; targets: Element[] }> = [];
 class RecordingResizeObserver {
@@ -45,8 +46,7 @@ afterEach(() => {
 });
 
 const info: WaveformViewInfo = {
-  sampleRate: 48000,
-  samplesPerPixel: 128,
+  axis: evenTime(128),
   waveHeight: 80,
   timeScaleHeight: 15,
   barWidth: 1,

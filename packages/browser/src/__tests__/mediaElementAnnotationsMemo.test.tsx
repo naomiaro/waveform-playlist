@@ -12,11 +12,10 @@ vi.mock('../hooks/useAnnotationDragHandlers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useAnnotationDragHandlers')>();
   return {
     ...actual,
-    useAnnotationDragHandlers: (
-      options: Parameters<typeof actual.useAnnotationDragHandlers>[0]
-    ) => {
+    useAnnotationDragHandlers: (...args: Parameters<typeof actual.useAnnotationDragHandlers>) => {
+      const [options] = args;
       dragOptions.push(options);
-      return actual.useAnnotationDragHandlers(options);
+      return actual.useAnnotationDragHandlers(...args);
     },
   };
 });
@@ -29,7 +28,7 @@ import type { MediaElementPlayout } from '@waveform-playlist/media-element-playo
 const counts = vi.hoisted(() => ({ channel: 0 }));
 // The options the boxes hand to the boundary-drag hook, latest last.
 const dragOptions = vi.hoisted(
-  () => [] as { sampleRate?: number; linkEndpoints?: boolean; preview?: unknown }[]
+  () => [] as { axis?: { sampleRate: number }; linkEndpoints?: boolean; preview?: unknown }[]
 );
 
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
@@ -283,9 +282,7 @@ describe('MediaElement annotation boxes (#744)', () => {
     expect(
       vi
         .mocked(console.warn)
-        .mock.calls.some((call) =>
-          String(call[0]).includes('Failed to start playback for annotation n3')
-        )
+        .mock.calls.some((call) => String(call[0]).includes('Playback failed: Error: player broke'))
     ).toBe(true);
   });
 
@@ -297,7 +294,7 @@ describe('MediaElement annotation boxes (#744)', () => {
     });
 
     const options = dragOptions[dragOptions.length - 1];
-    expect(options.sampleRate).toBe(SAMPLE_RATE);
+    expect(options.axis?.sampleRate).toBe(SAMPLE_RATE);
     expect(options.linkEndpoints).toBe(true);
   });
 

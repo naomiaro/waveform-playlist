@@ -4,39 +4,40 @@
  *
  * - every time in range: `start` and `end` from 0 to less than
  *   `CLIP_TIME_LIMIT_SECONDS` on the clip-time grid, as a clip's times are
- *   (`isAnnotationTime`), and a tick that is given 0 or more (#1141);
- * - all tick-based or all seconds-based, never mixed. An annotation is
- *   tick-based when it has both `startTick` and `endTick`; one tick alone is
+ *   (`isAnnotationTime`), and a beat that is given a place in a song (#1141);
+ * - all beat-based or all seconds-based, never mixed. An annotation is
+ *   beat-based when it has both `startBeat` and `endBeat`; one beat alone is
  *   seconds-based;
  * - no annotation ends before it starts (a start equal to its end is allowed);
  * - no two overlap (touching is allowed).
  *
- * Apart from the range, a tick-based list is judged on its ticks: its seconds
+ * Apart from the range, a beat-based list is judged on the grid of its beats (`beatUnits`): its seconds
  * are a cache an editor derives from them (they are still held to the range,
  * as a clip's seconds are). A seconds-based list is judged on the clip-time grid, so
  * annotations an app laid end to end in decimal seconds touch.
  */
 import type { AnnotationData } from '../types/annotations';
+import { beatProblem, beatUnits } from '../beatTime';
 import { CLIP_TIME_LIMIT_SECONDS, CLIP_TIME_LIMIT_UNITS, clipTimeUnits } from '../clipTime';
 
-type Edges = Pick<AnnotationData, 'start' | 'end' | 'startTick' | 'endTick'>;
+type Edges = Pick<AnnotationData, 'start' | 'end' | 'startBeat' | 'endBeat'>;
 
 /**
- * Tick-based iff both ticks are set: its ticks are authoritative, its seconds
- * a cache. `null` is unset (an element's declared tick).
+ * Beat-based iff both beats are set: its beats are authoritative, its seconds
+ * a cache. `null` is unset (an element's declared beat).
  */
-export function isTickBasedAnnotation(a: {
-  startTick?: number | null;
-  endTick?: number | null;
+export function isBeatBasedAnnotation(a: {
+  startBeat?: number | null;
+  endBeat?: number | null;
 }): boolean {
-  return a.startTick != null && a.endTick != null;
+  return a.startBeat != null && a.endBeat != null;
 }
 
 /**
  * The time order of a list: by start, and among annotations that start
  * together by their end, so a zero-length annotation comes before the one
- * that starts where it is. Compared in the unit the rules judge in (ticks for
- * a tick-based annotation, grid units of seconds otherwise), so starts that
+ * that starts where it is. Compared in the unit the rules judge in (the grid
+ * of its beats for a beat-based annotation, that of clip times otherwise), so starts that
  * touch on the grid are a tie however their doubles differ. The boundary math
  * takes an annotation's neighbours from its place in the list, so the one
  * with a length must be last of those that start together: its end's
@@ -49,9 +50,11 @@ export function compareAnnotationOrder(a: Edges, b: Edges): number {
   return aStart - bStart || aEnd - bEnd;
 }
 
-/** Both edges in the unit the annotation is judged in: ticks, or grid units of seconds. */
+/** Both edges in the unit the annotation is judged in: of the beat grid, or of the clip-time grid. */
 function judgedEdges(a: Edges): readonly [number, number] {
-  if (isTickBasedAnnotation(a)) return [a.startTick as number, a.endTick as number];
+  if (isBeatBasedAnnotation(a)) {
+    return [beatUnits(a.startBeat as number), beatUnits(a.endBeat as number)];
+  }
   return [clipTimeUnits(a.start), clipTimeUnits(a.end)];
 }
 
@@ -72,21 +75,21 @@ export function isAnnotationTime(seconds: unknown): boolean {
 }
 
 /** Which time of an annotation is out of range. */
-export type AnnotationTimeField = 'start' | 'end' | 'startTick' | 'endTick';
+export type AnnotationTimeField = 'start' | 'end' | 'startBeat' | 'endBeat';
 
 /** A finite number of seconds that `isAnnotationTime` refuses. */
 function secondsOutOfRange(value: unknown): boolean {
   return Number.isFinite(value) && !isAnnotationTime(value);
 }
 
-/** A finite tick below 0. */
-function tickOutOfRange(value: unknown): boolean {
-  return Number.isFinite(value) && (value as number) < 0;
+/** A finite beat that is no place in a song. */
+function beatOutOfRange(value: unknown): boolean {
+  return Number.isFinite(value) && beatProblem(value) !== null;
 }
 
 /**
  * The first time of `a` out of range: seconds by `isAnnotationTime`, a given
- * tick below 0. A value that is not a finite number (`NaN`, an infinity, a
+ * beat by `beatProblem`. A value that is not a finite number (`NaN`, an infinity, a
  * string) is not judged here: the store's shape check refuses it with its own
  * `TypeError`, and this rule leaves it to its caller's shape check (an older
  * rule, such as `endsBeforeStart`, may still report it).
@@ -94,8 +97,8 @@ function tickOutOfRange(value: unknown): boolean {
 function outOfRange(a: Edges): AnnotationTimeField | null {
   if (secondsOutOfRange(a.start)) return 'start';
   if (secondsOutOfRange(a.end)) return 'end';
-  if (tickOutOfRange(a.startTick)) return 'startTick';
-  if (tickOutOfRange(a.endTick)) return 'endTick';
+  if (beatOutOfRange(a.startBeat)) return 'startBeat';
+  if (beatOutOfRange(a.endBeat)) return 'endBeat';
   return null;
 }
 
@@ -131,7 +134,7 @@ export function annotationEntryProblem(
   if (field) return { rule: 'outOfRange', annotation: candidate, field };
   if (endsBeforeStart(candidate)) return { rule: 'endsBeforeStart', annotation: candidate };
   const first = held[0];
-  if (first && isTickBasedAnnotation(first) !== isTickBasedAnnotation(candidate)) {
+  if (first && isBeatBasedAnnotation(first) !== isBeatBasedAnnotation(candidate)) {
     return { rule: 'mixed', annotation: candidate, other: first };
   }
   const other = held.find((a) => overlap(a, candidate));
@@ -151,7 +154,7 @@ export function annotationListProblem(list: readonly AnnotationData[]): Annotati
     const field = outOfRange(annotation);
     if (field) return { rule: 'outOfRange', annotation, field };
     if (endsBeforeStart(annotation)) return { rule: 'endsBeforeStart', annotation };
-    if (isTickBasedAnnotation(first) !== isTickBasedAnnotation(annotation)) {
+    if (isBeatBasedAnnotation(first) !== isBeatBasedAnnotation(annotation)) {
       return { rule: 'mixed', annotation, other: first };
     }
     if (latest && overlap(latest, annotation)) {
@@ -163,8 +166,8 @@ export function annotationListProblem(list: readonly AnnotationData[]): Annotati
 }
 
 function span(a: AnnotationData): string {
-  return isTickBasedAnnotation(a)
-    ? `ticks ${String(a.startTick)}–${String(a.endTick)}`
+  return isBeatBasedAnnotation(a)
+    ? `beats ${String(a.startBeat)}–${String(a.endBeat)}`
     : `${String(a.start)}–${String(a.end)}`;
 }
 
@@ -177,10 +180,10 @@ export function annotationProblemMessage(problem: AnnotationProblem): string {
   }
   const { other } = problem;
   if (problem.rule === 'mixed') {
-    const kind = (a: AnnotationData) => (isTickBasedAnnotation(a) ? 'tick-based' : 'seconds-based');
+    const kind = (a: AnnotationData) => (isBeatBasedAnnotation(a) ? 'beat-based' : 'seconds-based');
     return (
       `annotation "${annotation.id}" is ${kind(annotation)} and "${other.id}" is ${kind(other)}; ` +
-      'the annotations of a list are all tick-based (startTick and endTick) or all seconds-based.'
+      'the annotations of a list are all beat-based (startBeat and endBeat) or all seconds-based.'
     );
   }
   return (
@@ -192,14 +195,16 @@ export function annotationProblemMessage(problem: AnnotationProblem): string {
 const FIELD_NAMES: Record<AnnotationTimeField, string> = {
   start: 'a start',
   end: 'an end',
-  startTick: 'a startTick',
-  endTick: 'an endTick',
+  startBeat: 'a startBeat',
+  endBeat: 'an endBeat',
 };
 
 function outOfRangeMessage(annotation: AnnotationData, field: AnnotationTimeField): string {
   const value = annotation[field] as number;
   const named = `annotation "${annotation.id}" has ${FIELD_NAMES[field]} of ${String(value)}`;
-  if (field === 'startTick' || field === 'endTick') return `${named}; ticks must be 0 or more.`;
+  if (field === 'startBeat' || field === 'endBeat') {
+    return `${named}; beats must be 0 or more and less than 2^32.`;
+  }
   const onTheGrid =
     value < CLIP_TIME_LIMIT_SECONDS && value >= 0
       ? `, which is ${CLIP_TIME_LIMIT_SECONDS} on the clip-time grid`
@@ -210,16 +215,16 @@ function outOfRangeMessage(annotation: AnnotationData, field: AnnotationTimeFiel
   );
 }
 
-const TIME_FIELDS = ['start', 'end', 'startTick', 'endTick'] as const;
+const TIME_FIELDS = ['start', 'end', 'startBeat', 'endBeat'] as const;
 
 /**
- * The id of an annotation whose times (`start`, `end`, `startTick`,
- * `endTick`) differ between `current` and `next` while it is tick-based in
+ * The id of an annotation whose times (`start`, `end`, `startBeat`,
+ * `endBeat`) differ between `current` and `next` while it is beat-based in
  * either, or null. Matched by id; an annotation added or removed is not a
- * change of times. An editor that edits seconds only (the React one) refuses
- * such a change: a tick-based annotation's seconds follow its ticks.
+ * change of times. React's annotation list refuses an action button that makes
+ * such a change while there is no tempo to keep beats and seconds together.
  */
-export function changedTickBasedAnnotation(
+export function changedBeatBasedAnnotation(
   current: readonly AnnotationData[],
   next: readonly AnnotationData[]
 ): string | null {
@@ -227,8 +232,30 @@ export function changedTickBasedAnnotation(
   const before = new Map(current.map((a) => [a.id, a]));
   for (const a of next) {
     const was = before.get(a.id);
-    if (!was || (!isTickBasedAnnotation(was) && !isTickBasedAnnotation(a))) continue;
+    if (!was || (!isBeatBasedAnnotation(was) && !isBeatBasedAnnotation(a))) continue;
     if (TIME_FIELDS.some((key) => was[key] !== a[key])) return a.id;
   }
   return null;
+}
+
+/**
+ * The id of a beat-based annotation whose seconds (`start`, `end`) differ
+ * between `current` and `next` while its beats do not, or null. Where there is
+ * a tempo its seconds follow its beats, so such a change would not last: an
+ * editor refuses it and names the beats. Matched by id; an annotation that is
+ * added, removed or changes between beats and seconds is not such a change.
+ */
+export function changedDerivedSeconds(
+  current: readonly AnnotationData[],
+  next: readonly AnnotationData[]
+): string | null {
+  if (next === current) return null;
+  const before = new Map(current.map((a) => [a.id, a]));
+  const changed = next.find((a) => {
+    const was = before.get(a.id);
+    if (!was || !isBeatBasedAnnotation(was)) return false;
+    const isAtItsBeats = was.startBeat === a.startBeat && was.endBeat === a.endBeat;
+    return isAtItsBeats && (was.start !== a.start || was.end !== a.end);
+  });
+  return changed?.id ?? null;
 }

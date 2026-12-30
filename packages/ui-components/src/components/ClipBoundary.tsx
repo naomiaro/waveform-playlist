@@ -1,8 +1,22 @@
+import type { ClipId } from '@waveform-playlist/core';
 import React, { FunctionComponent } from 'react';
 import styled from 'styled-components';
+import {
+  CLIP_BOUNDARY_DRAG_LINE_WIDTH,
+  CLIP_BOUNDARY_HANDLE_WIDTH,
+  CLIP_BOUNDARY_LINE_WIDTH,
+  CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  TOUCH_HOLD_ACTION,
+} from '@waveform-playlist/core';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
+import { POINTER_ONLY, focusClipBox } from './pointerOnlyPart';
 
-export const CLIP_BOUNDARY_WIDTH = 8; // Width of the draggable boundary in pixels
-export const CLIP_BOUNDARY_WIDTH_TOUCH = 24; // Larger touch target for mobile (minimum 44px recommended, but 24px works well for trim handles)
+/** The width of a trim handle in pixels: core's, as `<daw-editor>`'s. */
+export const CLIP_BOUNDARY_WIDTH = CLIP_BOUNDARY_HANDLE_WIDTH;
+/** Its width with `touchOptimized`: core's, as `<daw-editor touch-optimized>`'s. */
+export const CLIP_BOUNDARY_WIDTH_TOUCH = CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH;
 
 type BoundaryEdge = 'left' | 'right';
 
@@ -12,42 +26,67 @@ interface BoundaryContainerProps {
   readonly $touchOptimized?: boolean;
 }
 
+/** The handle's line colour: the theme's, else (missing or empty) `defaultTheme`'s. */
+const lineOf = (theme: Partial<WaveformTheme> | undefined): string =>
+  theme?.clipBoundaryColor || defaultTheme.clipBoundaryColor!;
+
+/** The line on the clip's edge, `width` px of `colour`. */
+const line = (edge: BoundaryEdge, colour: string, width: number) =>
+  `border-${edge}: ${width}px solid ${colour};`;
+
+/** The line's width: core's drag width while dragged, else its hover width. */
+const widthOf = (isDragging: boolean | undefined) =>
+  isDragging ? CLIP_BOUNDARY_DRAG_LINE_WIDTH : CLIP_BOUNDARY_LINE_WIDTH;
+
+/**
+ * Under the pointer, as `<daw-editor>`'s handles: a line of the theme's
+ * `clipBoundaryColor` on the clip's edge, core's `CLIP_BOUNDARY_LINE_WIDTH`
+ * wide; once a drag has started (dnd-kit's drag state, after its sensor
+ * activates: a bare press keeps the hover look) the same line at
+ * `CLIP_BOUNDARY_DRAG_LINE_WIDTH`. `border-box`: the
+ * wider line does not grow the handle's box. Nothing is drawn beside it. Its
+ * colour is 3:1 against the clip's colours on its inner side; the outer
+ * side borders the row, the grid or the next clip. Above the clip
+ * header (z-index 110), as `<daw-editor>`'s handles are above its header.
+ */
 const BoundaryContainer = styled.div<BoundaryContainerProps>`
   position: absolute;
   ${(props) => (props.$edge === 'left' ? 'left: 0;' : 'right: 0;')}
   top: 0;
   bottom: 0;
   width: ${(props) => (props.$touchOptimized ? CLIP_BOUNDARY_WIDTH_TOUCH : CLIP_BOUNDARY_WIDTH)}px;
+  box-sizing: border-box;
   cursor: col-resize;
   user-select: none;
-  z-index: 105; /* Above waveform, below header */
+  z-index: 111; /* Above the waveform and the clip header */
   pointer-events: auto; /* Re-enable pointer events (parent ClipContainer has pointer-events: none) */
-  touch-action: none; /* Prevent browser scroll during drag on touch devices */
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
 
-  /* Invisible by default; the :hover and :active rules below make it visible */
-  background: ${(props) => (props.$isDragging ? 'rgba(255, 255, 255, 0.4)' : 'transparent')};
+  /* Nothing at rest; the :hover rule and the drag state below draw the line */
+  ${(props) => line(props.$edge, 'transparent', CLIP_BOUNDARY_LINE_WIDTH)}
 
-  ${(props) =>
-    props.$edge === 'left'
-      ? `border-left: 2px solid ${props.$isDragging ? 'rgba(255, 255, 255, 0.8)' : 'transparent'};`
-      : `border-right: 2px solid ${props.$isDragging ? 'rgba(255, 255, 255, 0.8)' : 'transparent'};`}
+  transition: border-color 0.15s ease;
 
-  transition: background 0.15s ease, border-color 0.15s ease;
-
+  /* A dragged handle under the pointer keeps the drag width. */
   &:hover {
-    background: rgba(255, 255, 255, 0.2);
-    ${(props) =>
-      props.$edge === 'left'
-        ? 'border-left: 2px solid rgba(255, 255, 255, 0.5);'
-        : 'border-right: 2px solid rgba(255, 255, 255, 0.5);'}
+    ${(props) => line(props.$edge, lineOf(props.theme), widthOf(props.$isDragging))}
   }
 
-  &:active {
-    background: rgba(255, 255, 255, 0.4);
+  ${(props) =>
+    props.$isDragging ? line(props.$edge, lineOf(props.theme), CLIP_BOUNDARY_DRAG_LINE_WIDTH) : ''}
+
+  /* Forced colours would paint the line in the text colour: core's system
+     colour instead (#818). */
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    &:hover {
+      ${(props) => line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, widthOf(props.$isDragging))}
+    }
     ${(props) =>
-      props.$edge === 'left'
-        ? 'border-left: 2px solid rgba(255, 255, 255, 0.8);'
-        : 'border-right: 2px solid rgba(255, 255, 255, 0.8);'}
+      props.$isDragging
+        ? line(props.$edge, FORCED_SYSTEM_COLORS.clipBoundary, CLIP_BOUNDARY_DRAG_LINE_WIDTH)
+        : ''}
   }
 `;
 
@@ -57,12 +96,13 @@ interface BoundaryDragHandleProps {
 }
 
 export interface ClipBoundaryProps {
-  clipId: string;
+  clipId: ClipId;
   edge: BoundaryEdge;
   dragHandleProps?: BoundaryDragHandleProps;
   /**
    * Enable larger touch targets for mobile devices.
-   * When true, boundary width increases from 8px to 24px for easier touch targeting.
+   * When true, boundary width increases from 8px to 24px for easier touch targeting,
+   * and a swipe that starts on it scrolls (a finger drags it after a hold).
    */
   touchOptimized?: boolean;
 }
@@ -92,6 +132,9 @@ export const ClipBoundary: FunctionComponent<ClipBoundaryProps> = ({
   return (
     <BoundaryContainer
       ref={boundaryRef}
+      {...POINTER_ONLY}
+      aria-hidden={true}
+      onMouseDown={focusClipBox}
       data-clip-id={clipId}
       data-boundary-edge={edge}
       $edge={edge}

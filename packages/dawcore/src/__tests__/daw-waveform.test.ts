@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 
 let rafCallbacks: Array<(time: number) => void>;
 
@@ -35,7 +36,7 @@ describe('DawWaveformElement', () => {
 
   it('has default property values', () => {
     const el = document.createElement('daw-waveform') as any;
-    expect(el.waveHeight).toBe(80);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
     expect(el.barWidth).toBe(1);
     expect(el.barGap).toBe(0);
     expect(el.length).toBe(0);

@@ -12,7 +12,7 @@
  * no allocation on the audio thread.
  *
  * RMS Strategy: Simple interval average (not sliding window).
- * Trade-off: A sliding window (like openDAW's 100ms circular buffer) provides
+ * Trade-off: A sliding window (a 100ms circular buffer, for example) provides
  * smoother loudness display. Our interval-based approach may appear jumpier
  * since each update only reflects ~16ms of audio. For visual metering at 60fps
  * the difference is subtle. A circular buffer can be added later without

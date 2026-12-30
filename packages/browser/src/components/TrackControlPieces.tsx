@@ -4,6 +4,7 @@
  * and is drawn by being rendered among the children of
  * `<WaveformTrackControls>`.
  */
+import type { TrackId } from '@waveform-playlist/core';
 import React, {
   Fragment,
   isValidElement,
@@ -19,6 +20,7 @@ import {
   DEFAULT_TRACK_CONTROL_TEXT,
   readableText,
   trackControlName,
+  MIN_TARGET_SIZE,
 } from '@waveform-playlist/core';
 import {
   Button,
@@ -33,7 +35,10 @@ import {
 } from '@waveform-playlist/ui-components';
 import { TrackControlsSharedContext, useTrack } from './trackContext';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
+import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { useTakeTrackIds } from '../contexts/providerContexts';
 import { warnOnce } from './partWarnings';
+import { SELECTED_TRACK_MARK_Z_INDEX } from './visualizationLayout';
 
 /** A function of the app's that gives a text from the track's name or a value. */
 type TextFunction<A> = (arg: A) => string;
@@ -169,7 +174,7 @@ const NAME_STYLE = {
   textOverflow: 'ellipsis',
   whiteSpace: 'nowrap',
   // Room for a remove button on the left and the track menu on the right.
-  padding: '0 24px',
+  padding: `0 ${MIN_TARGET_SIZE}px`,
   display: 'block',
 } as const;
 
@@ -260,7 +265,7 @@ export const TrackVolumeSlider: React.FC<TrackSliderProps> = ({ label, formatVal
   const { gesture, ref } = useSliderGesture();
   return (
     <SliderWrapper>
-      <VolumeDownIcon />
+      <VolumeDownIcon aria-hidden="true" />
       <Slider
         min="0"
         max="1"
@@ -280,7 +285,7 @@ export const TrackVolumeSlider: React.FC<TrackSliderProps> = ({ label, formatVal
         }
         onChange={(e) => setVolume(parseFloat(e.target.value), { gesture: gesture.id })}
       />
-      <VolumeUpIcon />
+      <VolumeUpIcon aria-hidden="true" />
     </SliderWrapper>
   );
 };
@@ -338,7 +343,7 @@ export const TrackMenuButton: React.FC = () => {
 
 export interface TrackRemoveButtonProps {
   /** Called with the track's id. Removing the track from your `tracks` is yours to do. */
-  onRemove: (trackId: string) => void;
+  onRemove: (trackId: TrackId) => void;
   /**
    * The button's name and tooltip, from the track's name. Default
    * `Remove track Vocals`. A function that throws or returns no string, or
@@ -348,15 +353,27 @@ export interface TrackRemoveButtonProps {
 }
 
 // The primitive is absolutely positioned at its container's top left corner.
-// One pixel in, where it sat inside the bordered default panel.
-const REMOVE_ANCHOR_STYLE = { position: 'absolute', left: 1, top: 1 } as const;
+// One pixel in, where it sat inside the bordered default panel, so its focus
+// ring is over the mark of the selected track.
+const REMOVE_ANCHOR_STYLE = {
+  position: 'absolute',
+  left: 1,
+  top: 1,
+  zIndex: SELECTED_TRACK_MARK_Z_INDEX + 1,
+} as const;
 
 /**
  * A close button at the top left corner of the track's slot. A click calls
- * `onRemove` with the track's id and does not select the track.
+ * `onRemove` with the track's id. It selects the track first, as a click on
+ * every control of the panel does, so the selection ends with the track. One
+ * press of Enter removes one track, however long it is held; the focus then
+ * goes to the next track's button (`FocusAfterTrackRemoval`). Unavailable
+ * (`aria-disabled`, focus kept) while a take is on the track, which stays
+ * until the take is saved.
  */
 export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, label }) => {
   const { id, name } = useTrack();
+  const hasTake = useTakeTrackIds().has(id);
   const text =
     appText(label, name, 'TrackRemoveButton', 'label') ??
     DEFAULT_TRACK_CONTROL_TEXT.removeTrack(name);
@@ -365,6 +382,7 @@ export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, 
       <CloseButton
         aria-label={text}
         title={text}
+        aria-disabled={hasTake}
         onClick={(e) => {
           e.stopPropagation();
           onRemove(id);
@@ -376,7 +394,7 @@ export const TrackRemoveButton: React.FC<TrackRemoveButtonProps> = ({ onRemove, 
 
 const GRIP_ANCHOR_STYLE = {
   position: 'absolute',
-  right: 3,
+  right: 0,
   top: '50%',
   transform: 'translateY(-50%)',
 } as const;
@@ -395,7 +413,8 @@ export interface TrackReorderGripProps {
  * track's slot. Each label function that throws or returns no string, or an
  * empty or blank one, gives its default. The buttons work with no other setup; dragging needs a
  * `ClipInteractionProvider` above the view. The default panel makes room for
- * it. Neither the grip nor the buttons select the track.
+ * it. A click on the grip or a button selects the track, as on every control of
+ * the panel, and so does a drag.
  */
 export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
   moveUpLabel,
@@ -404,6 +423,7 @@ export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
 }) => {
   const { name, isFirst, isLast, moveUp, moveDown } = useTrack();
   const { handleRef } = useTrackReorderHandle();
+  const { touchOptimized } = useClipInteraction();
   return (
     <span data-track-reorder-grip="" style={GRIP_ANCHOR_STYLE}>
       <ReorderRail
@@ -420,6 +440,7 @@ export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({
           DEFAULT_TRACK_CONTROL_TEXT.dragToReorder(name)
         }
         gripRef={handleRef as React.Ref<HTMLButtonElement>}
+        touchOptimized={touchOptimized}
         onGripClick={(e) => e.stopPropagation()}
         upDisabled={isFirst}
         downDisabled={isLast}

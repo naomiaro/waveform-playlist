@@ -49,7 +49,7 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Touch-Action CSS', () => {
-    test('clip headers have touch-action: none for drag support', async ({ page }) => {
+    test('clip headers let a swipe scroll until a finger has held (#1264)', async ({ page }) => {
       // Get a clip header (interactive one with data-clip-id)
       const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
 
@@ -57,18 +57,18 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
         const touchAction = await header.evaluate((el) => {
           return window.getComputedStyle(el).touchAction;
         });
-        expect(touchAction).toBe('none');
+        expect(touchAction).toBe('manipulation');
       }).toPass({ timeout: 5000 });
     });
 
-    test('clip boundaries have touch-action: none', async ({ page }) => {
+    test('clip boundaries do too (#1264)', async ({ page }) => {
       const boundary = page.locator('[data-boundary-edge="left"]').first();
 
       await expect(async () => {
         const touchAction = await boundary.evaluate((el) => {
           return window.getComputedStyle(el).touchAction;
         });
-        expect(touchAction).toBe('none');
+        expect(touchAction).toBe('manipulation');
       }).toPass({ timeout: 5000 });
     });
   });
@@ -123,19 +123,22 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
   });
 
   test.describe('Clip Interactions', () => {
-    test('clip headers are draggable (have dnd-kit attributes)', async ({ page }) => {
-      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
+    test('clips are options of a list, with no keyboard drag described (#1112, #1113)', async ({
+      page,
+    }) => {
+      const clip = page.getByRole('listbox', { name: 'Clips' }).getByRole('option').first();
 
-      // @dnd-kit adds role="button" and aria-roledescription="draggable"
-      await expect(header).toHaveAttribute('role', 'button');
-      await expect(header).toHaveAttribute('aria-roledescription', 'draggable');
+      await expect(clip).toHaveAttribute('tabindex', '0');
+      await expect(clip).not.toHaveAttribute('aria-roledescription');
+      await expect(clip).not.toHaveAttribute('aria-describedby');
     });
 
-    test('clip boundaries are draggable', async ({ page }) => {
+    test('clip boundaries are for the pointer only (#1112)', async ({ page }) => {
       const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-      await expect(boundary).toHaveAttribute('role', 'button');
-      await expect(boundary).toHaveAttribute('aria-roledescription', 'draggable');
+      await expect(boundary).toHaveAttribute('tabindex', '-1');
+      await expect(boundary).toHaveAttribute('role', 'none');
+      await expect(boundary).toHaveAttribute('aria-hidden', 'true');
     });
 
     test('clicking on waveform moves playhead', async ({ page }) => {
@@ -165,37 +168,19 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
     // These tests require a touch-enabled browser context
     // We use test.use() to configure touch support for this describe block
 
-    test('touch-action none prevents default touch behavior', async ({ page }) => {
-      // Verify that touch-action: none is set, which is the key CSS property
-      // that enables @dnd-kit touch handling
-      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
-      const boundary = page.locator('[data-boundary-edge="left"]').first();
-
-      await expect(async () => {
-        const headerTouchAction = await header.evaluate((el) => {
-          return window.getComputedStyle(el).touchAction;
-        });
-        const boundaryTouchAction = await boundary.evaluate((el) => {
-          return window.getComputedStyle(el).touchAction;
-        });
-        expect(headerTouchAction).toBe('none');
-        expect(boundaryTouchAction).toBe('none');
-      }).toPass({ timeout: 5000 });
-    });
-
     test(
-      'draggable elements have proper ARIA attributes for touch',
+      'the touch-sized header and trim handle are for the pointer only (#1112, #1113)',
       ACCESSIBILITY,
       async ({ page }) => {
         const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
         const boundary = page.locator('[data-boundary-edge="left"]').first();
 
-        // @dnd-kit sets these attributes which enable assistive technology support
-        // and indicate the element is interactive (important for touch)
-        await expect(header).toHaveAttribute('role', 'button');
-        await expect(header).toHaveAttribute('tabindex', '0');
-        await expect(boundary).toHaveAttribute('role', 'button');
-        await expect(boundary).toHaveAttribute('tabindex', '0');
+        // The components write these; no keyboard sensor drags either part, so
+        // both are out of the Tab order and the tree: the clip is the Tab stop.
+        await expect(header).toHaveAttribute('role', 'none');
+        await expect(header).toHaveAttribute('tabindex', '-1');
+        await expect(boundary).toHaveAttribute('role', 'none');
+        await expect(boundary).toHaveAttribute('tabindex', '-1');
       }
     );
   });
@@ -241,11 +226,10 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
         expect(initialBox).toBeTruthy();
       }).toPass({ timeout: 5000 });
 
-      // Get the clip container to track position change
       const clipContainer = page.locator('[data-clip-container]').first();
-      const initialLeft = await clipContainer.evaluate((el) => {
-        return parseFloat(window.getComputedStyle(el).left) || 0;
-      });
+      const leftOf = () =>
+        clipContainer.evaluate((el) => parseFloat(window.getComputedStyle(el).left) || 0);
+      const initialLeft = await leftOf();
 
       // Perform drag operation (move right by 50px)
       await header.hover();
@@ -256,14 +240,8 @@ test.describe('Mobile Multi-Clip Example', { tag: '@react' }, () => {
       );
       await page.mouse.up();
 
-      // Check that clip position changed
-      const newLeft = await clipContainer.evaluate((el) => {
-        return parseFloat(window.getComputedStyle(el).left) || 0;
-      });
-
-      // Position should have changed (allowing for collision constraints)
-      // The drag may be constrained, so we just verify it was processed
-      expect(typeof newLeft).toBe('number');
+      // The clip moved right.
+      await expect.poll(leftOf).toBeGreaterThan(initialLeft);
     });
 
     test('dragging boundary trims the clip', async ({ page }) => {

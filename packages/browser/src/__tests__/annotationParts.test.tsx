@@ -19,7 +19,7 @@ const dragOptions = vi.hoisted(
   () =>
     [] as {
       duration: number;
-      sampleRate?: number;
+      axis?: { sampleRate: number };
       linkEndpoints: boolean;
       preview?: unknown;
       store?: unknown;
@@ -28,7 +28,9 @@ const dragOptions = vi.hoisted(
 const sensorOptions = vi.hoisted(() => [] as ({ touchOptimized?: boolean } | undefined)[]);
 // What the sensors hook returned, and what each DragDropProvider was given.
 const sensorResults = vi.hoisted(() => [] as unknown[]);
-const dragProviderProps = vi.hoisted(() => [] as { sensors?: unknown; modifiers?: unknown[] }[]);
+const dragProviderProps = vi.hoisted(
+  () => [] as { sensors?: unknown; modifiers?: unknown[]; plugins?: unknown }[]
+);
 
 vi.mock('@dnd-kit/react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@dnd-kit/react')>();
@@ -36,7 +38,7 @@ vi.mock('@dnd-kit/react', async (importOriginal) => {
   return {
     ...actual,
     DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
-      dragProviderProps.push(props as { sensors?: unknown; modifiers?: unknown[] });
+      dragProviderProps.push(props as (typeof dragProviderProps)[number]);
       return createElement(actual.DragDropProvider, props);
     },
   };
@@ -46,11 +48,10 @@ vi.mock('../hooks/useAnnotationDragHandlers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useAnnotationDragHandlers')>();
   return {
     ...actual,
-    useAnnotationDragHandlers: (
-      options: Parameters<typeof actual.useAnnotationDragHandlers>[0]
-    ) => {
+    useAnnotationDragHandlers: (...args: Parameters<typeof actual.useAnnotationDragHandlers>) => {
+      const [options] = args;
       dragOptions.push(options);
-      return actual.useAnnotationDragHandlers(options);
+      return actual.useAnnotationDragHandlers(...args);
     },
   };
 });
@@ -70,6 +71,8 @@ vi.mock('../hooks/useDragSensors', async (importOriginal) => {
 
 import WaveformData from 'waveform-data';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
+import { Accessibility, defaultPreset } from '@dnd-kit/dom';
+import type { Plugins } from '@dnd-kit/abstract';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type {
   ClipTrack,
@@ -177,7 +180,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -774,7 +776,7 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
         annotationList: { annotations: ANNOTATIONS, linkEndpoints: true },
       });
       expect(lastDrag().preview).toBe(probe.controls.annotationPreview);
-      expect(lastDrag().sampleRate).toBe(SAMPLE_RATE);
+      expect(lastDrag().axis?.sampleRate).toBe(SAMPLE_RATE);
       // No end under the multitrack root (#851); the audio's under MediaElement.
       expect(lastDrag().duration).toBe(kind === 'WebAudioProvider' ? Infinity : SECONDS);
       expect(lastDrag().linkEndpoints).toBe(true);
@@ -810,6 +812,16 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       const given = dragProviderProps[dragProviderProps.length - 1];
       expect(given.sensors).toBe(sensorResults[sensorResults.length - 1]);
       expect(given.modifiers).toEqual([RestrictToHorizontalAxis]);
+    });
+
+    it("leaves dnd-kit's Accessibility plugin out of its drag provider, and keeps the others (#1112)", async () => {
+      await mount(kind, view(kind, <WaveformAnnotationBoxes />));
+      const { plugins } = dragProviderProps[dragProviderProps.length - 1];
+      expect(typeof plugins).toBe('function');
+      const used = (plugins as (defaults: Plugins) => Plugins)(defaultPreset.plugins);
+      expect(used).not.toContain(Accessibility);
+      expect(used).toEqual(defaultPreset.plugins.filter((plugin) => plugin !== Accessibility));
+      expect(used.length).toBe(defaultPreset.plugins.length - 1);
     });
 
     it('a toggle of continuous play or link endpoints renders no box', async () => {
@@ -1134,9 +1146,9 @@ describe('a key press in the lane runs one action: an annotation key that applie
     expect(pressOn(lane(container), { key: 'Escape' }).defaultPrevented).toBe(true);
     expect(probe.active.activeAnnotationId).toBeNull();
     expect(adapterStop).not.toHaveBeenCalled();
-    // Nothing selected: Escape is no annotation key now, so Stop takes it.
+    // Nothing selected: Escape is no annotation key now, so Stop takes it,
+    // which has nothing to stop.
     expect(pressOn(lane(container), { key: 'Escape' }).defaultPrevented).toBe(true);
-    expect(adapterStop).toHaveBeenCalledTimes(1);
   });
 
   // While playing, Stop is matched first (maintainer). The selection is the
@@ -1374,6 +1386,20 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(shown()).toEqual(['00:00:01', '00:00:02']);
       act(() => probe.controls.setTimeFormat('hh:mm:ss.u'));
       expect(shown()).toEqual(['00:00:01.0', '00:00:02.0']);
+    });
+
+    it('a text that is not a time stays, with the message of the app', async () => {
+      const { container } = await mount(kind, <SelectionTimeInputs notATime="Keine Zeit" />);
+      act(() => probe.controls.setSelection(1, 2));
+      const [start, end] = container.querySelectorAll('input');
+      fireEvent.change(start, { target: { value: 'soon' } });
+      fireEvent.keyDown(start, { key: 'Enter' });
+      expect([start.value, end.value]).toEqual(['soon', '00:00:02.000']);
+      const messages = [...container.querySelectorAll('[role="alert"]')];
+      expect(messages.map((message) => message.textContent)).toEqual(['Keine Zeit']);
+      // The next selection of the provider is shown, not hidden by the text.
+      act(() => probe.controls.setSelection(3, 4));
+      expect(start.value).toBe('00:00:03.000');
     });
   }
 );

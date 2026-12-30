@@ -111,17 +111,21 @@ const StatBox = styled.div<{ $variant?: 'peaks' | 'audio' }>`
     font-size: 1.25rem;
     color: ${props => props.$variant === 'peaks'
       ? 'var(--ifm-color-success-dark, #155724)'
-      : 'var(--ifm-color-warning-dark, #856404)'};
+      : 'var(--wfpl-warning-text, #8a6400)'};
   }
 
   span {
     color: var(--ifm-font-color-secondary, #666);
   }
+
+  [data-theme='dark'] & span {
+    color: var(--ifm-font-color-base);
+  }
 `;
 
 // Removed preview-related styled components - progressive loading shows tracks directly
 
-const MUTED_TEXT_STYLE = { padding: '2rem', color: 'var(--ifm-color-emphasis-600)' } as const;
+const MUTED_TEXT_STYLE = { padding: '2rem', color: 'var(--ifm-color-emphasis-700)' } as const;
 
 /**
  * The peaks of each track, in config order. A peaks file that fails gives
@@ -197,7 +201,7 @@ export function WaveformDataExample() {
   return (
     <Container>
       {failed && (
-        <div style={{ padding: '2rem', color: 'red' }}>
+        <div style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>
           Error loading audio: {failed.message}{' '}
           <button type="button" onClick={() => arrangement.retry(failed.src)}>
             Retry

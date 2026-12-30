@@ -67,13 +67,12 @@ const viewChanges: Array<[string, Partial<ArrangementTrack>]> = [
   ['renderMode', { renderMode: 'both' }],
   ['spectrogramConfig', { spectrogramConfig: { fftSize: 1024 } }],
   ['spectrogramColorMap', { spectrogramColorMap: 'inferno' }],
+  ['timebase', { timebase: 'beats' }],
 ];
 
-describe('the fields that say how a track is drawn do not reach the adapter', () => {
-  it('lists exactly the six view fields', () => {
-    expect([...TRACK_VIEW_FIELDS].sort()).toEqual(
-      ['color', 'height', 'name', 'renderMode', 'spectrogramColorMap', 'spectrogramConfig'].sort()
-    );
+describe('the fields that say how a track is drawn or edited do not reach the adapter', () => {
+  it('lists exactly the seven of them', () => {
+    expect([...TRACK_VIEW_FIELDS].sort()).toEqual(viewChanges.map(([field]) => field).sort());
   });
 
   it('setTracks, addTrack and updateTrack give the adapter tracks without them', () => {
@@ -150,5 +149,38 @@ describe('the fields that say how a track is drawn do not reach the adapter', ()
     arrangement.updateTrack('A', (t: ArrangementTrack) => ({ ...t, kind: 'midi', clips: [] }));
 
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack']);
+  });
+});
+
+describe('a transaction that ends as it began', () => {
+  it.each([
+    ['a render mode', { renderMode: 'spectrogram' }, { renderMode: 'waveform' }],
+    ['a config', { spectrogramConfig: { fftSize: 512 } }, { spectrogramConfig: { fftSize: 256 } }],
+  ] as const)('%s there and back is no undo step', (_what, there, back) => {
+    const plain = { ...createTrack({ name: 'T' }), id: 't', spectrogramConfig: { fftSize: 256 } };
+    const arrangement = createArrangement({ tracks: [plain as ArrangementTrack] });
+    arrangement.beginTransaction();
+    arrangement.updateTrack('t', (track) => ({ ...track, ...there }));
+    arrangement.updateTrack('t', (track) => ({ ...track, ...back }));
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(false);
+
+    arrangement.beginTransaction();
+    arrangement.updateTrack('t', (track) => ({ ...track, ...there }));
+    arrangement.commitTransaction();
+    expect(arrangement.canUndo).toBe(true);
+  });
+
+  it('with a clip moved, the edit is that move alone', () => {
+    const { arrangement } = setup();
+    const told: string[] = [];
+    arrangement.subscribe((change) => change.edit && told.push(change.edit.kind));
+    arrangement.beginTransaction();
+    arrangement.updateTrack('A', (track) => ({ ...track, spectrogramConfig: { fftSize: 512 } }));
+    arrangement.updateTrack('A', (track) => ({ ...track, spectrogramConfig: { fftSize: 4096 } }));
+    arrangement.moveClip('A-clip', 1);
+    told.length = 0;
+    arrangement.commitTransaction();
+    expect(told).toEqual(['clipMove']);
   });
 });

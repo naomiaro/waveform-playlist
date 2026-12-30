@@ -25,11 +25,7 @@ const track = (id: string, clips: ArrangementTrack['clips'] = []): ArrangementTr
   id,
   clips,
 });
-const timeBase: ArrangementTimeBase = {
-  ppqn: 960,
-  secondsToTicks: (s) => s * 1920,
-  ticksToSeconds: (t) => t / 1920,
-};
+const timeBase: ArrangementTimeBase = {};
 /** What an engine does when it is built on the arrangement. */
 function attachEngine(arrangement: Arrangement): () => void {
   const attach = (arrangement as unknown as Record<symbol, (t: ArrangementTimeBase) => () => void>)[
@@ -160,6 +156,12 @@ describe('Arrangement holdFirstReady (#1203)', () => {
 });
 
 describe('takeRefusal: whether a take may start (#812, #1203)', () => {
+  it('no track is the first reason, before the first ready too', () => {
+    const NO_TRACK = 'Cannot start recording: no track selected. Select or create a track first.';
+    expect(takeRefusal(createArrangement(), null)?.message).toBe(NO_TRACK);
+    expect(takeRefusal(createArrangement(), '')?.message).toBe(NO_TRACK);
+  });
+
   it('refuses before the first ready, then accepts an audio track', async () => {
     const arrangement = createArrangement({ tracks: [track('A')] });
     expect(takeRefusal(arrangement, 'A')?.message).toBe(

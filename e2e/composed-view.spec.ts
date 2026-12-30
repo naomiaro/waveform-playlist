@@ -59,7 +59,7 @@ test.describe('Composed views: each page draws the parts it renders', { tag: '@r
       await expect(root).toHaveCount(1, { timeout: 30000 });
       await expect(root).toContainText(ruler);
       await expect(root.locator('> *')).toHaveCount(1);
-      await expect(root.locator('> [data-scroll-container]')).toHaveCount(1);
+      await expect(root.locator('> * > [data-scroll-container]')).toHaveCount(1);
     }
   );
 

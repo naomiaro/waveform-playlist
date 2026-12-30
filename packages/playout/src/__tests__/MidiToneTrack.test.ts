@@ -17,15 +17,6 @@ const mockNoiseTriggerAttackRelease = vi.fn();
 const mockNoiseConnect = vi.fn();
 const mockNoiseDispose = vi.fn();
 
-const mockPartStart = vi.fn();
-const mockPartDispose = vi.fn();
-const mockPartInstances: Array<{
-  callback: (...args: unknown[]) => void;
-  events: unknown[];
-  start: typeof mockPartStart;
-  dispose: typeof mockPartDispose;
-}> = [];
-
 const mockVolumeChain = vi.fn();
 const mockVolumeConnect = vi.fn();
 const mockVolumeDispose = vi.fn();
@@ -38,6 +29,8 @@ const mockConnect = vi.fn();
 
 // Track which PolySynth gets which voice class to differentiate melodic vs percussion
 let polySynthCallCount = 0;
+// The (voice, options) pairs PolySynth was constructed with, in call order.
+const polySynthCtorArgs: Array<[unknown, unknown]> = [];
 
 // The pan stage has its own unit tests in core (panStage.test.ts) and is
 // verified against the real Tone graph in a browser; here it is a stub.
@@ -53,10 +46,12 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
   createPanStage: vi.fn(() => mockPanStage),
 }));
 
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   // Tone's connect(src, dst) helper — used for the native → Tone edge.
   connect: vi.fn((src: { connect: (dst: unknown) => void }, dst: unknown) => src.connect(dst)),
-  PolySynth: vi.fn().mockImplementation(function () {
+  PolySynth: vi.fn().mockImplementation(function (voice: unknown, options: unknown) {
+    polySynthCtorArgs.push([voice, options]);
     polySynthCallCount++;
     // First call = melodic synth, subsequent = percussion PolySynth wrappers
     if (polySynthCallCount === 1) {
@@ -74,28 +69,21 @@ vi.mock('tone', () => ({
       dispose: mockPercDispose,
     };
   }),
-  Synth: vi.fn(),
-  MembraneSynth: vi.fn(),
-  MetalSynth: vi.fn(),
+  Synth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 0.1 } }),
+  }),
+  MembraneSynth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 1.4 } }),
+  }),
+  MetalSynth: Object.assign(vi.fn(), {
+    getDefaults: () => ({ envelope: { release: 0.2 } }),
+  }),
   NoiseSynth: vi.fn().mockImplementation(function () {
     return {
       connect: mockNoiseConnect,
       triggerAttackRelease: mockNoiseTriggerAttackRelease,
       dispose: mockNoiseDispose,
     };
-  }),
-  Part: vi.fn().mockImplementation(function (
-    callback: (...args: unknown[]) => void,
-    events: unknown[]
-  ) {
-    const instance = {
-      callback,
-      events,
-      start: mockPartStart.mockReturnThis(),
-      dispose: mockPartDispose,
-    };
-    mockPartInstances.push(instance);
-    return instance;
   }),
   Volume: vi.fn().mockImplementation(function () {
     return {
@@ -127,9 +115,12 @@ vi.mock('tone', () => ({
   }),
 }));
 
-import { MidiToneTrack } from '../MidiToneTrack';
+import { getContext } from 'tone';
+import { song } from './helpers/fakeSong';
+import { MidiToneTrack, synthReleaseSeconds } from '../MidiToneTrack';
 import type { MidiClipInfo, MidiToneTrackOptions } from '../MidiToneTrack';
 import type { Track } from '@waveform-playlist/core';
+import { timed } from './helpers/notes';
 
 function makeTrack(overrides?: Partial<Track>): Track {
   return {
@@ -147,13 +138,12 @@ function makeTrack(overrides?: Partial<Track>): Track {
 function makeMidiClip(overrides?: Partial<MidiClipInfo>): MidiClipInfo {
   return {
     notes: [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.6 },
-      { midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.7 },
+      timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }),
+      timed({ midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.6 }),
+      timed({ midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.7 }),
     ],
     startTime: 0,
     duration: 1.5,
-    offset: 0,
     ...overrides,
   };
 }
@@ -169,9 +159,10 @@ function createTrack(options?: Partial<MidiToneTrackOptions>): MidiToneTrack {
 describe('MidiToneTrack', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockPartInstances.length = 0;
+    song.reset();
     mockMuteGainGain.value = 1;
     polySynthCallCount = 0;
+    polySynthCtorArgs.length = 0;
   });
 
   describe('construction', () => {
@@ -188,41 +179,45 @@ describe('MidiToneTrack', () => {
       expect(mockPanStage.output.connect).toHaveBeenCalled();
     });
 
-    it('creates a Part for each clip', () => {
-      createTrack({
-        clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })],
-        track: makeTrack(),
-      });
-
-      expect(mockPartInstances).toHaveLength(2);
-      expect(mockPartStart).toHaveBeenCalledTimes(2);
-    });
-
-    it('schedules note events in the Part', () => {
+    it('gives the percussion voices the settings written in the constructor (#1306)', () => {
       createTrack();
 
-      expect(mockPartInstances).toHaveLength(1);
-      const partEvents = mockPartInstances[0].events;
-      expect(partEvents).toHaveLength(3);
-
-      // First note: C4 at time 0
-      expect(partEvents[0]).toMatchObject({
-        time: 0,
-        note: 'C4',
-        duration: 0.5,
-        velocity: 0.8,
+      // PolySynth order: melodic, kick, cymbal, tom.
+      expect(polySynthCtorArgs[1][1]).toEqual({
+        pitchDecay: 0.05,
+        octaves: 6,
+        envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.1 },
+      });
+      expect(polySynthCtorArgs[2][1]).toEqual({
+        envelope: { attack: 0.001, decay: 0.3, release: 0.1 },
+        harmonicity: 5.1,
+        modulationIndex: 32,
+        resonance: 4000,
+        octaves: 1.5,
+      });
+      expect(polySynthCtorArgs[3][1]).toEqual({
+        pitchDecay: 0.08,
+        octaves: 4,
+        envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 },
       });
     });
 
-    it('offsets note times by track.startTime + clip.startTime', () => {
+    it('counts the drum release the voices are built with (#1306)', () => {
+      expect(synthReleaseSeconds(36, 9)).toBe(0.1); // kick
+      expect(synthReleaseSeconds(42, 9)).toBe(0.1); // cymbal
+      expect(synthReleaseSeconds(45, 9)).toBe(0.1); // tom
+      expect(synthReleaseSeconds(38, 9)).toBe(0.05); // snare
+    });
+
+    it('places an event on the Transport for each note', () => {
       createTrack({
-        clips: [makeMidiClip({ startTime: 1.0 })],
-        track: makeTrack({ startTime: 2.0 }),
+        clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })],
+        track: makeTrack({ startTime: 1 }),
       });
 
-      const partEvents = mockPartInstances[0].events;
-      // First note at time 0 + track.startTime(2.0) + clip.startTime(1.0) = 3.0
-      expect(partEvents[0]).toMatchObject({ time: 3.0 });
+      expect(song.events.map(({ seconds }) => seconds)).toEqual([1, 1.5, 2, 3, 3.5, 4]);
+      song.events[4].callback(7);
+      expect(mockTriggerAttackRelease.mock.calls).toEqual([['E4', 0.5, 7, 0.6]]);
     });
 
     it('connects to destination when no effects provided', () => {
@@ -256,23 +251,20 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 1.0, duration: 0.5, velocity: 0.6 },
-              { midi: 67, name: 'G4', time: 2.0, duration: 0.5, velocity: 0.7 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }, 0.8),
+              timed({ midi: 64, name: 'E4', time: 1.0, duration: 0.5, velocity: 0.6 }, 0.8),
+              timed({ midi: 67, name: 'G4', time: 2.0, duration: 0.5, velocity: 0.7 }, 0.8),
             ],
-            offset: 0.8,
             duration: 1.0,
           }),
         ],
         track: makeTrack(),
       });
 
-      const partEvents = mockPartInstances[0].events;
       // Note at time 0 (ends at 0.5) is before offset 0.8 — excluded
       // Note at time 1.0 is within [0.8, 1.8] — included
       // Note at time 2.0 is after offset + duration (1.8) — excluded
-      expect(partEvents).toHaveLength(1);
-      expect(partEvents[0]).toMatchObject({ note: 'E4' });
+      expect(song.events.map(({ seconds }) => Number(seconds.toFixed(9)))).toEqual([0.2]);
     });
   });
 
@@ -365,9 +357,20 @@ describe('MidiToneTrack', () => {
       expect(() => track.cancelFades()).not.toThrow();
     });
 
-    it('setScheduleGuardOffset is a no-op', () => {
-      const track = createTrack();
-      expect(() => track.setScheduleGuardOffset(5)).not.toThrow();
+    it('a note at the guard offset is started by hand, and not by its event as well', () => {
+      const track = new MidiToneTrack({
+        clips: [makeMidiClip()], // notes at 0, 0.5 and 1 s
+        track: makeTrack(),
+      });
+      track.setScheduleGuardOffset(0.5);
+      mockTriggerAttackRelease.mockClear();
+      track.startMidClipSources(0.5, 3);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      expect(mockTriggerAttackRelease).toHaveBeenLastCalledWith('E4', 0.5, 3, 0.6);
+      song.events[1].callback(3);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(1);
+      song.events[2].callback(3.5);
+      expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -378,21 +381,12 @@ describe('MidiToneTrack', () => {
       expect(mockReleaseAll).toHaveBeenCalled();
     });
 
-    it('disposes all Parts', () => {
-      createTrack({
-        clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })],
-        track: makeTrack(),
-      });
-
-      const track = new MidiToneTrack({
-        clips: [makeMidiClip()],
-        track: makeTrack(),
-      });
-      // Clear mocks from constructor calls, then dispose
-      mockPartDispose.mockClear();
+    it('takes its notes off the Transport, and leaves those of others', () => {
+      createTrack();
+      const others = [...song.events];
+      const track = createTrack({ clips: [makeMidiClip(), makeMidiClip({ startTime: 2 })] });
       track.dispose();
-
-      expect(mockPartDispose).toHaveBeenCalled();
+      expect(song.events).toEqual(others);
     });
 
     it('disposes all synths and audio nodes', () => {
@@ -427,34 +421,29 @@ describe('MidiToneTrack', () => {
           makeMidiClip({
             notes: [
               // Channel 9 kick drum (note 36)
-              { midi: 36, name: 'C2', time: 0, duration: 0.1, velocity: 0.9, channel: 9 },
+              timed({ midi: 36, name: 'C2', time: 0, duration: 0.1, velocity: 0.9, channel: 9 }),
               // Channel 9 snare (note 38)
-              { midi: 38, name: 'D2', time: 0.25, duration: 0.1, velocity: 0.8, channel: 9 },
+              timed({ midi: 38, name: 'D2', time: 0.25, duration: 0.1, velocity: 0.8, channel: 9 }),
               // Channel 9 hi-hat (note 42)
-              { midi: 42, name: 'F#2', time: 0.5, duration: 0.06, velocity: 0.7, channel: 9 },
+              timed({
+                midi: 42,
+                name: 'F#2',
+                time: 0.5,
+                duration: 0.06,
+                velocity: 0.7,
+                channel: 9,
+              }),
               // Non-percussion note (channel 0)
-              { midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8, channel: 0 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8, channel: 0 }),
             ],
             startTime: 0,
             duration: 1.0,
-            offset: 0,
           }),
         ],
         track: makeTrack(),
       });
 
-      // Trigger all notes via the Part callback
-      const part = mockPartInstances[0];
-      for (const event of part.events as Array<{
-        time: number;
-        note: string;
-        midi: number;
-        duration: number;
-        velocity: number;
-        channel?: number;
-      }>) {
-        part.callback(event.time, event);
-      }
+      song.events.forEach(({ seconds, callback }) => callback(seconds));
 
       // Channel 0 note → melodic synth
       expect(mockTriggerAttackRelease).toHaveBeenCalledWith(
@@ -475,12 +464,11 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 0.5, duration: 1.0, velocity: 0.6 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 1.0, velocity: 0.8 }),
+              timed({ midi: 64, name: 'E4', time: 0.5, duration: 1.0, velocity: 0.6 }),
             ],
             startTime: 0,
             duration: 2.0,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),
@@ -489,6 +477,7 @@ describe('MidiToneTrack', () => {
       // Transport at 0.7s — both notes should be sounding
       // C4: started at 0, ends at 1.0, remaining = 0.3
       // E4: started at 0.5, ends at 1.5, remaining = 0.8
+      track.setScheduleGuardOffset(0.7);
       track.startMidClipSources(0.7, 0.1);
 
       expect(mockTriggerAttackRelease).toHaveBeenCalledTimes(2);
@@ -501,18 +490,18 @@ describe('MidiToneTrack', () => {
         clips: [
           makeMidiClip({
             notes: [
-              { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-              { midi: 64, name: 'E4', time: 2.0, duration: 0.5, velocity: 0.6 },
+              timed({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }),
+              timed({ midi: 64, name: 'E4', time: 2.0, duration: 0.5, velocity: 0.6 }),
             ],
             startTime: 0,
             duration: 3.0,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),
       });
 
       // Transport at 1.0 — C4 ended at 0.5, E4 starts at 2.0
+      track.setScheduleGuardOffset(1.0);
       track.startMidClipSources(1.0, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
@@ -520,16 +509,16 @@ describe('MidiToneTrack', () => {
 
   describe('startMidClipSources keeps to the clip window (#838)', () => {
     // A clip split at 1 s: both halves hold the same notes, each plays its window.
-    const notes = [
-      { midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 },
-      { midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 },
+    const notesFrom = (offset: number) => [
+      timed({ midi: 60, name: 'C4', time: 0.25, duration: 0.5, velocity: 0.8 }, offset),
+      timed({ midi: 64, name: 'E4', time: 0.75, duration: 0.5, velocity: 0.6 }, offset),
+      timed({ midi: 67, name: 'G4', time: 1.5, duration: 0.25, velocity: 1 }, offset),
     ];
     const halves = () =>
       createTrack({
         clips: [
-          makeMidiClip({ notes, startTime: 0, duration: 1, offset: 0 }),
-          makeMidiClip({ notes, startTime: 1, duration: 1, offset: 1 }),
+          makeMidiClip({ notes: notesFrom(0), startTime: 0, duration: 1 }),
+          makeMidiClip({ notes: notesFrom(1), startTime: 1, duration: 1 }),
         ],
         track: makeTrack({ startTime: 0 }),
       });
@@ -540,18 +529,24 @@ describe('MidiToneTrack', () => {
       ]);
 
     it('the right half starts only the notes of its window, for what is left of them', () => {
-      halves().startMidClipSources(1.1, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.1);
+      track.startMidClipSources(1.1, 0.1);
       // E4 sounds 1.0–1.25 in the right half; C4 ended at 0.75, before its window.
       expect(triggered()).toEqual([['E4', 0.15]]);
     });
 
     it('nothing is started where the window holds no sounding note', () => {
-      halves().startMidClipSources(1.3, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(1.3);
+      track.startMidClipSources(1.3, 0.1);
       expect(mockTriggerAttackRelease).not.toHaveBeenCalled();
     });
 
     it('the left half cuts a crossing note at the split', () => {
-      halves().startMidClipSources(0.9, 0.1);
+      const track = halves();
+      track.setScheduleGuardOffset(0.9);
+      track.startMidClipSources(0.9, 0.1);
       // E4 runs to 1.25 in the source; the left half's window ends at 1.0.
       expect(triggered()).toEqual([['E4', 0.1]]);
     });
@@ -560,20 +555,28 @@ describe('MidiToneTrack', () => {
       const track = createTrack({
         clips: [
           makeMidiClip({
-            notes: [{ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 }],
+            notes: [timed({ midi: 60, name: 'C4', time: 0.5, duration: 2, velocity: 0.8 })],
             startTime: 0,
             duration: 1,
-            offset: 0,
           }),
         ],
         track: makeTrack({ startTime: 0 }),
       });
+      track.setScheduleGuardOffset(0.75);
       track.startMidClipSources(0.75, 0.1);
       expect(triggered()).toEqual([['C4', 0.25]]);
     });
   });
 
   describe('stopAllSources resilience', () => {
+    it('releases at the time of the context it was built on, not of the current one', () => {
+      const track = createTrack();
+      const reads = vi.mocked(getContext).mock.calls.length;
+      track.stopAllSources();
+      expect(mockReleaseAll).toHaveBeenLastCalledWith(0);
+      expect(vi.mocked(getContext).mock.calls.length).toBe(reads);
+    });
+
     it('releases percussion synths even when the melodic releaseAll throws', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const track = createTrack();

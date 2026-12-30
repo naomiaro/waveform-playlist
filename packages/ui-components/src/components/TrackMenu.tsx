@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
+import { ignoreHeldEnter, MIN_TARGET_SIZE, isComposingKey } from '@waveform-playlist/core';
+import { defaultTheme } from '../wfpl-theme';
+import { insetFocusRing } from '../styled/focusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
 export interface TrackMenuItem {
@@ -21,6 +24,9 @@ const MenuButton = styled.button`
   background: none;
   border: none;
   cursor: pointer;
+  box-sizing: border-box;
+  min-width: ${MIN_TARGET_SIZE}px;
+  min-height: ${MIN_TARGET_SIZE}px;
   padding: 2px 4px;
   display: flex;
   align-items: center;
@@ -28,9 +34,14 @@ const MenuButton = styled.button`
   color: inherit;
   opacity: 0.7;
 
-  &:hover {
+  /* Full strength on focus too, or the opacity would fade the focus ring. */
+  &:hover,
+  &:focus-visible {
     opacity: 1;
   }
+
+  /* Inside: the button meets the panel's edge, which clips. */
+  ${insetFocusRing}
 `;
 
 const DROPDOWN_MIN_WIDTH = 180;
@@ -47,9 +58,9 @@ const Dropdown = styled.div.attrs<DropdownProps>((p) => ({
 }))<DropdownProps>`
   position: fixed;
   z-index: 10000;
-  background: ${(p) => p.theme.timescaleBackgroundColor ?? '#222'};
+  background: ${(p) => p.theme.timescaleBackgroundColor ?? defaultTheme.timescaleBackgroundColor};
   color: ${(p) => p.theme.textColor ?? 'inherit'};
-  border: 1px solid rgba(128, 128, 128, 0.4);
+  border: 1px solid ${(p) => p.theme.borderColor || defaultTheme.borderColor};
   border-radius: 6px;
   padding: 0.5rem 0;
   min-width: ${DROPDOWN_MIN_WIDTH}px;
@@ -58,17 +69,35 @@ const Dropdown = styled.div.attrs<DropdownProps>((p) => ({
 
 const Divider = styled.hr`
   border: none;
-  border-top: 1px solid rgba(128, 128, 128, 0.3);
+  border-top: 1px solid ${(p) => p.theme.borderColor || defaultTheme.borderColor};
   margin: 0.35rem 0;
 `;
 
 export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  // The last key event that something in the menu used itself. The event, not a
+  // flag: it says nothing about the next one.
+  const usedKeyRef = useRef<KeyboardEvent | null>(null);
+  // Whether the key event was prevented before it came to the menu.
+  const cameInPreventedRef = useRef(false);
+  // The focus in the menu goes back to its button before the menu leaves the
+  // page, or it would fall to <body>. Now, not in an effect: a dialog a choice
+  // opens gives the focus back to what has it at that moment. Also from <body>:
+  // a press on plain text in the menu puts it there, and WebKit gives a pressed
+  // button none.
+  const close = useCallback(() => {
+    const dropdown = dropdownRef.current;
+    if (dropdown) {
+      const { activeElement, body } = dropdown.ownerDocument;
+      const isNowhere = activeElement === null || activeElement === body;
+      if (isNowhere || dropdown.contains(activeElement)) buttonRef.current?.focus();
+    }
+    setOpen(false);
+  }, []);
+  const items = typeof itemsProp === 'function' ? itemsProp(close) : itemsProp;
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
 
   const updatePosition = useCallback(() => {
     if (!buttonRef.current) return;
@@ -136,13 +165,16 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         dropdownRef.current &&
         !dropdownRef.current.contains(target)
       ) {
+        // Not `close()`: the focus goes to what was pressed.
         setOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-      }
+      // An Escape that cancels an input method's text, in a field of the menu (#1292).
+      if (isComposingKey(e)) return;
+      // Not one that a field of the menu used (a time put back). `defaultPrevented`
+      // here can also come from a shortcut of the app on the document.
+      if (e.key === 'Escape' && usedKeyRef.current !== e) close();
     };
     document.addEventListener('mousedown', handleClick);
     document.addEventListener('keydown', handleKeyDown);
@@ -150,7 +182,7 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
       document.removeEventListener('mousedown', handleClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open]);
+  }, [open, close]);
 
   return (
     <MenuContainer>
@@ -158,13 +190,16 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
         ref={buttonRef}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((prev) => !prev);
+          if (open) close();
+          else setOpen(true);
         }}
         onMouseDown={(e) => e.stopPropagation()}
+        // Held on a choice that closes the menu, it would open it again here.
+        onKeyDown={ignoreHeldEnter}
         title="Track menu"
         aria-label="Track menu"
       >
-        <DotsIcon size={16} />
+        <DotsIcon size={16} aria-hidden="true" />
       </MenuButton>
       {open &&
         typeof document !== 'undefined' &&
@@ -174,6 +209,13 @@ export const TrackMenu: React.FC<TrackMenuProps> = ({ items: itemsProp }) => {
             $top={dropdownPos.top}
             $left={dropdownPos.left}
             onMouseDown={(e) => e.stopPropagation()}
+            onKeyDownCapture={(e) => {
+              cameInPreventedRef.current = e.defaultPrevented;
+            }}
+            onKeyDown={(e) => {
+              if (e.defaultPrevented && !cameInPreventedRef.current)
+                usedKeyRef.current = e.nativeEvent;
+            }}
           >
             {items.map((item, index) => (
               <React.Fragment key={item.id}>

@@ -17,6 +17,7 @@ import { renderToString } from 'react-dom/server';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
 import { renderHook, act } from '@testing-library/react';
 import { createAnnotationStore } from '@waveform-playlist/core';
+import { evenTime } from './helpers/evenTime';
 
 const annotations = [
   { id: 'a', start: 0, end: 1, lines: ['one'] },
@@ -33,8 +34,7 @@ function renderHookOutsideProvider(overrides: Record<string, unknown> = {}) {
       duration: 10,
       linkEndpoints: false,
       // MediaElement consumers pass these explicitly (no WebAudioProvider context):
-      samplesPerPixel: 1000,
-      sampleRate: 44100,
+      axis: evenTime(1000, 44100),
       ...overrides,
     });
     return null;
@@ -72,8 +72,7 @@ describe('useAnnotationKeyboardControls with a store', () => {
         activeAnnotationId: 'b',
         duration: 10,
         linkEndpoints: false,
-        samplesPerPixel: 1000,
-        sampleRate: 44100,
+        axis: evenTime(1000, 44100),
       })
     );
     act(() => {
@@ -89,6 +88,20 @@ describe('useAnnotationKeyboardControls with a store', () => {
     expect(byId.x.start).toBe(1.2);
   });
 
+  it("the end key stops at the hook's `duration`", () => {
+    const store = createAnnotationStore(list());
+    const { result } = renderHook(() =>
+      useAnnotationKeyboardControls({
+        store,
+        activeAnnotationId: 'b',
+        duration: 3.5,
+        linkEndpoints: false,
+      })
+    );
+    act(() => result.current.moveEndBoundary(1));
+    expect(store.getAnnotations()[1].end).toBe(3.5);
+  });
+
   it('a key for an annotation that is no longer in the store does nothing', () => {
     const store = createAnnotationStore(list());
     const { result } = renderHook(() =>
@@ -97,8 +110,7 @@ describe('useAnnotationKeyboardControls with a store', () => {
         activeAnnotationId: 'b',
         duration: 10,
         linkEndpoints: false,
-        samplesPerPixel: 1000,
-        sampleRate: 44100,
+        axis: evenTime(1000, 44100),
       })
     );
     act(() => {
@@ -119,8 +131,7 @@ describe('useAnnotationKeyboardControls with a store', () => {
         onActiveAnnotationChange,
         duration: 10,
         linkEndpoints: false,
-        samplesPerPixel: 1000,
-        sampleRate: 44100,
+        axis: evenTime(1000, 44100),
       })
     );
     act(() => {

@@ -41,7 +41,7 @@ const Section = styled.div`
   background: var(--ifm-background-surface-color, #f8f9fa);
 `;
 
-const SectionTitle = styled.h3`
+const SectionTitle = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin: 0 0 0.5rem 0;
   font-size: 1.1rem;
   color: var(--ifm-heading-color, inherit);
@@ -50,7 +50,7 @@ const SectionTitle = styled.h3`
 const SectionDesc = styled.p`
   margin: 0 0 0.5rem 0;
   font-size: 0.9rem;
-  color: var(--ifm-color-emphasis-600, #6c757d);
+  color: var(--ifm-color-emphasis-700, #606770);
 `;
 
 const Controls = styled.div`
@@ -127,7 +127,7 @@ function PlaybackControls({ loading }: { loading?: boolean }) {
     <Controls>
       <PlayPauseButton />
       <StopButton />
-      {loading && <span style={{ fontSize: '0.875rem', color: '#666' }}>Loading...</span>}
+      {loading && <span style={{ fontSize: '0.875rem', color: 'var(--ifm-color-emphasis-700, #606770)' }}>Loading...</span>}
     </Controls>
   );
 }
@@ -139,6 +139,8 @@ interface WaveformVariantProps {
   theme?: Partial<WaveformTheme>;
   waveformData: WaveformData;
   loading?: boolean;
+  /** The spoken name of this player's timeline: each of the ten needs its own. */
+  timelineLabel: string;
 }
 
 function WaveformVariant({
@@ -148,6 +150,7 @@ function WaveformVariant({
   theme = defaultTheme,
   waveformData,
   loading,
+  timelineLabel,
 }: WaveformVariantProps) {
   const trackConfig = React.useMemo(
     () => ({
@@ -165,7 +168,12 @@ function WaveformVariant({
       theme={theme}
     >
       <PlaybackControls loading={loading} />
-      <WaveformViewOptions barWidth={barWidth} barGap={barGap} roundedBars={roundedBars}>
+      <WaveformViewOptions
+        barWidth={barWidth}
+        barGap={barGap}
+        roundedBars={roundedBars}
+        timelineLabel={timelineLabel}
+      >
         <MediaElementWaveformRoot>
           <WaveformTracks />
           <WaveformSelection />
@@ -213,7 +221,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 1, barGap: 0</Code> — <Code>waveOutlineColor: '#E0EFF1'</Code>, <Code>waveFillColor: '#4a9eff'</Code>, <Code>waveProgressColor: 'orange'</Code>
           </SectionDesc>
-          <WaveformVariant barWidth={1} barGap={0} theme={defaultTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Default (Continuous)" barWidth={1} barGap={0} theme={defaultTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -221,7 +229,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 1, barGap: 1</Code> — same theme, thin bars with small gaps
           </SectionDesc>
-          <WaveformVariant barWidth={1} barGap={1} theme={defaultTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Thin Bars" barWidth={1} barGap={1} theme={defaultTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -229,7 +237,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 2, barGap: 1</Code> — same theme, wider bars for a balanced look
           </SectionDesc>
-          <WaveformVariant barWidth={2} barGap={1} theme={defaultTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Medium Bars" barWidth={2} barGap={1} theme={defaultTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -237,7 +245,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 3, barGap: 1</Code> — same theme, wide bars like SoundCloud
           </SectionDesc>
-          <WaveformVariant barWidth={3} barGap={1} theme={defaultTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Wide Bars (SoundCloud Style)" barWidth={3} barGap={1} theme={defaultTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -245,7 +253,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 4, barGap: 2</Code> — <Code>waveProgressColor: 'transparent'</Code> hides the progress overlay
           </SectionDesc>
-          <WaveformVariant barWidth={4} barGap={2} theme={boldTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Extra Wide Bars" barWidth={4} barGap={2} theme={boldTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -254,7 +262,7 @@ export function StylingExample() {
             <Code>barWidth: 4, barGap: 2, roundedBars</Code> — pill-shaped bar caps, radius derived
             from <Code>barWidth / 2</Code>
           </SectionDesc>
-          <WaveformVariant
+          <WaveformVariant timelineLabel="Rounded Bars"
             barWidth={4}
             barGap={2}
             roundedBars
@@ -268,7 +276,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>barWidth: 2, barGap: 2, roundedBars</Code> — subtle rounding on narrow bars
           </SectionDesc>
-          <WaveformVariant
+          <WaveformVariant timelineLabel="Rounded Thin Bars"
             barWidth={2}
             barGap={2}
             roundedBars
@@ -282,7 +290,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>waveOutlineColor: '#00ff88'</Code>, <Code>waveProgressColor: '#ff00ff'</Code> on a dark background
           </SectionDesc>
-          <WaveformVariant barWidth={2} barGap={1} theme={neonTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Neon Theme" barWidth={2} barGap={1} theme={neonTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -290,7 +298,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>waveOutlineColor: '#ff6b35'</Code>, <Code>waveProgressColor: '#ffcc00'</Code>, <Code>playheadColor: 'transparent'</Code>
           </SectionDesc>
-          <WaveformVariant barWidth={2} barGap={0} theme={retroTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Retro Theme" barWidth={2} barGap={0} theme={retroTheme} waveformData={waveformData} />
         </Section>
 
         <Section>
@@ -298,7 +306,7 @@ export function StylingExample() {
           <SectionDesc>
             <Code>waveOutlineColor: '#333'</Code>, <Code>waveFillColor: '#f0f0f0'</Code> — grayscale, no progress contrast
           </SectionDesc>
-          <WaveformVariant barWidth={1} barGap={2} theme={minimalTheme} waveformData={waveformData} />
+          <WaveformVariant timelineLabel="Minimal Theme" barWidth={1} barGap={2} theme={minimalTheme} waveformData={waveformData} />
         </Section>
       </Grid>
     </WaveformViewOptions>

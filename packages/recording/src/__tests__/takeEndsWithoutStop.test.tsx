@@ -1,12 +1,14 @@
 // #822: a take that ends without the app's stopRecording() (the microphone is
 // unplugged, the component is hidden or unmounted) is kept, and the hooks'
 // state says what happened to the worklet and the stream.
-import { renderHook, act, cleanup } from '@testing-library/react';
+import { endedListener } from './helpers/endedListener';
+import { startTransition } from 'react';
+import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
 import type { Arrangement } from '@waveform-playlist/engine';
 import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
+import { env, pushSamples, resetRecordingEnv, takeSettled } from './helpers/recordingEnv';
 import { renderHookInActivity } from './helpers/activity';
 
 vi.mock(
@@ -34,26 +36,6 @@ const arrangementOf = (...ids: string[]): Arrangement =>
 const clipsOf = (arrangement: Arrangement, id: string) =>
   arrangement.getTracks().find((t) => t.id === id)!.clips as AudioClip[];
 
-/**
- * The browser ends the microphone track: every `ended` listener on it runs,
- * in the order they were added (the stream's owner first, then the take).
- */
-function endedListener(stream: MediaStream): () => void {
-  const track = stream.getAudioTracks()[0] as unknown as {
-    readyState: MediaStreamTrackState;
-    addEventListener: ReturnType<typeof vi.fn>;
-  };
-  const listeners = track.addEventListener.mock.calls
-    .filter(([type]) => type === 'ended')
-    .map(([, listener]) => listener as () => void);
-  expect(listeners.length).toBeGreaterThan(0);
-  return () => {
-    // The browser ends the track before it fires the event.
-    track.readyState = 'ended';
-    listeners.forEach((listener) => listener());
-  };
-}
-
 /** The browser reports a new device list. Call inside an async `act`. */
 function changeDevices(deviceIds: string[]): void {
   const mediaDevices = navigator.mediaDevices as unknown as {
@@ -67,8 +49,6 @@ function changeDevices(deviceIds: string[]): void {
     if (type === 'devicechange') listener();
   }
 }
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 beforeEach(() => {
   resetRecordingEnv();
@@ -104,14 +84,14 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       endedListener(result.current.stream!)();
-      await settle();
+      await takeSettled();
     });
 
     expect(result.current.isRecording).toBe(false);
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
     expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
     expect(result.current.error?.message).toBe(
-      'The microphone was disconnected or its permission was revoked. Request microphone access again.'
+      'The microphone was disconnected or its permission was revoked.'
     );
     // The microphone is gone, and the state says so.
     expect(result.current.stream).toBeNull();
@@ -125,7 +105,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     await act(async () => {
       endedListener(result.current.stream!)();
       await result.current.stopRecording();
-      await settle();
+      await takeSettled();
     });
 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
@@ -158,9 +138,8 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     );
     await startTake(result);
 
-    await act(async () => {
-      hide();
-    });
+    await act(async () => hide());
+    await act(async () => void (await takeSettled()));
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
     expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
 
@@ -178,11 +157,30 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     const { result, unmount } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
     await startTake(result);
 
+    // The page was busy: more audio is on its way.
+    const { port } = env.recNode;
+    port.postMessage = vi.fn(() => {
+      setTimeout(() => pushSamples(700));
+      setTimeout(() => port.onmessage?.({ data: { channels: [], done: true } } as MessageEvent));
+    });
     await act(async () => {
       unmount();
+      await takeSettled();
     });
 
     expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1724 / 48000);
+  });
+
+  it('unmounted with a worklet that no longer answers, it has the audio that arrived', async () => {
+    const arrangement = arrangementOf('track-1');
+    const { result, unmount } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
+    await startTake(result);
+    env.recNode.port.postMessage = vi.fn();
+    unmount();
+    await vi.waitFor(() => expect(clipsOf(arrangement, 'track-1')).toHaveLength(1), 3000);
+    expect(clipsOf(arrangement, 'track-1')[0].duration).toBe(1024 / 48000);
+    expect(arrangement.recordingTrackIds.size).toBe(0);
   });
 
   it('opens no other microphone when the selected one leaves the list, during a take or after it', async () => {
@@ -195,7 +193,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       changeDevices(['dev-b']);
-      await settle();
+      await takeSettled();
     });
     expect(env.getUserMedia).not.toHaveBeenCalled();
     expect(result.current.isRecording).toBe(true);
@@ -203,7 +201,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
 
     await act(async () => {
       await result.current.stopRecording();
-      await settle();
+      await takeSettled();
     });
     // A microphone is opened when the app asks for one, never by the hook.
     expect(env.getUserMedia).not.toHaveBeenCalled();
@@ -223,12 +221,12 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     await act(async () => {
       unplug();
       changeDevices(['dev-b']);
-      await settle();
+      await takeSettled();
     });
 
     expect(env.getUserMedia).not.toHaveBeenCalled();
     expect(result.current.stream).toBeNull();
-    expect(result.current.error?.message).toMatch(/Request microphone access again/);
+    expect(result.current.error?.message).toMatch(/^The microphone was disconnected or/);
     // Nothing is open, so the picker names nothing (#945).
     expect(result.current.selectedDevice).toBeNull();
 
@@ -237,7 +235,7 @@ describe('useIntegratedRecording: a take that ends without stopRecording()', () 
     env.defaultDeviceId = 'dev-b';
     await act(async () => {
       await result.current.requestMicAccess();
-      await settle();
+      await takeSettled();
     });
     expect(result.current.stream).not.toBeNull();
     expect(result.current.selectedDevice).toBe('dev-b');
@@ -275,19 +273,15 @@ describe('useRecording: a hidden component', () => {
       await result.current.startRecording();
     });
     act(() => pushSamples(2048));
-    act(() => result.current.pauseRecording());
-    expect(result.current.isPaused).toBe(true);
     const firstNode = env.recNode;
 
-    await act(async () => {
-      hide();
-    });
+    await act(async () => hide());
+    await act(async () => void (await takeSettled()));
     await act(async () => {
       show();
     });
 
     expect(result.current.isRecording).toBe(false);
-    expect(result.current.isPaused).toBe(false);
     expect(result.current.audioBuffer?.length).toBe(2048);
     expect(firstNode.port.onmessage).toBeNull();
 
@@ -310,6 +304,46 @@ describe('useRecording: a hidden component', () => {
     });
     expect(started).toBe(true);
     expect(result.current.isRecording).toBe(true);
+
+    const before = result.current.progress.getSnapshot().duration;
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(result.current.progress.getSnapshot().duration).toBeGreaterThan(before);
+  });
+
+  it('and started again within one frame, publishes once per frame', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let lastId = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.set(++lastId, callback);
+      return lastId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+    try {
+      const stream = createMockStream('mic');
+      const { result, hide, show } = renderHookInActivity(() => useRecording(stream));
+      await act(async () => {
+        await result.current.startRecording();
+      });
+      await act(async () => hide());
+      await act(async () => void (await takeSettled()));
+      await act(async () => show());
+      env.recNode = createMockNode();
+      await act(async () => {
+        await result.current.startRecording();
+      });
+
+      // The frame the first take had asked for is gone, or it would find a
+      // take running and go on beside the second one's loop.
+      expect(frames.size).toBe(1);
+      const due = [...frames.values()];
+      frames.clear();
+      act(() => due.forEach((callback) => callback(0)));
+      expect(frames.size).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('leaves a stop that is already in flight to deliver the take', async () => {
@@ -348,28 +382,35 @@ describe('useRecording: a hidden component', () => {
   });
 });
 
-describe('useIntegratedRecording: a stop while the next take is starting', () => {
-  it('leaves that take on its track', async () => {
-    const arrangement = arrangementOf('track-1');
-    const { result } = renderHook(() => useIntegratedRecording(arrangement, 'track-1'));
-    await act(async () => {
-      await result.current.requestMicAccess();
-    });
-
-    await act(async () => {
-      const starting = result.current.startRecording();
-      // Nothing is recording yet: this stop has no take to add.
-      await result.current.stopRecording();
-      await starting;
-    });
-    expect(result.current.isRecording).toBe(true);
-    act(() => pushSamples(1024));
-    await act(async () => {
-      await result.current.stopRecording();
-    });
-
-    expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
+it('a hide while a stop waits for the worklet keeps the track and the name of that take', async () => {
+  const arrangement = arrangementOf('track-1');
+  const { result, hide, show } = renderHookInActivity(() =>
+    useIntegratedRecording(arrangement, 'track-1')
+  );
+  await act(async () => {
+    await result.current.requestMicAccess();
   });
+  await act(async () => {
+    await result.current.startRecording({ clipName: 'Take' });
+  });
+  act(() => pushSamples(512));
+  // The worklet never acknowledges: the stop waits on its safety timeout.
+  env.recNode.port.postMessage = vi.fn();
+  let stopping!: Promise<void>;
+  act(() => {
+    stopping = result.current.stopRecording();
+  });
+  await act(async () => hide());
+  await act(async () => show());
+  expect(result.current.isRecording).toBe(true);
+  expect(result.current.recordingTrackId).toBe('track-1');
+  expect(result.current.recordingClipName).toBe('Take');
+
+  await act(async () => {
+    await stopping;
+  });
+  expect(result.current.recordingTrackId).toBeNull();
+  expect(clipsOf(arrangement, 'track-1')).toHaveLength(1);
 });
 
 describe('useRecording: a start that is waiting when the component is hidden', () => {
@@ -418,7 +459,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     });
     await act(async () => {
       changeDevices(['dev-a', 'dev-b']);
-      await settle();
+      await takeSettled();
     });
     await act(async () => {
       await result.current.changeDevice('dev-b');
@@ -473,7 +514,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     });
     await act(async () => {
       changeDevices(['dev-a', 'dev-b']);
-      await settle();
+      await takeSettled();
     });
     // dev-b is held by another program: it stays in the list and cannot be opened.
     env.getUserMedia.mockRejectedValueOnce(new Error('NotReadableError'));
@@ -547,6 +588,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
 
     expect(started).toBe(false);
     expect(result.current.isRecording).toBe(false);
+    expect(result.current.recordingTrackId).toBeNull();
     expect(result.current.recordingClipName).toBeNull(); // Nothing is left marked as recording: the mic and a new take are free.
     await act(async () => {
       await result.current.requestMicAccess();
@@ -715,7 +757,7 @@ describe('useIntegratedRecording: asking for the microphone again', () => {
     // hang on the held load).
     await act(async () => {
       release();
-      await settle();
+      await takeSettled();
     });
     let third!: Promise<boolean>;
     act(() => {
@@ -858,13 +900,43 @@ describe('useIntegratedRecording: the microphone changes while a start is waitin
   });
 });
 
+describe('useRecording: a take with nothing captured', () => {
+  it('says so, or why it ended when the microphone went away', async () => {
+    const stream = createMockStream('mic');
+    const { result } = renderHook(() => useRecording(stream));
+    await act(async () => void (await result.current.startRecording()));
+    await act(async () => void (await result.current.stopRecording()));
+    expect(result.current.audioBuffer).toBeNull();
+    expect(result.current.error?.message).toBe('No audio data captured');
+
+    await act(async () => void (await result.current.startRecording()));
+    expect(result.current.error).toBeNull();
+    act(() => endedListener(stream)());
+    await waitFor(() => expect(result.current.isRecording).toBe(false));
+    expect(result.current.error?.message).toBe('Microphone disconnected during recording');
+  });
+});
+
 describe('useRecording: a take-ended listener that throws', () => {
   it('does not make the unmount throw', async () => {
     const stream = createMockStream('mic');
     const { result, unmount } = renderHook(() =>
-      useRecordingWithTakeEnded(stream, {}, () => {
-        throw new Error('listener failed');
-      })
+      useRecordingWithTakeEnded(
+        stream,
+        {},
+        {
+          onTakeEnded: () => {
+            throw new Error('listener failed');
+          },
+          onTakeStarted: () => {},
+          onTakeLost: () => {},
+          onTakeAudio: () => {},
+          viewSampleRate: () => null,
+          viewSamplesPerPixel: () => null,
+          onTakeEnding: () => {},
+          cancelStartRef: { current: () => {} },
+        }
+      )
     );
     await act(async () => {
       await result.current.startRecording();
@@ -872,8 +944,9 @@ describe('useRecording: a take-ended listener that throws', () => {
     act(() => pushSamples(256));
 
     expect(() => unmount()).not.toThrow();
+    await takeSettled();
     expect(console.warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Failed to hand over the interrupted take:',
+      '[waveform-playlist] Failed to hand over the ended take:',
       'Error: listener failed'
     );
   });
@@ -894,7 +967,7 @@ describe('useRecording: a stream whose microphone track has ended', () => {
     expect(started).toBe(false);
     expect(result.current.isRecording).toBe(false);
     expect(result.current.error?.message).toBe(
-      'The microphone stream has ended (the device was disconnected or its permission revoked). Request microphone access again.'
+      'The microphone stream has ended (the device was disconnected or its permission revoked).'
     );
     expect(env.context.createMediaStreamSource).not.toHaveBeenCalled();
 
@@ -905,4 +978,48 @@ describe('useRecording: a stream whose microphone track has ended', () => {
     });
     expect(started).toBe(true);
   });
+});
+
+it('a start that a hide cancels leaves no track or name for a later start in a transition (#1030)', async () => {
+  const arrangement = arrangementOf('track-1', 'track-2');
+  let selected = 'track-1';
+  const shown: string[] = [];
+  const { result, hide, show } = renderHookInActivity(() => {
+    const hook = useIntegratedRecording(arrangement, selected);
+    if (hook.isRecording) shown.push(`${hook.recordingTrackId}/${hook.recordingClipName}`);
+    return hook;
+  });
+  await act(async () => {
+    await result.current.requestMicAccess();
+  });
+  let release!: () => void;
+  workletsModule.addRecordingWorkletModule.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (release = resolve))
+  );
+  let starting!: Promise<boolean>;
+  act(() => {
+    starting = result.current.startRecording({ clipName: 'First' });
+  });
+  // Not recording yet: neither is shown.
+  expect(result.current.recordingTrackId).toBeNull();
+  expect(result.current.recordingClipName).toBeNull();
+  await act(async () => hide());
+  selected = 'track-2';
+  await act(async () => show());
+  await act(async () => {
+    release();
+    expect(await starting).toBe(false);
+  });
+  await act(async () => {
+    await result.current.requestMicAccess();
+  });
+
+  await act(async () => {
+    startTransition(() => {
+      void result.current.startRecording({ clipName: 'Second' });
+    });
+  });
+
+  expect(shown[shown.length - 1]).toBe('track-2/Second');
+  expect(shown.filter((take) => /^track-1|First$/.test(take))).toEqual([]);
 });

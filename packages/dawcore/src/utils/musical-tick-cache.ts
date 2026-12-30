@@ -1,5 +1,24 @@
-import { computeMusicalTicks } from '@waveform-playlist/core';
-import type { MusicalTickParams, MusicalTickData, MeterEntry } from '@waveform-playlist/core';
+import { computeMusicalTicks, songGrid } from '@waveform-playlist/core';
+import type {
+  MeterEntry,
+  MusicalTickData,
+  MusicalTickParams,
+  MusicalTime,
+  SongGrid,
+  TimelineAxis,
+} from '@waveform-playlist/core';
+
+const grids = new WeakMap<TimelineAxis, { of: MusicalTime; grid: SongGrid }>();
+
+/** The grid of a song on an axis, the same one while both are: the ruler, the grid and the snap share it. */
+export function songGridOf(musicalTime: MusicalTime, axis: TimelineAxis): SongGrid {
+  const known = grids.get(axis);
+  const { tempos, meters } = musicalTime;
+  if (known?.of.tempos === tempos && known.of.meters === meters) return known.grid;
+  const grid = songGrid(musicalTime, axis);
+  grids.set(axis, { of: musicalTime, grid });
+  return grid;
+}
 
 let cachedParams: MusicalTickParams | null = null;
 let cachedResult: MusicalTickData | null = null;
@@ -26,7 +45,8 @@ function paramsMatch(a: MusicalTickParams, b: MusicalTickParams): boolean {
     (a.ppqn ?? 960) === (b.ppqn ?? 960) &&
     a.labelCharWidth === b.labelCharWidth &&
     // By identity: two functions cannot be compared by what they return.
-    a.pixelOf === b.pixelOf
+    a.pixelOf === b.pixelOf &&
+    a.axis === b.axis
   );
 }
 

@@ -13,6 +13,7 @@ vi.mock('@waveform-playlist/core', async () => {
 
 import { getCachedMusicalTicks, clearMusicalTickCache } from '../utils/musical-tick-cache';
 import { computeMusicalTicks } from '@waveform-playlist/core';
+import { drawnSong } from './helpers/even-bars';
 
 describe('getCachedMusicalTicks', () => {
   beforeEach(() => {
@@ -25,7 +26,6 @@ describe('getCachedMusicalTicks', () => {
     ticksPerPixel: 4,
     startPixel: 0,
     endPixel: 1000,
-    ppqn: 960,
   };
 
   it('calls computeMusicalTicks on first call', () => {
@@ -136,9 +136,7 @@ describe('<daw-ruler> and <daw-grid> share one cache entry', () => {
     await import('../elements/daw-ruler');
     await import('../elements/daw-grid');
     const shared = {
-      ticksPerPixel: 24,
-      meterEntries: [{ tick: 0, numerator: 3, denominator: 4 }],
-      ppqn: 960,
+      ...drawnSong({ meters: [{ beat: 0, numerator: 3, denominator: 4 }] }),
       visibleStart: 1000,
       visibleEnd: 2500,
     };
@@ -147,7 +145,7 @@ describe('<daw-ruler> and <daw-grid> share one cache entry', () => {
       totalWidth: 5000,
     });
     const grid = Object.assign(document.createElement('daw-grid'), shared, {
-      meterEntries: [{ tick: 0, numerator: 3, denominator: 4 }],
+      musicalTime: { ...shared.musicalTime },
       scaleMode: 'beats' as const,
       length: 5000,
     });

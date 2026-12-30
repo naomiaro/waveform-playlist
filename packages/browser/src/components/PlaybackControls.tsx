@@ -1,4 +1,5 @@
 import React, { useCallback } from 'react';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import {
   useSelection,
@@ -10,6 +11,7 @@ import {
   useLoop,
   useIsPlaying,
   usePlaybackPhaseContext,
+  useTakeTrackIds,
 } from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCursor';
 
@@ -26,50 +28,65 @@ import { usePlayFromSelectionOrCursor } from '../hooks/usePlayFromSelectionOrCur
 export interface PlayPauseButtonProps {
   /** The label while stopped or paused, when a press plays. Default: `'Play'` */
   playLabel?: string;
-  /** The label while playing, when a press pauses. Default: `'Pause'` */
+  /** The label while playing or starting, when a press pauses, and while a take runs. Default: `'Pause'` */
   pauseLabel?: string;
   className?: string;
 }
 
 /**
  * One button for Play and Pause (#726). Its label names what a press does:
- * `playLabel` while stopped or paused, `pauseLabel` while playing (no
+ * `playLabel` while stopped or paused, `pauseLabel` while playing and while a
+ * play waits to start (`isStarting`), when a press cancels it (#1341; no
  * `aria-pressed`). Play is the Space shortcut's play: the selection if one is
  * highlighted, else from the cursor. It is unavailable (`aria-disabled`, focus
  * kept) while a press would not play (`useIsPlaying().canPlay` is false:
  * under `WebAudioProvider`, before the first ready, #1203).
+ *
+ * While a take runs, one that is starting included, it is `pauseLabel` and
+ * unavailable: a take cannot be paused, and `<StopButton />` ends it (#1294).
+ *
+ * A held Enter presses it once, as the shortcuts ignore a held key.
  */
 export const PlayPauseButton: React.FC<PlayPauseButtonProps> = ({
   playLabel = 'Play',
   pauseLabel = 'Pause',
   className,
 }) => {
-  const { isPlaying, canPlay } = useIsPlaying();
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const { isTakeRunning } = usePlaybackPhaseContext();
+  const pauses = isPlaying || isStarting;
   const { pause } = usePlaybackControls();
   const play = usePlayFromSelectionOrCursor();
-  const unavailable = !isPlaying && !canPlay;
+  const unavailable = isTakeRunning || (!pauses && !canPlay);
+
+  const handleClick = () => {
+    if (pauses) pause();
+    else void play();
+  };
 
   return (
     <BaseControlButton
       ref={stopUnavailableClicks}
-      onClick={() => (isPlaying ? pause() : play())}
+      onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={unavailable || undefined}
       className={className}
     >
-      {isPlaying ? pauseLabel : playLabel}
+      {pauses || isTakeRunning ? pauseLabel : playLabel}
     </BaseControlButton>
   );
 };
 
 /**
  * Stops playback and returns the cursor to where the play began. Available
- * while playing and while paused; unavailable (`aria-disabled`) while stopped
- * (#726).
+ * while playing, while paused and while a play waits to start; unavailable (`aria-disabled`) while stopped
+ * (#726). While a take runs it is available, and ends and saves the take (#1294).
  */
 export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
-  const { phase } = usePlaybackPhaseContext();
+  const { phase, isTakeRunning } = usePlaybackPhaseContext();
+  const { isStarting } = useIsPlaying();
   const { stop } = usePlaybackControls();
-  const unavailable = phase === 'stopped';
+  const unavailable = phase === 'stopped' && !isStarting && !isTakeRunning;
 
   return (
     <BaseControlButton
@@ -83,18 +100,39 @@ export const StopButton: React.FC<{ className?: string }> = ({ className }) => {
   );
 };
 
-// The four below move the cursor with `seekTo`, which restarts playback at the
-// new position when it is running. Fast Forward goes to the end of the audio;
+// The four below move the cursor with `seekTo`; a running play goes on from the
+// new position. Fast Forward goes to the end of the audio;
 // a skip may go past it under WebAudioProvider (no end, #851).
+
+// Unavailable (`aria-disabled`) while a take runs, when `seekTo` does nothing (#1294).
+interface SeekButtonProps {
+  seek: () => void;
+  className?: string;
+  children: React.ReactNode;
+}
+
+const SeekButton: React.FC<SeekButtonProps> = ({ seek, className, children }) => {
+  const { isTakeRunning } = usePlaybackPhaseContext();
+  return (
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={() => seek()}
+      aria-disabled={isTakeRunning || undefined}
+      className={className}
+    >
+      {children}
+    </BaseControlButton>
+  );
+};
 
 export const RewindButton: React.FC<{ className?: string }> = ({ className }) => {
   const { seekTo } = usePlaybackControls();
   const handleClick = () => seekTo(0);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Rewind
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -106,9 +144,9 @@ export const FastForwardButton: React.FC<{ className?: string }> = ({ className 
   const handleClick = () => seekTo(audioEnd);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Fast Forward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -121,9 +159,9 @@ export const SkipBackwardButton: React.FC<{ skipAmount?: number; className?: str
   const handleClick = () => seekTo(currentTimeRef.current - skipAmount);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Skip Backward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
@@ -136,13 +174,21 @@ export const SkipForwardButton: React.FC<{ skipAmount?: number; className?: stri
   const handleClick = () => seekTo(currentTimeRef.current + skipAmount);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className}>
+    <SeekButton seek={handleClick} className={className}>
       Skip Forward
-    </BaseControlButton>
+    </SeekButton>
   );
 };
 
-export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
+/**
+ * Turns looping on and off. A toggle: its label stays, `aria-pressed` holds the
+ * state and `BaseControlButton` draws it (outlined while off, filled while on).
+ */
+export const LoopButton: React.FC<{
+  className?: string;
+  /** The label. Default: `'Loop'` */
+  children?: React.ReactNode;
+}> = ({ className, children = 'Loop' }) => {
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
   const { setLoopEnabled, setLoopRegion } = useEditorControls();
   const { duration } = useTimeline();
@@ -160,12 +206,8 @@ export const LoopButton: React.FC<{ className?: string }> = ({ className }) => {
   };
 
   return (
-    <BaseControlButton
-      onClick={handleClick}
-      className={className}
-      title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
-    >
-      {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+    <BaseControlButton onClick={handleClick} aria-pressed={isLoopEnabled} className={className}>
+      {children}
     </BaseControlButton>
   );
 };
@@ -190,6 +232,7 @@ export const SetLoopRegionButton: React.FC<{ className?: string }> = ({ classNam
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={(!hasValidSelection && !hasLoopRegion) || undefined}
       className={className}
       title={
@@ -211,12 +254,18 @@ export interface ClearAllButtonProps {
   className?: string;
 }
 
+/**
+ * Stops playback and calls `onClearAll`, which removes the tracks. It is
+ * unavailable (`aria-disabled`, focus kept) while a take keeps its track, from
+ * the take's start until it is saved.
+ */
 export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   onClearAll,
   label = 'Clear All',
   className,
 }) => {
   const { stop } = usePlaybackControls();
+  const unavailable = useTakeTrackIds().size > 0;
 
   const handleClick = useCallback(() => {
     stop();
@@ -224,7 +273,14 @@ export const ClearAllButton: React.FC<ClearAllButtonProps> = ({
   }, [stop, onClearAll]);
 
   return (
-    <BaseControlButton onClick={handleClick} className={className} title="Remove all tracks">
+    <BaseControlButton
+      ref={stopUnavailableClicks}
+      onClick={handleClick}
+      onKeyDown={ignoreHeldEnter}
+      aria-disabled={unavailable || undefined}
+      className={className}
+      title="Remove all tracks"
+    >
       {label}
     </BaseControlButton>
   );

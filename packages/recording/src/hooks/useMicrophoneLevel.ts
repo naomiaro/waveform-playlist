@@ -9,6 +9,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { getGlobalContext } from '@waveform-playlist/playout';
 import {
   createValueSource,
+  needsResume,
   readMeterMessage,
   silentMeterLevels,
   type MeterLevels,
@@ -104,7 +105,7 @@ export function useMicrophoneLevel(
       if (!isMounted) return;
 
       const context = getGlobalContext();
-      if (context.state === 'suspended') {
+      if (needsResume(context)) {
         await context.resume();
       }
       if (!isMounted) return;

@@ -1,7 +1,12 @@
 import React, { useRef, useEffect, useId, useLayoutEffect, useState } from 'react';
 import styled from 'styled-components';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import {
+  FOCUS_RING_WIDTH,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
   SPECTROGRAM_DEFAULTS,
+  TOGGLE_FOCUS_RING_OFFSET,
   type SpectrogramConfig,
   type ColorMapValue,
   type ColorMapName,
@@ -30,7 +35,7 @@ const StyledDialog = styled.dialog`
   border: 1px solid rgba(128, 128, 128, 0.4);
   border-radius: 8px;
   padding: 1.5rem;
-  background: ${(p) => p.theme.timescaleBackgroundColor ?? '#222'};
+  background: ${(p) => p.theme.timescaleBackgroundColor ?? defaultTheme.timescaleBackgroundColor};
   color: ${(p) => p.theme.textColor ?? 'inherit'};
   min-width: 380px;
   max-width: 500px;
@@ -38,6 +43,19 @@ const StyledDialog = styled.dialog`
 
   &::backdrop {
     background: rgba(0, 0, 0, 0.5);
+  }
+
+  /* As the editor's controls: off the control, whose fill (Apply's) can be
+     close to the text's colour. */
+  & :is(button, input, select):focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    & :is(button, input, select):focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -108,15 +126,18 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
   border-radius: 4px;
   cursor: pointer;
   font-size: 0.85rem;
-  background: ${(p) => (p.$primary ? (p.theme.buttonBackground ?? '#0070e0') : 'transparent')};
-  color: ${(p) => (p.$primary ? (p.theme.buttonText ?? '#fff') : 'inherit')};
+  background: ${(p) =>
+    p.$primary ? (p.theme.buttonBackground ?? defaultTheme.buttonBackground) : 'transparent'};
+  color: ${(p) => (p.$primary ? (p.theme.buttonText ?? defaultTheme.buttonText) : 'inherit')};
   ${(p) => (p.$primary && p.theme.buttonBorder ? `border-color: ${p.theme.buttonBorder};` : '')}
 
+  /* A hover changes the fill, not the opacity, which would fade the focus
+     ring of a focused button under the pointer. */
   &:hover {
-    ${(p) =>
-      p.$primary && p.theme.buttonHoverBackground
-        ? `background: ${p.theme.buttonHoverBackground};`
-        : 'opacity: 0.85;'}
+    background: ${(p) =>
+      p.$primary
+        ? (p.theme.buttonHoverBackground ?? defaultTheme.buttonHoverBackground)
+        : 'color-mix(in srgb, currentColor 10%, transparent)'};
   }
 `;
 
@@ -185,7 +206,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({
   const nyquist = sampleRate !== undefined ? sampleRate / 2 : undefined;
   // A number field: an emptied one is an edit to `undefined`. It stays empty
   // while the user types and Apply leaves the field out of the config, so
-  // the default draws; only an untouched field shows the default's number.
+  // the shared value or the default draws; only an untouched field shows the default's number.
   type NumberField = 'minFrequency' | 'maxFrequency' | 'gainDb' | 'rangeDb';
   const shownNumber = (key: NumberField, byDefault: number | undefined): number | undefined =>
     key in edits ? edits[key] : (config[key] ?? byDefault);

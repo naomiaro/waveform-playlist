@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render } from 'lit';
 import { ClipPointerHandler } from '../interactions/clip-pointer-handler';
+import { renderClipFades } from '../interactions/clip-fade-overlay';
 import type { ClipEngineContract, ClipPointerHost } from '../interactions/clip-pointer-handler';
+import { songTempo } from './helpers/song-tempo';
 import type { ArrangementTrack } from '@waveform-playlist/core';
+import { drawnHost } from './helpers/even-bars';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -20,7 +24,7 @@ type MockEngine = ClipEngineContract & {
 
 function createMockEngine(): MockEngine {
   return {
-    moveClip: vi.fn().mockImplementation((_t: string, _c: string, d: number) => d),
+    moveClip: vi.fn().mockImplementation((_c: string, d: number) => d),
     trimClip: vi.fn(),
     // One track with one loaded clip: a move has no neighbour to stop at.
     getState: vi.fn<() => { tracks: readonly MockTrack[] }>().mockReturnValue({
@@ -47,7 +51,7 @@ function createMockEngine(): MockEngine {
       sourceDuration: 2,
     }),
     // Default: pass through unconstrained (tests can override)
-    constrainTrimDelta: vi.fn().mockImplementation((_t, _c, _b, d) => d),
+    constrainTrimDelta: vi.fn().mockImplementation((_c, _b, d) => d),
   };
 }
 
@@ -61,32 +65,36 @@ function createMockHost(
   const shadow = shadowHost.attachShadow({ mode: 'open' });
 
   return {
-    samplesPerPixel: 1024,
-    renderSamplesPerPixel: 1024,
-    effectiveSampleRate: 48000,
     interactiveClips: true,
+    touchOptimized: false,
     engine,
     // The arrangement played: the tracks the mock engine's getState names.
     arrangement: {
       getTracks: () =>
         ((engine as MockEngine | null)?.getState?.().tracks ?? []) as readonly ArrangementTrack[],
       subscribe: vi.fn(() => () => {}),
+      musicalTime: { tempos: [], meters: [] },
     },
     shadowRoot: shadow,
     scaleMode: 'temporal' as const,
-    ticksPerPixel: 24,
-    bpm: 120,
-    ppqn: 960,
-    _meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+    ...drawnHost({ timebase: 'seconds', samplesPerPixel: 1024 }),
     snapTo: 'off' as const,
-    _secondsToTicks: (s: number) => (s * 120 * 960) / 60,
-    _ticksToSeconds: (t: number) => (t * 60) / (120 * 960),
+    _songTempo: () => songTempo(120),
     dispatchEvent: vi.fn((event: Event) => {
       events.push(event);
       return true;
     }),
     _reextractClipPeaks: vi.fn().mockReturnValue(null),
-    isMidiClip: vi.fn().mockReturnValue(false),
+    _hasTempoSegments: false,
+    _secondsSegments: () => undefined,
+    _pixelAtBeat: () => Number,
+    // The mock clip, from 0 s and 1 s long, is drawn in the tests' box: 200px, 400px wide.
+    _drawnBox: ({ start, duration }) => ({
+      clipLeft: 200 + Math.round((start * 48000) / 1024),
+      width: 400 + Math.round(((duration - 1) * 48000) / 1024),
+    }),
+    _editPastAdapter: (_during: string, edit: () => void) => edit(),
+    _pressClip: vi.fn(),
     events,
     ...overrides,
   };
@@ -160,6 +168,25 @@ describe('ClipPointerHandler', () => {
       expect(handler.tryHandle(el, e)).toBe(true);
     });
 
+    it('marks a pressed boundary .pressed, adds .dragging past the threshold, and clears both on release', () => {
+      const el = makeBoundaryEl('clip-1', 'track-1', 'right');
+      handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
+      expect([...el.classList]).toEqual(['clip-boundary', 'pressed']);
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 101 }));
+      expect(el.classList.contains('dragging')).toBe(false);
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 130 }));
+      expect(el.classList.contains('dragging')).toBe(true);
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: 130 }));
+      expect([...el.classList]).toEqual(['clip-boundary']);
+    });
+
+    it('clears .pressed when a press ends without a drag', () => {
+      const el = makeBoundaryEl('clip-1', 'track-1', 'left');
+      handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: 100 }));
+      expect([...el.classList]).toEqual(['clip-boundary']);
+    });
+
     it('returns false for non-clip elements', () => {
       const el = document.createElement('div');
       el.classList.add('timeline');
@@ -204,50 +231,6 @@ describe('ClipPointerHandler', () => {
 
       document.body.removeChild(boundary);
     });
-
-    it('consumes the event (returns true) for boundary on a MIDI clip — prevents fallthrough to timeline seek', () => {
-      // Host reports the clip as MIDI
-      const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockImplementation((tId: string, cId: string) => {
-          return tId === 'track-midi' && cId === 'clip-midi';
-        }),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeBoundaryEl('clip-midi', 'track-midi', 'left');
-      const e = pointerEvent('pointerdown', { clientX: 100 });
-
-      // Event is consumed (true) so it does not fall through to the timeline seek handler.
-      // No trim drag starts.
-      expect(midiHandler.tryHandle(el, e)).toBe(true);
-      expect(engine.trimClip).not.toHaveBeenCalled();
-    });
-
-    it('does not start trim drag for MIDI clip — isActive remains false', () => {
-      const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockReturnValue(true),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeBoundaryEl('clip-1', 'track-1', 'right');
-      midiHandler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
-
-      expect(midiHandler.isActive).toBe(false);
-    });
-
-    it('still allows move drag on MIDI clips — only trim is guarded', () => {
-      const midiHost = createMockHost(engine, {
-        isMidiClip: vi.fn().mockReturnValue(true),
-      });
-      const midiHandler = new ClipPointerHandler(midiHost);
-
-      const el = makeClipEl('clip-1', 'track-1');
-      const e = pointerEvent('pointerdown', { clientX: 100 });
-
-      // Move (clip header) should still work for MIDI clips
-      expect(midiHandler.tryHandle(el, e)).toBe(true);
-      expect(midiHandler.isActive).toBe(true);
-    });
   });
 
   describe('isActive', () => {
@@ -260,6 +243,47 @@ describe('ClipPointerHandler', () => {
       handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
 
       expect(handler.isActive).toBe(true);
+    });
+  });
+
+  describe('a drop the engine refuses (#1224)', () => {
+    // The track is the same object after the throw: nothing changed, so the
+    // throw is a refusal, not the playout adapter's (that one is reported
+    // with daw-error and the drop's event: daw-editor-adapter-errors.test.ts).
+    it('a refused move is thrown, with no daw-clip-move', () => {
+      const refusal = new Error('refused');
+      (engine.moveClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeClipEl('clip-1', 'track-1'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }))).toThrow(
+        refusal
+      );
+
+      expect(host.events.find((e) => e.type === 'daw-clip-move')).toBeUndefined();
+    });
+
+    it('a refused trim is thrown, with no daw-clip-trim', () => {
+      const refusal = new Error('refused');
+      (engine.trimClip as ReturnType<typeof vi.fn>).mockImplementation(() => {
+        throw refusal;
+      });
+      handler.tryHandle(
+        makeBoundaryEl('clip-1', 'track-1', 'right'),
+        pointerEvent('pointerdown', { clientX: 100 })
+      );
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: 90 }));
+
+      expect(() => handler.onPointerUp(pointerEvent('pointerup', { clientX: 90 }))).toThrow(
+        refusal
+      );
+
+      expect(host.events.find((e) => e.type === 'daw-clip-trim')).toBeUndefined();
     });
   });
 
@@ -276,7 +300,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }));
 
       expect(engine.moveClip).toHaveBeenCalledTimes(1);
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (50 * 1024) / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (50 * 1024) / 48000);
     });
 
     it('does not call engine when movement is within threshold (<=3px)', () => {
@@ -321,7 +345,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 180 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 180 }));
       expect(engine.moveClip).toHaveBeenCalledTimes(1);
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (80 * 1024) / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (80 * 1024) / 48000);
     });
 
     it('the delta is constrained by a neighbour, as moveClip will be (#848)', () => {
@@ -354,7 +378,7 @@ describe('ClipPointerHandler', () => {
       handler.tryHandle(el, pointerEvent('pointerdown', { clientX: 100 }));
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 150 }));
-      expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 12000 / 48000);
+      expect(engine.moveClip).toHaveBeenCalledWith('clip-1', 12000 / 48000);
     });
 
     it('dispatches daw-clip-move with the cumulative delta in seconds', () => {
@@ -411,12 +435,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));
 
-      expect(engine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'left',
-        (20 * 1024) / 48000
-      );
+      expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'left', (20 * 1024) / 48000);
     });
 
     it('dispatches daw-clip-trim event with boundary=left on pointerup', () => {
@@ -453,12 +472,7 @@ describe('ClipPointerHandler', () => {
       handler.onPointerMove(pointerEvent('pointermove', { clientX: 170 }));
       handler.onPointerUp(pointerEvent('pointerup', { clientX: 170 }));
 
-      expect(engine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'right',
-        (-30 * 1024) / 48000
-      );
+      expect(engine.trimClip).toHaveBeenCalledWith('clip-1', 'right', (-30 * 1024) / 48000);
     });
 
     it('dispatches daw-clip-trim event with boundary=right on pointerup', () => {
@@ -540,7 +554,13 @@ describe('ClipPointerHandler', () => {
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
 
-      const mockPeaks = { data: [new Int16Array(10)], length: 10 };
+      const segments = [{ start: 0, end: 5, pixelStart: 0, pixelEnd: 10 }];
+      const mockPeaks = {
+        data: [new Int16Array(10)],
+        length: 10,
+        lineSamplesPerPixel: 0.5,
+        segments,
+      };
       const localHost = createMockHost(engine, {
         shadowRoot: shadow,
         _reextractClipPeaks: vi.fn().mockReturnValue(mockPeaks),
@@ -554,6 +574,7 @@ describe('ClipPointerHandler', () => {
       // With re-extracted peaks, waveform stays at left:0 (peaks cover full bounds)
       const waveform = container.querySelector('daw-waveform') as HTMLElement;
       expect(waveform.style.left).toBe('0px');
+      expect(waveform).toMatchObject({ length: 10, lineSamplesPerPixel: 0.5, segments });
     });
 
     it('falls back to shifting waveform when peaks not available during left trim', () => {
@@ -708,7 +729,7 @@ describe('ClipPointerHandler', () => {
         ...createMockEngine(),
         constrainTrimDelta: vi.fn().mockReturnValue(-10000 / 48000),
       };
-      const shadowHost = document.createElement('div');
+      const shadowHost = document.body.appendChild(document.createElement('div'));
       const shadow = shadowHost.attachShadow({ mode: 'open' });
       const container = makeClipContainer('clip-1');
       shadow.appendChild(container);
@@ -722,12 +743,8 @@ describe('ClipPointerHandler', () => {
       localHandler.onPointerUp(pointerEvent('pointerup', { clientX: 100 }));
 
       // Engine.trimClip should receive the constrained delta
-      expect(constrainedEngine.trimClip).toHaveBeenCalledWith(
-        'track-1',
-        'clip-1',
-        'left',
-        -10000 / 48000
-      );
+      expect(constrainedEngine.trimClip).toHaveBeenCalledWith('clip-1', 'left', -10000 / 48000);
+      shadowHost.remove();
     });
 
     it('updates container width during right trim drag', () => {
@@ -846,11 +863,10 @@ describe('ClipPointerHandler', () => {
         makeBoundaryEl('clip-1', 'track-1', 'right'),
         pointerEvent('pointerdown', { clientX: 100 })
       );
-      vi.mocked(engine.getClipBounds).mockReturnValue({
-        offset: 0,
-        duration: 2,
-        start: 0,
-        sourceDuration: 4,
+      const undone = { offset: 0, duration: 2, start: 0, sourceDuration: 4 };
+      vi.mocked(engine.getClipBounds).mockReturnValue(undone);
+      engine.getState.mockReturnValue({
+        tracks: [{ id: 'track-1', clips: [{ ...undone, id: 'clip-1', gain: 1 }] }],
       });
       localHandler.onPointerMove(pointerEvent('pointermove', { clientX: 150 }));
       expect(reextract).toHaveBeenCalledWith('clip-1', {
@@ -977,6 +993,54 @@ describe('ClipPointerHandler.isDragging (#848)', () => {
   });
 });
 
+describe('a press on a header or a trim handle selects the clip (#1113)', () => {
+  const finger = (type: string, clientX: number) =>
+    new PointerEvent(type, { clientX, pointerId: 1, pointerType: 'touch' });
+  it.each([
+    ['a header', () => makeClipEl('clip-1', 'track-1')],
+    ['a trim handle', () => makeBoundaryEl('clip-1', 'track-1', 'right')],
+  ])('%s: at the press, and again as the drag starts', (_name, target) => {
+    const host = createMockHost(createMockEngine());
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(target(), pointerEvent('pointerdown', { clientX: 100 }));
+    expect(host._pressClip).toHaveBeenCalledExactlyOnceWith('clip-1');
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 103 }));
+    expect(host._pressClip).toHaveBeenCalledTimes(1);
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 104 }));
+    expect(host._pressClip).toHaveBeenCalledTimes(2);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 104 }));
+    expect(host._pressClip).toHaveBeenCalledTimes(2);
+  });
+
+  it('a finger may be scrolling: a tap selects at its release, a cancelled press never', () => {
+    const host = createMockHost(createMockEngine(), { touchOptimized: true });
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), finger('pointerdown', 100));
+    handler.onPointerCancel(finger('pointercancel', 100));
+    handler.tryHandle(makeClipEl('clip-1', 'track-1'), finger('pointerdown', 100));
+    expect(host._pressClip).not.toHaveBeenCalled();
+    handler.onPointerUp(finger('pointerup', 100));
+    expect(host._pressClip).toHaveBeenCalledExactlyOnceWith('clip-1');
+  });
+
+  it('a listener of the selection that cancels the drag ends it there', () => {
+    const engine = createMockEngine();
+    const host = createMockHost(engine);
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(
+      makeClipEl('clip-1', 'track-1'),
+      pointerEvent('pointerdown', { clientX: 100 })
+    );
+    vi.mocked(host._pressClip).mockImplementation(() => {
+      handler.onPointerCancel(pointerEvent('pointercancel'));
+    });
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 120 }));
+    expect(handler.isActive).toBe(false);
+    handler.onPointerUp(pointerEvent('pointerup', { clientX: 120 }));
+    expect(engine.moveClip).not.toHaveBeenCalled();
+  });
+});
+
 describe('a drag next to a clip still loading (#859)', () => {
   const loaded = {
     id: 'clip-1',
@@ -994,6 +1058,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     const engine = createMockEngine();
     const host = createMockHost(engine, {
       arrangement: {
+        musicalTime: { tempos: [], meters: [] },
         getTracks: () => current as readonly ArrangementTrack[],
         subscribe: (listener: () => void) => {
           listeners.add(listener);
@@ -1022,7 +1087,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     );
     handler.onPointerMove(pointerEvent('pointermove', { clientX: 200 }));
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 200 }));
-    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', 24000 / 48000);
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', 24000 / 48000);
   });
 
   it('audio arriving during a move is drawn at once; the release commits it', () => {
@@ -1048,7 +1113,7 @@ describe('a drag next to a clip still loading (#859)', () => {
     change([arrived, clip]);
     handler.onPointerUp(pointerEvent('pointerup', { clientX: 0 }));
     // clip-1 stops at U's end, 1.7 s (81600), not at 1.2 s + 1 sample.
-    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'clip-1', (81600 - 96000) / 48000);
+    expect(engine.moveClip).toHaveBeenCalledWith('clip-1', (81600 - 96000) / 48000);
     expect(listeners.size).toBe(0);
   });
 });
@@ -1085,10 +1150,10 @@ describe('snap-to on clip moves and trims (#1139)', () => {
     expect(lastDelta(engine.moveClip)).toBeCloseTo(1, 9);
   });
 
-  it('a time unit snaps in beats mode in seconds', () => {
-    // 50 px of 24 ticks is 1200 ticks, 0.625 s at 120 bpm: to 0.6 s.
+  it('a time unit snaps on even bars in seconds', () => {
+    // 50 px of 24 ticks is 1.25 beats, 0.625 s at 120 bpm: to 0.6 s.
     const engine = drag(
-      { scaleMode: 'beats', snapTo: 'decisecond' },
+      { scaleMode: 'beats', snapTo: 'decisecond', ...drawnHost() },
       makeClipEl('clip-1', 'track-1'),
       100,
       150
@@ -1105,6 +1170,26 @@ describe('snap-to on clip moves and trims (#1139)', () => {
     );
     expect(lastDelta(engine.trimClip)).toBeCloseTo(-0.66, 9);
   });
+
+  it.each(['left', 'right'] as const)(
+    'the %s edge off the grid stays there when the pointer is back at its press (#1264)',
+    (edge) => {
+      const engine = createMockEngine();
+      const clip = { id: 'clip-1', start: 0.33, duration: 1, offset: 0, sourceDuration: 2 };
+      vi.mocked(engine.getClipBounds).mockReturnValue({ ...clip });
+      const handler = new ClipPointerHandler(createMockHost(engine, { snapTo: 'second' }));
+      const at = (type: string, clientX: number) => pointerEvent(type, { clientX });
+      handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', edge), at('pointerdown', 100));
+      handler.onHeld();
+      // A drift up or down, then out and back.
+      handler.onPointerMove(at('pointermove', 100));
+      expect(vi.mocked(engine.constrainTrimDelta).mock.lastCall?.[2]).toBe(0);
+      handler.onPointerMove(at('pointermove', 130));
+      handler.onPointerMove(at('pointermove', 100));
+      handler.onPointerUp(at('pointerup', 100));
+      expect(engine.trimClip).not.toHaveBeenCalled();
+    }
+  );
 
   it('with no snap, a clip off the grid moves by the exact pixel delta in samples', () => {
     const engine = createMockEngine();
@@ -1125,5 +1210,154 @@ describe('snap-to on clip moves and trims (#1139)', () => {
   it('an unknown value moves by the exact pixel delta, as with no snap', () => {
     const engine = drag({ snapTo: 'nope' as never }, makeClipEl('clip-1', 'track-1'), 100, 150);
     expect(lastDelta(engine.moveClip)).toBe((50 * 1024) / 48000);
+  });
+});
+
+// #1267: the trim preview keeps the fade drawings on their edges and gives
+// them the widths of the trimmed clip: shortened while the clip is shorter
+// than both fades, as the release draws them.
+describe('the fade drawings during a trim preview', () => {
+  /** 0.4 s fades on the 1 s clip: 18 px each at 1024 samples a pixel. */
+  function setup() {
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 1,
+      offset: 0,
+      sourceDuration: 2,
+      gain: 1,
+      fadeIn: { duration: 0.4 },
+      fadeOut: { duration: 0.4 },
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, { shadowRoot: shadow });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '200px';
+    container.style.width = '46px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!.style.width;
+    return { handler: new ClipPointerHandler(host), width };
+  }
+
+  it.each(['left', 'right'] as const)(
+    'a %s trim shorter than both fades shortens both; the release puts them back',
+    (edge) => {
+      const { handler, width } = setup();
+      expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+      handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', edge), pointerEvent('pointerdown'));
+      // 20 px off the clip: 0.573 s left, each fade 0.287 s, 13 px.
+      const x = edge === 'left' ? 20 : -20;
+      handler.onPointerMove(pointerEvent('pointermove', { clientX: x }));
+      expect([width('in'), width('out')]).toEqual(['13px', '13px']);
+      handler.onPointerUp(pointerEvent('pointerup', { clientX: x }));
+      expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+    }
+  );
+
+  it('a trim that leaves room for both fades keeps their widths', () => {
+    const { handler, width } = setup();
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), pointerEvent('pointerdown'));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: -6 }));
+    expect([width('in'), width('out')]).toEqual(['18px', '18px']);
+  });
+
+  it("a change to the clip's fades while the trim is held draws the new fades", () => {
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 1,
+      offset: 0,
+      sourceDuration: 2,
+      gain: 1,
+      fadeIn: { duration: 0.4 },
+      fadeOut: { duration: 0.4 } as { duration: number } | undefined,
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    const listeners: Array<() => void> = [];
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, { shadowRoot: shadow });
+    (host.arrangement as { subscribe: unknown }).subscribe = vi.fn((listener: () => void) => {
+      listeners.push(listener);
+      return () => {};
+    });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '200px';
+    container.style.width = '46px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!;
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'right'), pointerEvent('pointerdown'));
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: -20 }));
+    expect([width('in').style.width, width('out').style.width]).toEqual(['13px', '13px']);
+    // An Undo or the app takes the fade-out off: the fade-in now fits whole
+    engine.getState.mockReturnValue({
+      tracks: [{ id: 'track-1', clips: [{ ...clip, fadeOut: undefined }] }],
+    });
+    expect(listeners).toHaveLength(1);
+    listeners[0]();
+    expect(width('in').style.width).toBe('18px');
+    expect(width('out').style.display).toBe('none');
+  });
+
+  it('a left trim in beats mode measures the fades from the new start, where the tempo differs', () => {
+    // 120 bpm for the first second (80 px a second at 24 ticks a pixel), 60
+    // bpm after it (40 px a second).
+    const engine = createMockEngine();
+    const clip = {
+      id: 'clip-1',
+      start: 0,
+      duration: 3,
+      offset: 0,
+      sourceDuration: 4,
+      gain: 1,
+      fadeIn: { duration: 1 },
+      fadeOut: { duration: 0.5 },
+    };
+    engine.getState.mockReturnValue({ tracks: [{ id: 'track-1', clips: [clip] }] });
+    vi.mocked(engine.getClipBounds).mockReturnValue({
+      offset: 0,
+      duration: 3,
+      start: 0,
+      sourceDuration: 4,
+    });
+    const shadow = document.createElement('div').attachShadow({ mode: 'open' });
+    const host = createMockHost(engine, {
+      shadowRoot: shadow,
+      scaleMode: 'beats',
+      ...drawnHost({
+        tempos: [
+          { beat: 0, bpm: 120 },
+          { beat: 2, bpm: 60 },
+        ],
+      }),
+      _songTempo: () => songTempo(120, [2, 60]),
+    });
+    const container = document.createElement('div');
+    container.classList.add('clip-container');
+    container.dataset.clipId = 'clip-1';
+    container.style.left = '0px';
+    container.style.width = '160px';
+    render(renderClipFades(host, clip, 0, 80), container);
+    shadow.appendChild(container);
+    const width = (side: 'in' | 'out') =>
+      container.querySelector<SVGElement>(`svg.clip-fade[data-fade="${side}"]`)!.style.width;
+    expect([width('in'), width('out')]).toEqual(['80px', '20px']);
+    const handler = new ClipPointerHandler(host);
+    handler.tryHandle(makeBoundaryEl('clip-1', 'track-1', 'left'), pointerEvent('pointerdown'));
+    // 40 px in: the clip starts at 0.5 s, and its 1 s fade-in runs to 1.5 s,
+    // half at 80 px a second and half at 40: 60 px
+    handler.onPointerMove(pointerEvent('pointermove', { clientX: 40 }));
+    expect([width('in'), width('out')]).toEqual(['60px', '20px']);
   });
 });

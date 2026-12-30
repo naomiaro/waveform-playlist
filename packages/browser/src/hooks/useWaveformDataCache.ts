@@ -2,8 +2,8 @@
  * useWaveformDataCache
  *
  * Generates a WaveformData object per unique AudioBuffer in a web worker.
- * These enable near-instant zoom changes via WaveformData.resample() instead
- * of re-scanning raw audio samples.
+ * With the audio itself they give the bars at every zoom (core's
+ * `cutAudioPeaks`), so a buffer needs one job, whatever the zoom levels are.
  *
  * Results are looked up by AudioBuffer during render (`getWaveformData`), so a
  * `tracks` change that only rearranges clips of already-generated buffers
@@ -13,46 +13,53 @@
  *
  * Behavior:
  * - Creates the worker lazily on first clip needing generation
- * - Generates waveform data once per unique AudioBuffer; a job keeps running
- *   across `tracks` changes
- * - A failed job is tried again on the next `tracks` change, three attempts
- *   per buffer in all
+ * - One job at a time per unique AudioBuffer; it keeps running across `tracks`
+ *   changes
+ * - At core's `GENERATED_PEAKS_SCALE`, as `<daw-editor>`. Until they are there
+ *   the clip is blank
+ * - For a clip with its own `waveformData` only with `regeneratePeaks` on, when
+ *   those are at another rate or too coarse for the zoom shown now (core's
+ *   `wantsGeneratedPeaks`)
+ * - A failed job is warned once and tried again on the next `tracks` change or
+ *   when another job finishes, up to worklets' `MAX_PEAK_GENERATION_ATTEMPTS`
+ *   per buffer
  * - Terminates the worker on unmount
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { GENERATED_PEAKS_SCALE, wantsGeneratedPeaks } from '@waveform-playlist/core';
 import type { ClipTrack } from '@waveform-playlist/core';
+import {
+  MAX_PEAK_GENERATION_ATTEMPTS,
+  peakGenerationFailureText,
+} from '@waveform-playlist/worklets';
 import type WaveformData from 'waveform-data';
+import { usableWaveformData } from '../utils/givenPeaks';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 
 export interface UseWaveformDataCacheReturn {
-  /** Worker-generated waveform data for a buffer, once ready. Stable identity. */
+  /** Worker-generated waveform data for a buffer, when it is there. */
   getWaveformData: (audioBuffer: AudioBuffer) => WaveformData | undefined;
   /** Bumped each time a buffer's waveform data becomes available. */
   version: number;
 }
 
-/**
- * Attempts per buffer before giving up. A failed job is tried again on the
- * next `tracks` change (a crashed worker is replaced), but a buffer that can
- * never succeed (a CSP that blocks blob workers) must not be copied and sent
- * again on every change of the tracks.
- */
-const MAX_GENERATION_ATTEMPTS = 3;
-
 function buffersNeedingGeneration(
   tracks: readonly ClipTrack[],
-  generated: WeakMap<AudioBuffer, WaveformData>,
+  hasGenerated: (audioBuffer: AudioBuffer) => boolean,
+  /** Whether a clip with these peaks of its own needs the worker's too. */
+  wantsGenerated: (own: WaveformData | undefined) => boolean,
   inflight: WeakMap<AudioBuffer, Promise<void>>,
   failures: WeakMap<AudioBuffer, number>
 ): Set<AudioBuffer> {
   const buffers = new Set<AudioBuffer>();
   for (const track of tracks) {
     for (const clip of track.clips) {
-      // Clips with their own waveformData never need the worker.
-      if (!clip.audioBuffer || clip.waveformData) continue;
-      if (generated.has(clip.audioBuffer) || inflight.has(clip.audioBuffer)) continue;
-      if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_GENERATION_ATTEMPTS) continue;
+      if (!clip.audioBuffer) continue;
+      if (!wantsGenerated(usableWaveformData(clip))) continue;
+      if (inflight.has(clip.audioBuffer)) continue;
+      if (hasGenerated(clip.audioBuffer)) continue;
+      if ((failures.get(clip.audioBuffer) ?? 0) >= MAX_PEAK_GENERATION_ATTEMPTS) continue;
       buffers.add(clip.audioBuffer);
     }
   }
@@ -61,7 +68,17 @@ function buffersNeedingGeneration(
 
 export function useWaveformDataCache(
   tracks: readonly ClipTrack[],
-  baseScale: number
+  /** The view, for clips with peaks of their own. */
+  {
+    samplesPerPixel,
+    viewRate,
+    regeneratePeaks = false,
+  }: {
+    samplesPerPixel: number;
+    /** The AudioContext's. Without it own peaks are taken to be at it. */
+    viewRate?: number;
+    regeneratePeaks?: boolean;
+  }
 ): UseWaveformDataCacheReturn {
   const [version, setVersion] = useState(0);
 
@@ -88,6 +105,17 @@ export function useWaveformDataCache(
     []
   );
 
+  /** Whether a clip with these peaks of its own needs the worker's at this zoom too. */
+  const wantsGenerated = useCallback(
+    (own: WaveformData | undefined) =>
+      wantsGeneratedPeaks(own, {
+        samplesPerPixel,
+        viewRate: viewRate ?? own?.sample_rate ?? 0,
+        regeneratePeaks,
+      }),
+    [samplesPerPixel, viewRate, regeneratePeaks]
+  );
+
   useEffect(() => {
     const generatedByBuffer = generatedByBufferRef.current;
     const inflightByBuffer = inflightByBufferRef.current;
@@ -95,7 +123,8 @@ export function useWaveformDataCache(
     const failuresByBuffer = failuresByBufferRef.current;
     const buffers = buffersNeedingGeneration(
       tracks,
-      generatedByBuffer,
+      (audioBuffer) => generatedByBuffer.has(audioBuffer),
+      wantsGenerated,
       inflightByBuffer,
       failuresByBuffer
     );
@@ -118,14 +147,12 @@ export function useWaveformDataCache(
         }
       };
 
-      const id = `buffer-${Math.random().toString(36).slice(2, 11)}`;
       const job: Promise<void> = worker
         .generate({
-          id,
           channels,
           length: audioBuffer.length,
           sampleRate: audioBuffer.sampleRate,
-          scale: baseScale,
+          scale: GENERATED_PEAKS_SCALE,
           bits: 16,
           splitChannels: true,
         })
@@ -142,18 +169,12 @@ export function useWaveformDataCache(
           if (mountSessionRef.current !== session) return;
           const attempts = (failuresByBuffer.get(audioBuffer) ?? 0) + 1;
           failuresByBuffer.set(audioBuffer, attempts);
-          console.warn(
-            '[waveform-playlist] Worker peak generation failed' +
-              (attempts >= MAX_GENERATION_ATTEMPTS
-                ? ' ' + attempts + ' times, giving up on this audio buffer: '
-                : ': ') +
-              String(err)
-          );
+          console.warn('[waveform-playlist] ' + peakGenerationFailureText(attempts, err));
         });
 
       inflightByBuffer.set(audioBuffer, job);
     }
-  }, [tracks, baseScale, getWorker]);
+  }, [tracks, wantsGenerated, getWorker, version]);
 
   // Terminate worker on unmount. Terminating rejects the jobs still running,
   // so forget them: a remount (StrictMode) starts them again on a new worker.

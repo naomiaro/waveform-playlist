@@ -20,9 +20,9 @@ test.describe('MediaElement view: root, row and fades', REACT_MEDIA_ELEMENT, () 
 
     for (let index = 0; index < 3; index++) {
       const root = roots.nth(index);
-      // The scroll area is the root's only child: no controls column.
+      // The scroll area's frame is the root's only child: no controls column.
       await expect(root.locator('> *')).toHaveCount(1);
-      await expect(root.locator('> [data-scroll-container]')).toHaveCount(1);
+      await expect(root.locator('> * > [data-scroll-container]')).toHaveCount(1);
       const rows = root.locator('[data-track-row]');
       await expect(rows).toHaveCount(1);
       await expect(rows).toHaveAttribute('data-track-id', 'media-element-track-0');

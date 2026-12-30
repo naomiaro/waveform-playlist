@@ -13,11 +13,7 @@ import { sampleClip, toSamples } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {
@@ -110,7 +106,7 @@ describe('a setter call is an undo step', () => {
 
   it('a new step clears the redo states', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     expect(arrangement.canRedo).toBe(true);
     arrangement.setTrackVolume('A', 0.5);
@@ -162,7 +158,7 @@ describe('gesture', () => {
   it('another edit between two changes of one gesture splits it', () => {
     const { arrangement } = setup();
     arrangement.setTrackVolume('A', 0.9, { gesture: 'g' });
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.7, { gesture: 'g' });
     expect(undoAll(arrangement)).toBe(3);
   });
@@ -183,7 +179,7 @@ describe('gesture', () => {
 
   it('a gesture that comes back keeps the steps below it', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.7, { gesture: 'g' });
     arrangement.setTrackVolume('A', 1, { gesture: 'g' });
     expect(undoAll(arrangement)).toBe(1);
@@ -234,7 +230,7 @@ describe('gesture', () => {
     const { arrangement } = setup();
     arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.commitTransaction();
     arrangement.setTrackVolume('A', 0.4, { gesture: 'g' });
     expect(undoAll(arrangement)).toBe(3);
@@ -303,7 +299,7 @@ describe('gesture', () => {
   it('inside an open transaction a gesture change joins the transaction', () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.7, { gesture: 'g' });
     arrangement.setTrackVolume('A', 0.5, { gesture: 'g' });
     arrangement.commitTransaction();
@@ -352,22 +348,22 @@ describe('undoable: false', () => {
 
   it('an undo of an earlier edit keeps the value', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.5);
     arrangement.setTrackVolume('A', 0.2, { undoable: false });
     expect(arrangement.canUndo).toBe(true);
     arrangement.undo();
     expect(volumeOf(arrangement)).toBe(0.2);
-    expect(toSamples(arrangement.getClipBounds('A', 'a1')?.start, SAMPLE_RATE)).toBe(0);
+    expect(toSamples(arrangement.getClipBounds('a1')?.start, SAMPLE_RATE)).toBe(0);
     expect(arrangement.canUndo).toBe(false);
     arrangement.redo();
     expect(volumeOf(arrangement)).toBe(0.2);
-    expect(toSamples(arrangement.getClipBounds('A', 'a1')?.start, SAMPLE_RATE)).toBe(1000);
+    expect(toSamples(arrangement.getClipBounds('a1')?.start, SAMPLE_RATE)).toBe(1000);
   });
 
   it('a redo state holds the value too', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.setTrackVolume('A', 0.2, { undoable: false });
     expect(arrangement.canRedo).toBe(true);
@@ -377,7 +373,7 @@ describe('undoable: false', () => {
 
   it('is no step and leaves the redo states', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo();
     arrangement.setTrackVolume('A', 0.2, { undoable: false });
     expect(arrangement.canUndo).toBe(false);
@@ -393,7 +389,7 @@ describe('undoable: false', () => {
 
   it('does not join a gesture, and the gesture goes on after it', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('B', 0.9, { gesture: 'g' });
     arrangement.setTrackPan('A', 0.3, { undoable: false });
     arrangement.setTrackVolume('B', 0.7, { gesture: 'g' });
@@ -416,11 +412,11 @@ describe('undoable: false', () => {
   it("is written into an open transaction's base: an abort keeps it", () => {
     const { arrangement } = setup();
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.setTrackVolume('A', 0.2, { undoable: false });
     arrangement.abortTransaction();
     expect(volumeOf(arrangement)).toBe(0.2);
-    expect(toSamples(arrangement.getClipBounds('A', 'a1')?.start, SAMPLE_RATE)).toBe(0);
+    expect(toSamples(arrangement.getClipBounds('a1')?.start, SAMPLE_RATE)).toBe(0);
   });
 
   it('inside a transaction that changes nothing else, a commit pushes no step', () => {
@@ -433,8 +429,8 @@ describe('undoable: false', () => {
 
   it('saved states that shared a Map go on sharing one, and no saved Map is written to', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     // The three steps below hold the Map from before any mixer change.
     const shared = arrangement.getMixer();
     arrangement.setTrackVolume('B', 0.5);
@@ -492,6 +488,22 @@ describe('a change that changes nothing', () => {
   });
 });
 
+/** Every field the same (by `===`), clips' fields too: equal tracks in other objects count as the same. */
+function sameTrackFields(a: readonly object[], b: readonly object[]): boolean {
+  const sameFields = (x: object, y: object): boolean => {
+    const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+    return [...keys].every((k) => {
+      const u = (x as Record<string, unknown>)[k];
+      const v = (y as Record<string, unknown>)[k];
+      if (k === 'clips' && Array.isArray(u) && Array.isArray(v)) {
+        return u.length === v.length && u.every((c, i) => c === v[i] || sameFields(c, v[i]));
+      }
+      return u === v;
+    });
+  };
+  return a.length === b.length && a.every((t, i) => t === b[i] || sameFields(t, b[i]));
+}
+
 /** Undo everything; how many of the undos changed neither the tracks nor a mixer value. */
 function noOpUndos(arrangement: Arrangement): number {
   const mixOf = () => JSON.stringify([...arrangement.getMixer()]);
@@ -501,8 +513,7 @@ function noOpUndos(arrangement: Arrangement): number {
     const mix = mixOf();
     arrangement.undo();
     const after = arrangement.getTracks();
-    const sameTracks = after.length === tracks.length && after.every((t, i) => t === tracks[i]);
-    if (sameTracks && mixOf() === mix) noOps++;
+    if (sameTrackFields(after, tracks) && mixOf() === mix) noOps++;
   }
   return noOps;
 }
@@ -539,7 +550,7 @@ describe('no undo step that does nothing, with a transaction open (review #909)'
   function purgeBackToTheStep(arrangement: Arrangement): void {
     arrangement.setTrackVolume('B', 0.5);
     arrangement.beginTransaction();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.removeTrack('B', { undoable: false });
   }
 
@@ -557,7 +568,7 @@ describe('no undo step that does nothing, with a transaction open (review #909)'
     arrangement.commitTransaction();
     expect(arrangement.canUndo).toBe(true);
     expect(noOpUndos(arrangement)).toBe(0);
-    expect(toSamples(arrangement.getClipBounds('A', 'a1')?.start, SAMPLE_RATE)).toBe(0);
+    expect(toSamples(arrangement.getClipBounds('a1')?.start, SAMPLE_RATE)).toBe(0);
   });
 });
 
@@ -600,14 +611,14 @@ describe('a gesture that comes back keeps the history it found (review #909)', (
 
   it('an undoable: false change during the gesture is in the history that comes back', () => {
     const { arrangement } = setup();
-    arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    arrangement.moveClip('a1', 1000 / SAMPLE_RATE);
     arrangement.undo(); // the redo state holds the move, with B at 1
     arrangement.setTrackVolume('A', 0.8, { gesture: 'g' });
     arrangement.setTrackVolume('B', 0.3, { undoable: false });
     arrangement.setTrackVolume('A', 1, { gesture: 'g' });
     expect(arrangement.canRedo).toBe(true);
     arrangement.redo();
-    expect(toSamples(arrangement.getClipBounds('A', 'a1')?.start, SAMPLE_RATE)).toBe(1000);
+    expect(toSamples(arrangement.getClipBounds('a1')?.start, SAMPLE_RATE)).toBe(1000);
     expect(volumeOf(arrangement, 'B')).toBe(0.3);
   });
 });

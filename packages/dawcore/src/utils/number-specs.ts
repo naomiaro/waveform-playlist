@@ -1,6 +1,6 @@
 /**
  * The number rules of a track's and a clip's data values (#980), shared by
- * `<daw-track>` / `<daw-clip>` and the editor's `addTrack`, `updateTrack`,
+ * `<daw-track>` / the clip elements and the editor's `addTrack`, `updateTrack`,
  * `addClip` and `updateClip`, so a value is taken or refused the same way
  * whichever path it comes by.
  */
@@ -29,16 +29,34 @@ export const TRACK_NUMBERS = {
   }),
 } as const satisfies Record<string, DataNumberSpec>;
 
-/** `<daw-clip>`'s numbers, by property name (fades included: `addTrack` and `addClip` take them). */
-export const CLIP_NUMBERS = {
-  start: spec('daw-clip', 'start', 0),
-  duration: spec('daw-clip', 'duration', 0),
-  offset: spec('daw-clip', 'offset', 0),
-  gain: spec('daw-clip', 'gain', 1),
-  fadeIn: spec('daw-clip', 'fade-in', 0),
-  fadeOut: spec('daw-clip', 'fade-out', 0),
-  midiChannel: spec('daw-clip', 'midi-channel', null, strictIntegerFrom(0, 15)),
-  midiProgram: spec('daw-clip', 'midi-program', null, strictIntegerFrom(0, 127)),
+const clipTimes = (element: string) => ({
+  start: spec(element, 'start', 0),
+  duration: spec(element, 'duration', 0),
+  offset: spec(element, 'offset', 0),
+});
+
+/** The numbers both clip elements have. */
+export type ClipTimeNumbers = ReturnType<typeof clipTimes>;
+
+/** An audio clip's numbers, by property name: `<daw-audio-clip>`'s and a config's. */
+export const AUDIO_CLIP_NUMBERS = {
+  ...clipTimes('daw-audio-clip'),
+  gain: spec('daw-audio-clip', 'gain', 1),
+  fadeIn: spec('daw-audio-clip', 'fade-in', 0),
+  fadeOut: spec('daw-audio-clip', 'fade-out', 0),
+} as const satisfies Record<string, DataNumberSpec>;
+
+/** A MIDI clip's numbers, by property name: `<daw-midi-clip>`'s and a config's. */
+export const MIDI_CLIP_NUMBERS = {
+  ...clipTimes('daw-midi-clip'),
+  midiChannel: spec('daw-midi-clip', 'midi-channel', null, strictIntegerFrom(0, 15)),
+  midiProgram: spec('daw-midi-clip', 'midi-program', null, strictIntegerFrom(0, 127)),
+  midiTrack: spec('daw-midi-clip', 'midi-track', null, strictIntegerFrom(0)),
+} as const satisfies Record<string, DataNumberSpec>;
+
+/** `<daw-midi-file>`'s numbers, by property name. */
+export const MIDI_FILE_NUMBERS = {
+  start: spec('daw-midi-file', 'start', 0),
 } as const satisfies Record<string, DataNumberSpec>;
 
 /**
@@ -68,13 +86,3 @@ export function withValidNumbers<T extends object>(
   }
   return (checked ?? values) as T;
 }
-
-/** The numbers `updateClip` applies: not the fades, which it does not change (a declaration only). */
-export const UPDATED_CLIP_NUMBERS = {
-  start: CLIP_NUMBERS.start,
-  duration: CLIP_NUMBERS.duration,
-  offset: CLIP_NUMBERS.offset,
-  gain: CLIP_NUMBERS.gain,
-  midiChannel: CLIP_NUMBERS.midiChannel,
-  midiProgram: CLIP_NUMBERS.midiProgram,
-} as const satisfies Record<string, DataNumberSpec>;

@@ -10,20 +10,27 @@
 import {
   annotationEntryProblem,
   annotationProblemMessage,
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem, AnnotationStore } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import { mayStillBeParsing } from './parsing';
 import type { AnnotationChild } from './track-records';
-import { applyRequest, applyRequests, applyRequestsInTurn, frozenList } from './track-patch';
+import { applyRequest, applyRequests, applyRequestsInTurn } from './track-patch';
+import { frozenList, listProblem } from './track-patch';
 import type { AnnotationRequest, PendingRequest } from './track-patch';
-import { UpdateDispatcher } from './track-events';
+import { Listeners, UpdateDispatcher } from './track-events';
 import { TrackFlush } from './track-flush';
 import type { IdsChange, Result } from './track-flush';
 import { changedDuringJudgement, registerJudgementPort, runJudgement } from './track-judgement';
-import { detachedBy, dropStashes, forgetStash, hostOwnerOfChild } from './track-registry';
+import {
+  changeStash,
+  detachedBy,
+  dropStashes,
+  forgetStash,
+  hostOwnerOfChild,
+} from './track-registry';
 import { hostOwners, keepStash, noteChange } from './track-registry';
 import { linkOwners, stashOf, stashValues, stashedElements, waitingStash } from './track-registry';
 
@@ -54,14 +61,13 @@ export function warnRefusedWrite(problem: AnnotationProblem): void {
 export function requestOnStash(el: Element, change: AnnotationRequest): void {
   const stash = stashOf(el);
   if (!stash) return;
-  const data = applyRequest(stash.carried.data, change);
-  keepStash(stash.owner, el, { ...stash.carried, data }, stash.text);
+  changeStash(el, stash, (data) => applyRequest(data, change));
 }
 
-/** Elements already warned that their seconds follow their ticks in an editor. */
+/** Elements already warned that their seconds follow their beats in an editor. */
 const warnedDerivedSeconds = new WeakSet<Element>();
 
-/** A track an editor draws: there a tick-based annotation's seconds follow its ticks. */
+/** A track an editor draws: there a beat-based annotation's seconds follow its beats. */
 interface DrawnTrack extends HTMLElement {
   _isDrawnByEditor?: boolean;
 }
@@ -79,6 +85,8 @@ export class TrackAnnotations extends TrackFlush {
   private viewList: readonly AnnotationData[] = [];
   /** The page's number sets on live elements since the last flush, merged per element. */
   private readonly pendingRequests = new Map<Element, AnnotationRequest>();
+
+  private readonly edited = new Listeners<readonly AnnotationData[]>();
 
   /** The page's view, a frozen array of frozen items, the same until a change.
    *  Its listener gets no argument: the store's `{ renamed }` is always empty
@@ -174,6 +182,17 @@ export class TrackAnnotations extends TrackFlush {
     return this.idsChanged.add(listener);
   }
 
+  /**
+   * Called, with the list, after a write of the store that is no flush of the markup: the
+   * page's sets on the elements, a boundary key, a drag's own move. Not the
+   * tempo sweep: it changes no beat, and it can write before a rename is told. A drag
+   * sees here that the times of its annotation were changed (#1099); an
+   * element that left or was renamed is told by the two hooks above.
+   */
+  onEdited(listener: (list: readonly AnnotationData[]) => void): () => void {
+    return this.edited.add(listener);
+  }
+
   get selectedId(): string | null {
     this.flush();
     return this.selection.current;
@@ -241,9 +260,7 @@ export class TrackAnnotations extends TrackFlush {
     }
     const stash = waitingStash(el);
     if (stash?.owner === this) {
-      const values = stashValues(el, stash);
-      const data = applyRequest(values.data, change);
-      keepStash(this, el, { ...values, data }, el.textContent ?? '');
+      changeStash(el, stash, (data) => applyRequest(data, change));
     }
   }
 
@@ -311,14 +328,24 @@ export class TrackAnnotations extends TrackFlush {
     final: boolean,
     wait: (id: string) => void
   ): void {
+    const judge = (list: readonly AnnotationData[], asked: readonly PendingRequest[]) => {
+      const whole = applyRequests(list, asked);
+      return listProblem(whole) ? applyRequestsInTurn(list, asked) : { next: whole, refused: [] };
+    };
     const current = this.store.getAnnotations();
-    const whole = applyRequests(current, requests);
-    if (whole === current) return;
-    if (updateAnnotationsIfValid(this.store, () => whole) === null) {
-      noteChange();
-      return;
+    const landed = judge(current, requests);
+    let { refused } = landed;
+    let isChanged = this.commitRequests(landed.next, current);
+    // What fits only without a drag's unreleased moves is the page's all the same.
+    const unmoved = refused.length > 0 ? this.unmoved() : null;
+    if (unmoved && this.unreleased?.onto) {
+      const without = judge(unmoved, requests);
+      if (without.next !== unmoved) {
+        const { list } = this.unreleased.onto(this.store.getAnnotations(), unmoved, without.next);
+        if (this.commitRequests(list, this.store.getAnnotations())) isChanged = true;
+      }
+      refused = without.refused;
     }
-    const { next, refused } = applyRequestsInTurn(current, requests);
     for (const { id, problem } of refused) {
       if (!final) wait(id);
       else {
@@ -331,7 +358,17 @@ export class TrackAnnotations extends TrackFlush {
         );
       }
     }
-    if (next !== current && updateAnnotationsIfValid(this.store, () => next) === null) noteChange();
+    // Last: a listener (a drag that ends) writes the store itself.
+    if (isChanged) this.edited.emit(this.store.getAnnotations());
+  }
+
+  private commitRequests(
+    next: readonly AnnotationData[],
+    current: readonly AnnotationData[]
+  ): boolean {
+    if (next === current || updateAnnotationsIfValid(this.store, () => next) !== null) return false;
+    noteChange();
+    return true;
   }
 
   /**
@@ -344,9 +381,9 @@ export class TrackAnnotations extends TrackFlush {
   }
 
   /**
-   * In an editor the seconds of a tick-based annotation follow its ticks: the
+   * In an editor the seconds of a beat-based annotation follow its beats: the
    * request's `start`/`end` are dropped, with one warning per element, when the
-   * annotation is tick-based once the whole request is applied, judged at the end
+   * annotation is beat-based once the whole request is applied, judged at the end
    * of the task (`final`), so the order of the element's sets does not matter;
    * before it, null: the request waits.
    */
@@ -359,8 +396,8 @@ export class TrackAnnotations extends TrackFlush {
     if (change.start === undefined && change.end === undefined) return change;
     if ((this.host as DrawnTrack)._isDrawnByEditor !== true) return change;
     const held = this.store.getAnnotations().find((a) => a.id === id);
-    if (!held || !isTickBasedAnnotation(applyRequest(held, change))) return change;
-    // Before the end of the task a later set (a tick set to null) may still make the
+    if (!held || !isBeatBasedAnnotation(applyRequest(held, change))) return change;
+    // Before the end of the task a later set (a beat set to null) may still make the
     // seconds the annotation's own: the whole request waits.
     if (!final) return null;
     if (!warnedDerivedSeconds.has(el)) {
@@ -368,13 +405,13 @@ export class TrackAnnotations extends TrackFlush {
       console.warn(
         '[dawcore] daw-annotation "' +
           id +
-          '": start/end of a tick-based annotation are derived from start-tick/end-tick in an editor — set startTick/endTick'
+          '": start/end of a beat-based annotation are derived from start-beat/end-beat in an editor — set startBeat/endBeat'
       );
     }
-    const ticks: AnnotationRequest = { ...change };
-    delete ticks.start;
-    delete ticks.end;
-    return ticks;
+    const beats: AnnotationRequest = { ...change };
+    delete beats.start;
+    delete beats.end;
+    return beats;
   }
 
   /**
@@ -390,14 +427,14 @@ export class TrackAnnotations extends TrackFlush {
     { userEdit = true }: { userEdit?: boolean } = {}
   ): AnnotationProblem | null {
     this.flush();
-    // Before a user's edit every pending set is judged for good, also inside a flush
-    // (a drag cancelled by a removal or a rename) and on an element on its way into
-    // another track (a cancel in the release of a move): the edit lands last, as
-    // after an Escape. A write that is not an edit (the tempo sweep) lands over what
-    // the flush let in and leaves the rest waiting for the end of the task.
+    // Before a user's edit every pending set is judged for good: the edit lands last.
+    // A write that is not an edit (the tempo sweep, a drag that takes its moves back)
+    // lands over what the flush let in and leaves the rest waiting for the end of the
+    // task: a set may fit once this write, or the flush it is in, has made room.
     if (userEdit) this.applyPendingRequests('write');
     const problem = updateAnnotationsIfValid(this.store, fn);
     if (problem) onRefused(problem);
+    else if (userEdit) this.edited.emit(this.store.getAnnotations());
     return problem;
   }
 

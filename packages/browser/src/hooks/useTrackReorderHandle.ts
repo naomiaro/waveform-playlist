@@ -3,8 +3,10 @@ import { useSortable } from '@dnd-kit/react/sortable';
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
 import { Feedback } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
+import { holdFocus } from '@waveform-playlist/core';
 import { createDragPopoverHealer } from '../utils/dragPopoverHealer';
 import { warnOnce } from '../components/partWarnings';
+import { useProviderGatedDragRefs } from '@waveform-playlist/ui-components';
 import { TrackSlotWiringContext, useTrack } from '../components/trackContext';
 
 export interface TrackReorderHandle {
@@ -39,7 +41,7 @@ const withMoveFeedback = (defaults: Plugins): Plugins => [...defaults, MOVE_FEED
 export function useTrackReorderHandle(): TrackReorderHandle {
   const { id, index } = useTrack();
   const wiring = use(TrackSlotWiringContext);
-  const { ref, handleRef, isDragSource } = useSortable({
+  const sortable = useSortable({
     id: `track-reorder-${id}`,
     index,
     group: 'playlist-tracks',
@@ -81,6 +83,14 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     // See browser/notes/track-controls-and-reorder.md "Track Reordering".
     plugins: withMoveFeedback,
   });
+  const { isDragSource } = sortable;
+  // The slot and the grip reach dnd-kit only under a DragDropProvider: with
+  // none (a panel with no ClipInteractionProvider, where the grip's buttons
+  // still move the track), they would register with dnd-kit's default
+  // manager and get its keyboard instructions and `aria-pressed` (#1112).
+  const gate = useProviderGatedDragRefs();
+  const ref = gate(sortable.ref);
+  const handleRef = gate(sortable.handleRef);
 
   // The sortable item is the slot's element, which the part owns: the keyed
   // `ControlSlot`, so that the sorting plugin's moves are moves of the nodes
@@ -124,6 +134,16 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     if (!wiring) return undefined;
     wiring.setDragSource(isDragSource);
     return () => wiring.setDragSource(false);
+  }, [isDragSource, wiring]);
+
+  // The sorting plugin moves the slot in the DOM, outside React, so what has
+  // the focus in it (the grip, pressed) loses it to <body>. It goes back when
+  // the drag is over, dropped or cancelled, as in <daw-editor>, whose rows keep
+  // their place in the DOM until the drop (#1256).
+  useEffect(() => {
+    const element = wiring?.elementRef.current;
+    if (!isDragSource || !element) return undefined;
+    return holdFocus(element.ownerDocument, (el) => el === element) ?? undefined;
   }, [isDragSource, wiring]);
 
   // `feedback: 'move'` opts out of dnd-kit's placeholder — and with it the

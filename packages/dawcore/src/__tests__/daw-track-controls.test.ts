@@ -1,11 +1,14 @@
 import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
+import { MIN_TARGET_SIZE, trackSliderMinHeights } from '@waveform-playlist/core';
 import { makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import { unavailable } from './helpers/unavailable';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-track-controls');
 });
 
@@ -187,13 +190,11 @@ describe('DawTrackControlsElement', () => {
     expect(control(inStrip(strips[0], 'daw-track-grip')).title).toBe('Spur Kick ziehen');
   });
 
-  it('pointerdown or focusin anywhere selects once through editor.selectedTrackId', async () => {
+  it('a click or focusin anywhere selects once through editor.selectedTrackId', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: string[] = [];
     editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
-    nameOf(strips[1]).dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, composed: true })
-    );
+    nameOf(strips[1]).click();
     expect(editor.selectedTrackId).toBe(editor.tracks[1].trackId);
     control(inStrip(strips[0], 'daw-pan-slider')).dispatchEvent(
       new FocusEvent('focusin', { bubbles: true, composed: true })
@@ -202,14 +203,67 @@ describe('DawTrackControlsElement', () => {
     expect(seen).toEqual([editor.tracks[1].trackId, editor.tracks[0].trackId]);
   });
 
+  it('a pointerdown selects nothing: the press can still be given up', async () => {
+    const { editor, strips } = await editorWithStrips();
+    control(inStrip(strips[1], 'daw-mute-button')).dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, composed: true })
+    );
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
+  // WebKit gives a pressed button no focus, so the click alone has to select,
+  // also from a button that stops it on its way up.
+  it('a click on an unavailable button selects, in the strip used alone too', async () => {
+    const { editor, strips } = await editorWithStrips('track-reordering');
+    const up = (strip: Any) => {
+      const el = [...strip.shadowRoot.querySelectorAll('daw-move-track-button')].find(
+        (button: Any) => button.direction === 'up'
+      );
+      return control(el);
+    };
+    expect(unavailable(up(strips[0]))).toBe(true);
+    up(strips[0]).click();
+    expect(editor.selectedTrackId).toBe(editor.tracks[0].trackId);
+
+    const alone = document.createElement('daw-track-controls') as Any;
+    alone.style.height = '128px';
+    alone.trackId = editor.tracks[0].trackId;
+    alone.editor = editor;
+    alone.reorderable = true;
+    document.body.appendChild(alone);
+    await settleStrips([alone]);
+    editor.selectedTrackId = null;
+    expect(unavailable(up(alone))).toBe(true);
+    up(alone).click();
+    expect(editor.selectedTrackId).toBe(editor.tracks[0].trackId);
+    // Focus and a slider's change too, with no editor row around the strip.
+    const pan = control(inStrip(alone, 'daw-pan-slider'));
+    for (const type of ['focusin', 'input']) {
+      editor.selectedTrackId = null;
+      pan.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      expect(editor.selectedTrackId, type).toBe(editor.tracks[0].trackId);
+    }
+    alone.remove();
+  });
+
+  it('a click on Remove selects its track, then removes it: nothing is selected', async () => {
+    const { editor, strips } = await editorWithStrips();
+    const [kick, snare] = editor.tracks.map((t: Any) => t.trackId);
+    editor.selectedTrackId = kick;
+    const seen: string[] = [];
+    editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
+    control(inStrip(strips[1], 'daw-remove-track-button')).click();
+    await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
+    expect(seen).toEqual([snare]);
+    expect(editor.selectedTrackId).toBeNull();
+  });
+
   it('no second select when already selected', async () => {
     const { editor, strips } = await editorWithStrips();
     const seen: string[] = [];
     editor.addEventListener('daw-track-select', (e: CustomEvent) => seen.push(e.detail.trackId));
-    const down = () =>
-      strips[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
-    down();
-    down();
+    strips[0].click();
+    strips[0].click();
     strips[0].dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
     expect(seen).toHaveLength(1);
   });
@@ -265,10 +319,16 @@ describe('DawTrackControlsElement', () => {
     }
   });
 
-  it('the strip of a handed-in track that shares a page track id is enabled', async () => {
+  it('the strip of a track of a copy with new ids handed in is enabled', async () => {
     const { editor } = await editorWithStrips();
     const { createArrangement } = await import('@waveform-playlist/engine');
-    editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+    editor.arrangement = createArrangement({
+      tracks: editor.arrangement.getTracks().map((t: Any) => ({
+        ...t,
+        id: crypto.randomUUID(),
+        clips: t.clips.map((c: Any) => ({ ...c, id: crypto.randomUUID() })),
+      })),
+    });
     await editor.updateComplete;
     const strips = [...editor.shadowRoot.querySelectorAll('daw-track-controls')] as Any[];
     await settleStrips(strips);
@@ -296,12 +356,12 @@ describe('DawTrackControlsElement', () => {
 
   it('the mute button is disabled while a take records onto the track', async () => {
     const { editor, strips } = await editorWithStrips();
-    editor._arrangement.setTrackRecording(editor.tracks[0].trackId, true);
+    const take = addFakeTake(editor._arrangement, editor.tracks[0].trackId);
     await settleStrips(strips);
     const mute = control(inStrip(strips[0], 'daw-mute-button'));
     expect(unavailable(mute)).toBe(true);
     expect(mute.getAttribute('aria-pressed')).toBe('true');
-    editor._arrangement.setTrackRecording(editor.tracks[0].trackId, false);
+    take.end();
     await settleStrips(strips);
     expect(unavailable(mute)).toBe(false);
   });
@@ -386,21 +446,148 @@ describe('DawTrackControlsElement', () => {
       expect(el.shadowRoot!.querySelector('daw-pan-slider.pan-row')).not.toBeNull();
     });
 
+    describe('a slider is held from the press to the release', () => {
+      const SLIDERS = [
+        ['daw-volume-slider', 'volume'],
+        ['daw-pan-slider', 'pan'],
+      ] as const;
+      /** Pointer 1 is the primary one, as the first finger or the mouse is. */
+      const send = (
+        type: string,
+        target: EventTarget,
+        pointerId = 1,
+        isPrimary = pointerId === 1
+      ) =>
+        target.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, composed: true }), {
+            pointerId,
+            isPrimary,
+          })
+        );
+      const mountStrip = async () => {
+        const el = document.createElement('daw-track-controls') as Any;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+      };
+      const held = async (el: Any): Promise<string[]> => {
+        await el.updateComplete;
+        return SLIDERS.filter(([tag]) => inStrip(el, tag).classList.contains('held')).map(
+          ([, name]) => name
+        );
+      };
+
+      it.each(SLIDERS)('%s, until the pointer ends anywhere on the page', async (tag, name) => {
+        const el = await mountStrip();
+        for (const end of ['pointerup', 'pointercancel']) {
+          expect(await held(el)).toEqual([]);
+          send('pointerdown', inStrip(el, tag));
+          expect(await held(el)).toEqual([name]);
+          send(end, document.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it('a second finger ends no hold of the first', async () => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'), 1);
+        send('pointerdown', inStrip(el, 'daw-volume-slider'), 2);
+        expect(await held(el)).toEqual(['volume', 'pan']);
+        send('pointerup', document.body, 2);
+        expect(await held(el)).toEqual(['pan']);
+        send('pointerup', document.body, 1);
+        expect(await held(el)).toEqual([]);
+      });
+
+      it('a release the page stops ends the hold', async () => {
+        const el = await mountStrip();
+        const stop = (event: Event) => event.stopPropagation();
+        for (const end of ['pointerup', 'pointercancel']) {
+          document.body.addEventListener(end, stop, { once: true });
+          send('pointerdown', inStrip(el, 'daw-pan-slider'));
+          expect(await held(el)).toEqual(['pan']);
+          send(end, document.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it.each([
+        ['daw-volume-slider', ['volume']],
+        ['daw-mute-button', []],
+      ])('a press whose release never came ends at the next one, on %s', async (tag, expected) => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'), 1);
+        expect(await held(el)).toEqual(['pan']);
+        // A finger gets a new id with each press, so the first is never released.
+        send('pointerdown', inStrip(el, tag), 3, true);
+        expect(await held(el)).toEqual(expected);
+      });
+
+      it('a strip moved into another document follows the releases there, not here', async () => {
+        const el = await mountStrip();
+        const other = document.implementation.createHTMLDocument();
+        // Browsers change `ownerDocument`, then disconnect, then connect again;
+        // happy-dom disconnects first and does not connect again.
+        Object.defineProperty(el, 'ownerDocument', { value: other });
+        el.remove();
+        document.body.appendChild(el);
+        for (const end of ['pointerup', 'pointercancel']) {
+          send('pointerdown', inStrip(el, 'daw-pan-slider'));
+          send(end, document.body);
+          expect(await held(el)).toEqual(['pan']);
+          send(end, other.body);
+          expect(await held(el)).toEqual([]);
+        }
+      });
+
+      it('a press with no slider held, and its release, draw nothing', async () => {
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-mute-button'));
+        send('pointerup', document.body);
+        expect(el.isUpdatePending).toBe(false);
+      });
+
+      it('a strip taken out of the page holds nothing and listens to nothing', async () => {
+        const added = vi.spyOn(document, 'addEventListener');
+        const removed = vi.spyOn(document, 'removeEventListener');
+        const ends = (spy: Any) =>
+          spy.mock.calls.filter(([type]: [string]) => /^pointer(up|cancel)$/.test(type));
+        const el = await mountStrip();
+        send('pointerdown', inStrip(el, 'daw-pan-slider'));
+        expect(await held(el)).toEqual(['pan']);
+        el.remove();
+        expect(ends(added)).toHaveLength(2);
+        expect(ends(removed)).toEqual(ends(added));
+        document.body.appendChild(el);
+        expect(await held(el)).toEqual([]);
+      });
+
+      it('the compact rules leave out a held slider and one with the focus', () => {
+        const cssText = String((customElements.get('daw-track-controls') as Any).styles.cssText);
+        for (const row of ['vol-row', 'pan-row']) {
+          expect(cssText).toContain(`.${row}:not(:focus-within, .held)`);
+        }
+      });
+    });
+
     it('declares size containment and container-query compact rules', () => {
       const ctor = customElements.get('daw-track-controls') as Any;
       const cssText = Array.isArray(ctor.styles)
         ? ctor.styles.map((s: Any) => s.cssText ?? String(s)).join('\n')
         : (ctor.styles.cssText ?? String(ctor.styles));
       expect(cssText).toMatch(/:host\s*\{[^}]*container-type:\s*size/);
-      expect(cssText).toContain('@container (max-height: 76px)');
-      expect(cssText).toContain('@container (max-height: 60px)');
+      // Core's rule, with the two rows of the name and the buttons; less the
+      // row's 1px line, and half a pixel for the rounding of a zoomed browser.
+      const { pan, volume } = trackSliderMinHeights(2 * MIN_TARGET_SIZE);
+      expect(cssText).toContain(`@container (height < ${pan - 1.5}px)`);
+      expect(cssText).toContain(`@container (height < ${volume - 1.5}px)`);
     });
 
     it('lays the two sliders out on one subgrid and drops the capitals', () => {
       const ctor = customElements.get('daw-track-controls') as Any;
       const cssText = String(ctor.styles.cssText ?? ctor.styles);
       expect(cssText).toMatch(
-        /grid-template-columns:\s*minmax\(50px,\s*max-content\)\s*minmax\(0,\s*1fr\)/
+        /grid-template-columns:\s*minmax\(50px,\s*max-content\)\s*minmax\(24px,\s*1fr\)/
       );
       expect(cssText).toMatch(/grid-template-columns:\s*subgrid/);
       expect(cssText).not.toContain('uppercase');

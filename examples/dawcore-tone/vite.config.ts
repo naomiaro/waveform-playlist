@@ -1,16 +1,36 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import path from 'node:path';
 import { serveCompiledFaust } from '../faust-precompiled/vite-plugin.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
+// A page here that imports `tone` gets the copy playout plays with: this folder
+// has no node_modules of its own, and a second copy would have another Transport.
+const toneOfPlayout: Plugin = {
+  name: 'tone-of-playout',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    if (source !== 'tone' || !importer?.includes('/examples/')) return null;
+    return this.resolve(
+      'tone',
+      path.resolve(repoRoot, 'packages/playout/src/index.ts'),
+      { skipSelf: true },
+    );
+  },
+};
+
 export default defineConfig({
   root: import.meta.dirname,
   // Serves the precompiled Faust demo's output as static files (never bundled).
-  plugins: [serveCompiledFaust()],
+  plugins: [toneOfPlayout, serveCompiledFaust()],
   publicDir: path.resolve(repoRoot, 'website/static'),
   resolve: {
     alias: {
+      // Before the bare name, which Vite matches as a prefix.
+      '@dawcore/components/beats-axis': path.resolve(
+        repoRoot,
+        'packages/dawcore/src/beats-axis.ts',
+      ),
       '@dawcore/components': path.resolve(
         repoRoot,
         'packages/dawcore/src/index.ts',

@@ -11,7 +11,8 @@
  * continues each fade from where it had got to.
  */
 
-import { EXPONENTIAL_FLOOR, scheduleFadePart } from './fades';
+import { exponentialPlaysAsLine, scheduleFadePart } from './fades';
+import { DEFAULT_FADE_TYPE } from './fadeTypes';
 import type { Fade, FadeType } from './types';
 import { isPositiveFinite } from './positiveFinite';
 
@@ -98,7 +99,16 @@ function gainAtElapsed(schedule: ClipFadeSchedule): number {
     linearRampToValueAtTime: () => {},
     exponentialRampToValueAtTime: () => {},
   };
-  scheduleClipFades(recorder as unknown as AudioParam, { ...schedule, rate: undefined });
+  // At time 0: the values do not depend on the start time, and a fade part
+  // too short for the double at a late start time is no part there (it
+  // sets its last value, `scheduleFadePart`), which is not its value at
+  // `elapsed`.
+  scheduleClipFades(recorder as unknown as AudioParam, {
+    ...schedule,
+    startTime: 0,
+    now: undefined,
+    rate: undefined,
+  });
   // The caller has checked that the start is finite: a first value is always
   // scheduled.
   return value as number;
@@ -107,6 +117,42 @@ function gainAtElapsed(schedule: ClipFadeSchedule): number {
 function fadeSeconds(fade: Fade | null | undefined): number {
   const duration = fade?.duration;
   return isPositiveFinite(duration) ? duration : 0;
+}
+
+/** The lengths of a clip's fades as they are played and drawn, in seconds. */
+export interface ClipFadeLengths {
+  /** The fade-in's length; 0 is no fade-in. */
+  readonly fadeIn: number;
+  /** The fade-out's length; 0 is no fade-out. */
+  readonly fadeOut: number;
+}
+
+/**
+ * The lengths a clip's fades play at, and are drawn at, in seconds: the rule
+ * of `scheduleClipFades`, which every player and export uses, and of both
+ * editors' fade drawings.
+ *
+ * - A fade whose duration is not a finite number above 0 (or no fade) is 0.
+ * - Fades that together are longer than the clip are shortened in
+ *   proportion, so they meet and do not overlap.
+ * - A `clipDuration` of `Infinity` is a clip with no end (a stream): its
+ *   fade-in is kept, it has no fade-out.
+ * - A `clipDuration` that is not a number of 0 or more (`NaN`, below 0) has
+ *   no fades.
+ */
+export function clipFadeLengths(
+  clipDuration: number,
+  fadeIn: Fade | null | undefined,
+  fadeOut: Fade | null | undefined
+): ClipFadeLengths {
+  if (!(clipDuration >= 0)) return { fadeIn: 0, fadeOut: 0 };
+  const inSeconds = fadeSeconds(fadeIn);
+  // A clip with no end has no fade-out.
+  const outSeconds = clipDuration === Infinity ? 0 : fadeSeconds(fadeOut);
+  const total = inSeconds + outSeconds;
+  if (total <= clipDuration) return { fadeIn: inSeconds, fadeOut: outSeconds };
+  const ratio = clipDuration / total;
+  return { fadeIn: inSeconds * ratio, fadeOut: outSeconds * ratio };
 }
 
 /**
@@ -127,8 +173,9 @@ function scheduleFade(
   gain: number
 ): number {
   // An exponential ramp cannot go below its floor: a clip quieter than that
-  // would be raised to it, so its fades are lines.
-  const type = fadeType === 'exponential' && gain <= EXPONENTIAL_FLOOR ? 'linear' : fadeType;
+  // would be raised to it, so its fades are lines (the rule `fadeGainAt`
+  // draws with).
+  const type = fadeType === 'exponential' && exponentialPlaysAsLine(gain) ? 'linear' : fadeType;
   return scheduleFadePart(
     param,
     fadeIn,
@@ -144,8 +191,8 @@ function scheduleFade(
 /**
  * Schedule a clip's fades on its gain param for one start of its source.
  *
- * Fades that together are longer than the clip are shortened in proportion.
- * A fade whose duration is not a finite number above 0 is no fade. A
+ * The fades play at `clipFadeLengths`: fades that together are longer than
+ * the clip are shortened in proportion. A fade whose duration is not a finite number above 0 is no fade. A
  * `startTime` that is not finite schedules nothing; an `elapsed` that is
  * `NaN` or `Infinity` (a negative one, `-Infinity` included, counts as 0), or
  * a `clipDuration` that is `NaN` or `-Infinity`, sets the gain at the start,
@@ -175,26 +222,22 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   }
   const elapsed = Math.max(0, schedule.elapsed ?? 0);
 
-  let fadeInDuration = fadeSeconds(schedule.fadeIn);
-  // A clip with no end has no fade-out.
-  const endless = clipDuration === Infinity;
-  let fadeOutDuration = endless ? 0 : fadeSeconds(schedule.fadeOut);
+  const hasLength = clipDuration === Infinity || Number.isFinite(clipDuration);
+  const { fadeIn: fadeInDuration, fadeOut: fadeOutDuration } = clipFadeLengths(
+    clipDuration,
+    schedule.fadeIn,
+    schedule.fadeOut
+  );
   const noFades = fadeInDuration === 0 && fadeOutDuration === 0;
-  const hasLength = endless || Number.isFinite(clipDuration);
   if (gain === 0 || noFades || !hasLength || !Number.isFinite(elapsed)) {
     param.setValueAtTime(gain, startTime);
     return;
-  }
-  if (fadeInDuration + fadeOutDuration > clipDuration) {
-    const ratio = clipDuration / (fadeInDuration + fadeOutDuration);
-    fadeInDuration *= ratio;
-    fadeOutDuration *= ratio;
   }
 
   // Seconds from this start until the fade-out begins; negative when the
   // start is inside it (the fade-in is over by then: the two do not overlap).
   const untilFadeOut = clipDuration - fadeOutDuration - elapsed;
-  const fadeOutType = schedule.fadeOut?.type ?? 'linear';
+  const fadeOutType = schedule.fadeOut?.type ?? DEFAULT_FADE_TYPE;
   if (fadeOutDuration > 0 && untilFadeOut < 0) {
     // The rest of the fade-out is all there is to schedule.
     const past = -untilFadeOut;
@@ -211,7 +254,7 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
   // sums for one time can differ by a rounding step.
   let fadeInEnd = startTime;
   if (fadeInDuration > 0 && elapsed < fadeInDuration) {
-    const type = schedule.fadeIn?.type ?? 'linear';
+    const type = schedule.fadeIn?.type ?? DEFAULT_FADE_TYPE;
     fadeInEnd = scheduleFade(param, true, type, startTime, fadeInDuration, elapsed, gain);
   } else {
     param.setValueAtTime(gain, startTime);
@@ -227,7 +270,9 @@ export function scheduleClipFades(param: AudioParam, schedule: ClipFadeSchedule)
  * `scheduleClipFades` for a clip on a LIVE context (a player, not an offline
  * render), on a gain param that may have an earlier start's envelope on it.
  *
- * - What is scheduled on the param is cancelled first.
+ * - What is scheduled on the param is cancelled first. In Firefox a value curve
+ *   that has begun cannot be (it plays on, and the param refuses every other
+ *   value until its end): schedule a clip again on a new gain node.
  * - `now` is the context's `currentTime`: a start already past starts now.
  * - A schedule the browser refuses is made once more from a clean param with
  *   the clock read again (in Chromium `currentTime` advances within one

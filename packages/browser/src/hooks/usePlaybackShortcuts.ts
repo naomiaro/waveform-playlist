@@ -1,5 +1,10 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { usePlaybackControls, useIsPlaying } from '../contexts/providerContexts';
+import {
+  usePlaybackControls,
+  useIsPlaying,
+  useShortcutsEditor,
+  usePlaybackPhaseContext,
+} from '../contexts/providerContexts';
 import { usePlayFromSelectionOrCursor } from './usePlayFromSelectionOrCursor';
 import {
   DEFAULT_PLAYBACK_SHORTCUTS,
@@ -54,6 +59,8 @@ export interface UsePlaybackShortcutsReturn {
  * - `Escape` - Stop playback
  * - `0` - Rewind to start (seek to time 0)
  *
+ * While a take runs, `Space` and `Escape` end and save it, and `0` does nothing: the playhead cannot be moved.
+ *
  * @example
  * ```tsx
  * // Basic usage - enables default shortcuts
@@ -85,23 +92,27 @@ export const usePlaybackShortcuts = (
   } = options;
 
   // The same keys under either provider (#723); they act on the whole window.
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
+  const { isTakeRunning } = usePlaybackPhaseContext();
   const { seekTo, pause, stop } = usePlaybackControls();
   // Space starts playback exactly as the Play button does.
   const playFromSelectionOrCursor = usePlayFromSelectionOrCursor();
 
   /**
-   * Toggle between play and pause.
+   * Toggle between play and pause; a play that waits to start is cancelled
+   * (#1341), and a running take is ended and saved (#1294).
    */
   const togglePlayPause = useCallback(() => {
-    if (isPlaying) {
+    if (isTakeRunning) {
+      stop();
+    } else if (isPlaying || isStarting) {
       pause();
     } else {
       playFromSelectionOrCursor().catch((err) => {
         console.warn('[waveform-playlist] Playback failed to start: ' + String(err));
       });
     }
-  }, [isPlaying, playFromSelectionOrCursor, pause]);
+  }, [isTakeRunning, isPlaying, isStarting, playFromSelectionOrCursor, pause, stop]);
 
   /**
    * Stop playback and return to start position.
@@ -112,7 +123,7 @@ export const usePlaybackShortcuts = (
 
   /**
    * Rewind to the beginning of the timeline.
-   * If playing, stops and restarts playback from the beginning.
+   * If playing, playback goes on from the beginning.
    */
   const rewindToStart = useCallback(() => {
     seekTo(0);
@@ -138,8 +149,9 @@ export const usePlaybackShortcuts = (
     enabled,
   });
 
-  // A focused annotation lane or list asks before it acts on a key (#723):
-  // the app's own shortcuts go first, and so does Stop while playing, as
+  // A focused annotation lane or list of this provider asks before it acts on
+  // a key (#723; not one of another provider, #1170):
+  // the app's own shortcuts go first, and so does Stop while playing, starting or recording, as
   // with <KeyboardShortcuts> (which calls this hook with `enabled: false` and
   // registers its own check). Read through a ref written in a layout effect,
   // so a key pressed right after a commit sees that render.
@@ -149,12 +161,14 @@ export const usePlaybackShortcuts = (
       overrideShortcuts
         ? overrideShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut))
         : additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
-          (isPlaying && playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
+          ((isPlaying || isStarting || isTakeRunning) &&
+            playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
+  const editor = useShortcutsEditor();
   useLayoutEffect(() => {
     if (!enabled) return;
-    return registerShortcutsFirst((event) => takesFirstRef.current(event));
-  }, [enabled]);
+    return registerShortcutsFirst(editor, (event) => takesFirstRef.current(event));
+  }, [enabled, editor]);
 
   return {
     rewindToStart,

@@ -1,25 +1,25 @@
 import { sitePath } from '../../utils/sitePath';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import styled from 'styled-components';
 import { DragDropProvider } from '@dnd-kit/react';
+import { Accessibility } from '@dnd-kit/dom';
+import type { Plugins } from '@dnd-kit/abstract';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
-import { createTrack, type ArrangementTrack, type LoadingClip } from '@waveform-playlist/core';
+import { createTrack, type ArrangementTrack, type ClipId, type LoadingClip } from '@waveform-playlist/core';
 import {
   ClipCollisionModifier,
+  ClipInteractionOptions,
   PlayPauseButton,
   StopButton,
   AudioPosition,
   useDragSensors,
-  useZoom,
-  useAudioSettings,
+  useTimelineAxis,
   WaveformViewOptions,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
-  ClipInteractionOptions,
   useClipDragHandlers,
   useEditorControls,
-  useTimeline,
   useArrangement,
   useCreateArrangement,
   WaveformEditor,
@@ -97,6 +97,12 @@ const buildTracks = (): ArrangementTrack[] =>
     ),
   }));
 
+// dnd-kit's default plugins without its Accessibility plugin, as
+// ClipInteractionProvider has them: nothing here drags with the keyboard, and
+// the plugin would tell a screen reader how to on every clip header.
+const withoutAccessibility = (defaults: Plugins): Plugins =>
+  defaults.filter((plugin) => plugin !== Accessibility);
+
 interface ClipDragSetupProps {
   touchOptimized: boolean;
   children: React.ReactNode;
@@ -108,16 +114,12 @@ interface ClipDragSetupProps {
  * collision modifier.
  */
 function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
-  // The arrangement's tracks with their loaded clips, in the order of the
-  // rows: which track a drag starts on (the handlers read the arrangement
-  // themselves)
-  const { tracks } = useTimeline();
+  // Where the clips are drawn, at the zoom of the provider
+  const axis = useTimelineAxis();
   // What a move collides with: the arrangement's tracks, clips still loading
   // included, as for the moveClip of the drop (#859)
   const arrangement = useArrangement();
-  const { setSelectedTrackId } = useEditorControls();
+  const { setSelectedClipId } = useEditorControls();
 
   // With touchOptimized, a touch has to hold for 250ms before a drag starts,
   // so a swipe still scrolls. Mouse and pen are unaffected.
@@ -129,30 +131,28 @@ function ClipDragSetup({ touchOptimized, children }: ClipDragSetupProps) {
     onDragEnd,
   } = useClipDragHandlers();
 
-  // Select the track of the clip that is being dragged.
+  // Select the clip that is being dragged, and its track with it: a finger's
+  // drag sends no press that would.
   const onDragStart: typeof handleDragStart = (event) => {
-    const trackIndex = event.operation?.source?.data?.trackIndex as number | undefined;
-    if (trackIndex !== undefined && tracks[trackIndex]) {
-      setSelectedTrackId(tracks[trackIndex].id);
-    }
+    const clipId = event.operation?.source?.data?.clipId as ClipId | undefined;
+    if (clipId) setSelectedClipId(clipId);
     handleDragStart(event);
   };
 
-  // The collision modifier takes a function for `tracks`, so the modifiers
-  // array is not rebuilt when the tracks change (a move or a trim, once each
-  // on release).
-  const getTracks = useCallback(() => arrangement.getTracks(), [arrangement]);
+  // The collision modifier reads the tracks and the tempo of the arrangement at
+  // each move, so the modifiers array is not rebuilt when they change.
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({ tracks: getTracks, samplesPerPixel, sampleRate }),
+      ClipCollisionModifier.configure({ arrangement, axis }),
     ],
-    [getTracks, samplesPerPixel, sampleRate]
+    [arrangement, axis]
   );
 
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibility}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}

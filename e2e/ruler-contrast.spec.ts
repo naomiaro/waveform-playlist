@@ -39,11 +39,9 @@
  * "100.2"-style beats at bar 100. Run with the estimate held at its 16 px
  * value (the served code rewritten so the root font reads 16), every
  * long-label test fails, counting overlapping pairs among all drawn labels:
- * dawcore hours 36, dawcore bar 1000 at 12 px a beat (80 ticks per pixel at
- * ppqn 960) 57, React bar 100 at 100 BPM and 512 samples per pixel 28, React
+ * dawcore hours 36, dawcore bar 1000 at 12 px a beat (2000 samples per pixel) 57, React bar 100 at 100 BPM and 512 samples per pixel 28, React
  * bar 1000 at 108 BPM and 2048 samples per pixel 34. With the real estimate
- * each has none. The dawcore bar-1000 zoom and scroll are derived from the
- * editor's ppqn, which the adapter can replace.
+ * each has none.
  *
  * A change of the root font size alone (no scroll, zoom or resize) spaces
  * the labels again: each editor follows it through core's
@@ -81,6 +79,8 @@ const LARGE_LABEL: Record<Surface, string> = { react: '24px', dawcore: LARGE_DAW
 /** The dawcore bar of four digits the 200 % test scrolls to, and its zoom: 12 px a beat. */
 const LONG_BAR = 1000;
 const LONG_BAR_PIXELS_PER_BEAT = 12;
+/** Even bars are as wide as at this tempo (bpm), whatever the song's. */
+const ZOOM_TEMPO = 120;
 
 type Surface = 'react' | 'dawcore';
 type Tier = 'major' | 'minor' | 'minorMinor';
@@ -667,7 +667,7 @@ interface EditorProbe extends HTMLElement {
   engine: unknown;
   scaleMode: 'temporal' | 'beats';
   samplesPerPixel: number;
-  ticksPerPixel: number;
+  timelineAxis: 'time' | 'beats';
   arrangement: {
     getTracks(): { id: string }[];
     sources: { getSnapshot(): { isLoading: boolean } };
@@ -703,7 +703,7 @@ async function openDawcore(page: Page, file: string) {
 /** Sets editor properties and waits for the ruler to have rendered them. */
 async function setEditor(
   page: Page,
-  props: Partial<Pick<EditorProbe, 'scaleMode' | 'samplesPerPixel' | 'ticksPerPixel'>>
+  props: Partial<Pick<EditorProbe, 'scaleMode' | 'samplesPerPixel' | 'timelineAxis'>>
 ) {
   await page.evaluate(async (props) => {
     const editor = document.querySelector('daw-editor') as unknown as Record<string, unknown> & {
@@ -790,13 +790,13 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     // reads the root font size. Zoom levels from close to far.
     const fontSize = '22.4px';
     for (const samplesPerPixel of [128, 256, 512, 1024, 2048, 4096, 8192, 16384, 44100]) {
-      await setEditor(page, { scaleMode: 'temporal', samplesPerPixel });
+      await setEditor(page, { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel });
       const what = `dawcore temporal, ${samplesPerPixel} samples per pixel`;
       await expectNoLabelOverlap(page, 'dawcore', what, fontSize);
     }
-    for (const ticksPerPixel of [3, 6, 12, 24, 48, 96, 192, 384]) {
-      await setEditor(page, { scaleMode: 'beats', ticksPerPixel });
-      const what = `dawcore beats, ${ticksPerPixel} ticks per pixel`;
+    for (const samplesPerPixel of [75, 150, 300, 600, 1200, 2400, 4800, 9600]) {
+      await setEditor(page, { scaleMode: 'beats', timelineAxis: 'beats', samplesPerPixel });
+      const what = `dawcore beats, ${samplesPerPixel} samples per pixel`;
       await expectNoLabelOverlap(page, 'dawcore', what, fontSize);
     }
   });
@@ -814,7 +814,7 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
           .audioContext.sampleRate
     );
     const samplesPerPixel = Math.round(sampleRate / HOURS_PIXELS_PER_SECOND);
-    await setEditor(page, { scaleMode: 'temporal', samplesPerPixel });
+    await setEditor(page, { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel });
     await expect
       .poll(async () => (await rulerGeometry(page, 'dawcore')).labels.map((l) => l.text))
       .toContain('1:00:00');
@@ -829,19 +829,18 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
   test('labels do not overlap at 200 % text size at four-digit bars', async ({ page }) => {
     await openDawcore(page, 'beats-grid.html');
     await page.addStyleTag({ content: LARGE_ROOT_FONT });
-    // 12 px a beat, from the editor's ppqn (the adapter's replaces the
-    // page's), scrolled to the start of bar 1000.
-    const { ppqn, timeSignature } = await page.evaluate(() => {
+    // 12 px a beat, scrolled to the start of bar 1000.
+    const { signature, sampleRate } = await page.evaluate(() => {
       const editor = document.querySelector('daw-editor') as unknown as {
-        ppqn: number;
         timeSignature: [number, number];
+        audioContext: AudioContext;
       };
-      return { ppqn: editor.ppqn, timeSignature: editor.timeSignature };
+      return { signature: editor.timeSignature, sampleRate: editor.audioContext.sampleRate };
     });
-    const ticksPerPixel = ppqn / LONG_BAR_PIXELS_PER_BEAT;
-    const [beats, unit] = timeSignature;
-    const barPixels = (beats * (4 / unit) * ppqn) / ticksPerPixel;
-    await setEditor(page, { scaleMode: 'beats', ticksPerPixel });
+    const [beats, unit] = signature;
+    const samplesPerPixel = (sampleRate * 60) / ZOOM_TEMPO / LONG_BAR_PIXELS_PER_BEAT;
+    const barPixels = beats * (4 / unit) * LONG_BAR_PIXELS_PER_BEAT;
+    await setEditor(page, { scaleMode: 'beats', timelineAxis: 'beats', samplesPerPixel });
     await scrollTimeline(page, 'dawcore', Math.round((LONG_BAR - 1) * barPixels));
     // The state meant: the first bar labelled on screen is bar 1000, or
     // 1001 where the ruler labels every other bar.
@@ -852,7 +851,7 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
     await expectNoLabelOverlap(
       page,
       'dawcore',
-      `dawcore beats, ${ticksPerPixel} ticks per pixel (ppqn ${ppqn}), bar ${LONG_BAR}`,
+      `dawcore beats, ${samplesPerPixel} samples per pixel, bar ${LONG_BAR}`,
       LARGE_DAWCORE_LABEL
     );
   });
@@ -866,7 +865,7 @@ test.describe('dawcore ruler in the browser', WEBCOMPONENTS_TAGS, () => {
           .audioContext.sampleRate
     );
     const samplesPerPixel = Math.round(sampleRate / HOURS_PIXELS_PER_SECOND);
-    await setEditor(page, { scaleMode: 'temporal', samplesPerPixel });
+    await setEditor(page, { scaleMode: 'temporal', timelineAxis: 'time', samplesPerPixel });
     await expect
       .poll(async () => (await rulerGeometry(page, 'dawcore')).labels.map((l) => l.text))
       .toContain('1:00:00');

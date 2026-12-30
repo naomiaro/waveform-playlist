@@ -1,5 +1,5 @@
 /**
- * `<daw-clip peaks-src>` and `<daw-player peaks-src>` fetch through core's
+ * `<daw-audio-clip peaks-src>` and `<daw-player peaks-src>` fetch through core's
  * `fetchPeaksFile` (#1074): a fixed stall limit of 30 seconds without data,
  * with no attribute to change it.
  */

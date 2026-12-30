@@ -3,17 +3,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { state, MockOfflineContext } = vi.hoisted(() => {
   const state = {
-    ctorArgs: [] as unknown[][],
+    created: vi.fn(),
     render: vi.fn(),
     getContext: vi.fn(),
     setContext: vi.fn(),
-    isNative: vi.fn(() => true),
   };
   class MockOfflineContext {
-    render = state.render;
-    constructor(...args: unknown[]) {
-      state.ctorArgs.push(args);
-    }
+    rawContext = {};
+    renderAudio = (seconds: number) => state.render(seconds);
   }
   return { state, MockOfflineContext };
 });
@@ -21,21 +18,17 @@ const { state, MockOfflineContext } = vi.hoisted(() => {
 vi.mock('tone', () => ({
   getContext: (...a: unknown[]) => state.getContext(...a),
   setContext: (...a: unknown[]) => state.setContext(...a),
-  OfflineContext: MockOfflineContext,
 }));
 
 vi.mock('@waveform-playlist/playout', () => ({
-  isNativeGlobalContext: () => state.isNative(),
+  createExportOfflineContext: (...args: unknown[]) => {
+    state.created(...args);
+    return new MockOfflineContext();
+  },
 }));
 
 import { renderToneOffline } from '../utils/renderToneOffline';
-
-class FakeNativeOfflineAudioContext {
-  options: unknown;
-  constructor(options: unknown) {
-    this.options = options;
-  }
-}
+import { awaitBeforeRender } from '../utils/beforeRender';
 
 const previousContext = { id: 'previous' };
 const renderedAudioBuffer = { length: 144000 };
@@ -43,44 +36,31 @@ const renderedAudioBuffer = { length: 144000 };
 describe('renderToneOffline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.ctorArgs.length = 0;
-    state.isNative.mockReturnValue(true);
     state.getContext.mockReturnValue(previousContext);
-    state.render.mockResolvedValue({ get: () => renderedAudioBuffer });
-    vi.stubGlobal('OfflineAudioContext', FakeNativeOfflineAudioContext);
+    state.render.mockResolvedValue(renderedAudioBuffer);
   });
 
-  it('native mode: wraps a native OfflineAudioContext with the right options', async () => {
-    const result = await renderToneOffline(() => undefined, 3, 2, 48000);
-    expect(state.ctorArgs).toHaveLength(1);
-    const [wrapped] = state.ctorArgs[0];
-    expect(wrapped).toBeInstanceOf(FakeNativeOfflineAudioContext);
-    expect((wrapped as FakeNativeOfflineAudioContext).options).toEqual({
-      numberOfChannels: 2,
-      length: 144000,
-      sampleRate: 48000,
-    });
-    expect(result).toBe(renderedAudioBuffer);
-  });
-
-  it('standardized mode: constructs OfflineContext(channels, duration, sampleRate)', async () => {
-    state.isNative.mockReturnValue(false);
-    await renderToneOffline(() => undefined, 3, 2, 48000);
-    expect(state.ctorArgs[0]).toEqual([2, 3, 48000]);
+  it('renders the frames of the duration on a context of that length', async () => {
+    expect(await renderToneOffline(() => undefined, 3, 2, 48000)).toBe(renderedAudioBuffer);
+    expect(state.created).toHaveBeenCalledWith(2, 144000, 48000);
+    expect(state.render).toHaveBeenCalledWith(3);
   });
 
   it('sets the offline context for the build and restores the previous one before rendering', async () => {
     const build = vi.fn();
     await renderToneOffline(build, 1, 2, 48000);
-    expect(state.setContext).toHaveBeenCalledTimes(2);
     expect(state.setContext.mock.calls[0][0]).toBeInstanceOf(MockOfflineContext);
     expect(state.setContext.mock.calls[1][0]).toBe(previousContext);
     // build runs between the two setContext calls; render runs after restore
     expect(build.mock.invocationCallOrder[0]).toBeGreaterThan(
       state.setContext.mock.invocationCallOrder[0]
     );
-    expect(state.render.mock.invocationCallOrder[0]).toBeGreaterThan(
+    expect(build.mock.invocationCallOrder[0]).toBeLessThan(
       state.setContext.mock.invocationCallOrder[1]
+    );
+    expect(state.setContext).toHaveBeenLastCalledWith(previousContext);
+    expect(state.render.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...state.setContext.mock.invocationCallOrder)
     );
   });
 
@@ -100,11 +80,88 @@ describe('renderToneOffline', () => {
     expect(state.render).not.toHaveBeenCalled();
   });
 
-  it('throws when the rendered ToneAudioBuffer is empty', async () => {
-    state.render.mockResolvedValue({ get: () => null });
-    await expect(renderToneOffline(() => undefined, 1, 2, 48000)).rejects.toThrow(
-      /produced no audio buffer/
-    );
+  describe('while the render waits (#1305)', () => {
+    let current: unknown;
+    beforeEach(() => {
+      current = previousContext;
+      state.getContext.mockImplementation(() => current);
+      state.setContext.mockImplementation((context: unknown) => {
+        current = context;
+      });
+    });
+
+    it('for work of the build, the global context is the live one', async () => {
+      let ready!: () => void;
+      const work = new Promise<void>((resolve) => (ready = resolve));
+      const rendered = renderToneOffline(
+        (context) => awaitBeforeRender(context.rawContext, work),
+        1,
+        2,
+        48000
+      );
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(state.getContext).toHaveBeenCalled();
+      expect(current).toBe(previousContext);
+      expect(state.render).not.toHaveBeenCalled();
+      ready();
+      expect(await rendered).toBe(renderedAudioBuffer);
+    });
+
+    it('all the work of a build is waited for', async () => {
+      // Two reverbs; the second one ends first.
+      const open: Array<() => void> = [];
+      const work = () => new Promise<void>((resolve) => open.push(resolve));
+      const rendered = renderToneOffline(
+        (context) => {
+          awaitBeforeRender(context.rawContext, work());
+          awaitBeforeRender(context.rawContext, work());
+        },
+        1,
+        2,
+        48000
+      );
+      for (const next of [1, 0]) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        expect(open).toHaveLength(2);
+        expect(state.render).not.toHaveBeenCalled();
+        open[next]();
+      }
+      expect(await rendered).toBe(renderedAudioBuffer);
+    });
+
+    it('work that fails after its build has failed is not an unhandled rejection', async () => {
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      let fail!: (error: Error) => void;
+      const work = new Promise<void>((_, reject) => (fail = reject));
+      await expect(
+        renderToneOffline(
+          (context) => {
+            awaitBeforeRender(context.rawContext, work);
+            throw new Error('graph build failed');
+          },
+          1,
+          2,
+          48000
+        )
+      ).rejects.toThrow('graph build failed');
+      fail(new Error('no IR'));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      process.off('unhandledRejection', unhandled);
+      expect(unhandled).not.toHaveBeenCalled();
+    });
+
+    it('work that fails fails the render', async () => {
+      await expect(
+        renderToneOffline(
+          (context) => awaitBeforeRender(context.rawContext, Promise.reject(new Error('no IR'))),
+          1,
+          2,
+          48000
+        )
+      ).rejects.toThrow('no IR');
+      expect(state.render).not.toHaveBeenCalled();
+    });
   });
 
   it('serializes concurrent renders — the global context is never restored to a spent offline context', async () => {

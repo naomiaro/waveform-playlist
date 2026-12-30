@@ -1,15 +1,37 @@
-import type { PanLaw, PlayoutTrack, Track } from '@waveform-playlist/core';
-import { ppqnProblem, trackPanLaw, trackKind } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  LatencyOptions,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  Track,
+  TrackId,
+} from '@waveform-playlist/core';
+import {
+  GivenLatencies,
+  isMidiClip,
+  ppqnProblem,
+  tempoOf,
+  trackPanLaw,
+  trackKind,
+} from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { TonePlayout } from './TonePlayout';
 import type { EffectsFunction } from './TonePlayout';
 import type { ClipInfo, ToneTrack, TrackEffectsFunction } from './ToneTrack';
-import type { MidiClipInfo } from './MidiToneTrack';
+import { midiTrackParts } from './midiTrackParts';
+import { prepareMidiRender } from './midiRender';
+import { songTempo } from './songTempo';
 import type { SoundFontCache } from './SoundFontCache';
 import { now } from 'tone';
-import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from './audioContext';
+import {
+  browserOutputLatency,
+  getGlobalAudioContext,
+  getGlobalContext,
+  isNativeGlobalContext,
+} from './audioContext';
 
-export interface ToneAdapterOptions {
+export interface ToneAdapterOptions extends LatencyOptions {
   /** Master effects chain. */
   effects?: EffectsFunction;
   /**
@@ -20,12 +42,17 @@ export interface ToneAdapterOptions {
    * had no clips before). An `updateTrack` that only changes the clips of an
    * existing audio track keeps its graph and does not ask.
    */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** When provided, MIDI clips use SoundFont sample playback instead of PolySynth */
   soundFontCache?: SoundFontCache;
   /** Ticks (pulses) per quarter note: a whole number from 1 to 2^53 - 1.
    *  Defaults to 192 (Tone.js native); `null` is read as not given. Any other
-   *  value throws, as the native `Transport` constructor does. */
+   *  value throws, as the native `Transport` constructor does.
+   *
+   *  It is the `PPQ` of `Tone.getTransport()`, for your own Tone.js parts: with
+   *  480, `"480i"` is a beat. The song is in beats and does not depend on it.
+   *  Tone does not convert what it has: with parts on the Transport already, or another
+   *  adapter in use, its PPQ stays and a warning says so. */
   ppqn?: number;
 }
 
@@ -37,8 +64,8 @@ export interface ToneAdapterOptions {
  */
 export interface ToneEffectsTransport {
   /** Pre-fader track insert: clips → input … output → volume → pan → mute. */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void;
-  disconnectTrackEffects(trackId: string): void;
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void;
+  disconnectTrackEffects(trackId: TrackId): void;
   connectMasterOutput(node: AudioNode): void;
   disconnectMasterOutput(): void;
   readonly masterOutputNode: AudioNode;
@@ -51,6 +78,12 @@ export interface ToneAdapter extends PlayoutAdapter {
    * Pass undefined to revert MIDI tracks to PolySynth synthesis.
    */
   setSoundFontCache(cache: SoundFontCache | undefined): void;
+  /** The output latency the app gave, in seconds; set it at any time, also
+   *  while playing. `undefined`: the engine uses what the browser reports. */
+  outputLatency?: number | undefined;
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
+  roundTripLatency?: number | undefined;
   /** Effects wiring hooks (dawcore EffectsManager). Requires native-context mode. */
   readonly transport: ToneEffectsTransport;
 }
@@ -77,11 +110,13 @@ function adapterPpqn(given: number | null | undefined): number {
 
 export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // Checked before anything is built: a refused ppqn leaves no Tone graph behind.
-  const _ppqn = adapterPpqn(options?.ppqn);
+  const ppqn = adapterPpqn(options?.ppqn);
+  const _latencies = new GivenLatencies('createToneAdapter', options);
   // Ensure the global shared context exists BEFORE creating the playout.
   // Without this, TonePlayout's Volume is created on Tone's default context,
   // which is replaced by getGlobalContext() later — causing cross-context errors.
   getGlobalContext();
+  if (options?.ppqn != null) songTempo().countIn(ppqn);
 
   let _playoutGeneration = 1;
   let playout: TonePlayout | null = new TonePlayout({ effects: options?.effects });
@@ -98,7 +133,10 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   let _loopEnd = 0;
   let _audioInitialized = false;
   let _pendingInit: Promise<void> | null = null;
-  let _bpm = 120;
+  let _musicalTime: MusicalTime | null = null;
+  // What the notes, which are in beats, are timed by. An engine that lets go of
+  // the adapter leaves it: the adapter keeps what it plays.
+  let _noteTempo = tempoOf({ tempos: [] });
   let _soundFontCache = options?.soundFontCache;
   // Snapshot of the adapter's tracks, kept fresh by setTracks/addTrack/
   // updateTrack/removeTrack and the per-track control setters. Used by
@@ -115,7 +153,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   // engine rejects a track whose clips do not match its kind, so the filters
   // below only drop what cannot play yet (an undecoded clip, an empty note list).
   function playableAudioClips(track: PlayoutTrack) {
-    return track.clips.filter((c) => c.audioBuffer && !c.midiNotes);
+    return track.clips.filter((c): c is AudioClip => Boolean(c.audioBuffer) && !isMidiClip(c));
   }
 
   function addAudioTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
@@ -157,11 +195,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   }
 
   function addMidiTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    const midiClips = track.clips.filter((c) => c.midiNotes && c.midiNotes.length > 0);
-    if (midiClips.length === 0) return;
-
-    const startTime = Math.min(...midiClips.map((clip) => clip.start));
-    const endTime = Math.max(...midiClips.map((clip) => clip.start + clip.duration));
+    const parts = midiTrackParts(track, _noteTempo, _soundFontCache);
+    if (!parts) return;
+    const { clips, startTime, endTime, soundFont } = parts;
 
     const trackId = track.id;
 
@@ -180,49 +216,26 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
     const effects = options?.trackEffects?.(track.id);
 
-    const midiClipInfos: MidiClipInfo[] = midiClips.map((clip) => ({
-      notes: clip.midiNotes!,
-      startTime: clip.start - startTime,
-      duration: clip.duration,
-      offset: clip.offset,
-    }));
-
-    if (_soundFontCache?.isLoaded) {
-      const firstClip = midiClips[0];
-      const midiChannel = firstClip.midiChannel;
-      const isPercussion = midiChannel === 9;
-      const programNumber = firstClip.midiProgram ?? 0;
-
-      p.addSoundFontTrack({
-        clips: midiClipInfos,
-        track: trackObj,
-        soundFontCache: _soundFontCache,
-        programNumber,
-        isPercussion,
-        effects,
-      });
-      _midiTrackBuild.set(trackId, _soundFontCache);
+    if (soundFont) {
+      p.addSoundFontTrack({ clips, track: trackObj, ...soundFont, effects });
     } else {
-      if (_soundFontCache) {
-        console.warn(
-          `[waveform-playlist] SoundFont not loaded for track "${track.id}" — falling back to PolySynth.`
-        );
-      }
-      p.addMidiTrack({
-        clips: midiClipInfos,
-        track: trackObj,
-        effects,
-      });
-      _midiTrackBuild.set(trackId, null);
+      p.addMidiTrack({ clips, track: trackObj, effects });
     }
+    _midiTrackBuild.set(trackId, soundFont?.soundFontCache ?? null);
   }
 
   // Add a single PlayoutTrack to the playout (shared by buildPlayout and addTrack)
   function addTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
-    if (trackKind(track) === 'midi') {
-      addMidiTrackToPlayout(p, track);
-    } else {
-      addAudioTrackToPlayout(p, track);
+    try {
+      if (trackKind(track) === 'midi') {
+        addMidiTrackToPlayout(p, track);
+      } else {
+        addAudioTrackToPlayout(p, track);
+      }
+    } finally {
+      // Nothing to play, or it could not be built: its solo counts all the
+      // same, as on the native transport.
+      if (track.soloed && !p.getTrack(track.id)) p.setSolo(track.id, true);
     }
   }
 
@@ -259,6 +272,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       });
     }
 
+    if (_musicalTime) songTempo().setMusicalTime(playout, _musicalTime);
     for (const track of tracks) {
       addTrackToPlayout(playout, track);
     }
@@ -325,18 +339,18 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
-      const oldTrackIds = new Set(playout.getTrackIds());
+      const oldTrackIds = new Set(playout.heldTrackIds());
 
       // Remove tracks no longer present
       for (const id of oldTrackIds) {
         if (!newTrackIds.has(id)) {
-          playout.removeTrack(id);
+          playout.takeOutTrack(id);
         }
       }
       // Add or replace tracks
       for (const track of tracks) {
         if (oldTrackIds.has(track.id)) {
-          playout.removeTrack(track.id);
+          playout.takeOutTrack(track.id);
         }
         addTrackToPlayout(playout, track);
       }
@@ -349,7 +363,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
     },
 
-    updateTrack(trackId: string, track: PlayoutTrack): void {
+    updateTrack(trackId: TrackId, track: PlayoutTrack): void {
       _currentTracks.set(trackId, track);
 
       if (!playout) return;
@@ -385,7 +399,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
       // Full remove and re-add: a MIDI track, or an audio track with no
       // playout track yet (an empty placeholder getting its first clip).
-      playout.removeTrack(trackId);
+      playout.takeOutTrack(trackId);
       _midiTrackBuild.delete(trackId);
       addTrackToPlayout(playout, track);
       playout.applyInitialSoloState();
@@ -408,7 +422,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       playout.applyInitialSoloState();
     },
 
-    removeTrack(trackId: string): void {
+    removeTrack(trackId: TrackId): void {
       _currentTracks.delete(trackId);
       _midiTrackBuild.delete(trackId);
 
@@ -432,6 +446,10 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       _isPlaying = true;
     },
 
+    setPlayEnd(endTime?: number): void {
+      if (_isPlaying) playout?.setPlayEnd(endTime);
+    },
+
     pause(): void {
       playout?.pause();
       _isPlaying = false;
@@ -443,7 +461,15 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     },
 
     seek(time: number): void {
-      playout?.seekTo(time);
+      if (!playout || !_isPlaying) {
+        playout?.seekTo(time);
+        return;
+      }
+      // The sources are on the audio context's clock and do not follow the
+      // Transport: they are started again at the new position.
+      _isPlaying = false; // stays so when the play below is refused
+      playout.play(now(), time);
+      _isPlaying = true;
     },
 
     getCurrentTime(): number {
@@ -462,25 +488,25 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       playout?.setMasterGain(volume);
     },
 
-    setTrackVolume(trackId: string, volume: number): void {
+    setTrackVolume(trackId: TrackId, volume: number): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, volume });
       playout?.getTrack(trackId)?.setVolume(volume);
     },
 
-    setTrackMute(trackId: string, muted: boolean): void {
+    setTrackMute(trackId: TrackId, muted: boolean): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, muted });
       playout?.setMute(trackId, muted);
     },
 
-    setTrackSolo(trackId: string, soloed: boolean): void {
+    setTrackSolo(trackId: TrackId, soloed: boolean): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, soloed });
       playout?.setSolo(trackId, soloed);
     },
 
-    setTrackPan(trackId: string, pan: number): void {
+    setTrackPan(trackId: TrackId, pan: number): void {
       const existing = _currentTracks.get(trackId);
       if (existing) _currentTracks.set(trackId, { ...existing, pan });
       playout?.getTrack(trackId)?.setPan(pan);
@@ -489,7 +515,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     // A track's pan law changed (#684). 'auto': from the clips of the track
     // last sent. The clips are not replaced; the pan stage ramps. A MIDI or
     // SoundFont track has no law to set.
-    setTrackPanLaw(trackId: string, panLaw: PanLaw): void {
+    setTrackPanLaw(trackId: TrackId, panLaw: PanLaw): void {
       const existing = _currentTracks.get(trackId);
       const track = playout?.getTrack(trackId);
       if (!existing || !track || !('setPanLaw' in track)) return;
@@ -514,43 +540,35 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       return getGlobalContext().lookAhead ?? 0;
     },
 
-    get ppqn(): number {
-      return _ppqn;
+    get outputLatency(): number | undefined {
+      return _latencies.outputLatency;
     },
 
-    setTempo(bpm: number, atTick?: number): void {
-      if (atTick !== undefined) {
-        throw new Error(
-          'Multiple tempo changes not supported by TonePlayoutAdapter. ' +
-            'Use NativePlayoutAdapter from @dawcore/transport for multi-tempo support.'
-        );
+    set outputLatency(seconds: number | undefined) {
+      _latencies.outputLatency = seconds;
+    },
+
+    get roundTripLatency(): number | undefined {
+      return _latencies.roundTripLatency;
+    },
+
+    set roundTripLatency(seconds: number | undefined) {
+      _latencies.roundTripLatency = seconds;
+    },
+
+    get contextOutputLatency(): number {
+      return browserOutputLatency(getGlobalAudioContext());
+    },
+
+    setMusicalTime(time: MusicalTime | null): void {
+      const noteTempo = time ? tempoOf(time) : _noteTempo;
+      if (playout) {
+        if (time) songTempo().setMusicalTime(playout, time);
+        else songTempo().letGo(playout);
       }
-      _bpm = bpm;
-    },
-
-    setMeter(_numerator: number, _denominator: number, atTick?: number): void {
-      if (atTick !== undefined) {
-        throw new Error(
-          'Multiple meter changes not supported by TonePlayoutAdapter. ' +
-            'Use NativePlayoutAdapter from @dawcore/transport for multi-meter support.'
-        );
-      }
-      // No-op — Tone.js timeSignature is metadata-only, not used for scheduling
-    },
-
-    ticksToSeconds(tick: number): number {
-      return (tick * 60) / (_bpm * _ppqn);
-    },
-
-    /** Integer tick (engine `PlayoutAdapter.secondsToTicks` contract): the
-     *  exact position rounded once here, as NativePlayoutAdapter does. */
-    secondsToTicks(seconds: number): number {
-      return Math.round((seconds * _bpm * _ppqn) / 60);
-    },
-
-    /** Fractional tick position (engine `PlayoutAdapter.secondsToTicksExact`). */
-    secondsToTicksExact(seconds: number): number {
-      return (seconds * _bpm * _ppqn) / 60;
+      // Kept once nothing can throw. The engine gives the tracks whose notes move again.
+      _musicalTime = time;
+      _noteTempo = noteTempo;
     },
 
     // --- Cross-context worklet support ---
@@ -582,6 +600,17 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       return effectsTransport;
     },
 
+    prepareMidiRender(track) {
+      // The voices the track was built with: a SoundFont that has loaded since
+      // it was given plays only once it is given again.
+      const built = _midiTrackBuild.get(track.id);
+      return prepareMidiRender(
+        track,
+        _noteTempo,
+        built === undefined ? _soundFontCache : (built ?? undefined)
+      );
+    },
+
     setSoundFontCache(cache: SoundFontCache | undefined): void {
       _soundFontCache = cache;
       if (cache && !cache.isLoaded) {
@@ -593,7 +622,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       if (!playout) return;
 
       const effective = cache?.isLoaded ? cache : null;
-      let changed = false;
+      const swapped: TrackId[] = [];
 
       for (const track of _currentTracks.values()) {
         if (trackKind(track) !== 'midi') continue;
@@ -608,12 +637,9 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         // or escape into the caller (in React that unmounts the playlist
         // via the error boundary).
         try {
-          playout.removeTrack(midiTrackId);
-          addMidiTrackToPlayout(playout, track);
-          if (_isPlaying) {
-            playout.resumeTrackMidPlayback(midiTrackId);
-          }
-          changed = true;
+          playout.takeOutTrack(midiTrackId);
+          addTrackToPlayout(playout, track);
+          swapped.push(midiTrackId);
         } catch (err) {
           console.warn(
             `[waveform-playlist] SoundFont swap failed for track "${track.id}": ` + String(err)
@@ -621,8 +647,19 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         }
       }
 
-      if (changed) {
-        playout.applyInitialSoloState();
+      if (swapped.length === 0) return;
+      playout.applyInitialSoloState();
+      if (!_isPlaying) return;
+      // After the muting: a silent track would be heard until then.
+      for (const id of swapped) {
+        try {
+          playout.resumeTrackMidPlayback(id);
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Track "${id}" could not go on after a SoundFont swap: ` +
+              String(err)
+          );
+        }
       }
     },
 

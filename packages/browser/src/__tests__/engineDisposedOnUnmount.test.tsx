@@ -61,7 +61,6 @@ function makeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn(async () => {}),
     setTracks: vi.fn(),
     addTrack: vi.fn(),
@@ -166,7 +165,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
 
     await act(async () => {
       arrangement.addTrack(makeTrack('t2', [makeClip('c2')]));
-      arrangement.moveClip('t1', 'c1', 1);
+      arrangement.moveClip('c1', 1);
       arrangement.removeTrack('t1');
       arrangement.removeTrack('t2');
     });
@@ -254,7 +253,7 @@ describe('WebAudioProvider disposes its engine on unmount (#811)', () => {
     await waitFor(() => expect(isReady).toBe(true));
 
     await act(async () => {
-      arrangement.moveClip('t1', 'c1', 1);
+      arrangement.moveClip('c1', 1);
       view.rerender(tree('hidden'));
     });
     await settle();

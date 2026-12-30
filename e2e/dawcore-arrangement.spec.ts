@@ -37,6 +37,13 @@ interface Editor extends HTMLElement {
   engine: { getState(): { isPlaying: boolean } } | null;
 }
 
+/** An editor whose position is read. */
+interface PlacedEditor {
+  currentTime: number;
+  seekTo(time: number): void;
+  engine: { getCurrentTime(): number } | null;
+}
+
 /** The named track's first clip, as the arrangement holds it. */
 const arrangementClip = (page: Page, name = TRACK) =>
   page.evaluate((trackName) => {
@@ -92,7 +99,8 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     page,
   }) => {
     const before = await page.evaluate(
-      (name) => document.querySelector(`daw-track[name="${name}"] daw-clip`)!.getAttribute('start'),
+      (name) =>
+        document.querySelector(`daw-track[name="${name}"] daw-audio-clip`)!.getAttribute('start'),
       TRACK
     );
     const start = await startPx(page);
@@ -101,7 +109,9 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     await page.mouse.up();
     await expect.poll(() => startPx(page)).toBe(start + 40);
     const after = await page.evaluate((name) => {
-      const clip = document.querySelector(`daw-track[name="${name}"] daw-clip`) as HTMLElement & {
+      const clip = document.querySelector(
+        `daw-track[name="${name}"] daw-audio-clip`
+      ) as HTMLElement & {
         start: number;
       };
       return { start: clip.start, attribute: clip.getAttribute('start') };
@@ -263,6 +273,26 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     ).toBe(false);
   });
 
+  test('the engine is where the cursor is after another arrangement is handed in (#1296)', async ({
+    page,
+  }) => {
+    const enginePath = `${process.cwd()}/packages/engine/src/index.ts`;
+    const read = () =>
+      page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as PlacedEditor;
+        return { shown: editor.currentTime, engine: editor.engine?.getCurrentTime() };
+      });
+    await page.evaluate(() =>
+      (document.querySelector('daw-editor') as unknown as PlacedEditor).seekTo(3)
+    );
+    expect(await read()).toEqual({ shown: 3, engine: 3 });
+    await page.evaluate(async (path) => {
+      const { createArrangement } = await import(/* @vite-ignore */ `/@fs${path}`);
+      (document.querySelector('daw-editor') as unknown as Editor).arrangement = createArrangement();
+    }, enginePath);
+    await expect.poll(read).toEqual({ shown: 0, engine: 0 });
+  });
+
   test('arrangement.undo() during a clip drag cancels it; the clip stays where the undo put it', async ({
     page,
   }) => {
@@ -283,7 +313,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     expect(await startPx(page)).toBe(start);
   });
 
-  test('moveBefore() of a <daw-clip> into another track moves its clip; a <daw-track> out and back in is live again', async ({
+  test('moveBefore() of a <daw-audio-clip> into another track moves its clip; a <daw-track> out and back in is live again', async ({
     page,
   }) => {
     // Real Element.moveBefore() (Chromium): the elements' connectedMoveCallback
@@ -300,7 +330,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
       const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement & {
         trackId: string;
       };
-      const clip = claps.querySelectorAll('daw-clip')[1] as HTMLElement & { clipId: string };
+      const clip = claps.querySelectorAll('daw-audio-clip')[1] as HTMLElement & { clipId: string };
       (hihat as unknown as { moveBefore(n: Node, c: Node | null): void }).moveBefore(clip, null);
       const shakers = editor.querySelector('daw-track[name="Shakers"]') as HTMLElement & {
         trackId: string;
@@ -345,7 +375,110 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
     await expect.poll(state).toEqual({ inClaps: false, inHiHat: true, shakers: 'live' });
   });
 
-  test('moveBefore() of a <daw-clip> into a track where it would overlap is refused (#859)', async ({
+  test('a <daw-track> moved just before the editor is reparented, or while it is out of the page, is reordered (#992)', async ({
+    page,
+  }) => {
+    // In a browser a reparent in one call runs disconnect and connect after
+    // the insertion, before the observer's callback: happy-dom does not.
+    const result = await page.evaluate(async () => {
+      type Track = HTMLElement & { trackId: string };
+      type Movable = HTMLElement & { moveBefore(n: Node, c: Node | null): void };
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const els = () => [...editor.querySelectorAll('daw-track')] as Track[];
+      const inStep = () => {
+        const dom = els().map((el) => el.trackId);
+        const held = editor.arrangement!.getTracks().map((t) => t.id);
+        return dom.length === held.length && dom.every((id, i) => id === held[i]);
+      };
+      const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const moveLastFirst = () => editor.insertBefore(els()[els().length - 1], els()[0]);
+      const parent = document.body.appendChild(document.createElement('div')) as Movable;
+      const steps: Record<string, boolean> = { before: inStep() };
+
+      moveLastFirst();
+      parent.append(editor);
+      steps.append = inStep();
+      await nextTask();
+
+      moveLastFirst();
+      (document.body as unknown as Movable).moveBefore(editor, null);
+      steps.moveBefore = inStep();
+      await nextTask();
+
+      editor.remove();
+      moveLastFirst();
+      await nextTask();
+      steps.detached = inStep();
+      parent.append(editor);
+      await nextTask();
+      steps.back = inStep();
+
+      // One undo step each: three Undos give the order the page loaded with.
+      const last = els().map((el) => el.trackId);
+      for (let i = 0; i < 3; i++) editor.arrangement!.undo();
+      const undone = editor.arrangement!.getTracks().map((t) => t.id);
+      steps.undone = [...last.slice(3), ...last.slice(0, 3)].every((id, i) => id === undone[i]);
+      return steps;
+    });
+    expect(result).toEqual({
+      before: true,
+      append: true,
+      moveBefore: true,
+      detached: true,
+      back: true,
+      undone: true,
+    });
+  });
+
+  test('a clip moved into a new track, 2 s after a clip of the same loaded file with no duration: that one is cut to 2 s, both are drawn', async ({
+    page,
+  }) => {
+    const placed = await page.evaluate(() => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const hihat = editor.querySelector('daw-track[name="HiHat"]') as HTMLElement;
+      const clip = hihat.querySelector('daw-audio-clip') as HTMLElement & {
+        clipId: string;
+        start: number;
+      };
+      const errors: string[] = [];
+      (window as unknown as { entryErrors: string[] }).entryErrors = errors;
+      for (const type of ['daw-clip-error', 'daw-track-error']) {
+        editor.addEventListener(type, () => errors.push(type));
+      }
+      const late = document.createElement('daw-track');
+      late.setAttribute('name', 'Late');
+      const earlier = document.createElement('daw-audio-clip') as HTMLElement & { clipId: string };
+      earlier.setAttribute('src', clip.getAttribute('src')!);
+      earlier.setAttribute('start', String(clip.start - 2));
+      late.appendChild(earlier);
+      const start = clip.start;
+      editor.appendChild(late);
+      late.appendChild(clip);
+      return { start, moved: clip.clipId, earlier: earlier.clipId };
+    });
+    const clipsOf = (name: string) =>
+      page.evaluate((trackName) => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        const track = editor.arrangement!.getTracks().find((t) => t.name === trackName);
+        return track?.clips.map((c) => ({ id: c.id, start: c.start })) ?? null;
+      }, name);
+    await expect
+      .poll(() => clipsOf('Late'))
+      .toEqual([
+        { id: placed.earlier, start: placed.start - 2 },
+        { id: placed.moved, start: placed.start },
+      ]);
+    expect(await clipsOf(TRACK)).toEqual([]);
+    expect((await arrangementClip(page, 'Late'))!.duration).toBe(2);
+    expect(
+      await page.evaluate(() => (window as unknown as { entryErrors: string[] }).entryErrors)
+    ).toEqual([]);
+    for (const id of [placed.earlier, placed.moved]) {
+      await expect(page.locator(`daw-editor .clip-header[data-clip-id="${id}"]`)).toBeVisible();
+    }
+  });
+
+  test('moveBefore() of a <daw-audio-clip> into a track where it would overlap is refused (#859)', async ({
     page,
   }) => {
     const result = await page.evaluate(() => {
@@ -359,7 +492,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
         trackId: string;
       };
       // Kick's first clip (0 to 8 s) would overlap HiHat's (4 to 16 s).
-      const clip = kick.querySelector('daw-clip') as HTMLElement & { clipId: string };
+      const clip = kick.querySelector('daw-audio-clip') as HTMLElement & { clipId: string };
       const errors: string[] = [];
       (window as unknown as { clipErrors: string[] }).clipErrors = errors;
       editor.addEventListener('daw-clip-error', (e) =>
@@ -391,7 +524,7 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
   });
 
   test(
-    'moveBefore() of an audio <daw-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip',
+    'moveBefore() of an audio <daw-audio-clip> into a MIDI track is refused: nothing changes, the element stays linked to its clip',
     MIDI,
     async ({ page }) => {
       await page.evaluate(() => {
@@ -415,17 +548,17 @@ test.describe('dawcore: the arrangement and the elements (#848 PR 3)', WEBCOMPON
         const notes = editor.querySelector('daw-track[name="Notes"]') as unknown as {
           moveBefore(n: Node, c: Node | null): void;
         };
-        const clip = kick.querySelector('daw-clip') as HTMLElement & {
+        const clip = kick.querySelector('daw-audio-clip') as HTMLElement & {
           clipId: string;
           start: number;
         };
         // Move the clip in the arrangement first, so the live start differs
         // from the start attribute (the declaration).
         const arr = editor.arrangement as unknown as Arrangement & {
-          moveClip(t: string, c: string, d: number): number;
+          moveClip(c: string, d: number): number;
         };
         const kickId = (kick as unknown as { trackId: string }).trackId;
-        arr.moveClip(kickId, clip.clipId, 1);
+        arr.moveClip(clip.clipId, 1);
         const liveStart =
           arr
             .getTracks()

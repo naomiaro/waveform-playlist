@@ -10,12 +10,19 @@
  */
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { drawnChannelCount } from '@waveform-playlist/core';
 import type { DawEditorElement } from '../../elements/daw-editor';
 
 /** The minimal AudioBuffer the editor and the arrangement read. */
-export function makeAudioBuffer(seconds = 2, sampleRate = 48000, channels = 1): AudioBuffer {
+export function makeAudioBuffer(
+  seconds = 2,
+  sampleRate = 48000,
+  channels = 1,
+  /** Every sample. */
+  sample = 0
+): AudioBuffer {
   const length = Math.round(seconds * sampleRate);
-  const data = Array.from({ length: channels }, () => new Float32Array(length));
+  const data = Array.from({ length: channels }, () => new Float32Array(length).fill(sample));
   return {
     length,
     duration: length / sampleRate,
@@ -45,7 +52,6 @@ interface Held {
 export interface FakeAdapter {
   adapter: {
     audioContext: AudioContext;
-    ppqn: number;
     [method: string]: unknown;
   } & Record<string, Mock | unknown>;
   /** The buffer (or the error) the bytes of `tag` decode to. */
@@ -56,7 +62,14 @@ export interface FakeAdapter {
   decodeCount(tag: string): number;
 }
 
-export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdapter {
+/**
+ * A fake playout adapter. `movesEnd`: one that has `setPlayEnd` and says
+ * whether it plays, as both real adapters do; without it, the engine starts it
+ * again for a moved end or a seek during playback.
+ */
+export function makeFakeAdapter(
+  options: { sampleRate?: number; movesEnd?: boolean } = {}
+): FakeAdapter {
   const sampleRate = options.sampleRate ?? 48000;
   const results = new Map<string, AudioBuffer | Error>();
   const held = new Map<string, Held>();
@@ -71,6 +84,7 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
     return result;
   });
   let position = 0;
+  let playing = false;
   const adapter = {
     audioContext: {
       sampleRate,
@@ -80,7 +94,6 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
       decodeAudioData,
       resume: vi.fn().mockResolvedValue(undefined),
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     addTrack: vi.fn(),
@@ -99,9 +112,25 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
     setTrackMute: vi.fn(),
     setTrackSolo: vi.fn(),
     setTrackPan: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     setLoop: vi.fn(),
     dispose: vi.fn(),
+    ...(options.movesEnd
+      ? {
+          setPlayEnd: vi.fn(),
+          play: vi.fn((start: number) => {
+            playing = true;
+            position = start;
+          }),
+          pause: vi.fn(() => {
+            playing = false;
+          }),
+          stop: vi.fn(() => {
+            playing = false;
+          }),
+          isPlaying: vi.fn(() => playing),
+        }
+      : {}),
   };
   return {
     adapter,
@@ -128,6 +157,29 @@ export function makeFakeAdapter(options: { sampleRate?: number } = {}): FakeAdap
       };
     },
     decodeCount: (tag) => counts.get(tag) ?? 0,
+  };
+}
+
+/**
+ * The adapter's audio context is suspended: a play waits until `resume()`, or
+ * is refused with the error of `refuse()`.
+ */
+export function suspendAudio(adapter: FakeAdapter['adapter']): {
+  resume: () => void;
+  refuse: (error: Error) => void;
+} {
+  const context = adapter.audioContext as unknown as { state: string };
+  context.state = 'suspended';
+  const waits: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+  adapter.init = vi.fn(
+    () => new Promise<void>((resolve, reject) => void waits.push({ resolve, reject }))
+  );
+  return {
+    resume: () => {
+      context.state = 'running';
+      waits.splice(0).forEach((wait) => wait.resolve());
+    },
+    refuse: (error) => waits.splice(0).forEach((wait) => wait.reject(error)),
   };
 }
 
@@ -233,6 +285,23 @@ export async function stripControl(
 }
 
 /**
+ * Give the editor's timeline a width: happy-dom measures every element at
+ * zero, and a pointer is held to the timeline drawn, so every press would be
+ * at 0. `vi.restoreAllMocks()` undoes it.
+ */
+export function stubTimelineWidth(width = 100_000): void {
+  const measure = Element.prototype.getBoundingClientRect;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element
+  ): DOMRect {
+    const rect = measure.call(this);
+    return this.classList?.contains('timeline')
+      ? new DOMRect(rect.x, rect.y, width, rect.height)
+      : rect;
+  });
+}
+
+/**
  * Give the editor's control rows (the `.controls-row` wrappers) a box: happy-dom
  * measures every element at zero, and a reorder grab whose row has no box
  * is refused (#484). Row i of its column is `height` tall at `i * height`;
@@ -277,24 +346,76 @@ export async function settle(editor: DawEditorElement, maxTicks = 50): Promise<v
 }
 
 /** Peak data with no samples: enough for the editor to draw a clip. */
-export function makePeakData() {
-  return { data: [new Int16Array(0)], length: 0, bits: 16 as const };
+export function makePeakData(channels = 1) {
+  return {
+    data: Array.from({ length: channels }, () => new Int16Array(0)),
+    length: 0,
+    bits: 16 as const,
+  };
 }
 
 /**
- * Replace the editor's peak pipeline (its Web Worker does not run under
- * happy-dom) with stubs that resolve empty peaks at once.
+ * A stub pipeline's `drawnChannels`: the real rule (core's `drawnChannelCount`)
+ * for a buffer with no peaks file.
  */
-export function stubPeakPipeline(editor: DawEditorElement): Record<string, Mock> {
-  const pipeline = {
-    generatePeaks: vi.fn().mockResolvedValue(makePeakData()),
+export function stubDrawnChannels(audioBuffer: AudioBuffer, mono: boolean): number {
+  return drawnChannelCount({ mono, audioChannels: audioBuffer.numberOfChannels });
+}
+
+/** Every method of `PeakPipeline` the editor and its parts call, as a stub. */
+export type PipelineStub = Record<
+  | 'generatePeaks'
+  | 'cacheWaveformData'
+  | 'hasPeaks'
+  | 'needsGeneration'
+  | 'needsWorker'
+  | 'reextractPeaks'
+  | 'segmentPeaks'
+  | 'keepOnly'
+  | 'failedAttempts'
+  | 'drawnChannels'
+  | 'terminate',
+  Mock
+>;
+
+function pipelineStubMethods(): PipelineStub {
+  return {
+    // Cut with the channels the clip is drawn with, as the real pipeline does:
+    // a cut with other channels is cut again and, with no data here, dropped.
+    generatePeaks: vi.fn((buffer: AudioBuffer, _spp: number, viewMono: boolean) =>
+      Promise.resolve(makePeakData(stubDrawnChannels(buffer, viewMono)))
+    ),
     cacheWaveformData: vi.fn(),
-    getMaxCachedScale: vi.fn().mockReturnValue(0),
-    getCachedScale: vi.fn().mockReturnValue(0),
+    hasPeaks: vi.fn().mockReturnValue(false),
+    needsGeneration: vi.fn().mockReturnValue(false),
+    needsWorker: vi.fn().mockReturnValue(true),
     reextractPeaks: vi.fn().mockReturnValue(new Map()),
-    getBaseScalePeaks: vi.fn().mockReturnValue(null),
+    segmentPeaks: vi.fn().mockReturnValue(null),
+    keepOnly: vi.fn(),
+    failedAttempts: vi.fn().mockReturnValue(0),
+    drawnChannels: vi.fn(stubDrawnChannels),
     terminate: vi.fn(),
   };
+}
+
+/**
+ * The one fake `PeakPipeline` of the tests (its Web Worker does not run under
+ * happy-dom): every method stubbed, resolving empty peaks at once, with the
+ * test's own methods in `overrides`. A new pipeline method is added here.
+ */
+export function makePipelineStub<
+  T extends Partial<Record<keyof PipelineStub, unknown>> = Record<never, never>,
+>(overrides?: T): Omit<PipelineStub, keyof T> & T {
+  // Descriptors, not a spread: an override can be a getter (a call count).
+  return Object.defineProperties(
+    pipelineStubMethods(),
+    Object.getOwnPropertyDescriptors(overrides ?? {})
+  ) as unknown as Omit<PipelineStub, keyof T> & T;
+}
+
+/** Replace the editor's peak pipeline with `makePipelineStub()`. */
+export function stubPeakPipeline(editor: DawEditorElement): PipelineStub {
+  const pipeline = makePipelineStub();
   (editor as unknown as { _peakPipeline: unknown })._peakPipeline = pipeline;
   return pipeline;
 }
@@ -310,14 +431,15 @@ interface ElementClipConfig {
   name?: string;
   fadeIn?: number;
   fadeOut?: number;
-  fadeType?: string;
+  fadeInType?: string;
+  fadeOutType?: string;
   midiNotes?: unknown[];
   midiChannel?: number;
   midiProgram?: number;
 }
 
 /**
- * Append a `<daw-track>` (with `<daw-clip>` children) built from a track
+ * Append a `<daw-track>` (with clip elements of its kind) built from a track
  * config and wait for it to enter the arrangement: the page markup that
  * `editor.addTrack()` made until #848 PR 3 (it makes no element since).
  * Resolves with the element. A page track that enters into an empty history
@@ -358,7 +480,9 @@ export async function appendTrackElement(
   }
   for (const c of clips) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const clipEl = document.createElement('daw-clip') as any;
+    const clipEl = document.createElement(
+      kind === 'midi' ? 'daw-midi-clip' : 'daw-audio-clip'
+    ) as any;
     const attrs: [string, unknown][] = [
       ['src', c.src],
       ['peaks-src', c.peaksSrc],
@@ -369,7 +493,8 @@ export async function appendTrackElement(
       ['name', c.name],
       ['fade-in', c.fadeIn],
       ['fade-out', c.fadeOut],
-      ['fade-type', c.fadeType],
+      ['fade-in-type', c.fadeInType],
+      ['fade-out-type', c.fadeOutType],
       ['midi-channel', c.midiChannel],
       ['midi-program', c.midiProgram],
     ];

@@ -16,7 +16,7 @@
         margin-bottom: 16px;
       }
       daw-editor {
-        --daw-wave-color: #c49a6c;
+        --daw-wave-color: #ffc47a;
         --daw-playhead-color: #d08070;
         --daw-background: #1a1a2e;
         --daw-track-background: #16213e;
@@ -62,6 +62,7 @@
     </style>
   </head>
   <body>
+  <main>
     <h1>dawcore — spectrogram render-mode (Tone adapter)</h1>
 
     <script type="module">
@@ -128,7 +129,7 @@
       <daw-stop-button></daw-stop-button>
     </daw-transport>
 
-    <div id="status"></div>
+    <div id="status" role="region" aria-label="Event log" tabindex="0"></div>
 
     <script type="module">
       import { createToneAdapter } from '@waveform-playlist/playout';
@@ -137,7 +138,7 @@
       
       editor.adapter = createToneAdapter();
 
-      // Initial defaults (overrides the library defaults inside SpectrogramController).
+      // For every track; a track's own spectrogramConfig and spectrogramColorMap count first.
       editor.spectrogramConfig = { fftSize: 2048, frequencyScale: 'mel' };
       editor.spectrogramColorMap = 'magma';
 
@@ -151,7 +152,7 @@
         const tag = document.createElement('span');
         tag.textContent = kind.padEnd(18);
         tag.style.color = EVENT_COLOR[kind];
-        line.append(tag, trackId.slice(0, 8));
+        line.append(tag, trackId.slice(-8));
         status.prepend(line);
         while (status.children.length > 16) status.lastChild.remove();
       }
@@ -176,5 +177,6 @@
         };
       });
     </script>
+  </main>
   </body>
 </html>

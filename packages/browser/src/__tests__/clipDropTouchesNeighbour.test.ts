@@ -4,6 +4,7 @@ import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { moveDeltaSeconds } from '../utils/moveDelta';
+import { evenTime } from './helpers/evenTime';
 
 function clip(id: string, start: number, duration: number): AudioClip {
   return { id, start, duration, offset: 0, sourceDuration: 3600, gain: 1 };
@@ -21,19 +22,19 @@ function dropped(a: AudioClip, b: AudioClip, rate: number, samplesPerPixel: numb
     kind: 'audio',
     clips: [a, b],
   } satisfies ArrangementTrack;
+  const axis = evenTime(samplesPerPixel, rate);
   const arrangement = createArrangement();
   arrangement.setTracks([track]);
   const modifier = new ClipCollisionModifier({} as never, {
-    tracks: () => arrangement.getTracks(),
-    samplesPerPixel,
-    sampleRate: rate,
+    arrangement,
+    axis,
   });
   const operation = {
     transform: { x: 1e6, y: 0 },
     source: { data: { clipId: 'a', trackId: 't', trackIndex: 0, clipIndex: 0 } },
   } as unknown as Parameters<ClipCollisionModifier['apply']>[0];
   const { x } = modifier.apply(operation);
-  arrangement.moveClip('t', 'a', moveDeltaSeconds(x, samplesPerPixel, rate));
+  arrangement.moveClip('a', moveDeltaSeconds(x, axis, a.start));
   return arrangement.getTracks()[0].clips as AudioClip[];
 }
 
@@ -77,8 +78,8 @@ describe('a clip dropped against its neighbour touches it (#913)', () => {
   });
 
   it('a whole number of pixels is a whole number of samples of the view', () => {
-    expect(moveDeltaSeconds(10, 1000, 48000)).toBe(10000 / 48000);
-    expect(moveDeltaSeconds(-3, 256, 44100)).toBe(-768 / 44100);
+    expect(moveDeltaSeconds(10, evenTime(1000), 1)).toBe(10000 / 48000);
+    expect(moveDeltaSeconds(-3, evenTime(256, 44100), 1)).toBe(-768 / 44100);
   });
 
   it('a transform a modifier computed from a sample count is that sample, a hair under or over', () => {
@@ -91,7 +92,7 @@ describe('a clip dropped against its neighbour touches it (#913)', () => {
         const x = samples / samplesPerPixel;
         if (x * samplesPerPixel < samples) under++;
         if (x * samplesPerPixel > samples) over++;
-        expect(moveDeltaSeconds(x, samplesPerPixel, 44100)).toBe(samples / 44100);
+        expect(moveDeltaSeconds(x, evenTime(samplesPerPixel, 44100), 0)).toBe(samples / 44100);
       }
     }
     expect(under).toBeGreaterThan(0);
@@ -100,7 +101,7 @@ describe('a clip dropped against its neighbour touches it (#913)', () => {
 
   it('a transform between two samples moves by the whole sample past it, away from where the drag began', () => {
     // 10.3 px at 1 sample per pixel: 11 samples; to the left, -11.
-    expect(moveDeltaSeconds(10.3, 1, 48000)).toBe(11 / 48000);
-    expect(moveDeltaSeconds(-10.3, 1, 48000)).toBe(-11 / 48000);
+    expect(moveDeltaSeconds(10.3, evenTime(1), 0)).toBe(11 / 48000);
+    expect(moveDeltaSeconds(-10.3, evenTime(1), 1)).toBe(-11 / 48000);
   });
 });

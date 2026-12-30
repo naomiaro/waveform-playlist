@@ -1,9 +1,6 @@
 import React, { useId, useRef, useEffect } from 'react';
 import styled from 'styled-components';
-import {
-  clipPixelWidth as computeClipPixelWidth,
-  type MidiNoteData,
-} from '@waveform-playlist/core';
+import type { TimelineAxis } from '@waveform-playlist/core';
 import {
   SmartChannel,
   type SmartChannelProps,
@@ -11,11 +8,11 @@ import {
   useWaveformViewInfo,
   type WaveformTheme,
   waveformColorToCss,
+  defaultTheme,
 } from '@waveform-playlist/ui-components';
 import {
   useCurrentTime,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   usePlaybackRefs,
   useIsPlaying,
 } from '../contexts/providerContexts';
@@ -82,12 +79,6 @@ export interface ChannelWithProgressProps extends SmartChannelProps {
   clipStartSample: number;
   /** Duration in samples of the clip */
   clipDurationSamples: number;
-  /** MIDI note data for piano-roll rendering */
-  midiNotes?: readonly MidiNoteData[];
-  /** The view's sample rate, the one `samplesPerPixel` counts in (for MIDI note positioning) */
-  clipSampleRate?: number;
-  /** Clip offset in seconds (for MIDI note positioning) */
-  clipOffsetSeconds?: number;
 }
 
 interface ClipProgressProps {
@@ -98,17 +89,19 @@ interface ClipProgressProps {
   top: number;
 }
 
-/** Fraction of the clip that lies before `time`, 0 to 1. */
+/** Fraction of the clip's pixels that lie before `time`, 0 to 1. */
 function playedRatio(
   time: number,
-  sampleRate: number,
+  { sampleRate, pixelAtSeconds }: TimelineAxis,
   clipStartSample: number,
   clipDurationSamples: number
 ): number {
   const currentSample = time * sampleRate;
   if (currentSample <= clipStartSample) return 0;
   if (currentSample >= clipStartSample + clipDurationSamples) return 1;
-  return (currentSample - clipStartSample) / clipDurationSamples;
+  const left = pixelAtSeconds(clipStartSample / sampleRate);
+  const right = pixelAtSeconds((clipStartSample + clipDurationSamples) / sampleRate);
+  return (pixelAtSeconds(time) - left) / (right - left);
 }
 
 /**
@@ -131,23 +124,21 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   const { isPlaying } = useIsPlaying();
   // Subscribed for the re-render only: the effect below reads the refs.
   useCurrentTime();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
 
-  // Use shared helper to compute clip pixel width (must match Clip.tsx sizing)
+  // As wide as `Clip` draws its box:
   // peaksData.length may be shorter than the clip when audio is shorter than configured duration
-  const clipPixelWidth = computeClipPixelWidth(
-    clipStartSample,
-    clipDurationSamples,
-    samplesPerPixel
-  );
+  const { width: clipPixelWidth } = axis.clipBox({
+    start: clipStartSample / axis.sampleRate,
+    duration: clipDurationSamples / axis.sampleRate,
+  });
 
   // Register per-frame callback during playback — no own rAF loop
   useEffect(() => {
     if (isPlaying) {
-      registerFrameCallback(callbackId, ({ visualTime, sampleRate: sr }) => {
+      registerFrameCallback(callbackId, ({ visualTime, axis: drawnAxis }) => {
         if (progressRef.current) {
-          const ratio = playedRatio(visualTime, sr, clipStartSample, clipDurationSamples);
+          const ratio = playedRatio(visualTime, drawnAxis, clipStartSample, clipDurationSamples);
           // scaleX is composite-only — no layout reflow, GPU-accelerated
           progressRef.current.style.transform = `scaleX(${ratio})`;
         }
@@ -170,7 +161,7 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
   useEffect(() => {
     if (!isPlaying && progressRef.current) {
       const currentTime = visualTimeRef.current;
-      const ratio = playedRatio(currentTime, sampleRate, clipStartSample, clipDurationSamples);
+      const ratio = playedRatio(currentTime, axis, clipStartSample, clipDurationSamples);
       progressRef.current.style.transform = `scaleX(${ratio})`;
     }
   });
@@ -195,15 +186,12 @@ const ClipProgress: React.FC<ClipProgressProps> = ({
 export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   clipStartSample,
   clipDurationSamples,
-  midiNotes,
-  clipSampleRate,
-  clipOffsetSeconds,
   ...smartChannelProps
 }) => {
   const theme = useTheme() as WaveformTheme;
   const { waveHeight } = useWaveformViewInfo();
 
-  const progressColor = theme?.waveProgressColor || 'rgba(0, 0, 0, 0.1)';
+  const progressColor = theme?.waveProgressColor || defaultTheme.waveProgressColor;
 
   // Get the draw mode from theme (defaults to 'inverted')
   const drawMode = theme?.waveformDrawMode || 'inverted';
@@ -214,21 +202,28 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
   const selected = smartChannelProps.isSelected;
   const backgroundColor =
     drawMode === 'inverted'
-      ? (selected && theme?.selectedWaveFillColor) || theme?.waveFillColor || 'white'
-      : (selected && theme?.selectedWaveOutlineColor) || theme?.waveOutlineColor || 'grey';
+      ? (selected && theme?.selectedWaveFillColor) ||
+        theme?.waveFillColor ||
+        defaultTheme.waveFillColor
+      : (selected && theme?.selectedWaveOutlineColor) ||
+        theme?.waveOutlineColor ||
+        defaultTheme.waveOutlineColor;
 
   // A clip with notes is a MIDI clip and is drawn as a piano roll; the render
   // mode applies to audio clips only (black background for a spectrogram).
-  const isPianoRollMode = midiNotes != null;
+  const isPianoRollMode = smartChannelProps.midiNotes != null;
   const isSpectrogramMode =
     !isPianoRollMode &&
     (smartChannelProps.renderMode === 'spectrogram' || smartChannelProps.renderMode === 'both');
   const isBothMode = !isPianoRollMode && smartChannelProps.renderMode === 'both';
-  const spectrogramBackground = theme?.spectrogramBackgroundColor ?? '#000';
+  const spectrogramBackground =
+    theme?.spectrogramBackgroundColor ?? defaultTheme.spectrogramBackgroundColor;
   const backgroundCss = isSpectrogramMode
     ? spectrogramBackground
     : isPianoRollMode
-      ? theme?.pianoRollBackgroundColor || '#1a1a2e'
+      ? selected
+        ? theme?.pianoRollSelectedBackgroundColor || defaultTheme.pianoRollSelectedBackgroundColor!
+        : theme?.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(backgroundColor);
 
   // In "both" mode each half (spectrogram + waveform) is waveHeight/2 so the track
@@ -282,13 +277,7 @@ export const ChannelWithProgress: React.FC<ChannelWithProgressProps> = ({
       )}
       {/* Waveform canvas with transparent background */}
       <ChannelContainer>
-        <SmartChannel
-          {...smartChannelProps}
-          transparentBackground
-          midiNotes={midiNotes}
-          sampleRate={clipSampleRate}
-          clipOffsetSeconds={clipOffsetSeconds}
-        />
+        <SmartChannel {...smartChannelProps} transparentBackground />
       </ChannelContainer>
     </ChannelWrapper>
   );

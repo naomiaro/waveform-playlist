@@ -16,6 +16,22 @@ function setSlider(input: HTMLInputElement, value: string): void {
 }
 
 describe('createParameterPanel', () => {
+  it('a finger that scrolls from a slider changes nothing (#1293)', () => {
+    const onChange = vi.fn();
+    const panel = createParameterPanel([{ id: 'gain', min: 0, max: 2, value: 1 }], onChange);
+    document.body.append(panel);
+    const [slider] = slidersOf(panel);
+    const finger = (type: string) =>
+      slider.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true }));
+    finger('pointerdown');
+    setSlider(slider, '0.5');
+    finger('pointercancel');
+    expect(slider.value).toBe('1');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(slider.style.touchAction).toBe('pan-y pinch-zoom');
+    panel.remove();
+  });
+
   it('renders one range input per parameter with min/max/step/value', () => {
     const panel = createParameterPanel(
       [
@@ -142,6 +158,12 @@ describe('createParameterPanel', () => {
     expect(panel.querySelector('.daw-param-name')).not.toBeNull();
     expect(panel.querySelector('.daw-param-value')).not.toBeNull();
     expect(slidersOf(panel)[0].style.accentColor).toContain('--daw-wave-color');
+  });
+
+  it("falls back to <daw-editor>'s default wave colour for the slider accent", () => {
+    const panel = createParameterPanel([{ id: 'gain', min: 0, max: 2 }], () => {});
+    // dawcore's THEME_DEFAULTS['--daw-wave-color'] (internal to that package)
+    expect(slidersOf(panel)[0].style.accentColor).toBe('var(--daw-wave-color, #ffc47a)');
   });
 });
 

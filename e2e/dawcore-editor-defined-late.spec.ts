@@ -6,15 +6,15 @@
  *   events go out while the editor is a plain element, and the editor is
  *   defined in a later task. Only the connect-time lookup registers them.
  * - Defined together: the package entry from a module script, the common
- *   load. It defines <daw-clip> and <daw-track> before <daw-editor> in one
+ *   load. It defines <daw-audio-clip> and <daw-track> before <daw-editor> in one
  *   task, so the connect-time lookup registers the tracks first and their
  *   clips' own deferred events arrive after: each clip enters once.
  * - Set with innerHTML into the page, everything defined: Chromium connects
  *   the editor before its children are upgraded, so the lookup must skip
  *   them (they announce themselves when they upgrade).
- * - <daw-clip> defined after its track entered: the entry skips the plain
+ * - <daw-audio-clip> defined after its track entered: the entry skips the plain
  *   clip elements, and each clip enters from its own event once defined,
- *   with no daw-clip-error, each as one undo step (like an appended clip).
+ *   with no daw-clip-error, and with no undo step (like an appended clip).
  *
  * Why a browser run as well: the real module loading, the package entry's
  * definition order, a browser's parent-first connectedCallback order (happy-dom

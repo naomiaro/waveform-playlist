@@ -1,3 +1,6 @@
+import type { RefObject } from 'react';
+import { createHold, type Hold } from './hold';
+
 /**
  * The drags in progress, during which undo and redo do nothing (#848): a clip
  * move, a clip trim, a track-reorder drag. One per `WebAudioProvider`, which
@@ -7,27 +10,23 @@
  * drag does not change `canUndo` / `canRedo` (an Undo button stays enabled;
  * pressing it does nothing).
  */
-export interface DragGuard {
-  /** Marks a drag as in progress. The returned `end` is idempotent. */
-  begin(): () => void;
-  /** True while a `begin` has not been ended. */
-  readonly active: boolean;
+export interface DragGuard extends Hold {
+  /**
+   * True while a zoom that was asked for is not drawn yet (it is a transition):
+   * a clip let go meanwhile was measured in pixels of the old zoom, and is put
+   * back, as one held when the new zoom is drawn. `drawn` in samples per pixel.
+   */
+  isZooming(drawn: number): boolean;
 }
 
-export function createDragGuard(): DragGuard {
-  let count = 0;
+/** `askedZoom`: the zoom outside render, where the provider has one. */
+export function createDragGuard(askedZoom?: RefObject<number>): DragGuard {
+  const drags = createHold();
   return {
-    begin() {
-      count++;
-      let ended = false;
-      return () => {
-        if (ended) return;
-        ended = true;
-        count--;
-      };
-    },
+    begin: drags.begin,
     get active() {
-      return count > 0;
+      return drags.active;
     },
+    isZooming: (drawn) => askedZoom !== undefined && askedZoom.current !== drawn,
   };
 }

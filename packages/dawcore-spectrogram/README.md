@@ -41,13 +41,27 @@ orchestrator.setViewport(/* visible range */);
 orchestrator.addEventListener('viewport-ready', (e) => console.log(e));
 ```
 
+`setConfig` and `setColorMap` count for every track. `setTrackSettings` gives one track its own; what it leaves out comes from the shared ones, and `null` takes them away:
+
+```typescript
+orchestrator.setTrackSettings('track-2', { config: { fftSize: 512 }, colorMap: 'magma' });
+```
+
+To draw another part of a clip (a trim), tell the orchestrator with `setClipPart` and register new canvases. The audio is not sent to the workers again, and canvases registered before keep the part they were made for. `onDrawn` of a registration is called once its canvas has been drawn for the first time, for example to take an old one away:
+
+```typescript
+orchestrator.setClipPart('clip-1', { offsetSamples: 24000, durationSamples: 96000 });
+orchestrator.unregisterCanvas(canvasId);
+orchestrator.registerCanvas({ ...registration, canvas: newCanvas, onDrawn: () => old.remove() });
+```
+
 The orchestrator renders in three tiers (visible viewport first, then a 25% overscan buffer, then the rest during idle time), aborts stale work when the viewport, config, or color map changes, and groups contiguous chunks so non-adjacent regions never trigger one oversized FFT.
 
 ## Entry Points
 
-- `@dawcore/spectrogram` — `computeSpectrogram`, `computeSpectrogramMono`, `getColorMap`, `getFrequencyScale`, `computePaddedFftRange` (pure window-padded, clip-clamped FFT sample-range math — shared with the React provider's chunk-range computation so both pipelines can't drift), worker factories (`createSpectrogramWorker`, `createSpectrogramWorkerPool`, `SpectrogramAbortError`), and the orchestrator re-exports
+- `@dawcore/spectrogram` — `computeSpectrogram`, `computeSpectrogramMono`, `getColorMap`, `getFrequencyScale`, `computePaddedFftRange` (pure window-padded, clip-clamped FFT sample-range math — shared with the React provider's chunk-range computation so both pipelines can't drift; with `segments` for a clip whose pixels are of different lengths), worker factories (`createSpectrogramWorker`, `createSpectrogramWorkerPool`, `SpectrogramAbortError`), and the orchestrator re-exports
 - `@dawcore/spectrogram/worker/spectrogram.worker` — the Worker module URL target (resolve with `new URL(..., import.meta.url)`)
-- `@dawcore/spectrogram/orchestrator` — `SpectrogramOrchestrator` and helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`) without the computation/worker graph, for consumers with their own FFT pipeline
+- `@dawcore/spectrogram/orchestrator` — `SpectrogramOrchestrator` and helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, and the two rules both editors' spectrograms follow: `clipErrorAction`, what a render pass does when one clip fails, and `clipAudioChanges`, which clips have new or released audio), with the worker client the orchestrator talks through (`createSpectrogramWorker`, `createSpectrogramWorkerPool`) but not the FFT computation, which runs in the worker script the page's `workerFactory` loads
 
 ## Examples & Documentation
 

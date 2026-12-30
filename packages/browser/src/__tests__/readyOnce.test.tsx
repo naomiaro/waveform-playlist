@@ -36,6 +36,7 @@ import {
   useLifetimeForTest,
   type LifetimeProps,
 } from './helpers/engineHarness';
+import { evenTime } from './helpers/evenTime';
 
 interface ReadyProps extends LifetimeProps {
   onReady?: () => void;
@@ -56,11 +57,10 @@ const Probe: React.FC<ReadyProps> = (props) => {
     onErrorRef.current = props.onError;
   });
   const view = useArrangementView(props.arrangement, {
-    samplesPerPixel: 1024,
-    sampleRate: lifetime.sampleRate,
+    axis: evenTime(1024, lifetime.sampleRate),
     mono: false,
-    baseScale: 256,
-    placeholderSampleRate: lifetime.isSampleRateKnown ? lifetime.sampleRate : null,
+    regeneratePeaks: false,
+    isRateKnown: lifetime.isSampleRateKnown,
   });
   const [announced] = useState(() => new WeakSet<Arrangement>());
   isReady = useReadyOnce({

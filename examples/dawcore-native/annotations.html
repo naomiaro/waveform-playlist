@@ -13,7 +13,7 @@
     }
     h1 { font-size: 1.2rem; margin-bottom: 16px; }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
@@ -27,6 +27,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — annotations (dual view, keyboard widgets)</h1>
 
   <script type="module">import '@dawcore/components';</script>
@@ -52,7 +53,7 @@
   <daw-annotation-list for="sections"></daw-annotation-list>
 
   <p class="hint">
-    Click a box or list row to select + seek, or Tab to the lane or the list.
+    Click a box or list row to select and play it, or Tab to the lane or the list.
     There, arrows navigate, Enter plays, [ ] / { } nudge boundaries ±10ms, and
     Escape stops playback, then deselects when stopped. F2 on a list row edits its
     text (Enter or Escape returns to the row). Drag box edges to resize.
@@ -64,5 +65,6 @@
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     editor.adapter = new NativePlayoutAdapter(audioCtx);
   </script>
+</main>
 </body>
 </html>

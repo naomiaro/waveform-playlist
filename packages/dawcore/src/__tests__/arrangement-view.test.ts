@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { AudioClip, ArrangementTrack, LoadingClip } from '@waveform-playlist/core';
 import { clipSeconds, loadedTrack, mixOf } from '../interactions/arrangement-view';
+import { addFakeTake } from './helpers/fake-take';
 
 const loaded = (id: string, start: number, duration: number): AudioClip => ({
   id,
@@ -67,7 +68,7 @@ describe('arrangement-view (#848)', () => {
       soloed: false,
       panLaw: 'auto',
     });
-    arrangement.setTrackRecording('t1', true);
+    addFakeTake(arrangement, 't1');
     expect(mixOf(arrangement, 't1')?.muted).toBe(true);
     expect(mixOf(arrangement, 'nope')).toBeNull();
   });

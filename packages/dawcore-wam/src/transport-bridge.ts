@@ -53,7 +53,7 @@ export interface WamTransportBridge {
  * scheduler tick while playing), on which the bridge rebroadcasts when the
  * playhead crossed a tempo/meter map boundary (variable-tempo sessions emit
  * no event for that) or moved BACKWARDS (a loop wrap: the transport performs
- * it without an event; the clamped position just reads lower). Nothing here
+ * it without an event; the position just reads lower once it is heard). Nothing here
  * uses requestAnimationFrame: rAF stops in a hidden tab while the transport
  * keeps playing (#645).
  */

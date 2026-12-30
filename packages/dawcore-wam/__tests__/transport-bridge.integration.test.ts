@@ -91,9 +91,13 @@ describe('createWamTransportBridge against a real Transport', () => {
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
 
-    // Position 0.9 s: the 200 ms lookahead crosses loopEnd → the scheduler
-    // wraps and the clamped position reads loopStart again.
+    // Position 0.9 s: the 200 ms lookahead crosses loopEnd and the scheduler
+    // wraps, which is not heard yet.
     (ctx as { currentTime: number }).currentTime = 0.4;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    expect(node.scheduleEvents).toHaveBeenCalledTimes(1);
+
+    (ctx as { currentTime: number }).currentTime = 0.525; // heard at 0.5
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     expect(transport.getCurrentTime()).toBeLessThan(0.5);

@@ -1,5 +1,5 @@
 import { clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
+import type { ClipTrack, ClipId, TrackClip, TrackId } from '@waveform-playlist/core';
 import type { DawClipSplitDetail } from '../events';
 
 // ---------------------------------------------------------------------------
@@ -9,7 +9,7 @@ import type { DawClipSplitDetail } from '../events';
 /** Narrow engine contract for split operations. */
 export interface SplitEngineContract {
   getState(): { tracks: readonly ClipTrack[] };
-  splitClip(trackId: string, clipId: string, at: number): void;
+  splitClip(clipId: ClipId, at: number): void;
 }
 
 /** Host interface for splitAtPlayhead. */
@@ -18,13 +18,17 @@ export interface SplitHost {
    * The track to split on: `<daw-editor>` passes its `selectedTrackId`, the
    * one owner of the selection (#971). The engine's own selection is not read.
    */
-  readonly selectedTrackId: string | null;
-  readonly currentTime: number;
-  readonly isPlaying: boolean;
+  readonly selectedTrackId: TrackId | null;
+  /** Where the playhead is drawn and heard, in seconds. */
+  readonly playheadTime: number;
   readonly engine: SplitEngineContract | null;
   dispatchEvent(event: Event): boolean;
-  stop(): void;
-  play(time: number): void;
+  /**
+   * Run the engine's split. A refused one is rethrown; one the playout adapter
+   * threw on after the arrangement made it stands, and the editor reports the
+   * error (`daw-error`, `operation: 'adapter'`).
+   */
+  editPastAdapter(edit: () => void): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -33,44 +37,32 @@ export interface SplitHost {
 
 /**
  * Split the clip under the playhead on the selected track.
- * Stops playback before split and resumes after to avoid duplicate audio
- * from Transport rescheduling during playback.
+ * Playback goes on, its end included, as in the React editor: the adapter
+ * plays the changed track from the position by itself.
  *
- * Returns true if the split occurred and dispatched a daw-clip-split event.
- * Returns false for any guard failure or engine no-op.
+ * Returns true if the split occurred and dispatched a daw-clip-split event,
+ * also when the playout adapter threw after the arrangement made the split
+ * (the error is reported first, through `host.editPastAdapter`).
+ * Returns false for any guard failure, engine no-op or refused split.
  */
 export function splitAtPlayhead(host: SplitHost): boolean {
-  const wasPlaying = host.isPlaying;
-  const time = host.currentTime;
+  const time = host.playheadTime;
 
-  // Check guards before stopping playback — don't interrupt audio for a no-op
   if (!canSplitAtTime(host, time)) return false;
 
-  if (wasPlaying) {
-    host.stop();
-  }
-
-  let result: boolean;
   try {
-    result = performSplit(host, time);
+    return performSplit(host, time);
   } catch (err) {
     console.warn('[dawcore] splitAtPlayhead failed: ' + String(err));
-    result = false;
+    return false;
   }
-
-  // Always resume if was playing — even on failed split, don't leave audio stopped
-  if (wasPlaying) {
-    host.play(time);
-  }
-
-  return result;
 }
 
 // ---------------------------------------------------------------------------
 // Internal
 // ---------------------------------------------------------------------------
 
-/** Pre-flight check — can a split happen at this time without touching playback? */
+/** Pre-flight check — can a split happen at this time? */
 function canSplitAtTime(host: SplitHost, time: number): boolean {
   const { engine } = host;
   if (!engine) return false;
@@ -106,7 +98,8 @@ function performSplit(host: SplitHost, time: number): boolean {
   const originalClipId = clip.id;
   const clipIdsBefore = new Set(track.clips.map((c) => c.id));
 
-  engine.splitClip(selectedTrackId, originalClipId, time);
+  // A refused split is rethrown; one the playout adapter threw on stands (#1227).
+  host.editPastAdapter(() => engine.splitClip(originalClipId, time));
 
   const stateAfter = engine.getState();
   const trackAfter = stateAfter.tracks.find((t) => t.id === selectedTrackId);
@@ -153,7 +146,7 @@ function performSplit(host: SplitHost, time: number): boolean {
  * Finds a clip that strictly contains the given time (seconds), compared on
  * the clip-time grid: a time at a clip's start or end is not inside it.
  */
-function findClipAt(clips: readonly AudioClip[], time: number): AudioClip | undefined {
+function findClipAt(clips: readonly TrackClip[], time: number): TrackClip | undefined {
   const at = clipTimeUnits(time);
   return clips.find((c) => at > clipTimeUnits(c.start) && at < clipEndUnits(c));
 }

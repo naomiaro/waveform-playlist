@@ -1,13 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { loadingClipSpan, waveformDataSeconds } from '../loadingClipSpan';
 import { clipTimeUnits } from '../clipTime';
-import type { LoadingClip, WaveformDataObject } from '../types/clip';
+import type { LoadingAudioClip, WaveformDataObject } from '../types/clip';
 
 function peaks(durationSeconds: number, sampleRate = 44100): WaveformDataObject {
   return { sample_rate: sampleRate, duration: durationSeconds } as unknown as WaveformDataObject;
 }
 
-function loading(fields: Partial<LoadingClip>): LoadingClip {
+function loading(fields: Partial<LoadingAudioClip>): LoadingAudioClip {
   return { id: 'x', src: 'x.mp3', ...fields };
 }
 
@@ -103,7 +103,7 @@ describe('loadingClipSpan', () => {
   });
 
   // The engine makes the loaded clip with `start ?? 0` and `offset ?? 0`
-  // (`resolveLoadingClip`); the span is where that clip will lie.
+  // (`resolveLoadingAudioClip`); the span is where that clip will lie.
   it('a null start or offset (plain JavaScript, JSON) is a time not given', () => {
     const noStart = loading({ duration: 1 });
     (noStart as { start: unknown }).start = null;
@@ -117,7 +117,7 @@ describe('loadingClipSpan', () => {
     ['a negative start', { start: -1 }],
     ['a NaN start', { start: Number.NaN }],
   ])('%s has no span', (_label, fields) => {
-    expect(loadingClipSpan(loading(fields as Partial<LoadingClip>))).toBeNull();
+    expect(loadingClipSpan(loading(fields as Partial<LoadingAudioClip>))).toBeNull();
   });
 
   // #859 review: with no span at all such a clip was invisible to the entry
@@ -130,7 +130,7 @@ describe('loadingClipSpan', () => {
     ['peaks shorter than the offset', { start: 1, offset: 2, waveformData: peaks(1) }],
     ['a span shorter than one unit of the grid', { start: 1, duration: 1e-9 }],
   ])('%s: the length is unknown, the start is held', (_label, fields) => {
-    expect(loadingClipSpan(loading(fields as Partial<LoadingClip>))).toEqual({
+    expect(loadingClipSpan(loading(fields as Partial<LoadingAudioClip>))).toEqual({
       start: 1,
       end: null,
     });

@@ -13,29 +13,32 @@ import {
   annotationIdAfterChange,
   annotationIndexAfter,
   annotationWidgetAction,
-  changedTickBasedAnnotation,
+  moveAnnotationEdge,
   annotationProblemMessage,
   bindShortcuts,
   matchesKeyBinding,
   remapBindings,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
   updateAnnotationsIfValid,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationEdge,
+  AnnotationEdgeMove,
   AnnotationShortcutAction,
   AnnotationShortcutMap,
   AnnotationStore,
   KeyBinding,
   KeyboardShortcut,
+  TimelineAxis,
 } from '@waveform-playlist/core';
 import {
   useAnnotationTabStopOptional,
-  useAudioSettingsOptional,
-  useZoomOptional,
+  useSongTempoSource,
+  useShortcutsEditor,
+  useTimelineAxisOptional,
 } from '../contexts/providerContexts';
-import { moveAnnotationEnd, moveAnnotationStart } from '../utils/annotationBoundaryKeys';
-import { warnTickBased } from '../utils/annotationTickBased';
+import { warnNoTempo } from '../utils/annotationBeatBased';
 
 const TIME_DELTA = 0.01; // 10ms adjustment per keypress
 
@@ -46,11 +49,19 @@ function itemIdOf(target: EventTarget | null, widget: HTMLElement): string | nul
   return item && widget.contains(item) ? (item.dataset.annotationId ?? null) : null;
 }
 
-/** Focuses the widget's item for `id`; the hook scrolls the views itself. */
-function focusItem(widget: HTMLElement, id: string): void {
+/**
+ * Focuses the widget's item for `id`. The browser scrolls to it, but for a widget
+ * in one of the views (a lane): the hook scrolls those itself.
+ */
+function focusItem(
+  widget: HTMLElement,
+  id: string,
+  views: readonly (HTMLElement | null)[] | undefined
+): void {
+  const preventScroll = views?.some((view) => view?.contains(widget)) ?? false;
   for (const item of widget.querySelectorAll<HTMLElement>('[data-annotation-id]')) {
     if (item.dataset.annotationId === id) {
-      item.focus({ preventScroll: true });
+      item.focus({ preventScroll });
       return;
     }
   }
@@ -80,8 +91,9 @@ interface UseAnnotationKeyboardControlsOptions {
    * Key combinations the app's own shortcuts use. An annotation key leaves a
    * key press that matches one of them alone (it does nothing and does not
    * prevent the default), so the app's shortcut runs in its place. The
-   * shortcuts of a mounted `<KeyboardShortcuts>` (its `additionalShortcuts`,
-   * and Stop while playing) go first without being listed here.
+   * shortcuts of a `<KeyboardShortcuts>` mounted under the same provider (its
+   * `additionalShortcuts`, and Stop while playing or recording) go first without being
+   * listed here.
    */
   reservedBindings?: readonly KeyBinding[];
   /**
@@ -98,7 +110,9 @@ interface UseAnnotationKeyboardControlsOptions {
    * selects into view in each view it is not fully in, as does a call of the
    * returned `scrollToAnnotation`; nothing else scrolls (#824). `null`
    * entries are skipped. Called when it scrolls; the latest function given is
-   * the one called, so an inline one rebuilds nothing.
+   * the one called, so an inline one rebuilds nothing. In a widget outside
+   * these views, or without the option, the browser scrolls to the item a
+   * navigation key focuses, the page included.
    */
   getScrollContainers?: () => readonly (HTMLElement | null)[];
   /**
@@ -109,13 +123,11 @@ interface UseAnnotationKeyboardControlsOptions {
    */
   onPlay?: (annotation: AnnotationData) => void;
   /**
-   * Samples per pixel, for the scroll position. Defaults to the zoom of the
-   * provider above (either provider); pass it when the hook is used outside
-   * one.
+   * Where the annotations are drawn, for the scroll position. Defaults to the axis of
+   * the provider above (`useTimelineAxis()`, either provider); pass it when the hook is
+   * used outside one.
    */
-  samplesPerPixel?: number;
-  /** Sample rate, for the scroll position. Defaults to the provider's. */
-  sampleRate?: number;
+  axis?: TimelineAxis;
 }
 
 /**
@@ -177,26 +189,19 @@ const noSubscription = () => () => {};
 const noAnnotations = () => NO_ANNOTATIONS;
 
 /**
- * A boundary key's write: refused with a warning when the list it would make
- * breaks a rule of the store (#960), as the drag and the annotation controls
- * are, instead of a throw out of the key handler.
+ * A boundary key's write (core's `moveAnnotationEdge`): refused with a warning
+ * when the list it would make breaks a rule of the store (#960), as the drag
+ * and the annotation controls are, instead of a throw out of the key handler.
  */
-function writeOrWarn(
-  store: AnnotationStore | undefined,
-  fn: (current: readonly AnnotationData[]) => readonly AnnotationData[]
-): void {
-  if (!store) return;
-  const refused = { tickBased: null as string | null };
+function moveOrWarn(store: AnnotationStore, move: AnnotationEdgeMove): void {
+  let hasNoTempo = false;
   const problem = updateAnnotationsIfValid(store, (current) => {
-    const next = fn(current);
-    // A tick-based annotation is not edited here (its seconds follow its ticks).
-    const tickBased = changedTickBasedAnnotation(current, next);
-    if (tickBased === null) return next;
-    refused.tickBased = tickBased;
-    return current;
+    const next = moveAnnotationEdge(current, move);
+    hasNoTempo = next === null;
+    return next ?? current;
   });
-  if (refused.tickBased !== null) {
-    warnTickBased(refused.tickBased);
+  if (hasNoTempo) {
+    warnNoTempo(move.id);
     return;
   }
   if (!problem) return;
@@ -216,8 +221,7 @@ export function useAnnotationKeyboardControls({
   shortcuts: shortcutMap,
   getScrollContainers,
   onPlay,
-  samplesPerPixel: samplesPerPixelProp,
-  sampleRate: sampleRateProp,
+  axis: axisProp,
 }: UseAnnotationKeyboardControlsOptions) {
   // Called on every render, with a stand-in when there is no store.
   // Wrapped, so a store whose methods use `this` keeps working.
@@ -234,14 +238,9 @@ export function useAnnotationKeyboardControls({
   const stored = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const annotations = stored;
 
-  // The scroll position needs samplesPerPixel/sampleRate. Prefer explicit
-  // options; otherwise read them from the provider's contexts (either
-  // provider renders them). The optional readers
-  // return null instead of throwing, so this hook is safe outside a provider.
-  const audioSettings = useAudioSettingsOptional();
-  const zoom = useZoomOptional();
-  const samplesPerPixel = samplesPerPixelProp ?? zoom?.samplesPerPixel;
-  const sampleRate = sampleRateProp ?? audioSettings?.sampleRate;
+  // The optional reader returns null instead of throwing: safe outside a provider.
+  const providerAxis = useTimelineAxisOptional();
+  const axis = axisProp ?? providerAxis;
 
   const activeIndex = useMemo(() => {
     if (!activeAnnotationId) return -1;
@@ -259,13 +258,13 @@ export function useAnnotationKeyboardControls({
   const scrollToAnnotation = useCallback(
     (annotationId: string) => {
       const containers = getScrollContainersRef.current?.();
-      if (!containers || !samplesPerPixel || !sampleRate) return;
+      if (!containers || !axis) return;
 
       const annotation = annotations.find((a) => a.id === annotationId);
       if (!annotation) return;
 
-      const startPixel = (annotation.start * sampleRate) / samplesPerPixel;
-      const endPixel = (annotation.end * sampleRate) / samplesPerPixel;
+      const startPixel = axis.pixelAtSeconds(annotation.start);
+      const endPixel = axis.pixelAtSeconds(annotation.end);
       const annotationCenter = (startPixel + endPixel) / 2;
 
       for (const container of containers) {
@@ -281,30 +280,20 @@ export function useAnnotationKeyboardControls({
         }
       }
     },
-    [annotations, samplesPerPixel, sampleRate]
+    [annotations, axis]
   );
 
-  const moveStartBoundary = useCallback(
-    (delta: number) => {
-      writeOrWarn(store, (current) => {
-        const index = current.findIndex((a) => a.id === activeAnnotationId);
-        return index < 0 ? current : moveAnnotationStart(current, index, delta, { linkEndpoints });
-      });
+  const songTempo = useSongTempoSource();
+  const moveBoundary = useCallback(
+    (edge: AnnotationEdge, by: number) => {
+      if (!store || activeAnnotationId === null) return;
+      const tempo = songTempo?.() ?? null;
+      moveOrWarn(store, { id: activeAnnotationId, edge, by, tempo, linkEndpoints, duration });
     },
-    [store, activeAnnotationId, linkEndpoints]
+    [store, songTempo, activeAnnotationId, duration, linkEndpoints]
   );
-
-  const moveEndBoundary = useCallback(
-    (delta: number) => {
-      writeOrWarn(store, (current) => {
-        const index = current.findIndex((a) => a.id === activeAnnotationId);
-        return index < 0
-          ? current
-          : moveAnnotationEnd(current, index, delta, { linkEndpoints, duration });
-      });
-    },
-    [store, activeAnnotationId, duration, linkEndpoints]
-  );
+  const moveStartBoundary = useCallback((by: number) => moveBoundary('start', by), [moveBoundary]);
+  const moveEndBoundary = useCallback((by: number) => moveBoundary('end', by), [moveBoundary]);
 
   // Navigation: select an annotation and scroll it into view. The scroll is
   // made here, by the key, and not by an effect on `activeAnnotationId`,
@@ -459,7 +448,7 @@ export function useAnnotationKeyboardControls({
     const request = focusRequestRef.current;
     if (!request || request.id !== tabStopId) return;
     focusRequestRef.current = null;
-    focusItem(request.widget, request.id);
+    focusItem(request.widget, request.id, getScrollContainersRef.current?.());
   }, [tabStopId]);
 
   const runWidgetAction = useCallback(
@@ -475,7 +464,7 @@ export function useAnnotationKeyboardControls({
         const id = annotations[next].id;
         if (widget && id === tabStopId) {
           focusRequestRef.current = null;
-          focusItem(widget, id);
+          focusItem(widget, id, getScrollContainersRef.current?.());
         } else {
           focusRequestRef.current = widget ? { widget, id } : null;
         }
@@ -520,14 +509,15 @@ export function useAnnotationKeyboardControls({
     ]
   );
 
-  // The widget's key handler. The app's shortcuts (`reservedBindings`, a
-  // mounted <KeyboardShortcuts>'s own) and Stop while playing go first; an
-  // Escape that cancelled a drag does nothing else.
+  // The widget's key handler. The app's shortcuts (`reservedBindings`, those
+  // of a <KeyboardShortcuts> under the same provider, #1170) and Stop while
+  // playing go first; an Escape that cancelled a drag does nothing else.
+  const editor = useShortcutsEditor();
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement> | KeyboardEvent) => {
       const native = 'nativeEvent' in event ? event.nativeEvent : event;
       if (native.key === 'Escape' && native.defaultPrevented) return;
-      if (takenBeforeAnnotationKeys(native)) return;
+      if (takenByShortcutsFirst(editor, native)) return;
       if (reservedBindings.some((binding) => matchesKeyBinding(native, binding))) return;
       // The key acts from the item it was pressed on, as in dawcore: that is
       // the Tab stop, except for a box focused by a press on its edge handle.
@@ -538,21 +528,19 @@ export function useAnnotationKeyboardControls({
       const index = pressedIndex >= 0 ? pressedIndex : tabStopIndex;
       const selected = index >= 0 && index === activeIndex;
       const action = annotationWidgetAction(native, bindings, {
-        count: annotations.length,
+        // Nothing to select with: the keys that select are left alone.
+        count: onActiveAnnotationChange ? annotations.length : 0,
         index,
         selected,
         editable,
       });
       if (action === null) return;
-      if (action !== 'playActive' && action !== 'clearSelection' && !onActiveAnnotationChange) {
-        // Nothing to select with: leave the key alone.
-        if (annotationIndexAfter(action, annotations.length, index, selected) !== null) return;
-      }
       event.preventDefault();
       event.stopPropagation();
       runWidgetAction(action, widget, index, selected);
     },
     [
+      editor,
       reservedBindings,
       bindings,
       annotations,
@@ -622,7 +610,7 @@ export function useAnnotationKeyboardControls({
     const request = changeFocusRef.current;
     if (!request) return;
     changeFocusRef.current = null;
-    focusItem(request.widget, request.id);
+    focusItem(request.widget, request.id, getScrollContainersRef.current?.());
   });
   useLayoutEffect(() => {
     if (!store) return;

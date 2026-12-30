@@ -1,13 +1,15 @@
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawGridElement } from '../elements/daw-grid';
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { evenBars } from './helpers/even-bars';
 
 beforeAll(async () => {
   // Register all elements before template cloning (happy-dom 20 upgrades
   // cloned elements only if the class is defined first).
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-ruler');
   await import('../elements/daw-grid');
@@ -61,10 +63,9 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -75,7 +76,7 @@ function makeMockAdapter() {
   };
 }
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 /** The editor's private members these tests read. */
 interface EditorProbe {
@@ -123,15 +124,15 @@ describe('<daw-editor> grid', () => {
     expect(grid).not.toBeNull();
     expect(grid.scaleMode).toBe('temporal');
     expect(grid.length).toBe(probe(editor)._totalWidth);
-    expect(grid.samplesPerPixel).toBe(editor.samplesPerPixel);
-    expect(grid.sampleRate).toBe(editor.effectiveSampleRate);
+    expect(grid.axis.samplesPerPixel).toBe(editor.samplesPerPixel);
+    expect(grid.axis.sampleRate).toBe(editor.effectiveSampleRate);
     expect(timelineOf(editor).classList.contains('grid-drawn')).toBe(true);
     editor.remove();
   });
 
   it('renders <daw-grid> with grid in beats mode', async () => {
     const editor = await makeEditor(1, { grid: '' });
-    editor.scaleMode = 'beats';
+    Object.assign(editor, evenBars());
     await editor.updateComplete;
     expect(gridOf(editor)!.scaleMode).toBe('beats');
     expect(timelineOf(editor).classList.contains('grid-drawn')).toBe(true);

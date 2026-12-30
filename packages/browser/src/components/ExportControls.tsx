@@ -1,4 +1,5 @@
 import React from 'react';
+import { ignoreHeldEnter, type ExportChannels, type TrackId } from '@waveform-playlist/core';
 import { BaseControlButton, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { useTimeline, useMixer } from '../contexts/providerContexts';
 import {
@@ -20,11 +21,25 @@ export interface ExportWavButtonProps {
   filename?: string;
   /**
    * The id of the one track to export. Left out, the mix of the audible tracks
-   * is exported (two channels when any of them is stereo, else one). Given,
-   * that track alone, as it sounds on its own: its mute and the other tracks'
-   * solo are ignored, and the master chain (`effectsFunction`) applies too.
+   * is exported. Given, that track alone, as it sounds on its own: its mute
+   * and the other tracks' solo are ignored, and the master chain
+   * (`effectsFunction`) applies too.
    */
-  trackId?: string;
+  trackId?: TrackId;
+  /**
+   * Channels of the file: 2, or 1 for the mix of both sides,
+   * (left + right) / 2. Any other value fails the export (`onExportError`).
+   * @default 2
+   */
+  channels?: ExportChannels;
+  /**
+   * Length of the file in seconds, exactly, for example the mix's for one
+   * track. A value that is not a finite number above 0 fails the export
+   * (`onExportError`).
+   * @default to the end of the content, and with effects on until their tail
+   * is quiet, at most 60 s
+   */
+  duration?: number;
   /** Bit depth: 16 or 32 */
   bitDepth?: 16 | 32;
   /**
@@ -37,9 +52,15 @@ export interface ExportWavButtonProps {
    * Optional function to create offline track effects.
    * Takes a trackId and returns an offline effects function for that track.
    */
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined;
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined;
   /** CSS class name */
   className?: string;
+  /**
+   * Callback when an export starts, before it renders: a page can clear the
+   * outcome of the previous export here. A throw from it is the app's own
+   * error, an unhandled rejection, and no export starts.
+   */
+  onExportStart?: () => void;
   /** Callback when export completes */
   onExportComplete?: (blob: Blob) => void;
   /**
@@ -55,10 +76,13 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   exportingLabel = 'Exporting WAV…',
   filename = 'export',
   trackId,
+  channels,
+  duration,
   bitDepth = 16,
   effectsFunction,
   createOfflineTrackEffects,
   className,
+  onExportStart,
   onExportComplete,
   onExportError,
 }) => {
@@ -67,11 +91,15 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
   const { exportWav, isExporting } = useExportWav();
 
   const handleExport = async () => {
+    // Outside the try, as onExportComplete: a throw from it is not a failed export.
+    onExportStart?.();
     let result: ExportResult;
     try {
       result = await exportWav(tracks, trackStates, {
         filename,
         trackId,
+        channels,
+        duration,
         bitDepth,
         effectsFunction,
         createOfflineTrackEffects,
@@ -99,10 +127,12 @@ export const ExportWavButton: React.FC<ExportWavButtonProps> = ({
 
   return (
     // Unavailable while exporting or with no tracks: `aria-disabled`, so it
-    // keeps focus; a press is ignored and its click stops here (#726).
+    // keeps focus; a press is ignored and its click stops here (#726). A held
+    // Enter exports once: a quick export is over before the next repeat.
     <BaseControlButton
       ref={stopUnavailableClicks}
       onClick={handleExport}
+      onKeyDown={ignoreHeldEnter}
       aria-disabled={isExporting || tracks.length === 0 || undefined}
       className={className}
     >

@@ -11,10 +11,11 @@ export interface AnnotationData {
   end: number;
   lines: string[];
   language?: string;
-  /** Musical position (ticks). Authoritative when BOTH tick fields are set —
-   * start/end seconds are then a derived cache (clip startTick pattern). */
-  startTick?: number;
-  endTick?: number;
+  /** Musical position, in quarter notes from 0. Authoritative when BOTH are set —
+   * start/end seconds are then a derived cache (as a clip's `startBeat`), which
+   * follows the tempo in both editors (`createAnnotationSecondsSweep`). */
+  startBeat?: number;
+  endBeat?: number;
 }
 
 /**
@@ -52,6 +53,12 @@ export interface AnnotationAction {
     annotations: AnnotationData[],
     opts: AnnotationActionOptions
   ) => void;
+  /**
+   * An Enter held on the button runs the action again and again, for one that
+   * is a step (a little longer, a little shorter). Default `false`: one press
+   * runs it once, however long the key is held.
+   */
+  repeats?: boolean;
 }
 
 /**
@@ -62,7 +69,7 @@ export interface RenderAnnotationItemProps {
   index: number;
   /** The annotation is the selected one. */
   isActive: boolean;
-  /** The playhead is in the annotation while playing (kept on pause). */
+  /** The playhead is in the annotation while playing (on pause: the cursor is). */
   isPlaying: boolean;
   onClick: () => void;
   /** The list's own formatter, `formatAnnotationTime`: `m:ss.mmm`, `h:mm:ss.mmm` from an hour. */

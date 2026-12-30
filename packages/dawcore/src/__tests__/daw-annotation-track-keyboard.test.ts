@@ -237,8 +237,9 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
       editor = document.createElement('daw-editor');
       document.body.appendChild(editor);
       editor.appendChild(track);
+      // playActive's play of the annotation (#1082).
       play = vi.fn().mockResolvedValue(undefined);
-      (editor as unknown as { play: unknown }).play = play;
+      (editor as unknown as { _playAnnotation: unknown })._playAnnotation = play;
       await settle();
     });
 
@@ -247,13 +248,19 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     it('selects an unselected annotation and plays it', () => {
       cell(1).dispatchEvent(key('Enter'));
       expect(track.activeAnnotationId).toBe('b');
-      expect(play).toHaveBeenCalledWith(2, 4);
+      expect(play).toHaveBeenCalledWith(
+        track,
+        expect.objectContaining({ id: 'b', start: 2, end: 4 })
+      );
     });
 
     it('plays the selected one', () => {
       track.activeAnnotationId = 'c';
       cell(2).dispatchEvent(key('Enter'));
-      expect(play).toHaveBeenCalledWith(4, 6);
+      expect(play).toHaveBeenCalledWith(
+        track,
+        expect.objectContaining({ id: 'c', start: 4, end: 6 })
+      );
     });
   });
 
@@ -273,6 +280,17 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
       expect(track.annotations[1].start).toBeCloseTo(2.01);
       cell(1).dispatchEvent(key('['));
       expect(track.annotations[1].start).toBeCloseTo(2.0);
+    });
+
+    it('that are held do nothing more once editable is off', () => {
+      track.editable = true;
+      track.activeAnnotationId = 'b';
+      cell(1).dispatchEvent(key(']'));
+      track.editable = false;
+      const repeat = key(']');
+      cell(1).dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).toBe(false);
+      expect(track.annotations[1].start).toBeCloseTo(2.01);
     });
 
     it('need a selection', () => {
@@ -596,17 +614,20 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
 
   describe('<daw-keyboard-shortcuts> takes its keys first', () => {
     let shortcuts: HTMLElement & { customShortcuts: unknown[] };
+    let host: HTMLElement;
 
-    beforeEach(() => {
-      // Outside an editor it warns that the presets are inactive; the custom
-      // shortcuts still run.
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
+    beforeEach(async () => {
+      // The track and the shortcuts are of one editor (#1170). This file never
+      // defines <daw-editor>, so it is a plain element: the checks belong to
+      // it all the same, and the presets wait for its definition.
       shortcuts = document.createElement('daw-keyboard-shortcuts') as typeof shortcuts;
+      host = document.createElement('daw-editor');
+      document.body.appendChild(host);
+      host.appendChild(track);
+      await settle();
     });
 
-    // Its "takes first" check is in core's page-wide set while it is
-    // connected: removing it unregisters it, so no test leaks into the next.
-    afterEach(() => shortcuts.remove());
+    afterEach(() => host.remove());
 
     it("the page's own shortcut on ArrowDown and Escape runs in its place, and the selection stays", () => {
       const down = vi.fn();
@@ -615,7 +636,7 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
         { key: 'ArrowDown', action: down },
         { key: 'Escape', action: escape },
       ];
-      document.body.appendChild(shortcuts);
+      host.appendChild(shortcuts);
       track.activeAnnotationId = 'a';
 
       cell(0).dispatchEvent(key('ArrowDown'));
@@ -630,7 +651,7 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     it('only the combination the page bound: Shift+ArrowDown bound, ArrowDown still selects', () => {
       const down = vi.fn();
       shortcuts.customShortcuts = [{ key: 'ArrowDown', shiftKey: true, action: down }];
-      document.body.appendChild(shortcuts);
+      host.appendChild(shortcuts);
       track.activeAnnotationId = 'a';
       cell(0).dispatchEvent(key('ArrowDown'));
       expect(down).not.toHaveBeenCalled();
@@ -639,7 +660,7 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
 
     it('the annotation key is back when the shortcuts element disconnects', () => {
       shortcuts.customShortcuts = [{ key: 'ArrowDown', action: vi.fn() }];
-      document.body.appendChild(shortcuts);
+      host.appendChild(shortcuts);
       shortcuts.remove();
       track.activeAnnotationId = 'a';
       cell(0).dispatchEvent(key('ArrowDown'));
@@ -647,13 +668,17 @@ describe('<daw-annotation-list> keys (the grid widget)', () => {
     });
 
     describe('Stop while playing comes before the annotation keys', () => {
-      let editor: { isPlaying: boolean; stop: ReturnType<typeof vi.fn> };
+      let editor: {
+        isPlaying: boolean;
+        stop: ReturnType<typeof vi.fn>;
+        arrangement: { takes: unknown[] };
+      };
       const withEditor = (
         playing: boolean,
         props: Record<string, unknown> = { playback: true }
       ) => {
-        editor = { isPlaying: playing, stop: vi.fn() };
-        document.body.appendChild(shortcuts);
+        editor = { isPlaying: playing, stop: vi.fn(), arrangement: { takes: [] } };
+        host.appendChild(shortcuts);
         Object.assign(shortcuts, props, { _editor: editor, _cachedShortcuts: null });
         track.activeAnnotationId = 'a';
       };

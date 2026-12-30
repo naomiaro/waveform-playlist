@@ -1,12 +1,20 @@
 import styled from 'styled-components';
-import type { RecordingProgressSource } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SELECTED_TRACK_BAR_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_BAR_WIDTH,
+  SELECTED_TRACK_LINE_WIDTH,
+} from '@waveform-playlist/core';
+import type { RecordingProgressSource, TrackId } from '@waveform-playlist/core';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { ClipPeaks } from '../WebAudioProvider';
 
 /** Live recording state for the real-time waveform preview. */
 export interface WaveformRecordingState {
   isRecording: boolean;
   /** Which track is being recorded into. */
-  trackId: string;
+  trackId: TrackId;
   /** Where on the timeline the take started, in samples at the provider's rate (`useAudioSettings().sampleRate`). */
   startSample: number;
   /**
@@ -18,12 +26,6 @@ export interface WaveformRecordingState {
   progress: RecordingProgressSource;
   /** Bit depth of the peak values. */
   bits: 8 | 16;
-  /**
-   * Latency offset (seconds) to skip in the live preview. Absolute replacement
-   * for the auto-computed outputLatency + lookAhead value. Pass the same value
-   * given to useIntegratedRecording so preview and finalized clip match.
-   */
-  latencyOffset?: number;
   /**
    * The take's name, drawn in the preview's header: `useIntegratedRecording`'s
    * `recordingClipName`, the take's name, which the clip is saved with. Trimmed; with no
@@ -47,6 +49,13 @@ export const TracksLayout = styled.div.attrs<{ $height: number }>((props) => ({
 }))<{ $height: number }>`
   position: relative;
 `;
+
+/**
+ * The stacking of the selected track's mark: above the clips (10), below the
+ * selection (60) and the playhead (100). What can have focus at the edge of a
+ * slot goes above it, or the mark covers its focus ring (a clip's ring is inside its box).
+ */
+export const SELECTED_TRACK_MARK_Z_INDEX = 20;
 
 /**
  * Positions one waveform track row from the shared layout map. Positioned
@@ -112,6 +121,42 @@ export const ControlSlot = styled.div.attrs<ControlSlotProps>((props) => ({
   ${(props) =>
     props.$isDragSource &&
     `background: ${props.theme.selectedTrackControlsBackground}; box-shadow: ${DRAG_SOURCE_SHADOW};`}
+`;
+
+interface SelectedTrackMarkProps {
+  /** The controls have the bar; the timeline row has the lines alone. */
+  readonly $place: 'controls' | 'row';
+}
+
+/**
+ * The mark of the selected track (#1116), drawn over its controls slot and
+ * over its timeline row: core's lines along the top and the bottom, and core's
+ * bar at the start of the controls, as `<daw-editor>`'s `.selected-mark`. An
+ * element over the content, not a border of it: it moves nothing, and an
+ * app's panel with a background of its own does not hide it.
+ */
+export const SelectedTrackMark = styled.div.attrs({
+  'aria-hidden': true,
+  'data-selected-track-mark': '',
+})<SelectedTrackMarkProps>`
+  position: absolute;
+  inset: 0;
+  z-index: ${SELECTED_TRACK_MARK_Z_INDEX};
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 0 solid
+    ${(props) =>
+      props.theme.selectedTrackIndicatorColor || defaultTheme.selectedTrackIndicatorColor};
+  border-top-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  border-bottom-width: ${SELECTED_TRACK_LINE_WIDTH}px;
+  ${(props) => props.$place === 'controls' && `border-left-width: ${SELECTED_TRACK_BAR_WIDTH}px;`}
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border-color: ${FORCED_SYSTEM_COLORS.selectedTrack};
+    ${(props) =>
+      props.$place === 'controls' && `border-left-width: ${FORCED_SELECTED_TRACK_BAR_WIDTH}px;`}
+  }
 `;
 
 /**

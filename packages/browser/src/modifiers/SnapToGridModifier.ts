@@ -4,6 +4,8 @@ import {
   type DragDropManager,
   type DragOperation,
 } from '@dnd-kit/abstract';
+import type { TimelineAxis } from '@waveform-playlist/core';
+import { pixelsMoved, samplesMoved } from '../utils/axisSamples';
 
 export interface SnapToGridOptions {
   /**
@@ -16,7 +18,8 @@ export interface SnapToGridOptions {
    * not rebuilt on every render.
    */
   snap: (samplePosition: number) => number;
-  samplesPerPixel: number;
+  /** Where the clips are drawn: what `useTimelineAxis()` returns. */
+  axis: TimelineAxis;
 }
 
 /**
@@ -31,6 +34,8 @@ export class SnapToGridModifier extends Modifier<
   DragDropManager<any, any>,
   SnapToGridOptions
 > {
+  private warnedMissing = false;
+
   apply(operation: DragOperation): { x: number; y: number } {
     const { transform, source } = operation;
 
@@ -43,17 +48,32 @@ export class SnapToGridModifier extends Modifier<
     };
     if (boundary) return transform;
 
-    const { snap, samplesPerPixel } = this.options;
+    // A pointer at its press moves nothing: a clip that is off the grid and is
+    // only held (a finger's hold starts the drag with no move) stays there.
+    if (transform.x === 0) return { x: 0, y: 0 };
+
+    const { snap, axis } = this.options;
+    // As ClipCollisionModifier: the drag is left alone, and it is said once.
+    if (typeof axis?.pixelAtSeconds !== 'function') {
+      if (!this.warnedMissing) {
+        this.warnedMissing = true;
+        console.warn(
+          '[waveform-playlist] SnapToGridModifier needs an `axis` option (useTimelineAxis()): it says ' +
+            'where the clips are drawn. The drag does not snap while it is missing.'
+        );
+      }
+      return transform;
+    }
 
     // Snap the absolute position (not just the delta) so clips land exactly
     // on grid lines even if they started off-grid.
     if (startSample !== undefined) {
-      const snapped = snap(startSample + transform.x * samplesPerPixel);
-      return { x: (snapped - startSample) / samplesPerPixel, y: 0 };
+      const snapped = snap(startSample + samplesMoved(axis, startSample, transform.x));
+      return { x: pixelsMoved(axis, startSample, snapped - startSample), y: 0 };
     }
 
     // Fallback: snap delta (no startSample available)
-    return { x: snap(transform.x * samplesPerPixel) / samplesPerPixel, y: 0 };
+    return { x: pixelsMoved(axis, 0, snap(samplesMoved(axis, 0, transform.x))), y: 0 };
   }
 
   static configure = configurator(SnapToGridModifier);

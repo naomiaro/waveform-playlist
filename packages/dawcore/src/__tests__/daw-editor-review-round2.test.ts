@@ -25,7 +25,8 @@ beforeAll(async () => {
   };
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 afterAll(() => {
   proto.attachInternals = original;
@@ -62,7 +63,7 @@ async function mount(html: string): Promise<Editor> {
 }
 const three = () =>
   mount(
-    '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>' +
+    '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>' +
       '<daw-track name="B"></daw-track><daw-track name="C"></daw-track>'
   );
 
@@ -78,7 +79,7 @@ async function detachedLate(): Promise<{ ed: Editor; own: Arrangement; late: El;
   const own: Arrangement = ed.arrangement;
   const late: El = document.createElement('daw-track');
   late.setAttribute('name', 'Late');
-  late.innerHTML = '<daw-clip src="/b.wav"></daw-clip>';
+  late.innerHTML = '<daw-audio-clip src="/b.wav"></daw-audio-clip>';
   ed.appendChild(late);
   await tick(3);
   await settle(ed);
@@ -86,7 +87,7 @@ async function detachedLate(): Promise<{ ed: Editor; own: Arrangement; late: El;
   await tick(2);
   expect(isDetached(late)).toBe(true);
   expect(own.canUndo).toBe(true);
-  return { ed, own, late, clip: late.querySelector('daw-clip') };
+  return { ed, own, late, clip: late.querySelector('daw-audio-clip') };
 }
 
 describe('review round 2 of #848 PR 3', () => {
@@ -94,7 +95,7 @@ describe('review round 2 of #848 PR 3', () => {
     const ed = await three();
     const own: Arrangement = ed.arrangement;
     const [A, B, C] = ed.querySelectorAll('daw-track');
-    const clip: El = A.querySelector('daw-clip');
+    const clip: El = A.querySelector('daw-audio-clip');
     B.appendChild(clip);
     await tick(3);
     own.undo();
@@ -162,11 +163,11 @@ describe('review round 2 of #848 PR 3', () => {
 
   it('L3: editor.tracks lists a clip whose element sits in another track as the element declares it', async () => {
     const ed = await mount(
-      '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat"></daw-clip></daw-track>' +
+      '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat"></daw-audio-clip></daw-track>' +
         '<daw-track name="B"></daw-track>'
     );
     const [A, B] = ed.querySelectorAll('daw-track');
-    const clip: El = A.querySelector('daw-clip');
+    const clip: El = A.querySelector('daw-audio-clip');
     B.appendChild(clip);
     await tick(3);
     ed.undo(); // the clip is in A again; its element stays in B
@@ -181,7 +182,7 @@ describe('review round 2 of #848 PR 3', () => {
     const ed = await three();
     const own: Arrangement = ed.arrangement;
     const [A, B, C] = ed.querySelectorAll('daw-track');
-    const clip: El = A.querySelector('daw-clip');
+    const clip: El = A.querySelector('daw-audio-clip');
     B.appendChild(clip);
     await tick(3);
     // The app takes the clip out: the element in B holds nothing now.
@@ -196,11 +197,11 @@ describe('review round 2 of #848 PR 3', () => {
 
   it('after an Undo of a move, the element removed while the editor is out of the page removes its clip', async () => {
     const ed = await mount(
-      '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track><daw-track name="B"></daw-track>'
+      '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track><daw-track name="B"></daw-track>'
     );
     const own: Arrangement = ed.arrangement;
     const [A, B] = ed.querySelectorAll('daw-track');
-    const clip: El = A.querySelector('daw-clip');
+    const clip: El = A.querySelector('daw-audio-clip');
     B.appendChild(clip);
     await tick(3);
     own.undo(); // the clip is in A again; its element stays in B
@@ -218,7 +219,7 @@ describe('review round 2 of #848 PR 3', () => {
     // the app's removal through the own arrangement detaches it (detachedLate).
     const { ed, own, late } = await detachedLate();
     const A = ed.querySelector('daw-track');
-    const clip: El = A.querySelector('daw-clip');
+    const clip: El = A.querySelector('daw-audio-clip');
     expect(own.getTracks().map((t) => t.name)).not.toContain('Late');
     ed.arrangement = other();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -235,7 +236,7 @@ describe('review round 2 of #848 PR 3', () => {
     expect(where(own, clip.clipId)).toEqual(['A']);
   });
 
-  it('a new <daw-clip> appended to a page track waiting while handed in: no warning, it enters with the track', async () => {
+  it('a new <daw-audio-clip> appended to a page track waiting while handed in: no warning, it enters with the track', async () => {
     const ed = await three();
     const own: Arrangement = ed.arrangement;
     ed.arrangement = other();
@@ -244,7 +245,7 @@ describe('review round 2 of #848 PR 3', () => {
     ed.appendChild(late);
     await tick(3);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const clip: El = document.createElement('daw-clip');
+    const clip: El = document.createElement('daw-audio-clip');
     clip.setAttribute('src', '/c.wav');
     late.appendChild(clip);
     await tick(3);
@@ -255,22 +256,20 @@ describe('review round 2 of #848 PR 3', () => {
     expect(where(own, clip.clipId)).toEqual(['Late']);
   });
 
-  it('an entering track refuses a held clip of the other kind whose element declares its kind', async () => {
+  it('an entering track refuses a held clip of the other kind; it stays where it is', async () => {
     stubFetch({ '/a.wav': 'ok' });
     const ed: Editor = await mountEditor({ before: (e) => stubPeakPipeline(e), html: '' });
     editors.push(ed);
     const m: El = document.createElement('daw-track');
     m.setAttribute('name', 'M');
     m.setAttribute('kind', 'midi');
-    const clip: El = document.createElement('daw-clip');
-    clip.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    const clip: El = document.createElement('daw-midi-clip');
+    clip.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     m.appendChild(clip);
     ed.appendChild(m);
     await settle(ed);
     await tick(3);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    clip.setAttribute('src', '/a.wav'); // the declaration now says audio; the clip is MIDI
-    await tick(3);
     const own: Arrangement = ed.arrangement;
     const errors: unknown[] = [];
     ed.addEventListener('daw-clip-error', (e: CustomEvent) => errors.push(e.detail));
@@ -288,7 +287,7 @@ describe('review round 2 of #848 PR 3', () => {
     const fetchStub = stubFetch({ '/a.wav': 'ok', '/a.dat': 'ok' });
     const ed: Editor = await mountEditor({
       before: (e) => stubPeakPipeline(e),
-      html: '<daw-track name="A"><daw-clip src="/a.wav" peaks-src="/a.dat"></daw-clip></daw-track>',
+      html: '<daw-track name="A"><daw-audio-clip src="/a.wav" peaks-src="/a.dat"></daw-audio-clip></daw-track>',
     });
     editors.push(ed);
     await settle(ed);
@@ -297,7 +296,7 @@ describe('review round 2 of #848 PR 3', () => {
     const datCalls = () =>
       fetchStub.mock.calls.filter(([url]) => String(url).endsWith('/a.dat')).length;
     const before = datCalls();
-    const clip: El = ed.querySelector('daw-clip');
+    const clip: El = ed.querySelector('daw-audio-clip');
     const late: El = document.createElement('daw-track');
     late.setAttribute('name', 'Late');
     ed.appendChild(late);

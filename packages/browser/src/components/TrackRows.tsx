@@ -1,9 +1,11 @@
+import type { ClipId, TrackId } from '@waveform-playlist/core';
 import React, {
   createContext,
   useCallback,
   use,
   useId,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -15,27 +17,32 @@ import {
   SmartGrid,
   SpectrogramLabels,
   defaultTheme,
-  useBeatsAndBars,
   useTheme,
   useWaveformViewInfo,
   waveformColorToCss,
   type WaveformTheme,
 } from '@waveform-playlist/ui-components';
 import {
-  isGridDrawn,
+  mixPeaksToMono,
   recordingPreviewName,
-  resolveRecordingOffsetSamples,
+  latencySamples,
   shownClipName,
+  shownTrackName,
   type Peaks,
   type RenderMode,
   type TrackKind,
+  takeSegments,
   type SpectrogramConfig,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
+import { takeSkip } from '@waveform-playlist/engine';
 import { type ClipPeaks, type TrackClipPeaks } from '../WebAudioProvider';
 import {
-  useEngineRefs,
+  useArrangement,
+  useArrangementOptional,
   useAudioSettings,
-  useZoom,
+  usePeaksOptionsOptional,
+  useTimelineAxis,
   useSelectedRow,
   useUnderMediaElementProvider,
 } from '../contexts/providerContexts';
@@ -51,10 +58,14 @@ import {
   useWaveformExtent,
   useWaveformRows,
 } from './waveformLayoutContext';
+import { drawsOwnMove, takeZoom } from '../utils/axisSamples';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
+import { useClipDragsOfView } from '../providerInternals/useClipDragsOfView';
+import { FocusAfterClipChange, FollowHeldClip, useClipList, useClipOptionLabel } from './clipList';
 import { usePreviewedClipPeaks } from '../hooks/useTrimPreviewView';
 import { ChannelWithProgress } from './ChannelWithProgress';
 import {
+  SelectedTrackMark,
   TrackRowPositioner,
   TracksLayout,
   getTrackChannelCount,
@@ -73,7 +84,6 @@ type FrequencyScaleFn = (f: number, minF: number, maxF: number) => number;
 interface ClipDisplayValue {
   gainScaledWaveforms: boolean;
   showFades: boolean;
-  selectTrack: (trackIndex: number) => void;
   registerSpectrogramCanvas: SpectrogramIntegration['registerSpectrogramCanvas'] | undefined;
   unregisterSpectrogramCanvas: SpectrogramIntegration['unregisterSpectrogramCanvas'] | undefined;
 }
@@ -82,20 +92,24 @@ const ClipDisplayContext = createContext<ClipDisplayValue | null>(null);
 
 /** What a row uses itself and hands each of its clips. */
 interface RowDisplayOptions {
-  samplesPerPixel: number;
-  sampleRate: number;
+  axis: TimelineAxis;
   showClipHeaders: boolean;
 }
 
 interface ClipViewProps extends RowDisplayOptions {
   clip: ClipPeaks;
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   clipIndex: number;
   isSelected: boolean;
   renderMode: RenderMode;
   /** The clip box's own background, set while the grid is drawn. */
   backgroundColor: string | undefined;
+  /** The clips are a keyboard list (#1113), and this is an option of it. */
+  isOption: boolean;
+  /** This clip is the selected one; `isSelected` is about its track. */
+  isSelectedClip: boolean;
+  isTabStop: boolean;
 }
 
 /**
@@ -117,19 +131,16 @@ const ClipView = React.memo(function ClipView({
   clipIndex,
   isSelected,
   renderMode,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   showClipHeaders,
   backgroundColor,
+  isOption,
+  isSelectedClip,
+  isTabStop,
 }: ClipViewProps) {
   // Always present: a clip is only ever rendered by the tracks part.
-  const {
-    gainScaledWaveforms,
-    showFades,
-    selectTrack,
-    registerSpectrogramCanvas,
-    unregisterSpectrogramCanvas,
-  } = use(ClipDisplayContext) as ClipDisplayValue;
+  const { gainScaledWaveforms, showFades, registerSpectrogramCanvas, unregisterSpectrogramCanvas } =
+    use(ClipDisplayContext) as ClipDisplayValue;
   // Never changes after the view mounts (#803): its canvases register with it.
   const viewIdentity = use(WaveformViewIdentityContext);
   // The header's name, as `<daw-editor>` draws it: the clip's, else its
@@ -138,6 +149,7 @@ const ClipView = React.memo(function ClipView({
   // The one source of both options (#690): set by `ClipInteractionProvider`
   // or `ClipInteractionOptions` above, never passed down as props.
   const { enabled: interactiveClips, touchOptimized } = useClipInteraction();
+  const optionLabel = useClipOptionLabel(committedClip.clipId);
   const clip = usePreviewedClipPeaks(committedClip, trackId);
   const peaksData = clip.peaks;
   const width = peaksData.length;
@@ -145,17 +157,16 @@ const ClipView = React.memo(function ClipView({
   // for its channels to draw: its body shows the clip's extent, also in a
   // view without clip headers. A placeholder drawn from peaks gets none.
   const drawsBody = clip.isPlaceholder && width === 0;
-
-  // Pressing a clip selects its track, except when the press starts a drag.
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('[role="button"][aria-roledescription="draggable"]')) {
-        return;
-      }
-      selectTrack(trackIndex);
-    },
-    [selectTrack, trackIndex]
+  const { startSample, durationSamples, sampleRate = axis.sampleRate } = clip;
+  const sourceSamples = clip.sourceSamples ?? durationSamples;
+  const spectrogramSegments = useMemo(
+    () =>
+      axis.clipSegments(
+        { start: startSample / axis.sampleRate, duration: durationSamples / axis.sampleRate },
+        (seconds) => seconds * sampleRate,
+        sourceSamples
+      ),
+    [axis, startSample, durationSamples, sampleRate, sourceSamples]
   );
 
   return (
@@ -166,18 +177,26 @@ const ClipView = React.memo(function ClipView({
       name={shownClipName(clip.clipName, clip.trackName, untitledTrack)}
       startSample={clip.startSample}
       durationSamples={clip.durationSamples}
-      samplesPerPixel={samplesPerPixel}
+      axis={axis}
       showHeader={showClipHeaders}
       disableHeaderDrag={!interactiveClips}
+      // Over another tempo it has another length: `useClipDragHandlers` previews its move.
+      drawsOwnMove={drawsOwnMove(clip.midiNotes != null, axis)}
       isPlaceholder={clip.isPlaceholder}
       isSelected={isSelected}
       trackId={trackId}
       fadeIn={clip.fadeIn}
       fadeOut={clip.fadeOut}
-      sampleRate={sampleRate}
+      // The gain the player plays the clip at: an exponential fade's shape
+      // depends on it, so its fades are drawn at it (with or without gainScaled).
+      gain={clip.gain}
       showFades={showFades}
       touchOptimized={touchOptimized}
-      onMouseDown={handleMouseDown}
+      option={
+        isOption
+          ? { label: optionLabel, isSelected: isSelectedClip, tabIndex: isTabStop ? 0 : -1 }
+          : undefined
+      }
       backgroundColor={backgroundColor}
     >
       {drawsBody && <ClipPlaceholderBody isSelected={isSelected} />}
@@ -188,23 +207,23 @@ const ClipView = React.memo(function ClipView({
           data={channelPeaks}
           bits={peaksData.bits}
           length={width}
+          lineSamplesPerPixel={peaksData.lineSamplesPerPixel}
+          segments={peaksData.segments}
+          spectrogramSegments={spectrogramSegments}
           isSelected={isSelected}
           gain={gainScaledWaveforms ? (clip.gain ?? 1) : 1}
           clipStartSample={clip.startSample}
           clipDurationSamples={clip.durationSamples}
           renderMode={renderMode}
           midiNotes={clip.midiNotes}
-          clipSampleRate={sampleRate}
-          clipOffsetSeconds={
-            clip.offsetSamples != null ? clip.offsetSamples / (clip.sampleRate || sampleRate) : 0
-          }
+          pixelAtBeat={clip.pixelAtBeat}
           spectrogramClipId={clip.clipId}
           spectrogramOnCanvasRegister={registerSpectrogramCanvas}
           spectrogramOnCanvasUnregister={unregisterSpectrogramCanvas}
           // The range this clip is drawn for (the preview's while a trim of
           // it is dragged): its spectrogram canvases register with it.
           spectrogramOffsetSamples={clip.offsetSamples}
-          spectrogramDurationSamples={clip.sourceSamples ?? clip.durationSamples}
+          spectrogramDurationSamples={sourceSamples}
           spectrogramGetViewNumber={viewIdentity?.getViewNumber}
           spectrogramGetScrollContainer={viewIdentity?.getScrollContainer}
         />
@@ -215,12 +234,11 @@ const ClipView = React.memo(function ClipView({
 
 interface RecordingPreviewClipProps {
   recordingState: WaveformRecordingState;
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   clipIndex: number;
   isSelected: boolean;
-  samplesPerPixel: number;
-  sampleRate: number;
+  axis: TimelineAxis;
   showClipHeaders: boolean;
   mono: boolean;
   /** The clip box's own background, set while the grid is drawn. */
@@ -230,15 +248,12 @@ interface RecordingPreviewClipProps {
 /**
  * The live preview of the take being recorded into a track.
  *
- * Strips leading-silence peaks so the visible preview matches audible content.
- * The recorder runs at real time, but the user's first reaction lands
- * ~outputLatency+lookAhead seconds into the buffer (they hadn't heard the
- * backing track yet). Without this, the playhead — which uses audible time —
- * would appear behind the right edge of the recorded waveform. Mirrors
- * useIntegratedRecording's finalization compensation (shared
- * `resolveRecordingOffsetSamples`) and dawcore's preview-skip pattern.
- * `getLookAhead()` reads from the same engine the playhead's animation loop
- * uses — keeps the two in lockstep.
+ * Leaves out what the take skips at its start: what was captured before the
+ * playback began (a count-in, during which it draws nothing), and the latency
+ * of the playback, which the user heard that much later. Without this, the
+ * playhead, which shows the audible time, would be behind the right edge of
+ * the recorded waveform. The clip skips the same:
+ * `useIntegratedRecording` and `<daw-editor>` read engine's `takeSkip` too.
  */
 const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   recordingState,
@@ -246,13 +261,15 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   trackIndex,
   clipIndex,
   isSelected,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   showClipHeaders,
   mono,
   backgroundColor,
 }) => {
-  const { getLookAhead, getOutputLatency } = useEngineRefs();
+  const arrangement = useArrangement();
+  const { sampleRate } = axis;
+  // The zoom the take's peaks are made for (`useRunningTake`).
+  const samplesPerPixel = takeZoom(axis, usePeaksOptionsOptional()?.zoom ?? axis.samplesPerPixel);
   // `Clip` registers its draggables under the clip id. A generated id is one
   // no clip of the track can have (a literal took over the draggables of a
   // real clip with the same id).
@@ -265,24 +282,50 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
   const progress = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const durationSamples = Math.floor(progress.duration * sampleRate);
 
-  const latencyOffsetSamples = resolveRecordingOffsetSamples({
-    overrideSeconds: recordingState.latencyOffset,
-    outputLatency: getOutputLatency(),
-    lookAhead: getLookAhead(),
-    sampleRate,
-  });
-  const latencyPixels = Math.floor(latencyOffsetSamples / samplesPerPixel);
-  const skipPeakElements = latencyPixels * 2; // each pixel is a min/max pair
-  const previewDuration = Math.max(0, durationSamples - latencyOffsetSamples);
-  const previewChannels = (mono ? progress.peaks.slice(0, 1) : progress.peaks).map(
-    (channelPeaks) =>
-      skipPeakElements > 0 && skipPeakElements < channelPeaks.length
-        ? channelPeaks.subarray(skipPeakElements)
-        : channelPeaks
-  );
+  const skipped = takeSkip(arrangement, trackId);
+  const skippedSamples = latencySamples(skipped, sampleRate);
+  // Pairs per pixel: one, or as many samples as a line has there.
+  const { lineSamplesPerPixel } = progress;
+  // A line's are the take's own samples, which the clip skips the same number of.
+  const takeRate = Math.round((sampleRate * (lineSamplesPerPixel ?? 0)) / samplesPerPixel);
+  const skippedPeaks = lineSamplesPerPixel
+    ? latencySamples(skipped, takeRate)
+    : Math.floor(skippedSamples / samplesPerPixel);
+  const skipPeakElements = skippedPeaks * 2; // each is a min/max pair
+  const previewDuration = Math.max(0, durationSamples - skippedSamples);
+  // Under mono the mix of the take's channels, as it is drawn once it is a clip.
+  const shownPeaks =
+    mono && progress.peaks.length > 1
+      ? [mixPeaksToMono(progress.peaks, recordingState.bits)]
+      : progress.peaks;
+  const previewChannels = shownPeaks.map((channelPeaks) => channelPeaks.subarray(skipPeakElements));
 
-  // Nothing to draw until the first peaks arrive.
-  if (!(progress.peaks[0]?.length > 0)) return null;
+  // Nothing to draw until the first peaks arrive that are not skipped.
+  if (!(previewChannels[0]?.length > 0)) return null;
+
+  const start = recordingState.startSample / sampleRate;
+  // Even bars: stretched to where the clip of the take will be.
+  const isEvenBars = axis.timebase === 'beats';
+  const segments = isEvenBars
+    ? takeSegments(axis, {
+        start,
+        skippedPeaks,
+        ...(lineSamplesPerPixel
+          ? {
+              samples: progress.duration * takeRate,
+              lateSamples: skippedPeaks,
+              rate: takeRate,
+              scale: 1,
+            }
+          : {
+              samples: durationSamples,
+              lateSamples: skippedSamples,
+              rate: sampleRate,
+              scale: samplesPerPixel,
+            }),
+      })
+    : undefined;
+  const boxWidth = axis.clipBox({ start, duration: previewDuration / sampleRate }).width;
 
   return (
     <Clip
@@ -292,7 +335,7 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
       name={recordingPreviewName(recordingState.clipName)}
       startSample={recordingState.startSample}
       durationSamples={previewDuration}
-      samplesPerPixel={samplesPerPixel}
+      axis={axis}
       showHeader={showClipHeaders}
       disableHeaderDrag={true}
       isSelected={isSelected}
@@ -305,7 +348,13 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
           index={chIdx}
           data={channelPeaks}
           bits={recordingState.bits}
-          length={Math.floor(channelPeaks.length / 2)}
+          length={
+            isEvenBars
+              ? boxWidth
+              : Math.ceil(Math.floor(channelPeaks.length / 2) / (lineSamplesPerPixel ?? 1))
+          }
+          lineSamplesPerPixel={lineSamplesPerPixel}
+          segments={segments}
           isSelected={isSelected}
           clipStartSample={recordingState.startSample}
           clipDurationSamples={previewDuration}
@@ -316,13 +365,15 @@ const RecordingPreviewClip: React.FC<RecordingPreviewClipProps> = ({
 };
 
 interface TrackRowProps extends RowDisplayOptions {
-  trackId: string;
+  trackId: TrackId;
   trackIndex: number;
   trackClipPeaks: TrackClipPeaks;
   top: number;
   animate: boolean;
   width: number;
   isSelected: boolean;
+  /** Draws the mark of the selected track. Not in a view with one track that is always selected. */
+  isMarked: boolean;
   isDragSource: boolean;
   /** Audio or MIDI: a MIDI track is drawn as a piano roll. */
   kind: TrackKind;
@@ -337,6 +388,11 @@ interface TrackRowProps extends RowDisplayOptions {
   frequencyScaleFn: FrequencyScaleFn | undefined;
   /** The grid is drawn under the rows: the row is transparent so its lines show. */
   gridDrawn: boolean;
+  /** The track's spoken name while its clips are options of the list; else undefined. */
+  clipGroupLabel: string | undefined;
+  /** The selected clip and the list's Tab stop, when they are on this track. */
+  selectedClipId: ClipId | null;
+  tabStopClipId: ClipId | null;
 }
 
 /**
@@ -354,6 +410,7 @@ const TrackRow = React.memo(function TrackRow({
   animate,
   width,
   isSelected,
+  isMarked,
   isDragSource,
   kind,
   renderMode,
@@ -363,16 +420,29 @@ const TrackRow = React.memo(function TrackRow({
   recordingState,
   spectrogramConfig,
   frequencyScaleFn,
-  samplesPerPixel,
-  sampleRate,
+  axis,
   showClipHeaders,
   gridDrawn,
+  clipGroupLabel,
+  selectedClipId,
+  tabStopClipId,
 }: TrackRowProps) {
+  const isClipGroup = clipGroupLabel !== undefined;
+  // A list is read in the order of the page, which is then the timeline's. The
+  // index stays the clip's own: a drag names the clip by it.
+  const clips = trackClipPeaks.map((clip, clipIndex) => ({ clip, clipIndex }));
+  if (isClipGroup) clips.sort((a, b) => a.clip.startSample - b.clip.startSample);
   const theme = useTheme() as WaveformTheme;
   const rowColor =
     kind === 'midi'
-      ? theme.pianoRollBackgroundColor || '#1a1a2e'
+      ? theme.pianoRollBackgroundColor || defaultTheme.pianoRollBackgroundColor
       : waveformColorToCss(theme.waveOutlineColor);
+  // A MIDI track's row takes the selected piano roll's background, so the row
+  // beside a clip looks like the clip.
+  const selectedRowColor =
+    kind === 'midi'
+      ? theme.pianoRollSelectedBackgroundColor || defaultTheme.pianoRollSelectedBackgroundColor
+      : undefined;
   // Over the grid a row has no background of its own, and the selected one a
   // tint the lines show through. Its clips stay solid: each clip box takes
   // what the row would show without the grid (`Track`'s own choice for a
@@ -380,10 +450,10 @@ const TrackRow = React.memo(function TrackRow({
   const backgroundColor = gridDrawn ? 'transparent' : rowColor;
   const selectedBackgroundColor = gridDrawn
     ? (theme.gridSelectedTrackBackground ?? defaultTheme.gridSelectedTrackBackground)
-    : undefined;
+    : selectedRowColor;
   const clipBackgroundColor = gridDrawn
     ? isSelected
-      ? theme.selectedTrackBackground || rowColor
+      ? selectedRowColor || theme.selectedTrackBackground || rowColor
       : rowColor
     : undefined;
 
@@ -396,6 +466,8 @@ const TrackRow = React.memo(function TrackRow({
       data-track-kind={kind}
       data-selected={isSelected ? 'true' : undefined}
       data-track-drag-source={isDragSource ? 'true' : undefined}
+      role={isClipGroup ? 'group' : undefined}
+      aria-label={clipGroupLabel}
     >
       <TrackComponent
         numChannels={numChannels}
@@ -412,14 +484,14 @@ const TrackRow = React.memo(function TrackRow({
             numChannels={numChannels}
             frequencyScaleFn={frequencyScaleFn}
             minFrequency={spectrogramConfig.minFrequency ?? 0}
-            maxFrequency={spectrogramConfig.maxFrequency ?? sampleRate / 2}
+            maxFrequency={spectrogramConfig.maxFrequency ?? axis.sampleRate / 2}
             labelsColor={spectrogramConfig.labelsColor}
             labelsBackground={spectrogramConfig.labelsBackground}
             renderMode={renderMode as 'spectrogram' | 'both'}
             hasClipHeaders={showClipHeaders}
           />
         )}
-        {trackClipPeaks.map((clip, clipIndex) => (
+        {clips.map(({ clip, clipIndex }) => (
           <ClipView
             key={clip.clipId}
             clip={clip}
@@ -428,10 +500,12 @@ const TrackRow = React.memo(function TrackRow({
             clipIndex={clipIndex}
             isSelected={isSelected}
             renderMode={renderMode}
-            samplesPerPixel={samplesPerPixel}
-            sampleRate={sampleRate}
+            axis={axis}
             showClipHeaders={showClipHeaders}
             backgroundColor={clipBackgroundColor}
+            isOption={isClipGroup}
+            isSelectedClip={clip.clipId === selectedClipId}
+            isTabStop={clip.clipId === tabStopClipId}
           />
         ))}
         {recordingState?.isRecording && (
@@ -442,14 +516,14 @@ const TrackRow = React.memo(function TrackRow({
             trackIndex={trackIndex}
             clipIndex={trackClipPeaks.length}
             isSelected={isSelected}
-            samplesPerPixel={samplesPerPixel}
-            sampleRate={sampleRate}
+            axis={axis}
             showClipHeaders={showClipHeaders}
             mono={mono}
             backgroundColor={clipBackgroundColor}
           />
         )}
       </TrackComponent>
+      {isMarked && <SelectedTrackMark $place="row" />}
     </TrackRowPositioner>
   );
 });
@@ -497,7 +571,7 @@ export const WaveformFades: React.FC = () => {
 
 /**
  * Marker: the timeline grid is drawn under the rows, at the ruler's ticks (the
- * beats in beats mode, where it needs a tempo). The rows are transparent over
+ * beats in beats mode). The rows are transparent over
  * it. Nothing under `MediaElementProvider`, whose one clip fills the row.
  * Renders nothing itself.
  */
@@ -582,6 +656,12 @@ export interface WaveformTracksProps {
   /** Draw each clip's waveform scaled by its gain. */
   gainScaled?: boolean;
   /**
+   * The spoken name of the list of clips (#1113), which is there while clips can
+   * be dragged. Default: `Clips` (core's `DEFAULT_CLIP_LIST_LABEL`); an empty or
+   * blank text keeps it.
+   */
+  clipLabel?: string;
+  /**
    * `WaveformClipHeaders`, `WaveformFades`, `WaveformRecordingPreview`: markers that
    * switch a per-clip part on; `WaveformGrid`: the timeline grid under the rows.
    * Nothing else is rendered from here.
@@ -606,18 +686,21 @@ export interface WaveformTracksProps {
  * rows below are memoized and get primitives, stable callbacks and the
  * identity-stable pieces of the peaks.
  */
-export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = false, children }) => {
+export const WaveformTracks: React.FC<WaveformTracksProps> = ({
+  gainScaled = false,
+  clipLabel,
+  children,
+}) => {
   const rows = useWaveformRows('The tracks');
   const { tracksFullWidth: width, displayDuration } = useWaveformExtent('The tracks');
   const { selectedTrackId } = useSelectedRow();
-  const { sampleRate, mono } = useAudioSettings();
+  const { mono } = useAudioSettings();
   // Published by the root from `<WaveformViewOptions>` (#689).
   const { waveHeight } = useWaveformViewInfo();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const spectrogram = use(SpectrogramIntegrationContext);
   const rootSeesRecordingPreview = use(RootSeesRecordingPreviewContext);
   const emptyTracksHeight = use(EmptyTracksHeightContext);
-  const beats = useBeatsAndBars();
   const underMediaElement = useUnderMediaElementProvider();
   const scanned = scanTracksParts(children);
   const { showFades, recordingState } = scanned;
@@ -670,31 +753,37 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
       // No `process` (no bundler): a production page.
     }
   }
-  // Time mode without a BeatsAndBarsProvider: the grid follows the time ruler.
-  const gridDrawn = isGridDrawn({
-    requested: scanned.showGrid && !underMediaElement,
-    scaleMode: beats?.scaleMode ?? 'temporal',
-    hasTempo: beats?.hasTempo ?? false,
-  });
+  const clipList = useClipList(peaksDataArray, clipLabel);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useClipDragsOfView(listRef, useClipInteraction().enabled);
+  const untitledTrack = use(UntitledTrackContext);
+  const listedTracks = useArrangementOptional()?.getTracks();
+
+  const gridDrawn = scanned.showGrid && !underMediaElement;
   // The empty tracks area has a height of its own, grid or not.
   const layoutHeight = rowList.length > 0 ? trackLayout.totalHeight : emptyTracksHeight;
-  const { selectTrack } = rows;
   const registerSpectrogramCanvas = spectrogram?.registerSpectrogramCanvas;
   const unregisterSpectrogramCanvas = spectrogram?.unregisterSpectrogramCanvas;
   const clipDisplay = useMemo<ClipDisplayValue>(
     () => ({
       gainScaledWaveforms: gainScaled,
       showFades,
-      selectTrack,
       registerSpectrogramCanvas,
       unregisterSpectrogramCanvas,
     }),
-    [gainScaled, showFades, selectTrack, registerSpectrogramCanvas, unregisterSpectrogramCanvas]
+    [gainScaled, showFades, registerSpectrogramCanvas, unregisterSpectrogramCanvas]
   );
 
   return (
     <ClipDisplayContext value={clipDisplay}>
-      <TracksLayout $height={layoutHeight} data-waveform-tracks="">
+      <TracksLayout
+        ref={listRef}
+        $height={layoutHeight}
+        data-waveform-tracks=""
+        {...clipList.props}
+      >
+        <FocusAfterClipChange rows={clipList.rows} listRef={listRef} />
+        <FollowHeldClip listRef={listRef} />
         {gridDrawn && (
           <SmartGrid durationMs={displayDuration * 1000} width={width} height={layoutHeight} />
         )}
@@ -706,6 +795,14 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
             recordingState?.isRecording === true && recordingState.trackId === track.id;
           const recordingChannels = isRecordingTrack ? recordingChannelCount : 0;
           const helpers = spectrogramHelpersById.get(track.id);
+          const listed = clipList.rows.find((row) => row.trackId === track.id)?.clips ?? [];
+          // A track with no clip in the list has nothing to group.
+          const clipGroupLabel =
+            listed.length > 0
+              ? shownTrackName(listedTracks?.find(({ id }) => id === track.id)?.name, untitledTrack)
+              : undefined;
+          const ifListed = (clipId: ClipId | null) =>
+            listed.some(({ id }) => id === clipId) ? clipId : null;
 
           return (
             <TrackRow
@@ -717,6 +814,7 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
               animate={rows.animateTrackLayout}
               width={width}
               isSelected={track.id === selectedTrackId}
+              isMarked={track.id === selectedTrackId && !underMediaElement}
               isDragSource={track.id === dragSourceTrackId}
               kind={track.kind}
               renderMode={renderModeById.get(track.id) ?? 'waveform'}
@@ -726,10 +824,12 @@ export const WaveformTracks: React.FC<WaveformTracksProps> = ({ gainScaled = fal
               recordingState={isRecordingTrack ? recordingState : undefined}
               spectrogramConfig={helpers?.config}
               frequencyScaleFn={helpers?.frequencyScaleFn}
-              samplesPerPixel={samplesPerPixel}
-              sampleRate={sampleRate}
+              axis={axis}
               showClipHeaders={rows.showClipHeaders}
               gridDrawn={gridDrawn}
+              clipGroupLabel={clipGroupLabel}
+              selectedClipId={ifListed(clipList.selectedClipId)}
+              tabStopClipId={ifListed(clipList.tabStopClipId)}
             />
           );
         })}

@@ -1,11 +1,31 @@
-import type { AudioClip, ClipTrack, TrackKind } from './types';
+import type { TrackId } from './ids';
+import { isLoadingMidiClip } from './types/clip';
+import type {
+  ClipTrack,
+  LoadingClip,
+  MidiClip,
+  NewMidiClip,
+  NewTrack,
+  TrackClip,
+  TrackKind,
+} from './types';
 
 /**
- * What a clip is: MIDI when it carries `midiNotes` (an empty array included),
- * audio otherwise (decoded, or peaks-only before the decode finishes).
+ * What a clip is: MIDI when it carries `midiNotes` (an empty array included)
+ * or is still loading them (`kind: 'midi'`), audio otherwise (decoded, loading,
+ * or peaks only). The one rule for it, for a loaded clip and one that loads.
  */
-export function clipKind(clip: Pick<AudioClip, 'midiNotes'>): TrackKind {
-  return clip.midiNotes != null ? 'midi' : 'audio';
+export function clipKind(clip: TrackClip | LoadingClip | NewMidiClip): TrackKind {
+  return isMidiClip(clip) || isLoadingMidiClip(clip) ? 'midi' : 'audio';
+}
+
+/** Whether a clip has notes: a MIDI clip that is still loading has none yet (`clipKind` tells what it is). */
+export function isMidiClip(clip: TrackClip | LoadingClip): clip is MidiClip;
+export function isMidiClip(
+  clip: TrackClip | LoadingClip | NewMidiClip
+): clip is MidiClip | NewMidiClip;
+export function isMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): boolean {
+  return (clip as Partial<TrackClip>).midiNotes != null;
 }
 
 /**
@@ -25,7 +45,7 @@ function label(named: { id: string; name?: string }): string {
  * audio clips or MIDI clips, never both (#756): the engine calls this wherever
  * a track enters it, so a mixed track cannot reach a playout adapter.
  */
-export function assertTrackKind(track: ClipTrack): void {
+export function assertTrackKind(track: NewTrack): void {
   const kind = trackKind(track);
   if (kind !== 'audio' && kind !== 'midi') {
     throw new Error(
@@ -64,11 +84,12 @@ export function assertTrackKind(track: ClipTrack): void {
  * that kind (an empty track keeps the kind it has). A track holding both comes
  * back as two: the audio track keeps the id, the MIDI track gets `midiTrackId`
  * (default: the id + '-midi') and copies of the name, volume, pan, mute and solo.
+ * A `timebase` stays on the audio track: a MIDI track is always in beats.
  */
 export function splitTrackByKind(
   // `kind` optional: data saved before tracks had a kind does not have one.
   track: Omit<ClipTrack, 'kind'> & { kind?: TrackKind },
-  midiTrackId: string = track.id + '-midi'
+  midiTrackId: TrackId = track.id + '-midi'
 ): ClipTrack[] {
   const audioClips = track.clips.filter((clip) => clipKind(clip) === 'audio');
   const midiClips = track.clips.filter((clip) => clipKind(clip) === 'midi');
@@ -76,11 +97,12 @@ export function splitTrackByKind(
   if (midiClips.length === 0) {
     return [{ ...track, kind: track.clips.length === 0 ? (track.kind ?? 'audio') : 'audio' }];
   }
+  const { timebase: _timebase, ...rest } = track;
   if (audioClips.length === 0) {
-    return [{ ...track, kind: 'midi' }];
+    return [{ ...rest, kind: 'midi' }];
   }
   return [
     { ...track, kind: 'audio', clips: audioClips },
-    { ...track, id: midiTrackId, kind: 'midi', clips: midiClips },
+    { ...rest, id: midiTrackId, kind: 'midi', clips: midiClips },
   ];
 }

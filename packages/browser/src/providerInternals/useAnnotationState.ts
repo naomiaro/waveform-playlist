@@ -71,29 +71,12 @@ export interface AnnotationState {
   /** The selection: written by the user and the app, never by playback. */
   setActiveAnnotationId: (id: string | null) => void;
   /**
-   * The annotation the playhead is in, for the animation loop, which is the
-   * only writer of it: the setter while playing, `null` when playback stops.
+   * The annotation the playhead is in. The animation loop writes it while
+   * playing, `usePausedAnnotationMark` while paused, and it is `null` when
+   * playback stops.
    */
   playingAnnotationIdRef: React.RefObject<string | null>;
   setPlayingAnnotationId: (id: string | null) => void;
-  /**
-   * The id of the annotation the running play ends with, or `null`: set by
-   * the provider's `playAnnotation` with continuous play off, cleared by
-   * whatever replaces or ends that play. Not the selection.
-   */
-  playEndsWithAnnotationRef: React.RefObject<string | null>;
-  /**
-   * True while a play of an annotation is paused: set by the provider's
-   * `pause` (a second pause leaves it), cleared by its next play and by whatever moves the cursor
-   * (a seek, a cursor move, a Stop). An open-ended play from the cursor
-   * while it is set carries on as the annotation's play (maintainer, #1080).
-   */
-  annotationPlayPausedRef: React.RefObject<boolean>;
-  /**
-   * Playback stopped (not paused): nothing is playing and no play is left
-   * to end with an annotation. The selection is not touched. Stable.
-   */
-  annotationPlaybackStopped: () => void;
   /** `{ activeAnnotationId, playingAnnotationId }`, memoized: the public value. */
   activeAnnotationValue: ActiveAnnotationContextValue;
   /** The widgets' Tab stop memory (internal context), memoized. */
@@ -207,9 +190,12 @@ export function useAnnotationState({
     source.getSnapshot
   );
 
-  // The animation loop reads the store at each frame, through the latest prop.
+  // The animation loop reads the store at each frame: the committed one, since a
+  // render that is not finished (a transition) is not on the screen.
   const storeRef = useRef(annotationStore);
-  storeRef.current = annotationStore;
+  useLayoutEffect(() => {
+    storeRef.current = annotationStore;
+  }, [annotationStore]);
   const getAnnotations = useCallback(
     () => (storeRef.current ? storeRef.current.getAnnotations() : NO_ANNOTATIONS),
     []
@@ -311,13 +297,6 @@ export function useAnnotationState({
     playingAnnotationIdRef.current = value;
     setPlayingAnnotationIdState(value);
   }, []);
-  const playEndsWithAnnotationRef = useRef<string | null>(null);
-  const annotationPlayPausedRef = useRef(false);
-  const annotationPlaybackStopped = useCallback(() => {
-    playEndsWithAnnotationRef.current = null;
-    annotationPlayPausedRef.current = false;
-    setPlayingAnnotationId(null);
-  }, [setPlayingAnnotationId]);
   const activeAnnotationValue = useMemo(
     () => ({ activeAnnotationId, playingAnnotationId }),
     [activeAnnotationId, playingAnnotationId]
@@ -345,12 +324,14 @@ export function useAnnotationState({
   const [continuousPlay, setContinuousPlayState] = useFollowedOption(
     annotationList?.isContinuousPlay
   );
-  // Written during render as well as by the setter, so that a value taken
-  // from the prop reaches the animation loop too. The setter writes it first:
-  // a running loop reads the new value on its next frame, before React has
-  // rendered.
+  // Written in the commit of a new value as well as by the setter, so that a
+  // value taken from the prop reaches the animation loop too. The setter writes
+  // it first: a running loop reads the new value on its next frame, before React
+  // has rendered.
   const continuousPlayRef = useRef<boolean>(continuousPlay);
-  continuousPlayRef.current = continuousPlay;
+  useLayoutEffect(() => {
+    continuousPlayRef.current = continuousPlay;
+  }, [continuousPlay]);
   const setContinuousPlay = useCallback(
     (value: boolean) => {
       continuousPlayRef.current = value;
@@ -386,9 +367,6 @@ export function useAnnotationState({
     setActiveAnnotationId,
     playingAnnotationIdRef,
     setPlayingAnnotationId,
-    playEndsWithAnnotationRef,
-    annotationPlayPausedRef,
-    annotationPlaybackStopped,
     activeAnnotationValue,
     annotationTabStopValue,
     continuousPlay,

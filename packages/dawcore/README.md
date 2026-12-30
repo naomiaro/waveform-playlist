@@ -5,16 +5,16 @@ Framework-agnostic Web Components for multi-track audio editing. Drop `<daw-edit
 ## Features
 
 - **Pure Web Components** — Works with vanilla HTML, React, Vue, Svelte, or any framework
-- **Declarative tracks** — `<daw-track>` and `<daw-clip>` elements define your timeline in HTML
+- **Declarative tracks** — `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>` and `<daw-midi-file>` elements define your timeline in HTML
 - **Canvas waveforms** — Chunked rendering with virtual scrolling for large timelines
 - **Drag interactions** — Move clips, trim boundaries, split at playhead
 - **Keyboard shortcuts** — Play/pause, split, undo/redo via `<daw-keyboard-shortcuts>`
-- **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`)
-- **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute)
-- **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), pause/resume, cancelable clip creation; takes land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
+- **Undo/redo** — Full transaction-based undo with Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z; mixer moves are undo steps too (one per slider drag, click, attribute update or `updateTrack` call). What the page adds (`<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>`, `addTrack()`, `addClip()`) is not an undo step unless asked (`{ undoable: true }`); a file drop, `loadFiles()` and `loadMidi()` are one step per call (none with `{ undoable: false }`; a `loadMidi()` that gives the song the file's tempos makes one more, before it)
+- **File drop** — Drag audio files onto the editor to add tracks (enable with the `file-drop` attribute; not while the editor is inside another `<daw-editor>`)
+- **Recording** — Live mic recording with waveform preview (full clip chrome incl. header while capturing), cancelable clip creation; takes start at rest, land at the playhead and replace overlapped clip content (punch-in), the recorded-over track plays muted during the take, and takes run past existing audio (the timeline has no end)
 - **Pre-computed peaks** — Instant waveform rendering from `.dat` files before audio decodes
 - **MIDI tracks** — Declarative or programmatic MIDI clips render as piano-roll. Playback via the Tone.js adapter. See [MIDI Tracks](#midi-tracks).
-- **MIDI file loading** — `editor.loadMidi(urlOrFile)` parses a `.mid` file into piano-roll tracks via the optional `@dawcore/midi` peer
+- **MIDI files** — `<daw-midi-file src>` adds every track of a `.mid` file, `<daw-midi-clip src midi-track>` plays one of them, and `editor.loadMidi(urlOrFile)` loads a file from a script, via the optional `@dawcore/midi` peer
 - **Spectrogram rendering** — `<daw-track render-mode="spectrogram">` renders FFT spectrograms via `@dawcore/spectrogram`
 - **Track controls** — Volume, pan, mute, solo per track in the editor's strip, and `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` anywhere on the page (linked by `for`), or in a track's own controls row (`slot="controls"` inside the `<daw-track>`, linked by nesting), each control named by control and track; every word can be translated with `editor.trackControlStrings`
 - **Effects chains** — Per-track and master effect chains with built-in `native-*` effects, WAM 2.0 plugins via `@dawcore/wam`, and in-browser-compiled Faust DSP via `@dawcore/faust`. See [Effects](#effects).
@@ -46,11 +46,10 @@ npm install @dawcore/transport          # Native Web Audio (recommended)
 npm install @waveform-playlist/playout tone  # Tone.js
 ```
 
-Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use:
+Optional peer dependencies — each is dynamic-imported on first use, so you only install (and ship) what you use. Recording needs nothing more: `@waveform-playlist/worklets` (the recording processor and the peaks worker) is a dependency of `@dawcore/components` and comes with it.
 
 ```bash
-npm install @waveform-playlist/worklets  # recording
-npm install @dawcore/midi                # editor.loadMidi()
+npm install @dawcore/midi                # MIDI files: <daw-midi-file>, <daw-midi-clip src>, editor.loadMidi()
 npm install @dawcore/wam                 # WAM 2.0 plugins (addWamPlugin) + generic effect GUIs
 npm install @dawcore/faust @dawcore/wam  # in-browser Faust compilation (addFaustEffect)
 ```
@@ -105,7 +104,7 @@ adapter.transport.setCountIn(true);
 
 ### Tone.js (effects, MIDI synths)
 
-Uses Tone.js for audio processing. Single tempo/meter only. **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
+Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter, and Tone's own Transport runs at them: [your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips). **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
 
 ```bash
 npm install @waveform-playlist/playout tone
@@ -130,16 +129,23 @@ For multiple clips per track with independent positioning:
   timescale
   clip-headers
   interactive-clips
+  fades
 >
   <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
   <daw-track name="Drums">
-    <daw-clip src="/audio/drums.opus" start="0" duration="8"></daw-clip>
-    <daw-clip src="/audio/drums.opus" start="12" duration="8" offset="8"></daw-clip>
+    <daw-audio-clip src="/audio/drums.opus" start="0" duration="8"></daw-audio-clip>
+    <daw-audio-clip
+      src="/audio/drums.opus"
+      start="12"
+      duration="8"
+      offset="8"
+      fade-out="2"
+    ></daw-audio-clip>
   </daw-track>
 
   <daw-track name="Bass">
-    <daw-clip src="/audio/bass.opus" start="0" duration="20"></daw-clip>
+    <daw-audio-clip src="/audio/bass.opus" start="0" duration="20"></daw-audio-clip>
   </daw-track>
 </daw-editor>
 ```
@@ -152,15 +158,15 @@ Programmatic MIDI clips render as piano-roll. Playback requires the Tone.js adap
 import { createToneAdapter } from '@waveform-playlist/playout';
 
 const editor = document.querySelector('daw-editor');
-editor.adapter = createToneAdapter({ ppqn: 960 });
+editor.adapter = createToneAdapter();
 
 await editor.addTrack({
   name: 'Lead',
   midi: {
     notes: [
-      { midi: 60, name: 'C4', time: 0.0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
-      { midi: 67, name: 'G4', time: 1.0, duration: 0.5, velocity: 0.8 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
+      { midi: 67, name: 'G4', startBeat: 2, durationBeats: 1, velocity: 0.8 },
     ],
     channel: 0, // optional — 9 = GM percussion
     program: 24, // optional — GM instrument 0-127 (used by SoundFontToneTrack)
@@ -168,23 +174,47 @@ await editor.addTrack({
 });
 ```
 
-This adds a MIDI track with one clip that holds the notes, and creates no element. It is the same track that a `<daw-track kind="midi">` declares with a `<daw-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
+`startBeat` and `durationBeats` are in quarter notes, counted from where the notes of the clip begin (a quarter note is 1 in every time signature). How long a note sounds follows from the tempos of the song, so notes stay on their beats when the tempo changes, and the clip then has another length in seconds.
+
+This adds a MIDI track with one clip that holds the notes, and creates no element. It is the same track that a `<daw-track kind="midi">` declares with a `<daw-midi-clip>` whose `midiNotes` JS property is set to the notes array. A MIDI track holds MIDI clips only and is drawn as a piano roll; an audio track (the default, `kind="audio"`) holds audio clips only. A clip of the other kind is not added and is reported with `daw-clip-error`. Equivalent declarative form:
 
 ```html
 <daw-track kind="midi" name="Lead">
-  <daw-clip midi-channel="0" midi-program="24"></daw-clip>
+  <daw-midi-clip midi-channel="0" midi-program="24"></daw-midi-clip>
 </daw-track>
 <script>
-  document.querySelector('daw-clip').midiNotes = [
-    { midi: 60, name: 'C4', time: 0.0, duration: 0.5, velocity: 0.8 },
+  document.querySelector('daw-midi-clip').midiNotes = [
+    { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
     // ...
   ];
 </script>
 ```
 
-A clip is treated as MIDI iff `clip.midiNotes != null`. MIDI clips skip audio fetch + decode + peak generation. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); trim handles are inert on them.
+### MIDI files in the page
 
-**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#2a7070`), `--daw-piano-roll-selected-note-color` (default `#3d9e9e`), and `--daw-piano-roll-background` (default `#1a1a2e`).
+With `@dawcore/midi` installed, a page declares a MIDI file as it declares an audio file. `<daw-midi-file>` adds all of it, one track for each part, whatever is in the file:
+
+```html
+<daw-editor>
+  <daw-midi-file src="/song.mid"></daw-midi-file>
+</daw-editor>
+```
+
+A `<daw-midi-clip>` plays one part. `midi-track` counts from 0 the tracks that have notes; without it the clip plays the first, and, when there are several, a warning lists them all by number and name:
+
+```html
+<daw-track kind="midi" name="Bass">
+  <daw-midi-clip src="/song.mid" midi-track="1" start="2"></daw-midi-clip>
+</daw-track>
+```
+
+`<daw-midi-file>` gives a song with no other track the tempos of the file, unless the song has its own (`bpm` on the editor). Beside a `<daw-track>` the song keeps its own, 120 bpm when none is set: write `musical-time="replace"` for those of the file, or `"region"` for those only where the file plays. With no `musical-time` written, a console warning says so when the file sets another tempo. A clip never sets the tempo.
+
+### MIDI clips from a script
+
+To add a MIDI clip to a track that is there, call `editor.addClip(trackId, { midiNotes, start, duration })`, or `{ src, midiTrack, start }` for a MIDI file: the track decides which kind of clip the call takes (`MidiClipConfig`, or `AudioClipConfig` with a `src`). `start`, `duration` and `offset` are seconds, which the arrangement turns into beats at the song's tempos; without a `duration` the clip ends with its last note, and is at least one quarter note long. A MIDI clip has no gain and no fades: its loudness is the track's volume and the velocity of each note. In `editor.tracks`, a clip with `midiNotes` is a MIDI clip. Nothing is fetched for one with notes. Move drag and split-at-playhead work on MIDI clips (a split keeps the clip's notes, channel and program on both halves, each half playing and drawing the notes inside its own range); a trim keeps the notes too, and draws and plays those inside the clip; a right edge can go on past the last note.
+
+**Theming:** the piano-roll honors `--daw-piano-roll-note-color` (default `#ffc47a`), `--daw-piano-roll-background` (default `#1a1a2e`), and `--daw-piano-roll-selected-background` (default `#202832`), the background on the selected track; the notes keep their colour.
 
 See `examples/dawcore-tone/midi.html` for a runnable demo (C major scale, PolySynth playback). For SoundFont sample playback, pass `createToneAdapter({ soundFontCache })` and see `examples/dawcore-tone/soundfont.html`.
 
@@ -194,7 +224,12 @@ For instant waveform rendering before audio finishes decoding:
 
 ```html
 <daw-track name="Drums">
-  <daw-clip src="/audio/drums.opus" peaks-src="/audio/drums.dat" start="0" duration="8"></daw-clip>
+  <daw-audio-clip
+    src="/audio/drums.opus"
+    peaks-src="/audio/drums.dat"
+    start="0"
+    duration="8"
+  ></daw-audio-clip>
 </daw-track>
 ```
 
@@ -224,21 +259,21 @@ Transport-specific APIs are on the `NativePlayoutAdapter` reference:
 
 ```javascript
 // Transport-specific APIs are on the NativePlayoutAdapter
-adapter.transport.setTempo(140);
-adapter.transport.setMeter(3, 4);
 adapter.transport.setMetronomeEnabled(true);
 adapter.transport.setCountIn(true);
 adapter.transport.setCountInBars(1);
-adapter.transport.setCountInMode('always');
+// For takes recorded with playback; setCountInMode('always') counts in for every Play (never for a seek)
 adapter.transport.on('countIn', ({ beat, totalBeats }) => {
   console.log('Count-in: ' + beat + '/' + totalBeats);
 });
 adapter.transport.connectTrackEffects('track-id', reverbNode, reverbNode);
 ```
 
+Tempos and time signatures are not among them. The arrangement owns them: set `editor.bpm`, `editor.timeSignature` and `editor.meterEntries`, or every tempo and time signature in one call with `editor.arrangement.setMusicalTime({ tempos, meters })`. The tempos change only while nothing plays or records. While the editor has its engine, `adapter.transport.setTempo()`, `setMeter()` and the methods that remove one throw an error that says so.
+
 ## Effects
 
-Per-track and master effect chains (the native adapter needs `@dawcore/transport` 0.0.16, the first with the pre-fader effects hook, or a later version its peer range admits). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
+Per-track and master effect chains (the native adapter needs the pre-fader effects hook, in `@dawcore/transport` from 0.0.16; the peer range asks for 0.0.18). Track chains are **pre-fader inserts** — clips → effects → volume → pan → mute — so a track's volume fader sets its level in the mix without changing how hard a compressor or limiter works, and a mono clip reaches the chain as mono at full level. `exportAudio()` renders the same order. `<daw-track>` owns its track chain; `<daw-editor>` owns the master chain — same API on both:
 
 ```javascript
 const track = document.querySelector('daw-track');
@@ -346,13 +381,17 @@ The GUI is created lazily on first open and only destroyed (`destroyGui`) when t
 
 ### Offline Export
 
-`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips (`fadeIn` / `fadeOut` set through `editor.arrangement`); the `<daw-clip>` `fade-in` / `fade-out` / `fade-type` attributes are not carried into the arrangement yet.
+`editor.exportAudio(options?)` renders the whole session — clips with their gain and fades, volume/pan, mute/solo, master volume, per-track and master effect chains — on an `OfflineAudioContext` and resolves to an `AudioBuffer` (encode it to WAV/FLAC however you like). The fades are those of the arrangement's clips: a `<daw-audio-clip>`'s `fade-in` / `fade-out` and `fade-in-type` / `fade-out-type` attributes (and `fadeIn` / `fadeOut` / `fadeInType` / `fadeOutType` in configs or `updateClip()`) are carried into the arrangement as each clip's `fadeIn` / `fadeOut` `Fade` objects.
 
 ```javascript
 const buffer = await editor.exportAudio();
 // options: { sampleRate?, startTime?, duration?, channels? }
-const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 2 });
+const intro = await editor.exportAudio({ startTime: 0, duration: 8, channels: 1 });
 ```
+
+The buffer has two channels, also when every track is mono. `channels: 1` gives the mix of both sides, (left + right) / 2; a `channels` that is not 1 or 2 rejects with a `TypeError`. MIDI tracks are rendered by the adapter, with the voices that play them when `exportAudio()` is called (`createToneAdapter({ soundFontCache })`: the SoundFont, else the built-in synths), and without a `duration` the buffer runs on until the last note has faded out. An adapter without the engine's optional `prepareMidiRender()`, such as `NativePlayoutAdapter`, which plays no MIDI, leaves them out: a warning is logged for each audible MIDI track with a clip of notes that overlaps the exported range.
+
+**Length.** Without a `duration` the buffer ends at the end of the last clip, and with effects it runs on until their tail (a reverb, a delay) is quiet, about -90 dBFS, at most 60 s; an effect that still sounds then is cut there, with a 10 ms fade. Bypassed effects, those of a track that is not heard and those with nothing to play into them (no clips in the range) add nothing. A given `duration` is exact: a tail or a clip past it is cut off, without a fade. A `duration` that is not a finite number above 0 rejects with a `TypeError`; `null` is not given.
 
 Chains rebuild from their persisted form: `native-*` effects via the registry, WAM plugins re-instantiated on the offline context with their saved state (worklets are bound to one context), and Faust entries recompiled from their persisted DSP source. Bypass behavior matches live playback; all offline plugin instances are destroyed after rendering.
 
@@ -361,7 +400,7 @@ Chains rebuild from their persisted form: `native-*` effects via the registry, W
 ```javascript
 const editor = document.getElementById('editor');
 const result = await editor.loadFiles(fileList);
-// result: { loaded: string[], failed: Array<{ file, error }> }
+// result: { loaded: TrackId[], failed: Array<{ file, error }> }
 ```
 
 ## Recording
@@ -393,18 +432,43 @@ const result = await editor.loadFiles(fileList);
 
   // Fires once the take's clip exists — address it by id
   editor.addEventListener('daw-recording-clip-add', (e) => {
-    const { trackId, clipId } = e.detail;
-    editor.updateClip(trackId, clipId, { gain: 2, name: 'Take 1' });
-    // editor.removeClip(trackId, clipId) to discard the take
+    const { clipId } = e.detail;
+    editor.updateClip(clipId, { gain: 2, name: 'Take 1' });
+    // editor.removeClip(clipId) to discard the take
   });
 </script>
 ```
 
-A recorded take has no `<daw-clip>` element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
+A recorded take has no clip element; its engine clip id is the `clipId` in `daw-recording-clip-add`, and it is also on the take's entry in `editor.tracks[n].clips` (`kind: 'drop'`, `clipId`). `editor.tracks` reads the arrangement, so the entry is where the clip is after `updateClip()`, a drag or a trim, and it is gone when the clip goes away (`removeClip()`, undo, a later punch-in over it). Splitting a take keeps its id on the left half (#848); the right half is a new clip, listed with its own id.
 
-`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when peak generation for the take fails (`daw-error` with `operation: 'recording-peaks'`), and when the track was removed in the meantime.
+`daw-recording-clip-add` is not guaranteed after every `daw-recording-complete`: it is skipped when you cancel the complete event, when the take cannot be saved on its track (`daw-recording-error`, with the audio: an Undo took the track away while the peaks were made, or the arrangement refused the take), and while the editor is out of the page (a disconnected editor sends no `daw-recording-clip-add`, also none for that take once it is back). A take whose peaks cannot be made is kept, with no waveform and a console warning, as any clip whose peaks fail.
 
 During a take the editor shows the live preview with full clip chrome (header label from `RecordingOptions.clipName`, trimmed, default "Recording…"; the clip is saved with the same name, default "Recording"), mutes the recorded track for the take (punch-in replaces whatever the take overlaps, so the doomed material never plays under the overdub: the track plays muted, its controls and `editor.tracks` show it muted, and an `exportAudio()` during the take leaves it out; the take's mute is not an undo step and does not change the track's own mute, so a mute changed during the take stays after it). Playback does not stop at the end of the audio, so a take runs past existing audio.
+
+A take starts at rest, at the playhead: to record elsewhere, call `editor.seekTo()` first. With no track selected and no `trackId` option it is refused with a `daw-recording-error` whose `trackId` is `null`; with no stream, or one whose microphone has ended, also while the take is starting, with one that says so. While the editor plays, or a play still waits for the audio context, `startRecording()` is refused, with and without `overdub`: playback goes on, nothing is recorded, and the call resolves with a console warning and a `daw-recording-error` (`Cannot start recording: the playlist is playing. …`). `<daw-record-button>` is unavailable (`aria-disabled="true"`) meanwhile, and during a take, when it is drawn as recording and not dimmed. Paused playback is not playing. To hear the other tracks, start the take with `overdub: true`, or call `play()` after `startRecording()`; `play()` before it is refused.
+
+A take cannot be paused. The Play/Pause button is unavailable meanwhile. `pause()`, Space, `stop()`, the Stop button, Escape and `stopRecording()` all end and save the take and stop the playback that runs with it, and the playhead returns to where the take began. So does a play that reaches its end, a page that pauses or stops `editor.engine` itself, and a playback that fails (reported with `daw-error`). The playhead cannot be moved during a take: clicks, drags, `seekTo()`, `setSelection()`, `0` and `play(time)` elsewhere do nothing, and a loop that is on does not wrap until the take is over.
+
+### Recording latency
+
+A take skips at its start what was captured before the playback began (a few milliseconds, or a count-in) and what the playback is heard late, so that the performance lies where it was played: the adapter's look-ahead (0.1 s with Tone.js, none with `NativePlayoutAdapter`) and the output latency the browser reports. What is skipped stays in the clip's audio, before its `offset`: its left edge brings it back (move a clip that starts at 0 to the right first).
+
+With `adapter.setCountIn(true)` the native transport counts in for each take recorded with playback: the editor tells the adapter that a take runs. The playhead rests and the preview is empty until the bar, where the clip starts. A take stopped before the bar saves nothing and sends `daw-recording-error`.
+
+A page that measured better values gives them to the adapter, in seconds, as options when it makes it or as properties at any time:
+
+```js
+const adapter = new NativePlayoutAdapter(ctx, { outputLatency: 0.18 }); // or createToneAdapter({ … })
+editor.adapter = adapter;
+
+adapter.roundTripLatency = 0.195; // after a measurement
+adapter.outputLatency = undefined; // back to what the browser reports
+```
+
+- `outputLatency`: from the audio context to the ear. The playhead waits for it, and a take skips it when there is no round trip.
+- `roundTripLatency`: out and back into the recording, output and input together, without the look-ahead. For takes and their preview only, in the place of `outputLatency`.
+
+A change needs no new adapter and does not interrupt playback. A take keeps the values the adapter had when its playback began, also when it had none; a change after that is for the next take. `0` is a value, `undefined` is not given, and a value that is not a finite number of 0 or more counts as not given, with a warning. `editor.engine.outputLatency` is the output latency in use.
 
 ## Single-Track Player
 
@@ -431,7 +495,9 @@ During a take the editor shows the live preview with full clip chrome (header la
 </script>
 ```
 
-Click the waveform to seek. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
+Click the waveform to seek. Stop, and the end of the audio, return the cursor to where the play began, or to where a seek moved it since; `seekTo(0)` after `stop()` goes to the start. A pause or a play made on the audio element, by a media key or by the page through `audioElement`, counts as one of the player: `isPlaying`, `isPaused`, the events and the playhead follow it. A `load()` or a new `src` that the page gives `audioElement` itself ends what played or was paused, as a new `src` of the player does. Omit `peaks-src` for a scrubber-only fallback (no waveform, still playable). See `examples/dawcore-native/player.html` for a runnable demo with both modes.
+
+The player tells a screen reader that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. The messages about the audio use the player's `name` (`<daw-player name="Episode 12">`), or `Untitled` without one; `player.announcementText` translates or silences each message ([Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)).
 
 ## Keyboard Shortcuts
 
@@ -444,35 +510,43 @@ Add `<daw-keyboard-shortcuts>` as a child of `<daw-editor>`:
 </daw-editor>
 ```
 
-| Attribute   | Shortcuts                                                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `playback`  | Space (play/pause), Escape (stop; with focus in an annotation lane or list, while not playing it first deselects a selected annotation), 0 (rewind to start) |
-| `splitting` | S (split at playhead)                                                                                                                                        |
-| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                   |
+| Attribute   | Shortcuts                                                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playback`  | Space (play/pause; plays the highlighted selection, else from the cursor), Escape (stop, and end and save a take; with focus in an annotation lane or list, while neither playing nor recording it first deselects a selected annotation), 0 (rewind to start) |
+| `splitting` | S (split at playhead)                                                                                                                                                                                                                                          |
+| `undo`      | Cmd/Ctrl+Z (undo), Cmd/Ctrl+Shift+Z (redo)                                                                                                                                                                                                                     |
 
 During a clip move or trim, or a track-reorder drag, undo and redo do nothing (the keys and `editor.undo()` / `redo()`), and Escape only cancels the drag: it does not also stop playback.
 
 Space, Escape, `0` and S do not run with Ctrl, Cmd or Alt held: Cmd+S, Ctrl+0 or Alt+Space stay the browser's. Space and S also do nothing with Shift; Escape still stops with Shift held. Undo and redo are exactly Ctrl+Z / Cmd+Z (redo with Shift). They are the same bindings React's `<KeyboardShortcuts>` uses (`DEFAULT_PLAYBACK_SHORTCUTS`, `DEFAULT_SPLITTING_SHORTCUTS`, `DEFAULT_UNDO_SHORTCUTS` in `@waveform-playlist/core`).
 
-Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the lane and the list, so one on a built-in combination runs in its place.
+Custom shortcuts via JS properties: `playbackShortcuts`, `splittingShortcuts`, `undoShortcuts` (another key for a preset's action) and `customShortcuts` (your own actions). A binding runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: `{ key: 'k' }` is K alone (in `undoShortcuts`, a binding that names neither Ctrl nor Cmd runs with either of them). Shift left unset matches either state. `customShortcuts` are matched before the presets and before the annotation keys of the editor around the element (its lane and the lists of its tracks), so one on a built-in combination runs in its place.
 
 The annotation keys (arrows, Home, End, Enter, Escape, `[ ] { }`) act only while focus is in an annotation track's lane (a `listbox`) or in a `<daw-annotation-list>` (a `grid`); see `COMPONENTS.md`, `<daw-annotation-track>`, "Keys".
 
 ## CSS Theming
 
-Style with CSS custom properties on `<daw-editor>` or any ancestor:
+Style with CSS custom properties. No element declares them itself: each is only read, with its default as the fallback, so it may be set on `<daw-editor>` or on any ancestor (`:root`, a wrapper, a theme class on `<body>`), and a value on the editor wins over an ancestor's. They also reach the track-control elements you place on the page (`<daw-mute-button>`, `<daw-volume-slider>`, …), which take the same defaults outside an editor:
 
 ```css
 daw-editor {
-  --daw-wave-color: #c49a6c;
+  --daw-wave-color: #ffc47a;
   --daw-playhead-color: #d08070;
+  /* the 1 px edge on each side of the playhead; default black or white,
+     whichever contrasts more with --daw-playhead-color; transparent for none */
+  --daw-playhead-edge-color: #000;
   --daw-background: #1a1a2e;
   --daw-track-background: #16213e;
   --daw-ruler-color: #c49a6c;
   --daw-ruler-background: #0f0f1a;
   --daw-ruler-minor-tick-color: rgba(196, 154, 108, 0.6); /* default: --daw-ruler-color at 60 % */
   --daw-ruler-minor-label-color: rgba(196, 154, 108, 0.75); /* default: --daw-ruler-color at 75 % */
-  --daw-grid-highlight: rgba(255, 255, 255, 0.02); /* with grid, beats mode: every other beat */
+  --daw-grid-highlight: rgba(
+    255,
+    255,
+    255,
+    0.02
+  ); /* with grid and scale-mode="beats": every other beat */
   --daw-grid-major-line: rgba(255, 255, 255, 0.1); /* with grid */
   --daw-grid-minor-line: rgba(255, 255, 255, 0.06); /* with grid */
   /* with grid: a selected track's row; transparent for none */
@@ -480,19 +554,49 @@ daw-editor {
   --daw-selection-color: rgba(99, 199, 95, 0.3);
   --daw-controls-background: #1a1a2e;
   --daw-controls-text: #e0d4c8;
+  /* a slider's word and readout, the remove and grip glyphs at rest:
+     default 70 % of --daw-controls-text over --daw-controls-background */
+  --daw-controls-text-muted: color-mix(in srgb, #e0d4c8 70%, #1a1a2e);
+  --daw-controls-button-background: rgba(255, 255, 255, 0.06); /* Mute, Solo, move */
+  --daw-controls-button-hover-background: rgba(255, 255, 255, 0.12);
+  --daw-controls-button-border: rgba(255, 255, 255, 0.1);
+  --daw-controls-mute-color: #d08070; /* a pressed Mute's fill and border */
+  --daw-controls-solo-color: #63c75f; /* a pressed Solo's fill and border */
+  /* Record's fill and border during a take: default --daw-controls-mute-color */
+  --daw-controls-record-color: #d08070;
+  --daw-controls-pressed-text: #1a1a2e; /* the word on a pressed fill */
+  --daw-controls-remove-color: #d08070; /* the remove glyph under the pointer */
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.36);
+  --daw-controls-slider-thumb: #e0d4c8; /* default: --daw-controls-text */
+  --daw-track-border: rgba(255, 255, 255, 0.05); /* the line under each track's row */
+  /* the selected track: the tint of its row, and the mark, a bar on its
+     controls and a line above and below the track (default:
+     --daw-clip-boundary-color); transparent for no mark */
+  --daw-selected-track-background: rgba(99, 199, 95, 0.08);
+  --daw-selected-track-indicator-color: #ad6020;
+  --daw-selected-clip-indicator-color: #ad6020; /* the line around the selected clip, with interactive-clips; by default the selected track's colour. transparent for none */
   --daw-clip-header-background: rgba(0, 0, 0, 0.4);
   --daw-clip-header-text: #e0d4c8;
-  --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio is still loading; its header is not dimmed */
+  --daw-placeholder-clip-opacity: 0.5; /* the body of a clip whose audio, or awaited peaks file, is still loading; its header is not dimmed */
   --daw-clip-failed-color: #e06c75; /* the outline and tint of a clip whose audio failed */
+  /* a trim handle's line on the clip's edge: 2 px under the pointer, 4 px
+     dragged; 3:1 against the clip's default colours on its inner side (the
+     outer side borders the row, the grid or the next clip) */
+  --daw-clip-boundary-color: #ad6020;
+  /* a clip's fades, with fades: a see-through fill above the curve and a 1 px
+     line along it (default: --daw-clip-boundary-color, 3:1 against what the
+     clip draws below the curve) */
+  --daw-fade-overlay-color: rgba(200, 100, 80, 0.5);
+  --daw-fade-curve-color: #ad6020;
   --daw-controls-width: 180px;
   --daw-min-height: 200px;
-  --daw-piano-roll-note-color: #2a7070;
-  --daw-piano-roll-selected-note-color: #3d9e9e;
+  --daw-piano-roll-note-color: #ffc47a;
   --daw-piano-roll-background: #1a1a2e;
+  --daw-piano-roll-selected-background: #202832; /* on the selected track */
 }
 ```
 
-In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges. `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
+In forced colours (a high-contrast theme, `forced-colors: active`) the browser replaces the colours of elements but not what a canvas draws, so the editor uses system colours of its own there and does not read the matching properties: the waveform bars, the piano-roll notes (solid) and the ruler's ticks in `CanvasText`; the grid's line elements in `GrayText`, in both scale modes (major solid, the others dashed, no stripes); the playhead a solid `Highlight` line; the selection a see-through `Highlight` fill with 2 px solid `Highlight` edges; a pressed Mute or Solo a `Highlight` fill with its word in `HighlightText`, and with a keyboard focus a 2 px `Highlight` ring 1 px outside it (an unpressed one keeps the browser's button colours, with a 3 px `Highlight` ring); an unavailable button's text and border in `GrayText`, and a pressed Mute or Solo that is unavailable a `GrayText` fill and border under its word in `Canvas`; a clip's trim handle under the pointer or dragged a `Highlight` line (`--daw-clip-boundary-color` is not read); the mark of the selected track `Highlight`, its bar 6 px wide; a clip's fades (`fades`) a see-through `GrayText` fill and a 1 px `GrayText` line along the curve (`--daw-fade-overlay-color` and `--daw-fade-curve-color` are not read). `@waveform-playlist/core` exports the query and the colours (`FORCED_COLORS_QUERY`, `FORCED_SYSTEM_COLORS`).
 
 ## Elements
 
@@ -500,67 +604,122 @@ In forced colours (a high-contrast theme, `forced-colors: active`) the browser r
 
 Core orchestrator. Attributes:
 
-| Attribute               | Type    | Default          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ----------------------- | ------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `samples-per-pixel`     | number  | `1024`           | Zoom level (clamped to the pre-computed peaks floor when one is active)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `wave-height`           | number  | `80`             | Height of each channel's waveform in pixels (a track's row is this times its channel count, plus `clip-header-height` with `clip-headers`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `timescale`             | boolean | `false`          | Show time ruler                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `grid`                  | boolean | `false`          | Draw the timeline grid behind the tracks, in both scale modes: a line at every ruler tick, and in beats mode a stripe on every other beat (see [`<daw-grid>`](#daw-grid)). While it is drawn the rows are transparent, the clips solid, and a selected row tinted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `clip-headers`          | boolean | `false`          | Show clip name headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `clip-header-height`    | number  | `20`             | Clip header height in pixels                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `interactive-clips`     | boolean | `false`          | Enable drag/trim/split                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `mono`                  | boolean | `false`          | Merge stereo to mono display                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `bar-width` / `bar-gap` | number  | `1` / `0`        | Waveform bar rendering style                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `rounded-bars`          | boolean | `false`          | Pill-shaped bar caps (radius `bar-width / 2`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `gain-scaled-waveforms` | boolean | `false`          | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `track-reordering`      | boolean | `false`          | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `scale-mode`            | string  | `'temporal'`     | `'temporal'` (seconds) or `'beats'` (bars and beats, on a tick-linear timeline); the ruler and, with `grid`, the grid follow it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `ticks-per-pixel`       | number  | `24`             | Zoom level in beats mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `snap-to`               | string  | `'off'`          | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds- and tick-based), in both scale modes: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid: in time mode through `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or the `secondsToTicks` / `ticksToSeconds` callbacks. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
-| `eager-resume`          | string  | —                | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `time-format`           | string  | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Attribute               | Type    | Default          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `samples-per-pixel`     | number  | `1024`           | Zoom level. No clip's peaks limit it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `wave-height`           | number  | `100`            | Height of each channel's waveform in pixels: a track's row is this times the channels of its clip drawn with the most (one with `mono`, or for a clip whose audio or peaks file has one), or of the take being recorded into it when that has more (one with `mono`), plus `clip-header-height` with `clip-headers`. The default controls need a row of 98 px for all of them, 74 px without the pan slider. For a lower row, or with a control of your own, size or design the controls for that height, in a row of your own (`slot="controls"`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `timescale`             | boolean | `false`          | Show time ruler                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `grid`                  | boolean | `false`          | Draw the timeline grid behind the tracks, with both rulers: a line at every ruler tick, and with `scale-mode="beats"` a stripe on every other beat (see [`<daw-grid>`](#daw-grid)). While it is drawn the rows are transparent, the clips solid, and a selected row tinted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `clip-headers`          | boolean | `false`          | Show clip name headers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `clip-header-height`    | number  | `24`             | Clip header height in pixels, its 1px line included                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `fades`                 | boolean | `false`          | Draw each clip's fades: a see-through fill above the fade curve and a 1 px line along it, below the clip header (see Theming). Fades are heard either way                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `interactive-clips`     | boolean | `false`          | Enable drag/trim/split                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `touch-optimized`       | boolean | `false`          | For touch screens: a finger must hold a clip header, a trim handle, an annotation's edge or a track grip for 250 ms (within 5 px) before it picks it up, so a swipe that starts there scrolls the timeline or the page, and the trim handles are 24 px wide instead of 8. Once held, it moves when the finger has moved more than 3 px, as with a mouse. A mouse and a pen do not wait. The React editor's `touchOptimized`. Not reflected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `timeline-label`        | string  | `'Timeline'`     | The spoken name of the scroll area, a region that is a Tab stop while it has something to scroll; give each editor on a page its own                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `clip-label`            | string  | `'Clips'`        | The spoken name of the list of clips, which is there with `interactive-clips`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor (not while the editor is inside another `<daw-editor>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `mono`                  | boolean | `false`          | Merge stereo to mono display. Its bars average the channels' lowest and highest values, while the line at 2 samples per pixel and closer is their true mix, so channels that cancel each other show bars, and a flat line there.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `regenerate-peaks`      | boolean | `false`          | Whether peaks are generated from the audio of a clip that has pre-computed ones (`peaks-src`, or its own `waveformData`). Off, the clip is drawn only from those: scaled to the clip when they are at another sample rate than the adapter's `AudioContext`, and blank at a zoom finer than they reach (one console warning names the clip). On, generated ones replace peaks at another rate once they are ready, and serve the zooms that peaks at the context's rate do not reach. Property: `regeneratePeaks`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `bar-width` / `bar-gap` | number  | `1` / `0`        | Waveform bar rendering style. At 2 samples per pixel and closer the waveform is a line, not bars                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `rounded-bars`          | boolean | `false`          | Pill-shaped bar caps (radius `bar-width / 2`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `gain-scaled-waveforms` | boolean | `false`          | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `track-reordering`      | boolean | `false`          | Show the reorder grip and move buttons in each track's strip, and enable every `<daw-track-grip>` / `<daw-move-track-button>` linked to the editor; turning it off cancels a reorder drag in progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `scale-mode`            | string  | `'temporal'`     | What the ruler and, with `grid`, the grid show: `'temporal'` (minutes and seconds) or `'beats'` (bars and beats). What is evenly spaced is `timeline-axis`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `timeline-axis`         | string  | `'time'`         | What the timeline spaces evenly. `'time'`: a second is as wide everywhere, and bars are narrower at a faster tempo. `'beats'`: a beat is as wide everywhere; it needs `import '@dawcore/components/beats-axis'` ([Even Time or Even Bars](#even-time-or-even-bars)). Audio tracks without a `timebase` go by it at a tempo change: with even time they stay where they are, with even bars on their beats. Changing it moves nothing. Any other value is `'time'`, with a warning. Property: `timelineAxis`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `snap-to`               | string  | `'off'`          | The snap of clip moves and trims, selections, seek clicks and annotation edges (seconds-based and beat-based), with both rulers: a value of `@waveform-playlist/core`'s `SnapTo`. `'off'` does not snap. `'smart'` snaps to the smallest step the ruler on screen draws at the zoom (no snap where it draws none). Musical values `'bar'`, `'beat'`, `'1/2'` … `'1/128'` and triplets `'1/2T'` … `'1/64T'` snap to the beats grid, through every tempo and time signature of the song (120 and 4/4 when none was set), to the line that is nearest on screen. Time values `'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'` snap to that step, and `'sample'` to the nearest whole sample, whatever the ruler shows. Musical grid lines restart at each bar line, so in odd meters (7/8) and for subdivisions that don't divide the bar (a half note in 3/4) the last line before a bar line is the bar line itself — the same grid the ruler draws and `Transport.quantizeTick` uses. A removed attribute (`null`, `undefined`) is `'off'`; a value that is not a `SnapTo` is kept as given, snaps nothing, and warns once per value: `[dawcore] daw-editor: snap-to "<value>" is not a snap value; snapping is off.` |
+| `eager-resume`          | string  | —                | Resume AudioContext on first gesture; bare attribute targets the editor, or pass `"document"` / a CSS selector                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `time-format`           | string  | `'hh:mm:ss.sss'` | The starting clock format of `<daw-time-display>` / `<daw-time-format>`: `'hh:mm:ss.sss'`, `'hh:mm:ss'`, or `'seconds'`. The live `timeFormat` property never writes it (a pick in `<daw-time-format>` neither), as `input.value` never writes `value`; an invalid value warns and keeps the attribute's text. A later attribute change still sets the format, also after a pick (no dirty flag, unlike `<input>`); removing it goes back to `'hh:mm:ss.sss'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 An invalid number attribute draws its default or is ignored, with a warning; the attribute keeps the page's text ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` elements in it declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap), `recordingStream`, `bpm`, `ppqn` (when the engine is built, the `ppqn` of the adapter it is built with replaces it if that one is valid, with a warning when that replaces a value the page set, also at a later build if earlier adapters kept it; while an engine exists, another value is ignored with a warning), `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4), `meterEntries` (meter changes from tick 0, increasing, each on a bar line of the one before, core's `meterEntriesProblem`; anything else is ignored with a warning, `null` or `[]` clears them; a `ppqn` the meter cannot use is ignored too; a meter is checked at the `ppqn` the editor has when it is set, so set a `ppqn` equal to the adapter's first (setting the adapter first works only on an editor already in the document); the adapter's `ppqn` clears a list it cannot use and turns a time signature it cannot use into 4/4), `secondsToTicks` / `ticksToSeconds` (variable-tempo callbacks), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: the arrangement's `canPlay`, `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isPaused` (a play was paused and not stopped since), `isRecording`, `isRecordingPaused`.
+The editor is a `role="group"` named `Audio editor`: `<daw-editor aria-label="Podcast">` names it yourself (each editor on a page its own), and a `role` you write wins too. Neither appears on the element while you set none.
+
+JS properties: `adapter` (required `PlayoutAdapter`), `arrangement` (the arrangement the editor plays: its own, whose content the `<daw-track>` elements in it declare, or one the app hands in with `editor.arrangement = createArrangement({ tracks })`, played alone until `null`; the adapter is kept across the swap, and a running take ends and is saved into the arrangement it was started on), `recordingStream`, `bpm`, `timeSignature` (a meter of core's rule, `meterProblem`; anything else is ignored with a warning, `null` sets 4/4; it reads the first one of the timeline, and is ignored with a warning while there are several: clear `meterEntries` first), `meterEntries` (`{ beat, numerator, denominator }` each; it reads the ones in use when there are several, whoever set them; the first at beat 0, each later one on a bar line of the one before, core's `meterChangesProblem`; anything else is ignored with a warning, `null` or `[]` leaves the first one as the only one; an adapter whose own ticks cannot count one plays a 4/4 metronome, with a warning), `spectrogramConfig`, `spectrogramColorMap`, `selectedTrackId` (writable: an id `editor.tracks` lists selects it and fires `daw-track-select`; `null` clears it; the editor keeps it across a new adapter or a reparent), `selectedClipId` (writable too: it selects the clip's track and fires `daw-clip-select`), `clipShortcuts` and `clipControlsText` (the keys of a focused clip and the words of `<daw-clip-controls>`), `trackControlStrings` (every word the track controls draw or speak; see [Track control elements](#track-control-elements)), `announcementText` (`Partial<AnnouncementText>` of `@waveform-playlist/core`: the words announced to a screen reader, English for each message left out, `''` for silence; [every message](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)). Read-only: `engine`, `audioContext` (from the adapter), `tracks`, `selection`, `currentTime`, `canUndo` / `canRedo`, `canPlay` (a `play()` would play: the arrangement's `canPlay`, `false` until the first ready of the arrangement played, when `daw-ready` fires), `isPlaying`, `isStarting` (a play was asked for and waits for the audio context; `daw-starting` was sent, and `pause()` and `stop()` cancel it), `isPaused` (a play was paused and not stopped since), `isRecording` (a take is starting or recording).
 
 Methods:
 
-- Playback: `play(startTime?)`, `pause()`, `stop()`, `togglePlayPause()`, `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`)
-- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
+- Playback: `play(startTime?, endTime?)`, `pause()`, `stop()`, `togglePlayPause()` (the Play button and Space: plays the highlighted selection, else from the cursor), `seekTo(time)`. `play()` does nothing before the first ready (`canPlay`, `daw-ready`). During a take `pause()`, `stop()` and `togglePlayPause()` end and save it, and the playhead cannot be moved ([Recording](#recording))
+- Loading: `loadFiles(files, options?)`, `loadMidi(urlOrFile, options?)`, `ready()`. Each call (and each file drop) is one undo step for all the tracks it adds, or none with `options.undoable: false` (content the page loads itself); `loadMidi` gives an editor with no tracks the tempos and time signatures of the file that it has not set, which is an undo step of its own before the tracks (`options.musicalTime`: `'replace'` takes both in any song, `'region'` only where the file plays, up to the end of the bar its last note ends in, `'keep'` neither, `'ifUnset'` is the default; left out, a console warning says so when the file sets a tempo where a song with tracks has another; the notes follow the song's tempo), and resolves to `{ trackIds, musicalTime, durationBeats, name }`; the files of one call load side by side. `options.signal` cancels the call (an `AbortError`; what it added is taken out, with no undo step). `loadMidi`'s `options.stallTimeout` is how long the fetch of a URL may go without receiving data, in milliseconds (30000 by default; `Infinity` for no limit): a fetch that stalls rejects with an `Error` named `'TimeoutError'` and adds no tracks. The editor's first ready waits for a `loadMidi()` in progress, so with `stallTimeout: Infinity` a fetch that never ends keeps it not ready until `options.signal` aborts it, the arrangement is swapped out or the editor leaves the page (it holds again if it comes back while the fetch still runs)
 - Display: `setTimeFormat(format)` — sugar over the `timeFormat` property, fires `daw-time-format-change`
-- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(trackId, clipId)`, `updateClip(trackId, clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
-- Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)`
-- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()`, `pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`. Options include `overdub` (start playback with the take), `latencyOffset` (seconds), and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
+- Tracks & clips: `addTrack(config, options?)`, `removeTrack(id)`, `updateTrack(id, partial, options?)` (`options.gesture`: the mix changes of every call that shares it are one undo step, as a slider drag is), `reorderTrack(id, toIndex)`, `addClip(trackId, config, options?)`, `removeClip(clipId)`, `updateClip(clipId, partial)`. They are calls on `editor.arrangement`: `addTrack` and `addClip` create no element and are no undo step (what the page adds stays through every Undo) unless `options.undoable` is `true` (a user's own "Add track" button; an `addClip` on a track still waiting to enter arrives with the track, with no step of its own), `updateTrack` / `updateClip` / `reorderTrack` write and move no element, and `removeTrack` / `removeClip` remove the element when there is one, as one undo step
+- Screen readers: `announce(message, options?)` says a message of your own (`{ assertive: true }` interrupts: for failures only); the editor announces its edits, loads, stops, exports and takes itself
+- Editing: `splitAtPlayhead()`, `undo()`, `redo()`, `setSelection(start, end)` (the cursor moves to its start, and a running play goes on over it)
+- Recording (refused before the first ready, `canPlay`, with a `daw-recording-error`, as are a start with no track selected (`trackId: null`), one with no stream or with one that has ended (core's `microphoneRefusal`), one while the editor plays, a track the arrangement does not hold, a MIDI track and a track holding a clip whose audio is not loaded: engine's `takeRefusal`): `startRecording(stream?, options?)`, `stopRecording()` (stops the playback that runs with the take too, and resolves once its clip is on the track). The track of a take cannot be removed until then: `removeTrack()` throws and its remove button is unavailable. Options include `overdub` (start playback with the take) and `clipName` (live-preview header + finalized clip name, trimmed, default `"Recording…"` in the header and `"Recording"` for the clip; a blank name is no name). One take records at a time: `startRecording` on another track while a take is running (or starting) warns and starts nothing (check `editor.isRecording` first); start the next take after `await editor.stopRecording()`
 - Effects & export: the master-chain effects API (see [Effects](#effects)), `getEffectsState()` / `setEffectsState(entries)`, `openEffectGui()` / `closeEffectGui()`, `exportAudio(options?)`
 
-### `<daw-track>`
+#### Even time or even bars
 
-Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll). JS property: `spectrogramConfig` (per-track spectrogram override). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted` and `soloed` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
+A timeline spaces time evenly, or bars. With one tempo they look the same. With several, a bar at a faster tempo is narrower on a timeline of even time, and on a timeline of even bars a second is wider there.
 
-### `<daw-clip>`
+|                                                      | `timeline-axis="time"` (the default) | `timeline-axis="beats"`                                                                                      |
+| ---------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| As wide everywhere                                   | a second                             | a beat (a quarter note)                                                                                      |
+| `samples-per-pixel`                                  | the samples of a pixel               | the samples of a pixel at 120 bpm: a beat is `sampleRate / (2 * samplesPerPixel)` pixels wide at every tempo |
+| Audio tracks without a `timebase`, at a tempo change | stay where they are                  | stay on their beats                                                                                          |
 
-Declarative clip data. Attributes: `src`, `peaks-src`, `start`, `duration`, `offset`, `gain`, `name`, `color`, `fade-in`, `fade-out`, `fade-type`, `midi-channel`, `midi-program`. JS-only property: `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). `start`, `duration`, `offset`, `gain`, `name` and the MIDI fields read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a `<daw-clip>` is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
-
-### `<daw-piano-roll>`
-
-Visual element for MIDI note rendering. Mounted automatically for the clips of a MIDI track (`<daw-track kind="midi">`) — you don't usually instantiate it directly. See [MIDI Tracks](#midi-tracks).
-
-### `<daw-grid>`
-
-The timeline grid. `<daw-editor grid>` draws it for you, under the track rows; a page uses the element itself only for a timeline of its own. It is decorative (no role, no text): the ruler carries the same positions as text. Properties (no attributes): `scaleMode` (`'temporal'`, the default, or `'beats'`), `samplesPerPixel` and `sampleRate` for time mode, `ticksPerPixel`, `meterEntries` and `ppqn` for beats mode, `visibleStart` and `visibleEnd` (the range to draw), `length` (width in pixels) and `height`. In time mode it draws a line at every tick of the time ruler; in beats mode a line at every tick of the beats ruler and a stripe on every other beat. The lines (1 CSS px) and stripes are elements in its shadow root, for the visible range only. Colours: `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight` (see [CSS Theming](#css-theming)). See `COMPONENTS.md` for the details.
+Even bars are a part of their own, so that a page that does not use them does not load their code. Import it once, before or after the main entry:
 
 ```js
 import '@dawcore/components';
+import '@dawcore/components/beats-axis';
+```
+
+```html
+<daw-editor
+  timeline-axis="beats"
+  scale-mode="beats"
+  grid
+  timescale
+  samples-per-pixel="600"
+></daw-editor>
+```
+
+Until the import has run the editor spaces time evenly, and it is drawn again when it has. When none has run after 5 seconds, one warning says so.
+
+`scale-mode` is another choice: it says whether the ruler and the grid show bars or minutes, on either timeline.
+
+### `<daw-track>`
+
+Declarative track data. Attributes: `src`, `name`, `volume`, `pan`, `pan-law` (`'mono'` or `'stereo'`: the pan law the track enters with; without it the track's first decoded audio decides, and the track keeps that law whatever clips follow; the live `panLaw` property reads it), `muted`, `soloed`, `timebase` (`'seconds'` or `'beats'`: whether its clips stay where they are or on their beats when the tempo changes; without it beats for a MIDI track, and for an audio track beats with `timeline-axis="beats"`, else seconds), `kind` (`'audio' | 'midi'`, default `'audio'`: what the track holds; set it before the track is added), `render-mode` (`'waveform' | 'spectrogram'`, default `'waveform'`: how an audio track is drawn; a MIDI track is always a piano roll; `'both'` reads back as set and is drawn as `'spectrogram'` until #491 (waveform and spectrogram together), with one warning when an audio track enters with it or is set to it, or an arrangement with it is handed in). JS properties: `spectrogramConfig` (the track's own spectrogram settings; a field it does not give comes from the editor's) and `spectrogramColorMap` (its own colour map; `null`: the editor's). Also exposes the per-track effects API (see [Effects](#effects)). The attributes are the declaration and are never written by the editor; the properties `name`, `volume`, `pan`, `panLaw`, `muted`, `soloed`, `timebase`, `renderMode`, `spectrogramConfig` and `spectrogramColorMap` read the arrangement live (after an Undo they show the restored values), and setting one, or changing its attribute, is one undo step (`panLaw = 'auto'` on a track that has entered changes nothing: a decided law does not go back). `index` is the track's position in the arrangement. An element whose track left the arrangement (a removal made on the arrangement) or that waits while a handed-in arrangement is set is detached: `:state(detached)` in CSS, its properties read the declaration, and a change warns and does nothing. Moving a `<daw-track>` in the DOM reorders the track (one undo step); an Undo moves no element. Adding a `<daw-track>`, at load or later, is not an undo step, and removing one takes its track out for good, with no undo step. Fires `daw-track-update` `{ trackId, changed }` after a property changes. Loading does not clear the undo history. Its children stay light-DOM children; its shadow root draws only its `slot="controls"` content, which replaces the track's strip in the editor (see [Custom controls rows](#custom-controls-rows-slotcontrols)); any other content of a `<daw-track>` is not drawn.
+
+### `<daw-audio-clip>` and `<daw-midi-clip>`
+
+The clip elements: declarative clip data, one element per kind of clip. Both have the attributes `start`, `duration`, `offset`, `name` and `color`.
+
+- `<daw-audio-clip>`, in an audio track: also `src` (required), `peaks-src`, `gain`, `fade-in`, `fade-out`, `fade-in-type` and `fade-out-type`.
+- `<daw-midi-clip>`, in a `<daw-track kind="midi">`: also `midi-channel` and `midi-program`, and the JS-only property `midiNotes: readonly MidiNoteData[] | null` (note arrays are too large for attributes). With `src`, a MIDI file, and `midi-track` (from 0, the tracks that have notes) it loads its notes from the file.
+- `<daw-midi-file>`, beside the `<daw-track>` elements: every track of the MIDI file `src`, with `start` (seconds) and `musical-time` (`ifUnset`, `replace`, `region` or `keep`). JS: `trackIds`, `retry()`. Events: `daw-midi-file-ready`, `daw-midi-file-error`. See [COMPONENTS.md](./COMPONENTS.md#daw-midi-file).
+
+The properties of these attributes and `midiNotes`, except `src`, `peaksSrc` and `color`, read the arrangement live (after a drag, `clipEl.start` is where the clip is; the attribute keeps what the page wrote), and setting one is one undo step. Appending a clip element is not an undo step, and removing one takes its clip out for good, with no undo step. A split keeps the clip's id on its left half, so the element follows it.
+
+### `<daw-piano-roll>`
+
+Visual element for MIDI note rendering. Mounted automatically for the clips of a MIDI track (`<daw-track kind="midi">`) — you don't usually instantiate it directly. One of your own needs `pixelAtBeat`, which says at which pixel each beat is ([COMPONENTS.md](./COMPONENTS.md#daw-piano-roll)). See [MIDI Tracks](#midi-tracks).
+
+### `<daw-grid>`
+
+The timeline grid. `<daw-editor grid>` draws it for you, under the track rows; a page uses the element itself only for a timeline of its own. It is decorative (no role, no text): the ruler carries the same positions as text. Properties (no attributes): `scaleMode` (`'temporal'`, the default, or `'beats'`), `axis` (where times and beats are drawn: core's `timeAxis` or `beatsAxis`), `musicalTime` (the song's `{ tempos, meters }`), `visibleStart` and `visibleEnd` (the range to draw), `length` (width in pixels) and `height`. With `'temporal'` it draws a line at every tick of the time ruler; with `'beats'` a line at every tick of the beats ruler and a stripe on every other beat. The lines (1 CSS px) and stripes are elements in its shadow root, for the visible range only. Colours: `--daw-grid-major-line`, `--daw-grid-minor-line`, `--daw-grid-highlight` (see [CSS Theming](#css-theming)). See `COMPONENTS.md` for the details.
+
+```js
+import '@dawcore/components';
+import { timeAxis } from '@waveform-playlist/core';
+
+// The tempos and time signatures of the song: 98 bpm, 3/4.
+const musicalTime = {
+  tempos: [{ beat: 0, bpm: 98 }],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+};
 
 // The grid is absolutely positioned at the top left of its container.
 const timeline = document.querySelector('.my-timeline'); // position: relative
 const grid = document.createElement('daw-grid');
 grid.scaleMode = 'beats';
-grid.ticksPerPixel = 24;
-grid.ppqn = 960;
-grid.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
+grid.musicalTime = musicalTime;
+grid.axis = timeAxis.create({
+  tempos: musicalTime.tempos,
+  sampleRate: 48000,
+  samplesPerPixel: 1024,
+});
 grid.length = 4000;
 grid.height = 160;
 grid.visibleStart = 0;
@@ -574,7 +733,7 @@ Container that resolves target editor. Children: `<daw-play-pause-button>`, `<da
 
 ### `<daw-track-controls>`
 
-The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A pointerdown or a focus anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
+The strip of one track in the editor, made of the eight track elements below linked to the track: `<daw-track-name>`, `<daw-remove-track-button>`, the four mix controls, and with `track-reordering` a `<daw-track-grip>` and two `<daw-move-track-button>`s. The editor makes one per track whose row is not custom (see [Custom controls rows](#custom-controls-rows-slotcontrols) for when a row is custom). Its words come from `editor.trackControlStrings`. A click, a focus or a slider's change anywhere in it selects its track. Its parts are forwarded by the editor as `track-controls-<part>` (`daw-editor::part(track-controls-volume-label)`, `track-controls-name`, `track-controls-remove-control`). It dispatches no events: its elements call the editor (`removeTrack`, `reorderTrack`, `updateTrack`), and an app follows the arrangement with `editor.arrangement.subscribe`. The `daw-track-control` event is gone: change the mix with `editor.updateTrack`, and follow it with `editor.arrangement.subscribe` (see [Upgrading](#upgrading) for the events and properties the strip no longer has).
 
 ### Track control elements
 
@@ -587,7 +746,7 @@ The strip of one track in the editor, made of the eight track elements below lin
 <daw-editor><daw-track id="vox" name="Vocals" src="/vox.opus"></daw-track></daw-editor>
 ```
 
-`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is unavailable (`aria-disabled="true"`, `:state(unavailable)`) with `:state(unlinked)` while it has no track. Mute is unavailable during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set your own colours through `::part` (#493). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
+`for` names a `<daw-track>` by DOM id; for a track with no element set `trackId` and `editor` from JavaScript; with neither, an element inside a `<daw-track>` links to that track (through shadow roots). A change is a call of `editor.updateTrack` (one slider drag or key press is one undo step, each click is one); the element draws what the editor reports, so it follows Undo and Redo, and is unavailable (`aria-disabled="true"`, `:state(unavailable)`) with `:state(unlinked)` while it has no track. Mute is unavailable during a take on its track. Words, in order: the element's text content (the visible word), `label` (the spoken name), `formatValue` / `formatValueText` (a slider's readout and spoken value); then the editor's `trackControlStrings`; then English (`M`, `S`, `Volume`, `Pan`; spoken `Mute, Vocals`, `Volume, Vocals`; `L30` read out, `Left 30` spoken). Parts: `control`, and `label` and `value` on the sliders; `:state(pressed)` on a pressed button. `element.focus()` and a click on a slider's word focus the inner control. On a light page set the colour properties ([CSS Theming](#css-theming)). Full reference: [COMPONENTS.md](./COMPONENTS.md#track-control-elements).
 
 ```javascript
 editor.trackControlStrings = {
@@ -601,7 +760,7 @@ editor.trackControlStrings = {
 };
 ```
 
-`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way: the track's name (`untitledTrack` for an empty one), a button that calls `editor.removeTrack`, one that calls `editor.reorderTrack` one place up or down, and a grip whose pointerdown starts the editor's reorder drag (the row in the controls column follows the pointer's movement, wherever the grip is). The buttons draw their content (an `<svg>`, a word), else `×`, `▲` / `▼`, `⠿`; their spoken name and title come from `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), not from the content. The grip and move buttons are unavailable while `track-reordering` is off, for a track waiting to enter, (the move buttons) at the ends, and (the grip) while the editor is out of the page. Parts: `name` on `<daw-track-name>`, `control` on the buttons. Full reference: [COMPONENTS.md](./COMPONENTS.md#name-remove-and-move).
+`<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button direction="up|down">` and `<daw-track-grip>` link the same way: the track's name (`untitledTrack` for an empty one), a button that calls `editor.removeTrack`, one that calls `editor.reorderTrack` one place up or down, and a grip that starts the editor's reorder drag once its press has moved past 3 px up or down, for a finger with `touch-optimized` after it has held 250 ms (the row in the controls column follows the pointer's movement, wherever the grip is). The buttons draw their content (an `<svg>`, a word), else `×`, `▲` / `▼`, `⠿`; their spoken name and title come from `label`, else `trackControlStrings` (`removeTrack`, `moveTrackUp`, `moveTrackDown`, `dragToReorder`), not from the content. The grip and move buttons are unavailable while `track-reordering` is off, for a track waiting to enter, (the move buttons) at the ends, and (the grip) while the editor is out of the page; the remove button while a take is on the track. Parts: `name` on `<daw-track-name>`, `control` on the buttons. Full reference: [COMPONENTS.md](./COMPONENTS.md#name-remove-and-move).
 
 ### Custom controls rows (`slot="controls"`)
 
@@ -617,12 +776,23 @@ Content marked `slot="controls"` inside a `<daw-track>` replaces that track's st
       <button popovertarget="fx">FX</button>
       <div popover id="fx">…</div>
     </div>
-    <daw-clip src="/synth1.opus"></daw-clip>
+    <daw-audio-clip src="/synth1.opus"></daw-audio-clip>
   </daw-track>
 </daw-editor>
 ```
 
-The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and while a handed-in arrangement holds the track's id the row is the strip and the content is not drawn either. The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A pointerdown or a focus in the row selects the track, and the reorder drag moves the row. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+The row is custom while the track is in the arrangement played and its `<daw-track>` is a direct child of the editor (inside a page element it keeps the strip, the content is drawn below the rows, and the editor warns once); a waiting or detached track's content is not drawn (the editor assigns its `<daw-track>` to a hidden slot), and every page track is detached while an arrangement handed in is played (one that holds a page track's id is refused). The row has the track's height and `part="controls-row"`; the `<daw-track>` in it is the size container, so `@container` rules on the content resolve against it. A click, a focus or a slider's change in the row selects the track, and the reorder drag moves the row; the focus stays on its control when the row moves. The column takes the wheel and clips its rows: put a menu in the top layer (`popover`, `<dialog>`). A `<daw-track-controls>` in the content links by nesting too: give it `height: 100%` and set `reorderable` from script. Inside a `<daw-track>`, `trackId` without `editor` leaves an element unlinked (one warning), and `editor` without `trackId` links only when it is that track's editor (else one warning). Example: `examples/dawcore-native/controls-slot.html`. Full reference: [COMPONENTS.md](./COMPONENTS.md#its-own-controls-row-slotcontrols).
+
+### `<daw-clip-controls>`
+
+The panel of the selected clip, for users who cannot drag and for exact times: the clip's name, a field for its start and one for its length, a button for each step, and Remove clip. Place it outside the editor with `for`, or inside it without:
+
+```html
+<daw-editor id="editor" interactive-clips clip-headers snap-to="smart">…</daw-editor>
+<daw-clip-controls for="editor"></daw-clip-controls>
+```
+
+It sends the editor's `daw-clip-move` and `daw-clip-trim`, and each press is one undo step. Its words are `editor.clipControlsText`; its parts are `name`, `field`, `button`, `unavailable` and `problem`. `focus()` gives the focus to the first field. See [Move and trim clips without a drag](./COMPONENTS.md#move-and-trim-clips-without-a-drag).
 
 ### `<daw-keyboard-shortcuts>`
 
@@ -640,13 +810,17 @@ Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id
 
 Standalone single-track player — see [Single-Track Player](#single-track-player). No `adapter`/`AudioContext`/`EditorEngine`; wraps `@waveform-playlist/media-element-playout`.
 
-Attributes: `src`, `peaks-src`, `wave-height` (default `80`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
+Attributes: `src`, `name` (what a screen reader hears the audio called), `peaks-src`, `wave-height` (default `100`), `timescale`, `mono`, `bar-width` (default `1`), `bar-gap` (default `0`), `rounded-bars`, `playback-rate` (default `1`; any finite number goes to the audio element, which decides which rates play, and the property reads the rate that plays; text that is no number plays at `1`). An invalid number draws the default, with a warning ([Number Attributes](./COMPONENTS.md#number-attributes)).
 
-Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`).
+Properties: `isPlaying`, `isPaused` (a play was paused and not stopped since), `duration`, `currentTime` (get/set), `volume` (get/set), `audioElement` (underlying `HTMLAudioElement | null`), `announcementText` (the words a screen reader is told, core's `Partial<AnnouncementText>`).
 
-Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`.
+Methods: `play()`, `pause()`, `stop()`, `seekTo(time)`, `setPlaybackRate(rate)`, `setVolume(volume)`, `announce(message, options?)` (says a message of your own to a screen reader; `{ assertive: true }` interrupts: for failures only).
 
-Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it.
+Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ time }`), `daw-ended`, `daw-error` (`{ operation, error }`). A player given a new `src`, removed or moved while playing or paused sends `daw-stop` and is stopped after it; so does one whose `audioElement` the page loads itself (`load()`, another `src`).
+
+An emptied `src` (`player.src = ''`, or `setAttribute('src', '')`) after a `src` was set is a new `src` with no audio, as `<audio src="">` is: a play running or paused ends (one `daw-stop`, the playhead at 0), and the audio element fails to load it, reported as any `src` that fails to load: a warning `[dawcore] <daw-player> failed to load src: …` and `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4); `daw-ready` does not fire, `duration` is 0 (a click on the waveform seeks nothing, and the ruler no longer shows the old audio's length: it draws as before any audio's metadata), and the waveform stays while `peaks-src` does. An empty `src` set again loads again and fails again, as on `<audio>`. Removing the `src` attribute (and `src = null` or `undefined` from script, which look the same to the element) changes nothing, as on `<audio>`: the audio plays on, or stays paused, and nothing is sent or loaded until a new `src` is set; a move of the player (which stops it, as any move) loads the same audio again, as an `<audio>` keeps its source. A `src` that failed to load is not loaded or reported again after a move, as on `<audio>`; a `play()` then sends `daw-error` with `{ operation: 'play', error }` (a `NotSupportedError`), as the audio element refuses a play of a failed source. Setting `src` again, to the same value too (`setAttribute('src', url)` or `player.src = url`), starts a new load, as on `<audio>`: a play running or paused ends (one `daw-stop`), and the source loads again (`daw-ready`, or `daw-error` with `operation: 'load'` if it fails again). A player whose first `src` is empty (`<daw-player src="">`, or `src = ''` on a player that never loaded) reports it the same way (`daw-error` with `operation: 'load'`), as `<audio src="">` fires `error`; a `play()` then sends `daw-error` with `operation: 'play'` (the audio element refuses it with a `NotSupportedError`). An empty `src` that was reported is not loaded again by a move; one moved before its error arrived is loaded once on the moved player and reported then, as an `<audio>` still fires its `error`. A player given no `src` at all loads nothing and reports nothing. A `src` set while the player is out of the page, an empty one too, is loaded when it is put back (and an empty one reported then), also when the attribute is removed in a later task before then, as an `<audio>` keeps its current source. A `src` set and removed in the same task is seen as the removal alone: the player keeps its source (and plays on), where an `<audio>` would stop and empty.
+
+A play the browser refuses (autoplay blocked) is reported as `daw-error` with `{ operation: 'play', error }`, the browser's error, as React's `MediaElementProvider` calls `onPlayRefused`; the `daw-play` of that play is followed by one `daw-stop` first, and the cursor stays where it was to start. A `src` that failed to load sends `daw-error` alone. A play cancelled by a pause or a stop before it started is not reported. `stop()` sends `daw-stop` only: the audio element's late `pause` event sends no `daw-pause`.
 
 ## Events
 
@@ -654,9 +828,10 @@ Events: `daw-ready`, `daw-play`, `daw-pause`, `daw-stop`, `daw-timeupdate` (`{ t
 const editor = document.getElementById('editor');
 
 // Playback
+editor.addEventListener('daw-starting', () => {}); // a play waits for the audio context: daw-play, daw-stop or daw-pause follows
 editor.addEventListener('daw-play', () => {});
 editor.addEventListener('daw-pause', () => {});
-editor.addEventListener('daw-stop', () => {}); // also when a playing or paused editor is removed, moved or handed a new arrangement
+editor.addEventListener('daw-stop', () => {}); // also when a playing, paused or waiting editor is removed, moved or handed a new arrangement
 editor.addEventListener('daw-seek', (e) => console.log(e.detail.time));
 
 // Selection & tracks
@@ -664,6 +839,7 @@ editor.addEventListener('daw-selection', (e) => console.log(e.detail));
 editor.addEventListener('daw-track-select', (e) => console.log(e.detail.trackId));
 
 // Clip interactions
+editor.addEventListener('daw-clip-select', (e) => console.log(e.detail.trackId, e.detail.clipId));
 editor.addEventListener('daw-clip-move', (e) => console.log(e.detail));
 editor.addEventListener('daw-clip-trim', (e) => console.log(e.detail));
 editor.addEventListener('daw-clip-split', (e) => console.log(e.detail));
@@ -705,7 +881,2312 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in two parts: [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from 0.0.38, apply that part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in three parts: [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.40 to 0.0.41
+
+The changes since 0.0.40. Do the changes of the first three entries before the others (the rest of this part uses the new names).
+
+### Rename first: `<daw-clip>` is `<daw-audio-clip>` or `<daw-midi-clip>`
+
+| In 0.0.40                                                     | Now                                                                   |
+| ------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `<daw-clip src>`, in an audio track                           | `<daw-audio-clip>`                                                    |
+| `<daw-clip>` with `midiNotes`, in a `<daw-track kind="midi">` | `<daw-midi-clip>`                                                     |
+| `DawClipElement`                                              | `DawAudioClipElement`, `DawMidiClipElement`                           |
+| `ClipConfig`, one type with every field                       | `AudioClipConfig` or `MidiClipConfig`; `ClipConfig` is either of them |
+
+There is no `<daw-clip>` any more. One left in a page is a plain element: its clip is not in the editor, and the editor warns once, in production builds too. Names that begin with `daw-clip-` (events such as `daw-clip-ready`, `<daw-clip-controls>`) and the `--daw-clip-…` custom properties stay.
+
+Each element has the fields of its kind only:
+
+| Field                                                                                     | `<daw-audio-clip>`, `AudioClipConfig` | `<daw-midi-clip>`, `MidiClipConfig` |
+| ----------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------- |
+| `start`, `duration`, `offset`, `name`                                                     | yes                                   | yes                                 |
+| `src` and its attribute                                                                   | yes (required)                        | yes: a MIDI file                    |
+| `peaksSrc`, `gain`, `fadeIn`, `fadeOut`, `fadeInType`, `fadeOutType` and their attributes | yes                                   | no                                  |
+| `midiNotes`, `midiTrack`, `midiChannel`, `midiProgram` and their attributes               | no                                    | yes                                 |
+
+- **A MIDI clip has no gain and no fades.** In 0.0.40 a gain below 1 or a fade on one was kept and changed nothing you could hear. Set the track's `volume`, or the `velocity` of the notes.
+- **A field of the other kind is refused**, with a message that names it (`null` counts as not given). `addClip()` rejects. `addTrack()` adds the track without that clip and sends `daw-clip-error`. `updateClip()` changes nothing, not even the other fields of the call, and warns. In 0.0.40 `addTrack()` took a config with both `src` and `midiNotes` as an audio clip.
+- **`addClip()` takes MIDI clips.** On a MIDI track, give it `midiNotes`; the promise resolves once the clip is in the arrangement, with no `daw-clip-ready` (nothing is loaded). Or give it a MIDI file in `src`: an audio file there is no longer refused at once, the call rejects when the file turns out not to be MIDI.
+- **A `<daw-audio-clip>` with no `src` is refused** with `daw-clip-error`. A `<daw-midi-clip>` with no notes is an empty MIDI clip. With a `src` it loads its notes from a MIDI file ([MIDI files in the page](#midi-files-in-the-page)).
+- **`editor.tracks` lists clips in two shapes.** A MIDI clip has `midiNotes` (an empty array when it has none, no longer `null`), `midiChannel` and `midiProgram`; an audio clip has `src`, `peaksSrc`, `gain` and the fades. The fields of the other kind are absent. A MIDI clip that is still loading its file has empty `midiNotes`, and the `src` and `midiTrack` it was given. `clip.midiNotes != null` tells them apart. `DomClipDescriptor` and `DropClipDescriptor` are type aliases now, so an interface of yours can no longer `extend` them.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-clip([^-a-zA-Z]|$)|DawClipElement|(DomClip|DropClip|Clip)(Config|Descriptor)" .
+grep -rnE --exclude-dir=node_modules "midiNotes|addClip\(|updateClip\(" .
+```
+
+The first finds the tag in markup, in CSS and in `createElement`, `querySelector` and `whenDefined` calls. The second finds the code to check for a field of the other kind.
+
+**Replace with:**
+
+```html
+<!-- Before -->
+<daw-track name="Drums">
+  <daw-clip src="/drums.opus" gain="0.8"></daw-clip>
+</daw-track>
+<daw-track name="Keys" kind="midi">
+  <daw-clip midi-program="4" gain="0.8"></daw-clip>
+</daw-track>
+
+<!-- After -->
+<daw-track name="Drums">
+  <daw-audio-clip src="/drums.opus" gain="0.8"></daw-audio-clip>
+</daw-track>
+<daw-track name="Keys" kind="midi">
+  <daw-midi-clip midi-program="4"></daw-midi-clip>
+</daw-track>
+```
+
+The `gain` on the MIDI clip was never heard, so it goes. To make the track quieter now, set its `volume`.
+
+```js
+// Before
+const clip = document.createElement('daw-clip');
+clip.midiNotes = notes;
+midiTrackEl.append(clip);
+
+// After
+const clip = document.createElement('daw-midi-clip');
+clip.midiNotes = notes;
+midiTrackEl.append(clip);
+```
+
+### Rename second: `fade-type` is `fade-in-type` and `fade-out-type`, one per fade
+
+| In 0.0.40                                                                                       | Now                                                                                                    |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `<daw-audio-clip fade-type>`, `clipEl.fadeType`: one curve type for both fades                  | `<daw-audio-clip fade-in-type fade-out-type>`, `clipEl.fadeInType`, `clipEl.fadeOutType`: one per fade |
+| `fadeType` in `ClipConfig` (`addTrack`, `addClip`, `updateClip`) and in `editor.tracks`'s clips | `fadeInType`, `fadeOutType` (`'logarithmic'` when that fade has no type, or there is no fade)          |
+
+Give each fade the type it had, and give a type only to a fade that has a length: a type attribute where that fade has none waits for one, with a warning, and a type set from code is ignored with a warning. In 0.0.40 these values were a declaration only and played nothing ("Clip fades play and export" below says what they do now).
+
+**Find:**
+
+```bash
+grep -rnwE --exclude-dir=node_modules "fade-type|fadeType" .
+```
+
+**Replace with:**
+
+```html
+<!-- Before -->
+<daw-audio-clip src="/a.mp3" fade-in="0.5" fade-out="1" fade-type="sCurve"></daw-audio-clip>
+<daw-audio-clip src="/b.mp3" fade-in="0.5" fade-type="exponential"></daw-audio-clip>
+
+<!-- After -->
+<daw-audio-clip
+  src="/a.mp3"
+  fade-in="0.5"
+  fade-out="1"
+  fade-in-type="sCurve"
+  fade-out-type="sCurve"
+></daw-audio-clip>
+<daw-audio-clip src="/b.mp3" fade-in="0.5" fade-in-type="exponential"></daw-audio-clip>
+```
+
+```js
+// Before
+editor.updateClip(clipId, { fadeIn: 0.5, fadeOut: 1, fadeType: 'sCurve' });
+clipEl.fadeType = 'linear';
+
+// After
+editor.updateClip(clipId, { fadeIn: 0.5, fadeOut: 1, fadeInType: 'sCurve', fadeOutType: 'sCurve' });
+clipEl.fadeInType = 'linear';
+clipEl.fadeOutType = 'linear';
+```
+
+### The song is counted in beats
+
+A place in the song is a number of beats: quarter notes from 0, in every time signature. A fraction is allowed. In 0.0.40 it was a number of ticks, and how many ticks a beat has came from the adapter: 960 with `NativePlayoutAdapter`, 192 with `createToneAdapter()`, unless the page gave another `ppqn`. A beat is the same with every adapter, and before there is one.
+
+| In 0.0.40                                                                    | Now                                                                                |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `<daw-annotation start-tick end-tick>`                                       | `<daw-annotation start-beat end-beat>`                                             |
+| `startTick`, `endTick` of the element and of an annotation's data            | `startBeat`, `endBeat`                                                             |
+| `annotationEl.isTickBased`                                                   | `annotationEl.isBeatBased`                                                         |
+| `startTick` of a clip in `editor.arrangement`                                | `startBeat`                                                                        |
+| `{ tick, numerator, denominator }` in `meterEntries`                         | `{ beat, numerator, denominator }`                                                 |
+| `editor.engine.setTempo(bpm, atTick)`                                        | `editor.engine.setTempo(bpm, atBeat)`                                              |
+| `editor.secondsToTicks`, `editor.ticksToSeconds`                             | removed: give the song its tempos with `editor.arrangement.setMusicalTime()`       |
+| `<daw-editor ppqn>`, `editor.ppqn`, `ppqn` of `<daw-ruler>` and `<daw-grid>` | removed                                                                            |
+| `adapter.ppqn`, `adapter.setPpqn()`                                          | removed; the option `ppqn` of `NativePlayoutAdapter` and `createToneAdapter` stays |
+
+**Convert each saved number:** `beat = tick / ppqn`. The `ppqn` is that of the adapter the page played with: 960 for `NativePlayoutAdapter` and 192 for `createToneAdapter()`, unless you gave it another one. It holds for clips, annotations and `meterEntries` alike, because the editor of 0.0.40 took the adapter's `ppqn`. To read it there: `await editor.ready()`, then `editor.ppqn`.
+
+**Ticks that are left are not read.** A clip or an annotation that still has them is placed by its seconds, with one warning for all clips and one for all annotations. An annotation that has only `start-tick` and `end-tick` has no seconds of its own: it is at 0 s, with no length. `meterEntries` with `tick` is ignored on the editor, with a warning. A `ppqn`, `secondsToTicks` or `ticksToSeconds` left on the editor does nothing, with no warning.
+
+An adapter of your own needs no `ppqn` and no `setPpqn`. One that counts ticks chooses how many, and works them out from the beats it is given (`startBeat` of a clip, `setMusicalTime()`).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "(start|end)-tick|(start|end)Tick|isTickBased|[pP]pqn|secondsToTicks|ticksToSeconds|meterEntries|setTempo\(" .
+```
+
+**Replace with:** the same places in beats. In this example the ticks were counted at 960:
+
+```html
+<!-- Before -->
+<daw-editor scale-mode="beats" ppqn="960">
+  <daw-annotation-track>
+    <daw-annotation id="verse" start-tick="3840" end-tick="5760">Verse</daw-annotation>
+  </daw-annotation-track>
+</daw-editor>
+
+<!-- After -->
+<daw-editor scale-mode="beats">
+  <daw-annotation-track>
+    <daw-annotation id="verse" start-beat="4" end-beat="6">Verse</daw-annotation>
+  </daw-annotation-track>
+</daw-editor>
+```
+
+```js
+// Before
+annotationEl.startTick = 1920;
+editor.meterEntries = [
+  { tick: 0, numerator: 4, denominator: 4 },
+  { tick: 15360, numerator: 3, denominator: 4 },
+];
+
+// After
+annotationEl.startBeat = 2;
+editor.meterEntries = [
+  { beat: 0, numerator: 4, denominator: 4 },
+  { beat: 16, numerator: 3, denominator: 4 },
+];
+```
+
+A page that converted times with `secondsToTicks` and `ticksToSeconds` hands over its tempos instead. The editor draws, snaps and plays by them, and `bpm` and `timeSignature` read the first ones. For a MIDI file, `editor.loadMidi()` does it for you.
+
+```js
+// Before
+editor.secondsToTicks = mySecondsToTicks;
+editor.ticksToSeconds = myTicksToSeconds;
+
+// After
+editor.arrangement.setMusicalTime({
+  tempos: [
+    { beat: 0, bpm: 120 },
+    { beat: 8, bpm: 60 },
+  ],
+  meters: [{ beat: 0, numerator: 4, denominator: 4 }],
+});
+```
+
+To convert a time yourself: `tempoOf(editor.arrangement.musicalTime)` from `@waveform-playlist/core` has `secondsToBeat(seconds)` and `beatToSeconds(beat)`.
+
+### Time is spaced evenly, unless you ask for even bars
+
+In 0.0.40 `scale-mode="beats"` did two things: the ruler showed bars, and every beat was as wide. It shows bars now, and time is spaced evenly, as in the React editor. Even bars have an attribute of their own, `timeline-axis="beats"`, and an import of their own ([Even time or even bars](#even-time-or-even-bars)). With one tempo the two look the same, apart from the zoom.
+
+`ticks-per-pixel` and `ticksPerPixel` are removed. `samples-per-pixel` is the zoom of both timelines. A `ticks-per-pixel` that is left does nothing, with no warning.
+
+| In 0.0.40                                                                                                               | Now                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `scale-mode="beats"`                                                                                                    | `scale-mode="beats" timeline-axis="beats"`, and `import '@dawcore/components/beats-axis'` |
+| `ticks-per-pixel`, `ticksPerPixel`                                                                                      | `samples-per-pixel`, `samplesPerPixel`: `ticksPerPixel * sampleRate / (2 * ppqn)`         |
+| `samplesPerPixel`, `sampleRate`, `ticksPerPixel`, `meterEntries`, `ppqn` of a `<daw-ruler>` or `<daw-grid>` of your own | `axis` and `musicalTime`                                                                  |
+
+`ppqn` is the one of the adapter the page played with: 960 for `NativePlayoutAdapter`, 192 for `createToneAdapter()`, unless you gave it another. `sampleRate` is the `AudioContext`'s. At 48000 Hz the default `ticks-per-pixel="24"` was `samples-per-pixel="600"` with the native adapter, and `"3000"` with the Tone.js adapter. In 0.0.40 the zoom of the ruler with bars was `ticks-per-pixel`, and its default took the place of `samples-per-pixel`: a page that set neither is drawn at 1024 samples per pixel now.
+
+A beats ruler no longer keeps 32 bars at least: the timeline runs on past what is on screen, as with minutes.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "scale-mode|scaleMode|ticks-per-pixel|ticksPerPixel|daw-ruler|daw-grid" .
+```
+
+**Replace with:** for the page as it was:
+
+```html
+<!-- Before -->
+<daw-editor scale-mode="beats" ticks-per-pixel="24"></daw-editor>
+
+<!-- After, at 48000 Hz, with import '@dawcore/components/beats-axis' -->
+<daw-editor scale-mode="beats" timeline-axis="beats" samples-per-pixel="600"></daw-editor>
+```
+
+```js
+// Before
+grid.scaleMode = 'beats';
+grid.ticksPerPixel = 24;
+grid.meterEntries = [{ tick: 0, numerator: 3, denominator: 4 }];
+
+// After
+import { beatsAxis } from '@waveform-playlist/core';
+
+const musicalTime = {
+  tempos: [{ beat: 0, bpm: 120 }],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+};
+grid.scaleMode = 'beats';
+grid.musicalTime = musicalTime;
+grid.axis = beatsAxis.create({
+  tempos: musicalTime.tempos,
+  sampleRate: 48000,
+  samplesPerPixel: 600,
+});
+```
+
+### A musical `snap-to` goes to the line that is nearest on the timeline drawn
+
+In 0.0.40 `snap-to="bar"` and the other musical values went to the line that is nearest in beats. On a timeline of even time, the default, it is now the one nearest in time, which is the nearest on screen. The two differ only where the tempo changes between two lines. With 120 bpm, and 60 bpm from beat 2 on, the bar lines are at 0 and 3 s: a clip dropped at 1.1 s went to 3 s, and goes to 0. With `timeline-axis="beats"` it is the nearest in beats, as before, also for a time value such as `"second"`, which goes to the second that is nearest on screen. There is nothing to replace.
+
+### `bpm` is from 1 to 1000
+
+In 0.0.40 `<daw-editor bpm>` took any number above 0. One outside 1 to 1000 is now refused as `bpm="0"` was: a warning, and the tempo stays as it is. `editor.arrangement.setMusicalTime()` throws a `RangeError` for it. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads. Find: `grep -rnE "bpm|setTempo\(" .`
+
+### Clip fades play and export, and change through the arrangement
+
+In 0.0.40 a clip's fades were a declaration only: a `<daw-audio-clip>`'s `fade-in` / `fade-out`, the same fields of an `addTrack` / `addClip` clip config, and `fadeIn` / `fadeOut` in `updateClip()` reached no clip, so nothing played or exported them (only fades set through `editor.arrangement` did). Now:
+
+- The declared and configured fades become the clip's `fadeIn` / `fadeOut` in the arrangement (on its loading clip, then its loaded clip): playback and `exportAudio()` apply them. 0 is no fade. A MIDI clip has no fades (the first entry).
+- `editor.updateClip(clipId, { fadeIn, fadeOut, fadeInType, fadeOutType })` changes them as one undo step, and so does a set of a live `<daw-audio-clip>`'s `fadeIn`, `fadeOut`, `fadeInType` or `fadeOutType` (property or attribute). Only the fades named change: a type keeps its fade's length, a length keeps its fade's type, and an edit of anything else (gain, start, name, a drag, a trim) leaves both fades as they are; a split gives the left half the fade-in and the right half the fade-out. `null` or removing the type attribute takes a fade's type off (it plays the default curve, logarithmic: the next entry); any other type is stored as asked, `'linear'` on an untyped fade included (`type: 'linear'`).
+- `clipEl.fadeIn`, `fadeOut`, `fadeInType` and `fadeOutType` of a live clip, and the same fields of `editor.tracks`, read the arrangement (a fade changed through `editor.arrangement`, an Undo or a split shows there); the attributes keep what the page wrote. A type reads `'logarithmic'` (core's `DEFAULT_FADE_TYPE`) when the fade has none or there is no such fade, as a missing enumerated attribute reads its default, and setting from code the type a property already reads changes nothing and warns nothing, while a type attribute is stored as written (`fade-in-type="logarithmic"` on an untyped fade writes `type: 'logarithmic'`, one undo step).
+- A type needs its fade. A `fade-in-type` / `fade-out-type` attribute other than `logarithmic` (what such a clip reads) on a clip with no such fade waits, with a warning: when the fade gets a length from a request that names no type (a length above 0 from the `fade-in` attribute or `fadeIn` property, `updateClip({ fadeIn })`, or the clip entering again; a length of 0 hands nothing over), the attribute's type applies. A type other than `'logarithmic'` set from code (a property, `updateClip`, a config) where that fade has no length, with none given in the same call, is ignored with a warning and kept nowhere (a type property set before the clip enters, on a clip whose fade is declared, is kept and applies at entry): give the length and the type together.
+- A type that is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's `FADE_TYPES`; `'Linear'` and `''` too) is ignored with a warning and the previous value is kept, as a number the rules refuse is; `addTrack`, `addClip` and `updateClip` leave such a field out and apply the rest. These warnings print in production builds too, as the number refusals do. The arrangement refuses a `Fade` whose `type` is another value, also one given through `editor.arrangement` (engine 16).
+
+A page that declared fades it did not hear now hears them: remove the ones it does not want.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
+```
+
+**Replace with:** keep the fades the page should play; read a fade back from `clipEl.fadeIn` / `fadeInType` (or `editor.tracks`) rather than from the attribute.
+
+### A fade with no type plays logarithmic, as the React editor draws it
+
+A fade whose type is not given (no `fade-in-type`, `null`, or a `Fade` with no `type` given through `editor.arrangement`) now plays and exports with a logarithmic curve, core's new `DEFAULT_FADE_TYPE`, which every player, the export and the React view's fade drawing read. In 0.0.40 a fade set through `editor.arrangement` with no type played and exported linear (the declared fades played nothing: the entry above). `clipEl.fadeInType` / `fadeOutType` and `editor.tracks` read `'logarithmic'` for such a fade (the second entry of this part).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "fade-(in|out)|fade(In|Out)" .
+```
+
+**Replace with:** nothing, to take the new sound; or `linear` to keep the old one.
+
+```js
+// Before
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5 } }],
+}));
+
+// After
+editor.arrangement.updateTrack(trackId, (t) => ({
+  ...t,
+  clips: [{ ...clip, fadeIn: { duration: 0.5, type: 'linear' } }],
+}));
+```
+
+### Install `@waveform-playlist/core` 15
+
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.62 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/core"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^15.0.0
+```
+
+### Generated ids are `track_…`, `clip_…` and `annotation_…`, and work on a page served over plain HTTP
+
+The id of a `<daw-track>` or a clip element, of a track or clip added with `addTrack()`, `addClip()`, `loadFiles()`, `loadMidi()` or a dropped file, of a recorded take, of the right half of a split, and of a `<daw-annotation>` without an `id` now comes from core: a prefix and a UUIDv7, `track_01a2a920-…`. Before, the ids of a take and of a split's right half were the time and a random part, the other track and clip ids a bare `crypto.randomUUID()`, and annotation ids `annotation-` and one. That function exists only on HTTPS and `localhost`: on a page opened over plain HTTP from another machine, `<daw-track>` threw `crypto.randomUUID is not a function` and none of the page's tracks loaded.
+
+Ids you saved keep working, and so do ids of your own, which can be any string. `box-label="id"` still treats a saved `annotation-<uuid>` as generated and shows the position in its place.
+
+In TypeScript the ids are core's `TrackId` and `ClipId`: a clip's id passed where a track's belongs no longer compiles. A plain `string` is accepted for both.
+
+**Find:** code that reads the shape of a generated id: a test for a UUID, a cut such as `id.slice(0, 8)` (now `track_01` for every track), and `annotation-` as a prefix.
+
+```bash
+grep -rnE "(\b[iI]|I)[dD]\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|\^(track|clip)-|annotation-|[uU][uU][iI][dD]|0-9a-f" src
+```
+
+**Replace with:** treat an id as opaque. For a short form to show, take its end: the start holds the kind and the time.
+
+```js
+// Before
+label.textContent = trackId.slice(0, 8);
+
+// After
+label.textContent = trackId.slice(-8);
+```
+
+### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
+
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.57 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport that is told its tempos, time signatures and clips in beats; the first such playout is 15.0.0-next.59. The `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)) are in the transport from 0.0.18-next.27 and in playout from 15.0.0-next.26; an earlier one ignores them.
+
+**Find:**
+
+```bash
+grep -nE '"@dawcore/transport"|"@waveform-playlist/playout"' package.json
+```
+
+**Replace with:**
+
+```bash
+npm install @dawcore/transport@^0.0.18
+# or, on the Tone.js adapter
+npm install @waveform-playlist/playout@^15.0.0
+```
+
+A page that builds on the transport's own `ClipPlayer`: its constructor takes no `SampleTimeline`, and `setLoop()` and `setLoopSamples()` are gone: `onPositionJump()`, which the scheduler calls at a wrap, stops the clips. It stops them at the time the new position is heard; call `silence()` to stop them at once.
+
+### Focus moves to the next track when the track that has it is removed
+
+Removing a track while one of its controls had the keyboard focus left the focus on `<body>`. It now goes to the same control of the next track, else of the previous one, else to the timeline ([Focus after a removal](./COMPONENTS.md#focus-after-a-removal)); an Undo that takes the track out does the same. One press of Enter on `<daw-remove-track-button>` is one click, however long the key is held.
+
+**Find:** a page that moves the focus itself after a removal:
+
+```bash
+grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" .
+```
+
+**Replace with:** nothing, or drop the page's own `focus()`. A page that calls `focus()` before the removal keeps its choice; one that calls it later, after the editor has drawn, still has the last word.
+
+### Install `@waveform-playlist/engine` 16
+
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.31 <17.0.0-0`, and engine 15 is outside it. The engines in it count the song in beats (`startBeat`, `setMusicalTime` with beats). The editor imports `songTempoOf`, `midiClipAt`, `timesAfterMove`, `timesAfterTrim` and `playStateChanged` from it. The engine also tells the editor how its cursor and its selection move with a tempo (`followTempo`). Its arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+
+**Find:**
+
+```bash
+grep -n '"@waveform-playlist/engine"' package.json
+```
+
+**Replace with:** `npm install @waveform-playlist/engine@16`.
+
+### `@waveform-playlist/worklets` is installed with the editor, and a take whose peaks fail is kept (#683)
+
+`@waveform-playlist/worklets` is a dependency of `@dawcore/components` (it holds the peaks worker as well as the recording processor), no longer an optional peer. A page that installed it for recording needs to do nothing; it may remove it from its own dependencies.
+
+A recorded take whose peaks cannot be made is kept on its track with no waveform and one console warning, as any clip whose peaks fail. `daw-recording-clip-add` follows it when the editor is in the page, and `daw-error` with `operation: 'recording-peaks'` is no longer sent.
+
+**Find:**
+
+```bash
+grep -rn "recording-peaks" --exclude-dir=node_modules .
+```
+
+**Replace with:** a `daw-error` handler for `'recording-peaks'` can go; a take that was reported there is now on its track.
+
+### A take cannot be paused, starts only at rest, and ends with playback
+
+- **`pauseRecording()`, `resumeRecording()`, `togglePauseRecording()`, `isRecordingPaused` and the `daw-recording-pause` / `daw-recording-resume` events are removed.** End the take and record a second one: two takes are two clips and two undo steps.
+- **Space, `pause()`, `stop()`, Escape and `stopRecording()` end and save the take and stop playback.** Before, Space and the Play/Pause button paused the take, and `editor.pause()`, `editor.stop()` and Escape stopped playback alone while the take recorded on. Escape goes before the annotation keys during a take: it ends the take, and a selected annotation stays selected. A play that reaches its end, and a page that pauses or stops `editor.engine` itself, end the take too. An overdub sends one `daw-stop` (the Stop button sent two), before `daw-recording-complete`.
+- **`<daw-play-pause-button>` is unavailable during a take** and reads "Pause". A page that records needs a `<daw-stop-button>`, or a button of its own that calls `editor.stopRecording()`.
+- **A playback that fails ends the take, which is saved:** the adapter or the audio context refuses the overdub, or the adapter throws on a stop. The playhead returns to where the take began, and `daw-error` (`operation: 'play'`) reports the error. Before, a refused overdub left the take recording alone. A take recorded without playback has none to fail.
+- **`startRecording()` while the editor plays is refused,** with and without `overdub`: a warning and a `daw-recording-error`, and playback goes on. Before, the take started, and an overdub restarted playback at the cursor. `<daw-record-button>` is unavailable while the editor plays or a play waits for the audio context, and during a take (before, a press then did nothing); during a take it is drawn as recording and not dimmed. `play()` followed by `startRecording()` in one handler is refused too; the other order works.
+- **The playhead cannot be moved during a take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, a play of an annotation, `0` and `play(time)` elsewhere do nothing, and a loop does not wrap; it stays switched on. Before, playback moved and the rest of the take landed at the wrong time.
+- **After a take the playhead is where the take began.** Before, it went to the last resume.
+- **Setting `editor.arrangement` during a take ends the take,** and saves it into the arrangement it was started on, which the editor then no longer plays. Before, the swap was refused with a warning. A page that must not lose sight of the take calls `await editor.stopRecording()` first.
+- **Taking the editor off the page during a take, or moving it in the page, ends the take and saves it** into `editor.arrangement`, about 20 ms later: the editor waits for the audio that is still on its way, as `stopRecording()` does (at most about a second, when the audio context was closed). `daw-recording-complete` fires on the editor element. An element out of the page does not bubble to the document, so listen on the element, or subscribe to the arrangement; `daw-recording-clip-add` is not sent then. A new take, on any track, is refused until this one is saved. Before, the audio was discarded with a `daw-recording-error`. A take that is still starting is cancelled.
+- **`stopRecording()` resolves once the take's clip is on its track.** Before, it resolved as the capture ended.
+- **A stop while a take is starting cancels it at once:** `daw-recording-error` fires and `stopRecording()` resolves without waiting for the microphone's audio context, and the next `startRecording()` may follow.
+- **`engine.setTrackRecording()` and `arrangement.setTrackRecording()` are removed.** Code that captures audio itself adds a take: `const remove = editor.arrangement.addTake(take)` (engine's `RecordingTake`), which mutes the track and lets the editor's controls reach the take. It throws while the editor plays.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "setTrackRecording|(start|stop|pause|resume|togglePause)Recording|isRecordingPaused|daw-recording-(start|pause|resume)" .
+# In a page that records, also what it calls during a take
+grep -rnE --exclude-dir=node_modules "\.(pause|stop|togglePlayPause|seekTo|setSelection)\b|\.arrangement *= *" .
+```
+
+**Replace with:**
+
+```js
+// Before: a pause in the middle of a take, and a start under running playback
+editor.togglePauseRecording();
+// …
+editor.play();
+await editor.startRecording(stream, { overdub: true });
+
+// After: two takes, and playback that starts with the take
+await editor.stopRecording();
+editor.seekTo(whereTheNextTakeStarts);
+await editor.startRecording(stream, { overdub: true });
+```
+
+A page that records under running playback pauses first (`editor.pause()`): the take then begins where the playhead rests. A page that seeks during a take stops the take first.
+
+### A press that began while a button was unavailable does nothing
+
+It holds for the transport buttons, the track buttons, and the remove and move buttons, for a mouse, a finger, Space and Enter.
+
+- **The press does nothing, also when the button is available before the release.** Before, such a press acted at its release when the button had become available meanwhile.
+- **Its click stops at the element,** before a listener the page added to it, one of the capture phase included. Before, the click stopped at the inner button: a bubbling listener on the element did not hear it either, but one of the capture phase did, on `<daw-record-button>` too. A script's `button.click()`, or a screen reader's click, counts as it comes: it does nothing on an unavailable button.
+- **The `keydown` of Space and Enter on an unavailable button has its default prevented** (`event.defaultPrevented`), and so have the repeats of a key held from before the button could act. Before, only a shortcut that took the key prevented it. The event still bubbles, and `<daw-keyboard-shortcuts>` still acts on it.
+
+**Find:** key listeners that leave a prevented event alone, and tests that hold a key or a pointer on one of these buttons:
+
+```bash
+grep -rnE --exclude-dir=node_modules "defaultPrevented" src
+```
+
+**Replace with:** in a listener of the page that acts on Space or Enter also over an unavailable button, a test of the button beside `defaultPrevented` (a page with `<daw-keyboard-shortcuts>` leaves the keys that element takes to it):
+
+```js
+// Before
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.key !== ' ') return;
+  togglePlayback();
+});
+// After
+window.addEventListener('keydown', (event) => {
+  if (event.key !== ' ' || event.repeat) return;
+  const control = event.composedPath()[0];
+  const isUnavailable = control.getAttribute?.('aria-disabled') === 'true';
+  if (event.defaultPrevented && !isUnavailable) return;
+  togglePlayback();
+});
+```
+
+### The track of a take cannot be removed, and a lost take carries its audio
+
+Before, removing the track of a running take left the take recording. At its end `daw-recording-complete` fired as always, and the audio was on no track. Now the track stays from the take's start until its clip is in:
+
+- **`editor.removeTrack()`, `arrangement.removeTrack()`, an `arrangement.setTracks()` without the track, and an `arrangement.updateTrack()` that gives it another id throw,** and change nothing. `<daw-remove-track-button>` is unavailable (`aria-disabled`, `:state(unavailable)`).
+- **A `<daw-track>` the page takes out during the take leaves its track,** with its clips and without the element, and the take is saved on it. A warning and `daw-error` (`operation: 'remove-track'`) say so. Before, the track went. The same element put back is the track's element again; a copy of it is another track. A moved element does nothing, as before.
+- **An Undo, a Redo and an `abortTransaction()` can still take the track away.** The take goes on, and is saved when the track is back at its end. When it is not, `daw-recording-error` fires **in place of** `daw-recording-complete`, with the audio in `audioBuffer`, `start`, `duration` and `offset`. An arrangement that refuses the finished take sends the same fields, after `daw-recording-complete`.
+- **The message of such an error** is `The recording on "Vocals" could not be saved: the track is gone.`, or `… the track does not take it.` with the arrangement's error as `cause`. It was `Recording completed but the take could not be saved on track "<id>": …`.
+
+`arrangement.takeTrackIds` lists the tracks that stay. A `daw-recording-complete` listener that prevents the default, to keep the audio itself, removes the track in a microtask after the event (`queueMicrotask(() => editor.removeTrack(trackId))`): during the event the track is still the take's. `stopRecording()` also waits for a take that was stopped before and is still being saved. A take is saved once its peaks are made, with no time limit.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "removeTrack|setTracks|updateTrack|\.remove\(\)|daw-recording-error|DawRecordingErrorDetail|Recording completed but" .
+```
+
+**Replace with:**
+
+```js
+// A page that removes the track of a take ends the take first
+await editor.stopRecording();
+editor.removeTrack(trackId);
+
+// Keep the audio of a take that is on no track
+editor.addEventListener('daw-recording-error', (e) => {
+  const { error, audioBuffer, start, duration, offset } = e.detail;
+  showMessage(error.message);
+  if (audioBuffer) offerDownload(audioBuffer, { start, duration, offset });
+});
+```
+
+### `startRecording()` has no `start` option: move the playhead first
+
+`RecordingOptions.start` is removed: a take is always placed at the playhead, as in the React editor. With `start: 8` and the playhead at 2 s, the playback of an overdub began at 2 s while the take was saved at 8 s. In TypeScript the option no longer compiles; a page in plain JavaScript that still passes it records at the playhead, with no warning.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules -A 8 "startRecording\(" . | grep -E "\bstart\b"
+```
+
+**Replace with:**
+
+```js
+// Before
+await editor.startRecording(stream, { start: 8 });
+
+// After
+editor.seekTo(8);
+await editor.startRecording(stream);
+```
+
+`seekTo()` does nothing during a take: call it before the start.
+
+### A recording with no track selected sends `daw-recording-error`, with `trackId: null`
+
+`startRecording()` with no track selected and no `trackId` option wrote a console warning only. It now also sends `daw-recording-error`, at rest and during playback, as the React hook sets `error`; the message is `Cannot start recording: no track selected. Select or create a track first.` The event names no track then, so `DawRecordingErrorDetail.trackId` is `string | null`: TypeScript code that uses it as a string stops compiling.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-recording-error|DawRecordingErrorDetail" .
+```
+
+**Replace with:**
+
+```ts
+// Before
+editor.addEventListener('daw-recording-error', (e) => {
+  markFailed(e.detail.trackId, e.detail.error);
+});
+
+// After
+editor.addEventListener('daw-recording-error', (e) => {
+  const { trackId, error } = e.detail;
+  if (trackId === null) showMessage(String(error));
+  else markFailed(trackId, error);
+});
+```
+
+### `latencyOffset` of `startRecording()` is removed: give the adapter the latency you measured
+
+`latencyOffset` replaced everything a take skips at its start. The device's latency is now a value of the adapter, `roundTripLatency` (seconds, output and input together), and the adapter's look-ahead (0.1 s on the Tone.js adapter, none on `NativePlayoutAdapter`) is added to it. A second value, `outputLatency`, is the output alone, and the playhead waits for it ([Recording latency](#recording-latency)).
+
+**Find:**
+
+```bash
+grep -rnw --exclude-dir=node_modules latencyOffset .
+```
+
+**Replace with:**
+
+```js
+// Before
+await editor.startRecording(stream, { overdub: true, latencyOffset: 0.023 });
+
+// After: once, before the take; set it again when the device changes
+adapter.roundTripLatency = 0.023;
+await editor.startRecording(stream, { overdub: true });
+```
+
+- Given as an option when the adapter is made, it needs `@dawcore/transport` 0.0.18-next.27 or `@waveform-playlist/playout` 15.0.0-next.26, or later: an earlier adapter ignores the option.
+- On the Tone.js adapter, subtract 0.1 from a value that had its look-ahead counted in: a `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05.
+- `latencyOffset: 0` (compensation off) is `roundTripLatency = 0` on a `NativePlayoutAdapter`. On the Tone.js adapter a take still skips the look-ahead. The skipped start stays in the clip's audio, before its `offset`, and in the `audioBuffer` of `daw-recording-complete`.
+- A take without playback skips nothing. A `latencyOffset` was cut from it too.
+
+### A take skips the adapter's look-ahead too, and nothing without playback
+
+A take skips at its start what the playback that runs with it is heard late: the round trip you gave the adapter, else its output latency, plus the adapter's `lookAhead`, as in the React editor.
+
+- With the Tone.js adapter, whose look-ahead is 0.1 s, a performance recorded with playback landed 0.1 s too late. It lands 0.1 s earlier now, and earlier still by the output latency (the next entry). With a `NativePlayoutAdapter`, which has no look-ahead, it lands where it did.
+- A take recorded without playback is kept whole. The context's `outputLatency` was cut from its start.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "startRecording\(|daw-recording-clip-add" .
+```
+
+**Replace with:** nothing, unless you made up for the 0.1 s yourself, by moving the clip: remove that.
+
+### A take starts where the playback did, also after a count-in, and keeps what it skips
+
+- **A count-in is no longer in the visible part of a take.** The clip landed late by the whole count-in: its first beat is now where the take began. The few milliseconds the capture is ahead without a count-in are skipped too, in the preview and in the clip.
+- **What a take skips stays in the clip's audio, before its `offset`.** Before, it was cut off, and the clip had `offset` 0. The left edge of the clip can be dragged out over it; move a clip that starts at 0 to the right first. `clip.offset` and `sourceDuration` of a recorded clip are larger by it.
+- **The count-in mode `'recording-only'`, the default, works by itself:** with `setCountIn(true)` the native transport counts in for a take recorded with playback, and for no other play. Before, it never did unless the page called `setRecording(true)`.
+- During a count-in the preview is empty. A take stopped before the bar sends `daw-recording-error` and saves nothing.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "setCountIn|setRecording\(|daw-recording-(clip-add|complete)" .
+```
+
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip back. A page that cancels `daw-recording-complete` and makes its own clip of the `audioBuffer` gives it the event's `offset`: a count-in is in it. A page that turned the count-in on and wants none for a take calls `setCountIn(false)`.
+
+### On the Tone.js adapter, the playhead and the takes allow for the latency of the audio output
+
+Tone.js's default audio context does not report how late the output is heard, so the playhead ran ahead of the sound by that much. The adapter reads the browser's value from `@waveform-playlist/playout` 15.0.0-next.26 on, as `NativePlayoutAdapter` always could.
+
+**Find:** corrections of your own, which are counted twice now:
+
+```bash
+grep -rn --exclude-dir=node_modules outputLatency .
+```
+
+**Replace with:** nothing: remove them. `editor.engine.outputLatency` is the value in use; `editor.audioContext.outputLatency` is still `undefined` with Tone.js.
+
+### The editor's scroll area is a region named `Timeline` and a Tab stop while it has something to scroll
+
+The scroll area in `<daw-editor>`'s shadow root (`.scroll-area`) is now `role="region"`, named by the new `timeline-label` attribute (`timelineLabel` property; `Timeline` when it is empty, blank or not set). It has `tabindex="0"` while its content is wider or taller than it (the timeline always runs past the visible width, so in practice always), and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on an editor whose timeline holds focusable content, such as annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A focused area has a ring in `--daw-controls-text`. A `timelineLabel` set from JavaScript to a value that is not a string is replaced by `Timeline`, with a warning in development.
+
+A region is a landmark: a page with two editors gives each its own `timeline-label`, or a screen reader's list of landmarks shows two `Timeline` regions (axe's `landmark-unique`).
+
+**Find:** a page with more than one editor, and tests that count Tab stops or read the tree of landmarks:
+
+```bash
+grep -rnE "<daw-editor|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** `<daw-editor timeline-label="Takes">` on each editor of such a page, and, in tests that run in Chromium (on an editor whose timeline holds focusable content) or in WebKit, one more Tab stop in the counts.
+
+### The editor announces what happened to a screen reader; remove live regions of your own for it
+
+`<daw-editor>` now says what happened that is not where the focus is: an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed `exportAudio()`, a recorded take and a recording that failed. A live region your page fills from the editor's events for one of these is read besides it.
+
+**Find:**
+
+```bash
+grep -rnE "aria-live|role" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
+```
+
+**Replace with:** the text without the live region, where the editor announces the same. For another language, other words or silence set `editor.announcementText`; for a message of your own call `editor.announce()`:
+
+```js
+editor.announcementText = {
+  paused: ({ position }) => `Pause bei ${position.toFixed(1)} Sekunden`,
+  exportFinished: () => '',
+};
+editor.announce('Mix saved');
+```
+
+Every message, and what is left silent: [Screen Reader Announcements](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers).
+
+### `<daw-player>`: Stop and the end go back to where the play began
+
+`<daw-player>` now plays by the rules of `<daw-editor>` and of React's `MediaElementProvider`:
+
+- **Stop, and the end of the audio, put the cursor back where the play began,** or where a seek since moved it. Before, `stop()` went to 0, and the end left the cursor at the end of the audio.
+- **`stop()` while nothing plays or is paused does nothing:** no `daw-stop`, and the cursor stays. Before, it sent `daw-stop` and went to 0.
+- **The end of the audio sends `daw-ended` alone.** Before, a `daw-pause` came first.
+- **`daw-play` and `daw-pause` come during the call of `play()` and `pause()`,** where they followed a moment later, and one `daw-timeupdate` with the time the player rests at comes before `daw-pause`, `daw-stop` and `daw-ended`. So a `play()` and a `stop()` in one task send `daw-play`, `daw-stop`, and `isPaused` is `false` after them (it was `true`).
+- **A play the browser refuses sends `daw-play`, `daw-stop`, then `daw-error`** (`operation: 'play'`), and rests where it was to start. Before, nothing was sent, and a refused resume left the player paused. A play of a `src` that failed to load, an emptied one included, sends `daw-error` alone.
+- **A `src` that fails while it plays ends the play:** `daw-stop`, then `daw-error` (`operation: 'load'`), with the cursor where it was. Before, `isPlaying` stayed `true`.
+- **`play()` in the same task as a new `src` plays that `src`,** as on `<audio>`. Before, it played the old audio, which the new `src` then stopped, or, with none, only warned.
+- **`play()` during playback is a new play from there:** it sends another `daw-play`, and a Stop returns to that place. Before, it sent nothing, and the audio played on.
+- **A pause or a play made on the audio element** (a media key, or `player.audioElement.pause()`) is the player's: `daw-pause` or `daw-play`, with `isPlaying` and `isPaused` right. Before, such a pause sent `daw-pause` and left `isPlaying` `true`.
+- **A `load()` or a new `src` the page gives the audio element itself** while playing or paused ends the play, as a new `src` of the player does: one `daw-stop`, no `daw-pause`, `isPlaying` and `isPaused` `false`, the cursor at 0, and a screen reader is not told. Before, no event came and `isPlaying` stayed `true`. A `currentTime` set on the element at rest moves the playhead and sends a `daw-timeupdate`, and `playbackRate` reads the speed the element plays at (a `load()` puts it back to 1).
+- **`seekTo()` before the audio has loaded is kept,** where it went to 0; before the player is in the page too, for its first `src`. One with a time that is no number is ignored with a console warning. Before, it threw a `TypeError`.
+
+**Find:** `stop()` called or handed over, `isPaused`, and listeners of the player's events:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.stop([^[:alnum:]]|$)|isPaused|daw-(play|pause|stop|ended|error)([^-[:alnum:]]|$)" .
+```
+
+**Replace with:** to go to the start, call `seekTo(0)` after `stop()`. After the end of audio that was played from a later point, a "play again" button does the same before `play()`. A `daw-pause` listener that also ran at the end moves that work to `daw-ended`.
+
+```js
+player.stop();
+player.seekTo(0);
+```
+
+### `<daw-player>` announces its audio, Pause, Stop and the end to a screen reader
+
+`<daw-player>` now says through live regions of its own that its audio loaded or could not be loaded, and of Pause, Stop and the end of playback. A live region your page fills from the player's events for one of these is read besides it.
+
+**Find:** the live regions, and of them those in a page with a `<daw-player>`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "aria-?[lL]ive|role.{1,6}(alert|status)" .
+```
+
+**Replace with:** the text without the live region. Give the player a `name` (`<daw-player name="Episode 12">` says `Episode 12 loaded`; without one it says `Untitled loaded`). `announcementText` changes, translates or silences (`''`) any message, and `announce()` says one of your own:
+
+```js
+player.announcementText = { stopped: () => '' };
+player.announce('Bookmark saved');
+```
+
+### `startRecording()` without a stream sends `daw-recording-error`
+
+With no stream passed and no `editor.recordingStream`, `editor.startRecording()` used to warn in the console and return. Now it also sends `daw-recording-error` with the error "No microphone stream available", as the other starts that are refused do, and says it to a screen reader. With no track selected either, the error is about the track.
+
+The error of a take that is shorter than the latency it skips now says "Recording was too short to save. Try recording for longer." (before, "Recording too short to save"), the words of the React editor.
+
+**Find:** `grep -rnE "daw-recording-error|too short to save" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules .`
+
+**Replace with:** nothing, unless the listener shows a message of its own for a missing stream: then one of the two goes.
+
+### `startRecording()` with a microphone that has ended is refused
+
+A stream whose track has ended (the device was unplugged, its permission was revoked, or the page stopped the track) used to start a take that recorded silence until Stop. `editor.startRecording()` now refuses it, as the React editor does: nothing is recorded, and `daw-recording-error` says "The microphone stream has ended (the device was disconnected or its permission revoked)." When the track ends while the start still waits for the audio context or the recording worklet, the error is "The microphone changed or was disconnected while recording was starting. Start recording again."
+
+**Find:** `grep -rnE "startRecording|recordingStream" --include='*.html' --include='*.js' --include='*.mjs' --include='*.jsx' --include='*.ts' --include='*.tsx' --exclude-dir=node_modules .`
+
+**Replace with:** nothing where the page gives the editor a new stream after the old one ended. A page that keeps one stream opens the microphone again (`getUserMedia()`) and sets `editor.recordingStream` before the next take.
+
+### The editor is a group named `Audio editor`, and Record is a pressed toggle during a take
+
+- `<daw-editor>` has `role="group"` and the name `Audio editor`, around its track controls and the timeline's region. They are default semantics (`ElementInternals`): no attribute appears on the element, and a `role`, `aria-label` or `aria-labelledby` of the page wins.
+- `<daw-record-button>`'s inner button has `aria-pressed`, `true` during a take, and its name stays the slotted text. A take is drawn as a solid fill in the new `--daw-controls-record-color` (default: `--daw-controls-mute-color`) with the word in `--daw-controls-pressed-text`, in forced colours as a pressed Mute; it was a 15 % tint with the word and the border recoloured, and in forced colours nothing told it. The inner button's `data-recording`, which held the same state, is gone.
+- The canvases of `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` are hidden from assistive technology, which announced each as an unnamed canvas.
+
+**Find:** a page with more than one editor, CSS for Record during a take, tests that look for it by role, and code that reads `data-recording`:
+
+```bash
+grep -rnE "<daw-editor|daw-record-button|data-recording|--daw-controls-mute-color|ByRole\(['\"]group" --exclude-dir=node_modules .
+```
+
+**Replace with:** `<daw-editor aria-label="Podcast">`, a name of its own for each editor of such a page. A page that sets `--daw-controls-mute-color` and wants Record in another colour sets `--daw-controls-record-color`. Read `aria-pressed` where you read `data-recording`.
+
+### In forced colours your own colours no longer hide the state of a control
+
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute or Solo and Record during a take are a `Highlight` fill, an unavailable button has `GrayText` text, and the sliders draw themselves. In 0.0.40 only the sliders did, and a `::part()` rule of the page's won over their colours. The library's forced colours for these states are now `!important`, the focus ring included, and a rule outside a shadow root does not win over such a one inside it, `!important` or not. What tells no state stays the page's: a border on a slider, a `background-image` on a button that is not pressed, content slotted into an unavailable button. Outside forced colours nothing changes: the page's rule wins as before.
+
+**Find:** CSS that colours the controls through their parts:
+
+```bash
+grep -rnE "forced-colors|::part\((button|control|track-controls-[a-z-]+-control)\)" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. A rule of the page's own for these parts inside `@media (forced-colors: active)` has no effect on those colours: remove it.
+
+### An annotation's edge handles are 24 px wide, and a click on one selects the annotation
+
+The pointer target at each end of an annotation's box is 24 px wide (WCAG 2.5.8) and as high as the box; it was 6 px and 2 px lower. In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. They draw nothing, as before. Since they lie over more of the box, a click on one that drags nothing selects and plays the annotation, as a click on the rest of the box does; it did nothing. The box is as wide as its annotation: its border made it 2 px wider, over the start of the next one.
+
+**Find:** a page that measures the boxes or the handles, or that relies on a click on an edge doing nothing:
+
+```bash
+grep -rnE "annotation-(boundary|box)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. In a test, press a handle inside its box's end, not by its old 6 px.
+
+### Clips are a list with a selected clip, and a press on a clip's header focuses the clip
+
+With `interactive-clips`, the clips of the editor are one list for the keyboard and for a screen reader: `role="listbox"` named `Clips` (`clip-label`), a `group` for each track and an `option` for each clip, named after the clip and its times. It is one Tab stop; the arrow keys go from clip to clip, `Shift` with an arrow moves the clip, `[` `]` `{` `}` trim it and Delete removes it ([the keys](./COMPONENTS.md#move-and-trim-clips-without-a-drag)). What a page can observe:
+
+- **A click on a clip selects the clip**, with its track: `daw-track-select` when the track was another, then the new `daw-clip-select` with `{ trackId, clipId }`. The selected clip has a line around it (`--daw-selected-clip-indicator-color`; `transparent` for none). A click beside the clips selects no clip. `editor.selectedClipId` reads it and sets it.
+- **A press on a clip header or a trim handle focuses the clip.** Before, the focus stayed where it was.
+- **`daw-clip-move` and `daw-clip-trim` are sent for a key and a button of `<daw-clip-controls>` too**, once for a held key, at its release. What ends the key without a release (a zoom, a tempo change that moves the clip or changes its width, another change that moves, trims or removes it, `interactive-clips` switched off, the editor removed or hidden) puts the clip back, as Escape does, and sends nothing.
+- **A MIDI clip can be trimmed**, as in the React editor. Before, its trim handles did nothing. Its notes are kept; those outside the clip are not drawn and do not play. Its right edge can go on past the last note.
+- **The text in a clip header starts 10 px from the clip's edge** (it was 6 px), past the line and the focus ring.
+
+A page with `interactive-clips` gives its users the panel too: a drag needs another way that is not a drag (WCAG 2.5.7), and a page without a keyboard has no other.
+
+**Find:** tests that count Tab stops or read the tree of the editor, code that listens to a clip move or trim, and listeners for the keys above:
+
+```bash
+grep -rnE --exclude-dir=node_modules "interactive-clips|interactiveClips|daw-clip-move|daw-clip-trim|\.clip-(header|boundary)|\.tab\(|\.keyboard\(|keyboard\.press\(|[kK]ey[dD]own" .
+```
+
+**Replace with:** `<daw-clip-controls for="editor-id"></daw-clip-controls>` beside each editor with `interactive-clips`, and one more Tab stop in a test. A key of your own that is one of the clip keys still goes first when the editor's `<daw-keyboard-shortcuts>` has it. Else a key the clip uses does not reach a listener on your page. A listener in the capture phase gets it first, before `defaultPrevented` is set: let it leave alone a key whose target is a clip (`event.composedPath()[0].matches?.('[role="option"]')`).
+
+### A press on the timeline shows the cursor at once, and a drag selects its track
+
+A press and the start of a drag do the same in `<daw-editor>` and in the React editor.
+
+- **A press of a mouse or a pen while nothing plays** moves the drawn cursor there and takes the old range away at once (`editor.currentTime` and `editor.selection` read so). Before, both changed at the release. `daw-track-select`, `daw-seek` and `daw-selection` still come with the release; `daw-timeupdate` comes with the press, as the cursor moves then, and once more when the press is cancelled, which puts the cursor and the range back. A finger's press shows nothing before its release, since it may be the start of a scroll.
+- **The release of a selection drag selects the track whose row was pressed**, as a click does: `daw-track-select`, then `daw-selection`. Before, a drag selected no track. A click selects the row that was pressed, not the one under the release.
+- **A press on a clip's header or trim handle selects the clip and its track**, with one `daw-track-select`, unless the track is selected already. A finger with `touch-optimized` selects them once it has held, or at the release of a tap. Before, neither a press nor the drag selected the track.
+- **An annotation's edge starts to move past 3 px**, as a clip does. Before, at 3 px.
+- **A track's grip starts to move its track past 3 px** too, and selects it then. Before, both came with the first pixel.
+- **A pointer near the end of the timeline does not snap past it**: a click or a drag there is held to the end of the timeline drawn.
+- **With a second mouse button** the left one still decides: a right press during a drag no longer cancels it, and the left release under a held right button ends the drag there. Before, that release did nothing and the next move cancelled the drag.
+- **A pointer dragged out and back to where it was pressed changes nothing**: a clip, a trim handle or an annotation's edge off the snap grid is where it was, and so is a linked neighbour. Before, it went to the grid.
+- **A second finger** while the first presses the timeline cancels the press: nothing is sought.
+- **A finger moves a clip by its header and drags an annotation's edge**: both have `touch-action: none`. Before, the browser scrolled the page and cancelled the drag. On a page that must scroll from there, set `touch-optimized`: a finger then holds 250 ms, and the item moves once the finger has moved more than 3 px from there.
+
+**Find:** code that acts on `daw-track-select` or on the selected track, and that reads the selection during a press:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-track-select|daw-timeupdate|selectedTrackId|pointerdown" .
+```
+
+**Replace with:** nothing, unless a page relied on a drag leaving the selected track alone: Split and a take act on the selected track, which is now the one last dragged on. A `daw-timeupdate` listener that takes the event as a sign of playback checks `editor.isPlaying`.
+
+### A cancelled edge drag leaves a neighbour where the page moved it
+
+With `link-endpoints`, an edge drag that is cancelled (Escape, or a page change that cancels it) puts back the edges it moved. An edge of a neighbour that the page set during the drag now stays as the page set it, also when the drag had carried that neighbour. The same holds when the pointer comes back to where it was pressed. Before, the neighbour went back to its place at the start of the drag, over the page's change. The dragged annotation goes back to its start as before; when the page set its times, see the next entry. The React editor does the same.
+
+**Find:** a page that sets the times of annotations while the user may drag one (a live feed, a script):
+
+```bash
+grep -rnE "link-endpoints|linkEndpoints" src
+```
+
+**Replace with:** nothing to change. A page that set the neighbour again after a cancel no longer needs to.
+
+### An edge drag goes on when the page renames, removes or moves away another annotation
+
+When the page changes the `id` of an annotation, removes it or moves it into another track, an edge drag of another annotation of the track goes on, also when it carries the one that changed (`link-endpoints`). It follows a new id. An annotation that left is out of it: it holds no edge back any more, a cancel does not bring it back, and in another track it has the times from before the drag. Before, any of the three cancelled the drag. The same changes to the dragged annotation itself still cancel it. The React editor follows a new id the same way.
+
+**Find:** a page that relies on such a change to stop a drag:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-annotation" .
+```
+
+**Replace with:** nothing to change.
+
+### An edge drag ends when the page changes the times of the dragged annotation
+
+When the page sets `start`, `end`, `startBeat` or `endBeat` of the annotation whose edge is being dragged (the property or the attribute), or a boundary key moves one of its edges, the drag ends there. The page's times stay, and the other edges the drag had moved go back (a neighbour under `link-endpoints`; one whose old place the page's times now cover stays where the drag had it). Before, the drag went on: the next move wrote over the page's edge, and a cancel put back the times from the start of the drag. A page's change to another annotation, or to a text, does not end a drag. The React editor does the same.
+
+A page that writes the times of `daw-annotation-update` back into the elements ends the drag too when it does so late, after the next move: the time of the move before is a new time. Linked edges can then be left apart, the dragged one at the page's time and its neighbour at its old place, or where the drag had it when that place is covered.
+
+**Find:** a page that sets the times of annotations while the user may drag one, for example in answer to `daw-annotation-update`, which also fires during a drag:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-annotation" .
+```
+
+**Replace with:** nothing to change when the page's times should win. A page that adjusts what a drag does (rounds each time, say) does it after the release, or uses `snap-to`.
+
+### A boundary key moves a beat-based edge by exactly its time
+
+`[`, `]`, `{` and `}` move an edge by 10 ms, and so do `moveStartBoundary` and `moveEndBoundary` by the milliseconds they are given. A beat-based edge moves by that time. In 0.0.40 the edge of a tick-based annotation went to the nearest tick: where the time was less than half a tick (at 24 ticks to a beat and 120 bpm a tick is about 21 ms), the key did nothing. An edge that is dragged lands where the pointer puts it, or on the line it snaps to, and not on a tick either.
+
+**Find:** a page that calls the methods with a larger step to get past the rounding:
+
+```bash
+grep -rnE --exclude-dir=node_modules "moveStartBoundary|moveEndBoundary" .
+```
+
+**Replace with:** nothing to change. Such a page can use its own step again.
+
+### A new `start` of a loaded clip moves its place in the music too
+
+`editor.updateClip(id, { start })` and a `start` set on a live clip element (the property or the attribute) now move the clip's beat with its start, as `editor.arrangement.moveClip()` does. Before, a loaded clip kept its old place in the music: `NativePlayoutAdapter` played it at its old place, `scale-mode="beats"` drew it there, and the next `bpm` change put its `start` back there.
+
+**Find:** code that moved a clip another way because of it (a `moveClip()` after the set, a set repeated after a tempo change):
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.updateClip\(|\.moveClip\(|\.bpm\s*=([^=]|$)" .
+```
+
+**Replace with:** the one set:
+
+```js
+editor.updateClip(clipId, { start: 2 });
+```
+
+### A playout adapter that throws after the arrangement made a change is reported with `daw-error`
+
+When the adapter's `addTrack` or `updateTrack` threw as a track entered the arrangement, the arrangement had already made the change, but the editor reported the entry as failed: it warned `Failed to add track` and sent `daw-track-error`; for a track whose audio loaded after it entered, the track's `daw-clip-ready` and `daw-track-ready` followed, and for one whose audio was loaded already, nothing more; `editor.addTrack()` rejected; `loadFiles()` listed the file in `failed` and left its track in; `loadMidi()` rejected after taking out the call's other tracks, and left in the one the adapter threw on. A clip element the page had moved into the entering track stayed on its old track, or, when `updateTrack` threw, ended on neither track. A clip element the page moved between tracks that had entered logged the adapter's error and sent nothing. A split by `editor.splitAtPlayhead()` (or the S shortcut of `<daw-keyboard-shortcuts splitting>`) was made, but the editor warned `splitAtPlayhead failed`, sent no `daw-clip-split` and returned `false`. A clip move or trim the user dropped was made, but its `daw-clip-move` or `daw-clip-trim` was not sent and the error left the pointer listener. `editor.updateTrack()` (and a `<daw-track>` mix property set, and the track controls) threw at the first field the adapter threw on, so the fields after it were not applied. `editor.addClip()` of a clip whose audio was loaded already sent `daw-clip-error` and rejected, while the clip stayed in the arrangement. `editor.updateClip()` and a clip element property set sent `daw-clip-error` for a change that stood. `editor.removeTrack()`, `editor.removeClip()` and the page removing a `<daw-track>` or a clip element made the removal, but the adapter's error was thrown, with nothing sent (no `daw-track-removed`): for a track or clip with an element, from the editor's observer of its children, uncaught; for one with no element, from the `removeTrack()` or `removeClip()` call. `editor.undo()` and `editor.redo()` threw with nothing sent; the Undo and Redo keys of `<daw-keyboard-shortcuts undo>` did the Undo or Redo and sent `daw-error` with `operation: 'keyboard-shortcut'`. A take the adapter threw on was saved, but the editor sent `daw-recording-error` and dropped its peaks; an adapter that threw on a take's mute ended the take with `daw-recording-error` as it started, and lost the take, with `daw-recording-error`, as it stopped.
+
+Now every such failure sends `daw-error` with `operation: 'adapter'` (and logs it), and none sends `daw-track-error`, `daw-clip-error` or `daw-recording-error`: the track entered or left, the clip moved, was split, trimmed, changed, added or removed, the mix changed, the Undo or Redo ran, the take was saved and its track muted and unmuted. A split sends `daw-error`, then `daw-clip-split`, playback goes on if it was playing, and `splitAtPlayhead()` returns `true`; a split the arrangement refuses still warns, sends nothing and returns `false`. A dropped move or trim sends `daw-error`, then `daw-clip-move` or `daw-clip-trim`. A track's removal sends `daw-error`, then `daw-track-removed` (not when a listener of that `daw-error` brought the track back with an Undo, or swapped out the arrangement the track was taken from). Every editor method that is not a load returns normally after `daw-error` (`updateTrack()` applies every field given first, then sends one for each field the adapter threw on), as `splitAtPlayhead()` does, so a keyboard Undo sends one `daw-error` (`operation: 'adapter'`). A take goes on past its mute and is saved, with `daw-recording-clip-add`. A change the arrangement refuses is still thrown, or sent as `daw-clip-error` for a clip, with no `daw-error`. There is one `daw-error` for each change the adapter threw on, in the order it threw, and an editor method sends its own before it returns (called from inside a listener of the arrangement, its change reaches the adapter later, and so does the report). The adapter throwing when audio arrives after a load, on a call your page makes on the arrangement itself (which still throws), or on a change made from inside a listener sends `daw-error` too, in a microtask (it was only logged, only thrown, or, after an earlier failure of the same delivery, lost). A tempo change (`editor.bpm = x`) stands and sends `daw-error` when the adapter throws on a track it is sent again (one it throws on in `setMusicalTime()` is ignored, with a warning); the editor went back to its old tempo, with a warning, while the engine and the clips were at the new one. Of two editors on one arrangement, only the one whose adapter threw sends `daw-error`, and its loads alone reject. `editor.addClip()` rejects with the adapter's error and the clip stays, as `editor.addTrack()` does; the clip is announced with `daw-clip-ready`, as any clip whose audio is loaded, before `daw-error`. In the same way a track `editor.addTrack()` adds with its audio loaded already is announced with `daw-track-ready` (and its clips with `daw-clip-ready`) before `daw-error`, and the call still rejects. The editor draws the change that stands: its track rows, the clips, the timeline's length and the waveforms follow the arrangement, as the React editor's do. Before, a change the adapter threw on was not drawn until the engine's next `statechange` (any change that worked, a track selection included): a moved clip stayed where it was, an added track had no row and a removed track kept its row, a clip moved past the end left the timeline at its old length, and a track added with its audio drew no waveform. `editor.addTrack()` still rejects with the adapter's error and the track stays; `loadFiles()` lists the file in `failed` and takes its track out, as for a file that cannot be loaded; `loadMidi()` takes out every track of the call and rejects with the adapter's error. The moved clip arrives on the new track.
+
+The adapter may not hold a track it threw on. To start again, remove the editor from the document (which disposes the engine and its adapter), insert it again and set a fresh `editor.adapter`: the new engine is sent every track.
+
+**Find:** a page that read `daw-track-error`, `daw-clip-error` or `daw-recording-error`, or a `loadFiles()`, `loadMidi()` or `addClip()` failure, as a failure of the adapter, or that caught an error of an editor method or of a `<daw-track>` property set (`.volume =`, `.muted =`, `.name =` and the others):
+
+```bash
+grep -rnE "daw-(track|clip|recording)-error|daw-error|load(Files|Midi)\s*\(|\.(addClip|updateTrack|updateClip|removeTrack|removeClip|undo|redo)\s*\(|\.(volume|pan|panLaw|muted|soloed|name)\s*=[^=]" src
+```
+
+**Replace with:** listen for `daw-error` with `operation: 'adapter'`; an editor method or a property set no longer throws the adapter's error. `daw-track-error` and `daw-clip-error` are sent for audio that failed or a change that was refused, as before.
+
+### The track controls are 24 px targets, and a row under 98 px hides the pan slider
+
+Each control of a track is now a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`), in the strip and wherever a page puts the element:
+
+| Element                                   | Before           | Now                          |
+| ----------------------------------------- | ---------------- | ---------------------------- |
+| `<daw-mute-button>`, `<daw-solo-button>`  | 18 px high       | 24 px high                   |
+| `<daw-move-track-button>`                 | 28 × 18 px       | 28 × 24 px                   |
+| `<daw-remove-track-button>`               | 12 × 14 px       | 24 × 24 px                   |
+| `<daw-track-grip>`                        | 12 × 12 px       | 24 × 24 px                   |
+| `<daw-volume-slider>`, `<daw-pan-slider>` | range 20 px high | element and range 24 px high |
+
+The drawn glyphs, the slider's line and its thumb keep their size. `<daw-track-controls>` draws four rows of 24 px (name, buttons, volume, pan) with no padding above or below them, so it hides a slider that does not fit sooner: the pan slider in an editor row under 98 px (it was 89 px or less), the volume slider in one under 74 px (as before); React's default panel has the same limits. A `<daw-track-controls>` you place in your own controls row keeps a 1 px border and needs 99 and 75 px, unless you give it `border-bottom: 0`. The name, Mute, Solo and the move buttons are whole in a row of 49 px or more (42 px before). A row is `wave-height` times the track's channels, plus `clip-header-height` with `clip-headers`. A slider that has the focus, or is being dragged, stays until that ends; before, hiding it dropped the focus to the page's `<body>`. With `track-reordering` the buttons need a `--daw-controls-width` of 129 px or more (it was 125; the strip has 4 px more padding at its start). The keyboard focus ring of the sliders, the grip and the remove button is drawn inside the control, where the edge of the row does not cut it; in forced colours the grip's and the remove button's is `CanvasText`, since the mark of the selected track beside it is `Highlight`.
+
+**Find:** an editor whose rows are under 49 px or 90 to 97 px high, a custom controls row with a fixed height, and CSS that sizes the controls:
+
+```bash
+grep -rnE "wave-height|waveHeight|daw-controls-width|part\((track-controls-)?[a-z-]*control\)|slot=\"controls\"|daw-(mute-button|solo-button|volume-slider|pan-slider|remove-track-button|move-track-button|track-grip|track-controls)" --include='*.html' --include='*.css' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** `wave-height="98"` or more (one channel, no clip headers) to keep the pan slider; a custom row needs 24 px for each line of controls.
+
+### `wave-height` is 100 by default
+
+`<daw-editor>` and `<daw-player>` draw a channel 100 px high when `wave-height` is not given or is not valid (core's `DEFAULT_WAVE_HEIGHT`), and so do `<daw-waveform>`, `<daw-piano-roll>` and `<daw-spectrogram>` used on their own. It was 80. At 100 px the track controls of a mono track show the name, the buttons and both sliders; at 80 px there is no room for the pan slider (the entry above). The controls are as high as their row: for a lower one, or with a control of your own, size or design the controls for that height, in a [row of your own](#custom-controls-rows-slotcontrols).
+
+**Find:** every editor and player, and look for the ones with no `wave-height`:
+
+```bash
+grep -rnE "<daw-(editor|player|waveform|piano-roll|spectrogram)\b" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing to take the new height, or the old one:
+
+```html
+<daw-editor wave-height="80"></daw-editor>
+```
+
+### A clip header is 24 px high, and `clip-header-height` sizes the header itself
+
+`clip-header-height` is 24 by default (core's `DEFAULT_CLIP_HEADER_HEIGHT`, WCAG 2.5.8: the header moves the clip); it was 20. The waveform keeps its height, so each row of an editor with `clip-headers` is 4 px higher, its controls with it.
+
+In 0.0.40 the attribute moved the waveform down and made the row higher, but the header was drawn 21 px high whatever it said. The header now has the height you give, its 1 px line included. A value under 24 px is below the target size.
+
+**Find:** an editor with headers, and CSS, tests or layouts that count 20 px:
+
+```bash
+grep -rnE "clip-headers?\b|clip-header-height|clipHeader" --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing to take the new height, or the old one:
+
+```html
+<daw-editor clip-headers clip-header-height="20"></daw-editor>
+```
+
+### The focus ring is in the text colour, and an unavailable control is dimmed through its colours
+
+A control, a clip, an annotation box and the timeline with keyboard focus have a solid ring 3 px wide. On a control it was the browser's own, which can be under 3:1 against the editor's colours (in WebKit, 1.8:1 on the move buttons in our runs). An annotation box had one 2 px wide in `--daw-annotation-text-color`, outside the box, and a cell of the list the same inside it. The ring is `--daw-controls-text` on the track controls, the clips and the timeline, and `--daw-annotation-text-color` on the annotation boxes and the list. The transport buttons, `<daw-time-format>` and `<daw-clip-controls>` draw it inside the control in the colour of their word, so it shows on a page of any colour. On the timeline it has a black or white edge 1 px wide on each side. In forced colours it is `Highlight`, or `CanvasText` on the buttons at the edge of the strip.
+
+A button or slider with `aria-disabled="true"` keeps focus, and the `opacity` that dimmed it (0.3 on the track buttons, the remove and move buttons, the grip and the sliders, 0.4 on the transport buttons) faded its focus ring too. The inner button is now at full opacity and dimmed through its colours at the same shares (a slider through its track and thumb); in forced colours its text and border are `GrayText`. The remove button and the grip, which were faded with `opacity` at rest, take the muted text colour at rest (the entry on the track controls' colours below) and the full one on hover and on keyboard focus. Content the page slots into one of these buttons (an `<img>`, an SVG) is dimmed by an opacity of its own at the same share while the button is unavailable, in the button's full text colour (content in `currentColor` is not dimmed twice); a rule of the page's own for it wins. At rest the remove button and the grip no longer fade slotted content: only content drawn in `currentColor` takes the muted colour, and a slotted element with colours of its own keeps them. In forced colours `GrayText` is the dimming, and slotted content keeps an opacity of 1; a pressed Mute or Solo that is unavailable is a `GrayText` fill and border under its word in `Canvas` (in 0.0.40 there was no forced-colours rule for it: the browser's button colours at opacity 0.3). A keyboard focus on Mute or Solo, pressed or not, draws the ring 2 px outside the button.
+
+**Find:** tests or screenshots that read these opacities, or a page that restyles the ring:
+
+```bash
+grep -rnE "state\(unavailable\)|aria-disabled|annotation-text-color" --exclude-dir=node_modules src
+```
+
+**Replace with:** read the inner button's `color`, not its `opacity` (slotted content keeps an `opacity`). A ring of the page's own goes in a `:focus-visible` rule through `::part`.
+
+### `removeClip()` and `updateClip()` take a clip id only
+
+`editor.removeClip(trackId, clipId)` is now `editor.removeClip(clipId)`, and `editor.updateClip(trackId, clipId, partial)` is `editor.updateClip(clipId, partial)`: a clip id is unique across the tracks, so the id finds the clip. `removeClip` removes the clip's element when the page has one, wherever it sits (also in another `<daw-track>` than the track that holds the clip, after an Undo of a move), else the clip from the track that holds it. An id no track holds changes nothing, with a warning that names the clip id (before, the warning named the track id). Called with the old arguments, both methods read the track id as the clip id and change nothing. `isMidiClip()` is internal now (it was public by mistake, and undocumented).
+
+A clip element the page removes after it was moved to another `<daw-track>` is gone for good: before, an Undo brought its clip back on the track it came from, or a Redo on the track it went to. An `editor.removeClip()` of such a clip after an Undo of the move is one undo step also on an editor that is not in the document; before, such a call with the track of the clip element removed only the element, and the editor's return to the document then removed the clip for good, with no undo step. `editor.removeClip()` of a clip that a clip element declared, after the page has taken that element out of the editor (on an editor that is not in the document, or before the editor saw the element go), is the page's removal: the clip is gone for good, with no undo step, as when the editor sees the element go first. Before, it was an undo step, and an Undo brought the clip back with no element. While an arrangement handed in through `editor.arrangement` is played, the call acts on that arrangement alone, as one undo step, and the page's removal from the editor's own arrangement is made when the editor sees the element go, as before.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.(removeClip|updateClip|isMidiClip)\(" .
+```
+
+**Replace with:** drop the track id.
+
+```js
+// Before
+editor.updateClip(trackId, clipId, { gain: 2 });
+editor.removeClip(trackId, clipId);
+
+// After
+editor.updateClip(clipId, { gain: 2 });
+editor.removeClip(clipId);
+```
+
+### The track controls' colours are custom properties, with new defaults for the pressed buttons and the quieter text
+
+The track-control elements (`<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>`, `<daw-move-track-button>`, `<daw-remove-track-button>`, `<daw-track-grip>`, and the strip `<daw-track-controls>` that holds them) drew fixed colours. Each is now a custom property ([CSS Theming](#css-theming)), and four things look different:
+
+- **A slider's word and readout** were the inherited text colour at 60 % opacity, so on a page whose own text colour reached them (a slider in a page's panel, or in a custom row of `slot="controls"`) they fell under 4.5:1 (3.2 to 3.4:1 on the examples). They are now `--daw-controls-text-muted`, a solid colour (default 70 % of `--daw-controls-text` over `--daw-controls-background`, 6.4:1 on the strip), and no longer take the page's text colour.
+- **The remove and grip glyphs at rest** were `--daw-controls-text` at 40 % opacity (under 3:1); they are `--daw-controls-text-muted`, and `--daw-controls-text` under the pointer. Only content in `currentColor` takes the muted colour: a slotted element with colours of its own is no longer faded at rest. The remove glyph under the pointer is `--daw-controls-remove-color`.
+- **A pressed Mute or Solo** was a 25 % tint with the word in the mute or solo colour (3.9:1 for Mute's word, the tint 1.5:1 against the strip). It is now a solid fill of `--daw-controls-mute-color` / `--daw-controls-solo-color` with the word in `--daw-controls-pressed-text`, and it keeps the fill under the pointer. In forced colours a pressed button is a `Highlight` fill with `HighlightText`, and a keyboard focus rings it in `Highlight` 1 px outside the fill; before, it looked like an unpressed one.
+- **Controls outside an editor** fell back to `#c49a6c` for their text and thumb and to `#0f0f1a` for the strip's background, where the editor's own defaults are `#e0d4c8` and `#1a1a2e`. Every element now falls back to the editor's defaults.
+
+`--daw-progress-color`, which the editor declared and nothing read, is gone.
+
+**Find:** a page that restyled these parts with `::part` (which keeps working), or relied on a slider's word taking the page's text colour:
+
+```bash
+grep -rnE "daw-(mute|solo)-button|daw-(volume|pan)-slider|daw-(move|remove)-track-button|daw-track-grip|daw-track-controls|track-controls-|--daw-progress-color" src
+```
+
+**Replace with:** the custom properties, for example a light page's palette set once on an ancestor of the controls:
+
+```css
+.mixer {
+  --daw-controls-text: #222;
+  --daw-controls-background: #fff;
+  --daw-controls-button-border: #888;
+  --daw-controls-slider-track: #888;
+  --daw-controls-mute-color: #b03a2e;
+  --daw-controls-solo-color: #2e7d32;
+  --daw-controls-pressed-text: #fff;
+  --daw-controls-remove-color: #b03a2e;
+  --daw-controls-button-hover-background: rgba(0, 0, 0, 0.06);
+}
+```
+
+The defaults are a dark palette: a control placed on a light page with none of these set now shows the editor's dark-palette colours (its slider word in a light grey) where it used to take 60 % of the page's text colour. A light page whose `--daw-controls-text` is under about 11:1 against its background checks `--daw-controls-text-muted` and sets it if needed, since the 70 % mix of a lower-contrast text can fall under 4.5:1.
+
+### The editor's base colours can be set on an ancestor
+
+`<daw-editor>` declared, on its own host and each with its default, the eleven custom properties it still reads (`--daw-wave-color`, `--daw-playhead-color`, `--daw-background`, `--daw-track-background`, `--daw-ruler-color`, `--daw-ruler-background`, `--daw-controls-background`, `--daw-controls-text`, `--daw-selection-color`, `--daw-clip-header-background`, `--daw-clip-header-text`). A value the element declares for itself wins over an inherited one, so a value a page set on an ancestor of the editor (`:root`, a wrapper, a theme class on `<body>`) changed nothing inside the editor. The editor now only reads them, with the same defaults as fallbacks, as it reads every other `--daw-*` property: a value on an ancestor reaches the editor, its waveforms, ruler and track controls. A value set on `<daw-editor>` itself applies as before and wins over an ancestor's, and with none set the editor looks the same.
+
+Read from script, `getComputedStyle(editor).getPropertyValue('--daw-wave-color')` (or any of the eleven) returned the default when the page set nothing; it now returns an empty string, as for every other `--daw-*` property.
+
+Read from the page's CSS, the same holds for content placed inside the editor (a custom controls row of `slot="controls"`, or another light-DOM child): it inherited the editor's defaults, so a rule there that reads one of the eleven with a fallback of its own, `var(--daw-controls-text, #e6e6e6)`, or with none, `var(--daw-controls-text)`, got the editor's default. With nothing set it now gets its own fallback; with no fallback the declaration is invalid at computed-value time, so an inherited property such as `color` inherits from its parent (for content slotted directly into the editor, the element around the slot in the editor's shadow tree) and one that is not inherited, such as `background`, takes its initial value (transparent). `@dawcore/wam`'s parameter panel (`createParameterPanel`, `createWamParameterPanel`) is one such reader: placed inside an editor on a page that sets nothing, its text was `#e0d4c8` on `#1a1a2e`, and is now its own `#e6e6e6` on a transparent background.
+
+**Find:** a page that sets one of the eleven on an element above the editor (it now applies), reads one from script, reads one in CSS for content inside the editor, or places a WAM parameter panel inside it:
+
+```bash
+grep -rnE --exclude-dir=node_modules -e "--daw-(wave-color|playhead-color|background|track-background|ruler-color|ruler-background|controls-background|controls-text|selection-color|clip-header-background|clip-header-text)([^a-z0-9-]|$)" -e "getPropertyValue\(['\"]--daw-" -e "create(Wam)?ParameterPanel" .
+```
+
+**Replace with:** nothing to change for a page that sets the colours on `<daw-editor>`. A page that set them there only because a wrapper's value did not reach the editor can set them once on the wrapper. A page that sets one of the eleven above the editor for something else, and wants the editor to keep its default, sets the default on `<daw-editor>`. Content inside the editor that reads one of them gets the editor's colours again when the page sets the property, on `<daw-editor>` or an ancestor (for the WAM panel, `--daw-controls-text` and `--daw-controls-background`; its slider accent, `--daw-wave-color`, already falls back to the editor's default), or when its own `var()` falls back to the editor's default (`var(--daw-controls-text, #e0d4c8)`). A script that reads a value falls back to the default itself:
+
+```js
+// Before
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color');
+
+// After
+const wave = getComputedStyle(editor).getPropertyValue('--daw-wave-color').trim() || '#ffc47a';
+```
+
+### The trim handles, the waveform, the piano-roll notes and the slider tracks have new default colours
+
+A clip's trim handle drew see-through white under the pointer (1.65:1 against the default bars, 2.17:1 while dragged). It now draws a solid line of the new `--daw-clip-boundary-color` (default `#ad6020`, a burnt orange) on the clip's edge, 2 px wide under the pointer and 4 px while dragged (core's `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), and nothing beside it, the same as the React editor's handle. In forced colours it is a `Highlight` line. So that one line is 3:1 against everything a clip draws under it, the bars and notes are a brighter incandescent amber: `--daw-wave-color` is `#ffc47a` (was `#c49a6c`; the bars are 10.2:1 against the track background, were 6.2:1), and `--daw-piano-roll-note-color` is `#ffc47a` (was `#2a7070`; 10.9:1 against the piano-roll background, was 3.0:1). `--daw-piano-roll-selected-note-color` is removed ([a selected MIDI clip changes its background](#the-selected-track-has-a-mark-its-controls-are-a-named-group-and-a-selected-midi-clip-changes-its-background)). `--daw-ruler-color` keeps `#c49a6c`. A track slider's track, `--daw-controls-slider-track`, is `rgba(255, 255, 255, 0.36)` (was `0.12`): 3.3:1 against the controls background, was 1.4:1, and 3.5:1 against the thumb.
+
+**Find:** a page that relies on the default wave, note or slider-track colours, or styles `.clip-boundary` (it is in the editor's shadow root, which a page stylesheet does not reach):
+
+```bash
+grep -rnE "daw-wave-color|daw-piano-roll-note-color|daw-controls-slider-track|clip-boundary" src
+```
+
+**Replace with:** nothing, for a page that takes the new defaults. A page that keeps the old colours sets them on the editor or an ancestor, and its trim handle is then under 3:1 against one side of it: no single colour is 3:1 against both the old bars (`#c49a6c`) and the track background (`#16213e`), the closest being white at 2.57:1 against the bars, and the new default line is 1.83:1 against them. To keep a handle that can be seen, choose bars that leave room for a line 3:1 against them and against the track background, as the new defaults do.
+
+```css
+daw-editor {
+  --daw-wave-color: #c49a6c;
+  --daw-piano-roll-note-color: #2a7070;
+  --daw-controls-slider-track: rgba(255, 255, 255, 0.12);
+}
+```
+
+### The playhead has a black or white edge, and is drawn on whole screen pixels
+
+The playhead of `<daw-editor>` and `<daw-player>` was hard to see on parts of the default theme (1.92:1 against the waveform), and WCAG 1.4.11 asks for 3:1. The line keeps its colour and its 1 px, and has a 1 px edge on each side, black or white, whichever contrasts more with `--daw-playhead-color`; the default colour gets black. The line with its edges covers 3 px of the waveform. `--daw-playhead-edge-color` sets another edge. A transparent `--daw-playhead-color` draws neither, a gradient gets no edge by itself (set `--daw-playhead-edge-color` with it), and in forced colours the line is as before, with no edge. The browser computes the edge with relative colour syntax (`color(from …)`); one that does not have it draws the line without an edge.
+
+The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. Its width is a whole number of screen pixels too. `currentTime`, `daw-timeupdate` and everything else that gives a position are as before.
+
+Some places stay under 3:1 with the default colours: the track background under the selection (2.65:1 to 2.93:1), and some shades of a spectrogram. A line colour at least 9:1 from its edge is 3:1 or more on every background: at least as bright as `#e59a8a` for a black edge, or as dark as `#960000` for a white one.
+
+**Find:** a page that sets the playhead's colour, and a test that reads the line's `transform` or compares screenshots:
+
+```bash
+grep -rnE "daw-playhead" src
+```
+
+**Replace with:** nothing, to take the edge. To draw the line alone, as before:
+
+```css
+daw-editor {
+  --daw-playhead-edge-color: transparent;
+}
+```
+
+### The selected track has a mark, its controls are a named group, and a selected MIDI clip changes its background
+
+The selected track was shown by a faint green tint only, which disappears in forced colours. It now also has a bar at the start of its row in the controls column and a line above and below the whole track, in the new `--daw-selected-track-indicator-color` (default: `--daw-clip-boundary-color`), drawn over the content with no pointer events, the same as the React editor's. The tint of its row is the new `--daw-selected-track-background` (default `rgba(99, 199, 95, 0.08)`, as before; with `grid` it is still `--daw-grid-selected-row-background`).
+
+For a screen reader each track's row in the controls column, a custom `slot="controls"` row included, is a `role="group"` named with the track's shown name, and the selected track's has `aria-current="true"`.
+
+In forced colours the mark is `Highlight` with a 6 px bar. The strip has 12 px of padding at its start (8 px before), so a focus ring does not run into the bar; leave as much in a custom row.
+
+A MIDI clip on the selected track keeps its note colour, and its background changes to the new `--daw-piano-roll-selected-background` (default `#202832`). `--daw-piano-roll-selected-note-color` is removed: it is not read any more.
+
+**Find:**
+
+```bash
+grep -rnE "daw-piano-roll-(selected-)?(note-color|background)|daw-(wave-color|background|track-background|controls-background|clip-boundary-color)|controls-row|aria-current" src
+```
+
+**Replace with:** remove `--daw-piano-roll-selected-note-color`. A page with a piano-roll background of its own sets the selected one beside it, and keeps the notes 3:1 against both. A page with track colours of its own picks a mark 3:1 against them; `transparent` draws none, except in forced colours. A test that looks for `[aria-current]` in the editor's shadow root now also finds the selected track's controls.
+
+```css
+/* Before */
+daw-editor {
+  --daw-piano-roll-background: #101820;
+  --daw-piano-roll-selected-note-color: #ffffff;
+}
+
+/* After */
+daw-editor {
+  --daw-piano-roll-background: #101820;
+  --daw-piano-roll-selected-background: #1c2a36;
+}
+```
+
+### A press in a track's controls selects at its release
+
+A press in a strip or a custom controls row selected its track on `pointerdown`. It now selects on a click and at the first new value of a slider, and still on focus, as the React editor does, so `daw-track-select` comes later, and a press that is given up (released elsewhere) selects nothing unless it gave the control focus. A browser that focuses a pressed button (Chromium does) selects when it does, before the release; one that does not (Safari) selects at the release. A reorder drag by the grip selects its track when it starts to move. There is still one event per press. A scroll that starts on a slider and changes no value no longer selects. A press in the timeline selects at its release too ("A press on the timeline shows the cursor at once, and a drag selects its track", above).
+
+A control of your own in a custom row can no longer keep its press from selecting the track: not with `stopPropagation()` on `pointerdown`, which did it where a press gives the control no focus (a button in Safari), and not on `click` or `input`, which the row hears first. There is no way to opt a control out: one that must leave the selection alone goes outside the row. One of the track control elements is linked to the track there with `trackId` and `editor`; a control of your own calls the editor with the track's id.
+
+**Find:** code and tests that expect the selection after a `pointerdown` in the controls, and controls in `slot="controls"` that stop their events.
+
+```bash
+grep -rnE "daw-track-select|selectedTrackId|pointerdown|stopPropagation" src
+```
+
+**Replace with:** a click in a test; in a page, `daw-track-select` as before. Remove a `stopPropagation()` that was there for the selection only, and move a control that must leave the selection alone out of the row.
+
+```js
+// Before
+row.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+
+// After
+row.click();
+```
+
+### `trackEl.renderMode` reads back `'both'`
+
+`<daw-track render-mode="both">`, or `trackEl.renderMode = 'both'`, now reads back `'both'` (a MIDI track that has entered keeps the mode it entered with); in 0.0.40 the property read `'spectrogram'`. What is drawn is unchanged: an audio track draws the spectrogram until #491 (waveform and spectrogram together), and a MIDI track its piano roll. The warning moved from the set to the editor: one warning when an audio track enters with `'both'` or is set to it, or an arrangement with one is handed in, and none on a MIDI track (it used to warn that it fell back to the spectrogram). What is drawn is `editor.tracks[i].renderMode`.
+
+**Find:** every use of `renderMode`. Check each read of a `<daw-track>` element's `renderMode`; reads of `editor.tracks[i].renderMode` need no change.
+
+```bash
+grep -rnw renderMode src
+```
+
+**Replace with:** read what is drawn from the editor, not from the element.
+
+```js
+// Before
+const drawsSpectrogram = trackEl.renderMode === 'spectrogram';
+// After
+const drawsSpectrogram =
+  editor.tracks.find((t) => t.trackId === trackEl.trackId)?.renderMode === 'spectrogram';
+```
+
+### `undo()`, `redo()`, `canUndo` and `canRedo` work without an engine
+
+The undo history is the arrangement's, and the arrangement outlives its engine. Before the first `adapter` is set, and from the editor's removal from the document until it is back in the document with a new one, `editor.undo()` and `editor.redo()` warned `engine not ready, call ignored` and did nothing, and `editor.canUndo` / `canRedo` were `false` while `editor.arrangement.canUndo` could be `true`. Now `undo()` and `redo()` undo and redo the arrangement with or without an engine, and `canUndo` / `canRedo` are the arrangement's, as under React's `WebAudioProvider`. The next engine is sent every track.
+
+**Find:** a page that enables its Undo and Redo buttons from `editor.canUndo` / `canRedo`, or that calls `undo()` / `redo()` before an adapter is set:
+
+```bash
+grep -rnE "\.(canUndo|canRedo|undo|redo)\b|\b(canUndo|canRedo)\b *([,:}]|$)|\{[^}]*\b(canUndo|canRedo)\b[^}]*\}" src
+```
+
+**Replace with:** nothing to change for a page that reads `canUndo` / `canRedo` when it draws its buttons: they are now enabled whenever the arrangement has a step, also before the adapter is set. A page that read `editor.arrangement.canUndo` to work around the difference can read `editor.canUndo`.
+
+### A selected track that goes while the editor is out of the page is not selected at its return (#1039)
+
+When the selected track was removed, taken away by an Undo, given a new id or dropped by `setTracks()` through the arrangement while the `<daw-editor>` was out of the document, `editor.selectedTrackId` kept its id after the editor was back, until a new adapter built an engine. Now it is `null` as soon as the editor is connected again (no event, as for every clear), unless the track is back by then. In the document `setTracks()` keeps the id, as before.
+
+An id whose track `setTracks()` dropped while the editor was in the document now stays through a disconnect, a move within the page and a new adapter, and its row is drawn selected when the track comes back. It was cleared by each of them. The React editor does the same in a hidden `<Activity>`.
+
+When such a track comes back through the arrangement's `addTrack()`, as another track that is given its id or by a Redo, `editor.engine` holds it as its selected track again, as in the React editor. Its `selectedTrackId` stayed `null` until the next selection.
+
+While the editor is in the document, an id whose track `setTracks()` dropped also stays when another track is changed or removed, through the arrangement or with `editor.removeTrack()`, and through an undo or a redo of such an edit. Each of them cleared it. It is cleared when a track of that id is back and is then removed, or when a page sets `editor.selectedTrackId = null`.
+
+A new value of a page's own input, or the click of a checkbox or a radio button, in a custom controls row selects the row's track once the event is over. It now does so also when its handler took the editor out of the document, as in the React editor; before, nothing was selected.
+
+A selected track whose entry ends before it has entered is not selected any more: refused by the arrangement, its `addTrack()` signal aborted, or the engine build failed.
+
+**Find:** a page that changes an arrangement of its own while the editor is out of the document, or that selects a track again after a new adapter:
+
+```bash
+grep -rnE --exclude-dir=node_modules "selectedTrackId|setTracks\(" .
+```
+
+**Replace with:** nothing to change, unless the page relied on the old id: after the editor is connected again, set `editor.selectedTrackId` to a track that `editor.tracks` lists.
+
+### `loadFiles()` settles when an Undo takes a track out while it loads (#997)
+
+`editor.loadFiles()` (and a file drop) did not settle while a file's track was out of the arrangement before its audio had loaded: an Undo, the app's `abortTransaction()`, `editor.removeTrack()`. Now the file is listed in `failed`, and `daw-files-load-error` fires for it when its track leaves. After an Undo a Redo brings the track back, after a removal an Undo does: its audio loads and `daw-track-ready` fires. After an `abortTransaction()` it is gone. A file whose track a Redo brought back was listed in `loaded` before; it is now in `failed`, also when the Undo and the Redo are in one task. A track that came back and whose audio then fails to load stays in the editor, drawn failed, like a `<daw-track>`'s (`editor.retryTrack()` loads it again).
+
+With several files, `daw-files-load-error` now fires for each failed file as soon as its own result is known, no longer after the files before it. `loaded` and `failed` are in the order the files were given. An abort of the call's `signal` from a listener of that event, the last file's included, rejects the call with the signal's `reason` and removes every track it added; from the last file's event it changed nothing before. From the event of a file refused by its type it also ends the call at once: the files after it are not added and send no event; a later file refused by its type still sent one.
+
+A listener of `daw-files-load-error` that sets another `editor.arrangement` while audio files of the call are still to be added: those files fail with an `AbortError`, as files still waiting to enter do at a swap. They entered the new arrangement before.
+
+`editor.addClip()` on a track still waiting to enter never settled when that track did not enter after all: the `signal` of its `addTrack()` was aborted, the editor was removed from the document or moved in it, the engine could not be built, or the arrangement refused the track. It now rejects, with the same reason as the `addTrack()`.
+
+**Find:** a page that tells the user about every entry of `failed`, or about every `daw-files-load-error`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadFiles\(|daw-files-load-error" .
+```
+
+**Replace with:** nothing to change when an undone drop may be reported as a file that did not load. A list of tracks built from `loaded` misses one that a Redo brings back: read `editor.tracks`.
+
+### A `<daw-track>` moved while the editor is out of the page is reordered (#992)
+
+A `<daw-track>` the page moved to another place among its siblings while the `<daw-editor>` was out of the document, or in the same task just before the editor was moved or removed, kept its old place in the arrangement. It is now a reorder as in the page, one undo step: made while the editor is out of the document, or, for a move in the same task just before the editor is moved, when it is connected again.
+
+While an arrangement of the app is set (`editor.arrangement`), a page move of a `<daw-track>`, in the page or out of it, reorders the editor's own arrangement and never the app's. Before, a move in the page reordered the app's arrangement when it held a track with the same id; any other move did nothing.
+
+A clip element that `editor.removeClip()` took out and the page put back, just before the editor is moved or while it is out of the document, is the page's again: removing it later is no undo step.
+
+**Find:** a page that moves `<daw-track>` elements, and one that corrects the order afterwards with `editor.reorderTrack()`:
+
+```bash
+grep -rnE --exclude-dir=node_modules "insertBefore\(|moveBefore\(|reorderTrack\(" .
+```
+
+**Replace with:** with the editor's own arrangement, remove the correction. With an arrangement of yours set, a move of an element no longer reorders it: call `editor.reorderTrack(trackId, toIndex)`, which acts on the arrangement played.
+
+### Audio at another sample rate than the context fills its clip's box (#1263, #1279)
+
+A clip whose `AudioBuffer` is at another sample rate than the adapter's `AudioContext` (a buffer the page decoded itself and put in an arrangement; a file the editor loads is decoded at the context's rate) plays at the right times, but its waveform and spectrogram were drawn too short or too long for the clip's box: at 44.1 kHz in a 48 kHz context, about 8% short, so a sound 20 s into the clip was drawn under 18.4 s of the ruler. Now both are drawn at the buffer's own rate, under the time they play at, as in the React editor. Both editors fit a cut at the nearest finer whole scale to the exact width of the clip, so rounding no longer accumulates along a long waveform. When a new adapter brings a context at another rate, the waveforms are cut again for it.
+
+**Find:** a page that builds tracks from its own buffers and corrects for the difference, for example by resampling them to the context's rate first:
+
+```bash
+grep -rnE "OfflineAudioContext|createBuffer\(|new AudioBuffer\(" src
+```
+
+**Replace with:** nothing to change; a correction made only for the drawing can go.
+
+### Peaks generated from the audio no longer limit the zoom (#1262)
+
+With a clip drawn from its audio, `samplesPerPixel` stopped at 128: a finer value was clamped with a warning, and read back as 128 (with a beats ruler `ticksPerPixel` could go on, and the bars, cut at 128, ended before the clip's box). Now any zoom stays as it is set, as in the React editor. The peaks it generated stay as they are, and a closer zoom is drawn from the audio's own samples.
+
+**Find:** pages that offer a zoom below 128, or read `samplesPerPixel` back to learn where the zoom stops:
+
+```bash
+grep -rnE "samples-per-pixel|samplesPerPixel|ticks-per-pixel|ticksPerPixel" src
+```
+
+**Replace with:** a limit of the page's own, where it relied on the editor's:
+
+```js
+// Before: the editor stopped at 128
+editor.samplesPerPixel = editor.samplesPerPixel / 2;
+
+// After
+editor.samplesPerPixel = Math.max(128, editor.samplesPerPixel / 2);
+```
+
+### From 2 samples per pixel on, the waveform is a line through the samples
+
+At 2 samples per pixel and closer `<daw-editor>` draws a line from sample to sample, as the React editor does; silence is a flat line in the middle. `bar-width`, `bar-gap` and `rounded-bars` do nothing there. Peaks from a file that are coarser than one sample each are bars as before, and so is everything farther out. `<daw-player>` draws a line where its file has a peak for each sample.
+
+**Find:** a page that offers such a zoom and gives the bars a width or a gap:
+
+```bash
+grep -rnE "bar-width|bar-gap|rounded-bars|barWidth|barGap|roundedBars" src
+```
+
+**Replace with:** nothing. A page that wants bars at every zoom it offers stops the zoom above 2:
+
+```js
+editor.samplesPerPixel = Math.max(3, editor.samplesPerPixel / 2);
+```
+
+### Bars are exact at every zoom
+
+Each bar of a clip drawn from its audio goes from the lowest to the highest sample under its pixel (under `mono`, to the average of the channels' lowest and highest). In 0.0.40, at a zoom that is no multiple of 128 (300, or most zooms with a beats ruler), bars took in samples of their neighbours and were too tall. A page needs no change; a screenshot at such a zoom differs. Bars of a peaks file at such a zoom are as before.
+
+### `<daw-player>`: the waveform fills the width
+
+The bars of a short file, or of one whose peaks are coarser than a pixel, ended before the player's width; they fill it now, and the labels of its ruler are at the exact zoom. A page needs no change.
+
+### On even bars the waveform fills the clip's box
+
+With `scale-mode="beats"`, 0.0.40 laid the clip's box out in beats, and cut its bars at the zoom rounded up to whole samples per pixel, and for audio never finer than 128, so they ended before the box and each sound was drawn early: with `ticks-per-pixel="4"` at 133 bpm (90.2 samples per pixel) they filled 70% of it. They fill the box now, a running take's too. The notes of a MIDI clip and a spectrogram were off too, and are at their place as well.
+
+Under a changing tempo a clip whose tempo rises ended before its box too. Its waveform fills the box now, and a running take and a trim drag are drawn at that tempo. So are the notes of a MIDI clip and a spectrogram (the next entry). A clip dragged across a tempo change has the width there during the drag too.
+
+Bars drawn from a peaks file there stand on one grid now, `bar-width` and `bar-gap` apart. They began anew every 80 ticks, so some were wider than `bar-width`.
+
+**Find:** pages with even bars that correct for it, or read `length` of a `<daw-waveform>`:
+
+```bash
+grep -rnE "scale-mode|scaleMode|ticks-per-pixel|ticksPerPixel" src
+```
+
+**Replace with:** nothing to change; a correction made only for the drawing can go.
+
+### Notes and spectrograms follow a tempo that changes inside their clip
+
+With even bars under a changing tempo, `<daw-editor>` drew the notes of a MIDI clip, and a spectrogram, at one tempo, `editor.bpm`, for the whole clip. After a change of tempo inside it they were away from the playhead that plays them (at 10 ticks a pixel and half the tempo of 120 bpm, by 96 px for each second after the change), and where the tempo falls the last ones were outside the clip's box. Each is drawn at the time it plays now, as the waveform is. The notes stay at their beats while the clip is moved or trimmed too. A page needs no change; one that sets `editor.bpm` to the tempo at a clip to line its notes up can leave that out.
+
+### A zoom, `editable` switched off, or a hidden lane cancels an annotation edge drag
+
+When the zoom (`samplesPerPixel`, `timelineAxis`) changes or the `editable` of its `<daw-annotation-track>` is switched off while the edge of an annotation is dragged, or the edge is let go while the page hides its box (`display: none`), the drag is cancelled, as with Escape and as for a held clip: every edge it moved goes back, a neighbour's under `link-endpoints` too, and the release changes nothing. Before, the edge jumped away from the pointer at the next move after a zoom, and what the drag had done stayed; with `editable` off the drag went on. The same zoom set again lets the drag go on.
+
+**Find:** code that zooms or switches editing off while the pointer may be down (a shortcut, a timer, a resize):
+
+```bash
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode|editable" src
+```
+
+**Replace with:** nothing has to change. Where the drag must go on, wait for its release first.
+
+### A drag ends where the pointer is let go
+
+The release of a drag is one last move: a clip, a clip's edge, an annotation's edge, a track and a selection end at its position. Before, they stayed at the last `pointermove`, so a release elsewhere, with no move before it, was not counted; one with no move at all, more than 3 px from the press, moved nothing and is a drag now. Up to 3 px it is a click, as before. Escape and a `pointercancel` take no position.
+
+**Find:** tests that dispatch a `pointerup` themselves: `grep -rnE "pointerup|pointerUp" src test e2e`
+
+**Replace with:** the position of the release, which is 0, 0 when it is left out:
+
+```ts
+// Before
+timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+
+// After
+timeline.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 160, clientY: 40 }));
+```
+
+### Each spectrogram track is drawn with its own settings
+
+- Every track is drawn with its own `spectrogramConfig`, and the editor's for the fields it does not give. Before, one track's config was used for all of them.
+- A track's `spectrogramConfig` counts whenever it is given, but for one set on a `<daw-track>` while a handed-in arrangement is played (refused, with a warning): on a `<daw-track>` before it enters, in `addTrack()`, before the track's first spectrogram is drawn, and after the editor was removed from the page and put back. Before, only one given by `updateTrack()` or on a `<daw-track>` while a spectrogram was drawn was used.
+- The hop size, when neither the track nor the editor gives one, is a quarter of the FFT size, as documented. Before, it was 512 with every FFT size, so with 256 half of the sound was left out. A track that gives an `fftSize` and no `hopSize` does not take the editor's `hopSize` either.
+- New: `spectrogramColorMap` on `<daw-track>`, in `addTrack()` and in `updateTrack()`, a colour map for that track.
+
+**Find:** `grep -rnE "spectrogramConfig|hopSize|fftSize" src`
+
+**Replace with:** nothing has to change. For the picture an FFT size other than 2048 had before, give the hop size too:
+
+```js
+// Before
+editor.spectrogramConfig = { fftSize: 4096 };
+
+// After: only to keep the old hop size
+editor.spectrogramConfig = { fftSize: 4096, hopSize: 512 };
+```
+
+### How a track is drawn is on the arrangement's track, and a change is an undo step
+
+- `renderMode`, `spectrogramConfig` and `spectrogramColorMap` are fields of the arrangement's track. Changing them on a track that has entered, with `editor.updateTrack()` or on its `<daw-track>`, is an undo step, as a change of the volume or the name is. The three in one `updateTrack()` are one step, and a value the track already has is none (no render mode counts as `'waveform'`, a config is compared by its fields).
+- **The editor cannot tell the page's code from its user.** A script that sets them once a track has entered makes a step too: `canUndo` is `true` before the user did anything, and the first Undo turns the spectrogram back into a waveform. Give them up front: in the markup, on the `<daw-track>` before it is added, or in `editor.addTrack()`. These are no steps. `editor.spectrogramConfig` and `editor.spectrogramColorMap`, which count for every track, are never steps.
+- An arrangement handed in is drawn with the settings of its tracks. Before, they were ignored and every track was drawn as a waveform. A copy made with `{ ...track }` carries them.
+- An Undo of `editor.removeTrack()` brings them back for a track without a `<daw-track>` too, and a new track that reuses an id starts without those of the old one.
+- `renderMode`, `spectrogramConfig` and `spectrogramColorMap` of a `<daw-track>` read what the track has now, also after an `updateTrack()` or an Undo. The `render-mode` attribute stays what the page wrote. A set while the arrangement played does not hold the track (a handed-in one is played, or the track was removed) changes nothing, with a warning.
+
+**Find:** settings given after the track was added:
+
+```bash
+grep -rnE "renderMode|render-mode|spectrogramConfig|spectrogramColorMap" src
+```
+
+**Replace with:** the settings in the call that adds the track:
+
+```js
+// Before
+const id = await editor.addTrack({ name: 'Vocals', clips });
+editor.updateTrack(id, { renderMode: 'spectrogram' });
+
+// After: nothing to undo yet
+await editor.addTrack({ name: 'Vocals', clips, renderMode: 'spectrogram' });
+```
+
+Where the page can only do it later, and before its user can edit, forget the steps when it is done: `editor.arrangement.clearHistory()`. It forgets the user's steps too.
+
+### A held spectrogram clip shows what its edge uncovers; a tempo or zoom change cancels a held clip
+
+- While the edge of a spectrogram clip is held, its picture stays in its place on the timeline, and the part that comes free is drawn. Before, the picture slid along with a left edge, and the free part stayed empty until the release.
+- The tempo under a clip, or the zoom (`samplesPerPixel`, `timelineAxis`), changes while the clip is moved or trimmed by the pointer: the drag is cancelled, as with Escape. The clip is drawn where the arrangement has it, and the release sends no `daw-clip-move` or `daw-clip-trim`. Before, its box was drawn at the wrong place or width. A change that draws the clip where it was (a tempo past its end, a meter, the same zoom again) lets the drag go on. An app that sets the zoom by itself, for example to fit the timeline to the page on a resize, cancels a drag in this way too.
+- `interactiveClips` is switched off while a clip is pressed or held by the pointer: the drag is cancelled in the same way. A release while the page hides the clip (`display: none`) cancels it too. Before, the release moved or trimmed the clip.
+
+**Find:** code that zooms or sets the tempo while the pointer may be down (a shortcut, a timer):
+
+```bash
+grep -rnE "samplesPerPixel|samples-per-pixel|ticksPerPixel|ticks-per-pixel|scaleMode|scale-mode|\.bpm" src
+```
+
+**Replace with:** nothing has to change. Where the drag must go on, wait for its release before zooming.
+
+### `<daw-waveform>.segments` takes core's `ClipSegment`, and `WaveformSegment` is gone
+
+One type says which stretch of a clip fills which pixels, for `<daw-waveform>` and `<daw-spectrogram>`, and it is `@waveform-playlist/core`'s. For `<daw-waveform>` the positions are still counted in the peaks, in min/max pairs; for `<daw-spectrogram>` they are seconds from the clip's start.
+
+| In 0.0.40                                    | Now                                          |
+| -------------------------------------------- | -------------------------------------------- |
+| `WaveformSegment` from `@dawcore/components` | `ClipSegment` from `@waveform-playlist/core` |
+| `peakStart`, `peakEnd`                       | `start`, `end`                               |
+| `pixelStart`, `pixelEnd`                     | the same                                     |
+
+A segment with the old names draws nothing. `segments` is a `readonly` array now: code that reads it and changes it in place no longer compiles.
+
+**Find:**
+
+```bash
+grep -rnwE "WaveformSegment|peakStart|peakEnd" src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { WaveformSegment } from '@dawcore/components';
+const segments: WaveformSegment[] = [{ peakStart: 0, peakEnd: 100, pixelStart: 0, pixelEnd: 50 }];
+
+// After
+import type { ClipSegment } from '@waveform-playlist/core';
+const segments: ClipSegment[] = [{ start: 0, end: 100, pixelStart: 0, pixelEnd: 50 }];
+```
+
+### A peaks file no longer limits the zoom (#1280, #1262)
+
+A `peaks-src` file at 512 samples per pixel kept `samplesPerPixel` at 512 or above, while the clip loaded and after: a finer zoom was clamped, and a page that started at one was moved out. Now the zoom is the page's. A clip with a peaks file is drawn from that file alone, so at a zoom finer than the file reaches the clip keeps its box and its rows and is blank, and the console names the clip once.
+
+**Find:** pages that name a peaks file, and the zooms they offer:
+
+```bash
+grep -rnE "peaks-src|peaksSrc|samples-per-pixel|samplesPerPixel|ticks-per-pixel|ticksPerPixel" src
+```
+
+**Replace with:** zoom levels the file reaches, a file made as fine as the finest of them (`audiowaveform -z 256`), or the new option, which draws closer zooms from the clip's audio:
+
+```html
+<!-- Before: the editor stopped at 512 -->
+<daw-editor samples-per-pixel="256">
+  <daw-track><daw-audio-clip src="/a.opus" peaks-src="/a-512.dat"></daw-audio-clip></daw-track>
+</daw-editor>
+
+<!-- After: 256 is drawn, from the audio -->
+<daw-editor samples-per-pixel="256" regenerate-peaks>
+  <daw-track><daw-audio-clip src="/a.opus" peaks-src="/a-512.dat"></daw-audio-clip></daw-track>
+</daw-editor>
+```
+
+### A clip is drawn with as many rows as in the React editor (#1281)
+
+How many channels a clip is drawn with is now core's `drawnChannelCount`, as in the React editor: one when the editor is `mono`, or when the clip's audio or its own peaks file (`peaks-src`, at any sample rate) has one channel; else as many as its audio has. That count, not the peaks the editor holds at the moment, gives the rows of its waveform and of its spectrogram. What a page sees:
+
+- Mono audio with a stereo peaks file draws one row, the mix of the file's two channels (at any sample rate). It drew two when the file was at the context's rate.
+- Stereo audio with a mono peaks file at another sample rate than the context draws one row. It drew two, from the audio.
+- A stereo clip draws two rows while its peaks are being made. It drew one until they arrived.
+- A track is as tall as its clip drawn with the most channels. It was as tall as the first of its clips whose peaks had arrived, so a track whose first clip is mono and a later one stereo is now two rows tall.
+- A track that a stereo take is recorded into is two rows tall while it records, also when its clips are mono; under `mono` it is one row, and the take's preview draws the mix of its channels, as the finished take does under `mono`, and as the React editor's preview does. It was as tall as the first of its clips whose peaks had arrived, and with no clips two rows, also under `mono`, with the preview drawing both channels.
+- The spectrogram of a clip drawn with one channel is the mix of its channels: a stereo clip in a `mono` editor, or one with a mono peaks file. It was the first (left) channel alone.
+- The `.dat` preview of a clip still loading is cut again when the zoom or `mono` changes. It kept the zoom and the channels it was first cut with.
+
+**Find:** page CSS or scripts that depend on the height of a track's row, or on the number of `daw-waveform` or `daw-spectrogram` elements a clip draws:
+
+```bash
+grep -rnE 'track-row|clip-container|placeholder-body|controls-row|slot=.controls.|@container|daw-waveform|daw-spectrogram|waveHeight|wave-height' src
+```
+
+**Replace with:** nothing to change; a correction made for the old row count can go.
+
+### Peaks at another sample rate than the context are drawn, and so is a clip's own `waveformData` (#1262)
+
+As in the React editor, a clip is drawn from the peaks it is given, whatever their sample rate:
+
+- A loaded clip with its own `waveformData` and no `audioBuffer` (from an arrangement the page hands over, for example) is drawn from it, through zoom, trim, split, move and undo. Its box was empty, with a warning. The warning is now only for a clip with neither audio nor `waveformData`.
+- A clip with an `audioBuffer` and its own `waveformData` is drawn from its `waveformData`, and no peaks are generated from the audio. It was drawn from the audio. With stereo audio and `waveformData` of one channel it has one row, where it had two.
+- A `peaks-src` file at another rate than the adapter's `AudioContext` is drawn scaled to its clips, while the audio loads and after. It was ignored with a warning, and nothing was drawn until the audio had loaded. The warning now says that the file is drawn scaled.
+- A `peaks-src` file that arrives after its clip's audio is drawn from too. The peaks of the audio were kept. The audio now waits for its file, and nothing is generated from it meanwhile. The clip can be played and edited, and keeps the dimmed box it had while its audio loaded until the file is drawn, or, when the file fails, the peaks of the audio.
+- Peaks shorter than their clip fill only their own part of it.
+- At a zoom finer than its peaks reach, a clip is blank, also one with audio (the entry about the zoom above). A clip that has both `waveformData` and an `audioBuffer` was drawn from the audio there.
+
+**Find:** pages that name a peaks file, or give clips a `waveformData`:
+
+```bash
+grep -rnE 'peaks-src|peaksSrc|waveformData' src
+```
+
+**Replace with:** nothing, when scaled peaks are good enough and the peaks reach the zooms the page offers. To have peaks at another rate replaced by peaks generated from the audio once these are ready, and closer zooms drawn from the audio, turn on the new option:
+
+```html
+<daw-editor regenerate-peaks></daw-editor>
+```
+
+### `editor.arrangement` refuses an arrangement that shares a track id or a clip id with the editor's own
+
+Setting `editor.arrangement` to an arrangement that holds a track id or a clip id the editor's own arrangement holds, or one of its `<daw-track>` and clip elements declares (a `<daw-track>` still waiting for an adapter, or one the own arrangement let go of while it is still in the page, included) throws an `Error` that names the id: `[dawcore] editor.arrangement was not changed: the arrangement holds track id "…", which the editor's own arrangement or its <daw-track> and clip elements hold too. Hand in a copy with new ids (COMPONENTS.md, "The Arrangement").`, or `clip id "…" (in track "…")` in place of `track id "…"`. Nothing changes: the editor keeps playing the arrangement it had, and no `daw-arrangement-change` fires. A copy made straight from the editor's tracks, `createArrangement({ tracks: editor.arrangement.getTracks() })`, is such an arrangement. Before, it was accepted (the docs advised against it), and a page removal, `removeTrack()` and `removeClip()` each had rules for which of the two arrangements they acted on.
+
+**Find:** a page that hands in an arrangement built from the editor's tracks:
+
+```bash
+grep -rnE "\.arrangement *=|createArrangement\(|getTracks\(\)" src
+```
+
+**Replace with:** a copy with a new id for every track and clip, and the mix, the tempos and the time signatures carried over (COMPONENTS.md, "The Arrangement"):
+
+```js
+// Before
+editor.arrangement = createArrangement({ tracks: editor.arrangement.getTracks() });
+
+// After
+import { createClipId, createTrackId } from '@waveform-playlist/core';
+import { createArrangement } from '@waveform-playlist/engine';
+
+const own = editor.arrangement;
+const mix = own.getMixer();
+editor.arrangement = createArrangement({
+  tracks: own.getTracks().map((track) => ({
+    ...track,
+    ...mix.get(track.id),
+    id: createTrackId(),
+    clips: track.clips.map((clip) => ({ ...clip, id: createClipId() })),
+  })),
+  musicalTime: own.musicalTime,
+});
+```
+
+What the editor keeps by a track's id (its effects chain) does not carry over to the copy's new ids: COMPONENTS.md, "What a copy with new ids does not carry", says how to keep the effects.
+
+### A clip removed after its arrangement let it go leaves no loading preview
+
+A clip removed while the arrangement no longer held it (a `<daw-track>` removed from the page after `removeTrack` on the editor's arrangement, or a clip element removed after `removeClip`) no longer leaves its loading preview behind. Before, a clip of the same id that came back was drawn from that stale preview (cut at the old zoom, with one row) until its peaks file arrived again, and when that fetch was cut off by a disconnect, a reconnect did not ask for the file again.
+
+**Find:** nothing to search for; the preview is drawn by the editor.
+
+**Replace with:** nothing to change.
+
+### A `<daw-track>` removed while the editor is out of the page takes the clips of its clip elements with it (#1314)
+
+A `<daw-track>` removed while the `<daw-editor>` is out of the document, by the page or by `editor.removeTrack()`, now ends as the same removal in the page: the clips its clip children declared go with it, also a clip that sits in another track (an Undo of a page move of the clip element put it back there, or the app moved it with `updateTrack` on the arrangement) while its element stayed in the removed `<daw-track>`. The page's removal is for good, with no undo step: the clip is taken out of the undo and redo states, and no earlier step brings it back. `editor.removeTrack()` is one undo step for the track and those clips, and an Undo brings them back with no element.
+
+Before, such a clip stayed in the arrangement: after a removal by the page, in the document or out of it, and after `editor.removeTrack()` on an editor out of the document.
+
+No page code changes.
+
+### `exportAudio()` refuses a `channels` that is not 1 or 2 (#942)
+
+`editor.exportAudio({ channels })` rejects with a `TypeError` for anything but `1` and `2`, as the React export does. Before, `3` rendered a buffer with a third, silent channel, the strings `'1'` and `'2'` (the `value` of a `<select>`, say) were read as 1 and 2, and `0` was refused by the browser with a `NotSupportedError`. Left out, `undefined` or `null`, it is two channels, as before.
+
+**Find:**
+
+```bash
+grep -rnE "exportAudio\(|channels:" src
+```
+
+**Replace with:** `channels: 1` or `channels: 2`, as a number (`Number(select.value)` for the value of a form control).
+
+### A Play after a Pause carries on a play of an annotation to its end
+
+A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends at the annotation's end. Before, a Pause and a Play from the cursor (the Play button, Space, `editor.play()`, `editor.play(editor.currentTime)`) played on past that end until Stop. Now that Play carries the same play on: it stops at the annotation's end (the end as the annotation is now, when it was moved while paused), and then, as after a Stop, the cursor returns to where the play of the annotation began, not to where it was resumed. This is what the React editor does. While a range is highlighted and looping is off, the Play button and Space play that range instead ("The Play button and Space play the highlighted selection", below).
+
+It holds only while the cursor is still inside the annotation, the track's `continuous-play` is off and the track is in the editor (a move inside the editor keeps it). A Stop, a `seekTo()`, a click on the timeline, a new selection (a drag or `setSelection()`) or the removal of the last track (the cursor goes to 0) while paused end it, and so does a play from another position or with an end of its own, a play of another annotation, and a play while a take records (the start of a recording's overdub): those plays are plain. A pause while paused changes nothing. Other bounded plays are unchanged: a `play(start, end)` that is paused and resumed with `play()` plays on past its end, as before.
+
+**Find:** a page that pauses a play of an annotation and resumes it, and relies on playback going on past the annotation:
+
+```bash
+grep -rnE "daw-annotation-track|playActive|togglePlayPause|\.pause\(\)|daw-play-pause-button|daw-keyboard-shortcuts" src
+```
+
+It concerns a page with a `<daw-annotation-track>` without `continuous-play`: a click or Enter on a box or a list row plays an annotation with no `playActive` in the page's code, and Space (`<daw-keyboard-shortcuts playback>`), `togglePlayPause()` and the Play button pause and resume it.
+
+**Replace with:** to play past annotations, set `continuous-play` on the `<daw-annotation-track>`. To resume past one paused play only, end the play of the annotation first: `editor.seekTo(editor.currentTime)` (a seek to where the cursor is ends it too), then `editor.play()`.
+
+### While paused, the playing annotation's mark follows the cursor
+
+While the editor is paused, the class `playing` and `aria-current="true"` of an annotation's box and list row are on the annotation the cursor is in, and in a gap no annotation has them. A `seekTo()` or a click on the timeline moved them already; now a new selection does, whose start is the cursor, and so does an edit of the annotations. An edge that is being dragged counts from its release, while paused and while playing; before, the mark followed the pointer. The list scrolls to the marked row, as during playback. Stopped, there is no mark (before, a seek while stopped set one). The React editor does the same.
+
+**Find:**
+
+```bash
+grep -rnE "aria-current|\.playing" src
+```
+
+**Replace with:** nothing to change for a page that shows where the cursor is.
+
+### An annotation's end edited while it plays moves the end of the play
+
+A play of an annotation (`playActive()`, or a click or Enter on a box or a list row, with the track's `continuous-play` off) ends where the annotation ends now: moved during the play (an attribute or property of its `<daw-annotation>`, an edge drag at its release, a boundary key, a linked neighbour), playback goes on and ends there: nothing starts again, no count-in is played, and there is no `daw-stop` or `daw-play`. An end at the playhead or behind it stops playback at once, with one `daw-stop`, and the cursor returns to the annotation's start. An annotation removed during its play leaves the play the last end it had. A play that is still starting reads the end when it starts, and does not start when that end is at or before its start. Before, the play stopped at the end the annotation had when it started. The React editor does the same.
+
+**Find:** a page that edits annotations during playback:
+
+```bash
+grep -rnE "daw-annotation|playActive" src
+```
+
+**Replace with:** nothing to change. To play a range whatever happens to the annotation: `editor.play(annotation.start, annotation.end)`.
+
+### The tempos and time signatures belong to the arrangement
+
+`editor.arrangement.musicalTime` is every tempo and time signature, with or without an adapter, and `editor.arrangement.setMusicalTime({ tempos, meters })` replaces them. Every place in the lists is a `beat`. `bpm`, `timeSignature` and `meterEntries` of the editor read and set those of the arrangement it plays. The adapter is told what to play and is asked for nothing.
+
+- **`adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw** while the editor plays the adapter. Before, the transport played the clips at their new places while the editor drew them at the old ones.
+- **What the page set on an adapter before the editor took it is replaced,** with a warning when it differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })` plays at the arrangement's tempo, 120 when it has none. Before, an editor without a `bpm` set 120 on the adapter, and one with it the `bpm`.
+- **The Tone.js adapter plays several tempos and ramps.** Before, a tempo at a tick threw.
+- **On the Tone.js adapter, `Tone.getTransport()` runs at the arrangement's tempos and first time signature,** so what the page schedules on it in beats is on the beats of the clips. Before, it stayed at 120 bpm. A `bpm` the page writes there is put back, with a warning, and so is a place it moves the Transport to, or a loop it turns on there, during a play; `createToneAdapter({ ppqn: 960 })` sets its `PPQ` too, when nothing is on it yet ([Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips)).
+- **On the Tone.js adapter, a play with an end is heard to its end.** It stopped up to 0.1 s early.
+- **An editor that is inserted again, also with a new adapter, has every tempo and time signature it had.** Before, the new adapter had only the editor's `bpm`, and 4/4.
+- **`bpm` is the tempo of the arrangement the editor plays,** and the editor keeps none of its own. Setting it, with or without an adapter, sets the tempo of the arrangement there is, and moves the clips placed by beats to their beats at it, those whose audio is still loading too. An arrangement you hand in (`editor.arrangement = …`) keeps its own tempo, or plays at 120 when it has none, also with a `bpm` attribute on the editor: one made at 140 bpm in `<daw-editor bpm="100">` plays and is drawn at 140. Before, it was drawn at 140 and the native adapter played it at 100. To play it at another tempo, set `editor.bpm` after handing it in. Of values set before `<daw-editor>` is defined, the arrangement keeps its own whatever the order: set `editor.bpm` once the element is defined.
+- **`editor.bpm` reads the tempo in use** (the first, when there are several), whoever set it; the attribute keeps the page's text. Several tempos refuse a `bpm`, with a warning. Before, it was the number asked for, and did not follow `editor.engine.setTempo()`, and each new engine went back to it. Removing the attribute sets 120.
+- **`timeSignature` and `meterEntries` reach the adapter,** and are the arrangement's in the same way: an arrangement you hand in is drawn and counted in its own time signatures, or in 4/4. The metronome and the count-in of the native transport count in the meter the ruler shows. Before, they were drawn only, and the page set the meter on the transport as well.
+- `timeSignature` reads the first time signature of the timeline, and `meterEntries` the list when there are several, else `undefined`. While there are several, setting `timeSignature` is ignored with a warning, as `bpm` is with several tempos. `meterEntries = null` leaves the first one as the only one. To go from several to 6/4, clear the list first (`editor.meterEntries = null; editor.timeSignature = [6, 4]`), or set a list of one. Before, a `timeSignature` set beside a list was kept, and applied when the list was cleared.
+- **An adapter that throws on a tempo while the editor starts** is an error: one `daw-error` with `operation: 'engine'`, and no engine. `ready()` rejects and nothing plays. The tracks and their tempos stay. Set another `adapter`, or call `editor.ready()` to try the same one again.
+- An annotation edge that is held while the time signature changes goes back, as it does when the tempo changes.
+
+An adapter of your own needs none of `setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact` and `previewTempo` any more, and no `ppqn` ("The song is counted in beats" above); one that uses the tempo itself has the optional `setMusicalTime(time)` ([React's upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) has the replacement of each).
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-editor|\.arrangement *=|setTempo|clearTempos|setMeter|clearMeters|timeSignature|meterEntries|NativePlayoutAdapter\(|\.bpm *=([^=]|$)|setAttribute\(['\"]bpm" .
+```
+
+**Replace with:** set each once, on the editor or its arrangement. A page that hands in an arrangement and wants it at a `bpm` of its own sets `editor.bpm` (and `editor.timeSignature`) after `editor.arrangement = …`. Several tempos go into one call:
+
+```javascript
+// Before
+adapter.transport.clearTempos();
+adapter.transport.setTempo(100, 0);
+adapter.transport.setTempo(80, 7680);
+adapter.transport.setMeter(3, 4);
+editor.timeSignature = [3, 4];
+
+// After
+editor.arrangement.setMusicalTime({
+  tempos: [
+    { beat: 0, bpm: 100 },
+    { beat: 8, bpm: 80 }, // tick 7680 of the native transport, which counts 960 to a beat
+  ],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+});
+```
+
+### The tempo changes only while nothing plays
+
+While the editor plays, waits to play (`isStarting`, a count-in) or records, until the take is saved, another `bpm` is ignored with a warning and `editor.bpm` still reads the tempo in use; `editor.arrangement.setMusicalTime()` and `editor.engine.setTempo()` throw an `Error`. Nothing has changed then. After a take the first event in which it can change is `daw-recording-clip-add`, not `daw-recording-complete`; `await editor.stopRecording()` waits for it too. `timeSignature` and `meterEntries` are accepted at any time. Before, the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through.
+
+At rest the paused or stopped cursor, the place a Stop returns to and the selection now keep their beats, as the loop and the clips placed by beats do. Before, they kept their seconds, so Play after a pause went on from another beat. The React editor does the same.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.bpm *=([^=]|$)|setAttribute\(['\"]bpm|setTempo\(|setMusicalTime\(" .
+```
+
+**Replace with:** pause, set the tempo and play again, or make the tempo control unavailable between `daw-starting` or `daw-play` and `daw-pause` or `daw-stop`:
+
+```javascript
+// Before
+editor.bpm = 140;
+
+// After
+editor.pause();
+editor.bpm = 140;
+await editor.play(); // from the same beat
+```
+
+Code that seeks after a tempo change to put the cursor back on its beat goes. A page that loads a MIDI file into an editor with no tracks stops first, `editor.stop()`: while the editor plays it cannot take another tempo, and `loadMidi()` rejects then.
+
+### Audio clips stay where they are when the tempo changes in `scale-mode="temporal"`
+
+A new `bpm` moved every clip, so that it stayed on its beat. With `timeline-axis="time"`, the default, audio clips now keep their place in seconds; with `timeline-axis="beats"` they stay on their beats as before, and MIDI clips do on both. The new `timebase` attribute of `<daw-track>` (`'seconds'` or `'beats'`; also in `addTrack()` and `updateTrack()`, and the `timebase` property) decides for one track, whatever the `timeline-axis`. Changing either moves nothing: the next tempo change goes by it. The entries of `editor.tracks` have a `timebase` field, `null` when the track does not say; it is required in the types `TrackDescriptor` and `TrackWithId`.
+
+On a track placed by beats (every MIDI track) only the beats count: a clip given to `editor.arrangement.updateTrack()` or `setTracks()` with another `start` and the `startBeat` it had stays where it was, with a warning in development. Leave its `startBeat` out, or call `editor.arrangement.moveClip(clipId, delta)`. `editor.updateClip(id, { start })` and a clip element's `start` move it.
+
+**Find:** pages that change the tempo, their tracks, and tracks given back with changed clips:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.bpm\s*=([^=]|$)|setAttribute\(['\"]bpm|\.setTempo\(|setMusicalTime\(|arrangement\.(updateTrack|setTracks)\(|<daw-track" .
+```
+
+**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo:
+
+```html
+<!-- Before -->
+<daw-track src="/audio/loop.wav"></daw-track>
+
+<!-- After -->
+<daw-track src="/audio/loop.wav" timebase="beats"></daw-track>
+```
+
+### Beat-based annotations are where the clips are when the timeline has several tempos
+
+An annotation with `start-beat` and `end-beat` takes its `start` and `end` from the tempos of the arrangement, as the clips do. After `editor.engine.setTempo(60, 1)` at 120 bpm, one on beats 4 to 6 is at 3.5 to 5.5 s, where a clip on beat 4 is. Before, the editor counted every tick at `editor.bpm`, the first tempo: the annotation stayed at 2 to 3 s, in its lane, in the list and when it was played. An edge drag and the boundary keys use the same tempos, so the edge stays under the pointer. The React editor does the same.
+
+With one tempo nothing changes. What else the editor draws and snaps follows the same tempos (the next entry). It needs no engine: before the first `adapter`, and while the editor is moved in the page, the annotations follow the tempos of the arrangement and can be edited too.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "start-beat|startBeat|setTempo\(" .
+```
+
+**Replace with:** code of yours that corrects the annotations' times after a tempo set at a tick goes.
+
+### `scale-mode="beats"` follows every tempo of the song
+
+The bars-and-beats view, and a musical `snap-to` in both views, now use the tempos of the arrangement: those of `editor.arrangement.setMusicalTime()`, of `editor.engine.setTempo()` and of a MIDI file. Clips, notes, waveforms, spectrograms, annotations, the selection and the playhead are on their beats after a tempo change, and a clip dragged over one is drawn at the width it will have at the drop. Before, all of them were placed by the first tempo alone, unless the page set `secondsToTicks` and `ticksToSeconds`, which are removed ("The song is counted in beats" above has the replacement).
+
+**Find:** code that lines something up with a clip after a tempo change:
+
+```bash
+grep -rnE --exclude-dir=node_modules "scale-mode|scaleMode|setTempo\(" .
+```
+
+**Replace with:** nothing to change; a correction of the drawing goes.
+
+### MIDI notes are in quarter notes: `startBeat` and `durationBeats`
+
+A note said when it sounds in seconds, `time` and `duration`. It now says it in quarter notes, counted from where the notes of its clip begin. This holds for `midiNotes` of `<daw-midi-clip>`, `addClip()` and `updateClip()`, and for `addTrack({ midi: { notes } })`. How long a note sounds follows from the tempos of the song, so notes stay on their beats when the tempo changes. In 0.0.40 they kept their seconds.
+
+A MIDI clip keeps its beats too: after a tempo change, or moved to a stretch with another tempo, it has another length in seconds. Without a `duration` it ends with its last note, and is at least one quarter note long; it was at least 1 s.
+
+**Find:** the notes your page makes, saves or reads. Notes with `time` and no `startBeat` are left out, with one warning for all of them.
+
+```bash
+grep -rnE --exclude-dir=node_modules "midiNotes|MidiNoteData|notes:|durationBeats|velocity:" .
+```
+
+**Replace with:** at one tempo, beats are `seconds * bpm / 60`, with the tempo the notes were timed at:
+
+```js
+// Before
+clipEl.midiNotes = [{ midi: 60, name: 'C4', time: 1, duration: 0.5, velocity: 0.8 }];
+
+// After, at 120 bpm
+clipEl.midiNotes = [{ midi: 60, name: 'C4', startBeat: 2, durationBeats: 1, velocity: 0.8 }];
+```
+
+### `loadMidi()` gives the song the tempos of the file itself
+
+An editor with no tracks takes the tempos and the time signatures of the file, each only if it has set none. `bpm`, `timeSignature` and `meterEntries` set them, also to 120 and 4/4: with `bpm="90"` the song stays at 90 and takes a 7/8. Removing a `bpm` that was another tempo sets 120 too. A file with no notes adds no track, and its tempos are taken by the same rule; tracks still waiting to enter count as tracks. A song with tracks keeps its own. The notes follow the song: a file made at 90 bpm plays at 120 in a song at 120.
+
+- The result is `{ trackIds, musicalTime, durationBeats, name }`. `musicalTime` holds every tempo and time signature of the file, in beats from its beginning, in place of `bpm` and `timeSignature`, and an empty list means the file has none. `durationBeats` is in quarter notes, in place of `duration`.
+- The call is one undo step for the tracks and, when the song takes the tempos, one before it for those. The first Undo takes the tracks out, also while the editor plays; the next one waits until it does not (the next entry). `{ undoable: false }` makes none.
+- `options.musicalTime` changes what the song takes: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'region'` only where the file plays, up to the end of the bar its last note ends in, `'keep'` neither, and `'ifUnset'` is the default. Left out, a console warning says so when the file sets a tempo where a song with tracks has another; `'ifUnset'` or `'keep'` leaves the warning out.
+- When the song would take another tempo than it has (120 when none is set) while the editor plays or records, the call rejects and adds nothing. A load that fails or is aborted puts the tempos back.
+- It needs `@dawcore/midi` 0.0.8.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "loadMidi\(" .
+```
+
+**Replace with:** the call alone. Code that sets the tempo of the result goes; it would also give a song with tempos of its own those of the file:
+
+```js
+// Before
+const result = await editor.loadMidi(file);
+editor.stop();
+editor.bpm = result.bpm;
+editor.timeSignature = result.timeSignature;
+
+// After
+await editor.loadMidi(file);
+```
+
+For the first tempo of a file: `result.musicalTime.tempos[0]?.bpm ?? 120`. To load a file into an empty editor at a tempo of your own, set `editor.bpm` first.
+
+### An undo can wait until playback stops
+
+`editor.arrangement.setMusicalTime(time, { undoable: true })` is an undo step, and `loadMidi()` can make one; a `bpm` set on the editor is none, as before. The tempo changes only while nothing plays, so `editor.canUndo` is `false` during playback and a take while the next undo would bring back another tempo, and `true` again after. The same holds for `canRedo`. `undo()` and the undo key do nothing then. A tempo set without a step takes the tempo steps out of the history, or only the last one when it is the tempo that step replaced.
+
+**Find:** a page that reads `canUndo` only when something was edited:
+
+```bash
+grep -rnwE --exclude-dir=node_modules "canUndo|canRedo" .
+```
+
+**Replace with:** a read after each change the arrangement tells of: `editor.arrangement.subscribe(updateButtons)`. It also calls when playback starts or stops while the next undo or redo is one of the tempo.
+
+### `<daw-piano-roll>` takes `pixelAtBeat`
+
+For a page that makes the element itself. A note's place depends on the tempos under its clip, so the element is told where the beats are: `pixelAtBeat`, a function from a beat of `midiNotes` to a pixel counted from the clip's left edge, replaces `samplesPerPixel`, `sampleRate` (and their attributes `samples-per-pixel` and `sample-rate`) and `clipOffsetSeconds`. Without it no notes are drawn.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-piano-roll|clipOffsetSeconds" .
+```
+
+**Replace with:** at one tempo, a beat is always as wide:
+
+```js
+// Before
+roll.samplesPerPixel = 1024;
+roll.sampleRate = 48000;
+roll.clipOffsetSeconds = 0;
+
+// After
+const pixelsPerBeat = ((60 / bpm) * 48000) / 1024;
+roll.pixelAtBeat = (beat) => beat * pixelsPerBeat;
+```
+
+For a clip of an arrangement, core's `beatPixels(clip, axis, songTempoOf(arrangement), clipLeft)` makes one (`axis` is core's `timeAxis.create(…)` or `beatsAxis.create(…)` for the arrangement's tempos, `songTempoOf` is from `@waveform-playlist/engine`, and `clipLeft` is the pixel of the timeline the clip is drawn from). `<daw-spectrogram>` keeps its `clipOffsetSeconds`.
+
+### `TempoInterpolation` is imported from `@waveform-playlist/core`
+
+`@dawcore/transport` does not export the type any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:** `import type { TempoInterpolation } from '@waveform-playlist/core';`
+
+### An undo after a `bpm` change brings clips back to their beats
+
+An undo, a redo or an aborted transaction puts each clip that is placed by beats (`timebase`, above) on the beat it had, at the `bpm` there is: such a clip moved away from 2 s at 120 bpm and undone at 140 bpm is at about 1.71 s. Before, it was drawn at 2 s, and the native adapter played it at 1.71 s. The React editor does the same. It needs `@waveform-playlist/engine` 16.0.0-next.8 or later.
+
+**Find:**
+
+```bash
+grep -rnwE "undo|redo|abortTransaction" src
+```
+
+**Replace with:** code of yours that corrects the clips after such an undo goes.
+
+### A loop stays on its beats when `bpm` changes
+
+A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with its beats when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. A tempo cannot be set on the adapter's own `transport` while the editor plays it: `transport.setTempo()` throws.
+
+A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play. The next play that has no end and starts before the loop's end loops. Both need `@waveform-playlist/engine` 16.0.0-next.8 or later.
+
+**Find:**
+
+```bash
+grep -rnE "setLoopRegion|setLoopEnabled|loopStart|loopEnd" src
+```
+
+**Replace with:** code of yours that moves the loop after a tempo change goes. To keep a loop on its seconds, set it again after the change:
+
+```javascript
+editor.bpm = 140;
+editor.engine.setLoopRegion(2, 2.6);
+```
+
+For a loop that is set during a selection or an annotation there is nothing to replace.
+
+### A split at the playhead during playback is where the playhead is drawn
+
+`editor.splitAtPlayhead()` and the S shortcut split where the playhead is drawn and heard, as the React editor does. Before, they split at `editor.currentTime`, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest nothing changes.
+
+**Find:** code that moves the split back by that time:
+
+```bash
+grep -rnE "splitAtPlayhead|splitClip|lookAhead" src
+```
+
+**Replace with:** `editor.splitAtPlayhead()` alone. To split at a time of your own, call `editor.engine.splitClip(clipId, time)`.
+
+### A count-in plays only when Play starts
+
+With `transport.setCountInMode('always')`, a `seekTo()`, a click on the timeline, a new selection, `splitAtPlayhead()`, `continuous-play` switched on and an annotation's end moved during playback go on with no count-in: they change the running play. Before, the editor stopped the engine and played it again for a `seekTo()`, a click on the timeline and `splitAtPlayhead()`, so each of these played the count-in in the middle of playback (a new selection, `continuous-play` and a moved end did not change the running play: see their entries). A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. The end of an annotation moved during the count-in lets it go on. The React editor does the same.
+
+`splitAtPlayhead()` leaves playback alone: the split track goes on with its two clips, and the end of a bounded play stays. Before, a split took that end away.
+
+It needs `@waveform-playlist/engine` 16.0.0-next.6 or later and `@dawcore/transport` 0.0.18-next.25 or later. With the Tone.js adapter, install `@waveform-playlist/playout` 15.0.0-next.24 or later: an earlier one is stopped and started again, with a gap. **An adapter of your own** gets the optional `setPlayEnd(endTime?)`, which moves the end of the running play or takes it away. Without it the engine stops the adapter and plays it again from the position that is heard, after a seek, a new selection and a moved end: a gap, and for an adapter with a count-in, the count-in.
+
+**Find:** a page that uses the count-in, or an adapter of its own:
+
+```bash
+grep -rnE "setCountIn|onPlaybackEnded|PlayoutAdapter" src
+```
+
+**Replace with:** nothing to change with the two adapters above. To count in after a seek, stop first: `editor.stop()`, `editor.seekTo(time)`, `editor.play()`. In an adapter of your own, add `setPlayEnd` (`packages/engine/README.md`, "PlayoutAdapter").
+
+### Switching `continuous-play` on during a play of an annotation drops its end
+
+Switching `continuous-play` on on a `<daw-annotation-track>` while `<daw-editor>` is playing an annotation from that track now drops the annotation's end, and playback goes on past it, matching the React editor. It also ends the annotation play: pausing, switching `continuous-play` off and pressing Play afterwards runs as a plain play with no end, and Stop returns the cursor to where the play began. A play that is still starting when it is switched on (the first play waits for the audio context) starts with no end. Switching `continuous-play` off during playback leaves audio and any running play untouched, and switching it on during any other play (plain, selection, or another track's annotation) changes nothing. An annotation whose range is the highlighted selection (it starts in the selection and ends at its end) is a play of the selection, and keeps its end. Before, an annotation that was playing kept its end while it played on.
+
+**Find:** a page that sets `continuous-play` on a `<daw-annotation-track>` during an active annotation play and relies on the running play still stopping at that annotation's end:
+
+```bash
+grep -rnE "continuousPlay|continuous-play" src
+```
+
+**Replace with:** set `continuous-play` after playback stops (for example in a `daw-stop` listener) if you want the current annotation play to finish at its end before continuous play takes effect.
+
+### `exportAudio()` runs on until its effects are quiet
+
+With an effect that is heard (on the master chain or on an audible track, and not bypassed) and no `duration`, the buffer now runs on after the last clip until the output is quiet, about -90 dBFS, at most 60 s. Before, it ended with the last clip and cut off a reverb or delay that was still ringing. Without effects, or with a `duration`, the length is as before. A `duration` that is refused now says `duration must be a finite number of seconds above 0, got …` (it said `nothing to render`), in a `TypeError`; a length of less than half a sample is refused with `nothing to render` (it was the browser's `NotSupportedError`).
+
+**Find:** `grep -rnE "\.exportAudio\(" src`
+
+**Replace with:** nothing, to have the tail; read the length from the buffer (`buffer.duration`). To end with the session as before, pass its length (with a `startTime`, `editor.duration - startTime`):
+
+```js
+// Before: ended with the last clip
+const buffer = await editor.exportAudio();
+
+// After: the same length, the tail cut off
+const buffer = await editor.exportAudio({ duration: editor.duration });
+```
+
+### MIDI drums sound shorter on the Tone.js adapter
+
+The kick, tom and cymbal voices play with their own settings, in playback and in the file of `exportAudio()`. In 0.0.40 they played with Tone's defaults. A cymbal's decay is 0.3 s (it was 1.4 s) and its release 0.1 s (it was 0.2 s). The release of a kick or a tom is 0.1 s (it was 1.4 s), and its pitch sweep starts at 6 times the note for a kick and 4 times for a tom (it was 10 times for both). A tom's decay is 0.3 s (it was 0.4 s), and its sweep lasts 0.08 s (it was 0.05 s). Tracks played with a SoundFont are unchanged.
+
+**Replace with:** nothing. For other drum sounds, use a SoundFont.
+
+### A soloed track with nothing to play silences the others on the Tone.js adapter
+
+When the last clip of a soloed track is removed, the other tracks stay silent until its Solo is off, as on the native adapter. In 0.0.40 they sounded, while the Solo button was still on.
+
+**Replace with:** nothing. A page that counts on the old behaviour turns the solo off when it removes the clip.
+
+### `exportAudio()` renders MIDI tracks
+
+On an adapter that renders MIDI (`createToneAdapter()` of `@waveform-playlist/playout`), the buffer now holds the MIDI tracks too, with the SoundFont or the synths that play them, and without a `duration` it runs on until the last note has faded out. Before, they were left out. `NativePlayoutAdapter` plays no MIDI: there they are still left out, and a warning is logged for each.
+
+**Find:** `grep -rnE "\.exportAudio\(" src`
+
+**Replace with:** nothing. For a buffer without the MIDI, mute those tracks for the time of the export; for one that ends with the session, pass its length (`duration: editor.duration`).
+
+### A new selection moves the cursor, and a running play goes on over it
+
+`setSelection()` and the release of a selection drag on the timeline now do what they do in the React editor:
+
+- The cursor (`currentTime`) moves to the selection's start. Before, it stayed where it was.
+- **During playback** the play goes on from there: a range plays to its end (with no end while the engine loops), and two equal times go on with no end. Whatever end the running play had (a `play(start, end)`, an annotation's) is gone, and a Stop, or the end of the range, returns the cursor to the selection's start. The page gets `daw-selection` and no `daw-stop`, `daw-play` or `daw-seek`, unless the adapter refuses to play there (`daw-stop` and `daw-error` with `operation: 'play'` come first). Before, playback went on untouched.
+- **A play that is still starting** (the audio context) starts over the new selection.
+- **While nothing plays**, nothing starts, and a paused editor stays paused (`isPaused`): the next Play starts at the selection's start.
+
+During playback a drag only draws its range: `editor.selection` is the old selection until the release. While nothing plays it is the range drawn so far, as before, and the cursor and `daw-timeupdate` follow its start. `pause()` meanwhile leaves the cursor where it is drawn. A drag that is cancelled (`pointercancel`, and now also the window losing the focus, after which the release does nothing) changes nothing: both go back, and a paused play goes on as before it. A selection the page sets during the drag stays; before, the cancel took it back to the one from before the press. Past the start of the timeline the range is drawn from 0; before, `editor.selection.start` was negative, also after the release. A drag whose range is shorter than 0.1 s is a click where it was pressed, as in the React editor: during playback its range is not drawn, and the release seeks there, with `daw-seek` and no `daw-selection`. Before, every drag past 3 px set a selection.
+
+`setSelection()` also holds its times at 0 or later, and a call is ignored with a warning unless both times are finite numbers. Before, it stored them. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
+
+**Find:** a page that sets the selection and relies on the cursor or the playback staying as they are:
+
+```bash
+grep -rnE "\.setSelection\(|daw-selection" src
+```
+
+**Replace with:**
+
+```js
+// Before: marked a range while playback went on
+editor.setSelection(2, 6);
+
+// After: the cursor and a running play go to 2. To keep the cursor while nothing plays:
+const cursor = editor.currentTime;
+editor.setSelection(2, 6);
+editor.seekTo(cursor);
+```
+
+This holds for `editor.setSelection(0, 0)`, which clears the selection, too: the cursor goes to 0, and a running play goes on from there. To take the highlight away and stay where you are:
+
+```js
+// Before
+editor.setSelection(0, 0);
+
+// After, while nothing plays: clear, then put the cursor back
+const cursor = editor.currentTime;
+editor.setSelection(0, 0);
+editor.seekTo(cursor);
+
+// After, while playing: a selection of no length, where the playhead is
+editor.setSelection(editor.currentTime, editor.currentTime);
+```
+
+After the last one `editor.selection` is an object with two equal times, not `null`.
+
+### The Play button and Space play the highlighted selection
+
+With a range highlighted and looping off, `<daw-play-pause-button>`, Space (`<daw-keyboard-shortcuts playback>`) and `editor.togglePlayPause()` now play that range and stop at its end, as in the React editor. They start at the cursor when it is inside the range (after a Pause there, for example), else at the range's start; a Stop, or the end, returns the cursor to the range's start. This comes before carrying on a paused play of an annotation. Before, they played from the cursor with no end.
+
+With no range highlighted, or with looping on, they play from the cursor as before. `editor.play()` with no arguments still plays from the cursor with no end, also while a range is highlighted. During a take they end it ([entry above](#a-take-cannot-be-paused-starts-only-at-rest-and-ends-with-playback)).
+
+`<daw-play-pause-button>` does this by calling its target's `togglePlayPause()`; a target without that method gets `play()`, as before.
+
+**Find:** a page that sets a selection, or lets the user drag one, and has a Play button or Space:
+
+```bash
+grep -rnE "\.setSelection\(|togglePlayPause|daw-play-pause-button|daw-keyboard-shortcuts" src
+```
+
+**Replace with:** to play from the cursor while a range is highlighted, call `editor.play()` from a button of your own. To clear the highlight, collapse it: `editor.setSelection(time, time)`.
+
+### A click on an annotation plays it
+
+A click on an annotation's box, or on its row in `<daw-annotation-list>`, selects and plays it, as Enter does and as in the React editor: to the annotation's end, or past it with the track's `continuous-play`. It sends `daw-play`. Before, it selected the annotation and sought to its start (`daw-seek`), and playback started only if it was running already. The browser decides what a click is: a press and a release of the main button on the same box. A right or middle press, a second finger, and a release outside the box play nothing, and neither does Ctrl+click on a Mac, which opens the context menu. A press on an edge handle of an `editable` track does not play. Before the editor can play (`canPlay`), a click or Enter on an annotation does nothing, the selection included.
+
+In the list of an `editable` track, a click in a row's text only places the caret: it neither selects nor plays. Before, the first one selected the row and sought.
+
+**Find:** a page with annotations, or one that listens for `daw-seek` to learn of a click on one:
+
+```bash
+grep -rnE "daw-annotation-track|daw-annotation-list|daw-seek" src
+```
+
+**Replace with:** `daw-annotation-select` (on the track) says which annotation became the selected one. It fires on a change only, for the keys and `activeAnnotationId` too. A click on the annotation already selected sends `daw-play` alone: read `track.activeAnnotationId` there. To select one without playing it, set `track.activeAnnotationId = id`, and call `editor.seekTo(time)` to move the cursor. A test that dispatches `pointerdown` and `pointerup` on a box itself must now dispatch a `click` too (`box.click()`); a real browser and Playwright's `click()` send it.
+
+### Where Stop returns the cursor: the start of the selection
+
+A play of the highlighted selection (`play(start, end)` or a play of an annotation that starts in the selection and ends at its end) now follows the React editor: a Stop, or its end, returns the cursor to the selection's start. Before, it returned to where that play started, also when that was part-way into the selection.
+
+**Find:** a page that reads `currentTime` after `daw-stop`, or that plays part of the selection and relies on where the cursor rests:
+
+```bash
+grep -rnE "daw-stop|\.play\([^)]+," src
+```
+
+**Replace with:** to rest the cursor elsewhere, call `editor.seekTo(time)` after the stop.
+
+### `play()`, `pause()` and `stop()` of `editor.engine` play, pause and stop the editor (#1297)
+
+A page that called them on the engine changed the audio and `isPlaying` only: `pause()` and `play()` sent no event, the playhead went on after a pause and stood still after a play, and `isPaused` stayed `true` after a `stop()`. They now do what the editor's own methods do from there, with one `daw-play`, `daw-pause` or `daw-stop`. Remove code that made up for it, or call the editor's methods.
+
+**Find:** `grep -rnE "engine[!?]?\.(play|pause|stop)\("`
+
+**Replace with:**
+
+```javascript
+// Before
+editor.engine.pause();
+updateMyButton(editor.isPlaying); // no daw-pause came
+
+// After
+editor.addEventListener('daw-pause', () => updateMyButton(false));
+editor.pause();
+```
+
+### A play that waits is shown: `isStarting` and `daw-starting`
+
+Before the first play of a page can sound, the browser's audio context has to start. `<daw-editor>` now says so (#1341): it sends `daw-starting`, and the read-only `isStarting` is `true` until the event that follows: `daw-play` when it sounds; `daw-stop` when it is stopped or refused, or paused from rest; `daw-pause` when it is paused and took the place of a running or paused play. `isPlaying` stays `false` meanwhile, unless the waiting play took the place of one that ran. `<daw-play-pause-button>` says Pause and cancels the play, `<daw-stop-button>` is available, `<daw-record-button>` is not, and Space and Escape cancel it. Before, the button went on saying Play. A play that has nothing to wait for sends `daw-play` alone, now inside `play()`.
+
+**Find:** controls of your own that follow the editor:
+
+```bash
+grep -rnE 'daw-(play|pause|stop)([^-[:alnum:]]|$)|\bisPlaying\b' --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** `editor.isPlaying || editor.isStarting` where a control must treat a waiting play as playback, read again at `daw-starting`:
+
+```js
+const button = document.querySelector('#my-play');
+const show = () => {
+  button.textContent = editor.isPlaying || editor.isStarting ? 'Pause' : 'Play';
+};
+for (const name of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
+  editor.addEventListener(name, show);
+}
+```
+
+### `pause()` and `stop()` send nothing when nothing plays, and other calls that now do what the React editor does
+
+`<daw-editor>` and the two React providers run on one play state (#1341). What a page can notice:
+
+- **`pause()` while nothing plays sends no `daw-pause`, and `stop()` while stopped sends no `daw-stop`,** as an audio element sends no `pause` then. Before, both sent their event. A `stop()` during a take that records without playback still ends the take.
+- **A `stop()`, a `pause()`, a `seekTo()` or a `setSelection()` the engine throws on** ends the playback: `daw-stop` when something played, was paused or waited, then `daw-error`, whose `operation` is `'play'` for all but a `seekTo()`. Before, `stop()` and `pause()` threw to the caller.
+- **A play that waited and is refused** sends `daw-stop` before its `daw-error`, as one that played does.
+- **A new Play during a play, when the audio context has to start again,** silences the old play at once. Before, the old one went on until the new one began.
+- **`seekTo()` before there is an engine** moves the playhead. Before, it was ignored with a warning.
+- **`play(3, 3)` while stopped,** an end at the start, moves the playhead to 3 and sends nothing. Before, it sent `daw-play` and `daw-stop`.
+- **The promise of `play()`** resolves when no play waits any more. A play that takes its place is waited for too.
+- **What a listener of the page asks for is told after what it was told of.** A `stop()` in a `daw-timeupdate` listener sends its `daw-stop` after the event of the change the listener heard of, so the last event says where the editor is.
+- **A pause of a paused annotation play that was being resumed** keeps the annotation's end: the next Play still stops there.
+
+**Find:**
+
+```bash
+grep -rnE 'daw-(pause|stop)([^-[:alnum:]]|$)|\.(pause|stop|seekTo)\(' --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** code that must run whether or not something played goes after the call, not in the listener:
+
+```js
+// Before: relied on daw-stop also when nothing played
+editor.addEventListener('daw-stop', resetMyDisplay);
+editor.stop();
+
+// After
+editor.addEventListener('daw-stop', resetMyDisplay);
+editor.stop();
+resetMyDisplay();
+```
+
+### A Stop or a Pause cancels a play that is still starting
+
+`play()` and `playActive()` start the audio after the audio context has resumed. A `stop()` or a `pause()` before that now cancels the play, and a newer `play()` replaces it, as in the React editor: the cancelled play starts nothing, sends no `daw-play`, and its promise resolves. A `seekTo()`, a click on the timeline or a new selection moves the play that is starting: it starts at the new place (with no end after a seek or a click). Before, it started all the same, after the Stop and at the old place. The cursor (`currentTime`) is at the play's start as soon as the play is asked for, not only once the audio starts: a Pause leaves it there, a Stop returns it to where a Stop during the play would, and a newer `play()` with no start of its own goes on from there. A play that is refused leaves it there too, also one asked for during another play, which ends. `play()` with a start that is not a finite number, or an end that is `NaN`, warns and does nothing; before, it reached the adapter.
+
+`play()` with no arguments while the editor plays goes on from the playhead, with no end, as in the React editor. Before, it started again where the running play had begun.
+
+The playing annotation's `aria-current` (and its row's) is there only while the editor plays or is paused: a Stop or a refused play removes it. Before, a seek while playback was stopped set it too.
+
+When the adapter refuses to go on after a seek or a new selection, playback ends like any refused play: `daw-stop`, then `daw-error` (`operation: 'seek'` after a seek, else `'play'`), with the cursor where the play was to go on; a new selection then sends its `daw-selection`. A paused play whose resume is refused sends `daw-stop` too, and `isPaused` is then `false`. Before, a refused click on the timeline sent neither, a refused `seekTo()` sent no `daw-stop`, and `splitAtPlayhead()`, which stopped and started playback, threw. A split no longer does.
+
+**Find:** a page that calls `stop()`, `pause()` or a second `play()` right after `play()` without waiting for it:
+
+```bash
+grep -rnE "\.(play|playActive|pause|stop)\(" src
+```
+
+**Replace with:** `await editor.play()` before a `pause()` that is meant to pause a play that has begun.
+
+### A scroll that starts on a slider leaves its value; a tap sets it at the release
+
+On a touch screen, a vertical scroll that starts on `<daw-volume-slider>` or `<daw-pan-slider>`, in the strip or on its own, scrolls the page and leaves the value as it was: no `input` event reaches a listener on the slider or on anything that holds it, no undo step is made and the track is not selected. The value used to jump to where the finger landed. A tap sets the value at the release, and a horizontal drag from its first 10 px on; both set it as soon as the finger landed. The mouse, a pen and the keyboard are as before. The sliders of a parameter panel of `@dawcore/wam` and the React editor's do the same.
+
+**Find:** tests that touch a slider, and range inputs of your own, in a custom controls row for example:
+
+```bash
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:
+
+```js
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+
+range.style.touchAction = SLIDER_TOUCH_ACTION;
+range.addEventListener('pointerdown', (event) => followSliderTouch(range, event));
+```
+
+### A `<daw-editor>` inside another `<daw-editor>` is ignored
+
+A `<daw-editor>` placed inside another one (a descendant of it, or in a shadow root inside it, such as the render output of a component placed in the editor) is ignored, with a warning: `[dawcore] daw-editor: a <daw-editor> inside another <daw-editor> is ignored: it loads and plays nothing there; place it outside the other editor.` It draws its empty shell: no track rows and no annotation lanes. It keeps its arrangement, which `editor.tracks` lists, as an editor out of the page does. It builds no engine, also when an `adapter` is set, and its `ready()` rejects. Its `<daw-track>` and `<daw-annotation-track>` children enter neither editor. The controls linked to its tracks are unlinked (`:state(unlinked)`, drawn unavailable), the presets of a `<daw-keyboard-shortcuts>` inside it do nothing (its `customShortcuts` still run), `eager-resume` listens for no gesture, `loadFiles()` fails at once (`<daw-editor> is inside another <daw-editor>`), a click on its shell does nothing (no seek, no event), a file dragged onto it with `file-drop` set is refused: it cancels the drag with `dropEffect` `none`, so the browser does not take the file, and nothing loads and no event is sent, and `removeTrack()` and `removeClip()` act at once, with no `daw-track-removed`. Moved out of the other editor, it works again. An editor that had built an engine (an `adapter` set while it was in the page) let go of that adapter when it left its place, as at any removal from the page: set a new `adapter` after moving it out.
+
+Before: an editor nested in another editor's light DOM had its `<daw-track>` and `<daw-annotation-track>` children taken by both editors, which listed and played the same tracks, and a `<daw-track>` or clip element the page moved from the outer editor into the nested one stayed in the outer editor's arrangement. An editor in a shadow root inside another editor worked, and the outer editor refused each of its tracks with the warning of the entry "A `<daw-track>` or `<daw-annotation-track>` outside the editor's light DOM is ignored".
+
+**Find:** run the page and look for the warning above in the console. In the markup, a `<daw-editor>` written inside another:
+
+```bash
+grep -roE "<daw-editor([[:space:]>]|$)" --include='*.html' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.vue' --include='*.svelte' --exclude-dir=node_modules . | cut -d: -f1 | sort | uniq -c | awk '$1 > 1'
+```
+
+This lists each file that writes an opening `<daw-editor` tag more than once, with the count (a tag at the end of a line counts; `</daw-editor>` and other tag names do not); check whether one is inside another. It does not find an editor rendered into a shadow root by a component: the warning does.
+
+**Replace with:** place each `<daw-editor>` outside every other editor, side by side in a common parent.
+
+### An emptied `src` stops `<daw-player>` and is reported with `daw-error`
+
+Setting `<daw-player>`'s `src` to `''` (from script, or `setAttribute('src', '')`) after a `src` was set now ends what played: while playing or paused the player sends one `daw-stop`, `isPlaying` and `isPaused` become `false` and the playhead goes to 0, as for a new `src`. The empty source goes to the audio element, which fails to load it: the player warns `[dawcore] <daw-player> failed to load src: …` and sends `daw-error` with `{ operation: 'load', error }`, as for any `src` that fails to load; `daw-ready` does not fire, `duration` is 0, and the ruler no longer shows the old audio's length (it draws as before any audio's metadata). React's `MediaElementProvider` does the same for a track whose `source` is `''` (stops, warns, calls `onError`), and so does `<audio src="">`. An empty `src` set again loads again and fails again, as on `<audio>`. Removing the `src` attribute (or `src = null` / `undefined`) still changes nothing, as on `<audio>`: the audio plays on, and the player keeps its audio across a move.
+
+Before: a playing player went on playing and a paused one stayed paused where it was; nothing was sent, and the transport controls kept their state.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.src *= *(''|\"\")|setAttribute\(['\"]src['\"], *(''|\"\")\)" .
+```
+
+Check each match that is a `<daw-player>`.
+
+**Replace with:** a page that empties `src` to stop the player changes nothing. A page that empties it and wants the audio to play on keeps its `src` until `daw-ended`. A page that empties it after `stop()` gets the `daw-error` of the empty source: keep the `src`, or expect that `daw-error`.
+
+### `<daw-player>` reports a refused play with `daw-error`, `operation: 'play'`
+
+When the browser refuses a play (autoplay blocked, with no user gesture), `<daw-player>` sends `daw-error` with `{ operation: 'play', error }`, `error` being the browser's error (`NotSupportedError`, `NotAllowedError`). It comes after the `daw-play` of that play and one `daw-stop`; `isPlaying` and `isPaused` are `false` then, and the playhead stays where the play was to start. A play of a `src` that failed to load sends `daw-error` alone. The console warning `[waveform-playlist] MediaElementTrack: play() failed: …` stays. A play cancelled by a pause or a stop before it started (`AbortError`) is not reported. React's `MediaElementProvider` ends the play the same way and calls `onPlayRefused`.
+
+Before: nothing was sent; only the console warning said the play had failed, and a refused resume left the player paused.
+
+**Find:** listeners of `daw-error` on a `<daw-player>` that take every error for a failed load:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-error" .
+```
+
+**Replace with:** read `event.detail.operation`: `'load'` for a `src` that failed to load, `'play'` for a refused play.
+
+```js
+// showPressPlayHint and showLoadError are the page's own functions.
+player.addEventListener('daw-error', (event) => {
+  if (event.detail.operation === 'play') showPressPlayHint();
+  else showLoadError(event.detail.error);
+});
+```
+
+### A `<daw-player>` whose `src` failed to load sends no second `daw-error` when it is moved
+
+A `<daw-player>` whose `src` failed to load (a 404, a file that is not audio, an emptied `src`) no longer loads it again when it is moved in the page (or taken out and put back), and sends no second `daw-error` with `operation: 'load'`, as an `<audio>` sends no new `error` after a move. A `play()` after the move sends `daw-error` with `{ operation: 'play', error }`, a `NotSupportedError`, as the audio element refuses a play of a failed source. Setting `src` again, to the same value too (`setAttribute('src', url)` or `player.src = url`), starts a new load, as on `<audio>`: a play running or paused ends (one `daw-stop`), and the source loads again (`daw-ready`, or `daw-error` with `operation: 'load'` if it fails again).
+
+Before: every move loaded the `src` again and sent a new `daw-error` for it.
+
+**Find:** `daw-error` listeners on a `<daw-player>` that count failed loads, or that expect one after a move:
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-error" .
+```
+
+**Replace with:** nothing for most pages. A page that retried a failed `src` by moving the player sets the `src` again instead (`player.setAttribute('src', url)`, the same URL).
+
+### Setting `<daw-player>`'s `src` to the value it has loads it again
+
+Setting `src` to the value it already has (`setAttribute('src', url)` or `player.src = url`, the same URL) now starts a new load, as on `<audio>`, whose `src` attribute starts the load algorithm on every set. A play running or paused ends (one `daw-stop`, the playhead at 0), and the source loads again: `daw-ready` when it loads, `daw-error` with `operation: 'load'` when it fails again. Removing the attribute (`null` / `undefined`) still changes nothing.
+
+Before: setting the value `src` already had did nothing.
+
+**Find:** code that sets a `<daw-player>`'s `src` (or the attribute) on every update, also when the URL has not changed:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.src *=|setAttribute\(['\"]src['\"]" .
+```
+
+**Replace with:** set `src` only when the URL changes (`if (player.src !== url) player.src = url;`). To retry a failed `src`, set it again.
+
+### A `<daw-player>` whose first `src` is empty sends `daw-error`
+
+A `<daw-player src="">` in the markup, or `src = ''` set on a player that never loaded, now hands the empty source to the audio element, which fails to load it: the player warns `[dawcore] <daw-player> failed to load src: …` and sends `daw-error` with `{ operation: 'load', error }` (a `MediaError` of code 4), as `<audio src="">` fires `error`. A `play()` then sends `daw-error` with `{ operation: 'play', error }`, a `NotSupportedError`. A move after it was reported does not load it or report it again; a move before its error arrived loads it once on the moved player, which reports it then. A player with no `src` attribute sends nothing, as before.
+
+Before: a first `src` of `''` loaded nothing and sent nothing.
+
+**Find:** players written with an empty `src` (`src=""`, or a bare `src`), or given one from script (a tag written over several lines is not found):
+
+```bash
+grep -rnE --exclude-dir=node_modules "<daw-player[^>]*[[:space:]]src(=(\"\"|'')|[[:space:]/>]|$)|\.src *= *(''|\"\")|setAttribute\(['\"]src['\"], *(''|\"\")\)" .
+```
+
+**Replace with:** leave the `src` attribute out until there is a URL (`<daw-player></daw-player>`), or set the URL itself.
+
+### `<daw-player>`'s `stop()` sends `daw-stop` only, with no `daw-pause` after it
+
+`stop()` while playing, and a new or emptied `src` while playing, send `daw-stop` and no `daw-pause`. Before, the audio element's `pause` event of a `stop()` arrived after the stop, as a task, and the player sent `daw-pause` after its `daw-stop`: a page's own `daw-pause` listener heard a pause of a player that was stopped (the built-in transport buttons ignored it). A pause while playing (`pause()`, a pause button) still sends `daw-pause`. `<daw-editor>` already sent no `daw-pause` on a stop.
+
+**Find:**
+
+```bash
+grep -rnE --exclude-dir=node_modules "daw-pause" .
+```
+
+**Replace with:** a `daw-pause` listener that also ran on a stop of a `<daw-player>` moves that work to a `daw-stop` listener.
+
+### An editor's shortcuts go before the annotation keys of that editor only
+
+The `customShortcuts` of a `<daw-keyboard-shortcuts>`, and its Stop while the editor plays, go before the keys of a focused annotation. Before, that held for every annotation on the page; now it holds for the annotation tracks of the `<daw-editor>` around the element and for the `<daw-annotation-list>`s of those tracks, wherever the lists are (#1170). A page with one editor and the element inside it changes nothing. Otherwise:
+
+- One editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. Before, the first Escape stopped the playing editor and the annotation stayed selected.
+- A custom shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run. Before, it ran in place of the annotation key.
+- A `<daw-keyboard-shortcuts>` outside any `<daw-editor>` goes before no annotation keys. Its `customShortcuts` still run on a key that no focused annotation uses. Likewise, no shortcuts go before the keys of a list whose track is outside any editor.
+
+The shortcuts still listen on the whole page. The React editor does the same.
+
+**Find:** a page with more than one editor, or with the element outside its editor:
+
+```bash
+grep -rnE "<daw-keyboard-shortcuts|customShortcuts" src
+```
+
+**Replace with:** put the `<daw-keyboard-shortcuts>` inside the `<daw-editor>` whose annotations its shortcuts should go before. A shortcut that should go before the annotation keys of several editors stays in one element (every element listens on the whole page, so the same shortcut in two elements runs twice), and the page reserves its key in each other editor with core's `registerShortcutsFirst`:
+
+```js
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+
+const shortcut = { key: 'ArrowRight', action: nextScene };
+editorA.querySelector('daw-keyboard-shortcuts').customShortcuts = [shortcut];
+// Editor B's annotations leave the key alone, and the shortcut in A runs once.
+// The returned function ends it.
+const release = registerShortcutsFirst(editorB, (event) => matchesKeyBinding(event, shortcut));
+```
+
+### Escape in a list row's text field has its default prevented
+
+Escape in the text field of a `<daw-annotation-list>` row cancels the edit, and its `keydown` event now has its default prevented (`event.defaultPrevented`), as Enter's there and as in the React list. Before, only its propagation was stopped. So a list inside an open modal `<dialog>` no longer closes the dialog with the Escape that leaves the field, also when nothing was edited: the next Escape closes it. A capturing listener of the page that reads `defaultPrevented` after the key now finds it `true`.
+
+### Enter and Escape of an input method do not end an annotation edit (#1292)
+
+While an input method (Japanese, Chinese, Korean and others) is composing text in a row of `<daw-annotation-list>`, Enter confirms the composed text and Escape cancels it, and the edit goes on. Before, Enter also committed the edit and Escape also cancelled it. Nothing to change in a page.
+
+### While nothing plays, `editor.engine.getCurrentTime()` is the editor's position (#1296)
+
+After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is. During playback nothing changes.
+
+While a page plays the adapter's own transport (`adapter.transport.play()` of the native adapter, `getTransport().start()` of Tone.js), nothing plays for the editor: `editor.engine.getCurrentTime()` gives the cursor, not where that transport is.
+
+It needs `@waveform-playlist/engine` 16.0.0-next.15 or later.
+
+**Find:** reads of the engine's position, and a page that moves, plays or pauses the adapter's transport itself:
+
+```bash
+grep -rnE "engine[^ ]?\.getCurrentTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|pause|start|seconds|position)" src
+```
+
+**Replace with:** `editor.seekTo(time)`, which moves the cursor, the engine and the adapter, and `editor.play()` and `editor.pause()`. A page that goes on playing the transport itself reads its position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
+
+### A held Enter presses Play/Pause, Record, Mute and Solo once
+
+An Enter held on `<daw-play-pause-button>`, `<daw-mute-button>` or `<daw-solo-button>` pressed it again at every repeat of the key: playback started and paused, and the track was muted and unmuted, for as long as the key was down. An Enter held on `<daw-record-button>` with no track selected wrote a console warning per repeat. One press is one click now, however long the key is held. The buttons whose repeat is a step (`<daw-move-track-button>`) still repeat.
+
+Nothing to change in a page. For a button of your own whose repeat does harm, `@waveform-playlist/core` has the rule: `button.addEventListener('keydown', ignoreHeldEnter)`.
+
+### `<daw-annotation-list>` scrolls itself and not the page
+
+When an annotation is selected, or playback moves on to the next one, the list scrolls to its row. Before, the page scrolled as well, which put the list in the middle of the window and could move the timeline out of it. Now the page stays where it is, as with the React list. Only a newly selected row that has the focus and is partly or wholly out of the window brings the page along, as after an arrow key in the list. With `overflow-y: visible` set on it the list is no scroll box: the nearest one around it is scrolled, or the page.
+
+**Find:** a page that counts on the list coming into view:
+
+```bash
+grep -rn "<daw-annotation-list" src
+```
+
+**Replace with:** nothing for most pages. To bring the list into view on a selection, scroll to it yourself:
+
+```js
+const track = document.querySelector('daw-annotation-track');
+const list = document.querySelector('daw-annotation-list');
+track.addEventListener('daw-annotation-select', (event) => {
+  if (event.detail.annotation) list.scrollIntoView({ block: 'nearest' });
+});
+```
 
 ### From 0.0.39 to 0.0.40
 
@@ -872,10 +3353,10 @@ grep -rnE --exclude-dir=node_modules 'playback-rate|playbackRate|setPlaybackRate
 The editor checks its meter with `@waveform-playlist/core`'s rule (`meterProblem`, `meterEntriesProblem`), the same rule `@dawcore/transport` and React's `BeatsAndBarsProvider` use. Before, any value was taken and passed on to the ruler, the grid and the snap.
 
 - `editor.timeSignature` takes a whole numerator from 1 to 32 over a power of 2 up to 32, whose beat is a whole number of ticks at `ppqn`. Anything else (`[4, 0]`, `[1.5, 4]`, `[4, 6]`, a value that is not a pair) is ignored with a warning, `[dawcore] daw-editor: timeSignature … ignored: …`, and the meter stays as it was. `null` and `undefined` set 4/4.
-- `editor.meterEntries` takes a list whose first entry is at tick 0, whose ticks increase, whose every entry is a meter `timeSignature` would take, and whose every later entry is on a bar line of the meter before it. A list that breaks any of these is ignored with a warning, `[dawcore] daw-editor: meterEntries ignored: …`, and the old list is kept: nothing is sorted or moved. `null`, `undefined` and an empty list clear it, as an empty list did, and `timeSignature` applies.
-- Both keep a frozen copy: changing the array you set afterwards changes nothing, and reading the property gives the copy. They are typed `readonly [number, number]` and `readonly MeterEntry[] | undefined`.
+- `editor.meterEntries` takes a list whose first entry is at tick 0, whose ticks increase, whose every entry is a meter `timeSignature` would take, and whose every later entry is on a bar line of the meter before it. A list that breaks any of these is ignored with a warning, `[dawcore] daw-editor: meterEntries ignored: …`, and the old list is kept: nothing is sorted or moved. `null`, `undefined` and an empty list clear it, as an empty list did: its first time signature is then the only one.
+- Both take a copy: changing the array you set afterwards changes nothing, and reading the property gives the copy, which is not to be changed. They are typed `readonly [number, number]` and `readonly MeterEntry[] | undefined`.
 - `ppqn` (the attribute or the property) is also ignored with a warning when the meter cannot use it: a time signature whose beat would not be a whole number of ticks (`[4, 32]` at a ppqn of 4), or a `meterEntries` list with an entry no longer on a bar line.
-- The adapter's `ppqn`, which the editor takes when its engine is built (when it is valid), wins over the meter: a `meterEntries` list that does not fit it is cleared, and a `timeSignature` that does not fit it becomes 4/4, each with a warning that starts `[dawcore] the adapter's ppqn`. A list taken at a `ppqn` of 480 (the attribute) under the Tone adapter's 192, or a list written for 960 under an adapter built with a `ppqn` of 1000, is one way to meet it.
+- The adapter's `ppqn`, which the editor takes when its engine is built (when it is valid), wins over the meter: time signatures that do not fit it are left out, and 4/4 is played, with a warning (`… cannot be counted at the adapter's ppqn … and are left out: …`). A list taken at a `ppqn` of 480 (the attribute) under the Tone adapter's 192, or a list written for 960 under an adapter built with a `ppqn` of 1000, is one way to meet it. Before the first engine the ticks of a list are taken as the adapter's, not converted: a list written for 960 under an adapter at 480 is kept when its ticks are bar lines there too, and a change meant for bar 2 then comes at bar 3, with a warning (`meterEntries were set at ppqn 960 and are counted at ppqn 480, the engine's, …`; before, without one). Write the list in the adapter's ticks, and set `ppqn` to the adapter's before it.
 - A meter is checked at the `ppqn` the editor has when it is set: 960, or the `ppqn` attribute, until the editor builds its engine, which it does when it has an adapter and is in the document. Set a `ppqn` equal to the adapter's, or set the adapter on an editor already in the document, before a `meterEntries` list written for it: a list written for the Tone adapter's 192 (a change at tick 768, bar 2) set first is checked at 960, where tick 768 is mid-bar, and is refused. Values set before the element is defined are applied in the order the properties are declared, `ppqn` first and `adapter` after the meter, so set `ppqn` there.
 
 **Find:**
@@ -888,7 +3369,7 @@ grep -rnE --exclude-dir=node_modules '\.(timeSignature|meterEntries) *=|ppqn' .
 
 ### `transport.setMeter()` throws off a bar line, and later meter changes keep their bar
 
-This is `@dawcore/transport`'s `Transport` (`adapter.transport` of `NativePlayoutAdapter`). `setMeter(numerator, denominator, atTick)` with an `atTick` that is not on a bar line of the meter there now throws and changes nothing; before, it moved the change forward to the next bar line, with a warning. A meter change at or before an existing one (at tick 0 included) and `removeMeter()` keep every later change at its bar number, and its tick follows; before, every later change kept its tick, so its bar number could change (4/4 → 2/4 at tick 0 put a 7/8 at bar 3 at bar 5, with no warning), and one no longer on a bar line moved forward to the next bar line, with a warning (4/4 → 3/4 moved it from bar 3 to bar 4); it now stays at bar 3 in both cases.
+This is `@dawcore/transport`'s `Transport` (`adapter.transport` of `NativePlayoutAdapter`), when no engine plays it. While an editor or an engine does, `setMeter()` and `removeMeter()` always throw: set `editor.meterEntries`, or call `arrangement.setMusicalTime()`. `setMeter(numerator, denominator, atTick)` with an `atTick` that is not on a bar line of the meter there now throws and changes nothing; before, it moved the change forward to the next bar line, with a warning. A meter change at or before an existing one (at tick 0 included) and `removeMeter()` keep every later change at its bar number, and its tick follows; before, every later change kept its tick, so its bar number could change (4/4 → 2/4 at tick 0 put a 7/8 at bar 3 at bar 5, with no warning), and one no longer on a bar line moved forward to the next bar line, with a warning (4/4 → 3/4 moved it from bar 3 to bar 4); it now stays at bar 3 in both cases.
 
 **Find:**
 
@@ -1087,7 +3568,7 @@ spectrogram.visibleEnd = end;
 
 ### `snap-to` with a musical value snaps in time mode too
 
-A musical `snap-to` (`'bar'`, `'beat'`, `'1/16'` …) snapped in beats mode only; in time mode (`scale-mode` left out or `'temporal'`) it did not snap. It now snaps there too, at every snap site (clip moves and trims, selections, seek clicks, annotation edges), to the beats grid of `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when the page set neither), or of the `secondsToTicks` / `ticksToSeconds` callbacks when the page set them. The value decides, not the ruler: a time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`, `'sample'`) and `'smart'` (the smallest step the ruler on screen draws) are new, and work in both modes.
+A musical `snap-to` (`'bar'`, `'beat'`, `'1/16'` …) snapped in beats mode only; in time mode (`scale-mode` left out or `'temporal'`) it did not snap. It now snaps there too, at every snap site (clip moves and trims, selections, seek clicks, annotation edges), to the beats grid of `bpm` and `timeSignature` / `meterEntries` (120 and 4/4 when none was set), or of the `secondsToTicks` / `ticksToSeconds` callbacks when the page set them. The value decides, not the ruler: a time value (`'second'`, `'decisecond'`, `'centisecond'`, `'millisecond'`, `'sample'`) and `'smart'` (the smallest step the ruler on screen draws) are new, and work in both modes.
 
 **Find:**
 
@@ -2092,7 +4573,7 @@ The package exported parts of `<daw-editor>`'s own wiring: the handlers and cont
 | `RecordingController`, `RecordingSession`                                                           | `editor.startRecording()` / `stopRecording()` and the `daw-recording-*` events                                                                                                                                                                                                               |
 | `SpectrogramController`                                                                             | `render-mode="spectrogram"` on a `<daw-track>`, and the editor's spectrogram properties                                                                                                                                                                                                      |
 | `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                                |
-| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `play()`, `pause()`, `stop()`                                                                                                             |
+| `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `togglePlayPause()`, `play()`, `pause()`, `stop()`                                                                                        |
 | `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                                           |
 | `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                                  |
 | `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                                |

@@ -198,6 +198,7 @@ beforeEach(() => {
 beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await act(async () => {
     cleanup();
   });
@@ -388,12 +389,12 @@ describe('MediaElement selection lives in the provider', () => {
     const { playout } = await mount();
     const overlay = clickOverlay();
     await press(overlay, 100);
-    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(100));
-    // A rightward drag keeps its start: the media element is not seeked per move.
+    // The media element is moved by the release alone.
     await moveTo(150);
     await moveTo(200);
+    expect(playout.seekTo).not.toHaveBeenCalled();
     await release(200);
-    expect(playout.seekTo).toHaveBeenCalledTimes(1);
+    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(100));
     expect(probe.animation.currentTime).toBe(seconds(100));
     playout.seekTo.mockClear();
 
@@ -424,8 +425,6 @@ describe('MediaElement selection lives in the provider', () => {
     const { show } = await mount();
     await act(async () => show(true, 2));
     await waitFor(() => expect(document.querySelectorAll('[data-playhead]')).toHaveLength(2));
-    // Both overlays are found through their playheads now: a resting playhead
-    // is hidden while a range is highlighted (#688, part 3).
     const first = clickOverlay(0);
     const overlay = clickOverlay(1);
     await press(overlay, 50);
@@ -433,7 +432,7 @@ describe('MediaElement selection lives in the provider', () => {
     await release(150);
     expect(selections()).toHaveLength(2);
     expect(selections().map((s) => s.style.left)).toEqual(['50px', '50px']);
-    expect(document.querySelectorAll('[data-playhead]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-playhead]')).toHaveLength(2);
 
     // A press on the other one (a click to seek) replaces the range in both.
     await press(first, 300);
@@ -488,11 +487,15 @@ describe('MediaElement selection lives in the provider', () => {
     expect(probe.animation.isPlaying).toBe(true);
 
     // The press changes nothing: playback is still the play from 100.
+    playout.seekTo.mockClear();
+    playout.play.mockClear();
     await press(overlay, 250);
-    expect(playout.play).toHaveBeenLastCalledWith(undefined, seconds(100));
-    // The release makes the range the selection, and it is played.
+    expect(playout.seekTo).not.toHaveBeenCalled();
+    expect(playout.play).not.toHaveBeenCalled();
+    // The release makes the range the selection, and playback moves there.
     await release(300);
-    expect(playout.play).toHaveBeenLastCalledWith(undefined, seconds(250));
+    expect(playout.seekTo).toHaveBeenCalledExactlyOnceWith(seconds(250));
+    expect(playout.play).not.toHaveBeenCalled();
     expect(selections()).toHaveLength(1);
     await act(async () => probe.controls.stop());
   });
@@ -586,7 +589,7 @@ describe('MediaElement playback runs one animation loop', () => {
     await act(async () => probe.controls.stop());
   });
 
-  it('the same audio in a new player keeps the cursor, the selected and the playing annotation', async () => {
+  it('the same audio in a new player keeps the cursor and the selected annotation, and marks none as playing', async () => {
     const { playout, changeTrack } = await mount({
       annotationList: { annotations: ANNOTATIONS, isContinuousPlay: true },
     });
@@ -605,8 +608,8 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTimeRef.current).toBe(2.5);
     // The resting position as state, for a consumer that shows it.
     expect(probe.animation.currentTime).toBe(2.5);
-    // Stopped where it was, as on a pause: the playing annotation is kept.
-    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: 'n2' });
+    // Stopped where it was, not paused: only a pause has a mark at rest (#1084).
+    expect(probe.state).toEqual({ activeAnnotationId: 'n1', playingAnnotationId: null });
     expect(playhead().style.transform).toBe(`translate3d(${2.5 * PX_PER_SECOND}px, 0, 0)`);
 
     await act(async () => probe.controls.play());
@@ -724,16 +727,16 @@ describe('MediaElement playback runs one animation loop', () => {
     expect(probe.animation.currentTime).toBe(0);
   });
 
-  it('the selection is kept across new audio', async () => {
+  it('new audio clears the selection made by a drag (#1298)', async () => {
     const { playout, changeTrack } = await mount();
     const overlay = clickOverlay();
     await press(overlay, 100);
     await moveTo(200);
     await release(200);
+    expect(selections()).toHaveLength(1);
     await act(async () => changeTrack({ source: 'other.mp3' }));
     await waitFor(() => expect(playout.addTrack).toHaveBeenCalledTimes(2));
-    expect(selections()).toHaveLength(1);
-    expect(selections()[0].style.left).toBe('100px');
+    expect(selections()).toHaveLength(0);
   });
 
   it('unmounting the provider during playback resets nothing and throws nothing', async () => {
@@ -774,9 +777,37 @@ describe('MediaElement playback runs one animation loop', () => {
     Object.defineProperty(container, 'clientWidth', { value: 101, configurable: true });
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, half the view
+    await runFrame();
+    expect(container.scrollLeft).toBe(151);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll moves the timeline by device pixels, and leaves nothing at a pause', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { playout } = await mount({ automaticScroll: true });
+    const container = document.querySelector('[data-scroll-container]') as HTMLElement;
+    const content = container.firstElementChild as HTMLElement;
+    // As WebKit: a scroll position is a whole CSS pixel.
+    let scrollLeft = 0;
+    Object.defineProperties(container, {
+      clientWidth: { value: 100, configurable: true },
+      scrollWidth: { value: 2000, configurable: true },
+      scrollLeft: {
+        get: () => scrollLeft,
+        set: (x: number) => {
+          scrollLeft = Math.floor(x);
+        },
+      },
+    });
+
+    await act(async () => probe.controls.play());
+    playout.time = 4.013; // 200.65 px, drawn at 200.5; minus 50
     await runFrame();
     expect(container.scrollLeft).toBe(150);
+    expect(content.style.translate).toBe('-0.5px');
+    await act(async () => probe.controls.pause());
+    expect(content.style.translate).toBe('');
     await act(async () => probe.controls.stop());
   });
 
@@ -787,7 +818,7 @@ describe('MediaElement playback runs one animation loop', () => {
 
     await act(async () => probe.controls.play());
     await act(async () => setSamplesPerPixel(SAMPLES_PER_PIXEL * 2));
-    playout.time = 4.013; // 100.325 px at half the pixels; minus 50.5 = 49.825
+    playout.time = 4.013; // 100.325 px at half the pixels, drawn at 100; minus 50
     await runFrame();
     expect(container.scrollLeft).toBe(50);
     await act(async () => probe.controls.stop());
@@ -802,10 +833,10 @@ describe('MediaElement playback runs one animation loop', () => {
     probe.controls.registerScrollContainer(second);
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15, minus 100.5 = 100.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, and minus 100
     await runFrame();
-    expect(first.scrollLeft).toBe(150);
-    expect(second.scrollLeft).toBe(100);
+    expect(first.scrollLeft).toBe(151);
+    expect(second.scrollLeft).toBe(101);
     await act(async () => probe.controls.stop());
   });
 });
@@ -1008,7 +1039,6 @@ describe('what #769 shares between the providers stays internal', () => {
       'useAnnotationState',
       'useScrollFollow',
       'useViewDefaults',
-      'followAnnotations',
       'centrePlayhead',
     ]) {
       expect(entry[name], name).toBeUndefined();

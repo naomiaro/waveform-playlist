@@ -18,7 +18,8 @@ const played = (editor: any, id: string) => editor._loadedTracks().find((t: any)
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   // happy-dom 20 upgrades cloned <daw-piano-roll> only if defined before cloning.
   await import('../elements/daw-piano-roll');
 });
@@ -52,10 +53,9 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -74,7 +74,7 @@ function midiTrackConfig(name: string) {
   return {
     name,
     midi: {
-      notes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+      notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
     },
   };
 }

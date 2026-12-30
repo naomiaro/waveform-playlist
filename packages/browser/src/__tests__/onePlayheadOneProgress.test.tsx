@@ -14,6 +14,8 @@
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import React from 'react';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,6 +28,9 @@ import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 import { MediaElementProvider } from '../MediaElementProvider';
 import { TestProvider } from './helpers/arrangementProvider';
+import { MediaElementWaveformRoot } from '../components/MediaElementWaveformRoot';
+import { WaveformPlayhead } from '../components/VisualizationOverlays';
+import { WaveformViewOptions } from '../components/WaveformViewOptions';
 import { ComposedMediaElementWaveform } from './testCompositions';
 import { ComposedWaveform } from './testCompositions';
 import {
@@ -35,15 +40,10 @@ import {
   useZoom,
 } from '../contexts/providerContexts';
 
-const SHARED_PROPS = [
-  'color',
-  'isPlaying',
-  'position',
+const SHARED_PROPS = ['axis', 'color', 'edgeColor', 'isPlaying', 'position', 'visualTimeRef'];
+const REMOVED_PROPS = [
   'sampleRate',
   'samplesPerPixel',
-  'visualTimeRef',
-];
-const REMOVED_PROPS = [
   'currentTimeRef',
   'playbackStartTimeRef',
   'audioStartPositionRef',
@@ -219,7 +219,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -307,8 +306,8 @@ describe('a custom playhead gets the same props under both providers', () => {
     expect(last().position).toBe(2 * ME_PX_PER_SECOND);
     expect(last().visualTimeRef.current).toBe(2);
     expect(last().isPlaying).toBe(false);
-    expect(last().sampleRate).toBe(ME_RATE);
-    expect(last().samplesPerPixel).toBe(ME_SPP);
+    expect(last().axis.sampleRate).toBe(ME_RATE);
+    expect(last().axis.samplesPerPixel).toBe(ME_SPP);
   });
 
   it('WebAudioProvider: the same six', async () => {
@@ -398,47 +397,192 @@ describe('the default playhead in forced colours', () => {
   });
 });
 
-describe('the resting playhead under MediaElementProvider', () => {
-  const playhead = (container: HTMLElement) =>
-    container.querySelector<HTMLElement>('[data-playhead]');
+// #1342: a black or white edge on each side of the line, on whole device pixels.
+describe('the playhead edge', () => {
+  const edgeRule = (container: HTMLElement) => {
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+    return [...line.classList]
+      .map((c) => css.match(new RegExp(`\\.${c}::before,\\.${c}::after\\{([^}]*)\\}`))?.[1] ?? '')
+      .join('');
+  };
 
-  it('is hidden while a range is highlighted and comes back when the selection collapses', async () => {
-    const { view } = await mountMediaElement();
-    expect(playhead(view.container)).not.toBeNull();
-
-    act(() => controls.setSelection(2, 4));
-    expect(playhead(view.container)).toBeNull();
-
-    act(() => controls.setSelection(3, 3));
-    expect(playhead(view.container)?.style.transform).toBe(
-      `translate3d(${3 * ME_PX_PER_SECOND}px, 0, 0)`
+  it('is black or white by the theme colour of the line, when the theme names none', async () => {
+    const { view } = await mountMediaElement(undefined, { playheadColor: '#123456' });
+    expect(edgeRule(view.container)).toContain(
+      'border-left:1px solid color(from #123456 srgb-linear'
     );
   });
 
-  it('is shown during playback even with a range highlighted, and hidden again at rest', async () => {
-    const { fake, view } = await mountMediaElement();
+  it("is the theme's playheadEdgeColor, which a custom playhead gets too", async () => {
+    const theme = { playheadEdgeColor: '#abcdef' };
+    const { view } = await mountMediaElement(undefined, theme);
+    expect(edgeRule(view.container)).toContain('border-left:1px solid #abcdef');
+    await act(async () => {
+      cleanup();
+    });
+
+    const custom = capturePlayhead();
+    await mountMediaElement(
+      <ComposedMediaElementWaveform renderPlayhead={custom.renderPlayhead} />,
+      theme
+    );
+    expect(custom.last().edgeColor).toBe('#abcdef');
+  });
+
+  it('is on a whole device pixel of the ratio the page changes to, at rest and in playback', async () => {
+    const changes: (() => void)[] = [];
+    vi.stubGlobal('devicePixelRatio', 1);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: (_: string, listener: () => void) => changes.push(listener),
+      removeEventListener: () => {},
+    }));
+    const setRatio = (ratio: number) =>
+      act(async () => {
+        vi.stubGlobal('devicePixelRatio', ratio);
+        for (const change of changes.splice(0)) change();
+      });
+    try {
+      const { fake, view } = await mountMediaElement();
+      const line = view.container.querySelector<HTMLElement>('[data-playhead]')!;
+      act(() => controls.seekTo(2.347)); // 117.35 px
+      expect(line.style.transform).toBe('translate3d(117px, 0, 0)');
+      expect(line.style.width).toBe('1px');
+      await setRatio(1.25);
+      expect(line.style.width).toBe('0.8px');
+      await setRatio(2);
+      expect(line.style.transform).toBe('translate3d(117.5px, 0, 0)');
+
+      await act(async () => {
+        await controls.play(1);
+      });
+      fake.time = 3.347; // 167.35 px
+      await runFrame();
+      expect(line.style.transform).toBe('translate3d(167.5px, 0, 0)');
+      await setRatio(1);
+      await runFrame();
+      expect(line.style.transform).toBe('translate3d(167px, 0, 0)');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('follows a new progressBarWidth, which is in the style sheet too', async () => {
+    const createPlayout = () => createFakePlayout() as unknown as MediaElementPlayout;
+    const at = (progressBarWidth: number) => (
+      <WaveformViewOptions progressBarWidth={progressBarWidth}>
+        <MediaElementProvider
+          track={ME_TRACK}
+          samplesPerPixel={ME_SPP}
+          createPlayout={createPlayout}
+        >
+          <MediaElementWaveformRoot>
+            <WaveformPlayhead />
+          </MediaElementWaveformRoot>
+        </MediaElementProvider>
+      </WaveformViewOptions>
+    );
+    const { container, rerender } = render(at(1));
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
+    expect(line.style.width).toBe('1px');
+    await act(async () => rerender(at(3)));
+    expect(container.querySelector('[data-playhead]')).toBe(line);
+    expect(line.style.width).toBe('3px');
+    line.style.width = '';
+    expect(getComputedStyle(line).width).toBe('3px');
+  });
+
+  // A server does not know the ratio, and hydration keeps a mismatched style.
+  it.each([
+    [1.25, 0.8],
+    [1.5, 1.333],
+  ])('is whole device pixels wide after hydration at a ratio of %d', async (ratio, width) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = createFakePlayout();
+    const element = (
+      <MediaElementProvider
+        track={ME_TRACK}
+        samplesPerPixel={ME_SPP}
+        createPlayout={() => fake as unknown as MediaElementPlayout}
+      >
+        <MediaElementWaveformRoot>
+          <WaveformPlayhead />
+        </MediaElementWaveformRoot>
+      </MediaElementProvider>
+    );
+    const container = document.createElement('div');
+    try {
+      vi.stubGlobal('devicePixelRatio', 1);
+      container.innerHTML = renderToString(element);
+      const served = container.querySelector<HTMLElement>('[data-playhead]')!;
+      vi.stubGlobal('devicePixelRatio', ratio);
+      const root = await act(async () => hydrateRoot(container, element));
+      expect(container.querySelector('[data-playhead]')).toBe(served);
+      expect(parseFloat(served.style.width)).toBeCloseTo(width, 3);
+      expect(errors).not.toHaveBeenCalled();
+      await act(async () => root.unmount());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// Always drawn, a selected range or not, playing, paused or stopped: as in
+// `<daw-editor>`.
+describe.each([
+  ['MediaElementProvider', ComposedMediaElementWaveform, (at: number) => at * ME_PX_PER_SECOND],
+  ['WebAudioProvider', ComposedWaveform, waPx],
+] as const)('the playhead with a range selected, under %s', (name, Composed, px) => {
+  async function mount(renderPlayhead?: (props: PlayheadProps) => React.ReactElement) {
+    const view = <Composed renderPlayhead={renderPlayhead} />;
+    if (name === 'WebAudioProvider') {
+      const { adapter, view: mounted } = await mountWebAudio(view);
+      return { container: mounted.container, setTime: adapter.setNow };
+    }
+    const { fake, view: mounted } = await mountMediaElement(view);
+    const setTime = (time: number) => {
+      fake.time = time;
+    };
+    return { container: mounted.container, setTime };
+  }
+  // On a whole device pixel (#1342); the ratio is 1 here.
+  const at = (seconds: number) => `translate3d(${Math.round(px(seconds))}px, 0, 0)`;
+
+  it('is drawn at rest, in playback, paused and stopped, one line all along', async () => {
+    const { container, setTime } = await mount();
+    const line = container.querySelector<HTMLElement>('[data-playhead]')!;
     act(() => controls.setSelection(2, 4));
+    expect(line.style.transform).toBe(at(2));
+    expect(getComputedStyle(line).pointerEvents).toBe('none');
+
     await act(async () => {
       await controls.play(2, 2);
     });
-    fake.time = 2.5;
+    setTime(2.5);
     await runFrame();
-    expect(playhead(view.container)?.style.transform).toBe(
-      `translate3d(${2.5 * ME_PX_PER_SECOND}px, 0, 0)`
-    );
-
+    expect(line.style.transform).toBe(at(2.5));
+    // Paused inside the range: the mark of where it stopped.
     act(() => controls.pause());
-    expect(playhead(view.container)).toBeNull();
+    expect(line.style.transform).toBe(at(2.5));
+    act(() => controls.stop());
+    expect(line.style.transform).toBe(at(2));
+    expect(container.querySelector('[data-playhead]')).toBe(line);
   });
 
-  it('a custom playhead is not rendered either while a range is highlighted at rest', async () => {
-    const { renderPlayhead } = capturePlayhead();
-    const { view } = await mountMediaElement(
-      <ComposedMediaElementWaveform renderPlayhead={renderPlayhead} />
-    );
-    expect(view.container.querySelector('[data-custom-playhead]')).not.toBeNull();
+  it('a custom playhead too, and it is not called for a selection that leaves the cursor', async () => {
+    const { calls, renderPlayhead, last } = capturePlayhead();
+    const { container } = await mount(renderPlayhead);
+    const custom = container.querySelector('[data-custom-playhead]');
+    act(() => controls.setSelection(2, 3));
+    expect(last().position).toBe(px(2));
+    // The moves of a drag to the right.
+    const before = calls.length;
+    act(() => controls.setSelection(2, 3.5));
     act(() => controls.setSelection(2, 4));
-    expect(view.container.querySelector('[data-custom-playhead]')).toBeNull();
+    expect(calls).toHaveLength(before);
+    expect(custom).not.toBeNull();
+    expect(container.querySelector('[data-custom-playhead]')).toBe(custom);
   });
 });
 
@@ -459,12 +603,12 @@ describe('two visualizations under one WebAudioProvider', () => {
     });
     adapter.setNow(1);
     await runFrame();
-    const at = `translate3d(${waPx(1)}px, 0, 0)`;
+    const at = `translate3d(${Math.round(waPx(1))}px, 0, 0)`;
     expect(playheads().map((el) => el.style.transform)).toEqual([at, at]);
 
     adapter.setNow(2);
     await runFrame();
-    const later = `translate3d(${waPx(2)}px, 0, 0)`;
+    const later = `translate3d(${Math.round(waPx(2))}px, 0, 0)`;
     expect(playheads().map((el) => el.style.transform)).toEqual([later, later]);
   });
 });

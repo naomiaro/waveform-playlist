@@ -141,7 +141,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -310,7 +309,7 @@ describe('the shell and the channels follow only the groups they draw (#768)', (
 
     // The right edge of b moves in by half a second: its trim release.
     await act(async () => {
-      arrangement.trimClip('t1', 'b', 'right', -0.5);
+      arrangement.trimClip('b', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.duration).toBeLessThan(before));
 
@@ -445,7 +444,7 @@ describe('visualization memo boundaries (#693)', () => {
     ]);
 
     await act(async () => {
-      arrangement.trimClip('t1', 'a', 'right', -0.5);
+      arrangement.trimClip('a', 'right', -0.5);
     });
     await waitFor(() => expect(probe.data.isReady).toBe(true));
 
@@ -502,12 +501,12 @@ describe('visualization memo boundaries (#693)', () => {
         .filter((t) => t.startsWith('scaleX'));
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.5);
+      probe.controls.seekTo(0.5);
     });
     expect(transforms().sort()).toEqual(['scaleX(0)', 'scaleX(0.5)', 'scaleX(0.5)', 'scaleX(0.5)']);
 
     await act(async () => {
-      probe.editor.setCurrentTime(2.25);
+      probe.controls.seekTo(2.25);
     });
     expect(transforms().sort()).toEqual(['scaleX(0.25)', 'scaleX(1)', 'scaleX(1)', 'scaleX(1)']);
   });
@@ -515,10 +514,11 @@ describe('visualization memo boundaries (#693)', () => {
   it('the playhead still follows a seek while stopped (#740)', async () => {
     await mount(threeTracks().tracks);
     const playhead = () => document.querySelector<HTMLElement>('[data-playhead]');
-    const px = (seconds: number) => (seconds * SAMPLE_RATE) / probe.data.samplesPerPixel;
+    const px = (seconds: number) =>
+      Math.round((seconds * SAMPLE_RATE) / probe.data.samplesPerPixel);
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.5);
+      probe.controls.seekTo(0.5);
     });
     expect(playhead()?.style.transform).toBe(`translate3d(${px(0.5)}px, 0, 0)`);
 
@@ -585,8 +585,8 @@ describe('visualization memo boundaries (#693)', () => {
   });
 
   it('a control panel selects its track by its current index after the tracks change', async () => {
-    // `selectTrack` keeps its identity across `tracks` changes (it is a prop of
-    // every memoized clip and panel), so it must read the current tracks.
+    // The panel's selection keeps working across `tracks` changes: it must
+    // select by the current tracks.
     const { a, b, c, d } = threeTracks();
     const { arrangement } = await mount([
       makeTrack('t1', [a, b]),

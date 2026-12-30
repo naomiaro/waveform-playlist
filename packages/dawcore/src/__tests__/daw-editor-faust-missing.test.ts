@@ -14,7 +14,7 @@ vi.mock('@dawcore/faust', () => {
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 function mockGainNode() {
@@ -32,7 +32,6 @@ function makeMockAdapter() {
       decodeAudioData: vi.fn(),
       close: vi.fn().mockResolvedValue(undefined),
     } as unknown as AudioContext,
-    ppqn: 960,
     transport: {
       connectTrackEffects: vi.fn(),
       disconnectTrackEffects: vi.fn(),
@@ -42,7 +41,7 @@ function makeMockAdapter() {
     },
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),

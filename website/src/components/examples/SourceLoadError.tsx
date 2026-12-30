@@ -22,7 +22,7 @@ export interface FailedSource {
 
 const FALLBACK_MESSAGE = 'The audio could not be loaded';
 
-const ERROR_STYLE = { fontSize: '0.875rem', color: 'red' } as const;
+const ERROR_STYLE = { fontSize: '0.875rem', color: 'var(--wfpl-danger-text, #af272b)' } as const;
 
 /** The first declared (URL) source of `value` whose load failed, or null. Dropped files are skipped. */
 export function findFailedSource(value: ArrangementSourcesValue): FailedSource | null {

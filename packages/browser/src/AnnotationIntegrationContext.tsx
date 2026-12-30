@@ -7,6 +7,7 @@ import type {
   AnnotationStore,
   AnnotationActionOptions,
   RenderAnnotationItemProps,
+  TakesKeyFirst,
 } from '@waveform-playlist/core';
 
 /**
@@ -47,6 +48,20 @@ export interface AnnotationTextIntegrationProps {
   };
   /** The annotation whose row is the list's Tab stop (`tabIndex` 0; the others -1). */
   tabStopId?: string | null;
+  /**
+   * Whether a shortcut of this provider goes before the list's own keys (an
+   * app's shortcut, Stop while playing or recording): ask it before acting on a key that
+   * `gridProps.onKeyDown` does not handle (F2). Keeps its identity.
+   */
+  takesKeyFirst?: TakesKeyFirst;
+  /**
+   * Whether there is a tempo that says where a beat is, asked when an action
+   * button is pressed. While there is one, a button may change `startBeat` and
+   * `endBeat`, and a change of only the seconds of a beat-based annotation is
+   * refused, since they follow the beats. Without one, or without this
+   * function, any change of a beat-based annotation's times is refused.
+   */
+  hasTempo?: () => boolean;
 }
 
 /**
@@ -66,6 +81,13 @@ export interface AnnotationBoxIntegrationProps {
   isPlaying?: boolean;
   onClick?: () => void;
   editable?: boolean;
+  /**
+   * A finger drags an edge only after a hold (`touchOptimized` of
+   * `ClipInteractionOptions`): give the edges core's `TOUCH_HOLD_ACTION` as
+   * their `touch-action`, so a swipe that starts on one scrolls, and `none`
+   * without it.
+   */
+  touchOptimized?: boolean;
   /**
    * The box is an `option` of the lane's listbox (#723): `0` on the box that
    * is the lane's Tab stop, `-1` on the others. Put it, with

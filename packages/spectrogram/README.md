@@ -19,7 +19,7 @@ Wraps [`@dawcore/spectrogram`](https://www.npmjs.com/package/@dawcore/spectrogra
 npm install @waveform-playlist/spectrogram
 ```
 
-Requires `@waveform-playlist/browser`, `react`, `react-dom` and `styled-components` as peer dependencies (already part of any waveform-playlist React setup); `@dnd-kit/dom` and `@dnd-kit/react` are optional peers, passed on from `@waveform-playlist/ui-components`, which `@waveform-playlist/browser` already requires. `@dawcore/spectrogram` and `@waveform-playlist/ui-components` are regular dependencies and install automatically.
+Requires `@waveform-playlist/browser`, `react`, `react-dom` and `styled-components` as peer dependencies (already part of any waveform-playlist React setup); `@dnd-kit/dom` and `@dnd-kit/react` are optional peers, passed on from `@waveform-playlist/ui-components`, which `@waveform-playlist/browser` already requires. `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/engine` and `@waveform-playlist/ui-components` are regular dependencies and install automatically.
 
 ## Usage
 
@@ -51,7 +51,7 @@ function MyEditor() {
 }
 ```
 
-`<SpectrogramProvider>` exposes one config + one color map at a time; per-track settings come from that track's own `renderMode`, `spectrogramConfig` and `spectrogramColorMap` fields. At runtime the track menu changes the render mode and the settings dialog it opens changes the config and colour map, in the arrangement (each change an undo step). `<SpectrogramSettingsModal>` used on its own changes nothing: it hands the result to its `onApply`.
+`<SpectrogramProvider>` has a config and a colour map for every track. A track's own `renderMode` says how it is drawn, its `spectrogramConfig` counts for the fields it gives (the provider's for the rest), and its `spectrogramColorMap` takes the place of the provider's. At runtime the track menu changes the render mode and the settings dialog it opens changes the config and colour map, in the arrangement (each change an undo step). `<SpectrogramSettingsModal>` used on its own changes nothing: it hands the result to its `onApply`.
 
 ## Examples & Documentation
 

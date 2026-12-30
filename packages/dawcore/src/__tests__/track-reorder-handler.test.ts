@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TrackReorderHandler, type TrackReorderHost } from '../interactions/track-reorder-handler';
+import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 function makeRow(trackId: string, top: number, height: number): HTMLElement {
@@ -47,7 +48,9 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
   lanes.forEach((l) => timeline.appendChild(l));
   return {
     isConnected: true,
+    touchOptimized: false,
     reorderTrack: vi.fn(),
+    _onTrackDragStart: vi.fn(),
     shadowRoot: {
       querySelector: (sel: string) =>
         sel === '.controls-column' ? column : sel === '.timeline' ? timeline : null,
@@ -165,7 +168,7 @@ describe('lane preview parity', () => {
 });
 
 describe('TrackReorderHandler.isActive (#848)', () => {
-  it('isActive is true from grab until cancel', () => {
+  it('isActive is true from the start of the drag, not the press, until cancel', () => {
     const rows = [makeRow('a', 0, 80), makeRow('b', 80, 80)];
     const host = makeHost(rows);
     const handler = new TrackReorderHandler(host);
@@ -173,8 +176,9 @@ describe('TrackReorderHandler.isActive (#848)', () => {
     rows[0].appendChild(grip);
     expect(handler.isActive).toBe(false);
     handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }), grip);
-    expect(handler.isActive).toBe(true);
+    expect(handler.isActive).toBe(false);
     grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 130 }));
+    expect(handler.isActive).toBe(true);
     handler.cancel();
     expect(handler.isActive).toBe(false);
     expect(host.reorderTrack).not.toHaveBeenCalled();
@@ -190,7 +194,7 @@ describe('TrackReorderHandler: the grip listeners of a drag (D8, #848)', () => {
     rows[0].appendChild(grip);
     const probe = probeListeners(grip);
     handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }), grip);
-    expect(probe.live()).toBe(3);
+    expect(probe.live()).toBe(4); // move, up, cancel, lostpointercapture
     return { handler, grip, probe };
   }
 
@@ -230,6 +234,7 @@ describe('TrackReorderHandler.cancelFrom (#484)', () => {
     expect(host.reorderTrack).not.toHaveBeenCalled();
     const next = document.createElement('button');
     handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 2, clientY: 120 }), next);
+    next.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientY: 110 }));
     expect(handler.isActive).toBe(true);
   });
 });
@@ -287,24 +292,69 @@ describe('TrackReorderHandler: a row with no box is not grabbed (#484, disable-d
     const grip = document.createElement('button');
     const probe = probeListeners(grip);
     handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 1, clientY: 300 }), grip);
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 310 }));
     expect(handler.isActive).toBe(false);
     expect(handler.draggedTrack).toBeNull();
     expect(probe.live()).toBe(0);
     expect(lanes.some((l) => l.hasAttribute('data-track-drag-source'))).toBe(false);
     expect([...rows, ...lanes].map((el) => el.style.cssText)).toEqual(['', '', '', '', '', '']);
-    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 301 }));
-    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 301 }));
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 311 }));
+    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 311 }));
     expect(host.reorderTrack).not.toHaveBeenCalled();
   });
 
   it('a row with a box grabs as before, with the others at zero', () => {
     const rows = [makeRow('a', 0, 0), makeRow('b', 0, 80)];
     const handler = new TrackReorderHandler(makeHost(rows));
-    handler.onGrab(
-      'b',
-      new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }),
-      document.createElement('button')
-    );
+    const grip = document.createElement('button');
+    handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }), grip);
+    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 50 }));
     expect(handler.isActive).toBe(true);
+  });
+});
+
+describe('TrackReorderHandler: a press is a drag past the threshold (#1264)', () => {
+  function press() {
+    const rows = [makeRow('a', 0, 10), makeRow('b', 10, 10)];
+    const lanes = [makeLane('a', 0, 10), makeLane('b', 10, 10)];
+    const host = makeHost(rows, lanes);
+    const handler = new TrackReorderHandler(host);
+    const grip = document.createElement('button');
+    handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: 9 }), grip);
+    const move = (x: number, y: number) =>
+      grip.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, clientX: x, clientY: 9 + y })
+      );
+    const styled = () => [...rows, ...lanes].some((el) => el.style.cssText !== '');
+    return { host, handler, grip, move, styled };
+  }
+
+  it('up to it nothing moves, is dragged or is selected, and the release reorders nothing', () => {
+    const { host, handler, grip, move, styled } = press();
+    move(0, DRAG_THRESHOLD);
+    move(0, -DRAG_THRESHOLD);
+    // A track moves up and down only.
+    move(200, 0);
+    expect(handler.isActive).toBe(false);
+    expect(handler.draggedTrack).toBeNull();
+    expect(styled()).toBe(false);
+    expect(host._onTrackDragStart).not.toHaveBeenCalled();
+    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 9 }));
+    expect(host.reorderTrack).not.toHaveBeenCalled();
+    // The press is over.
+    move(0, 50);
+    expect(handler.isActive).toBe(false);
+  });
+
+  it('past it the drag starts once, with the whole way since the press, and stays one', () => {
+    const { host, handler, grip, move } = press();
+    move(0, DRAG_THRESHOLD + 1);
+    expect(handler.isActive).toBe(true);
+    move(0, 1);
+    expect(handler.isActive).toBe(true);
+    move(0, 9);
+    expect(host._onTrackDragStart).toHaveBeenCalledTimes(1);
+    grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 18 }));
+    expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
   });
 });

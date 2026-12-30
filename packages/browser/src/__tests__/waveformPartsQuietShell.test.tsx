@@ -151,7 +151,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -398,7 +397,7 @@ describe('AudioPosition registers under its own id (#685)', () => {
 
     render(
       <PlaybackRefsContext value={refs}>
-        <IsPlayingContext value={{ isPlaying: true, canPlay: true }}>
+        <IsPlayingContext value={{ isPlaying: true, isStarting: false, canPlay: true }}>
           <CurrentTimeContext value={{ currentTime: 0 }}>
             <DisplaySettingsContext
               value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll: false }}

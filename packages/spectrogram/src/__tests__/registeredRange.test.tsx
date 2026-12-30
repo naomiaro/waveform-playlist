@@ -8,7 +8,14 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';
-import type { ClipTrack, AudioClip, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import { beatsAxis } from '@waveform-playlist/core';
+import { MusicalTimeContext } from '@waveform-playlist/ui-components';
+import type {
+  ClipTrack,
+  AudioClip,
+  SpectrogramCanvasRegistration,
+  TimelineAxis,
+} from '@waveform-playlist/core';
 
 const fake = vi.hoisted(() => ({
   arrangement: { updateTrack() {} },
@@ -19,10 +26,18 @@ const fake = vi.hoisted(() => ({
   },
   computeFFT: [] as Array<{ offsetSamples: number; durationSamples: number }>,
   renderChunks: [] as Array<{ canvasIds: string[] }>,
+  /** The sample of each column of the last draw, per canvas. */
+  columnSamples: undefined as undefined | Float64Array[],
+  /** Holds each draw until the test lets it go. */
+  holdDraw: null as null | (() => Promise<void>),
   registerCanvas: [] as string[],
   scrollContainers: [] as HTMLElement[],
   view: { mono: false, sampleRate: 48000 },
   zoom: { samplesPerPixel: 100 },
+  /** Another axis than even time at that zoom. */
+  axis: undefined as TimelineAxis | undefined,
+  /** The samples of a pixel in the last draw. */
+  drawnZoom: 0,
 }));
 
 vi.mock('@dawcore/spectrogram', async (importOriginal) => {
@@ -51,8 +66,15 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           });
           return { cacheKey: `key-${fake.computeFFT.length}` };
         },
-        async renderChunks(params: { canvasIds: string[] }) {
+        async renderChunks(params: {
+          canvasIds: string[];
+          columnSamples?: Float64Array[];
+          samplesPerPixel: number;
+        }) {
+          fake.drawnZoom = params.samplesPerPixel;
+          fake.columnSamples = params.columnSamples;
           fake.renderChunks.push({ canvasIds: params.canvasIds });
+          await fake.holdDraw?.();
         },
         terminate() {},
       };
@@ -73,7 +95,7 @@ vi.mock('@waveform-playlist/browser', () => ({
   },
   usePlaybackControls: () => ({ getScrollContainers: () => fake.scrollContainers }),
   useAudioSettings: () => fake.view,
-  useZoom: () => fake.zoom,
+  useTimelineAxis: () => fake.axis ?? evenTime(fake.zoom.samplesPerPixel, fake.view.sampleRate),
   useTimeline: () => fake.timeline,
   // One object, as the real hook returns.
   useArrangement: () => fake.arrangement,
@@ -83,8 +105,19 @@ vi.mock('@waveform-playlist/browser', () => ({
 vi.mock('@waveform-playlist/browser/web-audio', async () => import('@waveform-playlist/browser'));
 
 import { SpectrogramProvider } from '../SpectrogramProvider';
+import { evenTime } from './helpers/evenTime';
 
 const SAMPLE_RATE = 48000;
+
+/**
+ * The clip's one buffer: a trim, an undo and a redo keep the clip's audio (a
+ * new buffer under the clip's id is drawn again, #1003).
+ */
+const audioBuffer = {
+  numberOfChannels: 1,
+  sampleRate: SAMPLE_RATE,
+  getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+} as unknown as AudioBuffer;
 
 /** A track of one clip; the counts are samples of its buffer (and of the view, at the same rate). */
 function makeTrack(clip: {
@@ -93,11 +126,6 @@ function makeTrack(clip: {
   durationSamples?: number;
 }): ClipTrack {
   const { startSample = 0, offsetSamples = SAMPLE_RATE, durationSamples = SAMPLE_RATE } = clip;
-  const audioBuffer = {
-    numberOfChannels: 1,
-    sampleRate: SAMPLE_RATE,
-    getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
-  } as unknown as AudioBuffer;
   return {
     id: 't1',
     name: 't1',
@@ -220,6 +248,49 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
     }
   });
 
+  // On even bars a pixel is a stretch of beats, so the seconds in it follow the tempo.
+  it('a clip drawn in stretches gives the worker the sample of each column', async () => {
+    await mount(makeTrack({ durationSamples: 72_000 }));
+    // Half a second over 100 px, then a second over 50.
+    const segments = [
+      { start: 0, end: 24_000, pixelStart: 0, pixelEnd: 100 },
+      { start: 24_000, end: 72_000, pixelStart: 100, pixelEnd: 150 },
+    ];
+    const range = { offsetSamples: 48_000, durationSamples: 72_000 };
+    await register(registration({ ...range, widthPx: 150, segments }));
+
+    const [columns] = fake.columnSamples!;
+    expect(columns).toHaveLength(150);
+    expect([columns[0], columns[50], columns[125]]).toEqual([48_000, 60_000, 96_000]);
+
+    // The same canvas with even time again: the stretches are gone.
+    fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
+    await register(registration({ ...range, widthPx: 150 }));
+    expect(fake.columnSamples).toBeUndefined();
+  });
+
+  it('a clip of a song of one tempo is drawn at the zoom of that tempo, on even bars too', async () => {
+    const tempos = [{ beat: 0, bpm: 60 }];
+    fake.axis = beatsAxis.create({ tempos, sampleRate: SAMPLE_RATE, samplesPerPixel: 480 });
+    try {
+      fake.timeline = { tracks: [makeTrack({ durationSamples: 96_000 })], isReady: true };
+      render(
+        <MusicalTimeContext value={{ tempos, meters: [{ beat: 0, numerator: 4, denominator: 4 }] }}>
+          <SpectrogramProvider>
+            <div />
+          </SpectrogramProvider>
+        </MusicalTimeContext>
+      );
+      await act(async () => {});
+      // Two seconds are two beats of 50 px.
+      await register(registration({ widthPx: 100 }));
+      expect(fake.drawnZoom).toBe(960);
+      expect(fake.columnSamples).toBeUndefined();
+    } finally {
+      fake.axis = undefined;
+    }
+  });
+
   it('a registration without geometry is rendered from the committed track', async () => {
     await mount(makeTrack({}));
     resetCalls();
@@ -327,5 +398,114 @@ describe('SpectrogramProvider renders the range a canvas registered with (#812)'
       // The second chunk went with the undone range: it is not drawn again.
       expect(drawnIds()).toEqual(['c1-ch0-chunk0']);
     });
+  });
+});
+
+describe('SpectrogramProvider calls onDrawn', () => {
+  /** A stereo clip, and the draws the worker was asked for. */
+  async function mountHeld() {
+    const track = makeTrack({});
+    const stereo = {
+      numberOfChannels: 2,
+      sampleRate: SAMPLE_RATE,
+      getChannelData: () => new Float32Array(SAMPLE_RATE * 4),
+    } as unknown as AudioBuffer;
+    await mount({ ...track, clips: [{ ...track.clips[0], audioBuffer: stereo } as AudioClip] });
+    resetCalls();
+    const held: Array<() => void> = [];
+    fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
+    return { finish: () => act(async () => held.shift()!()), held };
+  }
+  const channel = (channelIndex: number, extra: Partial<SpectrogramCanvasRegistration>) =>
+    registration({ canvasId: `c1-ch${channelIndex}-chunk0`, channelIndex, ...extra });
+  afterEach(() => {
+    fake.holdDraw = null;
+  });
+
+  it('once, for both channels of a clip together, when both are drawn', async () => {
+    const { finish } = await mountHeld();
+    const drawn: string[] = [];
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: () => drawn.push('0') }));
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: () => drawn.push('1') }));
+    });
+    // Channel by channel. One called alone would let its view register the next
+    // part, which ends the pass before the other channel is drawn.
+    await finish();
+    expect(drawn).toEqual([]);
+    await finish();
+    expect(drawn).toEqual(['0', '1']);
+
+    fake.holdDraw = null;
+    await register(registration({ canvasId: 'c1-ch0-chunk1', chunkIndex: 1 }));
+    expect(fake.renderChunks.length).toBeGreaterThan(2);
+    expect(drawn).toEqual(['0', '1']);
+  });
+
+  it('not for a canvas released before its draw was done, nor for the next one of its id', async () => {
+    const { finish } = await mountHeld();
+    const [first, second] = [vi.fn(), vi.fn()];
+    await register(channel(0, { onDrawn: first }));
+    await act(async () => {
+      fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0');
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: second }));
+    });
+    await finish(); // the draw of the first
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    await finish();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('not of the canvas before, for one registered under its id without a callback', async () => {
+    const { finish } = await mountHeld();
+    const first = vi.fn();
+    await register(channel(0, { onDrawn: first }));
+    await register(channel(0, {}));
+    await finish();
+    await finish();
+    expect(first).not.toHaveBeenCalled();
+  });
+
+  it('a canvas replaced meanwhile ends the pass at once, before React draws again', async () => {
+    const { finish, held } = await mountHeld();
+    const second = vi.fn();
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, {}));
+      fake.integration!.registerSpectrogramCanvas(channel(1, {}));
+      const next = { canvasId: 'c1-ch1-chunk1', chunkIndex: 1 };
+      fake.integration!.registerSpectrogramCanvas(channel(1, next));
+    });
+    expect(fake.renderChunks).toHaveLength(1); // of channel 0, held
+    await act(async () => {
+      fake.integration!.unregisterSpectrogramCanvas('c1-ch1-chunk0');
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: second }));
+      held.shift()!();
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      // The new canvas of channel 1 would be drawn from the part of the old one.
+      expect(fake.renderChunks).toHaveLength(1);
+    });
+    expect(second).not.toHaveBeenCalled();
+    await finish();
+    await finish();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('one that throws leaves the others and the pass alone', async () => {
+    const { finish } = await mountHeld();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const other = vi.fn();
+    const fail = () => {
+      throw new Error('the view');
+    };
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(channel(0, { onDrawn: fail }));
+      fake.integration!.registerSpectrogramCanvas(channel(1, { onDrawn: other }));
+    });
+    await finish();
+    await finish();
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.flat().join()).toContain('onDrawn');
+    warn.mockRestore();
   });
 });

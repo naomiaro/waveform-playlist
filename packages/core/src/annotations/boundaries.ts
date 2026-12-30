@@ -7,14 +7,6 @@ export const LINK_THRESHOLD = 0.01;
 /** Minimum annotation duration (seconds) enforced by boundary edits. */
 export const MIN_ANNOTATION_DURATION = 0.1;
 
-/** Link threshold for INTEGER TICK positions — closer than half a tick means equal. */
-export const ANNOTATION_LINK_THRESHOLD_TICKS = 0.5;
-
-/** Minimum tick-annotation duration: a 128th note, floored at 1 tick. */
-export function annotationMinDurationTicks(ppqn: number): number {
-  return Math.max(1, Math.round(ppqn / 32));
-}
-
 /**
  * The latest end an edit gives a seconds-based annotation: the last time on
  * the clip-time grid below `CLIP_TIME_LIMIT_SECONDS`, the limit the annotation
@@ -30,7 +22,7 @@ export interface AnnotationBoundaryOptions {
    * The latest an end may be in this run's unit, whatever `duration` allows.
    * Default: the last time below 2^22 seconds on the clip-time grid, the limit
    * of an annotation's times (#1141). Pass `Infinity` in a unit with no limit
-   * of its own (ticks: their seconds depend on the tempo, and the store judges
+   * of its own (beats: their seconds depend on the tempo, and the store judges
    * those).
    */
   endLimit?: number;

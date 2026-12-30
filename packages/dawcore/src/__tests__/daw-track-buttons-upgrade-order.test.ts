@@ -51,7 +51,8 @@ describe('upgraded before <daw-editor> is defined', () => {
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');
-    await import('../elements/daw-clip');
+    await import('../elements/daw-audio-clip');
+    await import('../elements/daw-midi-clip');
     editor.adapter = makeFakeAdapter().adapter;
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     byId.trackId = editor.tracks[0].trackId;

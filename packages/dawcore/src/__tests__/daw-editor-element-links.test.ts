@@ -1,5 +1,5 @@
 /**
- * `<daw-track>` and `<daw-clip>` are linked to their track and clip by id
+ * `<daw-track>` and `<daw-audio-clip>` are linked to their track and clip by id
  * (#848 PR 3, P8-P12): attributes are the declaration, properties read the
  * arrangement while it holds the id, and an element whose id left it is
  * detached (`:state(detached)`).
@@ -17,6 +17,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 const states = new WeakMap<HTMLElement, Set<string>>();
@@ -31,7 +32,7 @@ beforeAll(async () => {
   };
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 afterAll(() => {
@@ -70,12 +71,12 @@ async function setup(html: string): Promise<Editor> {
 }
 
 const A =
-  '<daw-track name="A" volume="0.8"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="A" volume="0.8"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip></daw-track>';
 const B =
-  '<daw-track name="B"><daw-clip src="/b.wav" start="0" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="B"><daw-audio-clip src="/b.wav" start="0" duration="1"></daw-audio-clip></daw-track>';
 
 const firstTrack = (editor: Editor) => editor.querySelector('daw-track') as TrackEl;
-const firstClip = (editor: Editor) => editor.querySelector('daw-clip') as ClipEl;
+const firstClip = (editor: Editor) => editor.querySelector('daw-audio-clip') as ClipEl;
 const startOf = (editor: Editor, clipId: string) => {
   for (const t of editor._arrangement.getTracks()) {
     const c = t.clips.find((x) => x.id === clipId);
@@ -84,7 +85,7 @@ const startOf = (editor: Editor, clipId: string) => {
   return undefined;
 };
 
-describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
+describe('<daw-track> / <daw-audio-clip> linked to the arrangement (#848)', () => {
   it('trackEl.volume reads the arrangement and a set is one undo step; the attribute is untouched', async () => {
     const editor = await setup(A);
     const el = firstTrack(editor);
@@ -100,9 +101,8 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
 
   it('clipEl.start after an arrangement.moveClip is the new position', async () => {
     const editor = await setup(A);
-    const el = firstTrack(editor);
     const clip = firstClip(editor);
-    editor._arrangement.moveClip(el.trackId, clip.clipId, 1);
+    editor._arrangement.moveClip(clip.clipId, 1);
     expect(clip.start).toBe(1);
     expect(clip.getAttribute('start')).toBe('0');
   });
@@ -185,7 +185,7 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
     const mounted = await mountEditor({
       adapter: fake.adapter,
       before: (e) => stubPeakPipeline(e),
-      html: '<daw-track name="S"><daw-clip src="/slow.wav" start="0" duration="1"></daw-clip></daw-track>',
+      html: '<daw-track name="S"><daw-audio-clip src="/slow.wav" start="0" duration="1"></daw-audio-clip></daw-track>',
     });
     editors.push(mounted);
     const editor = mounted as unknown as Editor;
@@ -203,7 +203,7 @@ describe('<daw-track> / <daw-clip> linked to the arrangement (#848)', () => {
   it('trackEl.muted is the stored mute during a take', async () => {
     const editor = await setup(A);
     const el = firstTrack(editor);
-    editor._arrangement.setTrackRecording(el.trackId, true);
+    addFakeTake(editor._arrangement, el.trackId);
     expect(el.muted).toBe(false);
   });
 });

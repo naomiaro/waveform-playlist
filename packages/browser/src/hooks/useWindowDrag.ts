@@ -38,7 +38,8 @@ function suspendTextSelection(): () => void {
  * - `onMove` for every `mousemove` with the primary button held;
  * - `onEnd` for the primary button's `mouseup`, with the event;
  * - `onEnd(null)` when the drag ended without a release position: the window
- *   lost focus (`blur`: the `mouseup` goes to another application), or a move
+ *   lost focus (`blur`: the `mouseup` goes to another application), the browser
+ *   took the pointer (`pointercancel`: no `mouseup` follows), or a move
  *   arrives with the primary button no longer held (the `mouseup` was lost).
  *
  * Text selection on the page is switched off while `active`.
@@ -74,6 +75,10 @@ export function useWindowDrag(
       callbacksRef.current.onEnd(event);
     };
     const blur = () => callbacksRef.current.onEnd(null);
+    const cancel = (event: PointerEvent) => {
+      // A finger's is not this drag's: a touch presses with its tap only.
+      if (event.pointerType !== 'touch') callbacksRef.current.onEnd(null);
+    };
     // The press began on the element, so the browser would extend a text
     // selection across the page as the pointer travels over it. Switched off
     // for the length of the drag only (not with `preventDefault` on the press,
@@ -82,11 +87,13 @@ export function useWindowDrag(
     window.addEventListener('mousemove', move, true);
     window.addEventListener('mouseup', up, true);
     window.addEventListener('blur', blur);
+    window.addEventListener('pointercancel', cancel, true);
     return () => {
       resumeTextSelection();
       window.removeEventListener('mousemove', move, true);
       window.removeEventListener('mouseup', up, true);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('pointercancel', cancel, true);
     };
   }, [active]);
 }

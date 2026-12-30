@@ -49,3 +49,10 @@ export async function addMeterWorkletModule(
  * `data.length / 2`.
  */
 export type MeterMessage = Float32Array;
+
+export { createWaveformDataWorker } from './peaks/waveformDataWorker';
+export type { WaveformDataRequest, WaveformDataWorker } from './peaks/waveformDataWorker';
+export {
+  MAX_PEAK_GENERATION_ATTEMPTS,
+  peakGenerationFailureText,
+} from './peaks/peakGenerationAttempts';

@@ -13,13 +13,22 @@ import {
   createMixerGesture,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  SLIDER_TOUCH_ACTION,
   callTextFunction,
+  followSliderTouch,
   readableText,
 } from '@waveform-playlist/core';
 import type { MixerGesture } from '@waveform-playlist/core';
 import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
+import { themeVar } from '../styles/theme';
+import {
+  CONTROL_RING,
+  INSET_RING_OFFSET,
+  TARGET_SIZE,
+  UNAVAILABLE_OPACITY,
+} from '../styles/track-button-look';
 
 type Formatter = (value: number) => string;
 
@@ -54,7 +63,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
       display: flex;
       align-items: center;
       gap: 4px;
-      min-height: 16px;
+      min-height: ${TARGET_SIZE};
       font-size: 9px;
       letter-spacing: 0.5px;
     }
@@ -68,7 +77,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
       flex: 0 1 auto;
       min-width: 50px;
       max-width: 96px;
-      opacity: 0.6;
+      /* A solid colour, not an opacity over whatever the page's text is (#493). */
+      color: ${themeVar('--daw-controls-text-muted')};
     }
     [part='label'] {
       overflow: hidden;
@@ -82,21 +92,37 @@ export abstract class TrackSliderElement extends TrackControlElement {
     }
     input[type='range'] {
       flex: 1;
-      min-width: 0;
-      height: 20px;
+      min-width: ${TARGET_SIZE};
+      height: ${TARGET_SIZE};
       margin: 0;
       -webkit-appearance: none;
       appearance: none;
       background: transparent;
       cursor: pointer;
+      touch-action: ${unsafeCSS(SLIDER_TOUCH_ACTION)};
     }
+    /* Inside: two sliders touch, and the strip clips at its edge. */
+    input[type='range']:focus-visible {
+      outline: ${CONTROL_RING};
+      outline-offset: ${INSET_RING_OFFSET};
+    }
+    /* The track and the thumb are dimmed, not the input: an opacity on it
+       would fade the focus ring of an unavailable slider (it keeps focus). */
     input[type='range'][aria-disabled='true'] {
-      opacity: 0.3;
       cursor: default;
+    }
+    input[type='range'][aria-disabled='true']::-webkit-slider-runnable-track,
+    input[type='range'][aria-disabled='true']::-webkit-slider-thumb {
+      opacity: ${UNAVAILABLE_OPACITY};
+    }
+    /* Their own rule: a list naming an unknown pseudo-element is dropped whole. */
+    input[type='range'][aria-disabled='true']::-moz-range-track,
+    input[type='range'][aria-disabled='true']::-moz-range-thumb {
+      opacity: ${UNAVAILABLE_OPACITY};
     }
     input[type='range']::-webkit-slider-runnable-track {
       height: 3px;
-      background: rgba(255, 255, 255, 0.12);
+      background: ${themeVar('--daw-controls-slider-track')};
       border-radius: 2px;
     }
     input[type='range']::-webkit-slider-thumb {
@@ -104,13 +130,13 @@ export abstract class TrackSliderElement extends TrackControlElement {
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
+      background: ${themeVar('--daw-controls-slider-thumb')};
       margin-top: -4.5px;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
     input[type='range']::-moz-range-track {
       height: 3px;
-      background: rgba(255, 255, 255, 0.12);
+      background: ${themeVar('--daw-controls-slider-track')};
       border-radius: 2px;
       border: none;
     }
@@ -118,41 +144,48 @@ export abstract class TrackSliderElement extends TrackControlElement {
       width: 12px;
       height: 12px;
       border-radius: 50%;
-      background: var(--daw-controls-text, #c49a6c);
+      background: ${themeVar('--daw-controls-slider-thumb')};
       border: none;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     }
     /* Forced colours would paint the track and the thumb, both backgrounds,
-       in the page colour (#1149): core's system colours instead. */
+       in the page colour (#1149): core's system colours instead. !important:
+       after the opt-out a page's ::part(control) rule would show. */
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       input[type='range'] {
-        forced-color-adjust: none;
+        forced-color-adjust: none !important;
+        background: transparent !important;
       }
       input[type='range']::-webkit-slider-runnable-track {
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)} !important;
       }
       input[type='range']::-moz-range-track {
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)};
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderTrack)} !important;
       }
       input[type='range']::-webkit-slider-thumb {
         box-sizing: content-box;
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
-        border: 2px solid Canvas;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)} !important;
+        border: 2px solid Canvas !important;
         margin-top: -6.5px;
-        box-shadow: none;
+        box-shadow: none !important;
       }
       input[type='range']::-moz-range-thumb {
         box-sizing: content-box;
-        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)};
-        border: 2px solid Canvas;
-        box-shadow: none;
+        background: ${unsafeCSS(FORCED_SYSTEM_COLORS.sliderThumb)} !important;
+        border: 2px solid Canvas !important;
+        box-shadow: none !important;
+      }
+      /* The opt-out keeps the theme's ring: core's focus-ring colour
+         instead, as React's sliders. */
+      input[type='range']:focus-visible {
+        outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
       }
       /* The focused thumb's ring is Highlight, as in the React editor. */
       input[type='range']:focus::-webkit-slider-thumb {
-        border-color: Highlight;
+        border-color: Highlight !important;
       }
       input[type='range']:focus::-moz-range-thumb {
-        border-color: Highlight;
+        border-color: Highlight !important;
       }
     }
   `;
@@ -190,6 +223,13 @@ export abstract class TrackSliderElement extends TrackControlElement {
    */
   private _onKeyDown = (e: KeyboardEvent) => {
     if (!this._writable && RANGE_KEYS.has(e.key)) e.preventDefault();
+  };
+
+  private _onPointerDown = (e: PointerEvent) => {
+    // A scroll that starts on the slider leaves its value as it was (#1293). An
+    // unlinked one takes no value: `_onInput` draws the shown one back at once.
+    if (this._writable) followSliderTouch(e.currentTarget as HTMLInputElement, e);
+    this._onPress(e);
   };
 
   private _onPress = (e: Event) => {
@@ -290,7 +330,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
         aria-valuetext=${this._valueText(value)}
         aria-disabled=${this._writable ? nothing : 'true'}
         @keydown=${this._onKeyDown}
-        @pointerdown=${this._onPress}
+        @pointerdown=${this._onPointerDown}
         @mousedown=${this._onPress}
         @input=${this._onInput}
       />`;

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { SmartChannel } from '../components/SmartChannel';
 import { WaveformViewInfoContext } from '../contexts/WaveformViewInfo';
 import { DevicePixelRatioProvider } from '../contexts/DevicePixelRatio';
+import { evenTime } from './evenTime';
 
 // Generate sample waveform data for stories
 function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int16Array {
@@ -22,8 +23,7 @@ function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int1
 const sampleData8bit = generateSamplePeaks(500, 8);
 
 const viewInfo = {
-  sampleRate: 48000,
-  samplesPerPixel: 1000,
+  axis: evenTime(1000),
   waveHeight: 80,
   timeScaleHeight: 15,
   barWidth: 1,

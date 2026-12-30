@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { detectMeterChanges } from '../utils/meterDetection';
 
-const PPQN = 192;
-
 describe('detectMeterChanges', () => {
   describe('4/4 throughout', () => {
-    it('returns a single 4/4 entry at tick 0', () => {
+    it('returns a single 4/4 entry at beat 0', () => {
       // beats: 1,2,3,4,1,2,3,4
       const beats = [
         { time: 0.0, beat: 1 },
@@ -18,9 +16,9 @@ describe('detectMeterChanges', () => {
         { time: 3.5, beat: 4 },
         { time: 4.0, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
     });
 
     it('does not generate duplicate entries for repeated same meter', () => {
@@ -40,14 +38,14 @@ describe('detectMeterChanges', () => {
         { time: 5.5, beat: 4 },
         { time: 6.0, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
     });
   });
 
   describe('3/4 throughout', () => {
-    it('returns a single 3/4 entry at tick 0', () => {
+    it('returns a single 3/4 entry at beat 0', () => {
       // beats: 1,2,3,1,2,3
       const beats = [
         { time: 0.0, beat: 1 },
@@ -58,19 +56,19 @@ describe('detectMeterChanges', () => {
         { time: 2.5, beat: 3 },
         { time: 3.0, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 3, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 3, denominator: 4 });
     });
   });
 
   describe('meter change from 4/4 to 3/4', () => {
-    it('returns two entries: 4/4 at tick 0 and 3/4 at the bar where meter changes', () => {
+    it('returns two entries: 4/4 at beat 0 and 3/4 at the bar where meter changes', () => {
       // Two bars of 4/4 then two bars of 3/4
-      // firstBeatTick=0, ppqn=192
-      // Bar 1: beats 1,2,3,4 at indices 0-3 → bar ends at beat index 4 (tick 4*192=768)
-      // Bar 2: beats 1,2,3,4 at indices 4-7 → bar ends at beat index 8 (tick 8*192=1536)
-      // Bar 3: beats 1,2,3 at indices 8-10 → bar ends at beat index 11 (tick 11*192=2112)
+      // firstBeat=0
+      // Bar 1: beats 1,2,3,4 at indices 0-3 → bar ends at beat index 4
+      // Bar 2: beats 1,2,3,4 at indices 4-7 → bar ends at beat index 8
+      // Bar 3: beats 1,2,3 at indices 8-10 → bar ends at beat index 11
       // Bar 4: beats 1,2,3 at indices 11-13
       const beats = [
         { time: 0.0, beat: 1 }, // index 0
@@ -89,16 +87,16 @@ describe('detectMeterChanges', () => {
         { time: 6.5, beat: 3 }, // index 13
         { time: 7.0, beat: 1 }, // index 14 — bar 5 starts (confirms 3 beats in bar 4)
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
-      // Bar 3 starts at beat index 8 → tick = 0 + 8*192 = 1536
-      expect(result[1]).toEqual({ tick: 8 * PPQN, numerator: 3, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
+      // Bar 3 starts at beat index 8 → beat 8
+      expect(result[1]).toEqual({ beat: 8, numerator: 3, denominator: 4 });
     });
   });
 
   describe('meter change from 3/4 to 4/4', () => {
-    it('returns two entries: 3/4 at tick 0 and 4/4 at the bar where meter changes', () => {
+    it('returns two entries: 3/4 at beat 0 and 4/4 at the bar where meter changes', () => {
       // Two bars of 3/4 then two bars of 4/4
       const beats = [
         { time: 0.0, beat: 1 }, // index 0
@@ -117,19 +115,19 @@ describe('detectMeterChanges', () => {
         { time: 6.5, beat: 4 }, // index 13
         { time: 7.0, beat: 1 }, // index 14 — bar 5 starts (confirms 4 beats in bar 4)
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(2);
-      expect(result[0]).toEqual({ tick: 0, numerator: 3, denominator: 4 });
-      // Bar 3 starts at beat index 6 → tick = 0 + 6*192 = 1152
-      expect(result[1]).toEqual({ tick: 6 * PPQN, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 3, denominator: 4 });
+      // Bar 3 starts at beat index 6 → beat 6
+      expect(result[1]).toEqual({ beat: 6, numerator: 4, denominator: 4 });
     });
   });
 
-  describe('firstBeatTick offset', () => {
-    it('places first meter entry at tick 0 and subsequent entries offset by firstBeatTick', () => {
-      // Beats start at tick 100 (pickup before the grid)
+  describe('firstBeat offset', () => {
+    it('places first meter entry at beat 0 and subsequent entries offset by firstBeat', () => {
+      // Beats start at beat 100 (pickup before the grid)
       // 4/4 throughout
-      const firstBeatTick = 100;
+      const firstBeat = 1;
       const beats = [
         { time: 0.0, beat: 1 },
         { time: 0.5, beat: 2 },
@@ -141,14 +139,14 @@ describe('detectMeterChanges', () => {
         { time: 3.5, beat: 4 },
         { time: 4.0, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, firstBeatTick, PPQN);
-      // tick 0 entry should always be present
-      expect(result[0].tick).toBe(0);
+      const result = detectMeterChanges(beats, firstBeat);
+      // beat 0 entry should always be present
+      expect(result[0].beat).toBe(0);
       expect(result[0].numerator).toBe(4);
     });
 
-    it('offsets bar start ticks by firstBeatTick when meter changes', () => {
-      const firstBeatTick = 192; // first beat at tick 192
+    it('offsets bar starts by firstBeat when meter changes', () => {
+      const firstBeat = 1;
       // One bar of 4/4 then 3/4
       const beats = [
         { time: 0.0, beat: 1 }, // index 0
@@ -163,11 +161,11 @@ describe('detectMeterChanges', () => {
         { time: 4.5, beat: 3 }, // index 9
         { time: 5.0, beat: 1 }, // index 10
       ];
-      const result = detectMeterChanges(beats, firstBeatTick, PPQN);
-      // First entry always at tick 0
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
-      // Bar 2 starts at beat index 4 → tick = firstBeatTick + 4*192 = 192 + 768 = 960
-      expect(result[1]).toEqual({ tick: firstBeatTick + 4 * PPQN, numerator: 3, denominator: 4 });
+      const result = detectMeterChanges(beats, firstBeat);
+      // First entry always at beat 0
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
+      // Bar 2 starts at beat index 4 → beat = firstBeat + 4 = 5
+      expect(result[1]).toEqual({ beat: 5, numerator: 3, denominator: 4 });
     });
   });
 
@@ -183,9 +181,9 @@ describe('detectMeterChanges', () => {
         { time: 2.5, beat: 4 },
         { time: 3.0, beat: 1 }, // confirms 4 beats in previous bar
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
-      // Should have tick 0 entry; the pickup is treated as pre-beat
-      expect(result[0].tick).toBe(0);
+      const result = detectMeterChanges(beats, 0);
+      // Should have beat 0 entry; the pickup is treated as pre-beat
+      expect(result[0].beat).toBe(0);
       expect(result[0].numerator).toBe(4);
     });
 
@@ -199,24 +197,24 @@ describe('detectMeterChanges', () => {
         { time: 2.0, beat: 3 },
         { time: 2.5, beat: 1 }, // confirms 3 beats
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
-      expect(result[0].tick).toBe(0);
+      const result = detectMeterChanges(beats, 0);
+      expect(result[0].beat).toBe(0);
       expect(result[0].numerator).toBe(3);
     });
   });
 
   describe('single beat input', () => {
-    it('returns default 4/4 at tick 0 for a single beat', () => {
+    it('returns default 4/4 at beat 0 for a single beat', () => {
       const beats = [{ time: 0.0, beat: 1 }];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
     });
 
-    it('returns default 4/4 at tick 0 for empty input', () => {
-      const result = detectMeterChanges([], 0, PPQN);
+    it('returns default 4/4 at beat 0 for empty input', () => {
+      const result = detectMeterChanges([], 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
     });
 
     it('returns default 4/4 for beats with no downbeat (beat never resets to 1)', () => {
@@ -225,9 +223,9 @@ describe('detectMeterChanges', () => {
         { time: 0.5, beat: 3 },
         { time: 1.0, beat: 4 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result).toHaveLength(1);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
     });
   });
 
@@ -239,7 +237,7 @@ describe('detectMeterChanges', () => {
         { time: 1.0, beat: 3 },
         { time: 1.5, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result.every((e) => e.denominator === 4)).toBe(true);
     });
   });
@@ -261,9 +259,9 @@ describe('detectMeterChanges', () => {
         { time: 5.0, beat: 4 },
         { time: 5.5, beat: 1 },
       ];
-      const result = detectMeterChanges(beats, 0, PPQN);
+      const result = detectMeterChanges(beats, 0);
       expect(result.length).toBe(3);
-      expect(result[0]).toEqual({ tick: 0, numerator: 4, denominator: 4 });
+      expect(result[0]).toEqual({ beat: 0, numerator: 4, denominator: 4 });
       expect(result[1].numerator).toBe(3);
       expect(result[2].numerator).toBe(4);
     });

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { holdEnter } from './hold-enter';
 
 /**
  * Annotations example tests
@@ -80,6 +81,31 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     await page.getByRole('gridcell', { selected: true }).focus();
     await page.keyboard.press('[');
     await expect(page.getByText('0:09.220 - 0:11.920')).toBeVisible();
+  });
+
+  // #1084: while paused the mark follows the cursor.
+  test('paused, a click on the timeline moves the playing mark to the annotation there', async ({
+    page,
+  }) => {
+    await page.getByText('0:09.240 - 0:11.920').click();
+    const playing = page.locator('[aria-current="true"]').filter({ hasText: ' - ' });
+    await expect(playing).toContainText('0:09.240 - 0:11.920');
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await expect(playing).toContainText('0:09.240 - 0:11.920');
+
+    const boxes = page.locator('[role="option"]');
+    await boxes.nth(4).scrollIntoViewIfNeeded();
+    const box = (await boxes.nth(4).boundingBox())!;
+    const row = (await page.locator('[data-track-row]').first().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, row.y + row.height / 2);
+    await expect(playing).toHaveCount(1);
+    await expect(playing).toContainText('f000005');
+    await expect(boxes.nth(4)).toHaveAttribute('aria-current', 'true');
+
+    // The click selected the track, whose controls carry aria-current too.
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(playing).toHaveCount(0);
+    await expect(boxes.nth(4)).not.toHaveAttribute('aria-current', 'true');
   });
 
   test.describe('Page Structure', () => {
@@ -229,6 +255,50 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
         expect(await timesOf(page, 'f000005')).toEqual(five);
         const back = await rightEdgeOf(page, 'f000004');
         expect(Math.abs(start.x - back.x)).toBeLessThanOrEqual(1);
+      }).toPass({ timeout: 5000 });
+    });
+
+    // #1099. The page's song has one tempo, 120 bpm.
+    test('a list in beats is edited in beats, by a drag and by a key', async ({ page }) => {
+      const inBeats = (id: string, startBeat: number, endBeat: number) => ({
+        id,
+        start: startBeat / 2,
+        end: endBeat / 2,
+        startBeat,
+        endBeat,
+        lines: [id],
+      });
+      await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+        name: 'beats.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify([inBeats('verse', 4, 8), inBeats('chorus', 8, 12)])),
+      });
+      await expect(page.locator('[data-scroll-container] [data-edge]')).toHaveCount(4);
+      expect(await timesOf(page, 'verse')).toEqual({ start: '0:02.000', end: '0:04.000' });
+      const secondsOf = (time: string) => {
+        const [minutes, seconds] = time.split(':').map(Number);
+        return minutes * 60 + seconds;
+      };
+
+      // 1024 samples a pixel at 48000: 40 px are 0.853 s.
+      await pressAndMove(page, await rightEdgeOf(page, 'verse'), -40);
+      await page.mouse.up();
+      let dragged = 0;
+      await expect(async () => {
+        const { end } = await timesOf(page, 'verse');
+        expect((await timesOf(page, 'chorus')).start).toBe(end);
+        dragged = secondsOf(end);
+        expect(Math.abs(4 - dragged - 0.853)).toBeLessThanOrEqual(0.024);
+      }).toPass({ timeout: 5000 });
+
+      const boxes = page.getByRole('listbox', { name: 'Annotations', exact: true });
+      await boxes.getByRole('option').first().focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+BracketRight');
+      await expect(async () => {
+        const { end } = await timesOf(page, 'verse');
+        expect(Math.abs(secondsOf(end) - dragged - 0.01)).toBeLessThan(0.0015);
+        expect((await timesOf(page, 'chorus')).start).toBe(end);
       }).toPass({ timeout: 5000 });
     });
   });
@@ -415,7 +485,9 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
 
       await expect(boxes).toHaveCount(annotationsBefore + 1);
       // The page labels a box with its id; the new one fills the gap.
-      await expect(boxes.nth(1)).toHaveAccessibleName(/^annotation_\d+ 0:02\.080–0:02\.680$/);
+      await expect(boxes.nth(1)).toHaveAccessibleName(
+        /^annotation_[0-9a-f-]{36} 0:02\.080–0:02\.680$/
+      );
     });
   });
 
@@ -456,7 +528,7 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
     });
 
     test('track name is displayed', async ({ page }) => {
-      await expect(page.getByText('Sonnet')).toBeVisible();
+      await expect(page.getByText('Sonnet', { exact: true })).toBeVisible();
     });
   });
 
@@ -509,9 +581,184 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       for (const text of ['abc', '00:75:00', '-1', '']) {
         await startInput.fill(text);
         await startInput.press('Enter');
-        await expect(startInput).toHaveValue('00:00:01.500');
+        await expect(startInput).toHaveValue(text);
+        await expect(startInput).toHaveAttribute('aria-invalid', 'true');
         await expect(endInput).toHaveValue('00:00:03.250');
+        await startInput.press('Escape');
+        await expect(startInput).toHaveValue('00:00:01.500');
       }
+    });
+
+    test('Enter keeps the focus, and a text that is not a time stays with its message', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const message = page.getByRole('alert').filter({ hasText: 'Not a time' });
+
+      await endInput.fill('3');
+      await endInput.press('Enter');
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+
+      await startInput.fill('soon');
+      await startInput.press('Tab');
+      await expect(endInput).toBeFocused();
+      await expect(startInput).toHaveValue('soon');
+      await expect(message).toHaveText('Not a time. Write it like 00:01:23.500');
+      await expect(startInput).toHaveAccessibleDescription(
+        'Not a time. Write it like 00:01:23.500'
+      );
+
+      await startInput.fill('1');
+      await expect(message).toHaveCount(0);
+      await startInput.press('Enter');
+      await expect(startInput).toBeFocused();
+      await expect(startInput).toHaveValue('00:00:01.000');
+    });
+
+    // A press takes the focus out of the input, which refuses the text: the
+    // message must not move the button before the release makes the click.
+    test('a button below or beside the input is clicked right after a text that is not a time', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const message = page.getByRole('alert').filter({ hasText: 'Not a time' });
+      // The input in its box, then one button beside it and one under both.
+      await startInput.evaluate((input) => {
+        const field = input.parentElement!;
+        field.dataset.testid = 'field';
+        const make = (name: string) => {
+          const button = document.createElement('button');
+          button.textContent = name;
+          button.addEventListener('click', () => (button.dataset.clicked = 'yes'));
+          return button;
+        };
+        field.after(make('Beside'));
+        input.closest('div')!.parentElement!.after(make('Below'));
+      });
+      const field = page.getByTestId('field');
+      const before = await field.boundingBox();
+
+      for (const name of ['Beside', 'Below']) {
+        const button = page.getByRole('button', { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        await startInput.fill('soon');
+        const box = (await button.boundingBox())!;
+        // The top edge: the first to leave the pointer when the button moves down.
+        await page.mouse.move(box.x + box.width / 2, box.y + 2);
+        await page.mouse.down();
+        await expect(message).toHaveText('Not a time. Write it like 00:01:23.500');
+        await page.mouse.up();
+        await expect(button).toHaveAttribute('data-clicked', 'yes');
+        const during = (await field.boundingBox())!;
+        expect(during.width).toBeCloseTo(before!.width, 1);
+        expect(during.height).toBeCloseTo(before!.height, 1);
+        await startInput.press('Escape');
+        await expect(message).toHaveCount(0);
+        const after = (await field.boundingBox())!;
+        expect(after.width).toBeCloseTo(before!.width, 1);
+        expect(after.height).toBeCloseTo(before!.height, 1);
+      }
+    });
+
+    test('the message fits the space that is kept for it, on however many lines', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // One width in every browser, in which the message needs two lines.
+      await startInput.evaluate((el) => (el.style.width = '150px'));
+      await startInput.fill('soon');
+      await startInput.press('Enter');
+      const message = startInput.locator('xpath=..').getByRole('alert');
+      const input = (await startInput.boundingBox())!;
+      const text = (await message.boundingBox())!;
+      const space = (await message.locator('..').boundingBox())!;
+      expect(text.width).toBeLessThanOrEqual(input.width);
+      expect(text.y).toBeGreaterThanOrEqual(input.y + input.height);
+      expect(space.height).toBeCloseTo(text.height, 0);
+      // Two lines here: a space of one line would be too low.
+      const fontSize = await message.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+      expect(text.height).toBeGreaterThan(2 * fontSize);
+
+      // The kept text itself is never drawn.
+      const reserved = message.locator('..');
+      expect(await reserved.evaluate((el) => getComputedStyle(el, '::before').visibility)).toBe(
+        'hidden'
+      );
+
+      // In a toolbar that does not wrap its text, the message still does.
+      await startInput.evaluate((el) => (el.closest('div')!.style.whiteSpace = 'nowrap'));
+      expect(await message.boundingBox()).toEqual(text);
+      expect(await reserved.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+        Math.ceil(input.width)
+      );
+
+      // A word wider than the input, as a translation can have, breaks.
+      const wide = await message.evaluate((el) => {
+        const word = 'Zeitangabe'.repeat(12);
+        el.textContent = word;
+        el.parentElement!.dataset.message = word;
+        return [el, el.parentElement!].map((box) => box.scrollWidth);
+      });
+      expect(Math.max(...wide)).toBeLessThanOrEqual(Math.ceil(input.width));
+      const kept = (await message.locator('..').boundingBox())!;
+      expect(kept.height).toBeCloseTo((await message.boundingBox())!.height, 0);
+      expect(kept.height).toBeGreaterThan(text.height);
+      expect((await startInput.boundingBox())!.width).toBe(input.width);
+    });
+
+    test('a held Enter sets the time and stays in the input; on the button beside it adds one annotation', async ({
+      page,
+    }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      const endInput = page.getByRole('textbox', { name: 'End of audio selection' });
+      const rows = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      // The annotations fill the audio: taking two out makes room for one.
+      for (let i = 0; i < 2; i++) await rows.nth(1).getByRole('button', { name: '🗑' }).click();
+      const before = await rows.count();
+      await endInput.fill('3');
+      await holdEnter(page);
+      await expect(endInput).toBeFocused();
+      await expect(endInput).toHaveValue('00:00:03.000');
+      expect(await rows.count()).toBe(before);
+
+      await startInput.fill('soon');
+      await page.getByRole('button', { name: '+ Add Annotation' }).focus();
+      await holdEnter(page);
+      await expect(rows).toHaveCount(before + 1);
+      await expect(startInput).toHaveValue('soon');
+    });
+
+    test('Enter in a selection input does not submit a form around it', async ({ page }) => {
+      const startInput = page.getByRole('textbox', { name: 'Start of audio selection' });
+      // The page has no form: put one around the group of the two inputs, with
+      // a plain input to show that Enter does submit this form.
+      await startInput.evaluate((input) => {
+        const group = input.closest('div')!;
+        const form = document.createElement('form');
+        form.dataset.submits = '0';
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          form.dataset.submits = String(Number(form.dataset.submits) + 1);
+        });
+        group.before(form);
+        form.append(group);
+        form.insertAdjacentHTML('beforeend', '<input aria-label="Plain"><button>Go</button>');
+      });
+      const form = page.locator('form[data-submits]');
+
+      await startInput.press('Enter');
+      await startInput.fill('soon');
+      await startInput.press('Enter');
+      await startInput.fill('0');
+      await holdEnter(page);
+      await expect(startInput).toHaveValue('00:00:00.000');
+      // One submit, from the plain input: the ones before would be counted too.
+      await page.getByRole('textbox', { name: 'Plain' }).press('Enter');
+      await expect(form).toHaveAttribute('data-submits', '1');
     });
 
     // #825: a start typed after the end was shown in order, and the cursor
@@ -638,6 +885,60 @@ test.describe('Annotations Example', { tag: ['@react', '@annotations'] }, () => 
       await page.keyboard.press('Escape');
       await expect(cells.nth(1)).toBeFocused();
       await expect(field).toHaveAttribute('tabindex', '-1');
+    });
+
+    test('the list: an edited id keeps focus in its row, after Enter and after Tab', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      // The second row, selected: the first is the Tab stop when none is.
+      const cell = cells.nth(1);
+      const idField = cell.locator('[contenteditable="true"]').first();
+      await cell.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cell).toHaveAttribute('aria-selected', 'true');
+      await page.keyboard.press('F2');
+      await expect(idField).toBeFocused();
+      // F2 puts the caret at the start of the id.
+      await page.keyboard.type('x');
+      await page.keyboard.press('Enter');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'xf000002');
+      await expect(cell).toBeFocused();
+      await expect(cell).toHaveAttribute('aria-selected', 'true');
+      await expect(cell).toHaveAttribute('tabindex', '0');
+
+      await page.keyboard.press('F2');
+      await page.keyboard.type('y');
+      await page.keyboard.press('Tab');
+      await expect(cell).toHaveAttribute('data-annotation-id', 'yxf000002');
+      const buttons = cell.getByRole('button');
+      await expect(buttons.first()).toBeFocused();
+      // The row is still entered: the next Tab goes on through it.
+      await expect(buttons.first()).toHaveAttribute('tabindex', '0');
+      await page.keyboard.press('Tab');
+      await expect(buttons.nth(1)).toBeFocused();
+
+      await cell.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(cells.nth(2)).toBeFocused();
+    });
+
+    test('the list: an action button clicked straight from an edited id runs its action', async ({
+      page,
+    }) => {
+      const cells = page
+        .getByRole('grid', { name: 'Annotations', exact: true })
+        .getByRole('gridcell');
+      const cell = cells.first();
+      const count = await cells.count();
+      await cell.focus();
+      await page.keyboard.press('F2');
+      await page.keyboard.type('x');
+      await cell.getByRole('button', { name: '✂' }).click();
+      await expect(cell).toHaveAttribute('data-annotation-id', /^xf000001/);
+      await expect(cells).toHaveCount(count + 1);
     });
   });
 });

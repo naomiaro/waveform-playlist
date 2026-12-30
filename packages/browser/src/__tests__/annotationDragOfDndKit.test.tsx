@@ -1,0 +1,313 @@
+// @vitest-environment jsdom
+//
+// The drag of an annotation's edge and @dnd-kit's own are one: whatever ends the
+// first ends the second, which would keep the grabbing cursor over the page until
+// the release. With the real sensor and manager, in the built-in lane and with a
+// `DragDropProvider` of the app's own around `useAnnotationDragHandlers`.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup } from '@testing-library/react';
+import React from 'react';
+import { Feedback } from '@dnd-kit/dom';
+import { DragDropProvider, useDragDropManager, useDraggable } from '@dnd-kit/react';
+import type { AnnotationData } from '@waveform-playlist/core';
+import {
+  AnnotationIntegrationContext,
+  type AnnotationBoxIntegrationProps,
+  type AnnotationBoxesWrapperIntegrationProps,
+  type AnnotationIntegration,
+} from '../AnnotationIntegrationContext';
+import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
+import { WaveformAnnotationBoxes } from '../components/WaveformAnnotationBoxes';
+import { WaveformExtentContext } from '../components/waveformLayoutContext';
+import {
+  useActiveAnnotation,
+  useAnnotationOptions,
+  usePlaybackControls,
+  useZoom,
+} from '../contexts/providerContexts';
+import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
+import { useDragSensors } from '../hooks/useDragSensors';
+import { inBeats, mountDragBench } from './helpers/annotationDragBench';
+import { evenTime } from './helpers/evenTime';
+
+type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
+let manager: Manager;
+let controls: ReturnType<typeof usePlaybackControls>;
+let selected: string | null;
+
+const NO_FEEDBACK = [Feedback.configure({ feedback: 'none' })];
+
+/** A box with the handle of its end. */
+const Box: React.FC<
+  Pick<AnnotationBoxIntegrationProps, 'annotationId' | 'editable' | 'tabIndex'>
+> = (props) => {
+  manager = useDragDropManager()!;
+  const { ref } = useDraggable({
+    id: `end-${props.annotationId}`,
+    data: { annotationId: props.annotationId, edge: 'end' },
+    disabled: !props.editable,
+    plugins: NO_FEEDBACK,
+  });
+  return (
+    <div role="option" tabIndex={props.tabIndex} data-annotation-id={props.annotationId}>
+      <div ref={ref} data-end={props.annotationId} />
+    </div>
+  );
+};
+const Wrapper: React.FC<AnnotationBoxesWrapperIntegrationProps> = ({ children, widgetProps }) => (
+  <div {...(widgetProps as React.HTMLAttributes<HTMLDivElement>)}>{children}</div>
+);
+const INTEGRATION = {
+  AnnotationBox: Box,
+  AnnotationBoxesWrapper: Wrapper,
+  AnnotationText: () => null,
+} as unknown as AnnotationIntegration;
+
+const Lane: React.FC = () => (
+  <AnnotationIntegrationContext value={INTEGRATION}>
+    <WaveformExtentContext
+      value={{ displayDuration: 60, tracksFullWidth: 6000, annotationEdgeEnd: Infinity }}
+    >
+      <WaveformAnnotationBoxes />
+    </WaveformExtentContext>
+  </AnnotationIntegrationContext>
+);
+
+/** The app's own rows: no preview, every move is stored. */
+const Own: React.FC = () => {
+  const handlers = useAnnotationDragHandlers({
+    store: usePlaybackControls().annotationStore,
+    axis: evenTime(useZoom().samplesPerPixel),
+    duration: Infinity,
+    linkEndpoints: true,
+  });
+  const { editable } = useAnnotationOptions();
+  return (
+    <DragDropProvider sensors={useDragSensors()} {...handlers}>
+      {['a', 'b'].map((id) => (
+        <Box key={id} annotationId={id} editable={editable} tabIndex={0} />
+      ))}
+    </DragDropProvider>
+  );
+};
+
+const Probe: React.FC = () => {
+  controls = usePlaybackControls();
+  selected = useActiveAnnotation().activeAnnotationId;
+  return null;
+};
+
+const handle = (id: string) => document.querySelector<HTMLElement>(`[data-end="${id}"]`)!;
+const box = (id: string) => document.querySelector<HTMLElement>(`[data-annotation-id="${id}"]`)!;
+const pointer = (type: string, clientX: number, buttons: number, target: EventTarget) =>
+  act(async () => {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: type === 'pointermove' ? -1 : 0,
+        buttons,
+        clientX,
+        clientY: 10,
+      })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+const escape = (target: EventTarget) => {
+  const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  act(() => void target.dispatchEvent(event));
+};
+const isDragging = () => !manager.dragOperation.status.idle;
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+
+const page = document as unknown as Record<string, unknown>;
+beforeEach(() => {
+  page.elementFromPoint ??= () => null;
+  page.getAnimations ??= () => [];
+  document.body.setPointerCapture ??= () => {};
+});
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+});
+
+const LIST = [inBeats('a', 1, 2), inBeats('b', 2, 3)];
+const ends = (list: readonly AnnotationData[]) => list.map((a) => [a.startBeat, a.endBeat]);
+
+describe.each([
+  ['the built-in lane', Lane],
+  ["an app's own provider", Own],
+])('a held edge in %s', (_name, View) => {
+  async function mount(before?: React.ReactNode) {
+    const bench = await mountDragBench({
+      list: LIST,
+      children: (
+        <>
+          {before}
+          <Probe />
+          <View />
+        </>
+      ),
+    });
+    return bench;
+  }
+  async function press() {
+    await pointer('pointerdown', 100, 1, handle('a'));
+  }
+  async function hold(before?: React.ReactNode) {
+    const bench = await mount(before);
+    await press();
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    expect(isDragging()).toBe(true);
+    expect(ends(bench.shown())).toEqual([
+      [1, 2.5],
+      [2.5, 3],
+    ]);
+    return bench;
+  }
+  const release = () => pointer('pointerup', 150, 0, document);
+
+  it('Escape takes it back and does nothing else; the next Escape goes on', async () => {
+    const { store } = await hold();
+    act(() => controls.setActiveAnnotationId('a'));
+    const heard: boolean[] = [];
+    const hear = (event: Event) => void heard.push(event.defaultPrevented);
+    window.addEventListener('keydown', hear);
+    // The box in focus is the selected one: its own Escape deselects.
+    escape(box('a'));
+    window.removeEventListener('keydown', hear);
+    // A shortcut passes over a key whose default is prevented.
+    expect(heard).toEqual([true]);
+    await settle();
+    expect(isDragging()).toBe(false);
+    expect(selected).toBe('a');
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    await release();
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    if (View === Lane) {
+      escape(box('a'));
+      expect(selected).toBeNull();
+    }
+  });
+
+  it("Escape is the drag's before a shortcut of the app has it", async () => {
+    const action = vi.fn();
+    await hold(<KeyboardShortcuts additionalShortcuts={[{ key: 'Escape', action }]} />);
+    escape(box('b'));
+    await settle();
+    expect(isDragging()).toBe(false);
+    expect(action).not.toHaveBeenCalled();
+    escape(document.body);
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it('another key, and Escape with nothing held, are left alone', async () => {
+    await hold();
+    const other = new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(other));
+    expect(other.defaultPrevented).toBe(false);
+    expect(isDragging()).toBe(true);
+    await release();
+    const late = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(late));
+    expect(late.defaultPrevented).toBe(false);
+  });
+
+  type Bench = Awaited<ReturnType<typeof mount>>;
+  const CAUSES: [string, (bench: Bench) => unknown][] = [
+    ['another tempo', ({ engine }) => act(() => engine()!.setTempo(90))],
+    [
+      'other times from the app',
+      ({ store }) =>
+        act(() =>
+          store.update((list) =>
+            list.map((a) => (a.id === 'a' ? { ...a, startBeat: 0.5, start: 0.5 } : a))
+          )
+        ),
+    ],
+    [
+      'its removal',
+      ({ store }) => act(() => store.update((list) => list.filter((a) => a.id !== 'a'))),
+    ],
+    ['an engine that leaves', ({ leave }) => leave()],
+    ['another zoom', ({ editor }) => act(() => editor().zoomOut())],
+    ['`editable` switched off', ({ setEditable }) => setEditable(false)],
+  ];
+  it.each(CAUSES)("%s ends @dnd-kit's drag with it, before the release", async (_what, cause) => {
+    const bench = await hold();
+    await cause(bench);
+    await settle();
+    expect(isDragging()).toBe(false);
+    expect(bench.preview()).toBeNull();
+    const now = ends(bench.store.getAnnotations());
+    await release();
+    expect(ends(bench.store.getAnnotations())).toEqual(now);
+  });
+
+  it('`editable` switched off between the press and the first move: no drag', async () => {
+    const { setEditable, store } = await mount();
+    await press();
+    setEditable(false);
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    expect(isDragging()).toBe(false);
+    await release();
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+  });
+
+  it('a list in beats without an engine is dragged by the tempos of the song', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { view, engine, store } = await mount();
+    act(() => view.update({ createAdapter: () => new Promise(() => {}) }));
+    expect(engine()).toBeNull();
+    warn.mockClear();
+    await press();
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    expect(isDragging()).toBe(true);
+    await release();
+    expect(warn).not.toHaveBeenCalled();
+    expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
+  });
+
+  it('a second press after a cancelled one drags again', async () => {
+    const { store } = await hold();
+    escape(document.body);
+    await settle();
+    await release();
+    await press();
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    await release();
+    expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
+  });
+});
+
+it('a lane that an `Activity` hides leaves nothing held after the release', async () => {
+  let show!: (mode: 'visible' | 'hidden') => void;
+  const Page: React.FC = () => {
+    const [mode, setMode] = React.useState<'visible' | 'hidden'>('visible');
+    show = setMode;
+    return (
+      <React.Activity mode={mode}>
+        <Lane />
+      </React.Activity>
+    );
+  };
+  const { store } = await mountDragBench({ list: LIST, children: <Page /> });
+  await pointer('pointerdown', 100, 1, handle('a'));
+  await pointer('pointermove', 120, 1, document);
+  await pointer('pointermove', 150, 1, document);
+  expect(isDragging()).toBe(true);
+  await act(async () => show('hidden'));
+  await pointer('pointerup', 150, 0, document);
+  expect(isDragging()).toBe(false);
+  expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+  await act(async () => show('visible'));
+  expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+});

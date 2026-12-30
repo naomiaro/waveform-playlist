@@ -18,7 +18,7 @@ import { createTrack } from '@waveform-playlist/core';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 const editors: HTMLElement[] = [];
@@ -50,13 +50,13 @@ const DROPPED =
   /a recording covered the rest of this clip's audio \(its peaks end where the take ends\); the part after the take is removed/;
 
 describe('a clip with nothing of its audio left is reported (#859)', () => {
-  it('a declared <daw-clip> removed when its audio arrives fires daw-clip-error', async () => {
+  it('a declared <daw-audio-clip> removed when its audio arrives fires daw-clip-error', async () => {
     stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav" offset="100"></daw-clip><daw-clip src="/b.wav" start="10"></daw-clip></daw-track>'
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" offset="100"></daw-audio-clip><daw-audio-clip src="/b.wav" start="10"></daw-audio-clip></daw-track>'
     );
     await settle(ed);
-    const gone = ed.querySelector('daw-clip') as any;
+    const gone = ed.querySelector('daw-audio-clip') as any;
     expect(ed._arrangement.getTracks()[0].clips.some((c: any) => c.id === gone.clipId)).toBe(false);
     expect(errors).toHaveLength(1);
     expect(errors[0].clipId).toBe(gone.clipId);
@@ -66,7 +66,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
   it('addClip of such a clip on a loaded source rejects with that error', async () => {
     stubFetch({ '/a.wav': 'ok' });
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>'
+      '<daw-track name="T"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>'
     );
     await settle(ed);
     const trackId = ed._arrangement.getTracks()[0].id;
@@ -81,7 +81,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/l.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav" start="10"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" start="10"></daw-audio-clip></daw-track>',
       fake
     );
     await settle(ed);
@@ -111,7 +111,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>',
       fake
     );
     const trackId = ed._arrangement.getTracks()[0].id;
@@ -127,7 +127,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/b.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>',
       fake
     );
     await settle(ed);
@@ -154,7 +154,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/c.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav" start="10"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" start="10"></daw-audio-clip></daw-track>',
       fake
     );
     await settle(ed);
@@ -193,11 +193,11 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>',
       fake
     );
-    const clipEl = ed.querySelector('daw-clip') as any;
-    ed.removeClip(ed._arrangement.getTracks()[0].id, clipEl.clipId);
+    const clipEl = ed.querySelector('daw-audio-clip') as any;
+    ed.removeClip(clipEl.clipId);
     await new Promise((r) => setTimeout(r, 10));
     expect(errors).toEqual([]);
   });
@@ -207,11 +207,11 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
     const fake = makeFakeAdapter();
     fake.holdDecode('/a.wav');
     const { ed, errors } = await setup(
-      '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>',
+      '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>',
       fake
     );
     await new Promise((r) => setTimeout(r, 10));
-    const clipEl = ed.querySelector('daw-clip') as any;
+    const clipEl = ed.querySelector('daw-audio-clip') as any;
     const late = document.createElement('daw-track') as any;
     late.setAttribute('name', 'Late');
     ed.appendChild(late);
@@ -229,7 +229,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
   it('addClip from a daw-clip-ready handler: still reported, and it rejects with the removal (#962 review)', async () => {
     stubFetch({ '/a.wav': 'ok' });
     const { ed, errors } = await setup(
-      '<daw-track name="T"><daw-clip src="/a.wav"></daw-clip></daw-track>'
+      '<daw-track name="T"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>'
     );
     await settle(ed);
     const trackId = ed._arrangement.getTracks()[0].id;

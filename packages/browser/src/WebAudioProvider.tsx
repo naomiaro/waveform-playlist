@@ -8,15 +8,38 @@ import React, {
   type ReactNode,
 } from 'react';
 import { ThemeProvider } from 'styled-components';
-import type { Arrangement, EditorEngine } from '@waveform-playlist/engine';
-import { DEFAULT_ZOOM_LEVELS, type Fade, type MidiNoteData } from '@waveform-playlist/core';
-import { DevicePixelRatioProvider, type WaveformTheme } from '@waveform-playlist/ui-components';
+import {
+  announceArrangement,
+  endTakes,
+  songTempoOf,
+  type Arrangement,
+  type EditorEngine,
+} from '@waveform-playlist/engine';
+import {
+  DEFAULT_ZOOM_LEVELS,
+  isPlayingOrStarting,
+  type AnnouncementText,
+  type Announcer,
+  type Fade,
+  type MidiNoteData,
+  type PixelAtBeat,
+  type TimelineAxisKind,
+} from '@waveform-playlist/core';
+import {
+  DevicePixelRatioProvider,
+  MusicalTimeContext,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
+import { useMusicalTime } from './hooks/useMusicalTime';
 import type { CreateAdapter } from './playout/createAdapter';
 import type { TrackDragPreview } from './utils/trackOrderPreview';
+import { reportAdapterError } from './utils/reportAdapterError';
 import { reportRefusedPlay } from './utils/reportRefusedPlay';
+import { takeZoom } from './utils/axisSamples';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
-import type { PanLaw, PeakData } from '@waveform-playlist/core';
-import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
+import { drawnAxisKind } from './utils/timelineAxisProp';
+import type { PanLaw, PeakData, ClipId } from '@waveform-playlist/core';
+import type { AnnotationStore } from '@waveform-playlist/core';
 import {
   useTimeFormat,
   useZoomControls,
@@ -26,13 +49,14 @@ import {
   useSelectedTrack,
   useAnimationFrameLoop,
 } from './hooks';
-import { followAnnotations } from './providerInternals/followAnnotations';
+import { SelectionDragContext, useSelectionDragTarget } from './hooks/useSelectionDragTarget';
 import {
   useAnnotationState,
   type AnnotationListProp,
 } from './providerInternals/useAnnotationState';
-import { useFrameCallbacks, type FrameData } from './providerInternals/useFrameCallbacks';
-import { centrePlayhead, useScrollFollow } from './providerInternals/useScrollFollow';
+import { useAnnotationSeconds } from './providerInternals/useAnnotationSeconds';
+import { useFrameCallbacks } from './providerInternals/useFrameCallbacks';
+import { useScrollFollow } from './providerInternals/useScrollFollow';
 import { useMergedTheme } from './providerInternals/useMergedTheme';
 import { useZoomAnchor } from './providerInternals/zoomAnchor';
 import { useTrimPreview } from './providerInternals/useTrimPreview';
@@ -40,7 +64,10 @@ import { useEngineLifetime } from './providerInternals/useEngineLifetime';
 import { useArrangementView } from './providerInternals/useArrangementView';
 import { useReadyOnce } from './providerInternals/useReadyOnce';
 import { useArrangementEditing } from './providerInternals/useArrangementEditing';
-import { usePlaybackPhase } from './providerInternals/usePlaybackPhase';
+import { useClipEditing, type ClipEditingHandle } from './providerInternals/useClipEditing';
+import { useRunningTake } from './providerInternals/useRunningTake';
+import { AnnouncementRegions, useAnnouncer } from './providerInternals/useAnnouncer';
+import { usePlayback, usePlayer } from './providerInternals/usePlayback';
 import { createDragGuard } from './providerInternals/dragGuard';
 import { useArrangementKey } from './providerInternals/arrangementIdentity';
 
@@ -48,14 +75,14 @@ import { useArrangementKey } from './providerInternals/arrangementIdentity';
 /**
  * What one clip is drawn from.
  *
- * `isPlaceholder` is true for the record of a clip whose audio is still loading
+ * `isPlaceholder` is true for the record of a clip whose audio or notes are still loading
  * (`placeholderPeaks`): it is drawn without drag or trim handles, and there is
  * NO clip for it in `useTimeline().tracks`, so look it up by `clipId`,
  * never by position. Every other record has it false.
  */
 export interface ClipPeaks {
-  clipId: string;
-  /** The clip's own name (`AudioClip.name`), as given; the header shows it first. */
+  clipId: ClipId;
+  /** The clip's own name (`TrackClip.name`), as given; the header shows it first. */
   clipName?: string;
   /**
    * The name of the clip's track, as given. A clip header shows the clip's
@@ -65,8 +92,9 @@ export interface ClipPeaks {
   peaks: PeakData;
   /**
    * Where the clip starts on the timeline, in samples at the provider's rate
-   * (`useAudioSettings().sampleRate`): what the pixel math divides by
-   * `samplesPerPixel`. The clip itself holds seconds (`start`).
+   * (`useAudioSettings().sampleRate`). A whole number, but not with
+   * `timelineAxis={beatsAxis}`, where a clip on a bar line is drawn on the line's
+   * pixel. The clip itself holds seconds (`start`).
    */
   startSample: number;
   /** How long the clip is on the timeline, in samples at the provider's rate. */
@@ -74,6 +102,13 @@ export interface ClipPeaks {
   fadeIn?: Fade;
   fadeOut?: Fade;
   midiNotes?: readonly MidiNoteData[];
+  /**
+   * Where the beats of a MIDI clip are drawn: the pixel, from the clip's left
+   * edge, of a beat counted from where its notes begin. Give it to `SmartChannel`
+   * with `midiNotes`. The same function until the clip, the zoom or the tempo
+   * changes.
+   */
+  pixelAtBeat?: PixelAtBeat;
   /**
    * The rate of the clip's source: its `AudioBuffer`'s, else its own
    * pre-computed peaks', else the provider's. `offsetSamples` and
@@ -85,7 +120,9 @@ export interface ClipPeaks {
   /** How much of its source the clip plays, in samples at `sampleRate`. */
   sourceSamples?: number;
   /** The clip's linear gain — drawn into the waveform when
-   *  `<WaveformTracks gainScaled />` is set. */
+   *  `<WaveformTracks gainScaled />` is set. The clip's fades are drawn at
+   *  it whether or not `gainScaled` is set (an exponential fade's shape
+   *  depends on it). */
   gain?: number;
   isPlaceholder: boolean;
 }
@@ -111,6 +148,7 @@ export interface TrackState {
 import {
   BLOCKED,
   ActiveAnnotationContext,
+  AnnouncerContext,
   AnnotationTabStopContext,
   ArrangementContext,
   AnnotationOptionsContext,
@@ -118,6 +156,8 @@ import {
   CurrentTimeContext,
   EditorControlsContext,
   EngineRefsContext,
+  PlayoutAdapterContext,
+  SongTempoContext,
   IsPlayingContext,
   PlaybackPhaseContext,
   LoopContext,
@@ -129,6 +169,7 @@ import {
   DisplaySettingsContext,
   TimelineContext,
   AudioSettingsContext,
+  TimelineAxisContext,
   ZoomContext,
   SelectedTrackIdContext,
   SelectedRowContext,
@@ -136,7 +177,12 @@ import {
   TrackReorderPreviewContext,
   TrimPreviewContext,
   DragGuardContext,
+  ScrollHoldContext,
+  TrackUseContext,
+  ClipListContext,
+  SelectedClipIdContext,
   RecordingTrackContext,
+  PeaksOptionsContext,
   TrimPreviewPeaksContext,
   UndoRedoContext,
   type CurrentTimeContextValue,
@@ -153,6 +199,8 @@ import {
   type AudioSettingsContextValue,
   type ZoomContextValue,
   type SelectedTrackIdContextValue,
+  type SelectedClipIdContextValue,
+  type ClipListWiring,
   type SelectionContextValue,
   type TrackReorderPreviewContextValue,
   type UndoRedoContextValue,
@@ -169,9 +217,20 @@ export interface WebAudioProviderProps {
   arrangement: Arrangement;
   /**
    * Draw and analyse every track as one channel. A provider option, not a
-   * view option: the provider computes the peaks with it.
+   * view option: the provider computes the peaks with it. Bars average the
+   * channels' lowest and highest values; the line at the closest zooms is
+   * their true mix.
    */
   mono?: boolean;
+  /**
+   * Whether peaks are generated from the audio of a clip that was given some
+   * (its `waveformData`). Off (the default), the clip is drawn only from those:
+   * scaled to the clip when they are at another sample rate than the
+   * AudioContext, and blank at a zoom finer than they reach. On, generated ones
+   * replace peaks at another rate as soon as they are ready, and serve the zooms
+   * that peaks at the context's rate do not reach. Can be changed at any time.
+   */
+  regeneratePeaks?: boolean;
   /**
    * The zoom level the provider starts at, in samples per pixel (default
    * 1024). The initial value only: afterwards the provider owns the level,
@@ -180,6 +239,14 @@ export interface WebAudioProviderProps {
    * starts at 1024, with a warning.
    */
   samplesPerPixel?: number;
+  /**
+   * What is spaced evenly along the timeline: time (core's `timeAxis`, the default),
+   * or the bars, with `timelineAxis={beatsAxis}` from `@waveform-playlist/core`. With
+   * even bars a clip is wider over a slower tempo, `samplesPerPixel` is the zoom at
+   * 120 bpm, and the clips of an audio track without a `timebase` keep their beat
+   * when the tempo changes. Anything else draws even time, with a warning.
+   */
+  timelineAxis?: TimelineAxisKind;
   zoomLevels?: number[]; // Array of zoom levels in samples per pixel (lower = more zoomed in)
   /**
    * Whether automatic scroll (the view keeps the playhead centred during
@@ -194,8 +261,9 @@ export interface WebAudioProviderProps {
   /**
    * The owner of the annotations (#867): make it with
    * `useCreateAnnotationStore` and change the annotations with its methods.
-   * The provider publishes what it holds and writes nothing back. Without it
-   * there are no annotations.
+   * The provider publishes what it holds and keeps no copy; it writes one
+   * thing, the seconds of beat-based annotations at the arrangement's tempo
+   * (#1099). Without it there are no annotations.
    */
   annotationStore?: AnnotationStore;
   /**
@@ -221,17 +289,35 @@ export interface WebAudioProviderProps {
    *  provider already logs the error; use this to surface it in your UI. */
   onError?: (err: Error) => void;
   /** Called when the engine refuses to start a play: a `play()` or an
-   *  annotation click; the restart of a seek or a `setSelection` during playback;
+   *  annotation click; a seek or a `setSelection` during playback;
    *  continuous play switched on during playback; or a play resumed on a
-   *  rebuilt engine. The cause is the audio context that cannot start
-   *  (`init()` throws) or the adapter (its `play()`, or its `stop()` or
-   *  `seek()` before a restart). Receives the engine's error after the
+   *  rebuilt engine. Also for a Stop, a Pause, a seek or a selection the
+   *  engine throws on, playing or not, and for a `play()` after a later
+   *  engine could not be built. A take that runs then has ended and is
+   *  saved. The cause is the audio context that cannot start
+   *  (`init()` throws) or the adapter (its `play()`, `stop()`, `seek()` or
+   *  `setPlayEnd()`). Receives the engine's error after the
    *  provider has ended the play in its own state: a `play()` from the
    *  callback starts a new play, and the `isPlaying` components read turns
-   *  false with the next render. The cursor is where that play started; the
-   *  playlist still works. `play()` itself resolves. Not called for a play
-   *  that a newer request replaced. Read when called. */
+   *  false with the next render. The cursor is where the play was to
+   *  start or go on; when the engine throws on a Pause, or on continuous play
+   *  switched on, it is where playback was. The playlist still works. `play()`
+   *  itself resolves. Not called for a play that a newer request replaced. Read when called. */
   onPlayRefused?: (error: Error) => void;
+  /** Called when the playout adapter throws on a change of the arrangement:
+   *  an edit (a track or clip added, changed, moved, trimmed, split or
+   *  removed, the mix, an undo or redo, a recorded take and its mute), or
+   *  audio that arrives after its clip was added. The change stands and the
+   *  editor goes on, but the sound may be out of step with it. Called once for each
+   *  change the adapter threw on, in order, before the call that made it
+   *  returns. The library's own controls, drags, shortcuts and hooks then
+   *  return normally; an `arrangement` method the app calls itself also throws
+   *  the error. A change made from inside a listener of the arrangement
+   *  reaches the adapter after its call returned: that call does not throw, and the
+   *  report comes before the outer call returns. A change the arrangement
+   *  refuses (it throws and changes nothing) is not reported here. The provider already logs the error. Read when called: a
+   *  new function identity builds nothing. */
+  onAdapterError?: (error: Error) => void;
   /** The sample rate to draw with until the first adapter exists; from then on
    *  the provider uses the rate of the adapter's `AudioContext`. Pre-computed
    *  peaks (.dat files) are drawn at once when it matches their rate; peaks at
@@ -245,6 +331,14 @@ export interface WebAudioProviderProps {
    *  the engine is built. A new function builds a new engine, so keep it
    *  stable (`useCallback` around an arrow written in the component). */
   createAdapter: CreateAdapter;
+  /**
+   * The words announced to a screen reader when something happened that is not
+   * where the focus is: an edit, an undo, a stop, a finished export, a failure
+   * (core's `AnnouncementText`). A key left out is said in English; a function
+   * that returns `''` silences its message. Read for each message. Announce
+   * something of your own with `useAnnounce()`.
+   */
+  announcementText?: Partial<AnnouncementText>;
   children: ReactNode;
 }
 
@@ -254,18 +348,16 @@ export const WebAudioProvider: React.FC<WebAudioProviderProps> = (props) => {
   // The arrangements this mount has announced ready (#1203): kept above the
   // key, so a change back to one of them announces nothing, as <daw-editor>.
   const [announced] = useState(() => new WeakSet<Arrangement>());
-  return <ProviderOnArrangement key={key} {...props} announced={announced} />;
+  // The live regions stay in the page for another arrangement: what the app
+  // announces as it hands that one in is said.
+  const announcer = useAnnouncer(props.announcementText);
+  return (
+    <>
+      <ProviderOnArrangement key={key} {...props} announced={announced} announcer={announcer} />
+      <AnnouncementRegions announcer={announcer} />
+    </>
+  );
 };
-
-// Resting (non-playing) cursor positions display the raw time unchanged.
-// Latency compensation (outputLatency + lookAhead) models the gap between
-// the Transport's scheduling position and audible output — a property of
-// *playing*, not of position. A seeked/paused/stopped cursor has no audible
-// counterpart; the commanded position is the truth. During playback the
-// animation loop uses engine.getAudibleTime() instead.
-function toVisualTime(rawTime: number): number {
-  return Number.isFinite(rawTime) ? Math.max(0, rawTime) : 0;
-}
 
 /** What a new engine is given and how the provider follows it; set after the hooks that own it. */
 interface EngineFollowers {
@@ -276,13 +368,16 @@ interface EngineFollowers {
 interface ProviderOnArrangementProps extends WebAudioProviderProps {
   /** The arrangements announced ready by this provider's mount. */
   announced: WeakSet<Arrangement>;
+  announcer: Announcer;
 }
 
 const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     arrangement,
     mono = false,
+    regeneratePeaks = false,
     samplesPerPixel: samplesPerPixelProp,
+    timelineAxis: timelineAxisProp,
     zoomLevels,
     automaticScroll = false,
     theme: userThemeProp,
@@ -291,8 +386,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     onReady,
     onError,
     onPlayRefused,
+    onAdapterError,
     sampleRate: sampleRateProp,
     createAdapter,
+    announcer,
     children,
   } = props;
   const mergedTheme = useMergedTheme(userThemeProp);
@@ -308,15 +405,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // The annotations are the annotation store's (#867); the provider derives
   // what it publishes from it. Shared with the MediaElement provider (#769).
   const {
+    annotations,
     getAnnotations,
     annotationLookup,
     annotationPreview,
     setActiveAnnotationId,
     playingAnnotationIdRef,
     setPlayingAnnotationId,
-    playEndsWithAnnotationRef,
-    annotationPlayPausedRef,
-    annotationPlaybackStopped,
     activeAnnotationValue,
     annotationTabStopValue,
     continuousPlay,
@@ -338,15 +433,60 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
+    scrollHold,
   } = useScrollFollow(automaticScroll);
   // Components register per-frame DOM updates here instead of running their
   // own rAF loops; the single loop below drives them all.
   const { registerFrameCallback, unregisterFrameCallback, runFrameCallbacks } = useFrameCallbacks();
 
-  // State
-  // Stopped, playing or paused (#726): `isPlaying` is derived, and Stop reads the phase.
-  const { phase: playbackPhase, isPlaying, setIsPlaying, markPaused } = usePlaybackPhase();
-  const [currentTime, setCurrentTime] = useState(0);
+  const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
+    useAnimationFrameLoop();
+  // What a screen reader is told follows the arrangement, so an engine that is
+  // built again says nothing.
+  useLayoutEffect(() => announceArrangement(arrangement, announcer), [arrangement, announcer]);
+
+  // Asked by the frame loop, which is made before the clips' editing.
+  const clipEditingRef = useRef<ClipEditingHandle | null>(null);
+  const isClipHeld = useCallback(() => (clipEditingRef.current?.heldClipId ?? null) !== null, []);
+  // Stopped, waiting to play, playing or paused, and where the cursor rests:
+  // one owner (#1341). What it asks of the engine is `usePlayer`, below.
+  const {
+    playback,
+    phase: playbackPhase,
+    isPlaying,
+    isStarting,
+    currentTime,
+    currentTimeRef,
+    visualTimeRef,
+    playerRef,
+    drawDragCursor,
+    dropDragCursor,
+    takesChanged,
+    play,
+    playAnnotation,
+    pause,
+    stop,
+    seekTo,
+  } = usePlayback({
+    scrollHold,
+    isClipHeld,
+    announcer,
+    annotationStore,
+    annotations,
+    getAnnotations,
+    annotationLookup,
+    continuousPlay,
+    continuousPlayRef,
+    playingAnnotationIdRef,
+    setPlayingAnnotationId,
+    setActiveAnnotationId,
+    animationFrameRef,
+    startAnimationFrameLoop,
+    stopAnimationFrameLoop,
+    runFrameCallbacks,
+    isAutomaticScrollRef,
+    getScrollContainers,
+  });
   // Live track-reorder drag preview (view-level only; see the "Track
   // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
   // Set by ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
@@ -354,36 +494,20 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);
 
   // Refs
-  // Ref for animation loop access (avoids adding the prop to useCallback deps)
-  const isPlayingRef = useRef<boolean>(false);
-  isPlayingRef.current = isPlaying;
-  const playStartPositionRef = useRef<number>(0);
-  const currentTimeRef = useRef<number>(0);
-  // Visually-aligned playback time (see toVisualTime / getAudibleTime). The
-  // animation loop updates this per frame. Pause/seek/stop paths sync it
-  // explicitly so the static playhead reflects the commanded resting position.
-  const visualTimeRef = useRef<number>(0);
   // The latest committed callbacks (QG): read when they are called, so a new
   // identity builds nothing.
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
   const onPlayRefusedRef = useRef(onPlayRefused);
+  const onAdapterErrorRef = useRef(onAdapterError);
   useLayoutEffect(() => {
     onReadyRef.current = onReady;
     onErrorRef.current = onError;
     onPlayRefusedRef.current = onPlayRefused;
+    onAdapterErrorRef.current = onAdapterError;
   });
   const playbackStartTimeRef = useRef<number>(0); // context.currentTime when playback started
   const audioStartPositionRef = useRef<number>(0); // Audio position when playback started
-  const playbackEndTimeRef = useRef<number | null>(null); // Audio position where playback should stop (for selections)
-  // Suppresses the engine 'stop' mirror (below) around provider-initiated
-  // engine.stop() calls that immediately seek/restart playback in the same
-  // synchronous block (play(), setSelection, reschedulePlayback). Without
-  // this, the mirror's ref writes would race the restart's own writes and
-  // briefly show the pre-restart position/isPlaying=false. Stop paths that
-  // don't restart afterward don't need suppression — see the mirror's own
-  // comment for why.
-  const suppressEngineStopMirrorRef = useRef(false);
   // The zoom outside render. `useZoomControls` owns it and is its only
   // writer; it is made here because the engine's lifetime, set up first,
   // builds each engine with it.
@@ -392,31 +516,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     drawnSamplesPerPixel(samplesPerPixelProp, 'WebAudioProvider')
   );
   const zoomSamplesPerPixelRef = useRef(initialSamplesPerPixel);
-  // True while the bounded play in progress is the highlighted selection itself
-  // (its start and end are the selection's). Set by play(). Selection playback
-  // ignores continuous play; anything else, including an annotation clicked
-  // while a selection is highlighted elsewhere, follows it.
-  const isSelectionPlayRef = useRef(false);
-  // Incremented by every play(), stop() and pause(). A play() that has been
-  // waiting on engine.init() compares it afterwards: if it moved, the user has
-  // since asked for something else and the older play must not start.
-  const playRequestIdRef = useRef(0);
-
-  const { animationFrameRef, startAnimationFrameLoop, stopAnimationFrameLoop } =
-    useAnimationFrameLoop();
-
-  // A build that fails while playback shows as running (a rebuild began
-  // during playback and queued its resume, which the failure dropped): no
-  // engine is coming, so playback shows stopped where it was. Nothing starts
-  // by itself after a later build (maintainer, D3).
-  const onBuildFailure = useCallback(() => {
-    if (!isPlayingRef.current) return;
-    setIsPlaying(false);
-    stopAnimationFrameLoop();
-    annotationPlaybackStopped();
-    visualTimeRef.current = toVisualTime(currentTimeRef.current);
-    setCurrentTime(currentTimeRef.current);
-  }, [setIsPlaying, stopAnimationFrameLoop, annotationPlaybackStopped]);
+  const axisKind = drawnAxisKind(timelineAxisProp, 'WebAudioProvider');
+  // A play that ran, or waited for this engine, has failed: no engine is
+  // coming, and nothing starts by itself after a later build (maintainer, D3).
+  const onBuildFailure = useCallback(() => playback.send({ type: 'playerFailed' }), [playback]);
+  // A rebuild, a hidden `<Activity>` or an unmount: what plays goes on in the next engine.
+  const onEngineLeaves = useCallback(() => playback.send({ type: 'playerReplaced' }), [playback]);
 
   // What a new engine is given comes from the hooks below, which need the
   // engine ref first; these two reach them through a ref set after them.
@@ -430,12 +535,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   const {
     engineRef,
     adapterRef,
-    engineEpoch,
-    bumpEngineEpoch,
+    adapterSource,
+    nextEngine,
     isEngineAttached,
-    engineBuildInFlightRef,
-    pendingResumeRef,
-    audioInitializedRef,
     sampleRate,
     isSampleRateKnown,
   } = useEngineLifetime({
@@ -445,16 +547,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     sampleRateProp,
     zoomLevels: stableZoomLevels,
     samplesPerPixelRef: zoomSamplesPerPixelRef,
-    playbackEndTimeRef,
+    audioTimebase: axisKind.timebase,
     seedEngine,
     onEngine,
-    stopAnimationFrameLoop,
+    onEngineLeaves,
     onErrorRef,
     onBuildFailure,
   });
-  // For the animation loop, which runs outside render.
-  const sampleRateRef = useRef(sampleRate);
-  sampleRateRef.current = sampleRate;
 
   // Zoom, master volume, selection, loop and the selected track: each hook
   // owns its value, engine or not, and hands it to the engine there is (#826).
@@ -465,6 +564,13 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     zoomLevels: stableZoomLevels,
   });
   const { samplesPerPixel } = zoom;
+  // Where everything is drawn: made for the tempos of the song that is.
+  const musicalTime = useMusicalTime(arrangement);
+  const { tempos } = musicalTime;
+  const axis = useMemo(
+    () => axisKind.create({ tempos, sampleRate, samplesPerPixel }),
+    [axisKind, tempos, sampleRate, samplesPerPixel]
+  );
   const { masterVolume, setMasterVolume, masterVolumeRef } = useMasterVolume({
     engineRef,
     initialVolume: 1.0,
@@ -473,10 +579,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     selectionStart,
     selectionEnd,
     setSelection: setSelectionEngine,
+    holdSelection,
+    followTempo: followTempoWithSelection,
     selectionStartRef,
     selectionEndRef,
   } = useSelectionState({ engineRef });
-  // The committed zoom level for the animation loop. A zoom change keeps a
+  // The committed axis for the animation loop. A zoom change keeps a
   // point of the view in place: the hovering pointer, else the selection,
   // else the cursor, else the centre (#828; `zoomAnchorX`).
   const getZoomAnchorTimes = useCallback(
@@ -485,13 +593,12 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       selectionEnd: selectionEndRef.current,
       cursorTime: visualTimeRef.current,
     }),
-    [selectionStartRef, selectionEndRef]
+    [selectionStartRef, selectionEndRef, visualTimeRef]
   );
-  const samplesPerPixelRef = useZoomAnchor({
+  const axisRef = useZoomAnchor({
     getScrollContainers,
     containerDocuments,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     getTimes: getZoomAnchorTimes,
   });
   const {
@@ -502,24 +609,37 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     setLoopRegion,
     clearLoopRegion,
     isLoopEnabledRef,
-    loopStartRef,
-    loopEndRef,
-  } = useLoopState({ engineRef });
+    seedLoop,
+  } = useLoopState({ engineRef, arrangement });
+  const [songTempo, onTempoChange] = useMemo(
+    () =>
+      [
+        () => songTempoOf(arrangement),
+        (listener: () => void) =>
+          arrangement.subscribe((change) => {
+            if (change?.type === 'recompute') listener();
+          }),
+      ] as const,
+    [arrangement]
+  );
+  useAnnotationSeconds({ annotationStore, tempo: songTempo, onTempoChange });
   const {
     selectedTrackId,
     setSelectedTrackId: setSelectedTrackIdControl,
     selectedTrackIdRef,
+    selectedClipId,
+    setSelectedClipId,
+    lastSelectedClipIdRef,
+    trackUse,
   } = useSelectedTrack({ engineRef, arrangement });
 
   // Everything the provider publishes about the tracks, derived from the
   // arrangement during render and never written back (#812).
-  const baseScale = useMemo(() => Math.min(...stableZoomLevels), [stableZoomLevels]);
   const view = useArrangementView(arrangement, {
-    samplesPerPixel,
-    sampleRate,
+    axis,
     mono,
-    baseScale,
-    placeholderSampleRate: isSampleRateKnown ? sampleRate : null,
+    regeneratePeaks,
+    isRateKnown: isSampleRateKnown,
   });
   const { tracks, duration } = view;
   const { isReady, canPlay, refusePlayBeforeFirstReady } = useReadyOnce({
@@ -536,14 +656,28 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // dragged clip's view follows them. The tracks change once, on release.
   const { trimPreview, trimPreviewPeaks } = useTrimPreview({
     tracks,
-    peaksOptions: view.peaksOptions,
     peaksCacheRef: view.peaksCacheRef,
   });
 
-  // The mixer setters, reorder, undo, redo and the recording session: all
+  // The mixer setters, reorder, undo and redo: all
   // through the arrangement, engine or not.
-  const [dragGuard] = useState(createDragGuard);
+  const [dragGuard] = useState(() => createDragGuard(zoomSamplesPerPixelRef));
   const editing = useArrangementEditing(arrangement, dragGuard);
+  // Moves and trims without a drag (#1113), drawn as a drag's preview is.
+  const clipEditing = useClipEditing({
+    arrangement,
+    preview: trimPreview,
+    dragGuard,
+    announcer,
+    axis,
+  });
+  useLayoutEffect(() => {
+    clipEditingRef.current = clipEditing;
+  }, [clipEditing]);
+  const clipListWiring = useMemo<ClipListWiring>(
+    () => ({ editing: clipEditing, lastSelectedClipIdRef }),
+    [clipEditing, lastSelectedClipIdRef]
+  );
 
   // Cross-hook concern: reads selection refs to set loop region
   const setLoopRegionFromSelection = useCallback(() => {
@@ -592,17 +726,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     return audioStartPositionRef.current + elapsed;
   }, [getAudioContextTime, engineRef]);
 
-  // Pair-write helper for the dual-ref pattern. Storage stays raw on
-  // `currentTimeRef`; display gets the guard-clamped raw version on `visualTimeRef`
-  // (compensation happens in the animation loop via engine.getAudibleTime() while playing).
-  // Use this at every pause/seek/stop/loop site — never assign one ref alone
-  // (packages/browser/notes/playback-and-engine.md, "Playhead outputLatency
-  // Compensation": "Display uses visualTimeRef").
-  const setCurrentTimeRefs = useCallback((rawTime: number) => {
-    currentTimeRef.current = rawTime;
-    visualTimeRef.current = toVisualTime(rawTime);
-  }, []);
-
   // Read the engine's scheduler lookahead (Tone adapter ~0.1s, native 0).
   // Exposed through EngineRefsContextValue so consumers (e.g., recording
   // live preview) compute audible-latency from the same source as the playhead.
@@ -611,53 +734,105 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [engineRef]);
 
   const getOutputLatency = useCallback((): number => {
-    const audioCtx = adapterRef.current?.audioContext;
-    return audioCtx && 'outputLatency' in audioCtx ? (audioCtx as AudioContext).outputLatency : 0;
-  }, [adapterRef]);
+    return engineRef.current?.outputLatency ?? 0;
+  }, [engineRef]);
 
-  // Engine-initiated stop mirror (final-review CRITICAL 1, #608 follow-up).
-  // EditorEngine self-stops when a bounded play(start, end) completes on
-  // an adapter that reports onPlaybackEnded (Tone) — see engine CLAUDE.md
-  // "onPlaybackEnded hook". That self-stop rewinds the engine's own current
-  // time to its playStartPosition BEFORE the rAF loop's own end-of-playback
-  // checks (below) can observe it, so the loop's `time >= playbackEndTimeRef`
-  // comparison never fires — React isPlaying would stay true and the loop
-  // spin forever at the rewound position. Mirroring the engine's 'stop'
-  // event makes React follow ANY engine-initiated stop, closing that race.
-  // The mirror rests the cursor at `playStartPositionRef`, where the play
-  // began, and seeks the engine there: the engine rewound to where ITS play
-  // began, which for a play resumed part-way (the selection, an annotation
-  // paused and resumed) is the resume point (#851).
-  //
-  // Suppressed via suppressEngineStopMirrorRef around provider-initiated
-  // engine.stop() calls that immediately seek/restart playback (play(),
-  // setSelection, reschedulePlayback) — those already set the correct target
-  // position themselves; an unguarded mirror would clobber it mid-transition
-  // with the pre-restart position. Stop paths that terminate playback
-  // (stop(), the rAF loop's own annotation-end and bounded-end branches)
-  // don't need suppression: they either write the identical value the
-  // mirror would (all read playStartPositionRef), or run their own
-  // setCurrentTimeRefs call synchronously right after this listener, which —
-  // as plain refs, not batched state — simply overwrites the mirror's write
-  // with no other code observing the transient value in between.
-  const mirrorEngineStop = useCallback(
-    (engine: EditorEngine) => {
-      if (suppressEngineStopMirrorRef.current) return;
-      setIsPlaying(false);
-      stopAnimationFrameLoop();
-      // A play that ends by itself returns the cursor to where it began, as
-      // the loop's own end does (#851). Not the engine's position: the engine
-      // rewound to where ITS play began, which for a play resumed part-way
-      // (the selection, an annotation paused and resumed) is the resume
-      // point, so the engine is moved to the same place.
-      const stoppedAt = playStartPositionRef.current;
-      engine.seek(stoppedAt);
-      setCurrentTimeRefs(stoppedAt);
-      setCurrentTime(stoppedAt);
-      annotationPlaybackStopped();
+  // A running take (#1294): what pauses or stops playback ends it, and nothing
+  // moves the playhead while there is one.
+  const { holdsPlayhead, isTakeRunning } = useRunningTake(arrangement, {
+    isPlayingOrStarting: () => isPlayingOrStarting(playback.getSnapshot()),
+    subscribe: playback.subscribe,
+    position: () =>
+      playback.getSnapshot().kind === 'playing' ? getPlaybackTime() : currentTimeRef.current,
+    sampleRate,
+    samplesPerPixel: takeZoom(axis, view.peaksOptions.zoom),
+    audioTimebase: axis.timebase,
+    takesChanged,
+    followTempo(moved) {
+      followTempoWithSelection(moved);
+      playback.send({ type: 'tempoChanged', moved });
     },
-    [setIsPlaying, stopAnimationFrameLoop, setCurrentTimeRefs, annotationPlaybackStopped]
-  );
+  });
+
+  // What a selection drag draws while nothing plays; its release is a
+  // `setSelection`.
+  const { target: selectionDragTarget, endHold: endDragHold } = useSelectionDragTarget({
+    isPlayheadHeld: holdsPlayhead,
+    drawSelection: (start, end) => setSelectionEngine(start, end)?.start ?? null,
+    holdSelection,
+    drawCursor: drawDragCursor,
+    dropCursor: dropDragCursor,
+  });
+
+  // The engines whose `init()` has finished. A running audio context does not
+  // say it: Tone's adapter throws on a play before its own `init()`.
+  const [initialised] = useState(() => new WeakSet<EditorEngine>());
+  /** When and where what plays was started, for a custom readout or playhead. */
+  const noteStart = (from: number) => {
+    playbackStartTimeRef.current = getAudioContextTime();
+    audioStartPositionRef.current = from;
+  };
+  /** Not when the app has played the engine again meanwhile: that play stays where it began. */
+  const place = (at: number) => {
+    const engine = engineRef.current;
+    if (engine && !engine.getState().isPlaying) engine.seek(at);
+  };
+  usePlayer(playerRef, {
+    position: () => engineRef.current?.getCurrentTime() ?? null,
+    facts() {
+      const engine = engineRef.current;
+      return {
+        isReady:
+          engine !== null &&
+          initialised.has(engine) &&
+          adapterRef.current?.audioContext.state === 'running',
+        canPlay: arrangement.canPlay,
+        isTakeRunning: holdsPlayhead(),
+        isLooping: isLoopEnabledRef.current,
+        selection: { start: selectionStartRef.current, end: selectionEndRef.current },
+      };
+    },
+    refusesPlay: refusePlayBeforeFirstReady,
+    async prepare() {
+      const engine = await nextEngine();
+      // Resumes the audio context, which needs a user's gesture (Tone's adapter
+      // does that once: its later `init()` does nothing).
+      await engine.init();
+      initialised.add(engine);
+    },
+    start: (from, end) => engineRef.current?.play(from, end),
+    move(to, end) {
+      engineRef.current?.seek(to);
+      engineRef.current?.setPlayEnd(end);
+      noteStart(to);
+    },
+    setEnd: (end) => engineRef.current?.setPlayEnd(end),
+    pause: () => engineRef.current?.pause(),
+    silence(at) {
+      try {
+        engineRef.current?.stop();
+      } finally {
+        place(at);
+      }
+    },
+    place,
+    endTakes: () => endTakes(arrangement),
+    readFrame() {
+      // The engine's time wraps at the loop's end. `getAudibleTime()` is what
+      // is heard: it holds at the start of a play until the first sound.
+      const time = getPlaybackTime();
+      const audible = engineRef.current?.getAudibleTime() ?? time;
+      return {
+        time,
+        visualTime: Number.isFinite(audible) ? Math.max(0, audible) : 0,
+        axis: axisRef.current,
+      };
+    },
+    refused(error) {
+      console.warn('[waveform-playlist] Playback failed:', error);
+      reportRefusedPlay(onPlayRefusedRef.current, error);
+    },
+  });
 
   // What a new engine is given and how the provider follows it. The hooks
   // own selection, loop, selected track, zoom and master volume (#826); an
@@ -667,720 +842,43 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     followersRef.current = {
       seed: (engine) => {
         engine.setSelection(selectionStartRef.current, selectionEndRef.current);
-        engine.setLoopRegion(loopStartRef.current, loopEndRef.current);
-        if (isLoopEnabledRef.current) engine.setLoopEnabled(true);
+        seedLoop(engine);
         engine.setMasterVolume(masterVolumeRef.current);
         if (selectedTrackIdRef.current) engine.selectTrack(selectedTrackIdRef.current);
+        // A new engine is at 0: its own play starts at the cursor.
+        const { cursor } = playback.getSnapshot();
+        if (cursor !== 0) engine.seek(cursor);
       },
       follow: (engine) => {
-        engine.on('stop', () => mirrorEngineStop(engine));
+        // What the app does with the engine itself (#1297), and the engine's own
+        // end of a play. A disposed engine says nothing.
+        engine.on('stop', (how) => playback.send({ type: 'engineStopped', ...how }));
+        engine.on('pause', () => playback.send({ type: 'enginePaused' }));
+        engine.on('play', () => {
+          // Exactly where it starts: the adapter's clock may have moved on.
+          const from = engine.getState().currentTime;
+          noteStart(from);
+          playback.send({ type: 'enginePlayed', from });
+        });
+        engine.on('adaptererror', (error) => reportAdapterError(onAdapterErrorRef.current, error));
       },
     };
   });
 
-  // Animation loop
-  const startAnimationLoop = useCallback(() => {
-    const updateTime = () => {
-      // Get current time from engine (auto-wraps at loop boundaries via Transport.seconds)
-      const time = getPlaybackTime();
-      currentTimeRef.current = time;
-
-      // Compute visual time once — all visual consumers use this same value.
-      // engine.getAudibleTime() subtracts outputLatency (hardware DAC delay)
-      // and adapter.lookAhead (Tone.js Transport runs ~100ms ahead of audible),
-      // holding at the play-start position during the pre-roll window. Native
-      // adapters report lookAhead 0, so this is a near no-op there.
-      const visualRaw = engineRef.current ? engineRef.current.getAudibleTime() : time;
-      const visualTime = Number.isFinite(visualRaw) ? Math.max(0, visualRaw) : 0;
-      visualTimeRef.current = visualTime;
-
-      // Drive registered per-frame callbacks BEFORE stop checks so the
-      // final frame renders at the correct stop position (not one frame behind).
-      const sr = sampleRateRef.current;
-      const spp = samplesPerPixelRef.current;
-      const frameData: FrameData = {
-        time,
-        visualTime,
-        sampleRate: sr,
-        samplesPerPixel: spp,
-      };
-      runFrameCallbacks(frameData);
-
-      // Annotations. The playing highlight follows the playhead; the
-      // selection is the user's and is not written here (#1080). Only a play
-      // of an annotation (`playAnnotation`) with continuous play off ends at
-      // an annotation's end: any other play is not cut at annotation
-      // boundaries. Continuous play is read on each frame, so switching it on
-      // takes that end away before the reschedule effect has run.
-      const playedAnnotationEnded = followAnnotations({
-        annotations: getAnnotations(),
-        lookup: annotationLookup,
-        time,
-        playingId: playingAnnotationIdRef.current,
-        endsWithId: continuousPlayRef.current ? null : playEndsWithAnnotationRef.current,
-        setPlayingAnnotationId,
-      });
-      if (playedAnnotationEnded) {
-        // Stop at the end of the annotation that was played and return the
-        // cursor to where playback started.
-        if (engineRef.current) {
-          engineRef.current.stop();
-        }
-        setIsPlaying(false);
-        setCurrentTimeRefs(playStartPositionRef.current);
-        setCurrentTime(playStartPositionRef.current);
-        annotationPlaybackStopped();
-        return;
-      }
-
-      // Automatic scroll: the shared visual time, so it lines up with the
-      // playhead. Also on an empty timeline (a first take): the view is drawn
-      // ahead of the playhead whatever the audio's length (#851).
-      if (isAutomaticScrollRef.current) {
-        // The cached list: an index loop makes nothing per frame.
-        const views = getScrollContainers();
-        for (let i = 0; i < views.length; i++) centrePlayhead(views[i], visualTime, sr, spp);
-      }
-
-      // Check if we've reached the playback end time (for selection playback)
-      if (playbackEndTimeRef.current !== null && time >= playbackEndTimeRef.current) {
-        // Stop playback at selection end (selection playback is separate from looping)
-        if (engineRef.current) {
-          engineRef.current.stop();
-        }
-        setIsPlaying(false);
-        // A play that ends by itself returns the cursor to where it began (the
-        // selection's start for the selection), the same as when the engine
-        // ends the play itself (see the stop mirror): which of the two notices
-        // the end first is a race on the Tone path, and they must not disagree.
-        const endCursor = playStartPositionRef.current;
-        setCurrentTimeRefs(endCursor);
-        setCurrentTime(endCursor);
-        playbackEndTimeRef.current = null; // Clear the end time
-        annotationPlaybackStopped();
-        return;
-      }
-
-      // Loop is handled natively by Tone.js Transport (Transport.loop/loopStart/loopEnd).
-      // Transport.seconds auto-wraps at loop boundaries, so getPlaybackTime() returns
-      // the correct position without manual detection here.
-
-      // No stop at the end of the audio: playback rolls on until Stop (#851).
-      startAnimationFrameLoop(updateTime);
-    };
-    startAnimationFrameLoop(updateTime);
-  }, [
-    setIsPlaying,
-    samplesPerPixelRef,
-    startAnimationFrameLoop,
-    getPlaybackTime,
-    setCurrentTimeRefs,
-    annotationLookup,
-    // Refs and stable functions from the shared provider hooks: they never
-    // change, and are listed because the linter cannot see that.
-    getAnnotations,
-    playingAnnotationIdRef,
-    setPlayingAnnotationId,
-    playEndsWithAnnotationRef,
-    annotationPlaybackStopped,
-    continuousPlayRef,
-    isAutomaticScrollRef,
-    getScrollContainers,
-    runFrameCallbacks,
-    engineRef,
-  ]);
-
-  const stopAnimationLoop = stopAnimationFrameLoop;
-
-  // Stops the engine for an immediate restart, without the stop mirror
-  // (`mirrorEngineStop`). The flag is reset in `finally`: a stop that throws
-  // (an adapter's stop or seek) would otherwise leave the mirror off for
-  // every later stop. The throw goes on to the caller, which ends the play as
-  // a refused one (`endRefusedPlay`).
-  const stopEngineForRestart = useCallback((engine: EditorEngine) => {
-    suppressEngineStopMirrorRef.current = true;
-    try {
-      engine.stop();
-    } finally {
-      suppressEngineStopMirrorRef.current = false;
-    }
-  }, []);
-
-  // A play the engine refused to start (its adapter threw): nothing plays,
-  // so nothing may still say it does. The transport shows stopped at once
-  // (also to a second call in the same tick: `isPlayingRef` is otherwise
-  // written only during render), the cursor state agrees with the time refs
-  // the play already moved, and no end or annotation of that play is kept
-  // (#827, #870). The warning and `onPlayRefused` come last, so a play the
-  // app starts from that callback is not ended by this one.
-  const endRefusedPlay = useCallback(
-    (err: unknown, position: number) => {
-      isPlayingRef.current = false;
-      setIsPlaying(false);
-      stopAnimationLoop();
-      playbackEndTimeRef.current = null;
-      isSelectionPlayRef.current = false;
-      setCurrentTime(position);
-      annotationPlaybackStopped();
-      console.warn('[waveform-playlist] Playback failed to start:', err);
-      reportRefusedPlay(onPlayRefusedRef.current, err);
-    },
-    [setIsPlaying, stopAnimationLoop, annotationPlaybackStopped]
-  );
-
-  // Two jobs, during playback only:
-  //  - restart the animation loop when playback starts and if its closure
-  //    changes, so the running loop always has current values (its
-  //    dependencies are stable today);
-  //  - when continuous play is switched ON, reschedule the audio without an end,
-  //    so it runs past the annotation it was bounded to.
-  // The reschedule is tied to that false -> true transition, not to the current
-  // value: this effect also runs when playback starts and when the loop is
-  // rebuilt, and with continuous play already on those used to stop and restart
-  // the audio as well (every Play started twice; a duration change restarted it).
-  //
-  // While the selection is what is playing, continuous play has no effect at
-  // all: the loop does not cut playback at annotation boundaries (see the loop)
-  // and switching the toggle reschedules nothing.
-  const prevContinuousPlayRef = useRef(continuousPlay);
-  useEffect(() => {
-    const continuousPlayTurnedOn =
-      continuousPlay && !prevContinuousPlayRef.current && !isSelectionPlayRef.current;
-    prevContinuousPlayRef.current = continuousPlay;
-
-    const reschedulePlayback = async () => {
-      if (isPlaying && animationFrameRef.current && engineRef.current) {
-        if (continuousPlayTurnedOn) {
-          const currentPos = currentTimeRef.current;
-
-          // Stop current playout (which may have duration limit + pause callback).
-          // Suppressed: this immediately restarts playback below — see
-          // suppressEngineStopMirrorRef declaration.
-          stopEngineForRestart(engineRef.current);
-          stopAnimationLoop();
-
-          const timeNow = getAudioContextTime();
-          playbackStartTimeRef.current = timeNow;
-          audioStartPositionRef.current = currentPos;
-
-          // What continuous play removes is the end of a play OF an
-          // annotation (and the loop's own end check with it, for the rest
-          // of this play). The ref says whether this is one: the annotation
-          // may have been moved or removed since, and its end is dropped all
-          // the same. Any other bounded play, such as a programmatic
-          // play(start, duration), keeps its end.
-          const boundedEnd = playbackEndTimeRef.current;
-          const endsWithAnnotation = playEndsWithAnnotationRef.current !== null;
-          playEndsWithAnnotationRef.current = null;
-          const endTime = endsWithAnnotation ? null : boundedEnd;
-          playbackEndTimeRef.current = endTime;
-          engineRef.current.play(currentPos, endTime ?? undefined);
-          startAnimationLoop();
-        } else {
-          // Nothing about the audio changed: only refresh the loop.
-          stopAnimationLoop();
-          startAnimationLoop();
-        }
-      }
-    };
-
-    // A refused restart (its stop or its play threw) ends as a refused play,
-    // where it would have restarted (#870).
-    reschedulePlayback().catch((err) => endRefusedPlay(err, currentTimeRef.current));
-  }, [
-    continuousPlay,
-    isPlaying,
-    startAnimationLoop,
-    stopAnimationLoop,
-    animationFrameRef,
-    getAudioContextTime,
-    annotationLookup,
-    getAnnotations,
-    playEndsWithAnnotationRef,
-    engineRef,
-    stopEngineForRestart,
-    endRefusedPlay,
-  ]);
-
-  // Start a play that waited for an engine: playback a rebuild interrupted, or a
-  // play() asked for while one was being built (#675). Runs when a freshly
-  // built engine is assigned (and when play() asks for another run).
-  useEffect(() => {
-    // engineRef is null while a rebuild is in flight — the pending play
-    // stays queued until the run triggered by engineEpoch.
-    const engine = engineRef.current;
-    const request = pendingResumeRef.current;
-    if (!request || !engine) return;
-    // Set once the request is taken off the slot, just before engine.play().
-    let started = false;
-
-    const resumePlayback = async () => {
-      if (!audioInitializedRef.current) {
-        // The request STAYS in the slot across this await, so whatever
-        // happens meanwhile is unambiguous: stop()/pause()/a newer play()
-        // replace or clear it, and if the engine is replaced, the new
-        // engine's own run of this effect finds it still waiting.
-        await engine.init();
-        if (engineRef.current !== engine || pendingResumeRef.current !== request) {
-          return;
-        }
-        audioInitializedRef.current = true;
-      }
-
-      // Read the request only now: setSelection may have re-pointed it (in
-      // place, keeping its identity) while init() was pending.
-      const { position, endTime } = request;
-      playbackStartTimeRef.current = getAudioContextTime();
-      audioStartPositionRef.current = position;
-
-      pendingResumeRef.current = null;
-      started = true;
-      engine.play(position, endTime);
-      setIsPlaying(true);
-      startAnimationLoop();
-    };
-
-    resumePlayback().catch((err) => {
-      // A refusal is this request's only while it is still the one waiting
-      // (or was just started) on the current engine: after a Stop, a newer
-      // play or a newer engine took over, the refusal changes nothing.
-      const ours =
-        engineRef.current === engine && (started || pendingResumeRef.current === request);
-      if (!ours) {
-        console.warn('[waveform-playlist] Playback failed to start on a replaced request:', err);
-        return;
-      }
-      // Ended as a refused play (#870), and taken off the slot: left there,
-      // the next rebuild would start it with no Play pressed.
-      pendingResumeRef.current = null;
-      endRefusedPlay(err, request.position);
-    });
-  }, [
-    setIsPlaying,
-    engineEpoch,
-    startAnimationLoop,
-    getAudioContextTime,
-    engineRef,
-    pendingResumeRef,
-    audioInitializedRef,
-    endRefusedPlay,
-  ]);
-
-  // Playback controls
-  // `endsWithAnnotationId`: the annotation this play is a play OF, which
-  // only `playAnnotation` passes.
-  const startPlay = useCallback(
-    async (
-      startTime: number | undefined,
-      playDuration: number | undefined,
-      endsWithAnnotationId: string | null
-    ) => {
-      // Before the first ready of this mount nothing plays and nothing is
-      // queued (#812): no ref, no request id, no pending resume is touched.
-      if (refusePlayBeforeFirstReady()) return;
-      const actualStartTime = startTime ?? currentTimeRef.current;
-      // A start that is not a finite time, or a length that leaves the end
-      // NaN, plays nothing and changes nothing (#954). The computed values
-      // are tested: from plain JavaScript an argument can be anything.
-      if (!Number.isFinite(actualStartTime)) return;
-      if (playDuration !== undefined && Number.isNaN(actualStartTime + playDuration)) return;
-      // An open-ended play from the cursor (the Play button, Space, `play()`)
-      // while a play of an annotation is paused carries on with that play:
-      // it still ends at the annotation's end (maintainer, #1080). A Stop, a
-      // seek or a cursor move has cleared the flag, and a play from another
-      // position or with a length of its own is a plain play.
-      const wasPaused = annotationPlayPausedRef.current;
-      annotationPlayPausedRef.current = false;
-      const pausedId =
-        wasPaused &&
-        playDuration === undefined &&
-        actualStartTime === currentTimeRef.current &&
-        !continuousPlayRef.current
-          ? playEndsWithAnnotationRef.current
-          : null;
-      const pausedAnnotation =
-        pausedId !== null ? annotationLookup.byId(getAnnotations(), pausedId) : undefined;
-      const resumesAnnotation =
-        pausedAnnotation !== undefined &&
-        actualStartTime >= pausedAnnotation.start &&
-        actualStartTime < pausedAnnotation.end;
-      playEndsWithAnnotationRef.current = resumesAnnotation ? pausedId : endsWithAnnotationId;
-      const endTime = resumesAnnotation
-        ? pausedAnnotation.end
-        : playDuration !== undefined
-          ? actualStartTime + playDuration
-          : undefined;
-
-      // Is this the highlighted selection being played?
-      const selectionStartNow = selectionStartRef.current;
-      const selectionEndNow = selectionEndRef.current;
-      // It may start inside the selection (resuming after a pause) but always
-      // runs to the selection's end.
-      isSelectionPlayRef.current =
-        !resumesAnnotation &&
-        endTime !== undefined &&
-        selectionEndNow > selectionStartNow &&
-        actualStartTime >= selectionStartNow - 1e-6 &&
-        actualStartTime < selectionEndNow &&
-        Math.abs(endTime - selectionEndNow) < 1e-6;
-      // Where a Stop (or the play finishing) returns the cursor. For the
-      // selection that is its start even when this play resumed part-way in:
-      // otherwise the cursor would land back inside the selection and every
-      // later Play would repeat only the tail.
-      // A resumed play of an annotation is the same play: where it began stays.
-      const playStartPosition = isSelectionPlayRef.current
-        ? selectionStartNow
-        : resumesAnnotation
-          ? playStartPositionRef.current
-          : actualStartTime;
-      const requestId = ++playRequestIdRef.current;
-
-      const engine = engineRef.current;
-      if (!engine) {
-        // The engine is being built. Queue the play: the
-        // resume effect starts it when the new engine is assigned. isPlaying
-        // stays false until audio actually starts (#675).
-        if (engineBuildInFlightRef.current) {
-          playStartPositionRef.current = playStartPosition;
-          setCurrentTimeRefs(actualStartTime);
-          playbackEndTimeRef.current = endTime ?? null;
-          pendingResumeRef.current = { position: actualStartTime, endTime };
-        }
-        return;
-      }
-      // A direct play supersedes anything queued for a rebuild.
-      pendingResumeRef.current = null;
-
-      playStartPositionRef.current = playStartPosition;
-
-      // Update currentTimeRef to match the actual start position
-      // This ensures the animation loop starts from the correct position
-      setCurrentTimeRefs(actualStartTime);
-
-      // Stop existing playback and animation loop before restarting.
-      // engine.stop() resets engine._currentTime to _playStartPosition (could be 0)
-      // and sets _isPlaying=false. AnimatedPlayhead's RAF may fire during this
-      // window and call engine.getCurrentTime() which would return 0.
-      // The seek() immediately sets _currentTime to the intended start position,
-      // preventing the cursor flash.
-      // Suppressed: seek()+play() below immediately re-establish the correct
-      // position — see suppressEngineStopMirrorRef declaration.
-      try {
-        stopEngineForRestart(engine);
-        engine.seek(actualStartTime);
-      } catch (err) {
-        endRefusedPlay(err, actualStartTime);
-        return;
-      }
-      stopAnimationLoop();
-
-      // Record timing for accurate position tracking using the adapter's AudioContext
-      const startTimeNow = getAudioContextTime();
-      playbackStartTimeRef.current = startTimeNow;
-      audioStartPositionRef.current = actualStartTime;
-
-      // Set playback end time if playing with duration (e.g., selection playback)
-      playbackEndTimeRef.current = endTime ?? null;
-
-      // Don't set up playback complete callback for annotations
-      // The animation loop handles stopping at annotation boundaries
-      // This avoids callback timing issues when switching between annotations
-
-      // Ensure AudioContext is resumed (requires user gesture, no-op after first call).
-      // Guarded by ref so subsequent plays skip the await entirely.
-      if (!audioInitializedRef.current) {
-        // A refused init() is judged as a finished one is, below: an obsolete
-        // request ends with a warning only, one whose engine was replaced goes to
-        // the replacement (a disposed engine may refuse for that reason
-        // alone), and only then is it this play's refusal.
-        let initError: { cause: unknown } | null = null;
-        try {
-          await engine.init();
-        } catch (err) {
-          initError = { cause: err };
-        }
-        if (playRequestIdRef.current !== requestId) {
-          // stop(), pause() or a newer play() happened while init() was
-          // pending. This request is obsolete — starting it now would play
-          // after the user's Stop, or over their newer request.
-          if (initError) {
-            console.warn(
-              '[waveform-playlist] Playback failed to start on a replaced request:',
-              initError.cause
-            );
-          }
-          return;
-        }
-        if (engineRef.current !== engine) {
-          // A rebuild disposed this engine while init() was pending. Hand the
-          // play to its replacement instead of starting a dead engine — if
-          // there is one: after a failed build nothing is coming, and a
-          // stranded request would fire on some later, unrelated rebuild.
-          if (engineRef.current) {
-            pendingResumeRef.current = { position: actualStartTime, endTime };
-            // Already assigned, so its epoch run has passed — ask for another.
-            bumpEngineEpoch();
-          } else if (engineBuildInFlightRef.current) {
-            pendingResumeRef.current = { position: actualStartTime, endTime };
-          }
-          return;
-        }
-        if (initError) {
-          endRefusedPlay(initError.cause, actualStartTime);
-          return;
-        }
-        audioInitializedRef.current = true;
-      }
-
-      try {
-        engine.play(actualStartTime, endTime);
-      } catch (err) {
-        // The engine.stop() above is suppressed (the mirror would otherwise
-        // clear the flag before the seek that follows it), so nothing else
-        // turns isPlaying off on this path: a restart that throws — a seek
-        // or an annotation click while playing — would leave the transport
-        // showing playback that is not running (#827).
-        endRefusedPlay(err, actualStartTime);
-        return;
-      }
-      setIsPlaying(true);
-      startAnimationLoop();
-    },
-    [
-      setIsPlaying,
-      stopEngineForRestart,
-      playEndsWithAnnotationRef,
-      annotationPlayPausedRef,
-      continuousPlayRef,
-      annotationLookup,
-      getAnnotations,
-      startAnimationLoop,
-      stopAnimationLoop,
-      setCurrentTimeRefs,
-      getAudioContextTime,
-      selectionStartRef,
-      selectionEndRef,
-      engineRef,
-      engineBuildInFlightRef,
-      pendingResumeRef,
-      audioInitializedRef,
-      bumpEngineEpoch,
-      refusePlayBeforeFirstReady,
-      endRefusedPlay,
-    ]
-  );
-
-  const play = useCallback(
-    (startTime?: number, playDuration?: number) => startPlay(startTime, playDuration, null),
-    [startPlay]
-  );
-
-  const pause = useCallback(() => {
-    // Cancels a play queued behind an engine rebuild or parked in init().
-    pendingResumeRef.current = null;
-    playRequestIdRef.current += 1;
-
-    // With no engine (a rebuild is in flight) there is nothing to pause, but
-    // the UI state must still change: playback that was running when the
-    // rebuild began leaves isPlaying true until its resume, which was just
-    // cancelled. Hold the cursor where it is.
-    const engine = engineRef.current;
-    // While the engine plays, its clock is the position (it wraps at loop
-    // boundaries). Otherwise the cursor is: a click or a seekTo while stopped
-    // moves only the cursor, and every path that stops, pauses or seeks the
-    // engine writes the cursor too (#1086).
-    const pauseTime = engine?.getState().isPlaying ? getPlaybackTime() : currentTimeRef.current;
-
-    // A play of an annotation that is running is paused here: Play from the
-    // cursor carries on with it. A pause while already paused changes nothing.
-    if (isPlayingRef.current && playEndsWithAnnotationRef.current !== null) {
-      annotationPlayPausedRef.current = true;
-    }
-
-    engine?.pause();
-    markPaused();
-    stopAnimationLoop();
-
-    // Update to the calculated pause position
-    setCurrentTimeRefs(pauseTime);
-    setCurrentTime(pauseTime);
-  }, [
-    markPaused,
-    stopAnimationLoop,
-    getPlaybackTime,
-    setCurrentTimeRefs,
-    engineRef,
-    pendingResumeRef,
-    annotationPlayPausedRef,
-    playEndsWithAnnotationRef,
-  ]);
-
-  const stop = useCallback(() => {
-    // Cancels a play queued behind an engine rebuild or parked in init().
-    pendingResumeRef.current = null;
-    playRequestIdRef.current += 1;
-
-    // No engine while a rebuild is in flight — the UI state still resets
-    // (see pause()).
-    // The engine's 'stop' reaches the stop mirror, which moves the engine to
-    // where the play began (the engine itself rewinds to where ITS play
-    // began: the resume point for a play resumed part-way).
-    engineRef.current?.stop();
-    setIsPlaying(false);
-    stopAnimationLoop();
-
-    // Return cursor to where playback started (Audacity-style)
-    setCurrentTimeRefs(playStartPositionRef.current);
-    setCurrentTime(playStartPositionRef.current);
-    // The selection stays: it is the user's (#1080).
-    annotationPlaybackStopped();
-  }, [
-    setIsPlaying,
-    stopAnimationLoop,
-    annotationPlaybackStopped,
-    setCurrentTimeRefs,
-    engineRef,
-    pendingResumeRef,
-  ]);
-
-  // Seek to a specific time - works whether playing or stopped
-  const seekTo = useCallback(
-    (time: number) => {
-      // The timeline has no end (#851): any finite time from 0 on is a
-      // position, past the audio included. A time that is not a finite
-      // number (NaN, an infinity, or `undefined` from plain JavaScript)
-      // changes nothing, as `<daw-editor>.seekTo` (#954).
-      if (!Number.isFinite(time)) return;
-      const clampedTime = Math.max(0, time);
-
-      // Update the current time state
-      setCurrentTimeRefs(clampedTime);
-      setCurrentTime(clampedTime);
-      // A seek ends a paused play of an annotation (a running one is
-      // restarted below as a plain play).
-      annotationPlayPausedRef.current = false;
-
-      // If currently playing, restart at the new position. play() handles
-      // stop+seek+restart internally, and with the engine mid-rebuild it
-      // re-points the play that is waiting for the new engine (#688: the
-      // transport buttons are `seekTo` only, and used to do this themselves).
-      if (isPlayingRef.current) {
-        play(clampedTime);
-      } else if (pendingResumeRef.current === null) {
-        // Stopped or paused: the cursor was moved here, so a later Stop
-        // leaves it here (#726), as a click does (setSelection). A play
-        // queued behind an engine rebuild keeps its own start.
-        playStartPositionRef.current = clampedTime;
-      }
-    },
-    [play, setCurrentTimeRefs, annotationPlayPausedRef, pendingResumeRef]
-  );
-
-  // Selection — wraps hook setter with playback side-effects (provider concern).
   const setSelection = useCallback(
     (requestedStart: number, requestedEnd: number) => {
-      // The pair as the selection state stored it: in order, each 0 or
-      // later. The cursor, the play-start position and what plays are taken
-      // from it, never from the arguments, so they agree with the highlight
-      // also for a reversed pair (a start typed after the end, #825). A
-      // refused pair (a NaN time) changes nothing, playback included.
+      // The cursor goes to a new selection, so there is none during a take.
+      if (holdsPlayhead()) return;
+      // The pair as it was stored (in order, each 0 or later), never the
+      // arguments: what plays agrees with the highlight (#825). A refused pair
+      // changes nothing.
       const stored = setSelectionEngine(requestedStart, requestedEnd);
       if (stored === null) return;
-      const { start, end } = stored;
-      setCurrentTimeRefs(start);
-      setCurrentTime(start);
-
-      // What playback does from here, if it is running or queued. A new
-      // highlighted range is played start to end, as the Play button would
-      // (looping on: open-ended, the transport's loop handles the bounds). A
-      // plain cursor move carries on open-ended from the new position.
-      const playsRange = end > start && !isLoopEnabledRef.current;
-      const endTime = playsRange ? end : undefined;
-
-      // Whatever bounded play was running or queued (a selection, an
-      // annotation) is over, so nothing of it may outlive it. Its end stopped
-      // playback at once when the new position was past it; the annotation
-      // it ended with did the same through the loop's stop-at-annotation-end;
-      // and its play-start position is where a later Stop would have
-      // returned the cursor. The selected annotation is not part of a play
-      // and stays.
-      const replaceBoundedPlay = () => {
-        playbackEndTimeRef.current = endTime ?? null;
-        isSelectionPlayRef.current = playsRange;
-        playStartPositionRef.current = start;
-        playEndsWithAnnotationRef.current = null;
-      };
-
-      // A play queued behind an engine rebuild follows the selection too. The
-      // request is changed IN PLACE: a resume parked in init() recognises its
-      // request by identity, and a new object would strand it (#675, rule 4).
-      const queued = pendingResumeRef.current;
-      if (queued) {
-        // The queued play will start it; restarting the engine here as well
-        // would start it twice.
-        queued.position = start;
-        queued.endTime = endTime;
-        replaceBoundedPlay();
-        return;
-      }
-
-      if (!isPlayingRef.current) {
-        // Nothing is playing: whatever play ended earlier no longer says
-        // anything about this position. Without this, Stop (Escape) pressed
-        // while stopped sent the cursor back to an old play's start.
-        isSelectionPlayRef.current = false;
-        playStartPositionRef.current = start;
-        // A paused play of an annotation is over too: the next Play is plain.
-        annotationPlayPausedRef.current = false;
-        return;
-      }
-
-      if (engineRef.current) {
-        // Stop + seek before restarting playback from selection start.
-        // engine.stop() resets _currentTime and _isPlaying, creating a window
-        // where getCurrentTime() returns wrong value. seek() immediately
-        // corrects _currentTime so any RAF firing in between reads the
-        // intended position. engine.play() then restarts everything.
-        // Suppressed: seek()+play() below immediately re-establish the correct
-        // position — see suppressEngineStopMirrorRef declaration. Unguarded,
-        // the mirror would also flip isPlaying to false with nothing here to
-        // set it back true (isPlaying was already true on entry to this branch).
-        // The new play's start first: a refused stop or play ends it, and a
-        // later Stop returns to where it began, not to the play it replaced.
-        replaceBoundedPlay();
-        try {
-          stopEngineForRestart(engineRef.current);
-          engineRef.current.seek(start);
-        } catch (err) {
-          endRefusedPlay(err, start);
-          return;
-        }
-        // This is a new play: say when and where it started, as `play()` does.
-        // `useEngineRefs()` hands these two to consumers (a custom readout or
-        // playhead), and until 2026-11 they kept describing the play this one
-        // replaced.
-        playbackStartTimeRef.current = getAudioContextTime();
-        audioStartPositionRef.current = start;
-        try {
-          engineRef.current.play(start, endTime);
-        } catch (err) {
-          // The stop above is suppressed, as in startPlay (#870).
-          endRefusedPlay(err, start);
-        }
-      }
+      endDragHold();
+      playback.send({ type: 'select', ...stored });
+      dropDragCursor();
     },
-    [
-      stopEngineForRestart,
-      setSelectionEngine,
-      annotationPlayPausedRef,
-      setCurrentTimeRefs,
-      isLoopEnabledRef,
-      playEndsWithAnnotationRef,
-      getAudioContextTime,
-      engineRef,
-      pendingResumeRef,
-      endRefusedPlay,
-    ]
+    [holdsPlayhead, setSelectionEngine, endDragHold, playback, dropDragCursor]
   );
 
   // Context values, grouped by how often their fields change (#768). A
@@ -1388,15 +886,15 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // change when it does: a component that reads `sampleRate` must not render
   // on every step of a volume slider.
 
-  // Changes on play, pause and stop, and at the first ready (`canPlay`). Not
+  // Changes when a play is asked for, on play, pause and stop, and at the first ready (`canPlay`). Not
   // on a seek: the resting cursor position has its own context (#740).
   const isPlayingValue: IsPlayingContextValue = useMemo(
-    () => ({ isPlaying, canPlay }),
-    [isPlaying, canPlay]
+    () => ({ isPlaying, isStarting, canPlay }),
+    [isPlaying, isStarting, canPlay]
   );
   const playbackPhaseValue: PlaybackPhaseContextValue = useMemo(
-    () => ({ phase: playbackPhase }),
-    [playbackPhase]
+    () => ({ phase: playbackPhase, isTakeRunning }),
+    [playbackPhase, isTakeRunning]
   );
 
   // Refs and stable functions: these two values never change. The first is
@@ -1442,6 +940,11 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     [selectedTrackId]
   );
 
+  const selectedClipIdValue: SelectedClipIdContextValue = useMemo(
+    () => ({ selectedClipId }),
+    [selectedClipId]
+  );
+
   const { canUndo, canRedo } = view;
   const undoRedoValue: UndoRedoContextValue = useMemo(
     () => ({ canUndo, canRedo }),
@@ -1459,44 +962,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // every seek and on every pointer move of a leftward selection drag; the
   // playing annotation changes at every annotation boundary during playback.
   const currentTimeValue: CurrentTimeContextValue = useMemo(() => ({ currentTime }), [currentTime]);
-
-  const setCurrentTimeControl = useCallback(
-    (time: number) => {
-      // A cursor move ends a paused play of an annotation.
-      annotationPlayPausedRef.current = false;
-      setCurrentTimeRefs(time);
-      setCurrentTime(time);
-    },
-    [setCurrentTimeRefs, annotationPlayPausedRef]
-  );
-
-  // What a click on an annotation does (#686). A play of the annotation's
-  // length, so the audio ends on the sample; with continuous play on, an
-  // open-ended one. Continuous play is read when the click happens, so the
-  // function never changes.
-  const playAnnotation = useCallback(
-    (annotation: AnnotationData) => {
-      // Before the first ready the click does nothing, highlight included.
-      if (refusePlayBeforeFirstReady()) return;
-      setActiveAnnotationId(annotation.id);
-      const endsWithAnnotation = !continuousPlayRef.current;
-      const playDuration = endsWithAnnotation ? annotation.end - annotation.start : undefined;
-      const started = startPlay(
-        annotation.start,
-        playDuration,
-        endsWithAnnotation ? annotation.id : null
-      );
-      started.catch((err) => {
-        console.warn(
-          '[waveform-playlist] Failed to start playback for annotation ' +
-            annotation.id +
-            ': ' +
-            String(err)
-        );
-      });
-    },
-    [startPlay, setActiveAnnotationId, continuousPlayRef, refusePlayBeforeFirstReady]
-  );
 
   // The actions both providers have (#688). Changes only with the
   // `annotationStore` prop.
@@ -1545,8 +1010,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   // of the `zoomLevels` prop (`zoom.zoomIn` and `zoom.zoomOut` read them).
   const editorControlsValue: EditorControlsContextValue = useMemo(
     () => ({
-      setCurrentTime: setCurrentTimeControl,
-
       // Track controls (the arrangement's mix and order)
       setTrackMute: editing.setTrackMute,
       setTrackSolo: editing.setTrackSolo,
@@ -1556,6 +1019,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       reorderTrack: editing.reorderTrack,
       setTrackDragPreview,
       setSelectedTrackId: setSelectedTrackIdControl,
+      setSelectedClipId,
 
       // Zoom
       zoomIn: zoom.zoomIn,
@@ -1573,12 +1037,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       // Undo/redo (the arrangement's history)
       undo: editing.undo,
       redo: editing.redo,
-
-      // Recording
-      setRecordingActive: editing.setRecordingActive,
     }),
     [
-      setCurrentTimeControl,
       editing.setTrackMute,
       editing.setTrackSolo,
       editing.setTrackVolume,
@@ -1587,6 +1047,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       editing.reorderTrack,
       setTrackDragPreview,
       setSelectedTrackIdControl,
+      setSelectedClipId,
       zoom.zoomIn,
       zoom.zoomOut,
       setMasterVolume,
@@ -1596,7 +1057,6 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       clearLoopRegion,
       editing.undo,
       editing.redo,
-      editing.setRecordingActive,
     ]
   );
 
@@ -1650,71 +1110,129 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
       <DevicePixelRatioProvider>
         <PlaybackRateContext value={BLOCKED}>
           <MediaElementTrackContext value={BLOCKED}>
-            <ArrangementContext value={arrangement}>
-              <PlaybackRefsContext value={refsValue}>
-                <EngineRefsContext value={engineRefsValue}>
-                  <DragGuardContext value={dragGuard}>
-                    <TrimPreviewContext value={trimPreview}>
-                      <TrimPreviewPeaksContext value={trimPreviewPeaks}>
-                        <PlaybackControlsContext value={controlsValue}>
-                          <EditorControlsContext value={editorControlsValue}>
-                            <AudioSettingsContext value={viewValue}>
-                              <DisplaySettingsContext value={settingsValue}>
-                                <ZoomContext value={zoomValue}>
-                                  <UndoRedoContext value={undoRedoValue}>
-                                    <SelectedTrackIdContext value={selectedTrackIdValue}>
-                                      <SelectedRowContext value={selectedTrackIdValue}>
-                                        <LoopContext value={loopValue}>
-                                          <AnnotationOptionsContext value={annotationOptionsValue}>
-                                            <AnnotationsContext value={annotationsValue}>
-                                              <IsPlayingContext value={isPlayingValue}>
-                                                <PlaybackPhaseContext value={playbackPhaseValue}>
-                                                  <ActiveAnnotationContext
-                                                    value={activeAnnotationValue}
-                                                  >
-                                                    <AnnotationTabStopContext
-                                                      value={annotationTabStopValue}
-                                                    >
-                                                      <CurrentTimeContext value={currentTimeValue}>
-                                                        <SelectionContext value={selectionValue}>
-                                                          <TrackReorderPreviewContext
-                                                            value={reorderPreviewValue}
+            <MusicalTimeContext value={musicalTime}>
+              <SongTempoContext value={songTempo}>
+                <ArrangementContext value={arrangement}>
+                  <AnnouncerContext value={announcer}>
+                    <PlaybackRefsContext value={refsValue}>
+                      <EngineRefsContext value={engineRefsValue}>
+                        <PlayoutAdapterContext value={adapterSource}>
+                          <SelectionDragContext value={selectionDragTarget}>
+                            <DragGuardContext value={dragGuard}>
+                              <ScrollHoldContext value={scrollHold}>
+                                <TrackUseContext value={trackUse}>
+                                  <ClipListContext value={clipListWiring}>
+                                    <TrimPreviewContext value={trimPreview}>
+                                      <TrimPreviewPeaksContext value={trimPreviewPeaks}>
+                                        <PeaksOptionsContext value={view.peaksOptions}>
+                                          <PlaybackControlsContext value={controlsValue}>
+                                            <EditorControlsContext value={editorControlsValue}>
+                                              <AudioSettingsContext value={viewValue}>
+                                                <DisplaySettingsContext value={settingsValue}>
+                                                  <ZoomContext value={zoomValue}>
+                                                    <TimelineAxisContext value={axis}>
+                                                      <UndoRedoContext value={undoRedoValue}>
+                                                        <SelectedTrackIdContext
+                                                          value={selectedTrackIdValue}
+                                                        >
+                                                          <SelectedClipIdContext
+                                                            value={selectedClipIdValue}
                                                           >
-                                                            <MixerContext value={mixerValue}>
-                                                              <TimelineContext
-                                                                value={timelineValue}
-                                                              >
-                                                                <RecordingTrackContext
-                                                                  value={editing.recordingTrack}
+                                                            <SelectedRowContext
+                                                              value={selectedTrackIdValue}
+                                                            >
+                                                              <LoopContext value={loopValue}>
+                                                                <AnnotationOptionsContext
+                                                                  value={annotationOptionsValue}
                                                                 >
-                                                                  {children}
-                                                                </RecordingTrackContext>
-                                                              </TimelineContext>
-                                                            </MixerContext>
-                                                          </TrackReorderPreviewContext>
-                                                        </SelectionContext>
-                                                      </CurrentTimeContext>
-                                                    </AnnotationTabStopContext>
-                                                  </ActiveAnnotationContext>
-                                                </PlaybackPhaseContext>
-                                              </IsPlayingContext>
-                                            </AnnotationsContext>
-                                          </AnnotationOptionsContext>
-                                        </LoopContext>
-                                      </SelectedRowContext>
-                                    </SelectedTrackIdContext>
-                                  </UndoRedoContext>
-                                </ZoomContext>
-                              </DisplaySettingsContext>
-                            </AudioSettingsContext>
-                          </EditorControlsContext>
-                        </PlaybackControlsContext>
-                      </TrimPreviewPeaksContext>
-                    </TrimPreviewContext>
-                  </DragGuardContext>
-                </EngineRefsContext>
-              </PlaybackRefsContext>
-            </ArrangementContext>
+                                                                  <AnnotationsContext
+                                                                    value={annotationsValue}
+                                                                  >
+                                                                    <IsPlayingContext
+                                                                      value={isPlayingValue}
+                                                                    >
+                                                                      <PlaybackPhaseContext
+                                                                        value={playbackPhaseValue}
+                                                                      >
+                                                                        <ActiveAnnotationContext
+                                                                          value={
+                                                                            activeAnnotationValue
+                                                                          }
+                                                                        >
+                                                                          <AnnotationTabStopContext
+                                                                            value={
+                                                                              annotationTabStopValue
+                                                                            }
+                                                                          >
+                                                                            <CurrentTimeContext
+                                                                              value={
+                                                                                currentTimeValue
+                                                                              }
+                                                                            >
+                                                                              <SelectionContext
+                                                                                value={
+                                                                                  selectionValue
+                                                                                }
+                                                                              >
+                                                                                <TrackReorderPreviewContext
+                                                                                  value={
+                                                                                    reorderPreviewValue
+                                                                                  }
+                                                                                >
+                                                                                  <MixerContext
+                                                                                    value={
+                                                                                      mixerValue
+                                                                                    }
+                                                                                  >
+                                                                                    <TimelineContext
+                                                                                      value={
+                                                                                        timelineValue
+                                                                                      }
+                                                                                    >
+                                                                                      <RecordingTrackContext
+                                                                                        value={
+                                                                                          editing.recordingTrack
+                                                                                        }
+                                                                                      >
+                                                                                        {children}
+                                                                                      </RecordingTrackContext>
+                                                                                    </TimelineContext>
+                                                                                  </MixerContext>
+                                                                                </TrackReorderPreviewContext>
+                                                                              </SelectionContext>
+                                                                            </CurrentTimeContext>
+                                                                          </AnnotationTabStopContext>
+                                                                        </ActiveAnnotationContext>
+                                                                      </PlaybackPhaseContext>
+                                                                    </IsPlayingContext>
+                                                                  </AnnotationsContext>
+                                                                </AnnotationOptionsContext>
+                                                              </LoopContext>
+                                                            </SelectedRowContext>
+                                                          </SelectedClipIdContext>
+                                                        </SelectedTrackIdContext>
+                                                      </UndoRedoContext>
+                                                    </TimelineAxisContext>
+                                                  </ZoomContext>
+                                                </DisplaySettingsContext>
+                                              </AudioSettingsContext>
+                                            </EditorControlsContext>
+                                          </PlaybackControlsContext>
+                                        </PeaksOptionsContext>
+                                      </TrimPreviewPeaksContext>
+                                    </TrimPreviewContext>
+                                  </ClipListContext>
+                                </TrackUseContext>
+                              </ScrollHoldContext>
+                            </DragGuardContext>
+                          </SelectionDragContext>
+                        </PlayoutAdapterContext>
+                      </EngineRefsContext>
+                    </PlaybackRefsContext>
+                  </AnnouncerContext>
+                </ArrangementContext>
+              </SongTempoContext>
+            </MusicalTimeContext>
           </MediaElementTrackContext>
         </PlaybackRateContext>
       </DevicePixelRatioProvider>

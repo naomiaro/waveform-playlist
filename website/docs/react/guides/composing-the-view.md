@@ -14,7 +14,7 @@ Three compositions are ready-made. Use one when it fits, and write your own when
 | Component                  | Provider               | Is                                                                                                                                                                 |
 | -------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `<Waveform />`             | `WebAudioProvider`     | timescale, loop region, track controls (a 200 px column), tracks, annotation boxes, selection, playhead; the annotation text list below when there are annotations |
-| `<WaveformEditor />`       | `WebAudioProvider`     | `<Waveform />` with clip headers and fade curves                                                                                                                   |
+| `<WaveformEditor />`       | `WebAudioProvider`     | `<Waveform />` with clip headers and fade curves, and the [clip panel](./editing-clips.md#the-clip-panel) below while clips can be dragged                         |
 | `<MediaElementWaveform />` | `MediaElementProvider` | timescale, the one track, annotation boxes, selection, playhead; the annotation text list below when there are annotations                                         |
 
 They take `className` only: nothing about what is drawn, no option of a part, and no row height or bar style (those are [view options](#view-options)). See the [Components reference](/docs/react/api/components#the-view-roots-parts-and-ready-made-compositions) for the props.
@@ -33,12 +33,12 @@ const createAdapter = useToneAdapter();
 
 | Part                       | Draws                                                        | Options                                                                                                                                   | Provider               |
 | -------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `WaveformRoot`             | the frame: the scrolling area and the places the parts go to | `className`                                                                                                                               | `WebAudioProvider`     |
+| `WaveformRoot`             | the frame: the scrolling area and the places the parts go to | `className`, `aria-label` (the spoken name of the view, default `Audio editor`), `aria-labelledby` (the id of an element that names it)   | `WebAudioProvider`     |
 | `MediaElementWaveformRoot` | the same for the MediaElement player                         | `className`                                                                                                                               | `MediaElementProvider` |
 | `WaveformTimescale`        | the time ruler, in a strip above the tracks                  | `renderTick`, `labelCharWidth` (pixels per label character, for labels `renderTick` draws in another size), `height` (pixels, default 30) | either                 |
 | `WaveformLoopRegion`       | the draggable loop region, in the same strip                 | none                                                                                                                                      | `WebAudioProvider`     |
 | `WaveformTrackControls`    | the column of track controls, left of the scrolling area     | `width` (pixels, default 200); children: the control panel of one track                                                                   | `WebAudioProvider`     |
-| `WaveformTracks`           | the track rows with their clips                              | `gainScaled`; children: the four below                                                                                                    | either                 |
+| `WaveformTracks`           | the track rows with their clips                              | `gainScaled`, `clipLabel` (the spoken name of the list of clips); children: the four below                                                | either                 |
 | `WaveformClipHeaders`      | a header on every clip                                       | none                                                                                                                                      | either                 |
 | `WaveformFades`            | each clip's fade-in and fade-out curves                      | none                                                                                                                                      | either                 |
 | `WaveformGrid`             | the timeline grid under the track rows                       | none                                                                                                                                      | `WebAudioProvider`     |
@@ -48,6 +48,8 @@ const createAdapter = useToneAdapter();
 | `WaveformPlayhead`         | the playhead                                                 | `renderPlayhead`                                                                                                                          | either                 |
 
 `WaveformTimescale`, `WaveformTracks`, `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformAnnotationBoxes`, `WaveformSelection` and `WaveformPlayhead` are exported from `@waveform-playlist/browser`. `WaveformRoot`, `WaveformLoopRegion`, `WaveformTrackControls` and `WaveformRecordingPreview` are exported from `@waveform-playlist/browser/web-audio`, and `MediaElementWaveformRoot` from `@waveform-playlist/browser/media-element`.
+
+`<ClipControls>` is not a part: it is the [panel of the selected clip](./editing-clips.md#the-clip-panel), placed anywhere under the `ClipInteractionProvider`, usually below the root.
 
 `<AnnotationList>` is not a part: it is the annotation text list, rendered anywhere under either provider, usually below the root. Its options are `height`, `actions`, `scrollActivePosition`, `scrollActiveContainer` and a function child that draws a row. See the [Annotations guide](/docs/react/guides/annotations#the-two-components).
 
@@ -175,8 +177,8 @@ What each part does when it is there:
 - **`WaveformTrackControls`** makes the controls column exist. Without it there is no column. Its `width` (a positive number, 200 by default) is read by the root from the element; with `0`, a negative number or `NaN` no column is drawn and a development warning says so.
 - The children of **`WaveformTrackControls`** are the control panel of one track; the part renders them once per track. Without children it draws `<DefaultTrackControls />`. See [The Panel of a Track](#the-panel-of-a-track).
 - **`WaveformClipHeaders`** adds a header to every clip and to the height of every row. Inside a `ClipInteractionProvider` the header is what a clip is dragged by, and the trim handles come with it.
-- **`WaveformPlayhead`** is shown while playing, and at rest when no range is selected.
-- **`WaveformGrid`** draws the timeline grid under the track rows, at the ticks of the ruler the view draws (whether or not `<WaveformTimescale>` is rendered): in time mode a line at every tick of the time ruler; under a [`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars#the-timeline-grid) in beats mode a line at every tick of the beats ruler and a stripe on every other beat, and nothing while the provider has no tempo. Major ticks are drawn in the theme's `gridMajorLineColor`, the others in `gridMinorLineColor`, the stripes in `gridHighlightColor` ([Theming](/docs/react/guides/theming#the-timeline-grid)). While it is drawn the rows have no background of their own, the clips stay solid, and a selected track's row is tinted with `gridSelectedTrackBackground`. It is decorative (`aria-hidden`): the ruler carries the same positions as text. It covers the rows only, never the annotation row. It is the first child of the tracks area, the element with `data-waveform-tracks`, in a box with `data-waveform-grid`; its lines and stripes are elements (no canvas), for the visible part of the timeline only.
+- **`WaveformPlayhead`** is always drawn: while playing, paused and at rest, with a range selected or not.
+- **`WaveformGrid`** draws the timeline grid under the track rows, at the ticks of the ruler the view draws (whether or not `<WaveformTimescale>` is rendered): in time mode a line at every tick of the time ruler; under a [`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars#the-timeline-grid) in beats mode a line at every tick of the beats ruler and a stripe on every other beat. Major ticks are drawn in the theme's `gridMajorLineColor`, the others in `gridMinorLineColor`, the stripes in `gridHighlightColor` ([Theming](/docs/react/guides/theming#the-timeline-grid)). While it is drawn the rows have no background of their own, the clips stay solid, and a selected track's row is tinted with `gridSelectedTrackBackground`. It is decorative (`aria-hidden`): the ruler carries the same positions as text. It covers the rows only, never the annotation row. It is the first child of the tracks area, the element with `data-waveform-tracks`, in a box with `data-waveform-grid`; its lines and stripes are elements (no canvas), for the visible part of the timeline only.
 
 ### The Panel of a Track
 
@@ -250,18 +252,22 @@ const createAdapter = useToneAdapter();
 
 | Prop                | Default    | Is                                                                                                                                    |
 | ------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `waveHeight`        | `80`       | height in pixels of one channel of a track                                                                                            |
+| `waveHeight`        | `100`      | height in pixels of one channel of a track                                                                                            |
 | `barWidth`          | `1`        | width in pixels of a waveform bar                                                                                                     |
 | `barGap`            | `0`        | space in pixels between two bars                                                                                                      |
 | `roundedBars`       | `false`    | bars with rounded caps (radius `barWidth / 2`)                                                                                        |
 | `progressBarWidth`  | `1`        | width in pixels of the playhead line                                                                                                  |
 | `untitledTrack`     | `Untitled` | the name shown for a track whose name is empty or only whitespace, in its controls and in the header of a clip with no name           |
 | `emptyTracksHeight` | `200`      | height in pixels of the tracks area while there is no track (also with `<WaveformGrid />`, which then covers that area); `0` for none |
+| `timelineLabel`     | `Timeline` | the spoken name of the view's scroll area, a region that is a Tab stop while it has something to scroll                               |
 
+- From 2 samples per pixel and closer the waveform is a line through the audio's samples, not bars: `barWidth`, `barGap` and `roundedBars` do nothing there. Peaks from a file that are coarser than one sample each are drawn as bars at every zoom they reach.
 - It works under either provider, and it may sit **above** the provider, also above several: one element styles every player on a page.
 - It goes above a root, not inside one: a root reads the options above itself. Written among a root's children it does nothing for that root (and the parts inside it are not recognised), with one warning in development.
 - A prop that is left out is taken from the `<WaveformViewOptions>` above, then from the defaults. `0` and `false` count as values. Nest one to change a single option for part of the tree. A nested one cannot return an option to its default: write the value.
+- The default track controls are as high as their track: they need 98 px for all of them, 74 px without the pan slider. For a lower `waveHeight`, or with a control of your own, size or design the controls for that height, with [a panel of your own](/docs/react/guides/track-management#composing-a-panel-from-the-pieces).
 - Values that cannot be drawn are corrected, each with one warning in development, by the rules `<daw-editor>` draws with (core's): a `waveHeight` is cut to whole pixels, and one that is then not from 1 to 2147483647 is replaced by the default; a `barWidth` that is not a finite number above 0 is replaced by the default; a `barGap` that is not a finite number of 0 or more is replaced by 0; a `progressBarWidth` that is not a finite number above 0 is replaced by 1. A size given as text, from plain JavaScript, is read by HTML's rules first, as `<daw-editor>` reads its attributes: `waveHeight: '40px'` is 40, `barWidth: '1.5px'` is 1.5. An `emptyTracksHeight` is cut to whole pixels, and one that is then not from 0 to 2147483647 is replaced by 200. An `untitledTrack` is trimmed; an empty or blank one keeps `Untitled`, and one that is not a string keeps it with a warning in development.
+- `timelineLabel` names a landmark: on a page with several views, give each its own with a `<WaveformViewOptions timelineLabel>` around its root. An empty or blank text keeps `Timeline`.
 - `mono` and `theme` are provider props. The provider computes the peaks with `mono`; the theme is also read by controls outside a view.
 - The length of the timeline is not an option. `WaveformRoot` always fills its scroll container and has no end: it is drawn one to two container widths past the further of the visible right edge and the playhead, and at least to the end of the furthest annotation. `MediaElementWaveformRoot` is as long as its audio.
 
@@ -294,7 +300,7 @@ Views that share a provider share its zoom. Under `MediaElementProvider` a view 
 
 Each view registers its scrolling element with the provider; the library's roots do it themselves. Every registered view:
 
-- follows playback: automatic scroll centres the playhead in each view, in that view's own width;
+- follows playback: automatic scroll centres the playhead in each view, in that view's own width. On a dense screen the timeline moves by less than a CSS pixel at a time; where the browser keeps whole pixels only (Safari's engine does), the rest is a small CSS `translate` on the content of `WaveformFrame`. To turn a pointer position into a time, measure from that content, not from the scrolling element. Give an element of your own that is `position: sticky` in the timeline the attribute `data-scroll-pinned`, or it moves with it;
 - keeps its own place on a zoom: a hovering mouse or pen anchors the view under it, and each other view keeps a selected range that is on screen in it, else the cursor when it is on screen, else its centre in place;
 - draws a spectrogram track, at its own row height.
 
@@ -386,15 +392,13 @@ Written this way (or as `flag && <Part />`), the parts after it keep their state
 
 A child of a root that is not a part is drawn in the scrolling tracks area, in the order you wrote it among the parts drawn there (the tracks, the annotation boxes, the selection, the playhead). It scrolls with the waveform.
 
-To place something at a time, convert seconds to pixels with the sample rate and the zoom:
+To place something at a time, ask `useTimelineAxis()` for its pixel (`pixelAtBeat(beat)` is the same for a beat of the song):
 
 ```tsx
-import { useAudioSettings, useZoom } from '@waveform-playlist/browser';
+import { useTimelineAxis } from '@waveform-playlist/browser';
 
 function Marker({ time }: { time: number }) {
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
-  const left = (time * sampleRate) / samplesPerPixel;
+  const left = useTimelineAxis().pixelAtSeconds(time);
   return (
     <div
       style={{
@@ -453,7 +457,7 @@ In development a part that is not where it can work says so once in the console,
 
 ## Recording
 
-`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: call `useRecordingSession` so that the provider mutes what the take's track already holds. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
+`<WaveformRecordingPreview>` draws the take while it is recorded. It only draws: that a take runs is on the arrangement, where `useIntegratedRecording` puts it. See the [Recording guide](/docs/react/guides/recording#keeping-preview-and-clip-in-sync).
 
 ## Upgrading
 

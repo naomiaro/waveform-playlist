@@ -7,6 +7,7 @@ import {
   type TimeDisplayFormat,
 } from '../utils/time-display-format';
 import type { DawEvent } from '../events';
+import { themeVar } from '../styles/theme';
 
 /**
  * Formatted playback time readout for <daw-transport>.
@@ -30,8 +31,8 @@ export class DawTimeDisplayElement extends LitElement {
       display: inline-block;
       font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums;
-      color: var(--daw-controls-text, #e0d4c8);
-      background: var(--daw-controls-background, #1a1a2e);
+      color: ${themeVar('--daw-controls-text')};
+      background: ${themeVar('--daw-controls-background')};
       border: 1px solid currentColor;
       padding: 4px 8px;
     }

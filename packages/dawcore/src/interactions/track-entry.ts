@@ -1,84 +1,105 @@
 /**
  * How a track the page (or an editor method) declared becomes a track of the
  * editor's arrangement (#848): each audio clip a `LoadingClip` that the
- * arrangement loads, each MIDI clip a loaded clip with its times in seconds
- * as declared, a clip of the wrong kind or one that overlaps another refused.
+ * arrangement loads, each MIDI clip one with its times in seconds as declared
+ * (a `LoadingMidiClip` when it names a file),
+ * a clip of the wrong kind or one that overlaps another refused.
  * Pure functions; the editor
  * calls the arrangement.
  */
 import {
-  clipSourceEndUnits,
-  clipTimeSeconds,
-  createClipFromSeconds,
+  clipKind,
+  createMidiClip,
   createTrack,
+  DEFAULT_FADE_TYPE,
   isDecidedPanLaw,
-  isPositiveFinite,
+  isMidiClip,
+  createClipId,
+  sourceLabel,
 } from '@waveform-playlist/core';
 import type {
-  ArrangementTrack,
-  AudioClip,
+  NewTrack,
   ClipSource,
+  Fade,
+  FadeType,
   LoadingClip,
-  MidiNoteData,
+  LoadingMidiClip,
+  NewMidiClip,
+  SongTempo,
+  TrackClip,
   TrackKind,
+  ClipId,
+  TrackId,
 } from '@waveform-playlist/core';
-import { findClipOverlap } from '@waveform-playlist/engine';
+import { findAddedClipOverlap, midiClipAt } from '@waveform-playlist/engine';
 import type { TrackMixerValues } from '@waveform-playlist/engine';
-import type { ClipDescriptor, StoredTrackDescriptor } from '../types';
+import type {
+  AudioClipConfig,
+  ClipConfig,
+  DeclaredAudioClipDescriptor,
+  DeclaredClipDescriptor,
+  DeclaredMidiClipDescriptor,
+  MidiClipConfig,
+  RefusedClip,
+  StoredTrackDescriptor,
+} from '../types';
 import { isDomClip } from '../types';
+import { declaredTimebase } from '../utils/declared-timebase';
+import { requestedFade, warnTypeWaits, type FadeSide } from './clip-fades';
 
-/**
- * Keep only notes with finite, in-range fields; warn for each one dropped.
- * Prevents NaN reaching the timeline.
- */
-export function validMidiNotes(notes: readonly MidiNoteData[]): MidiNoteData[] {
-  return notes.filter((n) => {
-    const ok =
-      Number.isFinite(n.time) &&
-      n.time >= 0 &&
-      isPositiveFinite(n.duration) &&
-      Number.isInteger(n.midi) &&
-      n.midi >= 0 &&
-      n.midi <= 127 &&
-      Number.isFinite(n.velocity) &&
-      n.velocity >= 0 &&
-      n.velocity <= 1;
-    if (!ok) {
-      console.warn('[dawcore] dropping malformed MIDI note: ' + JSON.stringify(n));
-    }
-    return ok;
-  });
-}
-
-/** What a clip descriptor loads: its `File` (a dropped file) or its `src` URL; '' for none. */
-export function clipSourceOf(clipDesc: ClipDescriptor): ClipSource | '' {
+/** What an audio clip's descriptor loads: its `File` (a dropped file) or its `src` URL; '' for none. */
+export function clipSourceOf(clipDesc: DeclaredAudioClipDescriptor): ClipSource | '' {
   return (!isDomClip(clipDesc) && clipDesc.file) || clipDesc.src;
 }
 
-/**
- * A clip descriptor is MIDI when it has nothing to load. Includes placeholder
- * MIDI clips (no notes, no duration yet: a 1 s span; notes arrive through a
- * clip update). Warns when a clip has both a source and notes: it is audio,
- * and the notes are ignored.
- */
-export function isMidiDescriptor(clipDesc: ClipDescriptor): boolean {
-  if (clipSourceOf(clipDesc)) {
-    if (clipDesc.midiNotes != null) {
-      console.warn(
-        '[dawcore] clip "' +
-          (clipDesc.name || (isDomClip(clipDesc) ? clipDesc.clipId : '?')) +
-          '" has both src and midiNotes — treating as audio (notes will be ignored)'
-      );
-    }
-    return false;
-  }
-  return true;
+/** Whether the clip of a descriptor is loaded from a file: every audio clip, and a MIDI clip with a `src`. */
+export function loadsFile(clipDesc: DeclaredClipDescriptor): boolean {
+  return !isMidiDescriptor(clipDesc) || !!clipDesc.src;
 }
 
+/** Whether a descriptor is a MIDI clip's: one with notes, an empty list too, as for a clip. */
+export function isMidiDescriptor(
+  clipDesc: DeclaredClipDescriptor
+): clipDesc is DeclaredMidiClipDescriptor {
+  return clipDesc.midiNotes != null;
+}
+
+/** How a clip is named in a message: its name, else its source (with no query string), else its id. */
+function clipLabel(clipDesc: DeclaredClipDescriptor): string {
+  const source = isMidiDescriptor(clipDesc) ? clipDesc.src : clipSourceOf(clipDesc);
+  return clipDesc.name || (source && sourceLabel(source)) || clipDesc.clipId || '';
+}
+
+type CommonField = 'start' | 'duration' | 'offset' | 'name' | 'src';
+type AudioOnlyField = Exclude<keyof AudioClipConfig, CommonField>;
+type MidiOnlyField = Exclude<keyof MidiClipConfig, CommonField>;
+
+/** The config fields one kind of clip takes and the other does not. */
+const FIELDS_OF_KIND: Record<TrackKind, readonly (AudioOnlyField & MidiOnlyField)[]> = {
+  audio: ['peaksSrc', 'gain', 'fadeIn', 'fadeOut', 'fadeInType', 'fadeOutType'],
+  midi: ['midiNotes', 'midiTrack', 'midiChannel', 'midiProgram'],
+};
+
 /**
- * The error for a clip whose kind is not its track's (#756), or null. A clip
- * with nothing to load is a MIDI clip (see isMidiDescriptor).
+ * The error for a config with a field that a clip of `kind` does not take, or
+ * null. `null` is a field that is not given. The types refuse such a config;
+ * this is for plain JavaScript, and for a track whose kind the page's types
+ * do not know.
  */
+export function wrongFieldError(config: Partial<ClipConfig>, kind: TrackKind): Error | null {
+  const other = kind === 'midi' ? 'audio' : 'midi';
+  const wrong = FIELDS_OF_KIND[other].filter((field) => config[field] != null);
+  if (wrong.length === 0) return null;
+  return new Error(
+    wrong.join(', ') +
+      (wrong.length > 1 ? ' are fields' : ' is a field') +
+      (kind === 'midi'
+        ? ' of an audio clip, and the clip is on a MIDI track'
+        : " of a MIDI clip, and the clip is on an audio track (a track of MIDI clips has kind: 'midi')")
+  );
+}
+
+/** The error for a clip whose kind is not its track's (#756), or null. */
 export function clipKindError(
   trackName: string,
   kind: TrackKind,
@@ -90,7 +111,7 @@ export function clipKindError(
     clipIsMidi
       ? 'clip "' +
         clipLabel +
-        '" is a MIDI clip (no src) on audio track "' +
+        '" is a MIDI clip on audio track "' +
         trackName +
         '". A track holds one kind of clip: set kind="midi" on the <daw-track>' +
         " (or kind: 'midi' in addTrack) for a track of MIDI clips."
@@ -103,54 +124,96 @@ export function clipKindError(
 }
 
 /**
- * The length of a MIDI clip's source, in seconds. It spans the notes and at
- * least 1 s, so a clip with no notes yet still has a place for later notes,
- * and it covers the clip's window up to its end in the source, counted from
- * the parts as the edits count it (core's `clipSourceEndUnits`, #1064), so a
- * clip may run past its last note (#1093). `window` is null for a clip with
- * no duration yet. The one rule for a clip that enters and one that changes.
+ * The error for a declared clip its track cannot take, or null: one of the
+ * other kind, or an audio clip that names nothing to load.
  */
-export function midiSourceSeconds(
-  notes: readonly MidiNoteData[],
-  window: { start: number; offset: number; duration: number } | null
-): number {
-  const noteSpanSeconds = notes.reduce((max, n) => Math.max(max, n.time + n.duration), 0);
-  const windowEnd = window ? clipTimeSeconds(clipSourceEndUnits(window)) : 0;
-  return Math.max(noteSpanSeconds, windowEnd, 1);
+export function clipRefusal(
+  trackName: string,
+  kind: TrackKind,
+  clipDesc: DeclaredClipDescriptor
+): Error | null {
+  const isMidi = isMidiDescriptor(clipDesc);
+  const kindError = clipKindError(trackName, kind, isMidi, clipLabel(clipDesc));
+  if (kindError || isMidi || clipSourceOf(clipDesc)) return kindError;
+  return new Error(
+    'clip "' +
+      clipLabel(clipDesc) +
+      '" on track "' +
+      trackName +
+      '" has no src: there is no audio to load.'
+  );
 }
 
 /**
- * A MIDI clip from its descriptor, its times in seconds as declared, its
- * source as long as `midiSourceSeconds` says. Without a declared duration it
- * plays the rest of that span after its offset; core's factory throws a
- * `RangeError` for an offset at or past the span's end, or for a time at the
- * clip-time limit.
+ * A descriptor's declared fades as the core `Fade`s the arrangement holds
+ * (#489): no fade for a length of 0. A type declared where that fade has no
+ * length: a `<daw-audio-clip>`'s type attribute waits for one (a warning says so;
+ * the element keeps it), a config's is refused with a warning.
  */
-export function buildMidiClip(clipDesc: ClipDescriptor): AudioClip {
-  const notes = validMidiNotes(clipDesc.midiNotes ?? []);
-  const sourceDuration = midiSourceSeconds(notes, clipDesc.duration > 0 ? clipDesc : null);
-  const clip = createClipFromSeconds({
+export function declaredFades(clipDesc: DeclaredAudioClipDescriptor): {
+  fadeIn: Fade | undefined;
+  fadeOut: Fade | undefined;
+} {
+  const clip = clipDesc.name || clipDesc.clipId || '';
+  const fade = (side: FadeSide, length: number, type: FadeType | null) => {
+    if (!(length > 0) && type != null && type !== DEFAULT_FADE_TYPE && clipDesc.kind === 'dom') {
+      warnTypeWaits(side, type, clip);
+      return undefined;
+    }
+    return requestedFade(undefined, length, type, side, clip);
+  };
+  return {
+    fadeIn: fade('fadeIn', clipDesc.fadeIn, clipDesc.fadeInType),
+    fadeOut: fade('fadeOut', clipDesc.fadeOut, clipDesc.fadeOutType),
+  };
+}
+
+/**
+ * A MIDI clip from its descriptor, its times in seconds as declared. Without
+ * a declared duration it ends where its last note does, at the tempo of the
+ * song it enters. Core's factory throws a `RangeError` for a time at the
+ * clip-time limit. One that names a file is a loading clip.
+ */
+export function buildMidiClip(clipDesc: DeclaredMidiClipDescriptor): NewMidiClip | LoadingMidiClip {
+  if (clipDesc.src) return buildLoadingMidiClip(clipDesc, clipDesc.src);
+  const clip = createMidiClip({
+    midiNotes: clipDesc.midiNotes,
     start: clipDesc.start,
-    // No declared duration: the rest of the notes' span after the offset (core's default).
     duration: clipDesc.duration > 0 ? clipDesc.duration : undefined,
     offset: clipDesc.offset,
-    sourceDuration,
-    gain: clipDesc.gain,
     name: clipDesc.name,
-    midiNotes: notes,
     midiChannel: clipDesc.midiChannel ?? undefined,
     midiProgram: clipDesc.midiProgram ?? undefined,
   });
   return clipDesc.clipId ? { ...clip, id: clipDesc.clipId } : clip;
 }
 
+/** The loading clip of a MIDI clip that names a file; its notes and length are not known yet. */
+function buildLoadingMidiClip(clipDesc: DeclaredMidiClipDescriptor, src: string): LoadingMidiClip {
+  const { midiTrack, midiChannel, midiProgram, duration, name } = clipDesc;
+  return {
+    kind: 'midi',
+    id: clipDesc.clipId ?? createClipId(),
+    src,
+    start: clipDesc.start,
+    offset: clipDesc.offset,
+    ...(duration > 0 && { duration }),
+    ...(name && { name }),
+    ...(midiTrack != null && { midiTrack }),
+    ...(midiChannel != null && { midiChannel }),
+    ...(midiProgram != null && { midiProgram }),
+  };
+}
+
 /**
  * The loading clip of an audio clip descriptor (its `clipId` must be set):
- * the source, the times in seconds and the gain. A duration of 0 means the
- * rest of the source after the offset. Fades are not carried into the arrangement
- * (#489).
+ * the source, the times in seconds, the gain and the declared fades (#489).
+ * A duration of 0 means the rest of the source after the offset.
  */
-export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }): LoadingClip {
+export function buildLoadingClip(
+  clipDesc: DeclaredAudioClipDescriptor & { clipId: ClipId }
+): LoadingClip {
+  const { fadeIn, fadeOut } = declaredFades(clipDesc);
   return {
     id: clipDesc.clipId,
     src: clipSourceOf(clipDesc) as ClipSource,
@@ -159,27 +222,34 @@ export function buildLoadingClip(clipDesc: ClipDescriptor & { clipId: string }):
     gain: clipDesc.gain,
     ...(clipDesc.duration > 0 && { duration: clipDesc.duration }),
     ...(clipDesc.name && { name: clipDesc.name }),
+    ...(fadeIn && { fadeIn }),
+    ...(fadeOut && { fadeOut }),
   };
 }
 
 /** A clip descriptor with an id: a drop descriptor without one gets a new id. */
-export function withClipId(clipDesc: ClipDescriptor): ClipDescriptor & { clipId: string } {
-  if (clipDesc.clipId) return clipDesc as ClipDescriptor & { clipId: string };
-  return { ...clipDesc, clipId: crypto.randomUUID() };
+export function withClipId(
+  clipDesc: DeclaredClipDescriptor
+): DeclaredClipDescriptor & { clipId: ClipId } {
+  if (clipDesc.clipId) return clipDesc as DeclaredClipDescriptor & { clipId: ClipId };
+  return { ...clipDesc, clipId: createClipId() };
 }
 
 /**
  * The error for `clip` among `clips` of one track when it would overlap one
- * of them (#859: clips on a track do not overlap; the arrangement's rule,
- * `findClipOverlap`), or null.
+ * of them (#859: clips on a track do not overlap; the arrangement's rule for
+ * an edit, `findAddedClipOverlap`), or null. `before` is the track's clips
+ * until now, for a clip that is on it already: an overlap a tempo change made
+ * is not the edit's (#1343).
  */
 export function clipOverlapError(
   trackName: string,
-  clips: readonly (AudioClip | LoadingClip)[],
-  clip: AudioClip | LoadingClip,
-  clipLabel: string
+  clips: readonly (TrackClip | LoadingClip)[],
+  clip: TrackClip | LoadingClip,
+  clipLabel: string,
+  before: readonly (TrackClip | LoadingClip)[] = clips
 ): Error | null {
-  const overlap = findClipOverlap([...clips, clip]);
+  const overlap = findAddedClipOverlap([...clips, clip], before);
   if (!overlap) return null;
   const other = overlap.first === clip.id ? overlap.second : overlap.first;
   return new Error(
@@ -193,19 +263,8 @@ export function clipOverlapError(
   );
 }
 
-/** A MIDI clip is one with notes (core's `clipKind`); a loading clip is audio. */
-function isMidiClip(clip: AudioClip | LoadingClip): boolean {
-  return 'midiNotes' in clip && clip.midiNotes != null;
-}
-
-/** A clip of the descriptor that was refused: for its kind, for an overlap, or for its times. */
-export interface RefusedClip {
-  clipId: string;
-  error: Error;
-}
-
 export interface BuiltTrack {
-  track: ArrangementTrack;
+  track: NewTrack;
   /** The descriptor with an id on every clip (the same object when none was missing). */
   descriptor: StoredTrackDescriptor;
   refused: RefusedClip[];
@@ -213,57 +272,61 @@ export interface BuiltTrack {
 
 /**
  * The arrangement track for a declared track: `trackId`, its name, kind and
- * the mix it enters with; a loading clip per audio clip and a loaded clip per
- * MIDI clip. A clip of the wrong kind, or one that overlaps an earlier clip
+ * the mix it enters with; a loading clip per clip that names a file, and one
+ * that needs no loading per MIDI clip with notes. A clip of the wrong kind, or one that overlaps an earlier clip
  * of the descriptor (#859), is left out and listed in `refused` (the
  * arrangement throws for a track that holds both kinds or overlapping clips).
  */
 export function buildArrangementTrack(
-  trackId: string,
+  trackId: TrackId,
   descriptor: StoredTrackDescriptor,
   mix: TrackMixerValues,
+  /** The song's: how long a MIDI clip is depends on it. */
+  tempo: SongTempo,
   /**
    * The clip another track holds under this id, when the page moved its
-   * `<daw-clip>` here: the editor takes that clip over as it is, so the
+   * element here: the editor takes that clip over as it is, so the
    * overlap check compares where it IS, not where its element declares it.
    */
-  heldOf: (clipId: string) => AudioClip | LoadingClip | undefined = () => undefined
+  heldOf: (clipId: ClipId) => TrackClip | LoadingClip | undefined = () => undefined
 ): BuiltTrack {
-  const clips: (AudioClip | LoadingClip)[] = [];
+  const clips: (TrackClip | LoadingClip | NewMidiClip)[] = [];
   // Where each accepted clip will be: the held clip for one taken over.
-  const placed: (AudioClip | LoadingClip)[] = [];
-  const refused: RefusedClip[] = [];
+  const placed: (TrackClip | LoadingClip)[] = [];
+  const refused: RefusedClip[] = [...(descriptor.refusedClips ?? [])];
   let changed = false;
   const descClips = descriptor.clips.map((clipDesc) => {
     const identified = withClipId(clipDesc);
     if (identified !== clipDesc) changed = true;
-    const isMidi = isMidiDescriptor(identified);
-    const source = clipSourceOf(identified);
-    const sourceName =
-      typeof source === 'string' ? source : source instanceof File ? source.name : '';
-    const label = identified.name || sourceName || identified.clipId;
-    const kindError = clipKindError(descriptor.name || 'Untitled', descriptor.kind, isMidi, label);
-    if (kindError) {
-      refused.push({ clipId: identified.clipId, error: kindError });
+    const refusal = clipRefusal(descriptor.name || 'Untitled', descriptor.kind, identified);
+    if (refusal) {
+      refused.push({ clipId: identified.clipId, error: refusal });
       return identified;
     }
-    let clip: AudioClip | LoadingClip;
+    let clip: LoadingClip | NewMidiClip;
     try {
-      clip = isMidi ? buildMidiClip(identified) : buildLoadingClip(identified);
+      clip = isMidiDescriptor(identified)
+        ? buildMidiClip(identified)
+        : buildLoadingClip(identified);
     } catch (error) {
-      // A MIDI clip the factory refuses (a time at the limit, an offset past its notes).
+      // A MIDI clip the factory refuses (a time at the limit).
       refused.push({ clipId: identified.clipId, error: error as Error });
       return identified;
     }
     const held = heldOf(identified.clipId);
-    if (held && isMidiClip(held) !== (descriptor.kind === 'midi')) {
+    if (held && clipKind(held) !== descriptor.kind) {
       // Held by another track and of the other kind: the editor refuses to
       // take it over (`daw-clip-error` there), so it is nowhere on this track.
       clips.push(clip);
       return identified;
     }
-    const where = held ?? clip;
-    const overlapError = clipOverlapError(descriptor.name || 'Untitled', placed, where, label);
+    const where = held ?? (isMidiClip(clip) ? midiClipAt(clip, tempo) : clip);
+    const overlapError = clipOverlapError(
+      descriptor.name || 'Untitled',
+      placed,
+      where,
+      clipLabel(identified)
+    );
     if (overlapError) {
       refused.push({ clipId: identified.clipId, error: overlapError });
     } else {
@@ -273,28 +336,34 @@ export function buildArrangementTrack(
     return identified;
   });
   const { panLaw, ...fields } = mix;
+  const timebase = declaredTimebase(descriptor.timebase, '<daw-track>', descriptor.kind);
+  const { renderMode, spectrogramConfig, spectrogramColorMap } = descriptor;
   const base = {
     ...createTrack({ name: descriptor.name, kind: descriptor.kind, clips: [], ...fields }),
     // The law the track enters with (#684); 'auto' is the arrangement's default.
     ...(isDecidedPanLaw(panLaw) && { panLaw }),
+    ...(timebase && { timebase }),
+    ...(renderMode !== 'waveform' && { renderMode }),
+    ...(spectrogramConfig && { spectrogramConfig }),
+    ...(spectrogramColorMap && { spectrogramColorMap }),
   };
-  const track: ArrangementTrack = { ...base, id: trackId, clips };
+  const track: NewTrack = { ...base, id: trackId, clips };
   return { track, descriptor: changed ? { ...descriptor, clips: descClips } : descriptor, refused };
 }
 
 /**
- * Where a `<daw-track>` enters among the arrangement's tracks: after the
- * arrangement track of the nearest `<daw-track>` before it (in document
- * order) that has entered; first when there is none.
+ * Where a track that an element declares enters among the arrangement's: after
+ * the nearest one before it in `declared` (document order) that has entered;
+ * first when there is none.
  */
 export function entryIndex(
-  trackEls: readonly { trackId: string }[],
-  trackId: string,
-  arrangementIds: readonly string[]
+  declared: readonly TrackId[],
+  trackId: TrackId,
+  arrangementIds: readonly TrackId[]
 ): number {
-  const at = trackEls.findIndex((el) => el.trackId === trackId);
+  const at = declared.indexOf(trackId);
   for (let i = at - 1; i >= 0; i--) {
-    const position = arrangementIds.indexOf(trackEls[i].trackId);
+    const position = arrangementIds.indexOf(declared[i]);
     if (position !== -1) return position + 1;
   }
   return 0;

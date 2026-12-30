@@ -4,8 +4,13 @@
  * sample at a rate that divides the clip-time grid (44100, 48000) is a whole
  * unit of the grid, so the numbers come back exactly.
  */
-import { createClipFromSeconds } from '@waveform-playlist/core';
-import type { AudioClip, CreateClipOptionsSeconds } from '@waveform-playlist/core';
+import { createClipFromSeconds, createMidiClip } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  CreateClipOptionsSeconds,
+  CreateMidiClipOptions,
+  NewMidiClip,
+} from '@waveform-playlist/core';
 
 export const TEST_RATE = 48000;
 
@@ -44,6 +49,20 @@ export function sampleClip(options: SampleClipOptions): AudioClip {
     duration: maybe(durationSamples, rate),
     offset: maybe(offsetSamples, rate),
     sourceDuration: maybe(sourceDurationSamples, rate),
+  });
+}
+
+type SampleMidiClipOptions = Omit<CreateMidiClipOptions, 'start' | 'duration' | 'offset'> &
+  Pick<SampleClipOptions, 'startSample' | 'durationSamples' | 'offsetSamples' | 'sampleRate'>;
+
+/** A `MidiClip` whose times are the given sample counts at `sampleRate`. */
+export function sampleMidiClip(options: SampleMidiClipOptions): NewMidiClip {
+  const { startSample, durationSamples, offsetSamples, sampleRate = TEST_RATE, ...rest } = options;
+  return createMidiClip({
+    ...rest,
+    start: startSample / sampleRate,
+    duration: maybe(durationSamples, sampleRate),
+    offset: maybe(offsetSamples, sampleRate),
   });
 }
 

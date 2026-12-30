@@ -4,7 +4,7 @@ import styled from 'styled-components';
 import { FileDropZone } from '../FileDropZone';
 
 import JSZip from 'jszip';
-import { audioTrack, type AudioTrackOptions } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter, type AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayPauseButton,
   StopButton,
@@ -18,6 +18,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+  useAnnounce,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -52,6 +53,7 @@ import {
   Header,
   ButtonGroup,
   BaseControlButton,
+  stopUnavailableClicks,
 } from '@waveform-playlist/ui-components';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { EffectRack, TrackEffectControls } from '../effects';
@@ -119,10 +121,12 @@ const VisualizerCanvas = styled.canvas`
   border: 1px solid #2a2a2a;
 `;
 
+// Aligned on the text, not the centre: under the time inputs is the free space
+// of their message.
 const TimeControlsBar = styled.div`
   display: flex;
   gap: 1rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   padding: 1rem;
   background: var(--ifm-background-surface-color, #f5f5f5);
@@ -155,7 +159,7 @@ const ExportStatus = styled.div`
   text-overflow: ellipsis;
   text-align: center;
   font-size: 0.875rem;
-  color: var(--ifm-color-danger, #d08070);
+  color: var(--wfpl-danger-text, #af272b);
 `;
 
 const ExportSelect = styled.select`
@@ -168,7 +172,6 @@ const ExportSelect = styled.select`
   cursor: pointer;
 
   &:focus {
-    outline: none;
     border-color: var(--ifm-color-primary, #3578e5);
   }
 `;
@@ -183,9 +186,11 @@ const CheckboxLabel = styled.label`
   white-space: nowrap;
 `;
 
+// Beside the inputs, not standing on their line of text.
 const Separator = styled.div`
   width: 1px;
   height: 2rem;
+  align-self: flex-start;
   background: var(--ifm-color-emphasis-300, #ddd);
 `;
 
@@ -427,6 +432,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
   const selectedTrack =
     contextTracks.find((track) => track.id === chosenTrackId) ?? contextTracks[0];
   const arrangement = useArrangement();
+  const announce = useAnnounce();
   // Dropped files that could not be decoded: their tracks are removed, the list stays
   const failedDrops = useFailedDrops(arrangement);
 
@@ -446,9 +452,19 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
     setZipProgress(0);
     setExportError(null);
 
+    let areFilesRendered = false;
     try {
       const zip = new JSZip();
       const totalTracks = contextTracks.length;
+      const exportOptions = {
+        effectsFunction: offlineEffectsFunction,
+        createOfflineTrackEffects,
+        autoDownload: false,
+      };
+      // The mix first, for its length: given to each track, the files are
+      // equally long and none of them has to measure the mix.
+      const { duration } = await exportWav(contextTracks, trackStates, exportOptions);
+      setZipProgress(1 / (totalTracks + 1));
 
       for (let i = 0; i < totalTracks; i++) {
         const trackName = trackStates[i]?.name || 'track';
@@ -456,16 +472,16 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
         const safeFilename = `${i + 1}-${trackName.replace(/[^a-z0-9_-]/gi, '_')}`;
 
         const result = await exportWav(contextTracks, trackStates, {
+          ...exportOptions,
           trackId: contextTracks[i].id,
-          effectsFunction: offlineEffectsFunction,
-          createOfflineTrackEffects,
-          autoDownload: false,
+          duration,
         });
 
         zip.file(`${safeFilename}.wav`, result.blob);
-        setZipProgress((i + 1) / totalTracks);
+        setZipProgress((i + 2) / (totalTracks + 1));
       }
 
+      areFilesRendered = true;
       // Generate and download the ZIP
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const url = URL.createObjectURL(zipBlob);
@@ -478,18 +494,35 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error exporting tracks as ZIP:', error);
-      setExportError(`ZIP export failed: ${error instanceof Error ? error.message : String(error)}`);
+      const message = `ZIP export failed: ${error instanceof Error ? error.message : String(error)}`;
+      setExportError(message);
+      // The provider announces an exportWav() that failed; packing the files is this page's.
+      if (areFilesRendered) announce(message, { assertive: true });
     } finally {
       setIsExportingZip(false);
       setZipProgress(0);
     }
-  }, [contextTracks, trackStates, exportWav, offlineEffectsFunction, createOfflineTrackEffects]);
+  }, [
+    contextTracks,
+    trackStates,
+    exportWav,
+    offlineEffectsFunction,
+    createOfflineTrackEffects,
+    announce,
+  ]);
 
   const clearExportError = useCallback(() => setExportError(null), []);
   const showExportError = useCallback(
     (error: Error) => setExportError(`Export failed: ${error.message}`),
     []
   );
+
+  // The editor announces the removals that can be undone; this page's cannot
+  const removeTrack = useCallback((trackId: string) => {
+    const name = arrangement.getTracks().find((track) => track.id === trackId)?.name;
+    onDeleteTrack(trackId);
+    announce(`Track ${name ?? ''} removed`);
+  }, [arrangement, onDeleteTrack, announce]);
 
   // Handle dropped/selected audio files: one track per file, named after the
   // file without its extension; the arrangement loads each one
@@ -517,7 +550,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
       </TopBar>
 
       <LoadingBadgeFrame>
-        <WaveformViewOptions waveHeight={100} barWidth={2} barGap={0}>
+        <WaveformViewOptions waveHeight={106} barWidth={2} barGap={0}>
           <WaveformRoot>
             <WaveformTimescale />
             <WaveformLoopRegion />
@@ -525,7 +558,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
                 track they are drawn for. The props are stable, so the panels do
                 not render with this component. */}
             <WaveformTrackControls width={150}>
-              <TrackRemoveButton onRemove={onDeleteTrack} />
+              <TrackRemoveButton onRemove={removeTrack} />
               <Controls>
                 <Header style={{ justifyContent: 'center' }}>
                   <TrackName />
@@ -567,6 +600,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
         <ExportOptionsWrapper>
           <ExportSelect
+            aria-label="What to export"
             value={exportMode}
             onChange={(e) => {
               setExportMode(e.target.value as 'master' | 'individual' | 'all');
@@ -581,6 +615,7 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
           {exportMode === 'individual' && (
             <ExportSelect
+              aria-label="Track to export"
               value={selectedTrack?.id ?? ''}
               onChange={(e) => {
                 setChosenTrackId(e.target.value);
@@ -607,8 +642,10 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
 
           {exportMode === 'all' ? (
             <BaseControlButton
+              ref={stopUnavailableClicks}
               onClick={handleExportAllAsZip}
-              disabled={isExportingZip || contextTracks.length === 0}
+              onKeyDown={ignoreHeldEnter}
+              aria-disabled={isLoading || isExportingZip || contextTracks.length === 0 || undefined}
             >
               {isExportingZip ? `Exporting ${Math.round(zipProgress * 100)}%` : 'Export ZIP'}
             </BaseControlButton>
@@ -619,12 +656,13 @@ const EffectsControls: React.FC<EffectsControlsProps> = ({
               trackId={exportMode === 'individual' ? selectedTrack?.id : undefined}
               effectsFunction={offlineEffectsFunction}
               createOfflineTrackEffects={createOfflineTrackEffects}
-              onExportComplete={clearExportError}
+              onExportStart={clearExportError}
               onExportError={showExportError}
             />
           )}
         </ExportOptionsWrapper>
-        <ExportStatus role="alert" data-export-status title={exportError ?? undefined}>
+        {/* Shown only: the provider announces a failed export. */}
+        <ExportStatus data-export-status title={exportError ?? undefined}>
           {exportError}
         </ExportStatus>
       </TimeControlsBar>

@@ -3,6 +3,7 @@ import { computeTimeTicks, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core'
 import type { DawGridElement } from '../elements/daw-grid';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import { drawnSong } from './helpers/even-bars';
 
 let DawGrid: typeof DawGridElement;
 beforeAll(async () => {
@@ -48,11 +49,10 @@ const kindOf = (type: string) => (type === 'major' ? 'major' : 'minor');
 /** The element's styles as one line of text. */
 const styleText = () => String(DawGrid.styles).replace(/\s+/g, ' ');
 
-/** 960 ppqn at 9.6 ticks per pixel: 100 px a quarter-note beat. */
+/** 960 ticks a beat at 9.6 ticks per pixel: 100 px a quarter-note beat. */
 const AT_100_PX = {
   scaleMode: 'beats' as const,
-  ppqn: 960,
-  ticksPerPixel: 9.6,
+  ...drawnSong({ ticksPerPixel: 9.6 }),
   length: 1000,
   visibleStart: 0,
   visibleEnd: 1000,
@@ -79,8 +79,7 @@ describe('DawGridElement', () => {
     const el = await mountGrid({
       scaleMode: 'beats',
       length: 2000,
-      ticksPerPixel: 4,
-      meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
+      ...drawnSong({ ticksPerPixel: 4 }),
     });
     expect(chunksOf(el).length).toBeGreaterThan(0);
     expect(lines(el).length).toBeGreaterThan(0);
@@ -93,9 +92,12 @@ describe('DawGridElement', () => {
 
   it('has expected default property values', () => {
     const el = document.createElement('daw-grid');
-    expect(el.ticksPerPixel).toBe(24);
-    expect(el.meterEntries).toEqual([{ tick: 0, numerator: 4, denominator: 4 }]);
-    expect(el.ppqn).toBe(960);
+    expect(el.axis).toMatchObject({
+      timebase: 'seconds',
+      samplesPerPixel: 1024,
+      sampleRate: 48000,
+    });
+    expect(el.musicalTime).toEqual({ tempos: [], meters: [] });
     expect(el.visibleStart).toBe(0);
     expect(el.visibleEnd).toBe(window.innerWidth * 2.5);
     expect(el.length).toBe(0);
@@ -103,7 +105,11 @@ describe('DawGridElement', () => {
   });
 
   it('renders 2 chunks for 1500px content, the last ending at the width', async () => {
-    const el = await mountGrid({ scaleMode: 'beats', length: 1500, ticksPerPixel: 4 });
+    const el = await mountGrid({
+      scaleMode: 'beats',
+      length: 1500,
+      ...drawnSong({ ticksPerPixel: 4 }),
+    });
     const chunks = chunksOf(el);
     expect(chunks).toHaveLength(2);
     expect([px(chunks[1], 'left'), px(chunks[1], 'width')]).toEqual([1000, 500]);
@@ -114,7 +120,7 @@ describe('DawGridElement', () => {
     const el = await mountGrid({
       scaleMode: 'beats',
       length: 5000,
-      ticksPerPixel: 4,
+      ...drawnSong({ ticksPerPixel: 4 }),
       visibleStart: 1000,
       visibleEnd: 2000,
     });
@@ -133,8 +139,7 @@ describe('DawGridElement', () => {
 
 describe('<daw-grid> time mode', () => {
   const TIME = {
-    samplesPerPixel: 1000,
-    sampleRate: 48000,
+    ...drawnSong({ timebase: 'seconds', samplesPerPixel: 1000 }),
     length: 2000,
     visibleStart: 0,
     visibleEnd: 1000,
@@ -148,6 +153,17 @@ describe('<daw-grid> time mode', () => {
       endPixel,
       labelCharWidth: labelCharWidth(),
     });
+
+  it('over even bars draws the seconds where the song has them', async () => {
+    // 60 px to a beat: a second is 120 px at 120 bpm and 80 px from beat 8 (4 s, 480 px).
+    const tempos = [
+      { beat: 0, bpm: 120 },
+      { beat: 8, bpm: 80 },
+    ];
+    const el = await mountGrid({ ...TIME, ...drawnSong({ tempos, ticksPerPixel: 16 }) });
+    const at = lines(el).map(([pixel]) => pixel);
+    for (const pixel of [120, 480, 560, 640]) expect(at).toContain(pixel);
+  });
 
   it('defaults to time mode', () => {
     expect(document.createElement('daw-grid').scaleMode).toBe('temporal');
@@ -170,14 +186,14 @@ describe('<daw-grid> time mode', () => {
   });
 
   it('redraws when scaleMode changes', async () => {
-    const el = await mountGrid({ ...TIME, scaleMode: 'beats', ticksPerPixel: 9.6, ppqn: 960 });
+    const el = await mountGrid({ ...TIME, scaleMode: 'beats' });
     el.scaleMode = 'temporal';
     await el.updateComplete;
     expect(lines(el)).toEqual(timeTicks(2000, 0, 1000).map((t) => [t.pixel, kindOf(t.type)]));
   });
 
   it('far zoomed out in beats mode: no stripes, a finite number of lines, no throw', async () => {
-    const el = await mountGrid({ ...AT_100_PX, ticksPerPixel: 1e9 });
+    const el = await mountGrid({ ...AT_100_PX, ...drawnSong({ ticksPerPixel: 1e9 }) });
     expect(stripes(el)).toEqual([]);
     const all = lines(el);
     expect(all.length).toBeLessThanOrEqual(1000);
@@ -191,7 +207,6 @@ describe('<daw-grid> lines and stripes', () => {
     const ruler = getCachedMusicalTicks({
       meterEntries: [{ tick: 0, numerator: 4, denominator: 4 }],
       ticksPerPixel: 9.6,
-      ppqn: 960,
       startPixel: 0,
       endPixel: 1000,
       labelCharWidth: labelCharWidth(),
@@ -214,7 +229,7 @@ describe('<daw-grid> lines and stripes', () => {
   });
 
   it('draws 4/4 lines and stripes for an empty meter list', async () => {
-    const el = await mountGrid({ ...AT_100_PX, meterEntries: [] });
+    const el = await mountGrid({ ...AT_100_PX, ...drawnSong({ ticksPerPixel: 9.6, meters: [] }) });
     expect(stripes(el).map(([, x]) => x)).toEqual([0, 200, 400, 600, 800]);
     expect(
       lines(el)
@@ -227,8 +242,7 @@ describe('<daw-grid> lines and stripes', () => {
     // 2.4 ticks per pixel: 400 px a beat. Only chunk 1 (1000 to 2000 px) is visible.
     const el = await mountGrid({
       scaleMode: 'beats',
-      ppqn: 960,
-      ticksPerPixel: 2.4,
+      ...drawnSong({ ticksPerPixel: 2.4 }),
       length: 3000,
       visibleStart: 1000,
       visibleEnd: 2000,
@@ -293,10 +307,26 @@ describe('<daw-grid> rebuilds a chunk only when its lines change', () => {
     const el = await mountGrid({ ...AT_100_PX, length: 3000 });
     const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
     el.height = 150;
-    el.meterEntries = [{ tick: 0, numerator: 4, denominator: 4 }];
+    el.musicalTime = { ...el.musicalTime, meters: [{ beat: 0, numerator: 4, denominator: 4 }] };
     el.visibleStart = 10;
     await el.updateComplete;
     expect(build).not.toHaveBeenCalled();
+  });
+
+  it('a time signature that begins at another beat rebuilds the chunk', async () => {
+    const changingAt = (beat: number) => ({
+      tempos: [],
+      meters: [
+        { beat: 0, numerator: 4, denominator: 4 },
+        { beat, numerator: 3, denominator: 4 },
+      ],
+    });
+    const el = await mountGrid({ ...AT_100_PX, musicalTime: changingAt(4) });
+    const isMajor = (x: number) => lines(el).some(([p, kind]) => p === x && kind === 'major');
+    expect(isMajor(700)).toBe(true);
+    el.musicalTime = changingAt(8);
+    await el.updateComplete;
+    expect(isMajor(700)).toBe(false);
   });
 
   it('a scroll that brings a chunk in builds that chunk only', async () => {
@@ -310,7 +340,7 @@ describe('<daw-grid> rebuilds a chunk only when its lines change', () => {
   it('a zoom rebuilds the visible chunks', async () => {
     const el = await mountGrid({ ...AT_100_PX, length: 3000 });
     const build = vi.spyOn(el as unknown as Spyable, '_renderChunk');
-    el.ticksPerPixel = 4.8;
+    Object.assign(el, drawnSong({ ticksPerPixel: 4.8 }));
     await el.updateComplete;
     expect(build).toHaveBeenCalledTimes(1);
     expect(lines(el).find(([p]) => p === 200)).toEqual([200, 'minor']);

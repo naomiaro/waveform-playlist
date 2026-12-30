@@ -82,6 +82,49 @@ test.describe('Shortcuts and focused controls', { tag: ['@react', '@accessibilit
     await expectPlaying(page);
   });
 
+  // #1244: Tabbing past the navbar search box on a cold load must not pull
+  // focus back to it once the search index / autocomplete finishes loading.
+  test('tabbing past the search box on a cold load keeps focus where Tab put it', async ({
+    page,
+    baseURL,
+  }) => {
+    // Hold the autocomplete chunk until after the Tab, so the index always
+    // finishes loading after focus has left the box: on a warm server it can
+    // load before the Tab, and the test then passes without the fix.
+    let releaseChunk!: () => void;
+    const chunkHeld = new Promise<void>((resolve) => (releaseChunk = resolve));
+    let held = false;
+    await page.route(/autocomplete/, async (route) => {
+      held = true;
+      await chunkHeld;
+      await route.continue();
+    });
+    await page.goto(`${baseURL}/examples/recording`);
+    const searchInput = page.locator('input.navbar__search-input');
+    await expect(searchInput).toBeVisible();
+
+    await searchInput.focus();
+    await page.keyboard.press('Tab');
+    await expect(searchInput).not.toBeFocused();
+
+    await page.evaluate(() => {
+      document.activeElement?.setAttribute('data-e2e-tab-target', '');
+    });
+    const tabTarget = page.locator('[data-e2e-tab-target]');
+    await expect(tabTarget).toBeFocused();
+
+    // The hold must have caught the chunk, or the test would race the load.
+    await expect.poll(() => held).toBe(true);
+    releaseChunk();
+    // The index has loaded once autocomplete has wrapped the input: it sets
+    // role="combobox" just before the plugin's focus call. A fixed wait passes
+    // on the unpatched plugin whenever the index loads slower than the wait.
+    await expect(searchInput).toHaveAttribute('role', 'combobox');
+    await expect(searchInput).not.toBeFocused();
+    await expect(tabTarget).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test.describe('multi-clip', () => {
     test.beforeEach(async ({ page, baseURL }) => {
       await page.goto(`${baseURL}/examples/multi-clip`);

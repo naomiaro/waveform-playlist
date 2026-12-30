@@ -11,7 +11,7 @@
  * matches nothing on a page it names, so the list shrinks with each fix.
  *
  * Only violations count. Results axe cannot decide ("needs review": colour
- * over an image, `aria-grabbed`) are for a person. A clean run is not an
+ * over an image) are for a person. A clean run is not an
  * accessible page: axe finds no faint focus ring, no state shown by colour
  * alone, no drag without an alternative and no missing announcement (skill
  * `accessibility`).
@@ -33,6 +33,13 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 /** WCAG 2.0, 2.1 and 2.2 at A and AA, and axe's best practices. */
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
+
+/**
+ * The site underlines a link with a gradient that has no width until hover
+ * (website/src/css/custom.css), and axe puts text over any gradient under
+ * "needs review". Without it axe judges every link's colour.
+ */
+const JUDGE_LINKS = 'a { background-image: none !important; }';
 
 /** Time for what loading leaves behind (fonts, the last layout) before axe reads the page. */
 const SETTLE_MS = 1500;
@@ -136,6 +143,7 @@ function selectorHits(
 
 /** Runs axe and matches each failing node against the entries of its rule that name this page. */
 async function scan(page: Page, name: PageName, scheme: string): Promise<Finding[]> {
+  await page.addStyleTag({ content: JUDGE_LINKS });
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   const onThisPage = KNOWN.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
     onPage(entry, name)

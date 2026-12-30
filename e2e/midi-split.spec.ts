@@ -157,6 +157,9 @@ test.describe('MIDI Clip Splitting Example', { tag: ['@react', '@midi'] }, () =>
     await clickCleanGuitar(page, 300);
     // Let the click's redraw (selected track, playhead) settle before the picture
     await page.waitForTimeout(300);
+    // The click focused the timeline, and the key press shows its focus ring:
+    // it is no part of the picture compared here.
+    await page.addStyleTag({ content: '[data-focus-ring] { display: none !important; }' });
     const before = await notesBand(page, 0);
     await page.keyboard.press('s');
 

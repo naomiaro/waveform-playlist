@@ -266,7 +266,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     );
 
     expect(moveClip).toHaveBeenCalledTimes(1);
-    expect(moveClip.mock.calls[0].slice(0, 2)).toEqual(['A', 'a2']);
+    expect(moveClip.mock.calls[0][0]).toBe('a2');
     expect(startOf(0, 'a1')).toBe(0);
     expect(startOf(0, 'a2')).toBe(3 * RATE);
   });
@@ -419,7 +419,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
 
     // A split: one split.
     act(() => {
-      probe.split.splitClipAt('A', 'a1', 2);
+      probe.split.splitClipAt('a1', 2);
     });
     expect(writes()).toEqual({ splitClip: 1 });
 
@@ -774,6 +774,41 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     });
     expect(rebuilt.count('play')).toBe(1);
     expect(probe.isPlaying).toBe(true);
+  });
+
+  it('an adapter that throws on the tempo it is handed: `onError`, no player; the next has the tempo', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onError = vi.fn();
+    const view = renderWithArrangement([track('A', [clip('a1', 2, 4)])], {
+      children: CHILDREN,
+      onError,
+    });
+    await ready();
+    act(() => probe.engineRefs.playoutRef.current!.setTempo(100));
+    const [{ start }] = probe.timeline.tracks[0].clips;
+
+    const broken = recordingAdapter();
+    broken.setMusicalTime = (time) => {
+      if (time === null) return; // let go of
+      throw new Error('no tempo');
+    };
+    act(() => view.update({ createAdapter: async () => broken }));
+    await act(flush);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatchObject({ message: 'no tempo' });
+    expect(broken.disposed).toBe(true);
+    expect(broken.count('setTracks')).toBe(0);
+    expect(probe.engineRefs.playoutRef.current).toBeNull();
+    await act(async () => {
+      await probe.controls.play().catch(() => undefined);
+    });
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.timeline.tracks[0].clips[0].start).toBe(start);
+
+    act(() => view.update({ createAdapter: newCreateAdapter(view) }));
+    await ready();
+    expect(probe.engineRefs.playoutRef.current!.getState().bpm).toBe(100);
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });
 

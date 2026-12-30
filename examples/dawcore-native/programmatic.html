@@ -22,7 +22,7 @@
       line-height: 1.5;
     }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
@@ -92,6 +92,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — programmatic tracks &amp; clips</h1>
   <p class="intro">
     Imperative API on <code>&lt;daw-editor&gt;</code> for tracks and clips.
@@ -100,7 +101,7 @@
     operate on whole tracks; <code>addClip</code> / <code>updateClip</code> /
     <code>removeClip</code> operate on individual clips. They are calls on
     <code>editor.arrangement</code> and create no elements. Appending
-    <code>&lt;daw-track&gt;</code> / <code>&lt;daw-clip&gt;</code> declares tracks
+    <code>&lt;daw-track&gt;</code> / <code>&lt;daw-audio-clip&gt;</code> declares tracks
     and clips instead; their attributes stay what the page wrote, and their
     properties (<code>trackEl.volume</code>, <code>clipEl.start</code>) read
     the arrangement live, also after a drag or an undo.
@@ -112,6 +113,8 @@
   <daw-editor id="editor" samples-per-pixel="1024" wave-height="80" timescale file-drop interactive-clips>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
   </daw-editor>
+  <!-- Move, trim and remove the selected clip without a drag -->
+  <daw-clip-controls for="editor"></daw-clip-controls>
 
   <div class="toolbar">
     <daw-transport for="editor">
@@ -147,7 +150,7 @@
 
     <fieldset>
       <legend>Clips (declarative DOM)</legend>
-      <button id="dom-append-clip">append &lt;daw-clip&gt;</button>
+      <button id="dom-append-clip">append &lt;daw-audio-clip&gt;</button>
       <button id="dom-mutate-clip-start">mutate start attr</button>
     </fieldset>
 
@@ -158,10 +161,11 @@
     </fieldset>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
     const editor = document.getElementById('editor');
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
     const adapter = new NativePlayoutAdapter(audioCtx);
@@ -178,13 +182,13 @@
 
     // --- Editor events -----------------------------------------------------
     editor.addEventListener('daw-track-ready', (e) =>
-      addLog('track-ready: ' + e.detail.trackId.slice(0, 8), 'ok')
+      addLog('track-ready: ' + e.detail.trackId.slice(-8), 'ok')
     );
     editor.addEventListener('daw-track-error', (e) =>
       addLog('track-error: ' + String(e.detail.error), 'err')
     );
     editor.addEventListener('daw-clip-ready', (e) =>
-      addLog('clip-ready: trackId=' + e.detail.trackId.slice(0, 8) + ' clipId=' + e.detail.clipId.slice(0, 8), 'ok')
+      addLog('clip-ready: trackId=' + e.detail.trackId.slice(-8) + ' clipId=' + e.detail.clipId.slice(-8), 'ok')
     );
     editor.addEventListener('daw-clip-error', (e) =>
       addLog('clip-error: ' + String(e.detail.error), 'err')
@@ -202,6 +206,20 @@
       return ids[ids.length - 1] ?? null;
     }
 
+    // A held Enter on a button that adds or removes presses it once.
+    for (const id of [
+      'add-track-src',
+      'add-track-multiclip',
+      'add-track-empty',
+      'remove-track-last',
+      'add-clip',
+      'remove-clip-first',
+      'dom-append-track',
+      'dom-append-clip',
+    ]) {
+      document.getElementById(id).addEventListener('keydown', ignoreHeldEnter);
+    }
+
     // --- Tracks (imperative) ----------------------------------------------
     // These buttons are the user's edits: { undoable: true } makes each add one
     // undo step (#994: an add from the page's script is none by default).
@@ -212,7 +230,7 @@
           volume: 0.8,
           clips: [{ src: '/media/audio/AlbertKader_Whiptails/03_Kick.opus' }],
         }, { undoable: true });
-        addLog('addTrack({src}) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack({src}) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -227,7 +245,7 @@
             { src: '/media/audio/AlbertKader_Whiptails/04_Snare.opus', start: 6, duration: 4, offset: 4 },
           ],
         }, { undoable: true });
-        addLog('addTrack(multi-clip) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack(multi-clip) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -236,7 +254,7 @@
     document.getElementById('add-track-empty').addEventListener('click', async () => {
       try {
         const trackId = await editor.addTrack({ name: 'Empty track' }, { undoable: true });
-        addLog('addTrack({}) → ' + trackId.slice(0, 8), 'ok');
+        addLog('addTrack({}) → ' + trackId.slice(-8), 'ok');
       } catch (err) {
         addLog('addTrack rejected: ' + String(err), 'err');
       }
@@ -249,7 +267,7 @@
         return;
       }
       editor.updateTrack(id, { volume: 0.4 });
-      addLog('updateTrack(' + id.slice(0, 8) + ', {volume: 0.4})', 'ok');
+      addLog('updateTrack(' + id.slice(-8) + ', {volume: 0.4})', 'ok');
     });
 
     document.getElementById('remove-track-last').addEventListener('click', () => {
@@ -259,7 +277,7 @@
         return;
       }
       editor.removeTrack(id);
-      addLog('removeTrack(' + id.slice(0, 8) + ')', 'ok');
+      addLog('removeTrack(' + id.slice(-8) + ')', 'ok');
     });
 
     // --- Clips (imperative) -----------------------------------------------
@@ -277,7 +295,7 @@
           offset: 0,
           name: 'HiHat (addClip)',
         }, { undoable: true });
-        addLog('addClip → trackId=' + id.slice(0, 8) + ' clipId=' + clipId.slice(0, 8), 'ok');
+        addLog('addClip → trackId=' + id.slice(-8) + ' clipId=' + clipId.slice(-8), 'ok');
       } catch (err) {
         addLog('addClip rejected: ' + String(err), 'err');
       }
@@ -290,9 +308,9 @@
       const clip = t?.clips[t.clips.length - 1];
       if (!clip) return addLog('no clip', 'err');
       const newStart = clip.start + 1;
-      editor.updateClip(id, clip.id, { start: newStart });
+      editor.updateClip(clip.id, { start: newStart });
       addLog(
-        'updateClip(' + id.slice(0, 8) + ', ' + clip.id.slice(0, 8) + ', {start: ' + newStart.toFixed(2) + '})',
+        'updateClip(' + clip.id.slice(-8) + ', {start: ' + newStart.toFixed(2) + '})',
         'ok'
       );
     });
@@ -303,8 +321,8 @@
       const t = editor.engine.getState().tracks.find((tr) => tr.id === id);
       const clip = t?.clips[0];
       if (!clip) return addLog('no clip', 'err');
-      editor.removeClip(id, clip.id);
-      addLog('removeClip(' + id.slice(0, 8) + ', ' + clip.id.slice(0, 8) + ')', 'ok');
+      editor.removeClip(clip.id);
+      addLog('removeClip(' + clip.id.slice(-8) + ')', 'ok');
     });
 
     // --- Tracks (declarative DOM) -----------------------------------------
@@ -313,7 +331,7 @@
       t.setAttribute('src', '/media/audio/AlbertKader_Whiptails/05_Claps.opus');
       t.setAttribute('name', 'Claps (DOM)');
       editor.appendChild(t);
-      addLog('appended <daw-track src=...> id=' + t.trackId.slice(0, 8));
+      addLog('appended <daw-track src=...> id=' + t.trackId.slice(-8));
     });
 
     document.getElementById('dom-mutate-track-vol').addEventListener('click', () => {
@@ -330,24 +348,24 @@
     document.getElementById('dom-append-clip').addEventListener('click', () => {
       const trackEl = editor.querySelector('daw-track');
       if (!trackEl) return addLog('no <daw-track> in DOM — append a track first', 'err');
-      const c = document.createElement('daw-clip');
+      const c = document.createElement('daw-audio-clip');
       c.setAttribute('src', '/media/audio/AlbertKader_Whiptails/04_Snare.opus');
       c.setAttribute('start', '12');
       c.setAttribute('duration', '4');
       c.setAttribute('offset', '0');
       trackEl.appendChild(c);
-      addLog('appended <daw-clip> to first track — clipId=' + c.clipId.slice(0, 8));
+      addLog('appended <daw-audio-clip> to first track — clipId=' + c.clipId.slice(-8));
     });
 
     document.getElementById('dom-mutate-clip-start').addEventListener('click', () => {
-      const clipEl = editor.querySelector('daw-clip');
-      if (!clipEl) return addLog('no <daw-clip> in DOM', 'err');
+      const clipEl = editor.querySelector('daw-audio-clip');
+      if (!clipEl) return addLog('no <daw-audio-clip> in DOM', 'err');
       // clipEl.start is live: where the clip is now, after any drag or undo.
       const before = Number(clipEl.start || 0);
       const newStart = (before + 1).toFixed(2);
       clipEl.setAttribute('start', newStart);
       addLog(
-        '<daw-clip> start attribute set to ' + newStart + ' (a request) — clipEl.start was ' +
+        '<daw-audio-clip> start attribute set to ' + newStart + ' (a request) — clipEl.start was ' +
           before.toFixed(2) + ', is ' + Number(clipEl.start).toFixed(2)
       );
     });
@@ -371,5 +389,6 @@
       addLog('cleared ' + ids.length + ' track(s)', 'ok');
     });
   </script>
+</main>
 </body>
 </html>

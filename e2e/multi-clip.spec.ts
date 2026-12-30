@@ -280,16 +280,26 @@ test.describe('Multi-Clip Example', { tag: '@react' }, () => {
       await expect(hihatHeader).toBeVisible();
     });
 
-    test('clip headers are draggable (have dnd-kit attributes)', async ({ page }) => {
-      const header = page.locator('[data-clip-id]').first();
+    test('clip headers are for the pointer only, with no keyboard drag described (#1112, #1113)', async ({
+      page,
+    }) => {
+      const header = page.locator('[data-clip-id]:not([data-boundary-edge])').first();
       await expect(header).toBeVisible();
-
-      // Check for dnd-kit draggable attributes — use retrying assertion
-      // since dnd-kit may attach attributes after initial render
-      await expect(async () => {
-        const roleDescription = await header.getAttribute('aria-roledescription');
-        expect(roleDescription).toBe('draggable');
-      }).toPass({ timeout: 5000 });
+      await expect(header).toHaveAttribute('role', 'none');
+      await expect(header).toHaveAttribute('tabindex', '-1');
+      // dnd-kit's Accessibility plugin wrote these a frame after mount; the
+      // library's drag provider leaves it out. A trim handle mounted with the
+      // header is out of the Tab order once both are there.
+      await expect(page.locator('[data-boundary-edge]').first()).toHaveAttribute('tabindex', '-1');
+      for (const name of [
+        'aria-roledescription',
+        'aria-describedby',
+        'aria-pressed',
+        'aria-grabbed',
+      ]) {
+        // Empty where the library writes it, so that the plugin does not.
+        await expect(header).not.toHaveAttribute(name, /./);
+      }
     });
 
     test('clip headers have pointer-events: auto', async ({ page }) => {
@@ -1243,7 +1253,8 @@ test.describe('Multi-Clip Example — while files are loading', { tag: '@react' 
       let preview: { left: number; width: number }[] = [];
       await expect(async () => {
         preview = await rowClipBoxes(page, KICK_ROW);
-        expect(preview[0].width).toBeLessThan(original[0].width - 20);
+        // All of the drag: the last move is drawn a frame after it.
+        expect(preview[0].width).toBe(original[0].width - 60);
       }).toPass({ timeout: 5000 });
 
       // The Bass file arrives while the button is still down.

@@ -59,7 +59,7 @@ describe("the editor's warnings name a refused value with shownValue", () => {
     const editor = await mount();
     const warn = silence();
     editor.seekTo('2' as never);
-    expect(texts(warn)).toContain('[dawcore] seekTo: ignoring non-finite time the string "2"');
+    expect(texts(warn).join()).toContain('the string "2"');
   });
 
   it("addTrack's kind", async () => {

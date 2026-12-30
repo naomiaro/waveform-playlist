@@ -267,7 +267,7 @@ function HomepageFeatures(): ReactNode {
     <section className={styles.features}>
       <div className="container">
         <div className={styles.sectionHeader}>
-          <span className={styles.sectionNumber}>01</span>
+          <span className={styles.sectionNumber} aria-hidden="true">01</span>
           <h2 className={styles.sectionTitle}>Features</h2>
           <span className={styles.sectionSubtitle}>What you can build</span>
         </div>
@@ -286,7 +286,7 @@ function CodeExample() {
     <section className={styles.codeSection}>
       <div className="container">
         <div className={styles.sectionHeader}>
-          <span className={styles.sectionNumber}>02</span>
+          <span className={styles.sectionNumber} aria-hidden="true">02</span>
           <h2 className={styles.sectionTitle}>Simple API</h2>
           <span className={styles.sectionSubtitle}>Get started in minutes</span>
         </div>
@@ -303,7 +303,7 @@ function CodeExample() {
             </Link>
           </div>
           <div className="col col--6">
-            <pre className={styles.codeBlock}>
+            <pre className={styles.codeBlock} tabIndex={0}>
               <code>{`import { PlayPauseButton } from '@waveform-playlist/browser';
 import { WebAudioProvider, Waveform, useCreateArrangement }
   from '@waveform-playlist/browser/web-audio';
@@ -336,8 +336,8 @@ export default function Home(): ReactNode {
     <Layout
       title="Multi-track Web Audio Editor"
       description="A multi-track audio editor and player for the web — React components or framework-agnostic Web Components (Tone.js optional). Features canvas-based waveform visualization, drag-and-drop clip editing, and professional audio effects.">
-      <HomepageHeader />
       <main>
+        <HomepageHeader />
         <Screenshot />
         <HomepageFeatures />
         <CodeExample />

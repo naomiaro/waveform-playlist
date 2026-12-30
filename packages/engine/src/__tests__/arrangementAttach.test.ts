@@ -6,10 +6,20 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createTrack, isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipSource, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  AudioClip,
+  ClipSource,
+  LoadingClip,
+  TrackClip,
+} from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement } from '../index';
 import type { Arrangement, LoadSource } from '../index';
-import { ARRANGEMENT_ATTACH_DECODE, ARRANGEMENT_ATTACH_TIME_BASE } from '../arrangement/attach';
+import {
+  ARRANGEMENT_PLAYBACK,
+  ARRANGEMENT_ATTACH_DECODE,
+  ARRANGEMENT_ATTACH_TIME_BASE,
+} from '../arrangement/attach';
 import { recordingAdapter } from './helpers/recordingAdapter';
 import { sampleClip, toSamples } from './helpers/samples';
 
@@ -71,7 +81,7 @@ const clipOf = (arrangement: Arrangement, trackId: string, clipId: string) =>
     .getTracks()
     .find((t) => t.id === trackId)
     ?.clips.find((c) => c.id === clipId);
-const isLoaded = (c: AudioClip | LoadingClip | undefined) => c !== undefined && !isLoadingClip(c);
+const isLoaded = (c: TrackClip | LoadingClip | undefined) => c !== undefined && !isLoadingClip(c);
 
 const twoSources = () => [
   track('A', [loading('L1', 'a.opus'), clip('a1', 2 * SECOND)]),
@@ -374,14 +384,12 @@ describe('an arrangement made by another copy of the package', () => {
     const adapter = recordingAdapter();
     const engine = new EditorEngine({ adapter, arrangement, sampleRate: RATE });
 
-    // The time base arrived: the clip has its tick (1 s at 120 bpm is two beats).
-    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startTick).toBe(
-      2 * engine.getState().ppqn
-    );
+    // The clip has its beat (1 s at 120 bpm is two beats).
+    expect((clipOf(arrangement, 'A', 'a1') as AudioClip).startBeat).toBe(2);
     expect(adapter.calls.map((c) => c.method)).toEqual(['setTracks']);
 
     adapter.reset();
-    expect(toSamples(engine.moveClip('A', 'a1', SECOND / RATE), RATE)).toBe(SECOND);
+    expect(toSamples(engine.moveClip('a1', SECOND / RATE), RATE)).toBe(SECOND);
     engine.setTrackVolume('A', 0.5);
     expect(adapter.calls.map((c) => c.method)).toEqual(['updateTrack', 'setTrackVolume']);
     expect(toSamples(engine.getState().tracks[0].clips[0].start, RATE)).toBe(2 * SECOND);
@@ -422,13 +430,75 @@ describe('an arrangement made by another copy of the package', () => {
 
   // #843 moved the keys to v2 (the history holds the mix, the setters take
   // options, the take's mute); #848 to v3 (addTrack takes an index), so the
-  // interface reached by name changed again.
-  it('the key strings end in /v5', () => {
+  // interface reached by name changed again; #1233 to v6 (the clip methods
+  // take a clip id and no track id); #1294 to v7 (`takes` and `addTake`);
+  // the latency of a take as one number to v8; `takeTrackIds` to v9;
+  // the start of a take's capture to v10; the `removedTrackIds` of a change to v11;
+  // the arrangement's own tempos to v12; the places a tempo change moves to v13; the ppqn of `musicalTime` to v14;
+  // a MIDI clip's window in ticks to v15; the song in beats to v16.
+  it('the key strings end in /v16', () => {
     expect(ARRANGEMENT_ATTACH_DECODE.description).toBe(
-      '@waveform-playlist/engine/arrangement/attach-decode/v5'
+      '@waveform-playlist/engine/arrangement/attach-decode/v16'
     );
     expect(ARRANGEMENT_ATTACH_TIME_BASE.description).toBe(
-      '@waveform-playlist/engine/arrangement/time-base/v5'
+      '@waveform-playlist/engine/arrangement/time-base/v16'
+    );
+    expect(ARRANGEMENT_PLAYBACK.description).toBe(
+      '@waveform-playlist/engine/arrangement/playback/v16'
+    );
+  });
+
+  // A v10 copy does not say which tracks a change took away: the engine would
+  // throw at every change while a track is selected.
+  it('an arrangement of the v10 keys is refused by the engine', () => {
+    const v10 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v10')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v10')]: () => () => {},
+    };
+    const arrangement = v10 as unknown as Arrangement;
+    // Its app did call createArrangement(): the error names the other cause.
+    const otherVersion =
+      'made by createArrangement(). One made by another installed version of ' +
+      '@waveform-playlist/engine is refused too: `npm ls @waveform-playlist/engine` lists them.';
+    expect(() => new EditorEngine({ arrangement })).toThrow(
+      `the \`arrangement\` option must be an arrangement ${otherVersion}`
+    );
+    expect(() => attachDecodeContext(arrangement, async () => context('one'))).toThrow(
+      `the first argument must be an arrangement ${otherVersion}`
+    );
+  });
+
+  // A v8 copy has no `takeTrackIds`, which both editors read.
+  it('an arrangement of the v8 keys is refused by the engine', () => {
+    const v8 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v8')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v8')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v8 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
+    );
+  });
+
+  // A v7 copy gives a take's latency as two values, which this one would read as 0.
+  it('an arrangement of the v7 keys is refused by the engine', () => {
+    const v7 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v7')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v7')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v7 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
+    );
+  });
+
+  // A v5 arrangement's clip methods take a track id first: called by name
+  // with a clip id, they would read the clip id as a track id.
+  it('an arrangement of the v5 keys is refused by the engine', () => {
+    const v5 = {
+      [Symbol.for('@waveform-playlist/engine/arrangement/time-base/v5')]: () => () => {},
+      [Symbol.for('@waveform-playlist/engine/arrangement/attach-decode/v5')]: () => () => {},
+    };
+    expect(() => new EditorEngine({ arrangement: v5 as unknown as Arrangement })).toThrow(
+      /the `arrangement` option must be an arrangement made by createArrangement\(\)/
     );
   });
 

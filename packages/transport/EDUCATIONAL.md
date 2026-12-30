@@ -70,7 +70,7 @@ clip.start = 2      // starts at 2.0 seconds (sample 96000 at 48kHz)
 clip.duration = 1   // plays for 1.0 second
 ```
 
-A place in seconds does not change when tempo changes — a clip at 2 s stays at 2 s regardless of BPM, unless it has a `startTick`, which then moves it. This is the "absolute" timeline; the loop region and the playhead can also be read in integer samples at the timeline's rate.
+A place in seconds does not change when tempo changes — a clip at 2 s stays at 2 s regardless of BPM, unless its track is placed by beats: its `startBeat` then moves it. This is the "absolute" timeline; the loop region and the playhead can also be read in integer samples at the timeline's rate.
 
 ### Ticks (PPQN)
 
@@ -244,7 +244,7 @@ Putting it all together, the transport's main loop runs on every Worker timer ti
 3. convert to ticks: targetTick = tempoMap.secondsToTicks(clockTime + lookahead)
 4. for each new tick in [rightEdge, targetTick):
      a. ask each listener to generate events
-     b. listeners convert ticks → samples (for clip scheduling) or stay in ticks (for metronome)
+     b. listeners convert ticks → seconds (for clip scheduling) or stay in ticks (for metronome)
      c. consume each event: convert tick → seconds → audioTime, call source.start(audioTime)
 5. advance rightEdge to targetTick
 ```
@@ -255,9 +255,9 @@ The `rightEdge` cursor tracks how far ahead we've already scheduled, preventing 
 
 When the scheduling window crosses a loop boundary:
 
-1. Generate events up to `loopEnd` (clip durations clamped at the boundary)
-2. Notify listeners of the position jump
-3. Seek the clock back — but not to `loopStart` exactly. Because the scheduler runs ahead by the lookahead, the clock must be seeked to `loopStart - timeToBoundary` so that post-wrap events schedule at the boundary's audio time, not at "now"
+1. Generate events up to `loopEnd`
+2. Move the clock back — but not to `loopStart` exactly. Because the scheduler runs ahead by the lookahead, the clock must go to `loopStart - timeToBoundary` so that post-wrap events schedule at the boundary's audio time, not at "now"
+3. Notify listeners of the position jump: the clips that play are told to stop at the boundary's audio time, and the ones that span `loopStart` start there
 4. Continue generating from `loopStart` to fill the remaining lookahead window
 
 This all happens within a single JavaScript task — the audio thread sees a seamless stream of precisely timed `source.start()` calls.
@@ -283,7 +283,7 @@ type Tick = number & { readonly [__tick]: never };
 type Sample = number & { readonly [__sample]: never };
 ```
 
-These have zero runtime cost (the brand exists only in the type system). Conversion functions are the canonical producers: `secondsToTicks()` returns `Tick`, `secondsToSamples()` returns `Sample`. Passing seconds where ticks are expected is a compile-time error.
+These have zero runtime cost (the brand exists only in the type system). Conversion functions are the canonical producers: `Transport.timeToTick()` returns `Tick`, `secondsToSamples()` returns `Sample`; core's `TempoMap` counts in plain numbers. Passing seconds where ticks are expected is a compile-time error.
 
 ## Further Reading
 

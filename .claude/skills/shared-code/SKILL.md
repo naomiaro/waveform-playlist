@@ -148,6 +148,11 @@ Before writing, and again in review of the final diff:
 - **A literal that states a rule:** a key name, a default (`30`, `0.1`,
   `1024`), a threshold, a list of accepted values, an error message's
   condition. Rules are shared; a literal that only styles one view is not.
+  A look both editors draw for the same state is a rule: how far an
+  unavailable control is dimmed (core's `UNAVAILABLE_TRACK_BUTTON_SHARE`,
+  `UNAVAILABLE_TRANSPORT_BUTTON_SHARE`) and how wide a
+  focus ring is and where it sits (`FOCUS_RING_WIDTH`, `TOGGLE_FOCUS_RING_OFFSET`) are numbers in core that both read; two
+  literals for one state drift apart, and the editors stop matching.
 - **A default restated in a destructuring or a property initializer**
   (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
   element's property): a public low-level part (ui-components' `Channel`, a
@@ -244,6 +249,16 @@ wrong, not that the twin is missing.
 - **Moving code down changes its tests' home.** The rule's tests go with it
   (core); each editor keeps a test that presses or calls through its own
   surface, so a copy written back inline fails there.
+- **What is drawn and what is heard read one formula, not two that agree.**
+  A default shared as a constant still drifts when the view draws its own
+  curve. Core's `fadeGainAt` is the gain the players schedule: the fade
+  drawing reads it, and it reads the same unit curves and ramp rule the
+  scheduler uses, so no shape exists twice.
+- **A drift test fails when either side holds a literal.** Tests that mean
+  "the default" assert the constant, never its value: a written-out value
+  fails whether or not a side follows, which hides the side that does not.
+  Check it two-sided: set the constant to another value, rebuild, then put
+  the old literal on one side at a time; each side must fail its own test.
 
 ## What stays separate
 

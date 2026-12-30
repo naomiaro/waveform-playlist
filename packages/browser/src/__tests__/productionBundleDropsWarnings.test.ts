@@ -31,6 +31,8 @@ const WARNINGS = [
   '<WaveformLoopRegion> is drawn among the tracks',
   // WaveformAnnotationBoxes
   'height> must be whole pixels from 1 to',
+  // The providers' timelineAxis
+  " timelineAxis> takes core's timeAxis or beatsAxis, not ",
   // WaveformViewOptions
   'waveHeight> must be whole pixels from 1 to',
   'barWidth> must be a finite number of pixels above 0',
@@ -38,6 +40,9 @@ const WARNINGS = [
   'progressBarWidth> must be a finite number of pixels above 0',
   'untitledTrack> must be a string: ',
   'emptyTracksHeight> must be whole pixels from 0 to',
+  'timelineLabel> must be a string: ',
+  // clipList
+  'clipLabel> must be a string: ',
   // waveformParts
   '<WaveformTimescale> is drawn among the tracks',
   '<WaveformTimescale height> must be whole pixels from 1 to ',
@@ -47,6 +52,8 @@ const WARNINGS = [
   'A waveform root has more than one <WaveformTracks>',
   // TrackControlPieces: an app's text function that throws or gives no string
   'The track control prop',
+  // useAnnouncer: the same of announcementText
+  'announcementText.',
   // useTrackReorderHandle
   'has more than one reorder handle',
   // useArrangementEditing
@@ -59,9 +66,14 @@ const WARNINGS = [
   'play() was called before the playlist was ready',
   // useAnnotationState
   'in the store; the request is ignored',
+  // givenPeaks: a clip blank at a zoom, with audio and without
+  '" is blank at zooms finer than ',
+  'or set regeneratePeaks to draw closer zooms',
+  'It has no audio to draw them from: give it finer peaks',
+  // useSelectedTrack
+  'setSelectedClipId: no track holds clip "',
   // useSnapFunction
   'is not a snap value',
-  'needs a BeatsAndBarsProvider',
 ];
 
 const BROWSER_ENTRIES = [
@@ -81,10 +93,12 @@ const SPECTROGRAM_ENTRIES = [join(pkgRoot, '../spectrogram/src/index.ts')];
 
 /** The ui-components package's warnings, from its own entry. */
 const UI_COMPONENTS_WARNINGS = [
-  // BeatsAndBarsProvider
-  'there is no tempo: the beats ruler draws no ticks',
+  // MusicalTimeContext
+  '120 bpm in 4/4 is drawn',
   // SegmentedVUMeter
   'does not match levels length',
+  // SmartChannel
+  'midiNotes are drawn only with pixelAtBeat',
 ];
 const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 
@@ -92,6 +106,12 @@ const UI_COMPONENTS_ENTRIES = [join(pkgRoot, '../ui-components/src/index.tsx')];
 const DAWCORE_WARNINGS = [
   // <daw-editor> play() before the first ready
   'play() was called before the editor was ready',
+  // <daw-editor> timelineLabel and clipLabel that are not a string
+  ' must be a string: ',
+  // coarsePeaks: a clip blank at a zoom, with audio and without
+  '" is blank at zooms finer than ',
+  'or set regenerate-peaks to draw closer zooms',
+  'It has no audio to draw them from: give it finer peaks',
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 

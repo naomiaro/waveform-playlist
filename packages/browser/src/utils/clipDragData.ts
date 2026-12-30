@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * The track a clip's drag data names, for everything that reads the data: the
  * drag handlers, the collision modifier, the watch for outside changes and
@@ -12,7 +14,7 @@
  */
 export function trackOfDragData<T extends { id: string }>(
   tracks: readonly T[],
-  data: { trackId?: string; trackIndex?: number }
+  data: { trackId?: TrackId; trackIndex?: number }
 ): T | undefined {
   if (data.trackId !== undefined) return tracks.find((track) => track.id === data.trackId);
   return data.trackIndex === undefined ? undefined : tracks[data.trackIndex];

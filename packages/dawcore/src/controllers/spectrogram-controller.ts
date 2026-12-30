@@ -3,13 +3,11 @@ import {
   SpectrogramOrchestrator,
   type ClipRegistration,
   type CanvasRegistration,
+  type SpectrogramTrackSettings,
   type ViewportState,
 } from '@dawcore/spectrogram';
-import type { SpectrogramConfig, ColorMapValue } from '@waveform-playlist/core';
-import {
-  SPECTROGRAM_DEFAULTS as LIBRARY_DEFAULTS,
-  DEFAULT_SPECTROGRAM_COLOR_MAP as LIBRARY_DEFAULT_COLOR_MAP,
-} from '@waveform-playlist/core';
+import type { SpectrogramConfig, ColorMapValue, ClipId, TrackId } from '@waveform-playlist/core';
+import { DEFAULT_SPECTROGRAM_COLOR_MAP } from '@waveform-playlist/core';
 import { getDevicePixelRatio, subscribeDevicePixelRatio } from '../utils/device-pixel-ratio';
 
 export interface SpectrogramControllerHost extends ReactiveControllerHost {
@@ -21,14 +19,9 @@ export interface SpectrogramControllerHost extends ReactiveControllerHost {
  * `<daw-editor>` host. Creates the orchestrator lazily on first canvas
  * registration so editors without spectrogram tracks pay nothing.
  *
- * Holds editor-level defaults and per-track overrides separately; merges
- * them down to a single (config, colorMap) pair for the orchestrator on
- * each change.
- *
- * v1 limitation: orchestrator accepts ONE config / colorMap at a time, so
- * the "first registered track wins" rule applies when multiple tracks are
- * in spectrogram mode with different overrides. Multi-track per-clip
- * configs are deferred to a follow-up.
+ * Holds the editor's config and colour map, which count for every track. A
+ * track's own are the editor's to keep: `readTrackSettings` gives them, and
+ * `syncTrackSettings` tells the orchestrator what they are now.
  */
 export class SpectrogramController implements ReactiveController {
   private host: SpectrogramControllerHost;
@@ -37,11 +30,25 @@ export class SpectrogramController implements ReactiveController {
 
   private editorConfig: SpectrogramConfig | null = null;
   private editorColorMap: ColorMapValue | null = null;
-  private trackConfigs = new Map<string, SpectrogramConfig | null>();
-  private trackColorMaps = new Map<string, ColorMapValue | null>();
+  private readTrackSettings: () => ReadonlyMap<TrackId, SpectrogramTrackSettings>;
+  /** The tracks the orchestrator was given settings for. */
+  private toldTracks: ReadonlySet<TrackId> = new Set();
   private unsubscribeRatio: (() => void) | null = null;
+  /**
+   * The clips whose audio this controller gave the orchestrator, so a release
+   * reaches it once: a clip can be released by the path that removed it
+   * (`removeClip`, a track's removal, the page removing the element) and by
+   * the arrangement change that follows, and the orchestrator warns about a
+   * clip it does not hold.
+   */
+  private clipsWithAudio = new Set<string>();
 
-  constructor(host: SpectrogramControllerHost, workerFactory: () => Worker) {
+  constructor(
+    host: SpectrogramControllerHost,
+    workerFactory: () => Worker,
+    readTrackSettings: () => ReadonlyMap<TrackId, SpectrogramTrackSettings>
+  ) {
+    this.readTrackSettings = readTrackSettings;
     this.host = host;
     this.workerFactory = workerFactory;
     this.host.addController(this);
@@ -64,37 +71,39 @@ export class SpectrogramController implements ReactiveController {
 
   setEditorConfig(config: SpectrogramConfig | null): void {
     this.editorConfig = config;
-    this.reapply();
+    this.orchestrator?.setConfig(config ?? {});
   }
 
   setEditorColorMap(colorMap: ColorMapValue | null): void {
     this.editorColorMap = colorMap;
-    this.reapply();
+    this.orchestrator?.setColorMap(colorMap ?? DEFAULT_SPECTROGRAM_COLOR_MAP);
   }
 
-  setTrackConfig(trackId: string, config: SpectrogramConfig | null): void {
-    if (config === null) {
-      this.trackConfigs.delete(trackId);
-    } else {
-      this.trackConfigs.set(trackId, config);
+  /** Give the orchestrator the tracks' settings as they are now; it draws those that changed. */
+  syncTrackSettings(): void {
+    const { orchestrator } = this;
+    if (!orchestrator) return;
+    const now = this.readTrackSettings();
+    for (const trackId of this.toldTracks) {
+      if (!now.has(trackId)) orchestrator.setTrackSettings(trackId, null);
     }
-    this.reapply();
-  }
-
-  setTrackColorMap(trackId: string, colorMap: ColorMapValue | null): void {
-    if (colorMap === null) {
-      this.trackColorMaps.delete(trackId);
-    } else {
-      this.trackColorMaps.set(trackId, colorMap);
-    }
-    this.reapply();
+    now.forEach((settings, trackId) => orchestrator.setTrackSettings(trackId, settings));
+    this.toldTracks = new Set(now.keys());
   }
 
   registerClipAudio(reg: ClipRegistration): void {
     this.ensureOrchestrator().registerClip(reg);
+    this.clipsWithAudio.add(reg.clipId);
   }
 
-  unregisterClipAudio(clipId: string): void {
+  /** The part of its audio that a clip's next canvases are drawn from; its audio was registered. */
+  setClipPart(clipId: ClipId, part: Parameters<SpectrogramOrchestrator['setClipPart']>[1]): void {
+    if (this.clipsWithAudio.has(clipId)) this.orchestrator?.setClipPart(clipId, part);
+  }
+
+  /** Release a clip's audio; a clip this controller did not register is left alone. */
+  unregisterClipAudio(clipId: ClipId): void {
+    if (!this.clipsWithAudio.delete(clipId)) return;
     this.orchestrator?.unregisterClip(clipId);
   }
 
@@ -111,9 +120,11 @@ export class SpectrogramController implements ReactiveController {
   }
 
   dispose(): void {
+    this.clipsWithAudio.clear();
     if (this.orchestrator) {
       this.orchestrator.dispose();
       this.orchestrator = null;
+      this.toldTracks = new Set();
     }
   }
 
@@ -122,12 +133,12 @@ export class SpectrogramController implements ReactiveController {
       this.orchestrator = new SpectrogramOrchestrator({
         workerFactory: this.workerFactory,
         workerPoolSize: 2,
-        config: this.mergedConfig(),
-        colorMap: this.mergedColorMap(),
+        config: this.editorConfig ?? {},
+        colorMap: this.editorColorMap ?? DEFAULT_SPECTROGRAM_COLOR_MAP,
         devicePixelRatio: getDevicePixelRatio(),
       });
       this.orchestrator.addEventListener('viewport-ready', (e: Event) => {
-        const detail = (e as CustomEvent<{ trackId: string; generation: number }>).detail;
+        const detail = (e as CustomEvent<{ trackId: TrackId; generation: number }>).detail;
         this.host.dispatchEvent(
           new CustomEvent('daw-spectrogram-ready', {
             detail: { trackId: detail.trackId, generation: detail.generation },
@@ -137,7 +148,7 @@ export class SpectrogramController implements ReactiveController {
         );
       });
       this.orchestrator.addEventListener('viewport-error', (e: Event) => {
-        const detail = (e as CustomEvent<{ trackId: string; generation: number; error: Error }>)
+        const detail = (e as CustomEvent<{ trackId: TrackId; generation: number; error: Error }>)
           .detail;
         this.host.dispatchEvent(
           new CustomEvent('daw-spectrogram-error', {
@@ -151,31 +162,8 @@ export class SpectrogramController implements ReactiveController {
           })
         );
       });
-      this.reapply();
+      this.syncTrackSettings();
     }
     return this.orchestrator;
-  }
-
-  private reapply(): void {
-    if (!this.orchestrator) return;
-    this.orchestrator.setConfig(this.mergedConfig());
-    this.orchestrator.setColorMap(this.mergedColorMap());
-  }
-
-  private mergedConfig(): SpectrogramConfig {
-    // First track override wins (v1 limitation noted above).
-    let track: SpectrogramConfig | null = null;
-    for (const c of this.trackConfigs.values()) {
-      track = c;
-      break;
-    }
-    return { ...LIBRARY_DEFAULTS, ...(this.editorConfig ?? {}), ...(track ?? {}) };
-  }
-
-  private mergedColorMap(): ColorMapValue {
-    for (const c of this.trackColorMaps.values()) {
-      return c ?? LIBRARY_DEFAULT_COLOR_MAP;
-    }
-    return this.editorColorMap ?? LIBRARY_DEFAULT_COLOR_MAP;
   }
 }

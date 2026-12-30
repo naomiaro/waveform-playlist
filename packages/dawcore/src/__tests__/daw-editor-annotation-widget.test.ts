@@ -56,14 +56,14 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
@@ -225,10 +225,13 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
   });
 
   it('Enter on a box selects its annotation and plays it', () => {
-    const play = vi.spyOn(editor, 'play').mockResolvedValue(undefined);
+    const play = vi.spyOn(editor, '_playAnnotation').mockResolvedValue(undefined);
     box(1).dispatchEvent(key('Enter'));
     expect(track.activeAnnotationId).toBe('b');
-    expect(play).toHaveBeenCalledWith(3, 5.5);
+    expect(play).toHaveBeenCalledWith(
+      track,
+      expect.objectContaining({ id: 'b', start: 3, end: 5.5 })
+    );
   });
 
   it('boundary keys on a box need editable', async () => {
@@ -242,21 +245,15 @@ describe('<daw-editor> annotation lane (the listbox widget)', () => {
   });
 
   it("the page's own shortcut on the key runs in its place", () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const shortcuts = document.createElement('daw-keyboard-shortcuts') as HTMLElement & {
       customShortcuts: unknown[];
     };
     const action = vi.fn();
     shortcuts.customShortcuts = [{ key: 'ArrowRight', action }];
-    document.body.appendChild(shortcuts);
-    try {
-      box(0).dispatchEvent(key('ArrowRight'));
-      expect(action).toHaveBeenCalledTimes(1);
-      expect(track.activeAnnotationId).toBeNull();
-    } finally {
-      // Its check is in core's page-wide set while connected.
-      shortcuts.remove();
-    }
+    editor.appendChild(shortcuts);
+    box(0).dispatchEvent(key('ArrowRight'));
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(track.activeAnnotationId).toBeNull();
   });
 
   describe('the focused annotation removed (the boxes are keyed by id)', () => {

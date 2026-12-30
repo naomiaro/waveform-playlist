@@ -1,17 +1,22 @@
-import { css } from 'lit';
+import { css, unsafeCSS } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
 import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-action-button-element';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import type { TrackControlHost } from '../interactions/track-control-host';
+import { themeVar } from '../styles/theme';
+import { INSET_BUTTON_RING, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * A track's reorder grip, usable anywhere on the page: `for` names a
  * `<daw-track>` by DOM id, or `trackId` + `editor` name a track. Its content
  * is what it draws (default `⠿`); the spoken name and title are the
  * editor's `trackControlStrings.dragToReorder(name)`, replaced by `label`.
- * A pointerdown on it starts the editor's reorder drag of the track: the
- * track's row in the controls column follows the pointer's movement, and
- * the release moves the track (one undo step).
+ * A press on it starts the editor's reorder drag of the track once the
+ * pointer has moved past 3 px up or down, for a finger in a
+ * `touch-optimized` editor after it has held: the track's row in the
+ * controls column follows the pointer's movement, and the release moves the
+ * track (one undo step).
  *
  * Disabled while the editor's `track-reordering` is off, while the editor
  * is out of the page (a drag needs its drawn rows; the move and remove
@@ -29,22 +34,37 @@ export class DawTrackGripElement extends TrackActionButtonElement {
   static styles = [
     TRACK_ACTION_HOST_STYLES,
     css`
+      /* The glyph is dimmed through its colour, not the button's opacity,
+         which would fade the focus ring: at rest the muted text colour,
+         unavailable core's share of the text colour. Only content in
+         currentColor takes these; a slotted element with colours of its own
+         keeps them, and is dimmed (by an opacity of its own) only while the
+         button is unavailable. */
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: grab;
         padding: 0 2px;
         font-size: 12px;
         line-height: 1;
-        opacity: 0.4;
         touch-action: none;
       }
-      button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+      /* touch-optimized: it drags after a hold, until which it may scroll. */
+      button[data-touch-hold] {
+        touch-action: ${unsafeCSS(TOUCH_HOLD_ACTION)};
       }
+      button:hover:not([aria-disabled='true']),
+      button:focus-visible:not([aria-disabled='true']) {
+        color: ${themeVar('--daw-controls-text')};
+      }
+      ${INSET_BUTTON_RING}
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
         cursor: default;
       }
     `,
@@ -62,6 +82,10 @@ export class DawTrackGripElement extends TrackActionButtonElement {
 
   protected _spokenWord(strings: ResolvedTrackControlStrings, trackName: string): string {
     return strings.dragToReorder(trackName);
+  }
+
+  protected get _touchHold(): boolean {
+    return this._linkedHost?.touchOptimized ?? false;
   }
 
   protected _enabled(): boolean {

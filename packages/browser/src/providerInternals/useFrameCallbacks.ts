@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import type { TimelineAxis } from '@waveform-playlist/core';
 
 /** Per-frame data passed to registered animation callbacks. */
 export interface FrameData {
@@ -7,8 +8,8 @@ export interface FrameData {
   /** Visually-aligned time for DOM positioning: engine.getAudibleTime() while
    *  playing (matches speaker output), raw time when resting. */
   readonly visualTime: number;
-  readonly sampleRate: number;
-  readonly samplesPerPixel: number;
+  /** Where that time is drawn: `axis.pixelAtSeconds(visualTime)`. */
+  readonly axis: TimelineAxis;
 }
 
 export type FrameCallback = (data: FrameData) => void;

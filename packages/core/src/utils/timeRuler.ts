@@ -4,6 +4,7 @@
  * timeline's length.
  */
 import type { TickType } from './musicalTicks';
+import { MIN_TICK_GAP_PX, drawnLines, hasRoom, type BeatLines } from './beatLines';
 import { estimateLabelWidth, labelStride, resolveLabelCharWidth } from './rulerLabels';
 import { rulerTickSample, stepHasWholeSamples } from './rulerTickSample';
 import { isPositiveFinite } from '../positiveFinite';
@@ -34,9 +35,22 @@ export interface TimeTick {
   label?: string;
 }
 
+/** Where seconds are drawn when they are not evenly spaced (a `TimelineAxis` of even bars is one). */
+export interface SecondsAxis {
+  readonly pixelAtSeconds: (seconds: number) => number;
+  readonly secondsAtPixel: (pixel: number) => number;
+}
+
 /** Parameters for {@link computeTimeTicks}. */
 export interface TimeTickParams {
+  /** The zoom; with a `secondsAxis`, the typical one, which chooses the steps for the whole timeline. */
   samplesPerPixel: number;
+  /**
+   * Where the seconds are when they are not evenly spaced (`timeGrid` makes one). A
+   * line closer than 12 px to those beside it is left out, as `computeMusicalTicks`
+   * does: that leaves the major lines, and of those every second, fourth …
+   */
+  secondsAxis?: SecondsAxis;
   sampleRate: number;
   /** Width of the whole timeline in pixels. */
   width: number;
@@ -284,6 +298,68 @@ function tickClassifier(
   };
 }
 
+/** The lines of a step on an uneven axis: line `k` is tick `k`, and a major one is what a bar line is to beats. */
+export function timeLinesOf(steps: TimeRulerSteps, axis: SecondsAxis): BeatLines {
+  const { num, den } = steps.minorMinor;
+  return {
+    axis: {
+      pixelAt: (k) => axis.pixelAtSeconds((k * num) / den),
+      tickAt: (pixel) => (axis.secondsAtPixel(pixel) * den) / num,
+    },
+    start: 0,
+    stepTicks: 1,
+    linesPerBar: stepsPer(steps.major, steps.minorMinor),
+  };
+}
+
+/** The ticks of an uneven axis: the lines that have room, and the labels that have. */
+function unevenTicks(
+  steps: TimeRulerSteps,
+  axis: SecondsAxis,
+  { start, end, sampleRate, charWidth, samplesPerPixel }: UnevenRange
+): TimeTick[] {
+  const lines = timeLinesOf(steps, axis);
+  const { pixelAt, tickAt } = lines.axis;
+  const majorEvery = lines.linesPerBar;
+  const minorEvery = stepsPer(steps.minor, steps.minorMinor);
+  const { num, den } = steps.minorMinor;
+  const classify = tickClassifier(steps, sampleRate, samplesPerPixel, charWidth);
+  const widthOf = (k: number) =>
+    estimateLabelWidth(formatRulerTime((k * num) / den, steps.digits), charWidth);
+  /** Whether the text of a minor step fits up to the next one. */
+  const fits = (k: number) => widthOf(k) <= pixelAt(k + minorEvery) - pixelAt(k);
+  const hasLabelRoom = (k: number, type: TickType): boolean => {
+    if (type !== 'major') return fits(k) && fits(k - minorEvery);
+    const width = Math.max(MIN_TICK_GAP_PX, widthOf(k));
+    const majorGapPx = gapPx(steps.major, sampleRate, samplesPerPixel);
+    const spacing = majorEvery * labelStride(majorGapPx, width);
+    return hasRoom(lines.axis, 0, spacing, k / spacing, width);
+  };
+  const first = Math.max(0, Math.floor(tickAt(start - 1)));
+  const ticks: TimeTick[] = [];
+  for (const k of drawnLines(lines, first, Math.ceil(tickAt(end + 1)))) {
+    // From its sample, as a clip that starts there is.
+    const pixel = Math.round(
+      axis.pixelAtSeconds(rulerTickSample(k, steps.minorMinor, sampleRate) / sampleRate)
+    );
+    if (!(start <= pixel && pixel < end)) continue;
+    const { type, label } = classify(k);
+    const isLabelled = label !== undefined && hasLabelRoom(k, type);
+    ticks.push({ pixel, seconds: (k * num) / den, type, ...(isLabelled ? { label } : {}) });
+  }
+  return ticks;
+}
+
+interface UnevenRange {
+  /** Inclusive, in pixels. */
+  start: number;
+  /** Exclusive. */
+  end: number;
+  sampleRate: number;
+  charWidth: number;
+  samplesPerPixel: number;
+}
+
 /**
  * The ticks in `[max(0, startPixel), min(width, endPixel))`, sorted by pixel.
  * Tick `k` of the minorMinor step `num / den` (one sample or more, see
@@ -314,14 +390,15 @@ export function computeTimeTicks(params: TimeTickParams): TimeTick[] {
   const end = Math.min(width, endPixel);
   if (!(start < end)) return [];
 
+  const charWidth = resolveLabelCharWidth(params.labelCharWidth);
+  if (params.secondsAxis) {
+    const range = { start, end, sampleRate, charWidth, samplesPerPixel };
+    return unevenTicks(steps, params.secondsAxis, range);
+  }
+
   const { num, den } = steps.minorMinor;
   const tickPx = (num * sampleRate) / (den * samplesPerPixel);
-  const classify = tickClassifier(
-    steps,
-    sampleRate,
-    samplesPerPixel,
-    resolveLabelCharWidth(params.labelCharWidth)
-  );
+  const classify = tickClassifier(steps, sampleRate, samplesPerPixel, charWidth);
 
   // One tick of slack on each side of the estimate; the filter below is exact.
   // A tick's sample is within a sample of its exact position and the step is

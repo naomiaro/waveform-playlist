@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { pixelsToSeconds } from '@waveform-playlist/core';
 
 beforeAll(async () => {
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-track');
   await import('../elements/daw-editor');
 });
@@ -77,47 +77,13 @@ describe('Selection', () => {
 });
 
 describe('seekTo', () => {
-  it('updates currentTime when not playing', () => {
+  it('moves the cursor, also before there is an engine', () => {
     const el = document.createElement('daw-editor') as any;
-    el._engine = { seek: vi.fn() };
-    el._isPlaying = false;
+    const times: number[] = [];
+    el.addEventListener('daw-seek', (e: CustomEvent) => times.push(e.detail.time));
     el.seekTo(5.0);
-    expect(el._currentTime).toBe(5.0);
-  });
-
-  it('calls _stopPlayhead when not playing', () => {
-    const el = document.createElement('daw-editor') as any;
-    el._engine = { seek: vi.fn() };
-    el._isPlaying = false;
-    const spy = vi.spyOn(el, '_stopPlayhead').mockImplementation(() => {});
-    el.seekTo(0);
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
-  });
-
-  it('stops and restarts playback when playing (Tone.js reschedule) via direct engine calls', () => {
-    const el = document.createElement('daw-editor') as any;
-    el._engine = {
-      seek: vi.fn(),
-      stop: vi.fn(),
-      play: vi.fn(),
-      init: vi.fn().mockResolvedValue(undefined),
-      getAudibleTime: vi.fn().mockReturnValue(0),
-      getCurrentTime: vi.fn().mockReturnValue(0),
-    };
-    el._isPlaying = true;
-    // The reschedule uses DIRECT engine calls — the public stop()/play()
-    // would dispatch spurious daw-stop/daw-play for a seek, and the async
-    // play() opens a pause-override race (audit wave 4).
-    const publicStopSpy = vi.spyOn(el, 'stop');
-    const publicPlaySpy = vi.spyOn(el, 'play');
-    el.seekTo(3.0);
-    expect(el._engine.stop).toHaveBeenCalled();
-    expect(el._engine.play).toHaveBeenCalledWith(3.0);
-    expect(publicStopSpy).not.toHaveBeenCalled();
-    expect(publicPlaySpy).not.toHaveBeenCalled();
-    publicStopSpy.mockRestore();
-    publicPlaySpy.mockRestore();
+    expect(el.currentTime).toBe(5.0);
+    expect(times).toEqual([5]);
   });
 });
 

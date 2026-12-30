@@ -6,7 +6,8 @@
  * overlaps are trimmed, fully-covered clips are removed, and a clip that
  * spans the whole range is split into two.
  */
-import type { AudioClip, LoadingClip } from '../types/clip';
+import type { ClipId } from '../ids';
+import type { ClipOfKind, TrackClip, LoadingClip } from '../types/clip';
 import { isLoadingClip } from '../types/clip';
 import { loadingClipSpan } from '../loadingClipSpan';
 import { clipEndUnits, clipTimeSeconds, clipTimeUnits } from '../clipTime';
@@ -14,7 +15,7 @@ import { shownValue } from '../shownValue';
 
 /** One clip carved: the pieces kept, and the tails dropped (#1067). */
 interface CarvedClip {
-  kept: (AudioClip | LoadingClip)[];
+  kept: (TrackClip | LoadingClip)[];
   dropped: LoadingClip[];
 }
 
@@ -29,7 +30,7 @@ const NOTHING_LEFT: CarvedClip = { kept: [], dropped: [] };
  * removed (the arrangement's `updateTrack(…, { removedClips })`).
  */
 export interface CarvedTrackClips {
-  clips: (AudioClip | LoadingClip)[];
+  clips: (TrackClip | LoadingClip)[];
   dropped: LoadingClip[];
 }
 
@@ -45,7 +46,7 @@ export interface CarveOptions {
    * ids of every clip the arrangement holds, the clip about to be added
    * included.
    */
-  takenIds?: Iterable<string>;
+  takenIds?: Iterable<ClipId>;
 }
 
 /** Gives the tail of a clip the range split in two an id that is free. */
@@ -59,7 +60,7 @@ type TailIds = (id: string) => string;
  * one clip at most, so it names one tail at most.
  */
 function tailIds(
-  clips: readonly (AudioClip | LoadingClip)[],
+  clips: readonly (TrackClip | LoadingClip)[],
   rangeEndUnits: number,
   options: CarveOptions | undefined
 ): TailIds {
@@ -113,53 +114,57 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  *   `<original>-carve-<rangeEnd in grid units>`, or that id followed by `-2`,
  *   `-3`, … while a clip given or `options.takenIds` holds it (#1119).
  *
- * Clips whose `start` changes lose their `startTick`: a carve in seconds
- * cannot recompute ticks, and the engine gives a clip without a `startTick`
- * one when it enters (see AudioClip.startTick).
+ * A piece loses the beats of what changed (`startBeat`, and a MIDI clip's
+ * `durationBeats` and `offsetBeats`): a carve in seconds knows no tempo, and
+ * the arrangement works out the ones a clip lacks when it enters.
  *
  * Pure and immutable: input clips are never mutated. An empty or inverted
  * range returns the input list unchanged.
  */
-export function carveClipRange(
-  clips: readonly AudioClip[],
+export function carveClipRange<Clips extends readonly TrackClip[]>(
+  clips: Clips,
   rangeStart: number,
   rangeEnd: number,
   options?: CarveOptions
-): AudioClip[] {
+): ClipOfKind<Clips[number]>[] {
+  type Kept = ClipOfKind<Clips[number]>[];
   const from = clipTimeUnits(rangeStart);
   const to = clipTimeUnits(rangeEnd);
   const tailId = tailIds(clips, to, options);
   if (!(to > from)) {
-    return [...clips];
+    return [...clips] as TrackClip[] as Kept;
   }
-  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId));
+  // Every piece is a copy of its clip with other times, so it has the clip's kind.
+  return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId)) as Kept;
 }
 
 /** One loaded clip with [from, to) (grid units) carved out: what `carveClipRange` keeps of it. */
-function carveLoadedClip(clip: AudioClip, from: number, to: number, tailId: TailIds): AudioClip[] {
+function carveLoadedClip(clip: TrackClip, from: number, to: number, tailId: TailIds): TrackClip[] {
   const clipStart = clipTimeUnits(clip.start);
   const clipEnd = clipEndUnits(clip);
 
   // [start, end) overlap test — shared boundaries don't overlap
   if (clipEnd <= from || clipStart >= to) return [clip];
 
-  const result: AudioClip[] = [];
+  const result: TrackClip[] = [];
   const keepHead = clipStart < from;
   const keepTail = clipEnd > to;
 
+  // Beats of a time that changed must not survive: they would place the piece
+  // where the clip was (the arrangement works them out from the seconds).
+  const { durationBeats: _staleLength, ...sameStart } = clip;
+
   if (keepHead) {
     result.push({
-      ...clip,
+      ...sameStart,
       start: clipTimeSeconds(clipStart),
       duration: clipTimeSeconds(from - clipStart),
     });
   }
 
   if (keepTail) {
-    // The start changed: the stale authoritative tick position must not
-    // survive (the engine derives it again from `start` when the clip enters).
-    const { startTick: _staleTick, ...untimed } = clip;
-    const tail: AudioClip = {
+    const { startBeat: _staleBeat, offsetBeats: _staleOffset, ...untimed } = sameStart;
+    const tail: TrackClip = {
       ...untimed,
       id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
@@ -197,6 +202,8 @@ function carveLoadingClip(
   if (start >= to || (end !== null && end <= from)) return untouched;
   if (end === null && start < from) return untouched;
 
+  // The beats of a MIDI clip's changed times go, as those of a loaded one (`carveLoadedClip`).
+  const { durationBeats: _staleLength, ...sameStart } = clip;
   const result: LoadingClip[] = [];
   const keepHead = start < from;
   const keepTail = end === null || end > to;
@@ -204,7 +211,7 @@ function carveLoadingClip(
   // start between two units can end a unit off.
   if (keepHead) {
     result.push({
-      ...clip,
+      ...sameStart,
       start: clipTimeSeconds(start),
       duration: clipTimeSeconds(from - start),
     });
@@ -213,8 +220,9 @@ function carveLoadingClip(
     const carved = to - start;
     // A duration that was given shrinks; one that came from peaks stays the rest of the file.
     const duration = clip.duration ?? undefined;
+    const { startBeat: _staleBeat, offsetBeats: _staleOffset, ...untimed } = sameStart;
     const tail: LoadingClip = {
-      ...clip,
+      ...untimed,
       id: keepHead ? tailId(clip.id) : clip.id,
       start: clipTimeSeconds(to),
       offset: clipTimeSeconds(clipTimeUnits(clip.offset ?? 0) + carved),
@@ -257,7 +265,7 @@ function endingBy(tail: LoadingClip, end: number): LoadingClip {
 }
 
 /** Whether `clip` is a loading clip of unknown length that starts in [from, to) (grid units). */
-function startsUnknownInRange(clip: AudioClip | LoadingClip, from: number, to: number): boolean {
+function startsUnknownInRange(clip: TrackClip | LoadingClip, from: number, to: number): boolean {
   if (!isLoadingClip(clip)) return false;
   const span = loadingClipSpan(clip);
   if (span === null || span.end !== null) return false;
@@ -266,7 +274,7 @@ function startsUnknownInRange(clip: AudioClip | LoadingClip, from: number, to: n
 }
 
 /** The start of a clip in grid units; null when a loading clip's is not usable. */
-function startUnitsOf(clip: AudioClip | LoadingClip): number | null {
+function startUnitsOf(clip: TrackClip | LoadingClip): number | null {
   if (!isLoadingClip(clip)) return clipTimeUnits(clip.start);
   const span = loadingClipSpan(clip);
   return span ? clipTimeUnits(span.start) : null;
@@ -296,7 +304,7 @@ function startUnitsOf(clip: AudioClip | LoadingClip): number | null {
  * `options.takenIds` holds (see `carveClipRange`, #1119).
  */
 export function carveTrackClipRange(
-  clips: readonly (AudioClip | LoadingClip)[],
+  clips: readonly (TrackClip | LoadingClip)[],
   rangeStart: number,
   rangeEnd: number,
   options?: CarveOptions
@@ -317,7 +325,7 @@ export function carveTrackClipRange(
   const starts = [...clips, ...carved.flatMap((piece) => piece.kept)]
     .map((clip) => ({ clip, start: startUnitsOf(clip) }))
     .filter(
-      (entry): entry is { clip: AudioClip | LoadingClip; start: number } => entry.start !== null
+      (entry): entry is { clip: TrackClip | LoadingClip; start: number } => entry.start !== null
     );
   const result = carved.map((piece, i): CarvedClip => {
     const clip = clips[i];

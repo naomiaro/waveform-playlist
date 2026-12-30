@@ -13,6 +13,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { Clip } from '../components/Clip';
 import { ClipPlaceholderBody } from '../components/ClipPlaceholderBody';
 import { defaultTheme, type WaveformGradient, type WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -37,7 +38,7 @@ function placeholder({ theme = {}, isSelected = false, showHeader = true }: Opti
           name="Vocals"
           startSample={0}
           durationSamples={DURATION_SAMPLES}
-          samplesPerPixel={SAMPLES_PER_PIXEL}
+          axis={evenTime(SAMPLES_PER_PIXEL)}
           showHeader={showHeader}
           isSelected={isSelected}
           isPlaceholder

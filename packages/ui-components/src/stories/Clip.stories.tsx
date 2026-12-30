@@ -5,6 +5,7 @@ import { Clip } from '../components/Clip';
 import { ClipPlaceholderBody } from '../components/ClipPlaceholderBody';
 import { Channel } from '../components/Channel';
 import type { WaveformTheme } from '../wfpl-theme';
+import { evenTime } from './evenTime';
 
 // Generate sample waveform data for stories
 function generateSamplePeaks(length: number, bits: 8 | 16 = 8): Int8Array | Int16Array {
@@ -77,7 +78,7 @@ export const Default: Story = {
     name: 'Take 1',
     startSample: 0,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: false,
   },
   render: (args) => (
@@ -95,7 +96,7 @@ export const WithHeader: Story = {
     name: 'Take 1',
     startSample: 0,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: true,
     disableHeaderDrag: true,
   },
@@ -114,7 +115,7 @@ export const Selected: Story = {
     name: 'Take 1',
     startSample: 0,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: true,
     isSelected: true,
     disableHeaderDrag: true,
@@ -134,7 +135,7 @@ export const Offset: Story = {
     name: 'Guitar',
     startSample: 48000,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: true,
     disableHeaderDrag: true,
   },
@@ -163,7 +164,7 @@ export const PlaceholderWithPeaks: Story = {
     name: 'Take 1',
     startSample: 0,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: true,
     isPlaceholder: true,
   },
@@ -186,7 +187,7 @@ export const PlaceholderWithoutPeaks: Story = {
     name: 'Take 1',
     startSample: 0,
     durationSamples: 96000,
-    samplesPerPixel: 500,
+    axis: evenTime(500),
     showHeader: true,
     isPlaceholder: true,
   },

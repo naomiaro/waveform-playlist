@@ -14,6 +14,8 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { useTheme } from 'styled-components';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { TEMPO } from './helpers/tempo';
+import { record } from './helpers/fakeTake';
 import {
   usePlaybackControls,
   useEditorControls,
@@ -36,6 +38,7 @@ import {
 import { createAnnotationStore } from '@waveform-playlist/core';
 import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { drawnAt } from './helpers/evenTime';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -72,7 +75,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -452,6 +454,13 @@ describe('the trim preview values keep their identity (#812)', () => {
   });
 
   it('the previewed clip is drawn from the latest tracks', async () => {
+    const PEAKS_OPTIONS = {
+      ...drawnAt(1000, SAMPLE_RATE),
+      tempo: TEMPO,
+      mono: false,
+      regeneratePeaks: false,
+      getGeneratedWaveformData: () => undefined,
+    };
     const { arrangement } = await mount();
     const peaksFor = trimProbe.peaks!.peaksFor;
     const preview = {
@@ -461,7 +470,7 @@ describe('the trim preview values keep their identity (#812)', () => {
       duration: 0.5,
       offset: 0,
     };
-    expect(peaksFor(preview)).toBeNull();
+    expect(peaksFor(preview, PEAKS_OPTIONS)).toBeNull();
 
     await act(async () => {
       arrangement.addTrack(makeTrack('track-3', 2));
@@ -469,7 +478,7 @@ describe('the trim preview values keep their identity (#812)', () => {
     await waitFor(() => expect(probe.timeline.duration).toBe(2));
 
     expect(trimProbe.peaks!.peaksFor).toBe(peaksFor);
-    expect(peaksFor(preview)).toMatchObject({
+    expect(peaksFor(preview, PEAKS_OPTIONS)).toMatchObject({
       clipId: 'track-3-clip',
       trackName: 'track-3',
       durationSamples: SAMPLE_RATE / 2,
@@ -485,7 +494,7 @@ describe('the arrangement value is the one given and never changes (#812)', () =
 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
-      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
+      arrangement.moveClip('track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });
@@ -513,7 +522,7 @@ describe("the recording-track value changes only with the take's track (#812)", 
     await act(async () => {
       probe.editor.setTrackVolume('track-1', 0.4);
       probe.editor.setTrackMute('track-2', true);
-      arrangement.moveClip('track-1', 'track-1-clip', 0.1);
+      arrangement.moveClip('track-1-clip', 0.1);
       probe.editor.undo();
       probe.editor.zoomIn();
     });
@@ -524,30 +533,26 @@ describe("the recording-track value changes only with the take's track (#812)", 
       probe.controls.pause();
       rerender();
     });
-    // A session without a track to record onto marks nothing.
-    act(() => probe.editor.setRecordingActive(true));
-    act(() => probe.editor.setRecordingActive(false));
 
     expect(recordingTrackProbe.value).toBe(value);
     expect(recordingTrackProbe.renders).toBe(renders);
   });
 
-  it('a new value when a take starts on a track, the same when it is named again, a new one at the end', async () => {
-    await mount();
-    act(() => probe.editor.setRecordingActive(true, 'track-1'));
+  it('a new value when a take starts on a track, the same through a mixer change, a new one at the end', async () => {
+    const { arrangement } = await mount();
+    act(() => record(arrangement, 'track-1'));
     const recording = recordingTrackProbe.value;
     expect(recording).toEqual({ recordingTrackId: 'track-1' });
     const renders = recordingTrackProbe.renders;
 
-    act(() => probe.editor.setRecordingActive(true, 'track-1'));
     // A mixer change does not move the recording-track value.
     act(() => probe.editor.setTrackVolume('track-1', 0.2));
     expect(recordingTrackProbe.value).toBe(recording);
     expect(recordingTrackProbe.renders).toBe(renders);
 
-    act(() => probe.editor.setRecordingActive(true, 'track-2'));
+    act(() => record(arrangement, 'track-2'));
     expect(recordingTrackProbe.value).toEqual({ recordingTrackId: 'track-2' });
-    act(() => probe.editor.setRecordingActive(false));
+    act(() => record(arrangement, null));
     expect(recordingTrackProbe.value).toEqual({ recordingTrackId: null });
   });
 });
@@ -635,11 +640,11 @@ describe('the resting cursor position lives in its own context (#740)', () => {
     expect(animationProbe.renders).toBe(animationRendersBefore);
   });
 
-  it('setCurrentTime reaches useCurrentTime consumers', async () => {
+  it('seekTo reaches useCurrentTime consumers', async () => {
     await mount();
 
     await act(async () => {
-      probe.editor.setCurrentTime(0.75);
+      probe.controls.seekTo(0.75);
     });
 
     expect(currentTimeProbe.currentTime).toBe(0.75);
@@ -671,13 +676,12 @@ describe('the resting cursor position lives in its own context (#740)', () => {
       probe.controls.seekTo(0.25);
     });
     expect(currentTimeProbe.currentTime).toBe(0.25);
-    // Starting from another position moves the ref only; the state keeps 0.25
-    // until playback stops.
+    // Starting from another position moves it there (#1341).
     await act(async () => {
       await probe.controls.play(0.6);
     });
     expect(animationProbe.animation.isPlaying).toBe(true);
-    expect(currentTimeProbe.currentTime).toBe(0.25);
+    expect(currentTimeProbe.currentTime).toBe(0.6);
     // Relies on the fake adapter ignoring seek: the engine keeps reporting 1.5,
     // so only stop() itself can produce the 0.6 asserted below.
     (adapter as unknown as { getCurrentTime: () => number }).getCurrentTime = () => 1.5;

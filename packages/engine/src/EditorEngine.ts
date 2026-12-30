@@ -8,22 +8,41 @@
  * the adapter call and emits `statechange`.
  */
 
-import type { ClipTrack, DecidedPanLaw } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  DecidedPanLaw,
+  ClipId,
+  MusicalTime,
+  Timebase,
+  TrackId,
+} from '@waveform-playlist/core';
 import {
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
-  isValidPpqn,
-  shownValue,
+  selectedTrackAfterAbsence,
+  tempoOf,
 } from '@waveform-playlist/core';
+import { HeardPosition } from './heardPosition';
+import { LoopRegion } from './loopRegion';
+import { DEFAULT_BPM, songTempoOf, temposWith } from './musicalTime';
+import { outputLatencyOf, takeLatencyOf } from './latency';
 import { AdapterSync } from './adapterSync';
-import type { TracksChange } from './adapterSync';
 import { ArrangementImpl } from './arrangement/Arrangement';
 import type { ArrangementChange, ArrangementVersions } from './arrangement/Arrangement';
 import type { AddTrackOptions, ClipBounds, MixerChangeOptions } from './arrangement';
-import { attachDecodeContext, attachTimeBase, isArrangement } from './arrangement/attach';
 import {
-  assertNonNegative,
+  attachDecodeContext,
+  attachTimeBase,
+  isArrangement,
+  playStateChanged,
+  OTHER_VERSION_REFUSED,
+  type MoveWithTempo,
+} from './arrangement/attach';
+import {
+  checkedTimebase,
+  assertBeat,
+  assertFiniteNumber,
   assertPositiveFinite,
   assertValidTempo,
   assertValidVolume,
@@ -37,38 +56,48 @@ import type {
   EngineDisposeOptions,
 } from './types';
 
-const DEFAULT_PPQN = 960;
-
-/** The ppqn when it is one (core's rule: a whole number from 1 to 2^53 - 1), else `undefined`. */
-function validPpqn(value: number | undefined): number | undefined {
-  return isValidPpqn(value) ? value : undefined;
-}
-
 type EventName = keyof EngineEvents;
+
+/** The living engines that told an adapter their tempos; it plays those of the last one. */
+const toldBy = new WeakMap<PlayoutAdapter, readonly EditorEngine[]>();
+
+const othersThatTold = (adapter: PlayoutAdapter, engine: EditorEngine): readonly EditorEngine[] =>
+  (toldBy.get(adapter) ?? []).filter((other) => other !== engine);
+
+const bpmOf = ({ tempos }: MusicalTime): number => tempos[0]?.bpm ?? DEFAULT_BPM;
 
 export class EditorEngine {
   private _arrangement: ArrangementImpl;
   private _stopFollowingArrangement: () => void;
-  private _detachFromArrangement: () => void;
+  private _detachFromArrangement: (isUndone?: boolean) => void;
   private _detachDecodeContext: (() => void) | null = null;
   private _adapterSync: AdapterSync;
   private _currentTime = 0;
   private _playStartPosition = 0;
+  /** Follows the running play, for `getAudibleTime()`. */
+  private readonly _heard = new HeardPosition();
   private _isPlaying = false;
   /** Counts play() calls: an adapter's end belongs to the play it was counted in. */
   private _playCount = 0;
-  private _selectedTrackId: string | null = null;
+  private _selectedTrackId: TrackId | null = null;
   private _sampleRate: number;
   private _zoomLevels: number[];
   private _zoomIndex: number;
   private _selectionStart = 0;
   private _selectionEnd = 0;
   private _masterVolume = 1.0;
-  private _loopStart = 0;
-  private _loopEnd = 0;
+  private readonly _loop = new LoopRegion(() => songTempoOf(this._arrangement));
   private _isLoopEnabled = false;
-  private _bpm: number;
-  private _ppqn: number;
+  /** Whether the adapter was last told to loop, a take left out (`_sendLoop`). */
+  private _adapterLoops = false;
+  /** The play that runs was given an end: it does not loop. */
+  private _playHasEnd = false;
+  /** Where the adapter was last told to play from: a take reads from it when the playback began. */
+  private _playedFrom = 0;
+  /** What the adapter was told of the takes (`PlayoutAdapter.setRecording`). */
+  private _toldRecording = false;
+  private _measured: { tracks: readonly ClipTrack[]; duration: number } | null = null;
+  private _audioTimebase: Timebase;
   private _adapter: PlayoutAdapter | null;
   private _disposed = false;
   // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
@@ -82,28 +111,12 @@ export class EditorEngine {
       assertPositiveFinite(options.sampleRate, 'EditorEngine: sampleRate');
     }
     if (options.bpm != null) {
-      assertValidTempo(options.bpm, 'EditorEngine: bpm');
+      assertValidTempo(options.bpm, 'EditorEngine');
     }
+    this._audioTimebase = checkedTimebase(options.audioTimebase ?? 'seconds', 'audioTimebase');
     this._sampleRate = options.sampleRate ?? DEFAULT_SAMPLE_RATE;
     this._zoomLevels = [...(options.zoomLevels ?? DEFAULT_ZOOM_LEVELS)];
     this._adapter = options.adapter ?? null;
-
-    // Bounded playback (#608): adapters that self-terminate at an endTime
-    // report completion here. Deferred via queueMicrotask — the Tone adapter
-    // fires this from inside the Transport tick chain, which catches nothing;
-    // stopping the Transport re-entrantly from a tick callback is the hazard
-    // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
-    // can land between the callback and the microtask.
-    // The play that ended is named by its number: a play() that starts in
-    // between (a restart) is not ended by the earlier play's end.
-    this._adapter?.onPlaybackEnded?.(() => {
-      const endedPlay = this._playCount;
-      queueMicrotask(() => {
-        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
-          this.stop();
-        }
-      });
-    });
 
     if (this._zoomLevels.length === 0) {
       throw new Error('EditorEngine: zoomLevels must not be empty');
@@ -118,30 +131,16 @@ export class EditorEngine {
       );
     }
     this._zoomIndex = zoomIndex;
-    this._bpm = options.bpm ?? 120;
-    // Adapter is the source of truth for PPQN when it supplies a whole number from 1 to 2^53 - 1;
-    // otherwise fall back to options.ppqn (when valid) or 960 (#985). A value
-    // that is not given (undefined or null) is passed over without a warning.
-    const adapterPpqn = options.adapter?.ppqn;
-    const optionPpqn = options.ppqn;
-    const validAdapterPpqn = validPpqn(adapterPpqn);
-    const validOptionPpqn = validPpqn(optionPpqn);
-    this._ppqn = validAdapterPpqn ?? validOptionPpqn ?? DEFAULT_PPQN;
-    if (adapterPpqn != null && validAdapterPpqn === undefined) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: adapter ppqn ${shownValue(adapterPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
-      );
-    }
-    if (optionPpqn != null && validOptionPpqn === undefined) {
-      console.warn(
-        `[waveform-playlist/engine] EditorEngine: ppqn ${shownValue(optionPpqn)} is not a whole number from 1 to 2^53 - 1; ignoring it, using ${this._ppqn}`
-      );
-    }
-
     const timeBase = {
-      ppqn: this._ppqn,
-      secondsToTicks: (seconds: number) => this._secondsToTicks(seconds),
-      ticksToSeconds: (tick: number) => this._ticksToSeconds(tick),
+      audioTimebase: () => this._audioTimebase,
+      tellTime: (time: MusicalTime, caller?: string) => this._tellTime(time, caller),
+      followTempo: (moved: MoveWithTempo) => this._followTempo(moved),
+      playback: {
+        isPlaying: () => this._isPlaying,
+        position: () => this.getCurrentTime(),
+        latency: () =>
+          this._isPlaying && this._adapter ? takeLatencyOf(this._adapter, this._playedFrom) : null,
+      },
     };
     if (options.arrangement) {
       this._arrangement = asArrangementImpl(options.arrangement);
@@ -156,21 +155,50 @@ export class EditorEngine {
     }
     this.undoLimit = this._arrangement.undoLimit;
 
-    // Attach first (clips without a tick get one), then follow, then bring
-    // the adapter in step with the tracks that are already there.
-    this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
-    this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
-    this._stopFollowingArrangement = this._arrangement.onChange((change, at) =>
-      this._onArrangementChange(change, at)
-    );
+    const bpmRefusal = this._arrangement.startTempoRefusal();
     try {
-      this._adapterSync.sendInitialTracks();
+      // Attach first (the adapter is told the tempos), then follow, then bring the adapter
+      // in step with the tracks that are already there.
+      this._detachFromArrangement = attachTimeBase(this._arrangement, timeBase);
+      try {
+        if (options.bpm != null) this._startAtTempo(options.bpm, bpmRefusal);
+      } catch (error) {
+        // Nobody will hold this engine to dispose it: the arrangement is as it was.
+        this._detachFromArrangement(true);
+        throw error;
+      }
+      this._adapterSync = new AdapterSync(this._arrangement, this._adapter);
+      this._stopFollowingArrangement = this._arrangement.onChange((change, at, removedTrackIds) =>
+        this._onArrangementChange(change, at, removedTrackIds)
+      );
+      try {
+        this._adapterSync.sendInitialTracks();
+      } catch (error) {
+        // Nobody will hold this engine to dispose it: let go of the arrangement here.
+        this._stopFollowingArrangement();
+        this._detachFromArrangement();
+        throw error;
+      }
     } catch (error) {
-      // Nobody will hold this engine to dispose it: let go of the arrangement here.
-      this._stopFollowingArrangement();
-      this._detachFromArrangement();
+      this._letGoOfAdapter();
       throw error;
     }
+    // Bounded playback (#608): adapters that self-terminate at an endTime
+    // report completion here. Deferred via queueMicrotask — the Tone adapter
+    // fires this from inside the Transport tick chain, which catches nothing;
+    // stopping the Transport re-entrantly from a tick callback is the hazard
+    // the microtask sidesteps. Re-check _isPlaying inside: a consumer stop()
+    // can land between the callback and the microtask.
+    // The play that ended is named by its number: a play() that starts in
+    // between (a restart) is not ended by the earlier play's end.
+    this._adapter?.onPlaybackEnded?.(() => {
+      const endedPlay = this._playCount;
+      queueMicrotask(() => {
+        if (this._isPlaying && !this._disposed && this._playCount === endedPlay) {
+          this._stop({ atEnd: true });
+        }
+      });
+    });
     // The arrangement's sources are decoded with the adapter's context, unless the host attaches one.
     const adapter = this._adapter;
     if (adapter && options.attachDecodeContext !== false) {
@@ -222,11 +250,12 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   getState(): EngineState {
+    const tracks = this._adapterSync.tracks();
     return {
-      tracks: this._adapterSync.tracks(),
+      tracks,
       tracksVersion: this._arrangement.tracksVersion,
       mixerVersion: this._arrangement.mixerVersion,
-      duration: calculateDuration(this._adapterSync.tracks()),
+      duration: this._durationOf(tracks),
       currentTime: this._currentTime,
       isPlaying: this._isPlaying,
       samplesPerPixel: this._zoomLevels[this._zoomIndex],
@@ -238,11 +267,10 @@ export class EditorEngine {
       selectionStart: this._selectionStart,
       selectionEnd: this._selectionEnd,
       masterVolume: this._masterVolume,
-      loopStart: this._loopStart,
-      loopEnd: this._loopEnd,
+      loopStart: this._loop.start,
+      loopEnd: this._loop.end,
       isLoopEnabled: this._isLoopEnabled,
-      bpm: this._bpm,
-      ppqn: this._ppqn,
+      bpm: bpmOf(this._arrangement.musicalTime),
       canUndo: this.canUndo,
       canRedo: this.canRedo,
     };
@@ -263,7 +291,7 @@ export class EditorEngine {
     this._arrangement.addTrack(track, options);
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     this._arrangement.removeTrack(trackId);
   }
 
@@ -274,7 +302,7 @@ export class EditorEngine {
    * playout and interrupt playback for a visual-only change. `toIndex` is
    * an integer (the arrangement throws a `TypeError` for anything else).
    */
-  reorderTrack(trackId: string, toIndex: number): void {
+  reorderTrack(trackId: TrackId, toIndex: number): void {
     this._arrangement.reorderTrack(trackId, toIndex);
   }
 
@@ -282,16 +310,17 @@ export class EditorEngine {
    * With a track: replace that track (an undo step). Without one: send the
    * current track to the adapter again (no full rebuild, no change of state).
    */
-  updateTrack(trackId: string, track?: ClipTrack): void {
+  updateTrack(trackId: TrackId, track?: ClipTrack): void {
     if (track) {
       this._arrangement.updateTrack(trackId, track);
       return;
     }
-    // A disposed engine no longer follows the arrangement, and its adapter is disposed.
+    // A disposed engine no longer follows the arrangement, and its adapter is
+    // disposed or plays for the next engine.
     if (!this._disposed) this._adapterSync.sendTrack(trackId);
   }
 
-  selectTrack(trackId: string | null): void {
+  selectTrack(trackId: TrackId | null): void {
     if (trackId === this._selectedTrackId) return;
     this._selectedTrackId = trackId;
     this._emitStateChange();
@@ -302,19 +331,14 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
 
   /** Get a clip's full bounds for trim constraint computation. Returns null if not found. */
-  getClipBounds(trackId: string, clipId: string): ClipBounds | null {
-    return this._arrangement.getClipBounds(trackId, clipId);
+  getClipBounds(clipId: ClipId): ClipBounds | null {
+    return this._arrangement.getClipBounds(clipId);
   }
 
   /** Constrain a trim delta using the engine's collision/bounds logic.
    *  Uses the clip's current state and neighboring clips for constraints. */
-  constrainTrimDelta(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number
-  ): number {
-    return this._arrangement.constrainTrimDelta(trackId, clipId, boundary, delta);
+  constrainTrimDelta(clipId: ClipId, boundary: 'left' | 'right', delta: number): number {
+    return this._arrangement.constrainTrimDelta(clipId, boundary, delta);
   }
 
   // ---------------------------------------------------------------------------
@@ -325,29 +349,23 @@ export class EditorEngine {
    * Move a clip by `delta` seconds. Returns the constrained delta actually applied (0 if no-op).
    * With `skipAdapter` the change is not sent to the adapter (a drag sends the track once, on drop).
    */
-  moveClip(trackId: string, clipId: string, delta: number, skipAdapter = false): number {
+  moveClip(clipId: ClipId, delta: number, skipAdapter = false): number {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      return this._arrangement.moveClip(trackId, clipId, delta);
+      return this._arrangement.moveClip(clipId, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
   }
 
-  splitClip(trackId: string, clipId: string, at: number): void {
-    this._arrangement.splitClip(trackId, clipId, at);
+  splitClip(clipId: ClipId, at: number): void {
+    this._arrangement.splitClip(clipId, at);
   }
 
-  trimClip(
-    trackId: string,
-    clipId: string,
-    boundary: 'left' | 'right',
-    delta: number,
-    skipAdapter = false
-  ): void {
+  trimClip(clipId: ClipId, boundary: 'left' | 'right', delta: number, skipAdapter = false): void {
     const mark = this._adapterSync.markSkip(skipAdapter);
     try {
-      this._arrangement.trimClip(trackId, clipId, boundary, delta);
+      this._arrangement.trimClip(clipId, boundary, delta);
     } finally {
       this._adapterSync.unmarkIfUnchanged(mark);
     }
@@ -364,6 +382,7 @@ export class EditorEngine {
   }
 
   play(startTime?: number, endTime?: number): void {
+    if (this._disposed) return;
     const prevCurrentTime = this._currentTime;
     const prevPlayStartPosition = this._playStartPosition;
     // A play while playing starts again at its own position. The adapter is
@@ -381,21 +400,13 @@ export class EditorEngine {
 
     if (this._adapter) {
       try {
-        if (restarting) this._adapter.stop();
-        // Configure loop state BEFORE play(). The adapter caches loopStart/
-        // loopEnd/enabled from setLoop(), then TonePlayout.play() applies
-        // them to the Transport before transport.start() and advances
-        // Clock._lastUpdate to skip stale ghost ticks.
-        if (endTime !== undefined) {
-          // Disable Transport loop for duration-limited playback (selection/annotation)
-          this._adapter.setLoop(false, this._loopStart, this._loopEnd);
-        } else if (this._isLoopEnabled) {
-          // Activate Transport loop if starting before loopEnd. Starting at or
-          // past loopEnd plays to the end without looping (click-past-loop behavior).
-          const beforeLoopEnd = this._currentTime < this._loopEnd;
-          this._adapter.setLoop(beforeLoopEnd, this._loopStart, this._loopEnd);
+        if (restarting) {
+          // Read while the play it began with still runs.
+          this._arrangement.readTakeSkip();
+          this._adapter.stop();
         }
-        this._adapter.play(this._currentTime, endTime);
+        this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
+        this._playAdapter(this._adapter, this._currentTime, endTime);
       } catch (err) {
         // Restore state so the engine isn't left with a moved playhead
         // but no audio. The throw propagates to the caller.
@@ -409,39 +420,207 @@ export class EditorEngine {
     }
 
     this._isPlaying = true;
+    // Before anyone is told: a latency the app gives from here is for the next take.
+    this._arrangement.beginTakeSkip();
+    playStateChanged(this._arrangement);
     this._emit('play');
     this._emitStateChange();
   }
 
-  pause(): void {
-    this._isPlaying = false;
-    this._adapter?.pause();
-    if (this._adapter) {
-      this._currentTime = this._adapter.getCurrentTime();
+  /**
+   * Move the end of the play that runs, or take it away (`undefined`): the
+   * play goes on, as one that `play(start, endTime)` gave this end. No event
+   * is sent, and where `stop()` returns stays. An end at or before the
+   * position ends the play. While nothing plays it does nothing.
+   *
+   * An adapter without `setPlayEnd` is stopped and played again from the
+   * position that is heard (see `PlayoutAdapter.setPlayEnd`).
+   */
+  setPlayEnd(endTime?: number): void {
+    // null: not given, for plain JavaScript.
+    const end = endTime ?? undefined;
+    if (end !== undefined) assertFiniteNumber(end, 'setPlayEnd: endTime', 'a finite number');
+    const adapter = this._adapter;
+    if (!this._isPlaying || !adapter) return;
+    this._changePlay(() => {
+      if (!adapter.setPlayEnd) {
+        const position = this.getAudibleTime();
+        if (end !== undefined && end <= position) {
+          this._stop({ atEnd: true });
+          return;
+        }
+        // An end the adapter has just reported was the old one's.
+        this._playCount++;
+        this._arrangement.readTakeSkip();
+        adapter.stop();
+        this._playAdapter(adapter, position, end);
+        return;
+      }
+      // The loop is off while the play has an end, as in `play()`.
+      if (end !== undefined) this._setAdapterLoop(adapter, this._currentTime, end);
+      adapter.setPlayEnd(end);
+      if (end === undefined) {
+        this._playHasEnd = false;
+        if (this._isLoopEnabled) this._sendLoop(adapter, this._mayLoop());
+      }
+    });
+  }
+
+  /** A change of the play that runs. When the adapter throws on it, the engine
+   *  is stopped, 'stop' event included, and the error goes on to the caller. */
+  private _changePlay(change: () => void): void {
+    try {
+      change();
+    } catch (err) {
+      this.stop();
+      throw err;
     }
+  }
+
+  /** Starts the adapter. The loop is set BEFORE play(): the adapter caches it,
+   *  then TonePlayout.play() applies it to the Transport before
+   *  transport.start() and advances Clock._lastUpdate to skip stale ghost
+   *  ticks. */
+  private _playAdapter(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    this._setAdapterLoop(adapter, position, endTime);
+    this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
+    adapter.play(position, endTime);
+  }
+
+  /** The adapter's loop for a play from `position`: off for one with an end (a
+   *  selection, an annotation), and for one at or past the loop's end, which
+   *  plays on without looping (click-past-loop behaviour). */
+  private _setAdapterLoop(adapter: PlayoutAdapter, position: number, endTime?: number): void {
+    this._playHasEnd = endTime !== undefined;
+    if (endTime !== undefined) {
+      this._sendLoop(adapter, false);
+    } else if (this._isLoopEnabled) {
+      this._sendLoop(adapter, position < this._loop.end);
+    }
+  }
+
+  /**
+   * Gives the adapter the loop. A wrap it has just made was one of the loop
+   * before. (Once nothing plays that record is not read, and a stop must not
+   * fail on an adapter that cannot say its latency.)
+   *
+   * While a take runs a play does not loop: the take is one piece, and the
+   * playhead stays with it (#1294). The setting is not touched, and the next
+   * play without a take loops. A take begins at rest, so it never changes a
+   * play that runs.
+   */
+  private _sendLoop(adapter: PlayoutAdapter, enabled: boolean): void {
+    this._adapterLoops = enabled;
+    const wraps = enabled && this._arrangement.takes.length === 0;
+    const { start, end } = this._loop;
+    if (this._isPlaying) this._observeHeard(adapter);
+    this._heard.setLoop(wraps ? { start, end } : null);
+    adapter.setLoop(wraps, start, end);
+  }
+
+  /** Records where the adapter is, before a change of its loop. */
+  private _observeHeard(adapter: PlayoutAdapter): void {
+    const now = this._contextTime(adapter);
+    this._heard.observe(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
+  }
+
+  /** The audio clock; NaN for an adapter in plain JavaScript that has no context. */
+  private _contextTime(adapter: PlayoutAdapter): number {
+    return adapter.audioContext?.currentTime ?? NaN;
+  }
+
+  /** How far the adapter's position is ahead of what is heard, in seconds. */
+  private _audibleDelay(adapter: PlayoutAdapter): number {
+    return outputLatencyOf(adapter) + this.lookAhead;
+  }
+
+  pause(): void {
+    const played = this._isPlaying ? this._adapter : null;
+    // Before nothing plays any more: a listener of the adapter's own pause
+    // reads this position, and an adapter that throws on the pause leaves it.
+    try {
+      if (played) this._currentTime = played.getCurrentTime();
+    } finally {
+      // Also when it cannot say where it is: it would play on.
+      this._endPlaying();
+      this._adapter?.pause();
+    }
+    // Its clock may have moved on until it had stopped. Not when a listener of
+    // its pause disposed this engine: the next one may use the adapter by now.
+    if (played && this._adapter === played) this._currentTime = played.getCurrentTime();
     this._emit('pause');
     this._emitStateChange();
   }
 
-  stop(): void {
+  /**
+   * Says whether a take runs, one that is still starting included: a transport
+   * that counts in for takes only does it for the play that follows. Only when
+   * it changes, so that a page which tells its adapter itself is not overruled
+   * while no take runs.
+   */
+  private _tellRecording(adapter: PlayoutAdapter, isRecording: boolean): void {
+    if (this._toldRecording === isRecording) return;
+    adapter.setRecording?.(isRecording);
+    this._toldRecording = isRecording;
+  }
+
+  /** A take is saved after its playback, whose latency it has to skip. */
+  private _endPlaying(): void {
+    this._arrangement.readTakeSkip();
+    if (!this._isPlaying) return;
     this._isPlaying = false;
+    playStateChanged(this._arrangement);
+  }
+
+  stop(): void {
+    this._stop();
+  }
+
+  private _stop(...how: Parameters<EngineEvents['stop']>): void {
+    this._endPlaying();
     this._currentTime = this._playStartPosition;
-    this._adapter?.setLoop(false, this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, false);
     this._adapter?.stop();
-    // Seek adapter to play-start position so getCurrentTime() returns it
+    // The adapter rests where the engine does (stop() alone puts its clock at
+    // 0). The engine does not read it there; a page's own readout of the
+    // adapter's transport does.
     this._adapter?.seek(this._currentTime);
-    this._emit('stop');
+    this._emit('stop', ...how);
     this._emitStateChange();
   }
 
+  /**
+   * Move the position. While playing, the play goes on from there, with no
+   * end (give it one with `setPlayEnd()`), and where `stop()` returns stays.
+   * It is not a new play: the native transport does not count in, except when
+   * the seek comes during a count-in, which begins again for the new position.
+   */
   seek(time: number): void {
     this._currentTime = Math.max(0, time);
-    // Stopped or paused, a seek moves where stop() returns to: the cursor was
-    // put there, and the play that began elsewhere says nothing about it any
-    // more (#726). While playing, the play's start stays.
-    if (!this._isPlaying) this._playStartPosition = this._currentTime;
-    this._adapter?.seek(this._currentTime);
+    const adapter = this._adapter;
+    if (this._isPlaying && adapter) {
+      this._changePlay(() => this._seekPlaying(adapter, this._currentTime));
+    } else {
+      // Stopped or paused, a seek moves where stop() returns to: the cursor
+      // was put there, and the play that began elsewhere says nothing about it
+      // any more (#726). While playing, the play's start stays.
+      if (!this._isPlaying) this._playStartPosition = this._currentTime;
+      adapter?.seek(this._currentTime);
+    }
     this._emitStateChange();
+  }
+
+  private _seekPlaying(adapter: PlayoutAdapter, position: number): void {
+    this._arrangement.readTakeSkip();
+    this._setAdapterLoop(adapter, position);
+    this._heard.begin(position, this._contextTime(adapter));
+    this._playedFrom = position;
+    adapter.seek(position);
+    // The native transport stops when it is moved during a count-in. (An
+    // adapter without `setPlayEnd` is played again by the call of that which
+    // follows, in both editors.)
+    if (adapter.setPlayEnd && !adapter.isPlaying()) this._playAdapter(adapter, position);
   }
 
   setMasterVolume(volume: number): void {
@@ -453,53 +632,110 @@ export class EditorEngine {
   }
 
   /**
-   * Set the tempo. `bpm` must be a finite number above 0 (core's
-   * `isValidTempo`): anything else throws before anything changes, a
-   * `TypeError` for a value that is not a finite number and a `RangeError`
-   * for one at or below 0. `atTick` is where the tempo starts (an adapter
-   * with a tempo map): `undefined` or `null` was not given; a value that is
-   * given must be a finite number of 0 or more, as a clip's `startTick`, or
-   * the call throws before the adapter is told.
+   * Set a tempo on the arrangement, which owns them. `bpm` must be a
+   * number from 1 to 1000 (core's `tempoProblem`) and `atBeat`, where the tempo
+   * starts, a beat (quarter notes from 0); `undefined` or `null` was not given.
+   * Anything else throws before anything changes, a `TypeError` for a value
+   * that is not a finite number and a `RangeError` for one out of range.
+   *
+   * Without `atBeat` it is the tempo of the whole timeline. It does not replace
+   * several: on a timeline with more than one tempo such a call is ignored with
+   * a warning (`arrangement.setMusicalTime()` replaces them).
+   *
+   * Another tempo throws an `Error` while something plays or waits to, and
+   * during a take: pause or stop first.
    */
-  setTempo(bpm: number, atTick?: number): void {
-    // A bpm that cannot be played throws before anything changes, as the
-    // tick below does, also on a disposed engine (#1027).
-    assertValidTempo(bpm, 'setTempo: bpm');
-    // A tick that was not given is undefined or null (#985); one that is given
-    // passes the rule of a clip's `startTick`, before anything changes.
-    const tick = atTick ?? undefined;
-    if (tick !== undefined) assertNonNegative(tick, 'setTempo: atTick');
-    if (bpm === this._bpm && tick === undefined) return;
+  setTempo(bpm: number, atBeat?: number): void {
+    // A value that cannot be played throws before anything changes, also on a
+    // disposed engine (#1027).
+    assertValidTempo(bpm, 'setTempo');
+    // A beat that was not given is undefined or null (#985).
+    const beat = atBeat ?? undefined;
+    if (beat !== undefined) assertBeat(beat, 'setTempo: atBeat');
     if (this._disposed) return;
-    // A change that would move a clip to the limit of clip times or past it is
-    // refused before anything changes (#1066), as an edit would be stopped.
-    // Without the adapter's conversion the engine has one tempo and ignores
-    // the tick (`_ticksToSeconds`), so that preview is exact. With it, the
-    // adapter's preview; one that has none is previewed as a single tempo,
-    // and a tempo at a tick is then not checked.
-    const singleTempo = (t: number) => (t * 60) / (this._ppqn * bpm);
-    const preview = !this._adapter?.ticksToSeconds
-      ? singleTempo
-      : tick === undefined
-        ? (this._adapter.previewTempo?.(bpm) ?? singleTempo)
-        : this._adapter.previewTempo?.(bpm, tick);
-    const overLimit = preview ? this._arrangement.startOverLimitWith(preview) : null;
-    if (overLimit !== null) {
-      throw new RangeError(`[waveform-playlist] setTempo(${bpm}): ${overLimit}`);
+    const time = this._arrangement.musicalTime;
+    if (beat === undefined && time.tempos.length > 1) {
+      console.warn(
+        `[waveform-playlist/engine] setTempo(${bpm}): the timeline has ${time.tempos.length} ` +
+          'tempos, and this call would replace them all. Pass the beat of the one to change, ' +
+          'or set them with arrangement.setMusicalTime()'
+      );
+      return;
     }
-    // Commit only when the adapter accepts (an explicit `false` means refused,
-    // e.g. the transport's multi-entry tempo-map guard — #407). Void-returning
-    // and absent adapters count as accepted.
-    const accepted = this._adapter?.setTempo?.(bpm, tick);
-    if (accepted === false) return;
-    this._bpm = bpm;
-    // The arrangement announces the recompute; the engine's listener sends
-    // every track to the adapter and emits statechange.
-    this._arrangement.recomputeStarts();
+    const tempos = temposWith(time, bpm, beat);
+    this._arrangement.setMusicalTime({ ...time, tempos }, {}, `setTempo(${bpm})`);
   }
 
+  /**
+   * What places the clips of audio tracks that have no `timebase` of their own
+   * (the option `audioTimebase`). It moves nothing: the next tempo change goes by it.
+   */
+  setAudioTimebase(timebase: Timebase): void {
+    this._audioTimebase = checkedTimebase(timebase, 'setAudioTimebase');
+  }
+
+  /** The arrangement's tempos and time signatures, for the adapter. Throws when it cannot play them. */
+  private _tellTime(time: MusicalTime, caller = 'setMusicalTime'): void {
+    if (!this._loop.canFollow(songTempoOf({ musicalTime: time }))) {
+      throw new RangeError(
+        `[waveform-playlist] ${caller}: the loop would start or end at 2^22 s or later`
+      );
+    }
+    const adapter = this._adapter;
+    if (!adapter) return;
+    toldBy.set(adapter, [...othersThatTold(adapter, this), this]);
+    adapter.setMusicalTime?.(time);
+  }
+
+  /** At rest: the loop, the selection, the position and the place a stop returns
+   *  to stay on their beats, as the clips do, and the adapter is told. */
+  private _followTempo(moved: MoveWithTempo): void {
+    const loopMoved = this._loop.followTempo();
+    this._selectionStart = moved(this._selectionStart);
+    this._selectionEnd = moved(this._selectionEnd);
+    this._playStartPosition = moved(this._playStartPosition);
+    const position = moved(this._currentTime);
+    const isElsewhere = position !== this._currentTime;
+    this._currentTime = position;
+    if (loopMoved && this._adapter) this._sendLoop(this._adapter, this._adapterLoops);
+    if (isElsewhere) this._adapter?.seek(position);
+  }
+
+  /**
+   * This engine is done with the adapter, at its end or after a failed start.
+   * If it told it last, the living engine that told it before does so again, or
+   * the adapter is told that none plays it. What the adapter throws at that is
+   * no failure of this engine.
+   */
+  private _letGoOfAdapter(): void {
+    const adapter = this._adapter;
+    if (!adapter) return;
+    const told = toldBy.get(adapter) ?? [];
+    const isLast = told[told.length - 1] === this;
+    const others = othersThatTold(adapter, this);
+    toldBy.set(adapter, others);
+    if (!isLast) return;
+    const next = others[others.length - 1] as EditorEngine | undefined;
+    try {
+      if (next) next._tellTime(next._arrangement.musicalTime);
+      else adapter.setMusicalTime?.(null);
+    } catch (error) {
+      console.warn(
+        '[waveform-playlist/engine] EditorEngine: the adapter was not let go of:',
+        error
+      );
+    }
+  }
+
+  /**
+   * The position, in seconds: while playing the adapter's, which can be ahead
+   * of what is heard (`getAudibleTime()`); while nothing plays the engine's
+   * own, where the next `play()` begins. The adapter's says nothing then: its
+   * transport can be shared (Tone.js has one for the page, which another
+   * editor may play), or be where the engine before this one left it.
+   */
   getCurrentTime(): number {
-    if (this._adapter) {
+    if (this._adapter && this._isPlaying) {
       return this._adapter.getCurrentTime();
     }
     return this._currentTime;
@@ -517,13 +753,26 @@ export class EditorEngine {
   }
 
   /**
+   * Output latency in seconds: how long after the audio context has played a
+   * sound the listener hears it. The value the app gave the adapter, else what
+   * the browser reports, else 0. Read it here, not from
+   * `adapter.audioContext.outputLatency`, which is `undefined` on Tone.js's
+   * default context. It can change while the engine plays (another device).
+   */
+  get outputLatency(): number {
+    return outputLatencyOf(this._adapter);
+  }
+
+  /**
    * Playback position aligned with what the listener actually hears, for
    * visual consumers (playhead, progress overlays, auto-scroll).
    *
-   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held at
-   * the play-start position during the pre-roll window (audio at the start
-   * position isn't audible until ~outputLatency + lookAhead after `play()`,
-   * so the cursor waits there instead of jumping backward).
+   * While playing: `getCurrentTime() − outputLatency − lookAhead`, held where
+   * the audio was started (by `play()`, or by a seek while playing) during the
+   * pre-roll window: it isn't audible until ~outputLatency + lookAhead after
+   * that, so the cursor waits there instead of jumping backward. When the
+   * adapter has gone back to the loop's start and the end of the pass is still
+   * heard, it is there, at the end of the loop.
    *
    * While not playing: the raw resting position. A stationary cursor has no
    * audible counterpart — seek/stop/pause positions display exactly.
@@ -536,14 +785,11 @@ export class EditorEngine {
     if (!this._isPlaying) {
       return this._currentTime;
     }
-    const ctx = this._adapter?.audioContext;
-    const outputLatency =
-      ctx && 'outputLatency' in ctx ? ((ctx as AudioContext).outputLatency ?? 0) : 0;
-    const raw = this.getCurrentTime();
-    let t = raw - outputLatency - this.lookAhead;
-    if (raw >= this._playStartPosition && t < this._playStartPosition) {
-      t = this._playStartPosition;
-    }
+    const adapter = this._adapter;
+    if (!adapter) return Math.max(0, this._currentTime);
+    // The clock first: read after the position, it could have moved on.
+    const now = this._contextTime(adapter);
+    const t = this._heard.at(adapter.getCurrentTime(), now, this._audibleDelay(adapter));
     return Number.isFinite(t) ? Math.max(0, t) : 0;
   }
 
@@ -560,24 +806,23 @@ export class EditorEngine {
     this._emitStateChange();
   }
 
+  /**
+   * Set the loop, in seconds. It stays on its beats: a tempo change
+   * (`setTempo`) moves `loopStart` and `loopEnd` with the clips placed by beats.
+   */
   setLoopRegion(start: number, end: number): void {
     const s = Math.min(start, end);
     const e = Math.max(start, end);
-    if (s === this._loopStart && e === this._loopEnd) return;
-    this._loopStart = s;
-    this._loopEnd = e;
-    this._adapter?.setLoop(
-      this._isLoopEnabled && this._isBeforeLoopEnd(),
-      this._loopStart,
-      this._loopEnd
-    );
+    if (s === this._loop.start && e === this._loop.end) return;
+    this._loop.set(s, e);
+    if (this._adapter) this._sendLoop(this._adapter, this._isLoopEnabled && this._mayLoop());
     this._emitStateChange();
   }
 
   setLoopEnabled(enabled: boolean): void {
     if (enabled === this._isLoopEnabled) return;
     this._isLoopEnabled = enabled;
-    this._adapter?.setLoop(enabled && this._isBeforeLoopEnd(), this._loopStart, this._loopEnd);
+    if (this._adapter) this._sendLoop(this._adapter, enabled && this._mayLoop());
     this._emitStateChange();
   }
 
@@ -602,14 +847,14 @@ export class EditorEngine {
   // mixerVersion to refresh that cache cheaply, so an unrelated setTracks
   // rebuild no longer reverts live mixer state (#501).
 
-  setTrackVolume(trackId: string, volume: number, options?: MixerChangeOptions): void {
+  setTrackVolume(trackId: TrackId, volume: number, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackVolume(trackId, volume, options)
     );
     if (!changed && !this._disposed) this._adapter?.setTrackVolume(trackId, volume);
   }
 
-  setTrackMute(trackId: string, muted: boolean, options?: MixerChangeOptions): void {
+  setTrackMute(trackId: TrackId, muted: boolean, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackMute(trackId, muted, options)
     );
@@ -618,14 +863,14 @@ export class EditorEngine {
     if (!changed && !this._disposed) this._adapterSync.sendMixerValues(trackId, { muted });
   }
 
-  setTrackSolo(trackId: string, soloed: boolean, options?: MixerChangeOptions): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() =>
       this._arrangement.setTrackSolo(trackId, soloed, options)
     );
     if (!changed && !this._disposed) this._adapter?.setTrackSolo(trackId, soloed);
   }
 
-  setTrackPan(trackId: string, pan: number, options?: MixerChangeOptions): void {
+  setTrackPan(trackId: TrackId, pan: number, options?: MixerChangeOptions): void {
     const changed = this._mixerChanged(() => this._arrangement.setTrackPan(trackId, pan, options));
     if (!changed && !this._disposed) this._adapter?.setTrackPan(trackId, pan);
   }
@@ -637,29 +882,17 @@ export class EditorEngine {
    * track already has): for an adapter without `setTrackPanLaw` the call
    * would be a whole-track `updateTrack`.
    */
-  setTrackPanLaw(trackId: string, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: DecidedPanLaw, options?: MixerChangeOptions): void {
     this._arrangement.setTrackPanLaw(trackId, panLaw, options);
-  }
-
-  /**
-   * Mark a track as the one a take is recording onto, or clear it when the
-   * take ends: the arrangement's `setTrackRecording`. That track plays muted
-   * (here and in the adapter) while its mute in the mix stays as it is; the
-   * take's mute is not an undo step. The arrangement's `'recording'`
-   * announcement brings the adapter in step, so there is no adapter call of
-   * its own here; a disposed engine changes the arrangement only.
-   */
-  setTrackRecording(trackId: string, recording: boolean): void {
-    this._arrangement.setTrackRecording(trackId, recording);
   }
 
   /**
    * The tracks a take is recording onto, read from the arrangement (the
    * owner; no copy). The same set object until it changes; never write to
-   * it, use `setTrackRecording`. Such a track plays muted, so a UI can
+   * it: the arrangement's `addTake` is how a take enters. Such a track plays muted, so a UI can
    * disable its mute control while the id is in the set.
    */
-  get recordingTrackIds(): ReadonlySet<string> {
+  get recordingTrackIds(): ReadonlySet<TrackId> {
     return this._arrangement.recordingTrackIds;
   }
 
@@ -720,12 +953,23 @@ export class EditorEngine {
       // The adapter outlives this engine: stop what it plays first.
       () => {
         if (options.keepAdapter && this._isPlaying) this.stop();
+        else this._arrangement.readTakeSkip();
+      },
+      () => {
+        this._listeners.clear();
+        // A listener of that stop has played again.
+        if (options.keepAdapter && this._isPlaying) this.stop();
       },
       () => {
         this._disposed = true;
         this._stopFollowingArrangement();
       },
       () => this._detachFromArrangement(),
+      // Nobody tells the adapter when the take ends.
+      () => {
+        if (this._adapter) this._tellRecording(this._adapter, false);
+      },
+      () => this._letGoOfAdapter(),
       () => this._detachDecodeContext?.(),
       () => {
         this._detachDecodeContext = null;
@@ -733,7 +977,11 @@ export class EditorEngine {
         this._adapter?.onPlaybackEnded?.(null);
       },
       () => this._releaseAdapter(options),
-      () => this._listeners.clear(),
+      // A kept adapter plays for the next engine: a page that still holds this
+      // one must not start, stop or move it.
+      () => {
+        this._adapter = null;
+      },
     ];
     const failures = steps.flatMap((step) => {
       try {
@@ -751,8 +999,11 @@ export class EditorEngine {
       // A kept adapter is emptied: the next engine may have nothing to send
       // (an empty arrangement sends no setTracks), and this one's tracks must
       // not go on playing through it (#848).
-      if (options.keepAdapter) this._adapter?.setTracks([]);
-      else this._adapter?.dispose();
+      if (options.keepAdapter && this._adapter) {
+        this._adapter.setTracks([]);
+        // The next engine loops when it is told to.
+        if (this._adapterLoops) this._sendLoop(this._adapter, false);
+      } else this._adapter?.dispose();
     } catch (err) {
       console.warn('[waveform-playlist/engine] Error disposing adapter:', err);
     }
@@ -761,6 +1012,43 @@ export class EditorEngine {
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
+
+  /**
+   * A `bpm` given to the constructor: as `setTempo(bpm)`, but one that would
+   * move a clip past the limit of clip times, or that comes while something plays
+   * (`refusal`), is not set and does not stop the build. An adapter that throws
+   * on it does.
+   */
+  private _startAtTempo(bpm: number, refusal: string | null): void {
+    const time = this._arrangement.musicalTime;
+    if (time.tempos.length > 1 && bpmOf(time) === bpm) return;
+    const tempo = tempoOf({ tempos: [{ beat: 0, bpm }] });
+    const problem =
+      time.tempos.length > 1
+        ? `the arrangement has ${time.tempos.length} tempos`
+        : (refusal ?? this._arrangement.startOverLimitWith(tempo));
+    if (problem === null) {
+      this._arrangement.setMusicalTime(
+        { ...time, tempos: temposWith(time, bpm) },
+        {},
+        `EditorEngine: bpm ${bpm}`,
+        false
+      );
+      return;
+    }
+    console.warn(
+      `[waveform-playlist/engine] EditorEngine: bpm ${bpm} is not set, the timeline starts at ` +
+        `${bpmOf(time)}: ${problem}`
+    );
+  }
+
+  /** The end of the last clip, in seconds; worked out once for each `tracks()` array. */
+  private _durationOf(tracks: readonly ClipTrack[]): number {
+    if (this._measured?.tracks !== tracks) {
+      this._measured = { tracks, duration: calculateDuration(tracks) };
+    }
+    return this._measured.duration;
+  }
 
   /** Runs a mixer setter on the arrangement. True when a value changed. */
   private _mixerChanged(change: () => void): boolean {
@@ -771,11 +1059,39 @@ export class EditorEngine {
 
   /**
    * The arrangement changed: bring the adapter in step, then emit
-   * `statechange`. Every change is one emission. An adapter that throws
-   * stops the emission and fails the arrangement call that is delivering
-   * (for a change made from inside a listener, that is the outer call).
+   * `statechange`. Every change is one emission. An adapter that throws is
+   * told with `adaptererror`, once for each change; it stops the `statechange`
+   * and fails the arrangement call that is delivering (for a change made from
+   * inside a listener, that is the outer call, which throws only its first
+   * error). A `'load'` has no caller to fail, as audio arrived by itself, and
+   * a `'recording'` change must not fail the capture that made it, so for these
+   * the `statechange` is still emitted.
    */
-  private _onArrangementChange(change: ArrangementChange, at: ArrangementVersions): void {
+  private _onArrangementChange(
+    change: ArrangementChange,
+    at: ArrangementVersions,
+    removedTrackIds: readonly TrackId[]
+  ): void {
+    this._clearSelectionIfGone(removedTrackIds);
+    try {
+      this._applyToAdapter(change, at);
+    } catch (error) {
+      const hasCaller = change.type !== 'load' && change.type !== 'recording';
+      if (!hasCaller && !this._listeners.get('adaptererror')?.size) {
+        console.error(
+          '[waveform-playlist] The playout adapter failed while ' +
+            (change.type === 'load' ? 'loaded audio was applied:' : 'a take was followed:'),
+          error
+        );
+      }
+      this._emit('adaptererror', error);
+      if (hasCaller) throw error;
+    }
+    this._emitStateChange();
+  }
+
+  /** The adapter calls of one change. After a throw the next change sends every track. */
+  private _applyToAdapter(change: ArrangementChange, at: ArrangementVersions): void {
     switch (change.type) {
       case 'mixer':
         this._adapterSync.sendMixerValues(change.trackId, change.values);
@@ -787,54 +1103,39 @@ export class EditorEngine {
         // The stored mute, which the adapter sync sends as the mute the track
         // plays with. A recording id that is not a current track has nothing to send.
         const values = this._arrangement.getMixer().get(change.trackId);
-        if (values) this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        if (change.muteChanged && values) {
+          this._adapterSync.sendMixerValues(change.trackId, { muted: values.muted });
+        }
+        if (this._adapter) this._tellRecording(this._adapter, this._arrangement.takes.length > 0);
         break;
       }
       case 'reorder': // not audible: adapter nodes are keyed by track id
       case 'history':
         break;
       default:
-        // The selected track id is cleared when its track is removed, taken
-        // away by an undo, a redo or an abort, or given a new id. Not by
-        // `setTracks`: a host may empty the tracks and add them again.
-        if (change.type === 'remove' || change.type === 'restore' || change.type === 'update') {
-          this._clearSelectionIfGone();
-        }
-        if (change.type === 'load') {
-          this._followLoad(change, at);
-        } else {
-          this._adapterSync.follow(change, at);
-          // A track call does not carry the mix to every adapter (Tone's
-          // updateTrack replaces clips only): the setters for what differs.
-          if (change.type === 'restore') this._adapterSync.sendMixerDiff(change.previousMixer);
+        this._adapterSync.follow(change, at);
+        // A track call does not carry the mix to every adapter (Tone's
+        // updateTrack replaces clips only): the setters for what differs.
+        if ('previousMixer' in change && change.previousMixer) {
+          this._adapterSync.sendMixerDiff(change.previousMixer);
         }
     }
-    this._emitStateChange();
   }
 
   /**
-   * Audio arrived by itself: there is no caller to fail when the adapter
-   * throws. The error is reported, the `statechange` is still emitted (the
-   * tracks did change), and the next track change sends the adapter every
-   * track.
+   * Clear the selected track id when a change took its track away: a removal,
+   * an undo, a redo or an abort, or a new id. Not when `setTracks` left the
+   * track out, which lists nothing: a host may empty the tracks and add them
+   * again. The id is then kept until a track of that id is back and goes.
    */
-  private _followLoad(change: TracksChange, at: ArrangementVersions): void {
-    try {
-      this._adapterSync.follow(change, at);
-    } catch (error) {
-      console.error(
-        '[waveform-playlist] The playout adapter failed while loaded audio was applied:',
-        error
-      );
-    }
-  }
-
-  /** The selected track id names a track; when that track is gone, nothing is selected. */
-  private _clearSelectionIfGone(): void {
+  private _clearSelectionIfGone(removedTrackIds: readonly TrackId[]): void {
     const selected = this._selectedTrackId;
-    if (selected !== null && !this._arrangement.getTracks().some((t) => t.id === selected)) {
-      this._selectedTrackId = null;
-    }
+    if (selected === null) return;
+    this._selectedTrackId = selectedTrackAfterAbsence(
+      selected,
+      removedTrackIds.includes(selected),
+      (id) => this._arrangement.getTracks().some((t) => t.id === id)
+    );
   }
 
   private _emit(event: string, ...args: unknown[]): void {
@@ -851,31 +1152,17 @@ export class EditorEngine {
   }
 
   /**
-   * Returns whether the current playback position is before loopEnd.
-   * Used by setLoopEnabled/setLoopRegion during playback — if past loopEnd,
-   * Transport loop stays off so playback continues to the end.
-   * Note: play() uses an inline check instead — _isPlaying is still false
-   * when play() runs, and this method returns true unconditionally when
-   * not playing.
+   * Whether the play that runs may loop: not one with an end (a selection, an
+   * annotation), and not one past loopEnd, which plays on to the end of the
+   * audio. While nothing plays, true: the next play decides for itself
+   * (`_setAdapterLoop`), as `_isPlaying` is still false when it starts.
    */
-  private _isBeforeLoopEnd(): boolean {
+  private _mayLoop(): boolean {
     if (!this._isPlaying) return true;
-    const t = this._adapter?.getCurrentTime() ?? this._currentTime;
-    return t < this._loopEnd;
-  }
-
-  private _ticksToSeconds(tick: number): number {
-    if (this._adapter?.ticksToSeconds) {
-      return this._adapter.ticksToSeconds(tick);
-    }
-    return (tick * 60) / (this._ppqn * this._bpm);
-  }
-
-  private _secondsToTicks(seconds: number): number {
-    if (this._adapter?.secondsToTicks) {
-      return this._adapter.secondsToTicks(seconds);
-    }
-    return Math.round((seconds * this._ppqn * this._bpm) / 60);
+    if (this._playHasEnd) return false;
+    // The adapter can be past the end while the last of the loop is heard, and
+    // after a wrap it is in the loop while the end is still heard.
+    return Math.min(this.getCurrentTime(), this.getAudibleTime()) < this._loop.end;
   }
 
   private _emitStateChange(): void {
@@ -889,6 +1176,6 @@ function asArrangementImpl(arrangement: unknown): ArrangementImpl {
   if (isArrangement(arrangement)) return arrangement as ArrangementImpl;
   throw new Error(
     '[waveform-playlist] EditorEngine: the `arrangement` option must be an arrangement ' +
-      'made by createArrangement().'
+      `made by createArrangement(). ${OTHER_VERSION_REFUSED}`
   );
 }

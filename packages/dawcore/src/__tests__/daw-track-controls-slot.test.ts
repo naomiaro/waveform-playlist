@@ -12,7 +12,8 @@ import { hasControlsContent } from '../interactions/controls-rows';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
 });
 
 beforeEach(() => {
@@ -90,12 +91,12 @@ describe('<daw-track> controls slot', () => {
     expect(hasControlsContent(track)).toBe(false);
   });
 
-  it('<daw-clip> children are still found by querySelectorAll and closest("daw-track")', async () => {
+  it('<daw-audio-clip> children are still found by querySelectorAll and closest("daw-track")', async () => {
     const { track } = await mounted();
-    const clip = document.createElement('daw-clip');
+    const clip = document.createElement('daw-audio-clip');
     track.appendChild(clip);
     await tick(2);
-    expect(track.querySelectorAll('daw-clip').length).toBe(1);
+    expect(track.querySelectorAll('daw-audio-clip').length).toBe(1);
     expect(clip.closest('daw-track')).toBe(track);
   });
 

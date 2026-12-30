@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { createAnnotationId } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
 import { TrackAnnotations } from '../../annotations/track-annotations';
 import type { AnnotationChild } from '../../annotations/track-annotations';
@@ -9,7 +10,7 @@ import type { AnnotationChild } from '../../annotations/track-annotations';
  * each file that imports this module defines it once.
  */
 export class StubAnnotation extends HTMLElement implements AnnotationChild {
-  readonly generatedId = 'annotation-' + crypto.randomUUID();
+  readonly generatedId = createAnnotationId();
   detachedFlag = false;
 
   declaredData(): AnnotationData {
@@ -20,10 +21,10 @@ export class StubAnnotation extends HTMLElement implements AnnotationChild {
       end: Number(this.getAttribute('end') ?? 0),
       lines: text.length > 0 ? text.split('\n') : [''],
     };
-    const startTick = this.getAttribute('start-tick');
-    const endTick = this.getAttribute('end-tick');
-    if (startTick !== null) data.startTick = Number(startTick);
-    if (endTick !== null) data.endTick = Number(endTick);
+    const startBeat = this.getAttribute('start-beat');
+    const endBeat = this.getAttribute('end-beat');
+    if (startBeat !== null) data.startBeat = Number(startBeat);
+    if (endBeat !== null) data.endBeat = Number(endBeat);
     return data;
   }
 

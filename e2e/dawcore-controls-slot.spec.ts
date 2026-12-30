@@ -19,9 +19,8 @@
  *
  * The container query test runs in Chromium here (the suite runs Chromium
  * only); Firefox and WebKit ran it in a one-off run with a temporary config,
- * 2026-11-30. It builds its own editor with a MIDI track and no clips,
- * because Playwright's WebKit loads no audio tracks on dawcore pages (skill
- * e2e-playwright).
+ * 2026-11-30. It builds its own editor with a MIDI track and no clips, so
+ * it needs no audio: it waits for the page's adapter only.
  *
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts);
  * controls-slot.html: #lead (a row of its own), #drums (an <app-row> with
@@ -268,28 +267,27 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
     expect(hitInLead).toBe(false);
   });
 
-  test('a pointerdown on a page button in a custom row selects its track', async ({ page }) => {
+  test('a press on a page button in a custom row selects its track at its release', async ({
+    page,
+  }) => {
     const pad = await trackIdOf(page, '#pad');
     const bass = await trackIdOf(page, '#bass');
     await page.evaluate((id) => {
       (document.querySelector('#editor') as unknown as Editor).selectedTrackId = id;
-      // No focus on press: the selection comes from pointerdown alone, not focusin.
+      // No focus on press, as in Safari: the selection comes from the click alone, not focusin.
       document
         .querySelector('#pad .strip-plus > button')!
         .addEventListener('mousedown', (e) => e.preventDefault());
     }, bass);
     const more = await boxOf(page.locator('#pad .strip-plus > button'));
     await page.mouse.move(more.x + more.width / 2, more.y + more.height / 2);
+    const selected = () =>
+      page.evaluate(() => (document.querySelector('#editor') as unknown as Editor).selectedTrackId);
     await page.mouse.down();
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (document.querySelector('#editor') as unknown as Editor).selectedTrackId
-        )
-      )
-      .toBe(pad);
-    expect(await page.evaluate(() => document.activeElement?.localName)).not.toBe('button');
+    expect(await selected()).toBe(bass);
     await page.mouse.up();
+    await expect.poll(selected).toBe(pad);
+    expect(await page.evaluate(() => document.activeElement?.localName)).not.toBe('button');
   });
 
   test(
@@ -324,9 +322,12 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
 
     // Bass's strip grip up past Pad: Pad's custom row (its content) shifts down.
     const bass = await trackIdOf(page, '#bass');
+    const bassGrip = rowOf(page, bass).locator('daw-track-grip');
+    // As dragToRow scrolls: the page is a few pixels higher than the viewport.
+    await bassGrip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const padBefore = (await rectOf(page, '#pad > [slot="controls"]'))!;
     const bassRow = await boxOf(rowOf(page, bass));
-    await dragToRow(page, rowOf(page, bass).locator('daw-track-grip'), 3, 2);
+    await dragToRow(page, bassGrip, 3, 2);
     await expect
       .poll(async () => (await rectOf(page, '#pad > [slot="controls"]'))!.y - padBefore.y)
       .toBeCloseTo(bassRow.height, 0);
@@ -387,10 +388,11 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
     await expect.poll(async () => notDrawn(await rectOf(page, '#bass-content'))).toBe(true);
   });
 
-  test('a handed-in arrangement holding a page id: the strip; the content not drawn', async ({
+  test('a handed-in arrangement: its track has a strip; the content not drawn', async ({
     page,
   }) => {
-    const lead = await trackIdOf(page, '#lead');
+    // A new id: an arrangement sharing an id with the page is refused.
+    const handed = 'handed-1';
     const enginePath = `${process.cwd()}/packages/engine/src/index.ts`;
     await page.evaluate(
       async ({ path, id }) => {
@@ -411,10 +413,10 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
           ],
         });
       },
-      { path: enginePath, id: lead }
+      { path: enginePath, id: handed }
     );
     await expect.poll(() => trackNames(page)).toEqual(['Handed']);
-    await expect.poll(() => rowKind(page, lead)).toBe('strip');
+    await expect.poll(() => rowKind(page, handed)).toBe('strip');
     await expect(rows(page)).toHaveCount(1);
     for (const track of CUSTOM) {
       await expect
@@ -713,68 +715,28 @@ test.describe('dawcore: custom track-controls rows (#484)', { tag: '@webcomponen
   });
 
   test(
-    'focus in a custom row goes to <body> when the row goes (a handed-in arrangement holding its id)',
+    'focus in a custom row goes to the timeline when every row goes (an arrangement handed in)',
     ACCESSIBILITY,
     async ({ page }) => {
       await page.evaluate(() => (document.querySelector('#lead .fx') as HTMLElement).focus());
       expect(await page.evaluate(() => document.activeElement?.className)).toBe('fx');
-      await handIn(page, await trackIdOf(page, '#lead'));
+      await handIn(page, 'handed-1');
       const after = await page.evaluate(async () => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const r = document.querySelector('#lead .fx')!.getBoundingClientRect();
-        return { active: document.activeElement?.localName, box: { ...r.toJSON() } as Box };
+        const focused = document.querySelector('#editor')!.shadowRoot!.activeElement;
+        return { active: focused?.className, box: { ...r.toJSON() } as Box };
       });
-      expect(after.active).toBe('body');
+      expect(after.active).toBe('scroll-area');
       expect(notDrawn(after.box)).toBe(true);
     }
   );
-
-  test('a nested control acts on the handed-in track holding its id; the own track is untouched', async ({
-    page,
-  }) => {
-    const lead = await trackIdOf(page, '#lead');
-    await handIn(page, lead);
-    await expect.poll(() => trackNames(page)).toEqual(['Handed']);
-    // Not drawn while handed in (the editor's hidden slot): only script reaches its button.
-    await page.evaluate(() =>
-      document.querySelector('#lead daw-mute-button')!.shadowRoot!.querySelector('button')!.click()
-    );
-    const handedMuted = (id: string) =>
-      page.evaluate(
-        (i) =>
-          (
-            document.querySelector('#editor') as unknown as {
-              arrangement: { getMixer(): ReadonlyMap<string, { muted: boolean }> };
-            }
-          ).arrangement
-            .getMixer()
-            .get(i)?.muted,
-        id
-      );
-    await expect.poll(() => handedMuted(lead)).toBe(true);
-    await page.evaluate(() => {
-      (document.querySelector('#editor') as unknown as Editor).arrangement = null;
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (id) =>
-            (
-              document.querySelector('#editor') as unknown as {
-                tracks: Array<{ trackId: string; muted: boolean }>;
-              }
-            ).tracks.find((t) => t.trackId === id)?.muted,
-          lead
-        )
-      )
-      .toBe(false);
-  });
 });
 
 test.describe('dawcore: a custom row is a size container (#484)', { tag: '@webcomponents' }, () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(PAGE);
-    // Only the page's adapter is needed (WebKit loads no audio tracks here).
+    // Only the page's adapter is needed: the test's editor has no audio.
     await page.waitForFunction(
       () => !!(document.querySelector('#editor') as unknown as Editor | null)?.adapter,
       null,

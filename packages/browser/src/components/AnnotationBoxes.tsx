@@ -5,7 +5,7 @@ import {
   type AnnotationLaneWidgetProps,
 } from '../AnnotationIntegrationContext';
 import { annotationBoxName } from '@waveform-playlist/core';
-import type { AnnotationData } from '@waveform-playlist/core';
+import type { AnnotationData, TimelineAxis } from '@waveform-playlist/core';
 import type { GetAnnotationBoxLabelFn } from '../types/annotations';
 
 interface AnnotationBoxItemProps {
@@ -19,6 +19,7 @@ interface AnnotationBoxItemProps {
   isActive: boolean;
   isPlaying: boolean;
   editable: boolean;
+  touchOptimized: boolean;
   isTabStop: boolean;
   onSelect: (annotation: AnnotationData) => void;
 }
@@ -39,6 +40,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
   isActive,
   isPlaying,
   editable,
+  touchOptimized,
   isTabStop,
   onSelect,
 }: AnnotationBoxItemProps) {
@@ -54,6 +56,7 @@ const AnnotationBoxItem = React.memo(function AnnotationBoxItem({
       isPlaying={isPlaying}
       onClick={() => onSelect(annotation)}
       editable={editable}
+      touchOptimized={touchOptimized}
       tabIndex={isTabStop ? 0 : -1}
       accessibleName={annotationBoxName(label, annotation.start, annotation.end)}
     />
@@ -68,14 +71,16 @@ export interface AnnotationBoxesProps {
   playingAnnotationId: string | null;
   /** Whether the box edges can be dragged. */
   editable: boolean;
+  /** Whether a finger drags an edge only after a hold. */
+  touchOptimized: boolean;
   /** Width of the row in pixels (the full timeline width). */
   width: number;
   /** Height of the row in pixels. */
   height: number;
   /** Border colour of a box that is not active. Without it, the box's own default. */
   color: string | undefined;
-  sampleRate: number;
-  samplesPerPixel: number;
+  /** Where the boxes are drawn. */
+  axis: TimelineAxis;
   /** Label for a box. Default: the annotation's id. */
   getLabel?: GetAnnotationBoxLabelFn;
   /** The annotation whose box is the lane's Tab stop. */
@@ -101,11 +106,11 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
   activeAnnotationId,
   playingAnnotationId,
   editable,
+  touchOptimized,
   width,
   height,
   color,
-  sampleRate,
-  samplesPerPixel,
+  axis,
   getLabel,
   tabStopId,
   widgetProps,
@@ -125,13 +130,14 @@ export const AnnotationBoxes: React.FC<AnnotationBoxesProps> = ({
           AnnotationBox={AnnotationBox}
           annotation={annotation}
           index={index}
-          startPosition={(annotation.start * sampleRate) / samplesPerPixel}
-          endPosition={(annotation.end * sampleRate) / samplesPerPixel}
+          startPosition={axis.pixelAtSeconds(annotation.start)}
+          endPosition={axis.pixelAtSeconds(annotation.end)}
           label={getLabel ? getLabel(annotation, index) : annotation.id}
           color={color}
           isActive={annotation.id === activeAnnotationId}
           isPlaying={annotation.id === playingAnnotationId}
           editable={editable}
+          touchOptimized={touchOptimized}
           isTabStop={annotation.id === tabStopId}
           onSelect={onSelect}
         />

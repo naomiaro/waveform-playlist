@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
+import { selectionOrCursorPlay } from '@waveform-playlist/core';
 import {
   usePlaybackControls,
   useSelection,
@@ -8,7 +9,8 @@ import {
 
 /**
  * The one way playback is started by the built-in controls, so the Play button
- * and the Space shortcut cannot drift apart:
+ * and the Space shortcut cannot drift apart (core's `selectionOrCursorPlay`,
+ * `<daw-editor>`'s too):
  *
  * - a highlighted selection, with looping off: play the selection, then stop.
  *   If the cursor is inside the selection (playback was paused there), resume
@@ -35,14 +37,13 @@ export function usePlayFromSelectionOrCursor(): () => Promise<void> {
   });
 
   return useCallback(async () => {
-    const { selectionStart: start, selectionEnd: end, isLoopEnabled: looping } = latest.current;
-    const cursor = currentTimeRef.current;
-    if (end > start && !looping) {
-      // Paused part-way through the selection: carry on from the cursor.
-      const from = cursor > start && cursor < end ? cursor : start;
-      await play(from, end - from);
-    } else {
-      await play(cursor);
-    }
+    const { isLoopEnabled, ...selection } = latest.current;
+    const { start, end } = selectionOrCursorPlay({
+      ...selection,
+      cursor: currentTimeRef.current,
+      isLooping: isLoopEnabled,
+    });
+    if (end === undefined) await play(start);
+    else await play(start, end - start);
   }, [play, currentTimeRef]);
 }

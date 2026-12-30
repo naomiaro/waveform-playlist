@@ -1,0 +1,5 @@
+---
+'@waveform-playlist/engine': patch
+---
+
+A clip fade whose `type` is not one of core's `FADE_TYPES` is refused (#489), as a fade with an invalid duration is: a loaded clip with one is refused with a `TypeError` (`Track "A", clip "c1": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus"`) and the arrangement does not change; a loading clip with one is kept as a loading clip when its audio arrives, with that reason. Before, any value (`'bogus'`, `''`, a misspelt `'scurve'`) entered and the fade played linear. A `type` that is `undefined` or `null` is not given (the default curve, core's `DEFAULT_FADE_TYPE`). This applies to every arrangement, the React editor's included. The fade rule is now core's `fadeProblem`, so the `RangeError` for a fade duration below 0 reads `fadeIn.duration must be a finite number >= 0, got -0.5` (it read `fadeIn.duration must be >= 0, got -0.5`). The peer range on `@waveform-playlist/core` is now `>=15.0.0-next.5 <16.0.0-0`: the engine imports `fadeProblem`, which core has from 15.0.0-next.5 (14.1.0-next.4 and earlier do not have it).

@@ -31,7 +31,7 @@ function Controls() {
 }
 ```
 
-These buttons automatically connect to the playlist context and update their state accordingly. `PlayPauseButton` is one button for Play and Pause: its label names what a press does ("Play" while stopped or paused, "Pause" while playing; supply your own words with `playLabel` and `pauseLabel`). Stop is available while playing and while paused, and unavailable (`aria-disabled="true"`) while stopped. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0 and, during playback, restarts playback at the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio and is never unavailable. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
+These buttons automatically connect to the playlist context and update their state accordingly. `PlayPauseButton` is one button for Play and Pause: its label names what a press does ("Play" while stopped or paused, "Pause" while playing and while a play waits to start; supply your own words with `playLabel` and `pauseLabel`). Stop is available while playing, while paused, while a play waits to start and while a take is recorded, and unavailable (`aria-disabled="true"`) while stopped. During a take `PlayPauseButton` reads "Pause" and is unavailable, since a take cannot be paused: Stop ends it. Rewind, Fast Forward and the two skip buttons call `seekTo`, which never goes below 0; during playback, playback goes on from the new position. Under `WebAudioProvider` the timeline has no end, so a finite time past the end of the audio is kept (Skip Forward keeps going); under `MediaElementProvider` the position is held at the end of the audio. Fast Forward goes to the end of the audio. These four are unavailable only during a take. Playback under `WebAudioProvider` runs until Stop or Pause, past the end of the audio too.
 
 ### Which controls work under which provider
 
@@ -54,11 +54,13 @@ import { usePlaybackControls, useIsPlaying } from '@waveform-playlist/browser';
 
 function CustomControls() {
   const { play, pause, stop } = usePlaybackControls();
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
+  // A play that waits for the audio is cancelled by a press, as one that runs is paused.
+  const pauses = isPlaying || isStarting;
 
   return (
     <div>
-      <button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>
+      <button onClick={() => (pauses ? pause() : play())}>{pauses ? 'Pause' : 'Play'}</button>
       <button onClick={stop}>Stop</button>
       <span>Status: {isPlaying ? 'Playing' : 'Stopped'}</span>
     </div>
@@ -114,7 +116,7 @@ function PositionDisplay() {
 
 ### Programmatic Access
 
-Access the resting cursor position from `useCurrentTime()` and duration from `useTimeline()` (under `MediaElementProvider`, from `useMediaElementTrack()`). `currentTime` changes on a seek, a pause and a stop; it does not advance during playback. For a display that runs during playback, use `<AudioPosition />` or register a frame callback with `usePlaybackRefs()`.
+Access the resting cursor position from `useCurrentTime()` and duration from `useTimeline()` (under `MediaElementProvider`, from `useMediaElementTrack()`). `currentTime` changes on a play (to where it starts), a seek, a pause and a stop; it does not advance during playback. For a display that runs during playback, use `<AudioPosition />` or register a frame callback with `usePlaybackRefs()`.
 
 ```tsx
 import { useCurrentTime } from '@waveform-playlist/browser';
@@ -197,7 +199,7 @@ function ContinuousPlayToggle() {
 
 ## Automatic Scroll
 
-Keep the playhead visible during playback. While it is on, a drag on the waveform during playback does not select a range (see [Click-to-Seek](#click-to-seek)):
+Keep the playhead visible during playback. While it is on, a drag on the waveform during playback does not select a range (see [Click-to-Seek](#click-to-seek)). The view stops following playback while you hold a clip's trim handle or an annotation's edge, or edit a clip with a held key, and follows it again when you let go:
 
 ```tsx
 import { AutomaticScrollCheckbox } from '@waveform-playlist/browser';
@@ -290,7 +292,7 @@ Toggles the looping behavior.
 
 **Behavior:**
 
-- Shows "Loop Off" when disabled, "Loop On" when enabled
+- A toggle: `aria-pressed` is `true` while looping is on, and the button is filled then and outlined while it is off. Its label, "Loop", does not change; `children` replace it
 - If no loop region exists when enabling, creates a default loop region (first 10s or 25% of duration)
 - When enabled, playback loops when the cursor enters and reaches the end of the loop region
 
@@ -316,8 +318,13 @@ function CustomLoopControls() {
       >
         {hasLoopRegion ? 'Clear Loop' : 'Set Loop'}
       </button>
-      <button onClick={() => setLoopEnabled(!isLoopEnabled)} disabled={!hasLoopRegion}>
-        {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+      <button
+        aria-pressed={isLoopEnabled}
+        style={{ fontWeight: isLoopEnabled ? 'bold' : 'normal' }}
+        onClick={() => setLoopEnabled(!isLoopEnabled)}
+        disabled={!hasLoopRegion}
+      >
+        Loop
       </button>
     </div>
   );
@@ -362,8 +369,8 @@ function LoopExample() {
 **Workflow:**
 
 1. Click and drag on the waveform to create a selection
-2. Click "Set Loop" to create a loop region from the selection (or drag in the timescale)
-3. Click "Loop On" to enable looping
+2. Click "Set Loop" to create a loop region from the selection (or, with looping on, drag in the timescale)
+3. Click "Loop" to enable looping
 4. Press Play - when the cursor reaches the loop region, it will loop
 
 **Selection + Loop Interaction:**
@@ -430,6 +437,8 @@ function CustomVolumeSlider() {
 }
 ```
 
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
+
 ## Keyboard Shortcuts
 
 `<KeyboardShortcuts>` works under either provider. Under `MediaElementProvider` the playback keys and `additionalShortcuts` work; `clipSplitting` and `undo` do nothing there (no clips to split, no edit history).
@@ -449,13 +458,17 @@ Space, Escape and 0 come with `playback`; S and the undo keys with the props nam
 
 Another key for a built-in action goes in `playbackShortcuts`, `splittingShortcuts` or `undoShortcuts`, one binding per action (the annotation keys are remapped with the provider's `annotationList.shortcuts`): `<KeyboardShortcuts playback playbackShortcuts={{ playPause: { key: 'p' } }} />` plays on P and no longer on Space. An `undoShortcuts` binding that names neither Ctrl nor Cmd runs with either (and redo with Shift).
 
-A key press runs one action, the first match in this order: your shortcuts, playback, splitting, undo. The annotation keys are not here: they belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act only while focus is in one of them. While `<KeyboardShortcuts>` is mounted, your shortcuts and (with `playback`) Stop while playing go before them.
+A key press runs one action, the first match in this order: your shortcuts, playback, splitting, undo. The keys of a focused [clip](./editing-clips.md#keyboard) are not here: they act only while a clip has the focus. Nor are the annotation keys: they belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act only while focus is in one of them. While `<KeyboardShortcuts>` is mounted, your shortcuts and (with `playback`) Stop while playing or recording go before both.
 
-Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before every built-in key, the keys of a focused annotation box or list row included, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The annotation keys are listed in the [Annotations guide](./annotations.md#keyboard).
+With several providers on a page, the shortcuts of each act on the whole window, but they go before the annotation keys of their own provider only. While one editor plays and focus is on a selected annotation of another, Escape deselects that annotation and the playing editor goes on; the next Escape stops it.
+
+Your own shortcuts go in `additionalShortcuts`. A shortcut runs only on its exact Ctrl, Cmd (`metaKey`) and Alt state: one that names none of them is the key alone, so `{ key: 's' }` does not run on Cmd+S. Shift is the exception: left unset it matches with or without Shift, because Shift changes the key itself (`?`, `{`); `shiftKey: true` and `shiftKey: false` are exact. They are matched before every built-in key, the keys of a focused annotation box or list row of the same provider included, so one on the same combination runs in its place: `{ key: ' ', action: myToggle }` replaces the built-in Space. The annotation keys are listed in the [Annotations guide](./annotations.md#keyboard).
 
 ### Shortcuts during a drag
 
-While a clip is being moved or trimmed, or a track is being dragged to a new position, undo and redo do nothing: the keys, and `useEditorControls().undo()` / `redo()` called by the app. The drag does not change `useUndoRedo().canUndo` / `canRedo`: an Undo button stays enabled, and pressing it does nothing. Escape cancels the drag (a clip, a trim, a track or an annotation edge goes back to where it was) and does nothing else: playback goes on and the selected annotation stays selected. A second Escape stops playback as usual. A call to the arrangement's own `undo()` (`useArrangement().undo()`, or an `Arrangement` the app holds) is not stopped during a drag. An Escape that your own code calls `preventDefault()` on before the library's `window` listener runs fires no shortcut either (see the [upgrade guide](../upgrading.md#undo-and-escape-during-a-drag)).
+While a clip is being moved or trimmed, or a track is being dragged to a new position, undo and redo do nothing: the keys, and `useEditorControls().undo()` / `redo()` called by the app. The drag does not change `useUndoRedo().canUndo` / `canRedo`: an Undo button stays enabled, and pressing it does nothing. An undo that brings back another tempo waits until nothing plays or records; until then `canUndo` is `false`. Escape cancels the drag (a clip, a trim, a track or an annotation edge goes back to where it was) and does nothing else: playback goes on and the selected annotation stays selected. A second Escape stops playback as usual. A call to the arrangement's own `undo()` (`useArrangement().undo()`, or an `Arrangement` the app holds) is not stopped during a drag. An Escape that your own code calls `preventDefault()` on before the library's `window` listener runs fires no shortcut either (see the [upgrade guide](../upgrading.md#undo-and-escape-during-a-drag)).
+
+A zoom cancels a drag of a clip or a trim handle as Escape does: nothing is stored, and there is no undo step. This holds for `useEditorControls().zoomIn()` / `zoomOut()` called by your app too, for example when it fits the timeline to a window that is resized. A dragged [annotation edge](annotations.md#changes-during-an-edge-drag) goes back in the same way, and when annotation editing is switched off. A track that is being dragged is not affected.
 
 ### Shortcuts and focused controls
 
@@ -464,6 +477,8 @@ A shortcut does not fire for a key that the focused control uses itself:
 - Text fields, sliders, checkboxes and every other `<input>`, `<textarea>`, `<select>` dropdowns and `contenteditable` elements keep every key.
 - `Escape` closes an open modal dialog (`<dialog>` opened with `showModal()`, or an `aria-modal="true"` container) and does not also stop playback, wherever focus is.
 - `Space` and `Enter` go to a focused `<button>` or `<summary>`, and `Enter` to a focused link.
+
+Nor does one fire for a key that belongs to an input method (Japanese, Chinese, Korean and others) while it is composing text.
 
 While a text field, slider, checkbox or dropdown has focus, no shortcut fires at all, including undo and split.
 
@@ -526,5 +541,6 @@ function FullPlaybackExample() {
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said on a pause, a stop, an edit and an undo
 - [Track Management](/docs/react/guides/track-management) - Control individual tracks
 - [Audio Effects](/docs/react/guides/effects) - Add effects to playback

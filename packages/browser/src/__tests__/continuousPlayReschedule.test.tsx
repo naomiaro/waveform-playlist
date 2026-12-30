@@ -10,14 +10,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup, waitFor } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { record } from './helpers/fakeTake';
 import {
-  useEditorControls,
+  useArrangement,
   useCurrentTime,
   useActiveAnnotation,
   usePlaybackControls,
   useTimeline,
   useAnnotationOptions,
   useIsPlaying,
+  useEngineRefs,
 } from '../contexts/providerContexts';
 import type { ClipTrack, AudioClip, AnnotationData } from '@waveform-playlist/core';
 import { createAnnotationStore } from '@waveform-playlist/core';
@@ -68,7 +70,6 @@ function createLoggingAdapter(): LoggingAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -76,6 +77,7 @@ function createLoggingAdapter(): LoggingAdapter {
     updateTrack() {},
     play(startTime: number, endTime?: number) {
       log.push('play(' + startTime + ',' + (endTime ?? '') + ')');
+      now = startTime;
     },
     pause() {},
     stop() {
@@ -115,10 +117,12 @@ interface Probe {
   playAnnotation: (annotation: AnnotationData) => void;
   pause: () => void;
   seekTo: (time: number) => void;
-  setCurrentTime: (time: number) => void;
   setContinuousPlay: (enabled: boolean) => void;
   setSelection: (start: number, end: number) => void;
+  record: (trackId: string | null) => void;
   stop: () => void;
+  /** Where the provider counts the running audio from. */
+  audioStart: () => number;
 }
 let probe: Probe;
 
@@ -128,8 +132,9 @@ const ProbeChild: React.FC = () => {
   const { play, playAnnotation, pause, seekTo, setContinuousPlay, setSelection, stop } =
     usePlaybackControls();
   const { isReady, duration } = useTimeline();
-  const { setCurrentTime } = useEditorControls();
+  const arrangement = useArrangement();
   const { continuousPlay } = useAnnotationOptions();
+  const { audioStartPositionRef } = useEngineRefs();
   const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
   probe = {
     isReady,
@@ -143,10 +148,11 @@ const ProbeChild: React.FC = () => {
     playAnnotation,
     pause,
     seekTo,
-    setCurrentTime,
     setContinuousPlay,
     setSelection,
+    record: (trackId) => record(arrangement, trackId),
     stop,
+    audioStart: () => audioStartPositionRef.current,
   };
   return null;
 };
@@ -195,6 +201,44 @@ async function mount(isContinuousPlay: boolean) {
   };
 }
 
+/** Mounts with an engine that `rebuild()` replaces; `release()` lets the next one be built. */
+async function mountRebuildable() {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const first = createLoggingAdapter();
+  const next = createLoggingAdapter();
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  const createFirst = () => first.adapter;
+  const createNext = async () => {
+    await gate;
+    return next.adapter;
+  };
+  const annotationStore = createAnnotationStore(ANNOTATIONS);
+  const arrangement = testArrangement([makeTrack('short', 10)]);
+  const annotationList = { isContinuousPlay: false };
+  const App: React.FC<{ createAdapter: () => PlayoutAdapter | Promise<PlayoutAdapter> }> = ({
+    createAdapter,
+  }) => (
+    <TestProvider
+      arrangement={arrangement}
+      sampleRate={SAMPLE_RATE}
+      createAdapter={createAdapter}
+      annotationStore={annotationStore}
+      annotationList={annotationList}
+    >
+      <ProbeChild />
+    </TestProvider>
+  );
+  const view = render(<App createAdapter={createFirst} />);
+  await waitFor(() => expect(probe.isReady).toBe(true));
+  return {
+    first,
+    next,
+    rebuild: () => act(async () => view.rerender(<App createAdapter={createNext} />)),
+    release: () => act(async () => open()),
+  };
+}
+
 afterEach(async () => {
   await act(async () => {
     cleanup();
@@ -211,7 +255,7 @@ describe('continuous play and audio rescheduling', () => {
     await wait(60);
     expect(probe.isPlaying).toBe(true);
     // play() itself stops any previous playout, then plays.
-    expect(log).toEqual(['stop', 'play(0,)']);
+    expect(log).toEqual(['play(0,)']);
   });
 
   it('a duration change during playback does not restart the audio', async () => {
@@ -235,7 +279,7 @@ describe('continuous play and audio rescheduling', () => {
       probe.playAnnotation(ANNOTATIONS[0]); // 1 s -> 2 s
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1,2)']);
+    expect(log).toEqual(['play(1,2)']);
     setNow(1.5);
     await wait(40); // let a frame read the new time
     // The loop has seen a frame inside the annotation.
@@ -261,6 +305,191 @@ describe('continuous play and audio rescheduling', () => {
     expect(log).toEqual([]);
   });
 
+  it('turning continuous play on while the first play waits for the audio context drops its end', async () => {
+    const { adapter, log, setNow } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]); // 1 s -> 2 s
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    expect(log).toEqual([]);
+
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log).toEqual(['play(1,)']);
+    setNow(1.5);
+    await wait(40);
+    // It is a plain play from here: switched off again, a resume has no end.
+    await act(async () => {
+      probe.pause();
+      probe.setContinuousPlay(false);
+    });
+    await act(async () => {
+      await probe.play();
+    });
+    expect(log[log.length - 1]).toBe('play(1.5,)');
+    setNow(2.5);
+    await wait(40);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('an annotation whose range is the selection keeps its end, switched on while it waits', async () => {
+    const { adapter, log } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      probe.setSelection(1, 2);
+    });
+    log.length = 0;
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log).toEqual(['play(1,2)']);
+  });
+
+  it('an annotation whose range is the selection keeps its end, switched on while it plays', async () => {
+    const { log, setNow } = await mount(false);
+    await act(async () => {
+      probe.setSelection(1, 2);
+    });
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40);
+    expect(probe.isPlaying).toBe(true);
+    log.length = 0;
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+    expect(log).toEqual([]);
+  });
+
+  it('switched on while a play of an annotation waits for a new engine: no end', async () => {
+    const { next, rebuild, release } = await mountRebuildable();
+    await rebuild();
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await release();
+    await waitFor(() => expect(next.log).toContain('play(1,)'));
+
+    next.setNow(2.5);
+    await wait(60);
+    expect(probe.isPlaying).toBe(true);
+  });
+
+  it('switched on while a play of an annotation interrupted by a new engine waits: no end', async () => {
+    const { first, next, rebuild, release } = await mountRebuildable();
+    await act(async () => {
+      probe.playAnnotation(ANNOTATIONS[0]);
+    });
+    await wait(60);
+    first.setNow(1.5);
+    await wait(40);
+    await rebuild();
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await release();
+
+    await waitFor(() => expect(next.log).toContain('play(1.5,)'));
+    expect(next.log).not.toContain('play(1.5,2)');
+  });
+
+  it('turning continuous play on while a play(start, duration) waits keeps its end', async () => {
+    const { adapter, log } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      void probe.play(1, 1);
+    });
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log).toEqual(['play(1,2)']);
+  });
+
+  it.each([
+    ['a range is played to its end', 3, 5, 'play(3,5)'],
+    ['a collapsed one is played on from', 4, 4, 'play(4,)'],
+  ])(
+    'a new selection while the first play waits: %s (#1270)',
+    async (_name, start, end, played) => {
+      const { adapter, log, setNow } = await mount(false);
+      let resume = () => {};
+      adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+      await act(async () => {
+        void probe.play(1, 1);
+      });
+      await act(async () => {
+        probe.setSelection(start, end);
+      });
+      await act(async () => {
+        resume();
+      });
+      await wait(60);
+
+      expect(log.filter((call) => call.startsWith('play'))).toEqual([played]);
+      expect(probe.audioStart()).toBe(start);
+      setNow(4.5);
+      await wait(40);
+      expect(probe.isPlaying).toBe(true);
+      await act(async () => {
+        probe.stop();
+      });
+      expect(probe.currentTime).toBe(start);
+    }
+  );
+
+  it('a new selection after a Stop of the waiting play starts nothing (#1270)', async () => {
+    const { adapter, log } = await mount(false);
+    let resume = () => {};
+    adapter.init = () => new Promise<void>((resolve) => (resume = resolve));
+    await act(async () => {
+      void probe.play(1, 1);
+    });
+    await act(async () => {
+      probe.stop();
+    });
+    await act(async () => {
+      probe.setSelection(3, 5);
+    });
+    await act(async () => {
+      resume();
+    });
+    await wait(60);
+
+    expect(log.filter((call) => call.startsWith('play'))).toEqual([]);
+    expect(probe.isPlaying).toBe(false);
+    expect(probe.currentTime).toBe(3);
+  });
+
   it('a reschedule that fails stops playback and nothing is left shown as playing', async () => {
     const { adapter, setNow } = await mount(false);
     await act(async () => {
@@ -283,6 +512,11 @@ describe('continuous play and audio rescheduling', () => {
     expect(probe.playingAnnotationId).toBeNull();
     expect(probe.activeAnnotationId).toBe('a');
     // Ends as a refused play: the cursor where it would have restarted (#870).
+    expect(probe.currentTime).toBe(1.5);
+    // A Stop pressed now leaves it there, as in `<daw-editor>`.
+    await act(async () => {
+      probe.stop();
+    });
     expect(probe.currentTime).toBe(1.5);
   });
 
@@ -332,7 +566,25 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1.5,2)']);
+    expect(log).toEqual([]);
+  });
+
+  it('a plain play is left alone', async () => {
+    const { log, setNow } = await mount(false);
+    await act(async () => {
+      await probe.play(1);
+    });
+    await wait(60);
+    setNow(1.5);
+    await wait(40);
+    log.length = 0;
+
+    await act(async () => {
+      probe.setContinuousPlay(true);
+    });
+    await wait(60);
+    expect(log).toEqual([]);
+    expect(probe.isPlaying).toBe(true);
   });
 
   it('a bounded play over an annotation that is not its end keeps its own end', async () => {
@@ -352,7 +604,7 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1.4,1.7)']);
+    expect(log).toEqual([]);
 
     setNow(1.8);
     await waitFor(() => expect(probe.isPlaying).toBe(false));
@@ -374,7 +626,7 @@ describe('continuous play and audio rescheduling', () => {
       probe.setContinuousPlay(true);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(5,6)']);
+    expect(log).toEqual([]);
 
     setNow(6.5);
     await waitFor(() => expect(probe.isPlaying).toBe(false));
@@ -409,7 +661,7 @@ describe('continuous play and audio rescheduling', () => {
       await probe.play(0);
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(0,)']);
+    expect(log).toEqual(['play(0,)']);
   });
 
   describe('while the selection is playing, continuous play has no effect', () => {
@@ -425,7 +677,7 @@ describe('continuous play and audio rescheduling', () => {
         await probe.play(1.5, 2.5);
       });
       await wait(60);
-      expect(mounted.log).toEqual(['stop', 'play(1.5,4)']);
+      expect(mounted.log).toEqual(['play(1.5,4)']);
       mounted.log.length = 0;
       return mounted;
     }
@@ -546,7 +798,7 @@ describe('continuous play and audio rescheduling', () => {
         await probe.play(1.8, 2.2);
       });
       await wait(60);
-      expect(log).toEqual(['stop', 'play(1.8,4)']);
+      expect(log).toEqual(['play(1.8,4)']);
       for (const time of [1.9, 2.1, 3.9]) {
         setNow(time);
         await wait(60);
@@ -794,7 +1046,7 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
       await probe.play();
     });
     await wait(60);
-    expect(log).toEqual(['stop', 'play(1.5,2)']);
+    expect(log).toEqual(['play(1.5,2)']);
 
     setNow(2.1);
     await waitFor(() => expect(probe.isPlaying).toBe(false));
@@ -806,7 +1058,6 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
   it.each([
     ['a seek', () => probe.seekTo(1.6), 'play(1.6,)'],
     ['a cursor move', () => probe.setSelection(1.6, 1.6), 'play(1.6,)'],
-    ['setCurrentTime', () => probe.setCurrentTime(1.7), 'play(1.7,)'],
     ['a Stop', () => probe.stop(), 'play(1,)'],
     ['continuous play switched on', () => probe.setContinuousPlay(true), 'play(1.5,)'],
   ])('paused, then %s: the next Play is plain', async (_name, between, expected) => {
@@ -830,6 +1081,17 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
     });
     await wait(60);
     expect(log[log.length - 1]).toBe(expected);
+  });
+
+  it('paused, then a take starts and its overdub plays from the cursor: a plain play (maintainer, #1082)', async () => {
+    const { log } = await pausedInA();
+    // What a recording start does: the take's track first, then the overdub.
+    await act(async () => probe.record('short'));
+    await act(async () => {
+      await probe.play(probe.currentTime);
+    });
+    await wait(60);
+    expect(log[log.length - 1]).toBe('play(1.5,)');
   });
 
   it('paused, a cursor move, then a pause: the pause does not bring the play of the annotation back', async () => {
@@ -942,6 +1204,7 @@ describe('a play of an annotation, the cases a review found untested (#1080)', (
       await act(async () => {
         annotationStore.update(change);
       });
+      log.length = 0; // an end that moved has restarted the audio (#1295)
       await act(async () => {
         probe.setContinuousPlay(true);
       });

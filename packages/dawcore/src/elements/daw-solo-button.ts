@@ -2,6 +2,7 @@ import { css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { TrackButtonElement } from './track-button-element';
 import type { TrackControlState } from '../interactions/track-control-host';
+import { themeVar } from '../styles/theme';
 
 /**
  * A track's solo button, usable anywhere on the page: `for` names a
@@ -15,9 +16,7 @@ export class DawSoloButtonElement extends TrackButtonElement {
     TrackButtonElement.styles,
     css`
       :host {
-        --_pressed-background: rgba(99, 199, 95, 0.25);
-        --_pressed-border: rgba(99, 199, 95, 0.5);
-        --_pressed-color: #63c75f;
+        --_pressed-color: ${themeVar('--daw-controls-solo-color')};
       }
     `,
   ];

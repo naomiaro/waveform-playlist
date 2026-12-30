@@ -4,6 +4,7 @@ import type { ClipSource, ClipTrack } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import { splitClip } from '../operations/clipOperations';
 import { sampleClip, toSamples } from './helpers/samples';
+import { steadyTempo } from './helpers/tempo';
 
 // A clip the provider loaded carries `src`; every operation that makes a clip
 // from another must keep it, or the provider cannot tell the clip is loaded.
@@ -55,25 +56,25 @@ describe('a clip keeps its src through engine operations', () => {
   });
 
   it('moveClip', () => {
-    engine.moveClip(trackId, clipId, 500 / 48000);
+    engine.moveClip(clipId, 500 / 48000);
     expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(1500);
     expect(firstClipSrc(engine)).toBe('a.mp3');
   });
 
   it('trimClip, left and right', () => {
     const before = engine.getState().tracks[0].clips[0];
-    engine.trimClip(trackId, clipId, 'left', 100 / 48000);
+    engine.trimClip(clipId, 'left', 100 / 48000);
     const afterLeft = engine.getState().tracks[0].clips[0];
     expect(toSamples(afterLeft.start, 48000)).not.toBe(toSamples(before.start, 48000));
     expect(firstClipSrc(engine)).toBe('a.mp3');
-    engine.trimClip(trackId, clipId, 'right', -100 / 48000);
+    engine.trimClip(clipId, 'right', -100 / 48000);
     const afterRight = engine.getState().tracks[0].clips[0];
     expect(toSamples(afterRight.duration, 48000)).not.toBe(toSamples(afterLeft.duration, 48000));
     expect(firstClipSrc(engine)).toBe('a.mp3');
   });
 
   it('splitClip keeps src on both halves', () => {
-    engine.splitClip(trackId, clipId, 25000 / 48000);
+    engine.splitClip(clipId, 25000 / 48000);
     const clips = engine.getState().tracks[0].clips;
     expect(clips).toHaveLength(2);
     expect(clips[0].src).toBe('a.mp3');
@@ -85,7 +86,7 @@ describe('a clip keeps its src through engine operations', () => {
     const e = new EditorEngine({ sampleRate: 48000 });
     const t = makeTrack(blob);
     e.setTracks([t]);
-    e.splitClip(t.id, t.clips[0].id, 25000 / 48000);
+    e.splitClip(t.clips[0].id, 25000 / 48000);
     const clips = e.getState().tracks[0].clips;
     expect(clips[0].src).toBe(blob);
     expect(clips[1].src).toBe(blob);
@@ -103,13 +104,13 @@ describe('a clip keeps its src through engine operations', () => {
         }),
       ],
     });
-    const { left, right } = splitClip(plain.clips[0], 24000 / 48000);
+    const { left, right } = splitClip(plain.clips[0], 24000 / 48000, steadyTempo());
     expect('src' in left).toBe(false);
     expect('src' in right).toBe(false);
   });
 
   it('undo and redo', () => {
-    engine.moveClip(trackId, clipId, 500 / 48000);
+    engine.moveClip(clipId, 500 / 48000);
     engine.undo();
     expect(firstClipSrc(engine)).toBe('a.mp3');
     engine.redo();
@@ -117,7 +118,7 @@ describe('a clip keeps its src through engine operations', () => {
   });
 
   it('the splitClip operation, called directly', () => {
-    const { left, right } = splitClip(track.clips[0], 25000 / 48000);
+    const { left, right } = splitClip(track.clips[0], 25000 / 48000, steadyTempo());
     expect(left.src).toBe('a.mp3');
     expect(right.src).toBe('a.mp3');
   });

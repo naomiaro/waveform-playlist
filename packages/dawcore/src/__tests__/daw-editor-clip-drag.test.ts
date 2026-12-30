@@ -18,17 +18,19 @@ import {
 import type { Arrangement } from '@waveform-playlist/engine';
 import { toSamples } from './helpers/samples';
 import { isLoadingClip } from '@waveform-playlist/core';
+import { ticksZoom } from './helpers/even-bars';
 
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 type Editor = HTMLElement & {
   _pointer: { onPointerDown(e: PointerEvent): void };
   _clipPointer: { isDragging: boolean };
   _arrangement: Arrangement;
+  _reextractClipPeaks(...args: unknown[]): unknown;
   updateComplete: Promise<boolean>;
 };
 
@@ -54,14 +56,14 @@ async function setup(): Promise<{ editor: Editor; a: string; b: string }> {
       e.setAttribute('samples-per-pixel', String(SPP));
     },
     html:
-      '<daw-track name="T"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip>' +
-      '<daw-clip src="/b.wav" start="2" duration="1"></daw-clip></daw-track>',
+      '<daw-track name="T"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip>' +
+      '<daw-audio-clip src="/b.wav" start="2" duration="1"></daw-audio-clip></daw-track>',
   });
   const editor = mounted as unknown as Editor;
   editors.push(editor);
   await settle(mounted);
   await editor.updateComplete;
-  const [a, b] = [...editor.querySelectorAll('daw-clip')].map(
+  const [a, b] = [...editor.querySelectorAll('daw-audio-clip')].map(
     (c) => (c as unknown as { clipId: string }).clipId
   );
   return { editor, a, b };
@@ -88,7 +90,7 @@ function container(editor: Editor, clipId: string): HTMLElement {
 }
 
 const pe = (type: string, clientX: number) =>
-  new PointerEvent(type, { clientX, pointerId: 1, bubbles: true });
+  new PointerEvent(type, { clientX, pointerId: 1, isPrimary: true, bubbles: true });
 
 function timeline(editor: Editor): HTMLElement {
   return editor.shadowRoot!.querySelector('.timeline') as HTMLElement;
@@ -130,9 +132,12 @@ describe('<daw-editor> clip move previews and commits once (#848)', () => {
     const left = parseFloat(container(editor, a).style.left) || 0;
     // +100 px is 102400 samples; clip B starts 48000 samples after A ends.
     drag(editor, a, [50, 100]);
-    expect(parseFloat(container(editor, a).style.left)).toBe(left + Math.round(SR / SPP));
+    const held = container(editor, a).style.left;
+    expect(parseFloat(held)).toBe(left + Math.floor(SR / SPP));
     release(editor, 'pointerup', 200);
     expect(startOf(editor, a)).toBe(SR);
+    await editor.updateComplete;
+    expect(container(editor, a).style.left).toBe(held);
   });
 
   it('pointercancel during a move leaves the arrangement as it was and the clip where it was drawn', async () => {
@@ -172,5 +177,86 @@ describe('<daw-editor> clip move previews and commits once (#848)', () => {
     editor._arrangement.undo();
     expect(startOf(editor, a)).toBe(0);
     expect(editor._arrangement.getTracks()).toHaveLength(2);
+  });
+});
+
+describe('a clip moved over a tempo change in beats mode', () => {
+  /** What of clip `id` is drawn: its box, and each waveform's length and stretches. */
+  function drawn(editor: Editor, id: string) {
+    const box = container(editor, id);
+    const waves = [...box.querySelectorAll('daw-waveform')] as Array<
+      HTMLElement & { length: number; segments?: unknown; peaks: ArrayLike<number> }
+    >;
+    return {
+      left: parseFloat(box.style.left),
+      width: parseFloat(box.style.width),
+      waves: waves.map((w) => ({
+        length: w.length,
+        segments: w.segments,
+        peaks: Array.from(w.peaks),
+      })),
+    };
+  }
+
+  /** Clip B (2 to 3 s, beats 4 to 6) under 120 bpm, and 60 bpm from beat 8 (4 s), at 10 ticks per pixel. */
+  async function setupBeats() {
+    const { editor, b } = await setup();
+    editor.setAttribute('timeline-axis', 'beats');
+    editor.setAttribute('samples-per-pixel', String(ticksZoom(10)));
+    editor.setAttribute('snap-to', 'off');
+    editor._arrangement.setMusicalTime({
+      tempos: [
+        { beat: 0, bpm: 120 },
+        { beat: 8, bpm: 60 },
+      ],
+      meters: [],
+    });
+    await settle(editor as never);
+    await editor.updateComplete;
+    return { editor, b };
+  }
+
+  // From 384 px: across the change at 768 px, and past it.
+  it.each([300, 600])('is drawn %i px on as the drop leaves it', async (dx) => {
+    const { editor, b } = await setupBeats();
+    // Two beats of 96 px.
+    expect(drawn(editor, b)).toMatchObject({ left: 384, width: 192 });
+    expect(drawn(editor, b).waves).not.toEqual([]);
+
+    drag(editor, b, [10, dx]);
+    const held = drawn(editor, b);
+    expect(held.left).toBe(384 + dx);
+    // A second there is fewer beats than at the start.
+    expect(held.width).toBeLessThan(192);
+
+    release(editor, 'pointerup', 100 + dx);
+    await tick();
+    await editor.updateComplete;
+    expect(drawn(editor, b)).toEqual(held);
+  });
+
+  it('keeps its peaks where a pixel is a time, and is cut anew over the tempos of even bars', async () => {
+    const { editor, b } = await setupBeats();
+    const cut = vi.spyOn(editor, '_reextractClipPeaks');
+    drag(editor, b, [10, 20]);
+    expect(cut).toHaveBeenCalled();
+    release(editor, 'pointercancel', 120);
+
+    editor.setAttribute('timeline-axis', 'time');
+    await editor.updateComplete;
+    cut.mockClear();
+    drag(editor, b, [10, 20]);
+    expect(editor._clipPointer.isDragging).toBe(true);
+    expect(cut).not.toHaveBeenCalled();
+  });
+
+  it('is drawn as before when the drag comes back or is cancelled', async () => {
+    const { editor, b } = await setupBeats();
+    const before = drawn(editor, b);
+    drag(editor, b, [600, 5]);
+    expect(drawn(editor, b)).toEqual({ ...before, left: 389 });
+    timeline(editor).dispatchEvent(pe('pointermove', 700));
+    release(editor, 'pointercancel', 700);
+    expect(drawn(editor, b)).toEqual(before);
   });
 });

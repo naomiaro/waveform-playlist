@@ -20,6 +20,24 @@ describe('SegmentedVUMeter', () => {
     expect(String(warn.mock.calls[0]?.[0])).toContain('peakLevels length (1)');
   });
 
+  // #818: the glow appended a hex alpha (`40`) to the stop's colour, invalid
+  // CSS for a stop that is not hex. It mixes the colour at 25 % now.
+  it('glows an active segment in its colour at 25 %, a colour that is not hex included', () => {
+    const { container } = renderWithTheme(
+      <SegmentedVUMeter
+        levels={[1]}
+        segmentCount={4}
+        colorStops={[{ dB: Infinity, color: 'rgb(10, 20, 30)' }]}
+      />
+    );
+    const styles = Array.from(container.querySelectorAll('[data-segment]')).map(
+      (segment) => segment.getAttribute('style') ?? ''
+    );
+    expect(
+      styles.some((style) => style.includes('color-mix(in srgb, rgb(10, 20, 30) 25%, transparent)'))
+    ).toBe(true);
+  });
+
   it('renders correct number of segments per channel', () => {
     const { container } = renderWithTheme(
       <SegmentedVUMeter levels={[0.5, 0.3]} segmentCount={12} />

@@ -33,6 +33,20 @@ test.describe('MIDI Example', { tag: ['@react', '@midi'] }, () => {
     await expect(page.getByText(/Loading MIDI tracks/)).toHaveCount(0);
   });
 
+  test(
+    'Auto-scroll and SoundFont are switches the keyboard operates',
+    { tag: '@accessibility' },
+    async ({ page }) => {
+      for (const name of ['Auto-scroll', 'SoundFont']) {
+        const control = page.getByRole('switch', { name });
+        await expect(control).toBeChecked();
+        await control.focus();
+        await page.keyboard.press('Space');
+        await expect(control).not.toBeChecked();
+      }
+    }
+  );
+
   test('every track is a MIDI track (#756)', async ({ page }) => {
     await expect(page.locator('[data-track-row][data-track-kind="midi"]')).toHaveCount(TRACK_COUNT);
     await expect(page.locator('[data-track-row][data-track-kind="audio"]')).toHaveCount(0);

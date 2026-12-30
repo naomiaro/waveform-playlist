@@ -12,7 +12,6 @@ function makeMockAdapter() {
       state: 'running',
       outputLatency: 0.01,
     } as unknown as AudioContext,
-    ppqn: 960,
     lookAhead: 0.1,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
@@ -45,7 +44,7 @@ describe('daw-editor seek playhead position', () => {
     // Lightweight fully-loaded track without fetch/decode (dawcore CLAUDE.md).
     await editor.addTrack({
       name: 'midi',
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 1, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 2, velocity: 0.8 }] },
     });
     await editor.updateComplete;
   });

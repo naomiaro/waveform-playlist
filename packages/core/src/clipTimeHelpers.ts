@@ -1,20 +1,3 @@
-/** The part of a track `trackChannelCount` reads — `ClipTrack` satisfies it. */
-export interface TrackChannelSource {
-  clips: ReadonlyArray<{ audioBuffer?: { numberOfChannels: number } }>;
-}
-
-/**
- * Max audio channel count across a track's clips (1 for a track with no
- * decoded audio). Read for the React export's output channels. The track's
- * pan law is not chosen from it: that is `trackPanLaw(track)` (#684).
- */
-export function trackChannelCount(track: TrackChannelSource): number {
-  return track.clips.reduce(
-    (max, clip) => Math.max(max, clip.audioBuffer?.numberOfChannels ?? 1),
-    1
-  );
-}
-
 /**
  * Clip width in pixels at a given samplesPerPixel.
  * Shared by Clip.tsx (container sizing) and ChannelWithProgress.tsx (progress overlay)

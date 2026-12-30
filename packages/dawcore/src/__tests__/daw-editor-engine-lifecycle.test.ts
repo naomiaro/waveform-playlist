@@ -16,7 +16,7 @@ import {
   stubPeakPipeline,
   tick,
 } from './helpers/editor-harness';
-import { sampleClip } from './helpers/samples';
+import { sampleMidiClip } from './helpers/samples';
 
 beforeAll(async () => {
   await import('../index');
@@ -29,13 +29,12 @@ afterEach(() => {
 });
 
 function midiTrack(id: string) {
-  const clip = sampleClip({
+  const clip = sampleMidiClip({
     startSample: 0,
     durationSamples: 48000,
     offsetSamples: 0,
     sampleRate: 48000,
-    sourceDurationSamples: 48000,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
   });
   return { ...createTrack({ name: id, kind: 'midi', clips: [clip] }), id };
 }
@@ -181,8 +180,8 @@ describe('daw-editor: a reparented editor keeps its arrangement (#848)', () => {
     const fetchStub = stubFetch({ '/a.wav': 'ok', '/b.wav': 'ok' });
     const editor = (await mountEditor({
       html:
-        '<daw-track name="A"><daw-clip src="/a.wav" duration="1"></daw-clip></daw-track>' +
-        '<daw-track name="B"><daw-clip src="/b.wav" duration="1"></daw-clip></daw-track>',
+        '<daw-track name="A"><daw-audio-clip src="/a.wav" duration="1"></daw-audio-clip></daw-track>' +
+        '<daw-track name="B"><daw-audio-clip src="/b.wav" duration="1"></daw-audio-clip></daw-track>',
       before: (e) => stubPeakPipeline(e),
     })) as any;
     await settle(editor);

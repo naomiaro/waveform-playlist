@@ -1,17 +1,11 @@
-import React, {
-  use,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useMemo,
-  type ReactNode,
-  useCallback,
-} from 'react';
+import React, { use, useLayoutEffect, useState, useMemo, type ReactNode, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { CLIP_HEADER_HEIGHT } from '@waveform-playlist/ui-components';
+import { useClipInteractionEnabled } from '../contexts/ClipInteractionContext';
 import {
+  useArrangement,
   useAudioSettings,
-  useZoom,
+  useTimelineAxis,
   useTimeline,
   useTrackReorderPreview,
   useEditorControls,
@@ -25,7 +19,15 @@ import {
 import { useTrailingActive } from '../hooks/useTrailingActive';
 import { useRecordingLayout } from '../hooks/useRecordingLayout';
 import { useTrimPreviewExtent } from '../hooks/useTrimPreviewView';
-import { trackKind, type RenderMode, type SpectrogramConfig } from '@waveform-playlist/core';
+import {
+  DEFAULT_EDITOR_LABEL,
+  trackKind,
+  trackSpectrogramConfig,
+  isSameSpectrogramConfig,
+  ownSpectrogramConfig,
+  type RenderMode,
+} from '@waveform-playlist/core';
+import { clipRows, takeSkip } from '@waveform-playlist/engine';
 import { SpectrogramIntegrationContext } from '../SpectrogramIntegrationContext';
 import { trackRenderMode } from '../utils/trackRenderMode';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
@@ -39,12 +41,20 @@ import { EndlessTimelineTracker, useEndlessTimeline } from './endlessTimeline';
 // Default duration in seconds for empty tracks (used for recording workflow)
 const DEFAULT_EMPTY_TRACK_DURATION = 60;
 
-// Passed to the spectrogram settings modal when no config exists at any level.
-// A module constant, so the prop keeps its identity across renders.
-const EMPTY_SPECTROGRAM_CONFIG: SpectrogramConfig = {};
-
 export interface WaveformRootProps {
   className?: string;
+  /**
+   * The spoken name of the view, a `role="group"` around the track controls and
+   * the timeline (#481). Default: `Audio editor` (core's
+   * `DEFAULT_EDITOR_LABEL`).
+   */
+  'aria-label'?: string;
+  /**
+   * The id of the element that names the view (several, separated by spaces).
+   * It wins over `aria-label`, which names the view while the page has no such
+   * element.
+   */
+  'aria-labelledby'?: string;
   /** The parts (see waveformParts.tsx), and anything else to draw over the tracks. */
   children?: ReactNode;
 }
@@ -75,12 +85,19 @@ export interface WaveformRootProps {
  * both values are memoized, and everything in them must keep its identity
  * across a render that did not change it.
  */
-export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children }) => {
-  const { setSelectedTrackId, setCurrentTime } = useEditorControls();
+export const WaveformRoot: React.FC<WaveformRootProps> = ({
+  className,
+  'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledby,
+  children,
+}) => {
+  const { setSelectedTrackId, setSelectedClipId } = useEditorControls();
+  const arrangement = useArrangement();
+  const isClipSelectable = useClipInteractionEnabled();
   const { sampleRate, mono } = useAudioSettings();
   const viewOptions = useResolvedViewOptions();
   const { waveHeight } = viewOptions;
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { peaksDataArray, tracks, duration, isReady } = useTimeline();
   const { trackDragPreview } = useTrackReorderPreview();
 
@@ -98,10 +115,10 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     tracks.forEach((track) => {
       if (trackRenderMode(track) === 'waveform') return;
       const cm = track.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis';
-      const cfg = track.spectrogramConfig ?? spectrogram.spectrogramConfig;
+      const cfg = trackSpectrogramConfig(spectrogram.spectrogramConfig, track.spectrogramConfig);
       helpers.set(track.id, {
         colorLUT: spectrogram.getColorMap(cm),
-        frequencyScaleFn: spectrogram.getFrequencyScale(cfg?.frequencyScale ?? 'mel'),
+        frequencyScaleFn: spectrogram.getFrequencyScale(cfg.frequencyScale ?? 'mel'),
         config: cfg,
       });
     });
@@ -123,12 +140,17 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   // rarely, read through selectors. `recordingState` itself is usually a new
   // object literal on every render of the consumer.
   const recordingProgress = recordingState?.isRecording ? recordingState.progress : undefined;
+  const recordingTrackId = recordingState?.isRecording ? recordingState.trackId : null;
+  const skippedSeconds = useCallback(
+    () => (recordingTrackId === null ? 0 : takeSkip(arrangement, recordingTrackId)),
+    [arrangement, recordingTrackId]
+  );
   const recordingLayout = useRecordingLayout(
     recordingProgress,
     recordingState?.startSample ?? 0,
-    sampleRate
+    sampleRate,
+    skippedSeconds
   );
-  const recordingTrackId = recordingState?.isRecording ? recordingState.trackId : null;
   // A trim dragged past the end of the audio: its end, in 10-second steps (#812).
   const trimPreviewEnd = useTrimPreviewExtent(duration);
   const recordingChannelCount = recordingProgress ? (mono ? 1 : recordingLayout.channelCount) : 0;
@@ -158,12 +180,7 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   // The timeline has no end (#851): it is drawn past the audio, one to two
   // container widths ahead of the visible right edge and of the playhead, and
   // to the end of the furthest annotation (`useEndlessTimeline`).
-  const endless = useEndlessTimeline(
-    scrollContainerElement,
-    scrollContainerWidth,
-    samplesPerPixel,
-    sampleRate
-  );
+  const endless = useEndlessTimeline(scrollContainerElement, scrollContainerWidth, axis);
 
   // Calculate dimensions. `duration` is derived from `tracks` in the provider,
   // so it is already current in this render. It is the loaded audio; a clip
@@ -183,20 +200,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
   }
 
   displayDuration = Math.max(displayDuration, trimPreviewEnd);
-
-  // Reads `tracks` through a ref so its identity survives `tracks` changes:
-  // every memoized clip reads it from `ClipDisplayContext` (TrackRows.tsx).
-  const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-  const selectTrack = useCallback(
-    (trackIndex: number) => {
-      const track = tracksRef.current[trackIndex];
-      if (track) {
-        setSelectedTrackId(track.id);
-      }
-    },
-    [setSelectedTrackId]
-  );
 
   // Shared vertical layout for BOTH columns (waveform rows + control slots).
   // Heights use the existing slot formula; order applies the live drag
@@ -253,7 +256,6 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
       animateTrackLayout,
       renderModeById,
       spectrogramHelpersById,
-      selectTrack,
       setSettingsModalTrackId,
       recordingChannelCount,
       dragSourceTrackId,
@@ -267,18 +269,18 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
       animateTrackLayout,
       renderModeById,
       spectrogramHelpersById,
-      selectTrack,
       recordingChannelCount,
       dragSourceTrackId,
     ]
   );
 
-  // The frame, with the multitrack extras of the selection drag: a press
-  // selects the row under the pointer, and a click while stopped moves the
-  // cursor only (the selection the press collapsed stays).
+  // The frame, with the multitrack extras of the selection drag: its release
+  // selects the row that was pressed.
   const annotationEdgeEnd = useAnnotationEdgeEnd();
   const frame = useWaveformFrame({
     className,
+    ariaLabel: ariaLabel ?? DEFAULT_EDITOR_LABEL,
+    ariaLabelledby,
     viewOptions,
     parts,
     displayDuration,
@@ -287,8 +289,8 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
     waveformState: isReady ? 'ready' : 'loading',
     controlsWidth: parts.controlsWidth,
     onScrollContainer: setScrollContainerElement,
-    onPress: ({ offsetY }) => {
-      // The row under the pointer, from the layout the rows are positioned with.
+    onRelease: ({ offsetY, clickedTime }) => {
+      // The pressed row, from the layout the rows are positioned with.
       const clickedTrackId = trackIdAtOffset(
         displayOrderIds,
         trackLayout,
@@ -298,12 +300,30 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
       if (clickedTrackId !== null) {
         setSelectedTrackId(clickedTrackId);
       }
+      if (clickedTime === null || !isClipSelectable) return;
+      // A click on a clip's body selects it, one beside the clips none (#1113).
+      const row = clipRows(arrangement.getTracks()).find(
+        ({ trackId }) => trackId === clickedTrackId
+      );
+      const pressed = row?.clips.find(
+        ({ start, end }) => start <= clickedTime && clickedTime < end
+      );
+      setSelectedClipId(pressed?.id ?? null);
     },
-    onClickWhileStopped: setCurrentTime,
   });
 
   const settingsTrack =
     settingsModalTrackId !== null ? tracks.find((t) => t.id === settingsModalTrackId) : undefined;
+  const [sharedConfig, ownConfig] = [
+    spectrogram?.spectrogramConfig,
+    settingsTrack?.spectrogramConfig,
+  ];
+  const settingsConfig = useMemo(
+    () => trackSpectrogramConfig(sharedConfig, ownConfig),
+    [sharedConfig, ownConfig]
+  );
+  const settingsColorMap =
+    settingsTrack?.spectrogramColorMap ?? spectrogram?.spectrogramColorMap ?? 'viridis';
 
   return (
     <>
@@ -315,19 +335,17 @@ export const WaveformRoot: React.FC<WaveformRootProps> = ({ className, children 
           <spectrogram.SettingsModal
             open={settingsModalTrackId !== null}
             onClose={closeSettingsModal}
-            config={
-              settingsTrack?.spectrogramConfig ??
-              spectrogram.spectrogramConfig ??
-              EMPTY_SPECTROGRAM_CONFIG
-            }
-            colorMap={
-              settingsTrack?.spectrogramColorMap ?? spectrogram.spectrogramColorMap ?? 'viridis'
-            }
+            config={settingsConfig}
+            colorMap={settingsColorMap}
             sampleRate={sampleRate}
             onApply={(newConfig, newColorMap) => {
-              if (settingsModalTrackId !== null) {
-                spectrogram.setTrackSpectrogramConfig(settingsModalTrackId, newConfig, newColorMap);
-              }
+              if (!settingsTrack) return;
+              // The track keeps what it says itself, and follows the provider for the rest.
+              const own = ownSpectrogramConfig(sharedConfig, newConfig);
+              const colorMap = newColorMap === settingsColorMap ? undefined : newColorMap;
+              // Emptying a field the track does not give changes nothing: no undo step.
+              if (colorMap === undefined && isSameSpectrogramConfig(own, ownConfig)) return;
+              spectrogram.setTrackSpectrogramConfig(settingsTrack.id, own, colorMap);
             }}
           />,
           document.body

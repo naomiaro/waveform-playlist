@@ -5,7 +5,7 @@ import { TransportStateController } from '../controllers/transport-state-control
 
 /**
  * Stops playback, and a recording (#726: available while playing, while
- * paused and during a recording). While stopped it is unavailable: the inner
+ * paused, while a play waits for the audio and during a recording). While stopped it is unavailable: the inner
  * button gets `aria-disabled="true"`, keeps focus, ignores a press, and the
  * click stops at it, as a disabled button's does.
  */
@@ -14,8 +14,8 @@ export class DawStopButtonElement extends DawTransportButton {
   private readonly _transport = new TransportStateController(this, () => this.target);
 
   protected override get _unavailable(): boolean {
-    const { phase, recording } = this._transport.state;
-    return phase === 'stopped' && !recording;
+    const { phase, starting, recording } = this._transport.state;
+    return phase === 'stopped' && !starting && !recording;
   }
 
   render() {
@@ -30,15 +30,7 @@ export class DawStopButtonElement extends DawTransportButton {
     `;
   }
 
-  private _onClick(event: Event) {
-    // The target may have been swapped since the last render (a replaced
-    // editor, a new `for`), and a key press brings no pointerenter: follow
-    // it before deciding (#726).
-    this._transport.sync();
-    if (this._unavailable) {
-      event.stopPropagation();
-      return;
-    }
+  private _onClick() {
     const target = this.target;
     if (!target) {
       console.warn(
@@ -46,32 +38,11 @@ export class DawStopButtonElement extends DawTransportButton {
       );
       return;
     }
-    // When recording: await stopRecording (which awaits the worklet's
-    // done ack) BEFORE calling editor.stop(). Calling stop() in parallel
-    // disrupts the audio thread mid-handshake — engine.stop() can pause
-    // worklet rendering, which prevents the done message from arriving.
-    // ALWAYS run stop() afterward (even if stopRecording rejected), so the
-    // engine cleans up; wrap stop() in try/catch since it's synchronous
-    // void and can throw.
-    if (target.isRecording) {
-      target
-        .stopRecording()
-        .catch((err: unknown) => {
-          console.warn('[dawcore] stopRecording failed: ' + String(err));
-        })
-        .then(() => {
-          try {
-            target.stop();
-          } catch (err) {
-            console.warn('[dawcore] stop after stopRecording failed: ' + String(err));
-          }
-        });
-    } else {
-      try {
-        target.stop();
-      } catch (err) {
-        console.warn('[dawcore] stop failed: ' + String(err));
-      }
+    // The editor's stop() ends a running take too (#1294).
+    try {
+      target.stop();
+    } catch (err) {
+      console.warn('[dawcore] stop failed: ' + String(err));
     }
   }
 }

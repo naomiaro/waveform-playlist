@@ -17,7 +17,6 @@ import React from 'react';
 import { renderWithArrangement, type ArrangementRender } from './helpers/arrangementProvider';
 import {
   useCurrentTime,
-  useEditorControls,
   useEngineRefs,
   useIsPlaying,
   usePlaybackControls,
@@ -59,7 +58,6 @@ interface Probe {
   isPlaying: boolean;
   isReady: boolean;
   controls: Pick<ReturnType<typeof usePlaybackControls>, 'setSelection' | 'play' | 'stop'>;
-  setCurrentTime: (time: number) => void;
   engine: () => EditorEngine | null;
 }
 
@@ -71,7 +69,6 @@ const ProbeChild: React.FC = () => {
   const isPlaying = useIsPlaying();
   const { isReady } = useTimeline();
   const { setSelection, play, stop } = usePlaybackControls();
-  const { setCurrentTime } = useEditorControls();
   const { playoutRef, audioStartPositionRef } = useEngineRefs();
   const { currentTimeRef } = usePlaybackRefs();
   probe = {
@@ -82,7 +79,6 @@ const ProbeChild: React.FC = () => {
     isPlaying: isPlaying.isPlaying,
     isReady,
     controls: { setSelection, play, stop },
-    setCurrentTime,
     engine: () => playoutRef.current,
   };
   return null;
@@ -120,12 +116,10 @@ describe('setSelection under WebAudioProvider uses the ordered pair (#825)', () 
     expect(probe.currentTimeRef()).toBe(1);
   });
 
-  it('a reversed pair while stopped: Stop returns the cursor to the smaller time', async () => {
+  it('a reversed pair while stopped: the cursor is at the smaller time, and stays there on Stop', async () => {
     await mountReady();
     act(() => probe.controls.setSelection(3, 1));
-    // Moves the cursor and nothing else, so what Stop returns to is still
-    // the start setSelection recorded.
-    act(() => probe.setCurrentTime(2));
+    expect(probe.currentTime).toBe(1);
     act(() => probe.controls.stop());
     expect(probe.currentTime).toBe(1);
   });
@@ -162,14 +156,20 @@ describe('setSelection under WebAudioProvider uses the ordered pair (#825)', () 
     expect(probe.currentTime).toBe(0);
   });
 
-  it('a NaN time is refused: the selection, the cursor and playback stay as they were', async () => {
+  it('a time that is not finite is refused with a warning: nothing changes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await mountReady();
     act(() => probe.controls.setSelection(1, 2));
     act(() => probe.controls.setSelection(3, NaN));
     act(() => probe.controls.setSelection(NaN, 3));
+    act(() => probe.controls.setSelection(3, Infinity));
+    act(() => probe.controls.setSelection(-Infinity, 3));
     // From plain JavaScript: values that do not convert to a number.
     act(() => probe.controls.setSelection(3, undefined as unknown as number));
     act(() => probe.controls.setSelection('abc' as unknown as number, 3));
+    const refusals = warn.mock.calls.filter(([text]) => String(text).includes('setSelection('));
+    expect(refusals).toHaveLength(6);
+    expect(refusals[2][0]).toContain('setSelection(3, Infinity): not two finite numbers');
     expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
     expect(probe.currentTime).toBe(1);
     expect(probe.engine()!.getState()).toMatchObject({ selectionStart: 1, selectionEnd: 2 });

@@ -9,7 +9,7 @@ const specs = installSpecs('dawcore', ['@waveform-playlist/playout']);
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 function mockGainNode() {
@@ -48,15 +48,15 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     transport,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
@@ -241,7 +241,7 @@ describe('<daw-track> effects API', () => {
     const [, chainInput, chainOutput] = adapter.transport.connectTrackEffects.mock.calls[0];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (editor as any)._effectsManager.rewireTrackChains();
+    (editor as any)._effectsManager.rewireTrackChains(new Set([track.trackId]));
 
     expect(adapter.transport.connectTrackEffects).toHaveBeenLastCalledWith(
       track.trackId,

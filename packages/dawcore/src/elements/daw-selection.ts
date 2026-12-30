@@ -1,6 +1,7 @@
 import { LitElement, html, css, unsafeCSS } from 'lit';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { customElement, property } from 'lit/decorators.js';
+import { themeVar } from '../styles/theme';
 
 @customElement('daw-selection')
 export class DawSelectionElement extends LitElement {
@@ -20,7 +21,7 @@ export class DawSelectionElement extends LitElement {
       position: absolute;
       top: 0;
       bottom: 0;
-      background: var(--daw-selection-color, rgba(99, 199, 95, 0.3));
+      background: ${themeVar('--daw-selection-color')};
     }
     /* Forced colours force a background to the page colour, so the selection
        takes the system selection colour: a see-through fill over the waveform

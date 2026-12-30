@@ -12,7 +12,7 @@ import { Controls } from './Controls';
 const AUDIO_SRC = '/media/audio/AlbertKader_Ubiquitous/08_Bass.opus';
 const PEAKS_SRC = '/media/audio/AlbertKader_Ubiquitous/08_Bass.dat';
 
-const Page = styled.div`
+const Page = styled.main`
   max-width: 980px;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;
@@ -100,7 +100,8 @@ export function App() {
       </Header>
 
       {error && <Banner role="alert">{error}</Banner>}
-      {playerError && <Banner role="alert">{playerError}</Banner>}
+      {/* Shown only: the provider announces audio that could not be loaded. */}
+      {playerError && <Banner>{playerError}</Banner>}
 
       {!error && !track && <Status>Loading waveform…</Status>}
 

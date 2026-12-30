@@ -12,12 +12,21 @@
  * inner button carries `aria-disabled="true"` rather than `disabled`, so it
  * keeps focus (#726).
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import type { CSSResultGroup, PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { TrackLinkedElement } from './track-linked-element';
-import { readableText } from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, readableText } from '@waveform-playlist/core';
 import type { ResolvedTrackControlStrings } from './track-control-strings';
+import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
+import { themeVar } from '../styles/theme';
+import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
+import {
+  INSET_BUTTON_RING,
+  TARGET_SIZE,
+  UNAVAILABLE_OPACITY,
+  UNAVAILABLE_PERCENT,
+} from '../styles/track-button-look';
 
 /**
  * The host rules every action button shares; a subclass whose inner button
@@ -30,6 +39,34 @@ export const TRACK_ACTION_HOST_STYLES = css`
   }
   :host([hidden]) {
     display: none;
+  }
+  /* The pointer target: 24 px or more each way (WCAG 2.5.8). */
+  button {
+    box-sizing: border-box;
+    min-width: ${TARGET_SIZE};
+    min-height: ${TARGET_SIZE};
+  }
+  /* The page's content slotted into an unavailable button is dimmed by an
+     opacity of its own, which leaves the button's ring and border alone. It
+     takes the button's full colour, so content in currentColor is not dimmed
+     twice. */
+  button[aria-disabled='true'] ::slotted(*) {
+    color: ${themeVar('--daw-controls-text')};
+    opacity: ${UNAVAILABLE_OPACITY};
+  }
+  /* Forced colours replace the dimmed colours of an unavailable button:
+     GrayText, as a disabled native control is drawn (:host makes it win
+     over the button rules that come after these). !important: a page's own
+     ::part(control) colour would be forced to that of an available button. */
+  @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+    :host button[aria-disabled='true'] {
+      color: GrayText !important;
+      border-color: GrayText !important;
+    }
+    :host button[aria-disabled='true'] ::slotted(*) {
+      color: GrayText;
+      opacity: 1;
+    }
   }
 `;
 
@@ -51,27 +88,44 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
   /** The action, called from the inner button's `_actionEvent`. */
   protected abstract _act(e: Event): void;
 
+  /** A finger drags the button after a hold (the grip, in a `touch-optimized` editor). */
+  protected get _touchHold(): boolean {
+    return false;
+  }
+
   /** The inner button's event that acts. */
   protected readonly _actionEvent: 'click' | 'pointerdown' = 'click';
 
   static styles: CSSResultGroup = [
     TRACK_ACTION_HOST_STYLES,
     css`
+      /* The glyph is dimmed through its colour, not the button's opacity,
+         which would fade the focus ring: at rest the muted text colour,
+         unavailable core's share of the text colour. Only content in
+         currentColor takes these; a slotted element with colours of its own
+         keeps them, and is dimmed (by an opacity of its own) only while the
+         button is unavailable. */
       button {
         background: none;
         border: none;
-        color: var(--daw-controls-text, #c49a6c);
+        /* At rest the muted text (4.5:1 on the strip), the text under the pointer. */
+        color: ${themeVar('--daw-controls-text-muted')};
         cursor: pointer;
         padding: 0 2px;
         font-size: 14px;
         line-height: 1;
-        opacity: 0.4;
       }
-      button:hover:not([aria-disabled='true']) {
-        opacity: 1;
+      button:hover:not([aria-disabled='true']),
+      button:focus-visible:not([aria-disabled='true']) {
+        color: ${themeVar('--daw-controls-text')};
       }
+      ${INSET_BUTTON_RING}
       button[aria-disabled='true'] {
-        opacity: 0.3;
+        color: color-mix(
+          in srgb,
+          ${themeVar('--daw-controls-text')} ${UNAVAILABLE_PERCENT},
+          transparent
+        );
         cursor: default;
       }
     `,
@@ -81,15 +135,17 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
     return this._linkedHost !== null && this._state !== null && this._enabled();
   }
 
+  constructor() {
+    super();
+    ignoreUnavailablePresses(this, () => {
+      this.requestUpdate();
+      this.performUpdate();
+    });
+  }
+
   private _on = (e: Event) => {
-    if (!this._isEnabled) {
-      // Unavailable (`aria-disabled`, #726): the press is ignored and its click
-      // stops here, as a disabled button's does (a disabled button's
-      // pointerdown still reaches the page, so that is left alone).
-      if (e.type === 'click') e.stopPropagation();
-      return;
-    }
-    if (e.type !== this._actionEvent) return;
+    // A pointerdown reaches an unavailable button, as it does a disabled one.
+    if (e.type !== this._actionEvent || !this._isEnabled) return;
     this._act(e);
   };
 
@@ -107,8 +163,10 @@ export abstract class TrackActionButtonElement extends TrackLinkedElement {
       aria-label=${name}
       title=${name}
       aria-disabled=${this._isEnabled ? nothing : 'true'}
+      ?data-touch-hold=${this._touchHold}
       @click=${this._on}
       @pointerdown=${this._on}
+      @touchmove=${this._touchHold ? CANCELABLE_TOUCH : nothing}
     >
       <slot><span aria-hidden="true">${this._glyph}</span></slot>
     </button>`;

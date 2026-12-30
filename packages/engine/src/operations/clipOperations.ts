@@ -8,42 +8,88 @@
  * any number of edits.
  */
 
-import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  ClipOfKind,
+  ClipId,
+  LoadingClip,
+  MidiClip,
+  SongTempo,
+  TrackClip,
+} from '@waveform-playlist/core';
 import {
   CLIP_TIME_LIMIT_UNITS,
+  beatOfUnits,
   clipDurationUnits,
   clipEndUnits,
   clipSourceDuration,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  createClipId,
+  isMidiClip,
   isLoadingClip,
+  isLoadingMidiClip,
   loadingClipSpan,
 } from '@waveform-playlist/core';
+import {
+  canSplitMidiAt,
+  constrainMidiDrag,
+  constrainMidiTrim,
+  midiHalves,
+  midiTimesAfterMove,
+  midiTimesAfterTrim,
+} from './midiClipOperations';
 
-/** What a move or a trim collides with: a clip's place on the timeline, in seconds. */
+/**
+ * What a move or a trim collides with: a clip's place on the timeline, in
+ * seconds, and a MIDI clip's in beats too.
+ */
 export interface ClipSpan {
-  readonly id: string;
+  readonly id: ClipId;
   readonly start: number;
   readonly duration: number;
+  readonly startBeat?: number;
+  readonly durationBeats?: number;
 }
 
-const spansMemo = new WeakMap<readonly (AudioClip | LoadingClip)[], ClipSpan[]>();
+/**
+ * Where a clip is after an edit: what a preview draws and what the release
+ * stores. The length of a MIDI clip in seconds depends on where it is, so it
+ * can change with a move. The beat fields are a MIDI clip's.
+ */
+export interface ClipTimes {
+  readonly start: number;
+  readonly duration: number;
+  readonly offset: number;
+  readonly startBeat?: number;
+  readonly durationBeats?: number;
+  readonly offsetBeats?: number;
+}
+
+const spansMemo = new WeakMap<readonly (TrackClip | LoadingClip)[], ClipSpan[]>();
 
 /** What a loading clip of unknown length holds: its start, one unit of the grid long. */
 const UNKNOWN_LENGTH_SECONDS = clipTimeSeconds(1);
+/** The same for a MIDI clip, on its own grid: a unit of seconds is less than one of beats. */
+const UNKNOWN_LENGTH_BEATS = beatOfUnits(1);
+
+const beatsOfLoading = (clip: LoadingClip): Pick<ClipSpan, 'startBeat' | 'durationBeats'> =>
+  isLoadingMidiClip(clip)
+    ? { startBeat: clip.startBeat, durationBeats: clip.durationBeats ?? UNKNOWN_LENGTH_BEATS }
+    : {};
 
 /**
  * A track's clips as a move or a trim sees them, in timeline order (#859).
  * A loaded clip is itself (so `indexOf(clip)` finds it). A loading clip is
  * its `loadingClipSpan`; when only its start is known it holds that start
- * (one unit of the clip-time grid), so no edit covers the start, and the
+ * (one unit of the clip-time grid, or of the beat grid), so no edit covers the start, and the
  * arrangement cuts the clip where the next one starts when its audio arrives
  * (also one whose duration, offset or peaks leave no usable length). A
  * loading clip whose start is not usable is left out. The result is the same
  * array for the same clips array; do not mutate it.
  */
-export function trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): ClipSpan[] {
+export function trackClipSpans(clips: readonly (TrackClip | LoadingClip)[]): ClipSpan[] {
   const memo = spansMemo.get(clips);
   if (memo) return memo;
   const spans: ClipSpan[] = [];
@@ -58,7 +104,8 @@ export function trackClipSpans(clips: readonly (AudioClip | LoadingClip)[]): Cli
       span.end === null
         ? UNKNOWN_LENGTH_SECONDS
         : clipTimeSeconds(clipTimeUnits(span.end) - clipTimeUnits(span.start));
-    spans.push({ id: clip.id, start: clipTimeSeconds(clipTimeUnits(span.start)), duration });
+    const start = clipTimeSeconds(clipTimeUnits(span.start));
+    spans.push({ id: clip.id, start, duration, ...beatsOfLoading(clip) });
   }
   spans.sort((a, b) => clipTimeUnits(a.start) - clipTimeUnits(b.start));
   spansMemo.set(clips, spans);
@@ -80,6 +127,17 @@ function clampKeepingZero(delta: number, lower: number, upper: number): number {
 }
 
 /**
+ * Where the clips before `clipIndex` end, in grid units: the furthest end, not
+ * the end of the one next to it, since a long clip can reach past a shorter one
+ * that starts later (clips a tempo change made overlap, #1343).
+ */
+function endOfEarlierClips(sortedClips: readonly ClipSpan[], clipIndex: number): number {
+  return sortedClips
+    .slice(0, clipIndex)
+    .reduce((end, span) => Math.max(end, clipEndUnits(span)), Number.NEGATIVE_INFINITY);
+}
+
+/**
  * Constrain clip movement delta to prevent overlaps with adjacent clips,
  * going before 0 and ending at or past `CLIP_TIME_LIMIT_SECONDS`. A clip that
  * already overlaps a neighbour or starts before 0 can move away from it, not
@@ -90,23 +148,25 @@ function clampKeepingZero(delta: number, lower: number, upper: number): number {
  * @param sortedClips - Everything on the track it collides with, sorted by start
  *   (`trackClipSpans`: loaded clips and the spans of loading ones)
  * @param clipIndex - Index of the dragged clip in sortedClips
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is judged
+ *   in beats, since its length in seconds depends on where it is
  * @returns Constrained delta in seconds that prevents overlaps
  */
 export function constrainClipDrag(
-  clip: AudioClip,
+  clip: TrackClip,
   delta: number,
   sortedClips: readonly ClipSpan[],
-  clipIndex: number
+  clipIndex: number,
+  tempo: SongTempo
 ): number {
+  if (isMidiClip(clip)) return constrainMidiDrag(clip, delta, sortedClips, clipIndex, tempo);
   const start = clipTimeUnits(clip.start);
   // Cannot go before 0, nor end at or past the limit of clip times
   let lower = -start;
   let upper = CLIP_TIME_LIMIT_UNITS - 1 - clipEndUnits(clip);
 
-  // Cannot overlap previous clip: start + delta >= its end
-  if (clipIndex > 0) {
-    lower = Math.max(lower, clipEndUnits(sortedClips[clipIndex - 1]) - start);
-  }
+  // Cannot overlap an earlier clip: start + delta >= its end
+  lower = Math.max(lower, endOfEarlierClips(sortedClips, clipIndex) - start);
 
   // Cannot overlap next clip: end + delta <= its start
   if (clipIndex < sortedClips.length - 1) {
@@ -125,6 +185,8 @@ export function constrainClipDrag(
  *
  * RIGHT boundary: delta applied to duration (positive = expand, negative = shrink)
  * - duration += delta
+ * - an audio clip ends with its source at the latest; a MIDI clip can go on
+ *   past its last note
  *
  * A bound the clip already breaks (an edge inside a neighbour, a clip shorter
  * than the minimum) stops the edge where it is: a delta of 0 changes nothing.
@@ -136,16 +198,21 @@ export function constrainClipDrag(
  *   (`trackClipSpans`)
  * @param clipIndex - Index of the trimmed clip in sortedClips
  * @param minDuration - Minimum allowed clip duration in seconds
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is judged in beats
  * @returns Constrained delta in seconds
  */
 export function constrainBoundaryTrim(
-  clip: AudioClip,
+  clip: TrackClip,
   delta: number,
   boundary: 'left' | 'right',
   sortedClips: readonly ClipSpan[],
   clipIndex: number,
-  minDuration: number
+  minDuration: number,
+  tempo: SongTempo
 ): number {
+  if (isMidiClip(clip)) {
+    return constrainMidiTrim(clip, delta, boundary, sortedClips, clipIndex, minDuration, tempo);
+  }
   const start = clipTimeUnits(clip.start);
   const offset = clipTimeUnits(clip.offset);
   const duration = clipDurationUnits(clip);
@@ -153,11 +220,8 @@ export function constrainBoundaryTrim(
 
   if (boundary === 'left') {
     // start + delta >= 0, and offset + delta >= 0
-    let lower = Math.max(-start, -offset);
-    // Cannot overlap previous clip: start + delta >= its end
-    if (clipIndex > 0) {
-      lower = Math.max(lower, clipEndUnits(sortedClips[clipIndex - 1]) - start);
-    }
+    // Cannot overlap an earlier clip: start + delta >= its end
+    const lower = Math.max(-start, -offset, endOfEarlierClips(sortedClips, clipIndex) - start);
     // duration - delta >= minimum (the end in the source does not move, so the
     // offset stays below it and below the limit of clip times)
     const upper = duration - minimum;
@@ -178,19 +242,45 @@ export function constrainBoundaryTrim(
     const nextClip = sortedClips[clipIndex + 1];
     upper = Math.min(upper, clipTimeUnits(nextClip.start) - start - duration);
   }
+  // An earlier clip that reaches past this end is over what the edge would uncover
+  if (endOfEarlierClips(sortedClips, clipIndex) > start + duration) upper = Math.min(upper, 0);
   return clampKeepingZero(clipTimeUnits(delta), lower, upper);
 }
 
-/**
- * Snap a split position, in samples of a view, down to a pixel boundary of
- * that view. The caller converts the result to seconds at the view's rate.
- *
- * @param splitSample - The sample position to snap
- * @param samplesPerPixel - Current zoom level (samples per pixel)
- * @returns Snapped sample position
- */
-export function calculateSplitPoint(splitSample: number, samplesPerPixel: number): number {
-  return Math.floor(splitSample / samplesPerPixel) * samplesPerPixel;
+/** Where `clip` is once it has moved by `delta` seconds, a delta `constrainClipDrag` allows. */
+export function timesAfterMove(clip: TrackClip, delta: number, tempo: SongTempo): ClipTimes {
+  if (isMidiClip(clip)) return midiTimesAfterMove(clip, delta, tempo);
+  return {
+    start: clipTimeSeconds(clipTimeUnits(clip.start) + clipTimeUnits(delta)),
+    // On the grid with the start, so the end moves by exactly the delta.
+    duration: clipTimeSeconds(clipDurationUnits(clip)),
+    offset: clip.offset,
+  };
+}
+
+/** Where `clip` is once `boundary` has moved by `delta` seconds, a delta `constrainBoundaryTrim` allows. */
+export function timesAfterTrim(
+  clip: TrackClip,
+  boundary: 'left' | 'right',
+  delta: number,
+  tempo: SongTempo
+): ClipTimes {
+  if (isMidiClip(clip)) return midiTimesAfterTrim(clip, boundary, delta, tempo);
+  const change = clipTimeUnits(delta);
+  const start = clipTimeUnits(clip.start);
+  const duration = clipDurationUnits(clip);
+  if (boundary === 'left') {
+    return {
+      start: clipTimeSeconds(start + change),
+      duration: clipTimeSeconds(duration - change),
+      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + change),
+    };
+  }
+  return {
+    start: clipTimeSeconds(start),
+    duration: clipTimeSeconds(duration + change),
+    offset: clip.offset,
+  };
 }
 
 /**
@@ -208,18 +298,69 @@ export function calculateSplitPoint(splitSample: number, samplesPerPixel: number
  * The left clip keeps the original's `id`; the right clip gets a new one.
  * If the clip has a name, suffixes " (1)" and " (2)" are appended.
  * The halves touch on the clip-time grid, and together they are as long as
- * the clip was.
+ * the clip was. A MIDI clip is split on the beat of `at`, to the nearest unit of the beat grid.
  *
  * @param clip - The clip to split
  * @param at - The time on the timeline where the split occurs, in seconds
- * @returns Object with `left` and `right` AudioClip
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`)
+ * @returns Object with `left` and `right`, clips of the clip's kind
  */
-export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right: AudioClip } {
+export function splitClip<T extends TrackClip>(
+  clip: T,
+  at: number,
+  tempo: SongTempo
+): { left: ClipOfKind<T>; right: ClipOfKind<T> } {
+  // Each half is a clip of the kind its splitter takes.
+  const halves = isMidiClip(clip)
+    ? splitMidiClip(clip, at, tempo)
+    : splitAudioClip(clip as AudioClip, at);
+  return halves as { left: ClipOfKind<T>; right: ClipOfKind<T> };
+}
+
+const halfName = ({ name }: TrackClip, half: 1 | 2) => (name ? `${name} (${half})` : undefined);
+
+/** Where the two halves of an audio clip split at `at` (seconds) lie, and their names. */
+function halvesOf(clip: AudioClip, at: number) {
   const split = clipTimeUnits(at);
   const start = clipTimeUnits(clip.start);
   const leftDuration = split - start;
   const rightDuration = clipDurationUnits(clip) - leftDuration;
 
+  return {
+    left: {
+      start: clipTimeSeconds(start),
+      duration: clipTimeSeconds(leftDuration),
+      offset: clip.offset,
+      name: halfName(clip, 1),
+    },
+    right: {
+      start: clipTimeSeconds(split),
+      duration: clipTimeSeconds(rightDuration),
+      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + leftDuration),
+      name: halfName(clip, 2),
+    },
+  };
+}
+
+// The left half keeps the clip's id (#848): whatever names the clip (an
+// element, a selection) follows it; the right half is the new clip. The halves
+// of an audio clip have no `startBeat`: the arrangement gives each its own.
+
+/** Not through `createMidiClip`: both halves keep the clip's own notes and its source's length. */
+function splitMidiClip(
+  clip: MidiClip,
+  at: number,
+  tempo: SongTempo
+): { left: MidiClip; right: MidiClip } {
+  const { left, right } = midiHalves(clip, at, tempo);
+  return {
+    left: { ...clip, ...left, name: halfName(clip, 1) },
+    right: { ...clip, ...right, name: halfName(clip, 2), id: createClipId() },
+  };
+}
+
+function splitAudioClip(clip: AudioClip, at: number): { left: AudioClip; right: AudioClip } {
+  const halves = halvesOf(clip, at);
   const shared = {
     // The source's length from its owner, as the factory and the arrangement
     // read it (#1096).
@@ -228,43 +369,23 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
     color: clip.color,
     waveformData: clip.waveformData,
     src: clip.src,
-    midiNotes: clip.midiNotes,
-    midiChannel: clip.midiChannel,
-    midiProgram: clip.midiProgram,
   };
-
-  // The left half keeps the clip's id (#848): whatever names the clip (an
-  // element, a selection) follows it; the right half is the new clip.
-  const left: AudioClip = {
-    ...createClipFromSeconds({
-      ...shared,
-      start: clipTimeSeconds(start),
-      duration: clipTimeSeconds(leftDuration),
-      offset: clip.offset,
-      name: clip.name ? `${clip.name} (1)` : undefined,
-      fadeIn: clip.fadeIn,
-    }),
-    // The halves keep the clip's buffer, set after the factory: the factory
-    // has the source's length in `sourceDuration` already, read from its
-    // owner (the buffer, when there is one; #1096), and the halves of a clip
-    // lie inside its range in the source.
-    audioBuffer: clip.audioBuffer,
-    id: clip.id,
+  // The halves keep the clip's buffer, set after the factory: the factory
+  // has the source's length in `sourceDuration` already, read from its
+  // owner (the buffer, when there is one; #1096), and the halves of a clip
+  // lie inside its range in the source.
+  const { audioBuffer } = clip;
+  return {
+    left: {
+      ...createClipFromSeconds({ ...shared, ...halves.left, fadeIn: clip.fadeIn }),
+      audioBuffer,
+      id: clip.id,
+    },
+    right: {
+      ...createClipFromSeconds({ ...shared, ...halves.right, fadeOut: clip.fadeOut }),
+      audioBuffer,
+    },
   };
-
-  const right: AudioClip = {
-    ...createClipFromSeconds({
-      ...shared,
-      start: clipTimeSeconds(split),
-      duration: clipTimeSeconds(rightDuration),
-      offset: clipTimeSeconds(clipTimeUnits(clip.offset) + leftDuration),
-      name: clip.name ? `${clip.name} (2)` : undefined,
-      fadeOut: clip.fadeOut,
-    }),
-    audioBuffer: clip.audioBuffer,
-  };
-
-  return { left, right };
 }
 
 /**
@@ -276,9 +397,16 @@ export function splitClip(clip: AudioClip, at: number): { left: AudioClip; right
  * @param clip - The clip to check
  * @param at - The time on the timeline to test, in seconds
  * @param minDuration - Minimum allowed clip duration in seconds
+ * @param tempo - The song's (core's `tempoOf(arrangement.musicalTime)`): a MIDI clip is split on the beat of `at`
  * @returns true if the split is valid
  */
-export function canSplitAt(clip: AudioClip, at: number, minDuration: number): boolean {
+export function canSplitAt(
+  clip: TrackClip,
+  at: number,
+  minDuration: number,
+  tempo: SongTempo
+): boolean {
+  if (isMidiClip(clip)) return canSplitMidiAt(clip, at, minDuration, tempo);
   const split = clipTimeUnits(at);
   const clipStart = clipTimeUnits(clip.start);
   const clipEnd = clipEndUnits(clip);

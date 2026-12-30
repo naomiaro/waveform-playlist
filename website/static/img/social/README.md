@@ -37,6 +37,7 @@ All images are **2400x1260 pixels** (2x Retina, 2:1 aspect ratio) for optimal di
 | `example-midi.png` | MIDI - Piano roll and SoundFont playback |
 | `example-midi-split.png` | MIDI Clip Splitting - Split MIDI clips at the playhead |
 | `example-multiple-views.png` | Multiple Views - Two views under one provider |
+| `example-tone-transport.png` | Tone Transport - Your own Tone.js parts beside the clips |
 
 ## Tips for Screenshots
 

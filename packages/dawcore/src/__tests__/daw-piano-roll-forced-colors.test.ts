@@ -35,8 +35,8 @@ function recordingCtx() {
 }
 
 const NOTES: MidiNoteData[] = [
-  { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.1 },
-  { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.9 },
+  { midi: 60, name: 'C4', startBeat: 0.2, durationBeats: 0.4, velocity: 0.1 },
+  { midi: 64, name: 'E4', startBeat: 0.8, durationBeats: 0.4, velocity: 0.9 },
 ];
 
 beforeAll(async () => {
@@ -45,11 +45,12 @@ beforeAll(async () => {
 
 let el: DawPianoRollElement | null = null;
 
-async function mountRoll(selected = false) {
+async function mountRoll(selected = false, themed = true) {
   el = document.createElement('daw-piano-roll') as DawPianoRollElement;
-  el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
-  el.style.setProperty('--daw-piano-roll-selected-note-color', '#3d9e9e');
-  Object.assign(el, { length: 100, samplesPerPixel: 480, sampleRate: 48000, selected });
+  if (themed) {
+    el.style.setProperty('--daw-piano-roll-note-color', '#2a7070');
+  }
+  Object.assign(el, { length: 100, pixelAtBeat: (beat: number) => beat * 50, selected });
   el.midiNotes = NOTES;
   document.body.appendChild(el);
   await el.updateComplete;
@@ -115,4 +116,17 @@ describe('DawPianoRollElement in forced colours', () => {
     flushRaf();
     expect(fills.slice(4).map((f) => f.fillStyle)).toEqual(['#2a7070', '#2a7070']);
   });
+});
+
+describe('DawPianoRollElement default note colour', () => {
+  for (const selected of [false, true]) {
+    it(`draws a page without the properties in the default note colour${selected ? ', on a selected track too' : ''}`, async () => {
+      forcedColors(false);
+      const { CANVAS_THEME_DEFAULTS } = await import('../styles/theme');
+      const fills = recordingCtx();
+      await mountRoll(selected, false);
+      const expected = CANVAS_THEME_DEFAULTS['--daw-piano-roll-note-color'];
+      expect(fills.map((f) => f.fillStyle)).toEqual([expected, expected]);
+    });
+  }
 });

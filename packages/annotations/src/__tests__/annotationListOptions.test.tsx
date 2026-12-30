@@ -38,6 +38,33 @@ describe('a click on a default row of the list (#686)', () => {
     expect(onClick).toHaveBeenLastCalledWith(ANNOTATIONS[0]);
   });
 
+  it('Ctrl+click on a Mac, which opens the context menu, chooses nothing, in the list and on a box', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    const onClick = vi.fn();
+    const { getByText, getByRole } = render(
+      <>
+        <AnnotationText annotations={ANNOTATIONS} onAnnotationClick={onClick} />
+        <DragDropProvider>
+          <AnnotationBox
+            annotationId="a"
+            annotationIndex={0}
+            startPosition={10}
+            endPosition={50}
+            onClick={onClick}
+          />
+        </DragDropProvider>
+      </>
+    );
+    fireEvent.click(getByText('second'), { ctrlKey: true });
+    fireEvent.click(getByRole('option'), { ctrlKey: true });
+    expect(onClick).not.toHaveBeenCalled();
+    platform.mockReturnValue('Win32');
+    fireEvent.click(getByText('second'), { ctrlKey: true });
+    fireEvent.click(getByRole('option'), { ctrlKey: true });
+    expect(onClick).toHaveBeenCalledTimes(2);
+    platform.mockRestore();
+  });
+
   it('does not choose it from a field that is being edited', () => {
     const onClick = vi.fn();
     const { getByText } = render(
@@ -92,6 +119,29 @@ describe('the colour of the active row (#686)', () => {
       </ThemeProvider>
     );
     expect(getComputedStyle(activeRow(container)).borderLeftColor).toBe('rgb(1, 2, 3)');
+  });
+});
+
+describe('the focus ring of a text field and a button in a row', () => {
+  it("is 3 px in the theme's text colour, as every control's", () => {
+    const { container } = render(
+      <ThemeProvider theme={{ textColor: 'rgb(1, 2, 3)' } as DefaultTheme}>
+        <AnnotationText
+          annotations={ANNOTATIONS}
+          editable
+          controls={[{ title: 'Remove', text: 'x', action: () => undefined }]}
+          store={createAnnotationStore(ANNOTATIONS)}
+        />
+      </ThemeProvider>
+    );
+    const fields = [...container.querySelectorAll<HTMLElement>('[contenteditable="true"], button')];
+    expect(new Set(fields.map((field) => field.tagName)).size).toBe(3);
+    for (const field of fields) {
+      field.focus();
+      expect(document.activeElement).toBe(field);
+      // jsdom keeps the shorthand as written.
+      expect(getComputedStyle(field).outline).toBe('3px solid rgb(1, 2, 3)');
+    }
   });
 });
 

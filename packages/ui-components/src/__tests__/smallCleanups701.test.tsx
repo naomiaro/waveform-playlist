@@ -9,6 +9,13 @@ import { ClipBoundary } from '../components/ClipBoundary';
 import { FadeOverlay } from '../components/FadeOverlay';
 import { TimeInput } from '../components/TimeInput';
 import { defaultTheme } from '../wfpl-theme';
+import { fadeCurvePaths } from '@waveform-playlist/core';
+
+// FadeOverlay draws through core's fadeCurvePaths: counted to see when a path is made.
+vi.mock('@waveform-playlist/core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@waveform-playlist/core')>();
+  return { ...core, fadeCurvePaths: vi.fn(core.fadeCurvePaths) };
+});
 
 afterEach(() => {
   cleanup();
@@ -74,24 +81,30 @@ describe('FadeOverlay path', () => {
       themed(<FadeOverlay left={0} width={50} type="fadeIn" curveType="linear" />)
     );
     const d = pathOf(container);
-    expect(d.startsWith('M 0,100 L 0,100 L ')).toBe(true);
+    expect(d.startsWith('M 0,100 L 1,98 L ')).toBe(true);
     expect(d.endsWith(' L 50,0 L 50,0 L 0,0 Z')).toBe(true);
     // linear midpoint: 25 of 50 points -> x=25, y=50
     expect(d).toContain(' L 25,50 ');
   });
 
   it('does not recompute the path when re-rendered with the same width and curve', () => {
-    const log10 = vi.spyOn(Math, 'log10');
+    const drawn = vi.mocked(fadeCurvePaths);
+    drawn.mockClear();
     const { rerender } = render(themed(<FadeOverlay left={0} width={80} type="fadeIn" />));
-    const callsAfterMount = log10.mock.calls.length;
+    const callsAfterMount = drawn.mock.calls.length;
     expect(callsAfterMount).toBeGreaterThan(0);
 
     // left and colour change (a clip being dragged, a theme change); the path does not.
     rerender(themed(<FadeOverlay left={12} width={80} type="fadeIn" color="red" />));
-    expect(log10.mock.calls.length).toBe(callsAfterMount);
+    expect(drawn.mock.calls.length).toBe(callsAfterMount);
 
     rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" />));
-    expect(log10.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    const callsAfterWidth = drawn.mock.calls.length;
+    expect(callsAfterWidth).toBeGreaterThan(callsAfterMount);
+
+    // The clip's gain is in the key (it shapes an exponential fade).
+    rerender(themed(<FadeOverlay left={12} width={81} type="fadeIn" color="red" gain={0.5} />));
+    expect(drawn.mock.calls.length).toBeGreaterThan(callsAfterWidth);
   });
 });
 
@@ -191,21 +204,6 @@ describe('TimeInput', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each(['abc', '', '-1', '00:75:00'])(
-    'reports nothing for text it cannot read (%j) and shows the value again',
-    (text) => {
-      const onChange = vi.fn();
-      const { container } = render(
-        <TimeInput id="t" label="Start" value={7} format="hh:mm:ss.uuu" onChange={onChange} />
-      );
-      const input = inputOf(container);
-      fireEvent.change(input, { target: { value: text } });
-      fireEvent.blur(input);
-      expect(onChange).not.toHaveBeenCalled();
-      expect(input.value).toBe('00:00:07.000');
-    }
-  );
-
   it('commits a shorter form typed in a clock format (#717)', () => {
     const onChange = vi.fn();
     const { container } = render(
@@ -216,14 +214,5 @@ describe('TimeInput', () => {
     fireEvent.change(input, { target: { value: '2.25' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onChange).toHaveBeenCalledWith(2.25);
-  });
-
-  it('blurs on Enter', () => {
-    const { container } = render(<TimeInput id="t" label="Start" value={1} format="thousandths" />);
-    const input = inputOf(container);
-    input.focus();
-    expect(document.activeElement).toBe(input);
-    fireEvent.keyDown(input, { key: 'Enter' });
-    expect(document.activeElement).not.toBe(input);
   });
 });

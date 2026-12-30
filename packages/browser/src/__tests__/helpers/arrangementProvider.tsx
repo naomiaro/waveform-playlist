@@ -7,7 +7,7 @@ import { render, type RenderResult } from '@testing-library/react';
 import React, { useState, type ReactNode } from 'react';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement, LoadSource, PlayoutAdapter } from '@waveform-playlist/engine';
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import type { NewTrack } from '@waveform-playlist/core';
 import { WebAudioProvider, type WebAudioProviderProps } from '../../WebAudioProvider';
 
 export const TEST_SAMPLE_RATE = 48000;
@@ -22,7 +22,7 @@ export interface TestArrangementOptions {
 
 /** An arrangement of `tracks` that loads through `loadSource` (by default: never). */
 export function testArrangement(
-  tracks: readonly ArrangementTrack[],
+  tracks: readonly NewTrack[],
   options: TestArrangementOptions = {}
 ): Arrangement {
   return createArrangement({
@@ -47,8 +47,15 @@ export interface RecordingAdapter extends PlayoutAdapter {
   setTime(seconds: number): void;
 }
 
-/** A fake adapter that records every call; `getCurrentTime()` is what the test sets. */
-export function recordingAdapter(sampleRate = TEST_SAMPLE_RATE): RecordingAdapter {
+/**
+ * A fake adapter that records every call; `getCurrentTime()` is what the test
+ * sets. `movesEnd`: one that has `setPlayEnd`, as both real adapters do; without
+ * it, the engine starts it again for a moved end or a seek during playback.
+ */
+export function recordingAdapter(
+  sampleRate = TEST_SAMPLE_RATE,
+  { movesEnd = false } = {}
+): RecordingAdapter {
   let now = 0;
   let playing = false;
   const calls: AdapterCall[] = [];
@@ -71,7 +78,6 @@ export function recordingAdapter(sampleRate = TEST_SAMPLE_RATE): RecordingAdapte
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {
       calls.push({ method: 'init', args: [] });
     },
@@ -103,6 +109,7 @@ export function recordingAdapter(sampleRate = TEST_SAMPLE_RATE): RecordingAdapte
     dispose: record('dispose', () => {
       adapter.disposed = true;
     }),
+    ...(movesEnd ? { setPlayEnd: record('setPlayEnd') } : {}),
   };
   return adapter;
 }
@@ -177,7 +184,7 @@ export interface ArrangementRender extends RenderResult {
  * sample rate known from the first render (unless `sampleRate` is given).
  */
 export function renderWithArrangement(
-  tracks: readonly ArrangementTrack[],
+  tracks: readonly NewTrack[],
   options: RenderWithArrangementOptions = {}
 ): ArrangementRender {
   const { children, arrangement: given, loadSource, wrapper, ...providerProps } = options;
@@ -217,7 +224,7 @@ export function renderWithArrangement(
 
 export interface TestProviderProps extends ProviderOptions {
   /** The tracks of the arrangement, read on the first render only. */
-  tracks?: readonly ArrangementTrack[];
+  tracks?: readonly NewTrack[];
   /** Mount on this arrangement instead of making one of `tracks`. */
   arrangement?: Arrangement;
   loadSource?: LoadSource;
@@ -258,5 +265,5 @@ export const TestProvider: React.FC<TestProviderProps> = ({
   );
 };
 
-const NO_TRACKS: readonly ArrangementTrack[] = [];
-const idsOf = (tracks: readonly ArrangementTrack[]) => tracks.map((t) => t.id).join('\u0000');
+const NO_TRACKS: readonly NewTrack[] = [];
+const idsOf = (tracks: readonly NewTrack[]) => tracks.map((t) => t.id).join('\u0000');

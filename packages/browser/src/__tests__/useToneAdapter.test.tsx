@@ -34,8 +34,10 @@ const h = vi.hoisted(() => {
       effects?: unknown;
       trackEffects?: (id: string) => unknown;
       soundFontCache?: unknown;
+      outputLatency?: number;
+      roundTripLatency?: number;
     }>,
-    made: [] as Array<{ told: unknown[]; disposed: boolean }>,
+    made: [] as Array<{ told: unknown[]; disposed: boolean; latencies: unknown[] }>,
     configured: [] as unknown[],
     /** Runs inside `createToneAdapter`, after it has read its options. */
     whileCreating: null as null | (() => void),
@@ -57,9 +59,17 @@ vi.mock('@waveform-playlist/playout', async () => {
     createToneAdapter: (options: (typeof h.created)[number]) => {
       h.created.push(options);
       h.whileCreating?.();
-      const record = { told: [] as unknown[], disposed: false };
+      const record = { told: [] as unknown[], disposed: false, latencies: [] as unknown[] };
       h.made.push(record);
-      return Object.assign(h.make ? h.make() : {}, {
+      const adapter = h.make ? h.make() : {};
+      for (const name of ['outputLatency', 'roundTripLatency']) {
+        Object.defineProperty(adapter, name, {
+          set(value: unknown) {
+            record.latencies.push([name, value]);
+          },
+        });
+      }
+      return Object.assign(adapter, {
         setSoundFontCache: (cache: unknown) => {
           if (h.tellThrows) throw new Error('tell failed');
           record.told.push(cache);
@@ -128,6 +138,19 @@ describe('useToneAdapter', () => {
     expect(h.configured).toEqual([{ sampleRate: 44100 }]);
   });
 
+  it('makes the adapter with the ppqn of the latest render', async () => {
+    const view = hook({ ppqn: 480 });
+    const first = view.result.current;
+    await act(() => first());
+    expect(h.created[0]).toMatchObject({ ppqn: 480 });
+    view.rerender({ ppqn: 960 });
+    // Read when an adapter is made: a new one makes no new engine.
+    expect(view.result.current).toBe(first);
+    expect(h.made).toHaveLength(1);
+    await act(() => first());
+    expect(h.created[1]).toMatchObject({ ppqn: 960 });
+  });
+
   it('a failed configureGlobalContext warns and the adapter is still made', async () => {
     h.configureThrows = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -172,6 +195,37 @@ describe('useToneAdapter', () => {
     expect(h.made[0].told).toEqual([cacheB]);
     view.rerender({ soundFontCache: undefined });
     expect(h.made[0].told).toEqual([cacheB, undefined]);
+  });
+
+  it('makes the adapter with the latest latencies, and sets each that changes on it', async () => {
+    const view = hook({ outputLatency: 0.1 });
+    view.rerender({ outputLatency: 0.2, roundTripLatency: 0.25 });
+    const createAdapter = view.result.current;
+    await act(() => createAdapter());
+    expect(h.created[0]).toMatchObject({ outputLatency: 0.2, roundTripLatency: 0.25 });
+    view.rerender({ outputLatency: 0.2, roundTripLatency: 0.25 });
+    expect(h.made[0].latencies).toEqual([]);
+    view.rerender({ outputLatency: 0.03, roundTripLatency: 0.25 });
+    view.rerender({ outputLatency: 0.03 });
+    expect(h.made[0].latencies).toEqual([
+      ['outputLatency', 0.03],
+      ['roundTripLatency', undefined],
+    ]);
+    // No new engine for it.
+    expect(view.result.current).toBe(createAdapter);
+  });
+
+  it('latencies that change while the engine package is imported are what it is made with', async () => {
+    h.hold();
+    const view = hook({ outputLatency: 0.1 });
+    let pending!: Promise<PlayoutAdapter>;
+    act(() => {
+      pending = Promise.resolve(view.result.current());
+    });
+    view.rerender({ outputLatency: 0.2, roundTripLatency: 0.3 });
+    h.open();
+    await act(() => pending);
+    expect(h.created[0]).toMatchObject({ outputLatency: 0.2, roundTripLatency: 0.3 });
   });
 
   it('an <Activity> shown again does not tell the adapter the cache it has', async () => {

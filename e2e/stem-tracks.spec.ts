@@ -113,21 +113,11 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
 
       // Click to mute
       await muteButton.click();
-
-      // Button should show muted state (check for visual change or aria attribute)
-      // The button might change appearance or have a different style when active
-      const isPressed = await muteButton.evaluate((el) => {
-        // Check for common mute indicators
-        return (
-          el.getAttribute('aria-pressed') === 'true' ||
-          el.classList.contains('active') ||
-          el.classList.contains('muted') ||
-          window.getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'
-        );
-      });
+      await expect(muteButton).toHaveAttribute('aria-pressed', 'true');
 
       // Click again to unmute
       await muteButton.click();
+      await expect(muteButton).toHaveAttribute('aria-pressed', 'false');
     });
 
     test('solo button toggles solo state', async ({ page }) => {
@@ -295,19 +285,14 @@ test.describe('Stem Tracks Example', { tag: '@react' }, () => {
     });
 
     test('zooming changes waveform scale', async ({ page }) => {
-      // Get initial timescale markers
-      const timescaleText = await page.locator('text=0:10').first().boundingBox();
-      expect(timescaleText).toBeTruthy();
+      // The 0:10 label moves right when the view zooms in.
+      const label = page.getByText('0:10', { exact: true }).first();
+      const before = await label.boundingBox();
+      expect(before).toBeTruthy();
 
-      // Zoom in
       await page.getByRole('button', { name: 'Zoom In' }).click();
 
-      // After zooming in, the 0:10 marker should move to the right (further from start)
-      // or there should be more granular time markers
-      const timescaleTextAfterZoom = await page.locator('text=0:10').first().boundingBox();
-
-      // The x position should have changed after zoom
-      // (actual behavior depends on implementation)
+      await expect.poll(async () => (await label.boundingBox())?.x ?? 0).toBeGreaterThan(before!.x);
     });
   });
 

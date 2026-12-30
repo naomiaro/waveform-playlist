@@ -1,9 +1,11 @@
+import type { ClipId } from '@waveform-playlist/core';
+
 export interface ChunkLike {
   chunkIndex: number;
 }
 
 export interface RenderableChunkLike extends ChunkLike {
-  clipId: string;
+  clipId: ClipId;
   channelIndex: number;
 }
 

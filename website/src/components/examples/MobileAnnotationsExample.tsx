@@ -15,6 +15,7 @@ import React from 'react';
 import styled from 'styled-components';
 import { audioTrack } from '@waveform-playlist/core';
 import {
+  ClipInteractionOptions,
   PlayPauseButton,
   StopButton,
   AudioPosition,
@@ -33,7 +34,6 @@ import {
   WebAudioProvider,
   ZoomInButton,
   ZoomOutButton,
-  ClipInteractionOptions,
   WaveformRoot,
   WaveformLoopRegion,
   useCreateArrangement,
@@ -167,6 +167,7 @@ const mobileAnnotationActions = [
   {
     text: '−',
     title: 'Shrink',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any) => {
       // Larger increment for touch; never past the annotation's own start.
       annotation.end -= Math.min(0.1, annotation.end - annotation.start);
@@ -175,6 +176,7 @@ const mobileAnnotationActions = [
   {
     text: '+',
     title: 'Extend',
+    repeats: true, // a step: a held Enter goes on
     action: (annotation: any, i: number, annotations: any[]) => {
       // Larger increment for touch; annotations may touch but not overlap.
       const next = annotations[i + 1];
@@ -204,7 +206,7 @@ const Instructions = styled.div`
   strong {
     display: block;
     margin-bottom: 4px;
-    color: var(--ifm-color-primary);
+    color: var(--wfpl-primary-text);
   }
 
   ul {
@@ -263,7 +265,7 @@ const AnnotationInfo = styled.div`
   }
 
   strong {
-    color: var(--ifm-color-primary, #3578e5);
+    color: var(--wfpl-primary-text, #c92a2a);
   }
 `;
 

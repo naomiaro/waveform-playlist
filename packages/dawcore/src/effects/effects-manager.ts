@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { EffectsChainController } from './effects-chain-controller';
 import { loadWamModule, loadFaustModule } from './optional-modules';
 import {
@@ -17,8 +18,8 @@ const PREFIX = '[waveform-playlist] ';
 export interface EffectsTransportLike {
   /** PRE-FADER track insert (#660): clips → input … output → volume → pan →
    *  mute. The transport wires both edges, including the chain's return. */
-  connectTrackEffects(trackId: string, input: AudioNode, output: AudioNode): void;
-  disconnectTrackEffects(trackId: string): void;
+  connectTrackEffects(trackId: TrackId, input: AudioNode, output: AudioNode): void;
+  disconnectTrackEffects(trackId: TrackId): void;
   connectMasterOutput(node: AudioNode): void;
   disconnectMasterOutput(): void;
   readonly masterOutputNode: AudioNode;
@@ -69,6 +70,8 @@ export class EffectsManager {
   private _masterTarget: EventTarget;
   private _masterChain: EffectsChainController | null = null;
   private _trackChains = new Map<string, EffectsChainController>();
+  /** Tracks whose chain the adapter refused at the last try, with its reason: warned about once per reason. */
+  private _unconnected = new Map<TrackId, string>();
   /** Per-chain restore ownership — a newer setEffectsState supersedes a stale in-flight one. */
   private _restoreTokens = new WeakMap<EffectsChainController, symbol>();
   /** Cached GUI elements by effectId — close hides, only removal destroys. */
@@ -134,7 +137,7 @@ export class EffectsManager {
   // --- Track chains ---
 
   addTrackEffect(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     type: string,
     params?: Record<string, number>
@@ -144,7 +147,7 @@ export class EffectsManager {
   }
 
   addTrackWamPlugin(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     url: string,
     initialState?: unknown
@@ -154,7 +157,7 @@ export class EffectsManager {
   }
 
   addTrackFaustEffect(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     dspCode: string,
     options?: { name?: string }
@@ -163,16 +166,16 @@ export class EffectsManager {
     return this._addFaustToChain(chain, target, dspCode, { name: options?.name });
   }
 
-  trackEffects(trackId: string): EffectState[] {
+  trackEffects(trackId: TrackId): EffectState[] {
     return this._trackChains.get(trackId)?.entries ?? [];
   }
 
-  getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]> {
+  getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]> {
     return this._trackChains.get(trackId)?.serialize() ?? Promise.resolve([]);
   }
 
   async setTrackEffectsState(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     entries: SerializedEffectEntry[]
   ): Promise<void> {
@@ -181,7 +184,7 @@ export class EffectsManager {
   }
 
   trackOp(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     op: 'remove' | 'setParams' | 'setBypassed' | 'move',
     effectId: string,
@@ -200,7 +203,7 @@ export class EffectsManager {
 
   /** Open (lazily creating) the GUI for a track-chain effect. */
   openTrackEffectGui(
-    trackId: string,
+    trackId: TrackId,
     target: EventTarget,
     effectId: string,
     container: HTMLElement
@@ -221,21 +224,41 @@ export class EffectsManager {
 
   // --- Lifecycle ---
 
-  /** Transport setTracks rebuilds TrackNodes, severing chain hookups — re-wire. */
-  rewireTrackChains(): void {
+  /**
+   * An adapter that builds a track's nodes again (the transport in
+   * `setTracks`, the Tone adapter also in an `updateTrack` of a track that had
+   * no clips) drops the chain's hookup: connect the chain of every track in
+   * `held`, the arrangement's tracks, again. The chain of a track that is gone
+   * is kept for an Undo and waits. A chain the adapter refuses (the Tone
+   * adapter builds no track without clips, and throws) does not keep the
+   * others from being connected.
+   */
+  rewireTrackChains(held: ReadonlySet<TrackId>): void {
     const transport = this._getAdapter()?.transport;
     if (!transport) return;
     for (const [trackId, chain] of this._trackChains) {
+      if (!held.has(trackId)) continue;
       // The transport owns the chain's return edge (output → fader) and
       // released the old one when it disposed/replaced the track node.
-      transport.connectTrackEffects(trackId, chain.input, chain.output);
+      try {
+        transport.connectTrackEffects(trackId, chain.input, chain.output);
+        this._unconnected.delete(trackId);
+      } catch (err) {
+        const reason = String(err);
+        if (this._unconnected.get(trackId) === reason) continue;
+        this._unconnected.set(trackId, reason);
+        console.warn(
+          PREFIX + 'the effects of track "' + trackId + '" are not connected: ' + reason
+        );
+      }
     }
   }
 
-  disposeTrackChain(trackId: string): void {
+  disposeTrackChain(trackId: TrackId): void {
     const chain = this._trackChains.get(trackId);
     if (!chain) return;
     this._trackChains.delete(trackId);
+    this._unconnected.delete(trackId);
     for (const entry of chain.entries) {
       this._destroyGui(entry.id);
     }
@@ -504,7 +527,7 @@ export class EffectsManager {
     return chain;
   }
 
-  private _ensureTrackChain(trackId: string): EffectsChainController {
+  private _ensureTrackChain(trackId: TrackId): EffectsChainController {
     const existing = this._trackChains.get(trackId);
     if (existing) return existing;
     const { audioContext, transport } = this._requireWiring();

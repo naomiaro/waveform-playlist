@@ -1,13 +1,3057 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change, and the changes a page or a test can observe, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, in two parts: [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from v16, apply the v16 to v17 part first, then the other. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React packages, and the changes a page or a test can observe, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
+
+## From v18 to v19
+
+The breaking changes since v18.0.0, and the changes a page or a test can observe, which are not released yet: they are in the `next` builds (`npm install @waveform-playlist/browser@next`). They are breaking in `@waveform-playlist/annotations`, `browser`, `core`, `engine`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components` and `worklets` ([a song is counted in beats](#the-song-is-counted-in-beats) and holds no ticks; [places on the timeline come from an `axis`](#places-on-the-timeline-come-from-an-axis) and not from `samplesPerPixel` and `sampleRate`; `useIntegratedRecording` takes the engine's `Arrangement`, whose clip methods changed; `core`, `playout` and `media-element-playout` play a fade with no `type` logarithmic; `browser` also loses `useRecordingSession`, `setRecordingActive` and `setCurrentTime`; `recording` its functions to pause a take; `core` `trackChannelCount`, `resolveRecordingOffsetSamples` and `audibleLatencySamples`, and its `AudioClip` is an audio clip only; and `ui-components` the theme key `pianoRollSelectedNoteColor`, and the `bpm` and `timeSignature` of [`BeatsAndBarsProvider`](#beatsandbarsprovider-has-no-bpm-and-no-timesignature)). Upgrade all `@waveform-playlist/*` packages together.
+
+## The song is counted in beats
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `annotations`, `playout`; `@dawcore/transport`.
+
+Apply this entry first. **The rest of this part uses the new names**, in its **Find** patterns too.
+
+A place in a song was a number of ticks, and how long a tick is depended on the audio engine: 192 to a quarter note with Tone.js, 960 with the native transport. A place is now a number of beats. A beat is a quarter note, counted from 0, in every time signature, so it means the same with every engine and before there is one.
+
+| In v18                                                                                 | Now                                                                                                                                                     |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `startTick` of a clip                                                                  | `startBeat`                                                                                                                                             |
+| `startTick` and `endTick` of an annotation                                             | `startBeat` and `endBeat`                                                                                                                               |
+| `createClipFromTicks({ startTick, bpm, ppqn, … })`                                     | `createClipFromBeats({ startBeat, bpm, … })`                                                                                                            |
+| `createClipFromTicks({ startTick, ticksToSeconds, … })`                                | `createClipFromBeats({ startBeat, musicalTime, … })`, with `arrangement.musicalTime`                                                                    |
+| the type `CreateClipOptionsTicks`                                                      | `CreateClipOptionsBeats`                                                                                                                                |
+| `detectMeterChanges(beats, firstBeatTick, ppqn)`, which returned `MeterEntry[]`        | `detectMeterChanges(beats, firstBeat)`, which returns `MeterChange[]`: `{ beat, numerator, denominator }`                                               |
+| `isTickBasedAnnotation`, `changedTickBasedAnnotation`                                  | `isBeatBasedAnnotation`, `changedBeatBasedAnnotation`                                                                                                   |
+| `'startTick'` and `'endTick'`, values of `AnnotationTimeField`                         | `'startBeat'` and `'endBeat'`                                                                                                                           |
+| `ANNOTATION_LINK_THRESHOLD_TICKS`, `annotationMinDurationTicks(ppqn)`                  | removed: `moveAnnotationEdge()` moves an edge in either kind of list, with the right limits                                                             |
+| `engine.setTempo(bpm, atTick)`                                                         | `engine.setTempo(bpm, atBeat)`                                                                                                                          |
+| `ppqn` of `engine.getState()` (`EngineState`) and of the options of `new EditorEngine` | removed: the engine counts no ticks                                                                                                                     |
+| `ppqn` and `setPpqn()` of a `PlayoutAdapter`                                           | removed: an adapter of your own leaves both out                                                                                                         |
+| the property `ppqn` of the Tone.js adapter and of `NativePlayoutAdapter`               | removed; the option `ppqn` of both stays. `Tone.getTransport().PPQ` and `adapter.transport.ppqn` of the native adapter say what the transport counts in |
+
+`updateAnnotationBoundaries` has the same arguments as in v18, and works in whatever unit the list has its `start` and `end` in.
+
+**Find:** in TypeScript and JavaScript, in tests, and in saved projects (JSON):
+
+```bash
+grep -rnwE "startTick|endTick|createClipFromTicks|CreateClipOptionsTicks|detectMeterChanges|isTickBasedAnnotation|changedTickBasedAnnotation|ANNOTATION_LINK_THRESHOLD_TICKS|annotationMinDurationTicks|ppqn|setPpqn" src
+grep -rnE "setTempo\([^)]*," src
+```
+
+The second one finds the calls of `setTempo` with a place. TypeScript does not report those: a tick that is left there is read as a beat. The calls of a `Transport` of `@dawcore/transport` that no engine plays stay in ticks.
+
+The first one also finds names that stay: the option `ppqn` of `createToneAdapter()`, `useToneAdapter()` and `NativePlayoutAdapter`, and the `ppqn` of core's functions that draw a ruler or snap to its lines (`computeMusicalTicks`, `snapTickToGrid`, `ticksPerBeat`), which still count ticks.
+
+**Replace with:** the tick divided by the ppqn it was counted in:
+
+```ts
+// Before
+import { createClipFromTicks, detectMeterChanges } from '@waveform-playlist/core';
+
+const clip = createClipFromTicks({ audioBuffer, startTick: 3840, bpm: 120, ppqn: 960 });
+const meters = detectMeterChanges(beats, 0, 960); // [{ tick: 0, numerator: 3, denominator: 4 }]
+engine.setTempo(90, 7680);
+const verse = { id: 'verse', start: 2, end: 2.5, startTick: 768, endTick: 960, lines: ['Verse'] }; // at 192
+
+// After
+import { createClipFromBeats, detectMeterChanges } from '@waveform-playlist/core';
+
+const clip = createClipFromBeats({ audioBuffer, startBeat: 4, bpm: 120 });
+const meters = detectMeterChanges(beats, 0); // [{ beat: 0, numerator: 3, denominator: 4 }]
+engine.setTempo(90, 8);
+const verse = { id: 'verse', start: 2, end: 2.5, startBeat: 4, endBeat: 5, lines: ['Verse'] };
+```
+
+A beat places an audio clip only on a track with `timebase: 'beats'`; on any other its `start` does ([below](#audio-clips-stay-where-they-are-when-the-tempo-changes)).
+
+An annotation editor of your own that moved an edge in ticks:
+
+```ts
+// Before
+const next = updateAnnotationBoundaries(
+  {
+    annotationIndex,
+    newTime: newTick,
+    isDraggingStart: false,
+    annotations: list.map((a) => ({ ...a, start: a.startTick!, end: a.endTick! })),
+    duration: Infinity,
+    linkEndpoints: true,
+  },
+  {
+    linkThreshold: ANNOTATION_LINK_THRESHOLD_TICKS,
+    minDuration: annotationMinDurationTicks(ppqn),
+    endLimit: Infinity,
+  }
+);
+// … and then the ticks and seconds of `next` written back into the list
+
+// After: the end of one annotation, 0.5 s later, in beats or in seconds as the list is
+import { moveAnnotationEdge, tempoOf } from '@waveform-playlist/core';
+
+const next = moveAnnotationEdge(list, {
+  id: 'verse',
+  edge: 'end',
+  by: 0.5,
+  tempo: tempoOf(arrangement.musicalTime),
+  linkEndpoints: true,
+});
+```
+
+**A saved project** is converted once: `beat = tick / ppqn`, where `ppqn` is the one the ticks were counted in. That is 192 with the Tone.js adapter, unless your app gave `createToneAdapter()` a `ppqn`, and 960 with `NativePlayoutAdapter`, unless your app gave it one:
+
+```ts
+const SAVED_PPQN = 192;
+
+const clipInBeats = ({ startTick, ...clip }, ppqn) =>
+  startTick == null ? clip : { ...clip, startBeat: startTick / ppqn };
+
+const annotationInBeats = ({ startTick, endTick, ...annotation }, ppqn) => ({
+  ...annotation,
+  ...(startTick != null && { startBeat: startTick / ppqn }),
+  ...(endTick != null && { endBeat: endTick / ppqn }),
+});
+
+const tracks = saved.tracks.map((track) => ({
+  ...track,
+  clips: track.clips.map((clip) => clipInBeats(clip, SAVED_PPQN)),
+}));
+const annotations = saved.annotations.map((a) => annotationInBeats(a, SAVED_PPQN));
+```
+
+A clip that names its audio with `src` and has no `audioBuffer` yet is placed by its `start`, also with a `startBeat`, so save `start` as well, and give the arrangement the tempos of the project first. The notes of a MIDI clip have [a conversion of their own](#midi-notes-are-in-quarter-notes-startbeat-and-durationbeats).
+
+Data that still has ticks loads, and each item is placed by its seconds: a clip by its `start`, an annotation by its `start` and `end`, which makes it a seconds-based one. The console warns once for clips and once for annotations. A MIDI clip gets its beats from those seconds, at the tempo the song has when the clip enters, so give the arrangement its tempo first.
+
+What else you can see:
+
+- **An edit lands where it was put.** In v18 the `startTick` of a moved clip was the nearest tick, and the clip went there at the next tempo change. Its `startBeat` is on a much finer grid, 322,560 places to the beat, and is seldom a round number. To land on beats, use [`snap`](/docs/react/guides/beats-and-bars#snap-to-grid). To compare two beats, compare core's `beatUnits(a)` and `beatUnits(b)`.
+- **A song needs no engine to follow its tempo.** `arrangement.setMusicalTime()` moves the clips on beats, the beat-based annotations and the loop at once, also before the first engine and between two. In v18 the tempo was the engine's.
+- **A clip has its `startBeat` as soon as it is in an arrangement.** In v18 it had no `startTick` before an engine was there.
+
+## MIDI notes are in quarter notes: `startBeat` and `durationBeats`
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `ui-components`, `playout`; `@dawcore/midi`.
+
+A note said when it sounds in seconds, `time` and `duration`. It now says it in quarter notes, counted from where the notes of its clip begin: `startBeat` and `durationBeats`. One quarter note is 1 in every time signature. How long a note sounds follows from the tempos of the song, so notes stay on their beats when the tempo changes. In v18 they kept their seconds.
+
+A MIDI clip keeps its beats too. An arrangement holds its place, its length and its offset in quarter notes (`startBeat`, `durationBeats`, `offsetBeats`) and works out `start`, `duration` and `offset`, in seconds, from them. Moved to a stretch with another tempo, the clip has another length in seconds.
+
+**Find:** the notes your app makes, saves or reads:
+
+```bash
+grep -rnE "midiNotes|MidiNoteData|velocity:" src
+```
+
+TypeScript reports each `time` and `duration` of a note. In plain JavaScript a note with `time` and no `startBeat` is left out, with one warning for all of them, so convert saved projects before you load them.
+
+**Replace with:** at one tempo, beats are `seconds * bpm / 60`, with the tempo the notes were timed at:
+
+```ts
+// Before
+const note = { midi: 60, name: 'C4', time: 1, duration: 0.5, velocity: 0.8 };
+
+// After, at 120 bpm
+const note = { midi: 60, name: 'C4', startBeat: 2, durationBeats: 1, velocity: 0.8 };
+
+// A saved project in seconds
+const inBeats = ({ time, duration, ...rest }, bpm) => ({
+  ...rest,
+  startBeat: (time * bpm) / 60,
+  durationBeats: (duration * bpm) / 60,
+});
+```
+
+To know when a note is heard, ask core's `timedNotes(clip, songTempoOf(arrangement))` (`songTempoOf` is from `@waveform-playlist/engine`): it gives each note with its seconds from the start of the clip.
+
+## A MIDI clip is a `MidiClip`, made with `createMidiClip`
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`; `@dawcore/midi`.
+
+`AudioClip` was the type of every clip. Now an `AudioClip` is an audio clip, a `MidiClip` a MIDI clip, and the clips of a track (`ClipTrack.clips`, `ArrangementTrack.clips`) are `TrackClip`: either of the two.
+
+| In v18                                                        | Now                                                                                                                           |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `createClipFromSeconds({ midiNotes, … })`                     | `createMidiClip({ midiNotes, … })`; `createClipFromSeconds` and `createClipFromBeats` throw a `TypeError` for `midiNotes`     |
+| `createClipFromTicks({ startTick, bpm, ppqn, midiNotes, … })` | `createMidiClip({ midiNotes, startBeat, … })`; the length and the offset can be in beats too (`durationBeats`, `offsetBeats`) |
+| `sourceDuration`, required for a MIDI clip                    | not an option of `createMidiClip` (a `TypeError`): it follows from the notes                                                  |
+| `AudioClip`, for any clip of a track                          | `TrackClip`                                                                                                                   |
+| `gain`, `fadeIn` and `fadeOut` of a MIDI clip                 | none: use the track's volume, or the velocity of the notes                                                                    |
+
+- `createMidiClip` returns a `NewMidiClip`, whose times can be missing: only the song knows its tempo. The arrangement fills them in when the clip enters. To read `start` or `duration`, take the clip from `arrangement.getTracks()`. `createTrack` with such a clip gives a `NewTrack`, which `addTrack`, `setTracks`, `updateTrack` and `useCreateArrangement` take.
+- With no `duration` the clip ends with its last note, and is at least one quarter note long.
+- `clip.midiNotes != null`, or core's `isMidiClip(clip)`, tells the two apart, and TypeScript narrows on it. The fields of the other kind are typed `undefined`.
+- A gain or a fade on a MIDI clip was never heard. The arrangement does not keep one given from plain JavaScript.
+- `createMidiClip` and `loadMidiTracks` leave out a note that cannot be played, with a warning: a `startBeat` below 0, no length, a `midi` that is not a whole number from 0 to 127, a `velocity` outside 0 to 1.
+- A MIDI clip can be trimmed out past its last note, and one loaded with a `duration` shorter than its notes out again to them.
+
+**Find:** the clips you make with notes, and the code that takes the clips of a track as audio clips:
+
+```bash
+grep -rnE "midiNotes|\bAudioClip\b" src
+```
+
+TypeScript also reports code that sets a `gain` or a fade on every clip of a track, which this search does not find.
+
+**Replace with:**
+
+```tsx
+// Before
+import { createClipFromSeconds, type AudioClip } from '@waveform-playlist/core';
+
+const clip = createClipFromSeconds({ start: 0, duration: 4, sourceDuration: 4, midiNotes: notes });
+
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((c) => ({ ...c, gain: 0.5 })),
+}));
+
+const endOf = (c: AudioClip) => c.start + c.duration;
+
+// After
+import {
+  createMidiClip,
+  isLoadingMidiClip,
+  isMidiClip,
+  type TrackClip,
+} from '@waveform-playlist/core';
+
+const clip = createMidiClip({ start: 0, duration: 4, midiNotes: notes });
+
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((c) => (isMidiClip(c) || isLoadingMidiClip(c) ? c : { ...c, gain: 0.5 })),
+}));
+
+const endOf = (c: TrackClip) => c.start + c.duration;
+```
+
+## A `LoadingClip` can be a MIDI clip
+
+**Package:** `@waveform-playlist/core`.
+
+A clip of a MIDI track can name a MIDI file, `{ kind: 'midi', id, src, midiTrack }`, and the arrangement loads its notes ([MIDI guide](/docs/react/guides/midi#clips-that-name-a-midi-file)). `LoadingClip` is therefore a union: `LoadingAudioClip`, which is what it was, or `LoadingMidiClip`. In v18 the arrangement refused every loading clip on a MIDI track; now it refuses one without `kind: 'midi'`.
+
+Only an app that puts such clips in its arrangement meets one, so nothing changes at run time for the others. In TypeScript an interface cannot extend a union, and `{ ...clip, gain: 1 }` on a `LoadingClip` no longer compiles: write `LoadingAudioClip` for the audio kind. `clipKind()` answers `'midi'` for a loading MIDI clip too, and takes a whole clip, no longer any object with `midiNotes`.
+
+**Find:**
+
+```bash
+grep -rnwE "LoadingClip|isLoadingClip|clipKind" src
+```
+
+**Replace with:** `LoadingAudioClip` where only audio is meant, and `isLoadingMidiClip` to tell them apart:
+
+```ts
+// Before
+interface MyClip extends LoadingClip {
+  take: number;
+}
+if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+
+// After
+interface MyClip extends LoadingAudioClip {
+  take: number;
+}
+if (isLoadingMidiClip(clip)) showNotesSpinner(clip.src);
+else if (isLoadingClip(clip)) showAudioSpinner(clip.src);
+```
+
+## `loadMidiTracks` gives the tempos of the file too: add it with `addMidiTracks`
+
+**Package:** `@dawcore/midi`.
+
+`loadMidiTracks` resolved to the tracks. It now resolves to an object: `tracks`, `musicalTime` (every tempo and time signature of the file, in quarter notes from its own beginning, whatever the `start`), `durationBeats` and `name`. `addMidiTracks(arrangement, loaded)` adds the tracks. A song with no tracks takes the tempos and the time signatures of the file, each only if it has set none: a song set to 90 bpm stays at 90 and takes a 7/8. A song with tracks keeps its own. The notes follow the song's tempo.
+
+- `addMidiTracks(arrangement, loaded, { musicalTime })` changes that: `'replace'` takes both in any song (120 bpm or 4/4 where the file has none), `'region'` only where the file plays, up to the end of the bar its last note ends in, `'keep'` neither. The default is `'ifUnset'`. Left out, a console warning says so when the file sets a tempo where a song with tracks has another.
+- `addMidiTracks` makes undo steps unless you pass `{ undoable: false }`: one for the tracks and, before it, one for the tempos when the song takes them. `arrangement.addTrack()` alone makes none.
+- It changes everything or nothing: when a track or the tempos are refused, the arrangement is as before and the error is thrown. A song that would take another tempo than it has refuses it while something plays.
+- `parseMidiFile` and `parseMidiUrl` return `durationBeats` in place of `duration`, for the file and for each track, and `musicalTime` in place of `bpm` and `timeSignature`. An empty list means the file has none: 120 bpm or 4/4.
+
+**Find:**
+
+```bash
+grep -rnwE "loadMidiTracks|parseMidiFile|parseMidiUrl|ParsedMidi|ParsedMidiTrack" src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const tracks = await loadMidiTracks('/song.mid');
+for (const track of tracks) arrangement.addTrack(track);
+
+// After
+import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
+
+addMidiTracks(arrangement, await loadMidiTracks('/song.mid'), { undoable: false });
+```
+
+To change the tracks on the way in, for example their volume:
+
+```ts
+const loaded = await loadMidiTracks('/song.mid');
+addMidiTracks(arrangement, {
+  ...loaded,
+  tracks: loaded.tracks.map((track) => ({ ...track, volume: 0.8 })),
+});
+```
+
+An app that keeps its own tempo passes the option `{ musicalTime: 'keep' }`. For the first tempo of a file: `loaded.musicalTime.tempos[0]?.bpm ?? 120`.
+
+## An undo can wait until playback stops
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `core`.
+
+`arrangement.setMusicalTime(time, { undoable: true })` is an undo step; without the option it is none. The tempo changes [only while nothing plays](#the-tempo-changes-only-while-nothing-plays), so while the next undo would bring back another tempo, `canUndo` is `false` during playback and a take, and `true` again after. The same holds for `canRedo`. `UndoButton` and `RedoButton` are unavailable then, and `undo()` does nothing.
+
+**Find:**
+
+```bash
+grep -rnE "canUndo|canRedo|UndoButton|RedoButton" src
+```
+
+**Replace with:** nothing. Only an app that makes such a step (`{ undoable: true }`, or `addMidiTracks` into a song that takes the tempos of the file) meets one.
+
+## Places on the timeline come from an `axis`
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`. For an app with a playhead, a drag setup, annotation boxes or a view of its own. `<Waveform />`, `<WaveformEditor />` and `ClipInteractionProvider` need no change.
+
+The timeline can space bars evenly now ([Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars)). A pixel is then not `samplesPerPixel / sampleRate` seconds everywhere, so what places something on the timeline takes one value, `axis`, in place of these two. An app passes on what the new hook `useTimelineAxis()` returns. It has `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat` and `beatAtPixel`.
+
+| What                                                                                                              | In v18                          | Now    |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------ |
+| `SnapToGridModifier.configure()`                                                                                  | `samplesPerPixel`               | `axis` |
+| `ClipCollisionModifier.configure()`, `useAnnotationDragHandlers()`, `useAnnotationKeyboardControls()`             | `samplesPerPixel`, `sampleRate` | `axis` |
+| `<Clip>`, `<Playhead>`, `<PlayheadWithMarker>`, and what the function `renderPlayhead` is given (`PlayheadProps`) | `samplesPerPixel`, `sampleRate` | `axis` |
+| `useWaveformViewInfo()`, and the value of a `<WaveformViewInfoContext>` of your own                               | `samplesPerPixel`, `sampleRate` | `axis` |
+| `FrameData`, which a callback of `registerFrameCallback()` gets                                                   | `samplesPerPixel`, `sampleRate` | `axis` |
+
+The axis has the two numbers too, as `axis.samplesPerPixel` and `axis.sampleRate`. `useZoom()` and `useAudioSettings()` keep theirs.
+
+**Find:** the parts and hooks, and arithmetic with the two numbers:
+
+```bash
+grep -rnE "SnapToGridModifier|ClipCollisionModifier|useAnnotationDragHandlers|useAnnotationKeyboardControls|renderPlayhead|PlayheadProps|<Playhead|<Clip$|<Clip |[wW]aveformViewInfo|registerFrameCallback|\* *sampleRate|/ *samplesPerPixel|\* *samplesPerPixel" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { samplesPerPixel } = useZoom();
+const { sampleRate } = useAudioSettings();
+SnapToGridModifier.configure({ snap, samplesPerPixel });
+const left = (seconds * sampleRate) / samplesPerPixel;
+
+// After
+const axis = useTimelineAxis();
+SnapToGridModifier.configure({ snap, axis });
+const left = axis.pixelAtSeconds(seconds);
+```
+
+A playhead of your own:
+
+```tsx
+// Before
+function MyPlayhead({ visualTimeRef, samplesPerPixel, sampleRate }: PlayheadProps) {
+  // …in an animation frame:
+  const x = (visualTimeRef.current * sampleRate) / samplesPerPixel;
+}
+
+// After
+function MyPlayhead({ visualTimeRef, axis }: PlayheadProps) {
+  // …in an animation frame:
+  const x = axis.pixelAtSeconds(visualTimeRef.current);
+}
+```
+
+A view built from ui-components alone makes the axis itself, for the tempos of its `MusicalTimeContext`, and keeps it until they, the zoom or the rate change:
+
+```tsx
+import { timeAxis } from '@waveform-playlist/core';
+
+const axis = useMemo(
+  () => timeAxis.create({ tempos: musicalTime.tempos, sampleRate, samplesPerPixel }),
+  [musicalTime.tempos, sampleRate, samplesPerPixel]
+);
+```
+
+TypeScript reports each place. In plain JavaScript a number that is left is not read: a playhead of your own that computes with it draws at `NaN` pixels, `ClipCollisionModifier` and `SnapToGridModifier` leave the drag free with a console warning, `useAnnotationKeyboardControls` uses the provider's axis, and the other parts throw when they need the missing one.
+
+Arithmetic with `useZoom()` and `useAudioSettings()` that you leave stays right while time is even, which is the default.
+
+## A clip is split where the playhead is; `calculateSplitPoint` is removed
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`.
+
+`useClipSplitting()` and the split key moved the split to the start of the pixel under the playhead, so how exact a split was depended on the zoom. The split is at the time of the playhead now, as in `<daw-editor>`. The function that did it, `calculateSplitPoint` of the engine, is removed.
+
+**Find:**
+
+```bash
+grep -rnw calculateSplitPoint src
+```
+
+**Replace with:** the time itself. To keep a split on a pixel, round the time with the axis:
+
+```ts
+// Before
+const at = calculateSplitPoint(sample, samplesPerPixel) / sampleRate;
+
+// After
+// (a time on a pixel can come back a hair under it)
+const at = axis.secondsAtPixel(Math.floor(axis.pixelAtSeconds(seconds) + 1e-3));
+```
+
+## `ClipCollisionModifier` takes the arrangement
+
+**Package:** `@waveform-playlist/browser`. For an app with its own [drag setup](/docs/react/guides/custom-drag-setup); `ClipInteractionProvider` needs no change.
+
+The option `arrangement` replaces `tracks`: the modifier needs the tempo as well as the tracks, to stop a MIDI clip where the drop puts it. The arrangement stays the same object, so the array of modifiers does too.
+
+The move of a MIDI clip is now drawn by the view and not by dnd-kit, since its length can change on the way. Pass `onDragMove` of `useClipDragHandlers` to `DragDropProvider` as it is. A handler of your own around it hands on both arguments: with the event alone the clip is drawn one pointer move behind. The drop is right either way.
+
+**Find:**
+
+```bash
+grep -rnE "ClipCollisionModifier|onDragMove" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+ClipCollisionModifier.configure({ tracks: () => arrangement.getTracks(), samplesPerPixel, sampleRate });
+<DragDropProvider onDragMove={(event) => onDragMove(event)}>
+
+// After (`axis` is what `useTimelineAxis()` returns)
+ClipCollisionModifier.configure({ arrangement, axis });
+<DragDropProvider onDragMove={onDragMove}>
+```
+
+TypeScript reports the option. In plain JavaScript a modifier without `arrangement` leaves the drag free, with a console warning; the drop is still constrained.
+
+## The piano roll takes `pixelAtBeat`
+
+**Package:** `@waveform-playlist/ui-components`. For an app that renders `SmartChannel` or `PianoRollChannel` itself.
+
+A note's place depends on the tempos under its clip, so the piano roll is told where the beats are. `pixelAtBeat` replaces `sampleRate` and `clipOffsetSeconds` on both components, and `samplesPerPixel` on `PianoRollChannel`. The provider gives it with each clip's peaks, as `ClipPeaks.pixelAtBeat`. For a clip of your own, core's `beatPixels(clip, axis, songTempoOf(arrangement), clipLeft)` makes one, with the `axis` of `useTimelineAxis()`.
+
+**Find:**
+
+```bash
+grep -rnE "clipOffsetSeconds|<PianoRollChannel|<SmartChannel" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+<SmartChannel midiNotes={clip.midiNotes} sampleRate={sampleRate} clipOffsetSeconds={offset} {...rest} />
+
+// After
+<SmartChannel midiNotes={clip.midiNotes} pixelAtBeat={clip.pixelAtBeat} {...rest} />
+```
+
+`SmartChannel` without `pixelAtBeat` draws an empty piano roll, and a development build warns.
+
+A `<Clip>` you render yourself for a MIDI clip that can be dragged takes the new prop `drawsOwnMove`: dnd-kit then leaves its box alone, and you draw it at the `startSample` and `durationSamples` of its peaks, which follow the drag.
+
+## The clip functions of the engine take the song's tempo
+
+**Package:** `@waveform-playlist/engine`. For an app that calls them itself, without an arrangement.
+
+`constrainClipDrag`, `constrainBoundaryTrim`, `splitClip` and `canSplitAt` have a new last argument, the tempo of the song: `songTempoOf(arrangement)`, or core's `tempoOf(musicalTime)`. A MIDI clip is judged in beats, since its length in seconds depends on where it is; an audio clip in seconds, as before.
+
+**Find:**
+
+```bash
+grep -rnwE "constrainClipDrag|constrainBoundaryTrim|splitClip|canSplitAt" src
+```
+
+`arrangement.splitClip()` and `engine.splitClip()` are not these, and do not change.
+
+**Replace with:**
+
+```ts
+// Before
+const { left, right } = splitClip(clip, at);
+
+// After
+import { songTempoOf, splitClip } from '@waveform-playlist/engine';
+
+const { left, right } = splitClip(clip, at, songTempoOf(arrangement));
+```
+
+## Pre-computed peaks at another sample rate fit their clip exactly
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip's `waveformData` at another sample rate than the `AudioContext` is drawn scaled, as in v18, and now ends exactly where its audio does. In v18 the scale was rounded to a whole number, so the drawing moved away from the ruler along the clip: a 10 minute clip with peaks at 44100 Hz, in a 48000 Hz context, was drawn about 49 pixels too long at 512 samples per pixel, and about 5 too short at 1024.
+
+The new `regeneratePeaks` prop of `WebAudioProvider`, off by default, replaces such peaks with peaks generated from the clip's audio once these are ready.
+
+**Find:** clips given peaks from a file:
+
+```bash
+grep -rnE "waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing. A screenshot test of such a clip needs a new image.
+
+## A clip is blank at a zoom finer than its pre-computed peaks, unless `regeneratePeaks` is on
+
+**Package:** `@waveform-playlist/browser`.
+
+A clip with `waveformData` is drawn only from it, at every zoom, and nothing is generated from its audio. At a zoom finer than the peaks reach, the clip keeps its place and its lanes and is blank. v18 drew nothing there either, with a warning for each clip at each such zoom; the console now names the clip once. To draw that zoom from the clip's audio, turn on the new `regeneratePeaks` prop. The zoom is never limited or moved by a clip's peaks.
+
+A clip also keeps the lanes of its audio at every zoom. With a two-channel peaks file of six-channel audio it had two lanes; and a clip whose `offset` is past the end of its peaks had none.
+
+**Find:** peaks files, and the zoom levels the page offers (the default ones start at 256):
+
+```bash
+grep -rnE "samplesPerPixel=|zoomLevels=|waveformData|loadWaveformData" src
+```
+
+**Replace with:** nothing, when the peaks files are at least as fine as the finest zoom level. Otherwise make them finer (`audiowaveform -z 256`), leave the finer levels out, or draw those from the audio:
+
+```tsx
+// Before
+<WebAudioProvider zoomLevels={[128, 256, 512, 1024]} arrangement={arrangement} createAdapter={createAdapter}>
+
+// After
+<WebAudioProvider
+  regeneratePeaks
+  zoomLevels={[128, 256, 512, 1024]}
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+>
+```
+
+## A take cannot be paused: `pauseRecording`, `resumeRecording` and `isPaused` are removed
+
+**Packages:** `@waveform-playlist/recording`, `worklets`.
+
+| Removed                                                                                                   | Instead                                                     |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `pauseRecording()`, `resumeRecording()` and `isPaused` of `useIntegratedRecording()` and `useRecording()` | end the take with `stopRecording()` and record a second one |
+| the `pause` and `resume` commands of the `recording-processor` worklet (`worklets`)                       | `stop`, then `start` for the next take                      |
+
+In v18 a paused take that was resumed was saved as one clip with the two parts joined. Two takes are two clips and two undo steps, and the second can start anywhere, on any track.
+
+**Find:**
+
+```bash
+grep -rnwE "pauseRecording|resumeRecording|isPaused|command['\"]?: *['\"](pause|resume)" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { isRecording, isPaused, startRecording, stopRecording, pauseRecording, resumeRecording } =
+  useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+
+<button onClick={isRecording ? stopRecording : () => startRecording()}>…</button>
+<button onClick={isPaused ? resumeRecording : pauseRecording}>{isPaused ? 'Resume' : 'Pause'}</button>;
+
+// After: the Pause button goes. To carry on where a take ended, move the cursor there and record again
+const { isRecording, startRecording, stopRecording } = useIntegratedRecording(
+  arrangement,
+  selectedTrackId
+);
+
+<button onClick={isRecording ? stopRecording : () => startRecording()}>…</button>;
+```
+
+## A take starts at rest, at the cursor; the `currentTime` option of `useIntegratedRecording` is removed
+
+**Packages:** `@waveform-playlist/recording`, `engine`.
+
+- **`startRecording()` is refused while the playlist plays,** also while a play still waits for the audio context: it resolves `false`, `error` says `Cannot start recording: the playlist is playing. …`, and playback goes on. In v18 a take could start during playback. Paused playback is not playing: a take started there begins at the cursor.
+- **An overdub starts the take first, then the playback.** `play()` followed by `startRecording()` in one handler is refused.
+- **The take is placed at the cursor by the library.** The `currentTime` option is gone: it was the app's copy of the cursor, and with `useCurrentTime()` it was the place where playback had last rested.
+
+**Find:**
+
+```bash
+grep -rnwE "startRecording|useIntegratedRecording" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { currentTime } = useCurrentTime();
+const { startRecording } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+
+const overdub = async () => {
+  await play(currentTime);
+  await startRecording();
+};
+<button onClick={overdub}>Record</button>;
+
+// After
+const { isPlaying, isStarting, canPlay } = useIsPlaying();
+const { isRecording, startRecording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const overdub = async () => {
+  if (await startRecording()) await play();
+};
+<button
+  ref={stopUnavailableClicks} // from @waveform-playlist/ui-components
+  aria-disabled={isRecording || isPlaying || isStarting || !canPlay || undefined}
+  onClick={overdub}
+>
+  Record
+</button>;
+```
+
+A page that let the user press Record while listening stops or pauses first (`pause()`), and the take then begins where the cursor rests.
+
+## Pause and Stop end a running take; `useRecordingSession` and `setRecordingActive` are removed
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `recording`.
+
+`useIntegratedRecording` now puts the running take on the arrangement (`arrangement.takes`), where the provider finds it. In v18 the app told the provider that a take runs, and only which track it was on, so the provider's Pause and Stop acted on playback while the take recorded on.
+
+| Removed                                                        | Instead                                                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `useRecordingSession()`, `RecordingSessionOptions` (browser)   | nothing: `useIntegratedRecording` does it                                                                      |
+| `setRecordingActive()` of `useEditorControls()`                | nothing: the take's track plays muted from its first moment, before a `play()` that follows `startRecording()` |
+| `setTrackRecording()` of the arrangement and of `EditorEngine` | `arrangement.addTake(take)`, for an app that captures audio itself (below)                                     |
+
+What the playlist does during a take, in both editors:
+
+- **Space, `pause()`, Stop, Escape, `stop()` and `stopRecording()` do one thing:** the take ends and is saved, and the playback that runs with it stops. A play that reaches its own end, and an app that pauses or stops the engine itself, end the take too. In v18 the take recorded on, and `stopRecording()` left playback running. Escape goes before the annotation keys during a take: it ends the take, and a selected annotation stays selected.
+- **A playback that fails ends the take too,** and it is saved: the audio engine refuses the `play()` of an overdub or breaks, or an engine built during the take fails. The error goes to `onPlayRefused`, or to `onError` for a failed build. In v18 the take recorded on alone, with the playhead standing still. A take recorded without playback goes on.
+- **`<PlayPauseButton>` is unavailable during a take** and reads "Pause". A page that records needs a `<StopButton />`, or a button of its own that calls `stopRecording()`.
+- **The playhead cannot be moved.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing. `<RewindButton>`, `<FastForwardButton>` and the skip buttons are unavailable (`aria-disabled="true"`). A loop does not wrap; it stays switched on and applies again after the take. In v18 the playback moved and the rest of the take landed at the wrong time.
+- **After a take the cursor is where the take began.** To leave it at the end of the take, call `seekTo()` once `stopRecording()` has resolved.
+- **Another arrangement given to the provider and the hook ends the take,** and saves it into the arrangement it was started on.
+- **A stop while the take is starting cancels it at once:** `startRecording()` resolves `false` with no `error`.
+
+**Find:**
+
+```bash
+grep -rnwE "useRecordingSession|RecordingSessionOptions|setRecordingActive|setTrackRecording|stopRecording" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { play, pause } = usePlaybackControls();
+const { setRecordingActive } = useEditorControls();
+useRecordingSession({ isRecording, trackId: recordingTrackId });
+
+const record = async () => {
+  setRecordingActive(true, selectedTrackId);
+  if (await startRecording()) await play(currentTime);
+  else setRecordingActive(false);
+};
+const stopTake = () => {
+  stopRecording();
+  pause();
+};
+
+// After
+const { play } = usePlaybackControls();
+
+const record = async () => {
+  if (await startRecording()) await play();
+};
+// <StopButton /> and <KeyboardShortcuts playback /> end the take
+```
+
+An app that captures audio without `useIntegratedRecording` adds its own take, so that the same controls reach it:
+
+```ts
+import { createValueSource } from '@waveform-playlist/core';
+import type { TakePhase } from '@waveform-playlist/engine';
+
+const phase = createValueSource<TakePhase>('starting');
+// Throws while the playlist plays: a take starts at rest
+const removeTake = arrangement.addTake({
+  trackId,
+  phase: phase.source, // phase.publish('recording') once it captures, 'stopping' as it ends
+  captureStart: () => firstSample, // { context, time } of the first captured sample; null until it is known
+  stop: stopAndSaveCapture, // returns a promise
+});
+// once the take is saved, or its start failed
+removeTake();
+```
+
+An arrangement and an engine come from the same version of `@waveform-playlist/engine`: the arrangement's interface changed, so engine 15 refuses an arrangement made by engine 16, and engine 16 one made by engine 15.
+
+## The track of a take cannot be removed, and a lost take is handed to your app
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `recording`, `ui-components`.
+
+In v18 a track removed during a take left the take recording, and its audio was lost at the end. Now the track stays from the take's start until its clip is on it:
+
+- **`arrangement.removeTrack()`, `arrangement.setTracks()` without the track, and an `arrangement.updateTrack()` that gives it another id throw,** and change nothing. `arrangement.takeTrackIds` lists the tracks that stay.
+- **`<TrackRemoveButton>` of that track and `<ClearAllButton>` are unavailable** (`aria-disabled="true"`, they keep the focus). ui-components' `CloseButton` takes `'aria-disabled'` for a remove button of your own.
+- **An Undo, a Redo and an aborted transaction can still take the track away.** The take goes on and is saved when the track is back at its end. When it is not, `error` is set, and the new `lostTake` holds the audio with its `start`, `duration` and `offset` in seconds. It is set too when the arrangement refuses the finished take.
+- **The messages changed:** `The recording on "Vocals" could not be saved: the track is gone.` (was `Recording completed but track "<id>" no longer exists. …`) and `… the track does not take it.` (was `Recording completed but the take could not be saved on track "<id>": …`; the reason is in the error's `cause`).
+
+**Find:**
+
+```bash
+grep -rnE "removeTrack|setTracks|updateTrack|ClearAllButton|Recording completed but" src
+```
+
+**Replace with:** nothing for an app that removes tracks through the two buttons, nor for an `updateTrack()` that keeps the track's id. Where your own code may remove the track of a take, end the take first:
+
+```tsx
+// Before
+const remove = (trackId: string) => arrangement.removeTrack(trackId);
+
+// After
+const remove = async (trackId: string) => {
+  if (arrangement.takeTrackIds.has(trackId)) await stopRecording();
+  arrangement.removeTrack(trackId);
+};
+```
+
+A test double of `Arrangement` needs the new members `takes`, `addTake()` and `takeTrackIds`.
+
+## A press that began while a button was unavailable does nothing
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `core`.
+
+A press (of a mouse, a finger, `Space` or `Enter`) that began while the button was unavailable does nothing, also when the button is available before the release: one held `Space` that stops a recording does not go on to remove its track. To do so the button prevents the default of the `keydown` of `Space` and `Enter` while it is unavailable, and of the repeats of such a press. The event still bubbles, but a listener of yours that ignores an event with `defaultPrevented` ignores these: let it look at the button too (`event.target.getAttribute('aria-disabled') === 'true'`).
+
+In v18 such a button stopped only the click. It holds for the library's buttons that carry `aria-disabled` and for a button of your own with `stopUnavailableClicks`.
+
+**Find:** key listeners that leave a prevented event alone, and tests that hold a key or a pointer on one of these buttons:
+
+```bash
+grep -rn "defaultPrevented" src
+```
+
+**Replace with:** in a listener that acts on `Space` or `Enter` also over an unavailable button, a test of the button beside `defaultPrevented`:
+
+```ts
+// Before
+window.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.key !== 'Enter') return;
+  openDetails();
+});
+
+// After
+window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.repeat) return;
+  const isUnavailable =
+    event.target instanceof Element && event.target.getAttribute('aria-disabled') === 'true';
+  if (event.defaultPrevented && !isUnavailable) return;
+  openDetails();
+});
+```
+
+## `useIntegratedRecording` returns where the take starts: drop your own `startSample`
+
+**Packages:** `@waveform-playlist/recording`.
+
+The new `recordingStartSample` is where the running take begins, in samples at the provider's rate (`null` whenever `isRecording` is false). It is the value `<WaveformRecordingPreview>` takes as `recordingState.startSample`, and the place the clip gets. An app that noted the cursor itself may keep doing so, but its preview is drawn too early when playback starts before the capture does (a `play()` that does not wait for `startRecording()`).
+
+**Find:**
+
+```bash
+grep -rnw "startSample" src
+```
+
+(and keep the hits in a `recordingState`.)
+
+**Replace with:**
+
+```tsx
+// Before
+const startRef = useRef(0);
+const record = async () => {
+  startRef.current = currentTimeRef.current;
+  if (await startRecording()) await play();
+};
+const startSample = Math.floor(startRef.current * sampleRate);
+
+<WaveformTracks>
+  {isRecording && recordingTrackId ? (
+    <WaveformRecordingPreview
+      recordingState={{ isRecording, trackId: recordingTrackId, startSample, progress, bits: 16 }}
+    />
+  ) : null}
+</WaveformTracks>;
+
+// After
+const { recordingTrackId, recordingStartSample, progress, startRecording } = useIntegratedRecording(
+  arrangement,
+  selectedTrackId
+);
+const record = async () => {
+  if (await startRecording()) await play();
+};
+
+<WaveformTracks>
+  {recordingTrackId !== null && recordingStartSample !== null ? (
+    <WaveformRecordingPreview
+      recordingState={{
+        isRecording: true,
+        trackId: recordingTrackId,
+        startSample: recordingStartSample,
+        progress,
+        bits: 16,
+      }}
+    />
+  ) : null}
+</WaveformTracks>;
+```
+
+## `latencyOffset` is removed: give the adapter the latency you measured
+
+**Packages:** `@waveform-playlist/recording`, `browser`, `core`, `playout`.
+
+| Removed                                                                          | Instead                                                                                                                           |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| the `latencyOffset` option of `useIntegratedRecording()`                         | `roundTripLatency` of `useToneAdapter()`, or of the adapter you make                                                              |
+| the `latencyOffset` of the preview's `recordingState` (`WaveformRecordingState`) | nothing: the preview reads what the clip reads                                                                                    |
+| `resolveRecordingOffsetSamples()` and `audibleLatencySamples()` of `core`        | `takeSkip(arrangement, take)` of `@waveform-playlist/engine` for the seconds, and `latencySamples(seconds, sampleRate)` of `core` |
+
+`latencyOffset` replaced everything a take skips, the look-ahead of the adapter included. With Tone.js a measured round trip of 0.05 s skipped 0.05 s where 0.15 s is right, and the take landed 0.1 s late. `roundTripLatency` is the device's part alone, output and input together, and the look-ahead is added to it. There is a second value, `outputLatency`, for the output alone: the playhead waits for it. [Latency Compensation](/docs/react/guides/recording#latency-compensation) has both.
+
+**Find:**
+
+```bash
+grep -rnwE "latencyOffset|resolveRecordingOffsetSamples|audibleLatencySamples" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const createAdapter = useToneAdapter();
+const recording = useIntegratedRecording(arrangement, selectedTrackId, { latencyOffset: 0.05 });
+
+<WaveformRecordingPreview recordingState={{ …, latencyOffset: 0.05 }} />;
+
+// After
+const createAdapter = useToneAdapter({ roundTripLatency: 0.05 });
+const recording = useIntegratedRecording(arrangement, selectedTrackId);
+
+<WaveformRecordingPreview recordingState={{ … }} />;
+```
+
+- **A value that had Tone's 0.1 s look-ahead counted in** (one you found by moving it until takes landed right with Tone.js): subtract 0.1. A `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05. A round trip you measured outside the playlist stays as it is.
+- **With a `NativePlayoutAdapter`**, which has no look-ahead, the value stays as it is: `new NativePlayoutAdapter(audioContext, { roundTripLatency: 0.05 })`, or `adapter.roundTripLatency = 0.05` later.
+- **`latencyOffset: 0`** (compensation off) is `roundTripLatency: 0` with a `NativePlayoutAdapter`. With Tone.js it has no exact equal: `roundTripLatency: 0` takes the device's part away, and a take still skips the look-ahead, by which the musician does hear the playback late. If you apply a correction of your own to the clips, take the clip's `offset` into account: it is what was skipped, and the audio before it is still in the clip's buffer.
+- **A take without playback skips nothing.** A `latencyOffset` was cut from it too.
+- **The first `next` builds with the two options** are `@waveform-playlist/browser` 19.0.0-next.36 (`useToneAdapter`), `@waveform-playlist/playout` 15.0.0-next.26 (`createToneAdapter`) and `@dawcore/transport` 0.0.18-next.27 (`NativePlayoutAdapter`). An earlier adapter ignores them without a word.
+
+## A take skips the latency of the adapter that plays, and nothing without playback
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/recording`.
+
+A take skips at its start what the playback that runs with it is heard late: the round trip you gave your playlist's adapter, else its output latency, plus the adapter's `lookAhead`. In v18 the clip skipped the latency of the Tone.js context, whatever played.
+
+- With `useToneAdapter`, a take recorded with playback skips the device's output latency as well as the 0.1 s look-ahead (the next entry). With `configureGlobalContext({ nativeAudioContext: true })` it did in v18 already.
+- With another adapter (a `NativePlayoutAdapter`), the clip skipped Tone's 0.1 s look-ahead although nothing was heard that late, so the performance landed 0.1 s too early. It lands 0.1 s later now, and the live preview agrees with the clip.
+- A take recorded without playback is kept whole. In v18 its first 0.1 s was cut off (plus the `outputLatency` of the Tone.js context, with `configureGlobalContext({ nativeAudioContext: true })`).
+
+**Find:**
+
+```bash
+grep -rnw useIntegratedRecording src
+```
+
+**Replace with:** nothing, unless you moved the recorded clips yourself to make up for the 0.1 s: remove that.
+
+## A take recorded with playback starts where the playback did, also after a count-in
+
+**Packages:** `@waveform-playlist/recording`, `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`.
+
+A capture begins before the playback that runs with it. In v18 that time was in the clip, so the performance landed late by it: by some milliseconds, more on a busy machine, and by the whole bar with a count-in. Now the clip's `offset` skips it, in the live preview too, and the first beat of the playback is where the clip starts.
+
+- **The clip's `offset` is larger** by the time the capture was ahead, and its `duration` smaller. What is skipped stays in the clip's audio: drag its left edge to bring a count-in back (move a clip that starts at 0 to the right first: nothing goes before 0).
+- **During a count-in the preview is empty.** It begins on the bar. A take that is stopped before the bar saves nothing and sets `error`.
+- **A count-in for recordings only works by itself.** With `setCountIn(true)` and the default mode, `'recording-only'`, the native transport counts in for every take that is recorded with playback, and for no other play. In v18 it never did unless your app called `setRecording(true)`.
+- **A capture of your own** gives its take a `captureStart()` and skips `takeSkip(arrangement, take)` ([Recording State](/docs/framework-agnostic/engine#volume)). **An adapter of your own** may have a `setRecording(recording)`, which the engine calls.
+
+**Find:**
+
+```bash
+grep -rnE "setCountIn|setRecording\(|useIntegratedRecording" src
+```
+
+**Replace with:** remove your own `setRecording()` calls around a take, and code that moves a recorded clip to make up for the count-in or for a few late milliseconds. An app that turned the count-in on and wants none for a take calls `setCountIn(false)`.
+
+## With Tone.js, the playhead and the takes allow for the latency of the audio output
+
+**Packages:** `@waveform-playlist/playout`, `engine`, `browser`, `recording`.
+
+The default audio context of Tone.js does not report how late the audio output is heard (`audioContext.outputLatency` is `undefined`), so with it the playhead ran ahead of the sound by that much, and a take recorded with playback landed late by it. The adapter reads the browser's value now, as a `NativePlayoutAdapter` always could: 24 ms on the Mac we ran it on (Chromium). The playhead, the time readout and the playing annotation come later by that much, and the clip of a take skips it.
+
+**Find:** corrections of your own, which are counted twice now:
+
+```bash
+grep -rnE "outputLatency|getOutputLatency|getLookAhead|visualTimeRef|visualTime|nativeAudioContext" src
+```
+
+**Replace with:** nothing for the correction: remove it. If the browser's value is wrong for a device, give your own as `useToneAdapter({ outputLatency })`. `getOutputLatency()` returns the value in use, and no longer 0 with Tone.js: do not take it off `visualTimeRef`, which has it taken off already. A position of your own that takes only `getLookAhead()` off `currentTimeRef` is ahead of the playhead by the output latency now: show `visualTimeRef`. A `configureGlobalContext({ nativeAudioContext: true })` that was there only to get the latency can go.
+
+## `useIntegratedRecording`: the peaks of a running take follow the provider's zoom
+
+**Package:** `@waveform-playlist/recording`.
+
+In v18 the `progress.peaks` of `useIntegratedRecording` were cut at its `samplesPerPixel` option (1024 by default), counted at the rate of the recording. Under `WebAudioProvider` they are cut at the provider's zoom now, counted at the provider's rate, and cut again when the view is zoomed; the option counts only while no provider plays the arrangement. `useRecording` alone is unchanged.
+
+**Find:**
+
+```bash
+grep -rnE "useIntegratedRecording|useRecordingProgress|progress\.(getSnapshot|subscribe)" src
+```
+
+**Replace with:**
+
+- An app that passes its zoom so that `<WaveformRecordingPreview>` fits: drop the option.
+
+  ```tsx
+  // Before
+  const { samplesPerPixel } = useZoom();
+  const recording = useIntegratedRecording(arrangement, selectedTrackId, { samplesPerPixel });
+
+  // After
+  const recording = useIntegratedRecording(arrangement, selectedTrackId);
+  ```
+
+- An app that draws `progress.peaks` itself: read their scale from the provider instead of from the option. A pair of values (minimum, maximum) is one pixel of the view, `samplesPerPixel / sampleRate` seconds. With [even bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars) it is `Math.ceil(firstTempoZoom(axis, tempos))` samples (`firstTempoZoom` is core's), at the first tempo of the song. To draw at a scale of your own, stretch them from that one.
+
+  ```tsx
+  // Before: the option's scale
+  const secondsPerPair = 1024 / recordingSampleRate;
+
+  // After
+  const { samplesPerPixel } = useZoom();
+  const { sampleRate } = useAudioSettings();
+  const secondsPerPair = samplesPerPixel / sampleRate;
+  ```
+
+  The peaks have the new scale from the first audio that arrives after the zoom. At 2 samples per pixel and closer a pair is one sample ([the next entry](#from-2-samples-per-pixel-on-the-waveform-is-a-line-through-the-samples)).
+
+## A track's `spectrogramConfig` leaves the rest to the provider
+
+**Packages:** `@waveform-playlist/spectrogram`, `browser`.
+
+A track's own `spectrogramConfig` counts for the fields it gives, and the `config` of `<SpectrogramProvider>` for the others, as in `<daw-editor>`. Before, a track with a config of its own took none of the provider's fields: what it left out was the default.
+
+A track that gives an `fftSize` and no `hopSize` still has a hop size of a quarter of that, whatever the provider's is. The settings dialog stores on the track what differs from the provider's settings; before, it stored every field its config had. A number field the user empties goes back to the provider's value; without one it goes back to the default, as before. `setTrackSpectrogramConfig()` with the settings the track already has makes no undo step.
+
+**Find:** tracks with a config of their own, under a provider with a `config`:
+
+```bash
+grep -rnE "spectrogramConfig|setTrackSpectrogramConfig|<SpectrogramProvider" src
+```
+
+**Replace with:** where the track is to have the default of a field the provider sets, give the field:
+
+```tsx
+// Before
+<SpectrogramProvider config={{ minFrequency: 200, gainDb: 30 }}>
+audioTrack({ src, renderMode: 'spectrogram', spectrogramConfig: { fftSize: 4096 } });
+
+// After: the track had the default minFrequency (0) and gainDb (20)
+<SpectrogramProvider config={{ minFrequency: 200, gainDb: 30 }}>
+audioTrack({
+  src,
+  renderMode: 'spectrogram',
+  spectrogramConfig: { fftSize: 4096, minFrequency: 0, gainDb: 20 },
+});
+```
+
+## From 2 samples per pixel on, the waveform is a line through the samples
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/ui-components`, `@waveform-playlist/recording`, `@waveform-playlist/core`.
+
+At 2 samples per pixel and closer a clip was drawn as bars, which had no height at 1. It is a line through the audio's samples now, and `barWidth`, `barGap` and `roundedBars` do nothing there. The peaks for it have a minimum/maximum pair for each sample, not for each pixel, and say so with a new field, `lineSamplesPerPixel`: how many pairs fill a pixel. That is on the `peaks` of a clip in `peaksDataArray` and on the `progress` of a take. `peaks.length` is still the width in pixels. Farther out the field is not set and the waveform is bars, a pair for each pixel. `data` can hold one pair more than the clip plays, the audio's next sample, where the line goes on to.
+
+No finer peaks are generated for a level below 128 now: the bars there are cut from the audio itself. Under `mono` bars average the channels' lowest and highest values, as before, and the line is the true mix of the channels.
+
+**Find:** code that draws the peaks itself, in an app with zoom levels of 2 or below:
+
+```bash
+grep -rnE "peaksDataArray|<(Smart)?Channel|useRecordingProgress|progress\.(getSnapshot|subscribe)" src
+```
+
+**Replace with:** hand the field on to `Channel` or `SmartChannel`; where you draw the peaks on your own canvas, use it as the number of pairs per pixel.
+
+```tsx
+// Before
+<SmartChannel index={0} data={peaks.data[0]} bits={peaks.bits} length={peaks.length} />
+
+// After
+<SmartChannel
+  index={0}
+  data={peaks.data[0]}
+  bits={peaks.bits}
+  length={peaks.length}
+  lineSamplesPerPixel={peaks.lineSamplesPerPixel}
+/>
+```
+
+```ts
+// Before: pair i is at pixel i
+const x = i;
+
+// After
+const x = i / (peaks.lineSamplesPerPixel ?? 1);
+```
+
+## A recording's playback no longer carries on a paused play of an annotation
+
+**Packages:** `@waveform-playlist/browser`.
+
+Under `WebAudioProvider`, a play while a take runs is a plain play from where it starts. In v18 a recording started or resumed while a play of an annotation was paused, with the cursor inside that annotation, carried that play on: the overdub's playback (`play(cursor)`) stopped at the annotation's end while the take kept recording. `<daw-editor>` does the same.
+
+**Find:**
+
+```bash
+grep -rnw useIntegratedRecording src
+```
+
+**Replace with:** nothing to change; a recording's playback no longer stops at a paused annotation's end.
+
+## An annotation's end edited while it plays moves the end of the play
+
+**Packages:** `@waveform-playlist/browser`.
+
+A play of an annotation (a click on it, Enter, `playAnnotation`, with continuous play off) ends where the annotation ends now, when its end is moved during the play: an edge drag (at its release), a boundary key, a linked neighbour, an undo, any change of the store.
+
+- Under `WebAudioProvider`, in v18 an end moved later did not count: playback stopped at the old end. Now playback ends at the new end, earlier or later, and nothing starts again: no gap and no count-in. An end at the playhead or behind it stops playback at once.
+- Under `MediaElementProvider`, in v18 an annotation removed or renamed during its play left the play without an end. Now a removed one leaves the play the last end it had, and a rename (with the store's `rename`) is followed.
+- A play that is still starting (the audio context) reads the end when it starts. One whose annotation was moved to end at or before the start of the play does not start.
+
+**Find:** code that writes annotations during playback:
+
+```bash
+grep -rnE "playAnnotation|annotationStore|useCreateAnnotationStore" src
+```
+
+**Replace with:** nothing to change. To play a range whatever happens to the annotation, play it as a range: `play(annotation.start, annotation.end - annotation.start)`.
+
+## A count-in plays only when Play starts
+
+**Packages:** `@waveform-playlist/browser`, `@waveform-playlist/engine`, `@waveform-playlist/playout`, `@dawcore/transport`.
+
+With the native transport (`createAdapter` returning a `NativePlayoutAdapter`) and `setCountInMode('always')`, a `seekTo`, a `setSelection` and continuous play switched on during playback go on with no count-in: they change the running play. In v18 the provider stopped the engine and played it again for each, so every one of them played the count-in in the middle of playback. A `play()`, and a click or Enter on another annotation, are plays, and count in. A seek or a selection during the count-in starts the count-in again and then plays from the new place. `<daw-editor>` does the same.
+
+- **`engine.setPlayEnd(endTime?)` is new:** it moves the end of the play that runs, or takes it away, and sends no `stop` or `play`.
+- **`engine.seek(time)` during playback** moves the audio with every adapter of the library. On the Tone.js adapter it moved only the position in v18, and the clips that sounded played on from where they were. The play has no end after it.
+- **`PlayoutAdapter.setPlayEnd?(endTime?)` is new and optional.** `engine.setPlayEnd()` stops an adapter without it and plays it again from the position that is heard. The provider calls that after every seek, selection and moved end, so each is heard as a gap, and for an adapter with a count-in, as the count-in. `engine.seek()` by itself calls only the adapter's `seek()`: when that does not move the audio, call `engine.setPlayEnd()` after it.
+
+**Find:** the count-in, `engine.seek` and an adapter of your own:
+
+```bash
+grep -rnE "setCountIn|\.seek\(|onPlaybackEnded|PlayoutAdapter" src
+```
+
+**Replace with:** nothing to change with the library's adapters. To count in after a seek, stop first: `stop()`, `seekTo(time)`, `play()`. Code that calls `engine.stop()`, `engine.seek(time)` and `engine.play(time, end)` to move a running play can call `engine.seek(time)` and `engine.setPlayEnd(end)`. In an adapter of your own, add `setPlayEnd` ([Implementing a PlayoutAdapter](/docs/framework-agnostic/engine#implementing-a-playoutadapter)).
+
+## `MediaElementProvider`: an annotation played over its own selection keeps its end
+
+**Packages:** `@waveform-playlist/browser`.
+
+An annotation that starts inside the highlighted selection and ends where the selection ends is played as the selection, as under `WebAudioProvider`: continuous play switched on during that play leaves its end, and a Stop or the end returns the cursor to the selection's start. In v18 continuous play took the end away, and the cursor returned to the annotation's start.
+
+**Find:**
+
+```bash
+grep -rnE "setContinuousPlay|ContinuousPlayCheckbox" src
+```
+
+**Replace with:** nothing to change. To play on past the annotation, clear the selection first (`setSelection(t, t)`), or switch continuous play on before the play starts.
+
+## While paused, the playing annotation follows the cursor
+
+**Packages:** `@waveform-playlist/browser`.
+
+`playingAnnotationId` (and with it `aria-current="true"` and the playing look of the box and the list row) is the annotation the cursor is in while playback is paused: a `seekTo`, a `setSelection`, a click on the timeline or an edit of the annotations moves it, and it is `null` in a gap. The annotation list scrolls to the marked row, as during playback. In v18 it stayed on the annotation playback was paused in until playback ran again. Stopped, it is `null` as before, and a cursor moved then marks nothing. Under `MediaElementProvider`, a player replaced for the same audio during playback (the track renamed, for example) now sets it to `null`, since playback is stopped then; in v18 it kept it. `<daw-editor>` does the same.
+
+**Find:**
+
+```bash
+grep -rnE "playingAnnotationId|annotation.*\bisPlaying\b|\bisPlaying\b.*annotation|aria-current" src
+```
+
+**Replace with:** nothing to change for an app that shows where the cursor is. One that needs the annotation playback was paused in keeps the id itself when it pauses.
+
+## The playhead stays while a range is selected
+
+**Packages:** `@waveform-playlist/browser`.
+
+`<WaveformPlayhead />` draws the playhead at rest and paused with a range selected too, under both providers, and calls `renderPlayhead` then. In v18 it was hidden until playback started, so pausing inside a range left no mark of where it stopped. A custom playhead stays mounted and keeps its state; it is no longer called on a selection change that leaves the cursor where it is.
+
+**Find:** a custom playhead, and tests that expect none while a range is selected:
+
+```bash
+grep -rnE "renderPlayhead|WaveformPlayhead|data-playhead" src
+```
+
+**Replace with:** nothing to change when the playhead takes no clicks (`pointer-events: none`, as the default one and `PlayheadWithMarker` have). To hide a custom one as before:
+
+```tsx
+function MyPlayhead(props: PlayheadProps) {
+  const { selectionStart, selectionEnd } = useSelection();
+  if (!props.isPlaying && selectionStart !== selectionEnd) return null;
+  return <PlayheadWithMarker {...props} />;
+}
+
+<WaveformPlayhead renderPlayhead={(props) => <MyPlayhead {...props} />} />;
+```
+
+## A loop stays on its beats when the tempo changes
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`engine.setTempo()` moves the loop region, which stays on its beats. A loop from 2 to 2.6 s at 120 bpm is from about 1.71 to 2.23 s at 140 bpm: `useLoop()` and the engine's `loopStart` and `loopEnd` say so, the region is drawn there, and that is what plays. `<daw-editor>` does the same. In v18 `useLoop()` and the engine kept 2 to 2.6 s, and so did playback on the Tone.js adapter, while the clips moved.
+
+A loop that is set or switched on while a selection or an annotation plays no longer loops that play: it still ends at its end. The next play that has no end and starts before the loop's end loops; Play after a pause of that play still has the end.
+
+**Find:**
+
+```bash
+grep -rnwE "setTempo|setLoopRegion|setLoopRegionFromSelection|setLoopEnabled|loopStart|loopEnd" src
+```
+
+**Replace with:** code of yours that moves the loop after a tempo change goes. In a handler like this one, whose `loopStart` is from the last render, it only sets the loop where it is already. Code that reads the loop after the change (an effect on the tempo, `engine.getState()`) would move it twice:
+
+```tsx
+// Before
+engine.setTempo(140);
+setLoopRegion((loopStart * 120) / 140, (loopEnd * 120) / 140);
+
+// After
+engine.setTempo(140);
+```
+
+To keep a loop on its seconds, set it again after the change:
+
+```tsx
+engine.setTempo(140);
+setLoopRegion(loopStart, loopEnd); // the values from before the change
+```
+
+For a loop that is set during a selection or an annotation there is nothing to replace.
+
+## Beat-based annotations can be edited: a drag, a boundary key and an action button change their beats
+
+**Packages:** `@waveform-playlist/browser`, `annotations`.
+
+Under `WebAudioProvider`, dragging an edge and the boundary keys (`[` `]` `{` `}`) now move the `startBeat` and `endBeat` of a beat-based annotation (one with both), as in `<daw-editor>`. In v18 they changed nothing and wrote a warning.
+
+An action button of the list may change `startBeat` and `endBeat` too, or turn a list from one kind into the other. One that changes only the seconds of a beat-based annotation is still refused, with a warning that names the beats.
+
+Under `MediaElementProvider` they work once it has the new prop `musicalTime`, the tempos of the audio. The seconds of the beat-based annotations then follow their beats at those tempos. Without the prop there is no tempo, and all of these are refused as in v18, with a new text.
+
+If you render `AnnotationText` yourself with a `store` and `controls`, give it the new prop `hasTempo`, a function that says whether there is a tempo. Without it, a button cannot change the times of a beat-based annotation, as in v18. `AnnotationList` passes it. A list component of your own in `AnnotationIntegrationContext` gets it in its props.
+
+**Find:** beat-based annotations, their buttons, and code that waits for the old warning:
+
+```bash
+grep -rnE "startBeat|endBeat|AnnotationAction|action: *\(|edits seconds-based annotations only" src
+```
+
+**Replace with:** nothing, if the user may edit them. To keep a beat-based list as it is, turn editing off (the `editable` option), or refuse the change in the store's `beforeChange`. A button that changes the seconds changes the beats instead:
+
+```tsx
+// Before
+action: (annotation) => {
+  annotation.end += 0.01;
+},
+
+// After, in a beat-based list
+action: (annotation) => {
+  annotation.endBeat! += 0.25; // a 16th note
+},
+```
+
+## Beat-based annotations stay on their beats when the tempo changes
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+Under `WebAudioProvider`, the `start` and `end` of an annotation with both `startBeat` and `endBeat` now follow the tempos of the arrangement, as in `<daw-editor>`. One on 2 to 2.6 s at 120 bpm is on about 1.71 to 2.23 s at 140 bpm: in your store, where it is drawn, and where a play of it ends. In v18 it stayed at 2 to 2.6 s until your app wrote other seconds. The seconds are also worked out when the provider mounts and after each change of the store, so `start` and `end` that do not match the beats at the tempo are replaced.
+
+The store's subscribers are told of the new seconds, and `beforeChange` is asked. A rule that refuses every change of an annotation leaves it on its old seconds, and is asked again at the next change of the store or the tempo.
+
+When your app writes only the seconds of a beat-based annotation, they are put back, with one warning per annotation: set `startBeat` and `endBeat`. An older list put back after a tempo change gives the warning too, and gets the seconds of the new tempo.
+
+A change of the tempo also ends an annotation edge drag in progress, and the edges go back.
+
+Seconds-based annotations are as before, and so is `MediaElementProvider` without its new prop `musicalTime`. With the prop, the seconds follow the beats there too.
+
+**Find:**
+
+```bash
+grep -rnwE "startBeat|endBeat|setTempo|setMusicalTime|beforeChange" src
+```
+
+**Replace with:** code of yours that writes the new seconds after a tempo change goes:
+
+```tsx
+// Before
+engine.setTempo(140);
+annotationStore.update((current) =>
+  current.map((a) => ({ ...a, start: toSeconds(a.startBeat), end: toSeconds(a.endBeat) }))
+);
+
+// After
+engine.setTempo(140);
+```
+
+A `beforeChange` that locks beat-based annotations should let their new seconds through, or they no longer match the clips. The change is of the seconds alone when the ids, the beats and the text are the same. The sample compares no more than those, so a change of an annotation's `language`, or of a field of your own, passes the lock: compare those too if your app edits them.
+
+```tsx
+const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+  a.id === b?.id &&
+  a.startBeat != null &&
+  a.startBeat === b.startBeat &&
+  a.endBeat != null &&
+  a.endBeat === b.endBeat &&
+  a.lines.join('\n') === b.lines.join('\n');
+
+const annotationStore = useCreateAnnotationStore(() => initialAnnotations, {
+  beforeChange: (next, current) => {
+    const isTempoChange =
+      next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+    return isLocked && !isTempoChange ? current : next;
+  },
+});
+```
+
+## `beforeChange`: a list adjusted back to what is held tells nobody
+
+**Packages:** `@waveform-playlist/core`, `browser`.
+
+When your `beforeChange` adjusts a change (it returns another list than `next`) and the result has the same content as the list the annotation store holds, the store keeps the array it has and calls no subscriber. In v18 every list but `current` itself was stored and told: a rule that keeps a locked annotation by returning its old object, or that rounds a time back to what it was, gave a notification with nothing in it, and an undo built from the notifications an empty step.
+
+A rule that returns `next` itself is as before, and so is a store without a rule. Every field counts, your own included, and the order; the `lines` are compared by their text. An object or an array in a field of your own is compared by identity: replace such an object to change it. A change made inside it is not seen, and under a rule that adjusts, nobody is told of it.
+
+**Find:**
+
+```bash
+grep -rnw "beforeChange" src
+```
+
+**Replace with:** nothing, unless your app waits for a notification after every `set` or `update` under such a rule (read `getAnnotations()` after the call), or changes an object in a field of its own in place (give the annotation a new object).
+
+## The arrangement owns the tempo and the time signature
+
+**Packages:** `@waveform-playlist/engine`, `browser`, `playout`, `@dawcore/transport`.
+
+`arrangement.musicalTime` is every tempo and time signature, with or without an engine, and `arrangement.setMusicalTime({ tempos, meters })` replaces them. `useCreateArrangement` and `createArrangement` take them as the option `musicalTime`. `engine.setTempo()` asks the arrangement. The engine tells its audio adapter what to play and reads no tempo from it ([The Tempos and Time Signatures](/docs/framework-agnostic/engine#the-tempos-and-time-signatures)). What follows from that:
+
+- **A new engine keeps them.** `WebAudioProvider` builds a new engine when `createAdapter` or the content of `zoomLevels` changes (new master `effects`, for example). In v18 it was back at 120 bpm and 4/4 until your app set them again, and with the native transport the clips were then heard at the wrong time.
+- **A native transport that an engine plays refuses your changes.** `transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw. In v18 the transport played the clips at their new places while the editor drew them at the old ones. A transport without an engine is as before.
+- **What you set on an adapter before its engine is replaced** by what the arrangement has, 120 bpm and 4/4 when it has none, with a warning when that differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })`, or `transport.setMeter()` in `createAdapter`.
+- **The Tone.js adapter plays several tempos and ramps**, as the native transport does. In v18 it had one tempo, and `engine.setTempo(60, 3840)` threw an `Error`. Tone's own Transport runs at them too ([its own entry](#tonejss-transport-runs-at-the-tempos-of-the-arrangement)).
+- **A `bpm` you give the engine moves the clips** that are [placed by beats](#audio-clips-stay-where-they-are-when-the-tempo-changes) to their beats at it. In v18 they stayed where they were drawn, and the adapter was not told.
+- **`engine.setTempo(bpm)` without a beat is ignored on a timeline with several tempos,** with a warning.
+- `engine.getState().bpm` is the tempo at the start of the timeline. In v18 it was the last one set, also after `setTempo(60, 3840)`.
+- An adapter that throws on the tempos while an engine is built stops the build: `new EditorEngine()` throws, and `WebAudioProvider` calls `onError` and stays in its loading state until a new `createAdapter` builds an engine.
+
+**Find:**
+
+```bash
+grep -rnE "setTempo|setMeter|clearTempos|clearMeters|removeTempo|removeMeter|new NativePlayoutAdapter|new EditorEngine|getState\(\)" src
+```
+
+**Replace with:** the tempos and time signatures go to the arrangement, in one call, which moves the clips once:
+
+```ts
+// Before
+adapter.transport.clearTempos();
+adapter.transport.setTempo(100, 0 as Tick);
+adapter.transport.setTempo(80, 7680 as Tick);
+adapter.transport.setMeter(3, 4);
+engine.setTempo(100, 0); // for the clips
+
+// After
+arrangement.setMusicalTime({
+  tempos: [
+    { beat: 0, bpm: 100 },
+    { beat: 8, bpm: 80 }, // tick 7680 at the 960 of the native transport
+  ],
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+});
+```
+
+To replace one list and keep the other: `arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos })`. Code that sets the same tempos again on each new engine goes. Code that counts on 120 bpm after a new engine sets it.
+
+## `BeatsAndBarsProvider` has no `bpm` and no `timeSignature`
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`, `core`.
+
+The beats ruler, the grid and a musical `snap` value go by the tempos and time signatures of the song, every one of them. In v18 they went by one `bpm` and one `timeSignature` of the provider, which could be another tempo than the one that plays. `BeatsAndBarsProvider` keeps `scaleMode` alone.
+
+| In v18                                                   | Now                                                                                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `<BeatsAndBarsProvider bpm timeSignature>`               | under `WebAudioProvider` the arrangement's: `arrangement.setMusicalTime()`, or the option `musicalTime` of `useCreateArrangement` |
+| the same under `MediaElementProvider`                    | its new prop `musicalTime`                                                                                                        |
+| the same in a view with neither provider                 | `<MusicalTimeContext value={musicalTime}>` of ui-components around it                                                             |
+| `bpm` and `timeSignature` of `useBeatsAndBars()`         | `musicalTime.tempos` and `musicalTime.meters`, each by beat; an empty list is 120 bpm or 4/4                                      |
+| `ticksPerBeat` and `ticksPerBar` of `useBeatsAndBars()`  | removed: core's functions of the same names, or `tempoOf(musicalTime)`                                                            |
+| `hasTempo` of `useBeatsAndBars()`                        | removed: there always is a tempo                                                                                                  |
+| `useBeatsAndBars()` is `null` without the provider       | always an object, with `scaleMode: 'temporal'`                                                                                    |
+| `isGridDrawn({ requested, scaleMode, hasTempo })` (core) | removed: the grid is drawn when it is asked for                                                                                   |
+
+What a user sees:
+
+- **A tempo that was only on the provider is gone** until the arrangement has it: the ruler shows 120 bpm in 4/4. TypeScript reports the props. In plain JavaScript they are ignored.
+- **Setting it on the arrangement also sets what plays:** MIDI clips and clips on a track in beats move to it. It is refused while something plays or a take is recorded, so make a tempo field unavailable then.
+- **A musical `snap` value works without a `BeatsAndBarsProvider`.** In v18 it did nothing, with a warning. Look at each `snap` value in a view with no such provider: clips snap there now.
+- **An invalid tempo draws 120 bpm in 4/4**, with a development warning, in `MusicalTimeContext` and the `musicalTime` prop. `setMusicalTime()` throws. In v18 an invalid `bpm` drew no beats.
+
+**Find:**
+
+```bash
+grep -rnE "BeatsAndBars(Provider|ContextValue)|useBeatsAndBars|isGridDrawn" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const [bpm, setBpm] = useState(126);
+const arrangement = useCreateArrangement(() => tracks);
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <BeatsAndBarsProvider bpm={bpm} timeSignature={[3, 4]}>
+    <button onClick={() => setBpm(90)}>90 bpm</button>
+    <WaveformEditor />
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+
+// After
+const arrangement = useCreateArrangement(() => tracks, {
+  musicalTime: {
+    tempos: [{ beat: 0, bpm: 126 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+  },
+});
+// Throws while something plays
+const setBpm = (bpm: number) =>
+  arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm }] });
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <BeatsAndBarsProvider>
+    <button onClick={() => setBpm(90)}>90 bpm</button>
+    <WaveformEditor />
+  </BeatsAndBarsProvider>
+</WebAudioProvider>;
+```
+
+To show the tempo, read it with `useMusicalTime(arrangement)`. Under `MediaElementProvider`:
+
+```tsx
+// Before
+<MediaElementProvider track={track}>
+  <BeatsAndBarsProvider bpm={98} timeSignature={[4, 4]}>
+
+// After
+<MediaElementProvider track={track} musicalTime={{ tempos: [{ beat: 0, bpm: 98 }], meters: [] }}>
+  <BeatsAndBarsProvider>
+```
+
+## The tempo changes only while nothing plays
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+`arrangement.setMusicalTime()` and `engine.setTempo()` throw an `Error` for another tempo while something plays, while a play waits to start (the audio context, a count-in) and during a take, until its clip is saved (`await stopRecording()` of `useIntegratedRecording`). Nothing has changed then. In v18 the tempo changed at once: on the Tone.js adapter every clip that sounded jumped to its new place, which skipped or repeated beats and could click; on the native one it fell silent until the next clip began. It may come back once audio can be stretched ([#1384](https://github.com/naomiaro/waveform-playlist/issues/1384)). Tempos and ramps set before Play are played through, and other time signatures are accepted at any time.
+
+At rest the paused or stopped cursor, the place Stop returns to and the selection now keep their beats, as the loop and the clips placed by beats do. In v18 they kept their seconds, so Play after a pause went on from another beat.
+
+**Find:**
+
+```bash
+grep -rnE "setTempo\(|setMusicalTime\(" src
+```
+
+**Replace with:** pause, set the tempo and play again, or make the tempo control unavailable while `isPlaying` or `isStarting` of `useIsPlaying()` is true:
+
+```tsx
+// Before
+engine.setTempo(140);
+
+// After, with pause and play from usePlaybackControls()
+pause();
+engine.setTempo(140);
+await play(); // from the same beat
+```
+
+A paused play of a beat-based annotation still ends on the annotation's beat; an annotation in seconds keeps its seconds. `play()` after a pause in a selection goes on past the selection's end, as before; Space and the Play button play to it. Code that seeks after a tempo change to put the cursor back on its beat goes.
+
+## A tempo is from 1 to 1000 bpm
+
+**Packages:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@dawcore/transport`, `@dawcore/midi`.
+
+A tempo was any finite number above 0. It is now a number from 1 to 1000, the same rule everywhere (core's `isValidTempo()`, and `tempoProblem()` for the reason). `engine.setTempo()` and `new EditorEngine({ bpm })` throw a `RangeError` for one out of range, as they did for 0. So do the new `arrangement.setMusicalTime()` and `createClipFromBeats()`. The native transport throws an `Error`. A tempo out of range in a MIDI file is left out, with a warning, and the rest of the file loads.
+
+**Find:** where a tempo comes from a user or from saved data:
+
+```bash
+grep -rnwE "setTempo|setMusicalTime|createClipFromBeats|bpm|tempo" src
+```
+
+**Replace with:** nothing for tempos in that range. Give a tempo field its limits, and check a number before you set it. Set it when the field is left, not at each key: on the way to 120 a user types 1 and 12, and both are tempos.
+
+```tsx
+import { isValidTempo } from '@waveform-playlist/core';
+
+<input
+  type="number"
+  min={1}
+  max={1000}
+  defaultValue={120}
+  onBlur={(event) => {
+    const bpm = Number(event.target.value);
+    if (isValidTempo(bpm)) engine.setTempo(bpm);
+  }}
+/>;
+```
+
+## Audio clips stay where they are when the tempo changes
+
+**Packages:** `@waveform-playlist/engine`, `@waveform-playlist/browser`, `@waveform-playlist/core`.
+
+`engine.setTempo()` moved every clip, so that it stayed on its beat. Audio clips now keep their place in seconds, and the bar lines move past them. MIDI clips still stay on their beats, as the loop, the selection and the cursor do. The new field `timebase` of a track says which: `'seconds'` or `'beats'`. An audio track without one takes the engine's new option `audioTimebase`, which is `'seconds'` (`'beats'` under a provider with [`timelineAxis={beatsAxis}`](/docs/react/guides/beats-and-bars#even-time-or-even-bars)); a MIDI track is always `'beats'`, and the arrangement refuses one with `'seconds'` (a `TypeError`).
+
+On a track placed by beats only the beats count: `updateTrack` with a clip whose `start` changed and whose `startBeat` did not leaves the clip where it was, with a warning in development. In v18 such a clip went to the new `start`, and back to its beat at the next tempo change. This applies to every MIDI clip, also in an app that never changes the tempo. On a track placed by seconds, `start` places the clip and the `startBeat` beside it is worked out, also when you give another. `moveClip(clipId, delta)`, which moves a clip by `delta` seconds, works on both.
+
+**Find:** tempo changes, clips placed in beats, the tracks you make, and tracks given back with changed clips:
+
+```bash
+grep -rnE --exclude-dir=node_modules "\.setTempo\(|setMusicalTime\(|createClipFromBeats|startBeat|createTrack\(|audioTrack\(|updateTrack\(|\.setTracks\(" src
+```
+
+**Replace with:** nothing, when the audio is to stay. For audio that is to follow the tempo, also clips made with `createClipFromBeats`, which keep their beat only on a track placed by beats:
+
+```tsx
+// Before
+const track = createTrack({ name: 'Drum loop', clips });
+
+// After
+const track = createTrack({ name: 'Drum loop', timebase: 'beats', clips });
+```
+
+With an engine of your own, `new EditorEngine({ adapter, audioTimebase: 'beats' })` keeps all audio on its beats, as before.
+
+For a clip placed by beats that gets another `start`, leave its beat out:
+
+```tsx
+// Before
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((clip) => (clip.id === clipId ? { ...clip, start: 9 } : clip)),
+}));
+
+// After
+arrangement.updateTrack(trackId, (track) => ({
+  ...track,
+  clips: track.clips.map((clip) =>
+    clip.id === clipId ? { ...clip, start: 9, startBeat: undefined } : clip
+  ),
+}));
+```
+
+## Tone.js's Transport runs at the tempos of the arrangement
+
+**Packages:** `@waveform-playlist/playout`, `browser`.
+
+While an engine plays the Tone.js adapter, `Tone.getTransport()` has the arrangement's tempos and its first time signature. What your app schedules on it in beats (`"4n"`, `"2:0:0"`, a `Tone.Loop`) is on the beats of the clips, through a seek, a loop and several tempos. In v18 the Transport stayed at 120 bpm, or at the `bpm` your app gave it. What follows from that:
+
+- **A `bpm` your app writes is put back,** with a warning that names `arrangement.setMusicalTime()`. In v18 it changed your own parts, and moved the clips off their times. The first adapter replaces the one you set before it.
+- **A place your app moves the Transport to during a play is put back too,** with a warning: `position`, `ticks`, `seconds`, a `stop()` with a `start()` right after it, and a `loop` of its own. In v18 what was scheduled on it moved, clips included. Call `engine.seek(time)`, `engine.setLoopRegion(start, end)` and `engine.setLoopEnabled(true)`, or `seekTo` and the loop controls of `WebAudioProvider` and `<daw-editor>`.
+- **`Transport.timeSignature` is the arrangement's,** 4/4 when it has none.
+- **`createToneAdapter({ ppqn: 960 })` sets `Transport.PPQ`** when nothing is on the Transport yet, so `"192i"`, a quarter note until now, is a fifth of one. Without the option the PPQ stays 192. `useToneAdapter` takes `ppqn` too.
+- **A bounded play is heard to its end.** It stopped up to 0.1 s early.
+- `Transport.position` and `Transport.ticks` are the song's. `Transport.seconds` is not, under several tempos: read `engine.getCurrentTime()`.
+
+**Find:**
+
+```bash
+grep -rnE "getTransport\(\)|\bTransport\.|\.bpm\b|\.PPQ|timeSignature|[0-9}]i['\"\`]|createToneAdapter\(" src
+```
+
+**Replace with:** a tempo goes to the arrangement, and a compensation for the Transport's 120 bpm goes away:
+
+```ts
+// Before
+Tone.getTransport().bpm.value = 90;
+engine.setTempo(90);
+
+// After
+arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm: 90 }] });
+```
+
+Make your parts after the adapter, and count the ticks of a part (`"192i"`) in its `ppqn`: [Your own Tone.js parts beside the clips](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
+
+## A `PlayoutAdapter` is told the tempo and is not asked for it
+
+**Packages:** `@waveform-playlist/engine`, `playout`, `@dawcore/transport`.
+
+`setTempo`, `setMeter`, `ticksToSeconds`, `secondsToTicks`, `secondsToTicksExact` and `previewTempo` are gone from the `PlayoutAdapter` interface, from the Tone.js adapter and from `NativePlayoutAdapter`, and so is `Transport.tickToTimeWithTempo()`. The engine converts with the arrangement's tempos.
+
+An adapter of your own needs none of them: its clips and its loop come in seconds, and again when a tempo moves them. One that uses the tempo itself, for a metronome or for MIDI notes, has the new optional method `setMusicalTime(time)`, which hands it every tempo and time signature in beats. The notes of a clip are in beats: `timedNotes(clip, tempoOf(time))` of core gives their seconds. It is called before the tracks of a new engine and before each change, and with `null` when the engine lets go of the adapter.
+
+**Find:** each name by itself. Calls on a `Transport` that no engine plays (`transport.setTempo()`, `setMeter()`) stay.
+
+```bash
+grep -rnw setTempo src
+grep -rnw setMeter src
+grep -rnw ticksToSeconds src
+grep -rnw secondsToTicks src
+grep -rnw secondsToTicksExact src
+grep -rnw previewTempo src
+grep -rnw tickToTimeWithTempo src
+```
+
+**Replace with:**
+
+```ts
+// Before
+adapter.setTempo(140);
+adapter.setMeter(3, 4);
+const seconds = adapter.ticksToSeconds(3840);
+const exact = adapter.secondsToTicksExact(seconds);
+const tick = adapter.secondsToTicks(seconds);
+
+// After
+import { tempoOf } from '@waveform-playlist/core';
+
+engine.setTempo(140);
+arrangement.setMusicalTime({
+  ...arrangement.musicalTime,
+  meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+});
+const tempo = tempoOf(arrangement.musicalTime);
+const seconds = tempo.beatToSeconds(4); // tick 3840 at 960
+const beat = tempo.secondsToBeat(seconds); // not rounded
+```
+
+`previewTempo(bpm, atTick)` and `tickToTimeWithTempo()`: `tempoOf()` with the tempos you want to try. In an adapter of your own:
+
+```ts
+// Before
+setTempo(bpm: number, atTick?: number) {
+  this.metronome.setTempo(bpm, atTick);
+}
+
+// After
+setMusicalTime(time: MusicalTime | null) {
+  if (time) this.metronome.setTempos(time.tempos); // { beat, bpm }, empty: 120 bpm
+}
+```
+
+## `TempoMap` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+`TempoMap` and the types `TempoEntry` and `SetTempoOptions` moved to `@waveform-playlist/core`. `@dawcore/transport` does not export them any more, and `TempoMapInternalToken`, which no public call takes, is gone. The ticks of core's `TempoMap` are plain numbers: where your code needs the transport's `Tick`, write `as Tick`, or use the transport's own `timeToTick()`.
+
+**Find:**
+
+```bash
+grep -rnwE "TempoMap|TempoEntry|SetTempoOptions|TempoMapInternalToken" src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import { TempoMap, type SetTempoOptions } from '@dawcore/transport';
+
+// After
+import { TempoMap, type SetTempoOptions } from '@waveform-playlist/core';
+```
+
+## `TempoInterpolation` is imported from core
+
+**Packages:** `@waveform-playlist/core`, `@dawcore/transport`.
+
+The type moved to `@waveform-playlist/core`, with the new `TempoChange` and `MusicalTime`. `@dawcore/transport` does not export it any more.
+
+**Find:**
+
+```bash
+grep -rnw TempoInterpolation src
+```
+
+**Replace with:**
+
+```ts
+// Before
+import type { TempoInterpolation } from '@dawcore/transport';
+
+// After
+import type { TempoInterpolation } from '@waveform-playlist/core';
+```
+
+## `@waveform-playlist/playout` needs `@waveform-playlist/engine` 16
+
+**Package:** `@waveform-playlist/playout`.
+
+The optional peer range on the engine admits 16 only; it admitted 14 and 15. Engine 15 does not read what the adapter now offers: the `outputLatency` and `roundTripLatency` you give `createToneAdapter()`, the end of a running play that moves, and the MIDI tracks of an export. It ignores them without a word.
+
+**Find:** an app that installs the engine itself (`@waveform-playlist/browser` brings its own):
+
+```bash
+grep -rn --include=package.json --exclude-dir=node_modules '"@waveform-playlist/engine"' .
+```
+
+**Replace with:** the same install for both:
+
+```bash
+npm install @waveform-playlist/playout@^15.0.0 @waveform-playlist/engine@^16.0.0
+```
+
+## An undo after a tempo change brings clips back to their beats
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A tempo change is not an undo step, unless you ask for one ([above](#an-undo-can-wait-until-playback-stops)). An undo, a redo or an aborted transaction after one now puts each clip that is [placed by beats](#audio-clips-stay-where-they-are-when-the-tempo-changes) (MIDI, and audio on a track with `timebase: 'beats'`) on the beat it had, at the tempo there is. Move such a clip away from 2 s at 120 bpm, set 140 bpm and undo: the clip is at about 1.71 s. In v18 it was drawn at 2 s; the native transport played it at 1.71 s, the Tone.js adapter at 2 s. `<daw-editor>` does the same.
+
+**Find:**
+
+```bash
+grep -rnwE "undo|redo|abortTransaction" src
+```
+
+**Replace with:** code of yours that corrects the clips after such an undo goes. For any other there is nothing to replace.
+
+## A split at the playhead during playback is where the playhead is drawn
+
+**Packages:** `@waveform-playlist/browser`.
+
+`splitClipAtPlayhead()` and the S shortcut (`clipSplitting`) split where the playhead is drawn and heard. In v18 they split at the engine's own position, which runs ahead of it during playback: by about 0.1 s with the Tone.js adapter. At rest only the rounding changes: the split is at the exact time of the playhead, not at the start of its pixel ([above](#a-clip-is-split-where-the-playhead-is-calculatesplitpoint-is-removed)).
+
+**Find:** code that moves the split back by that time:
+
+```bash
+grep -rnE "splitClipAtPlayhead|splitClipAt|lookAhead" src
+```
+
+**Replace with:** `splitClipAtPlayhead()` alone. To split at a time of your own, call `splitClipAt(clipId, time)`.
+
+## While nothing plays, `engine.getCurrentTime()` is the engine's own position
+
+**Packages:** `@waveform-playlist/engine`.
+
+At rest `engine.getCurrentTime()` returns where the next `play()` begins. In v18 it read the adapter's transport also at rest, which can be somewhere else: with Tone.js, which has one transport for the page, where another editor plays. `useEngineRefs().getPlaybackTime()` returns the engine's position, so it changes in the same way. `engine.pause()` while nothing plays no longer moves the engine there. During playback nothing changes, and neither does `usePlaybackRefs().currentTimeRef`.
+
+While an app plays the adapter's own transport (`adapter.transport.play()` of the native adapter, `getTransport().start()` of Tone.js), nothing plays for the engine: both give the engine's position, not where that transport is.
+
+**Find:** reads of the position, and code that moves, plays or pauses the adapter's own transport:
+
+```bash
+grep -rnE "getCurrentTime\(|getPlaybackTime|[tT]ransport(\(\))?[^ ]?\.(seek|play|pause|start|seconds|position)" src
+```
+
+**Replace with:** `engine.seek(time)`, which moves the engine and its adapter, and `engine.play()` and `engine.pause()`. Code that goes on playing the transport itself reads its position there: `adapter.transport.getCurrentTime()` of the native adapter, `getTransport().seconds` of Tone.js.
+
+```ts
+// Before
+adapter.transport.seek(5);
+engine.getCurrentTime(); // 5, but engine.play() began where the engine was
+
+// After
+engine.seek(5);
+engine.getCurrentTime(); // 5, and engine.play() begins there
+```
+
+## Pausing or playing the engine yourself pauses or plays the provider
+
+**Package:** `@waveform-playlist/browser`.
+
+`useEngineRefs().playoutRef.current.pause()` and `.play()` now do what the provider's own `pause()` and `play()` do from there. In v18 `isPlaying` stayed `true` after the pause, and `false` after a play while stopped. A `seekTo()` or a `setSelection()` while nothing plays now moves the engine too, so a play of the engine starts at the cursor.
+
+**Find:**
+
+```bash
+grep -rnE "playoutRef" src
+```
+
+**Replace with:** `pause()` and `play()` of `usePlaybackControls()`, and remove code that made up for the old state.
+
+## The time readout and the playing annotation follow what is heard
+
+**Packages:** `@waveform-playlist/browser`.
+
+Under `WebAudioProvider`, `<AudioPosition />` shows the position that is heard, and `playingAnnotationId` changes when it gets to the annotation, as the playhead is drawn. In v18 both followed the engine's own position, which with the Tone.js adapter is about 0.1 s plus the output latency ahead of the sound during playback. Paused and stopped, the readout is as before. Nothing changes under `MediaElementProvider`.
+
+A readout, a meter or a highlight of your own that follows `usePlaybackRefs().currentTimeRef`, `useEngineRefs().getPlaybackTime()` or the `time` of a frame callback still works as in v18 during playback, so with Tone.js it now runs about 0.1 s plus the output latency ahead of the two.
+
+**Find:**
+
+```bash
+grep -rnE "currentTimeRef|getPlaybackTime|registerFrameCallback|getLookAhead" src
+```
+
+**Replace with:** `visualTimeRef`, or the callback's `visualTime`, wherever the position is shown:
+
+```tsx
+// Before
+registerFrameCallback('readout', ({ time }) => {
+  element.textContent = time.toFixed(2);
+});
+
+// After
+registerFrameCallback('readout', ({ visualTime }) => {
+  element.textContent = visualTime.toFixed(2);
+});
+```
+
+Keep `currentTimeRef` for the position you give to `play()` or `seekTo()`. Code that takes only the 0.1 s (`getLookAhead()`) off `currentTimeRef` itself is ahead of the playhead by the output latency: show `visualTimeRef`, or take `getOutputLatency()` off as well, which is right except at a loop's wrap. Take neither off `visualTimeRef`.
+
+## `MediaElementProvider`: new audio clears the selection
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the track's `source` or `waveformData` changes, `selectionStart` and `selectionEnd` go to 0, as the cursor already did. In v18 the range stayed, so it could lie outside the new audio, and Play played that range of the new audio. The same audio in a new player (another `name`, fades, the pitch setting) keeps the selection.
+
+**Find:** a `setSelection` near a change of the `track` prop:
+
+```bash
+grep -rnE "MediaElementProvider|setSelection" src
+```
+
+**Replace with:** nothing to change when the range belongs to the audio. To keep a range for the next audio (two encodings of one recording, for example), set it in an effect of a component below the provider that runs for the new audio:
+
+```tsx
+function KeepRange({ source, start, end }: { source: string; start: number; end: number }) {
+  const { setSelection } = usePlaybackControls();
+  useEffect(() => {
+    if (end > start) setSelection(start, end);
+  }, [setSelection, source, start, end]);
+  return null;
+}
+```
+
+## An annotation edge drag ends when your app changes the times of the dragged annotation
+
+**Packages:** `@waveform-playlist/browser`.
+
+When your app changes `start`, `end`, `startBeat` or `endBeat` of the annotation whose edge is being dragged, the drag ends there. Your app's times stay, and a neighbour the drag had moved goes back to where it was, or, without `preview`, stays where the drag had it when your app's times cover that place. (With `preview` the store still has the neighbour there, and refuses times over it with its `TypeError`, as in v18.) In v18 the drag went on: the next move or the release wrote the drag's times over your app's, and without `preview` Escape wrote the times from the start of the drag. A change to another annotation or to a text does not end a drag, and neither does what the store's `beforeChange` makes of a move.
+
+Under `WebAudioProvider` an engine that leaves during the drag (a new `createAdapter`, the provider unmounting) cancels it, and the edges go back, as with Escape. In v18 a new engine left the drag running, and without `preview` an unmount left the moves in the store.
+
+`<daw-editor>` does the same.
+
+**Find:** code that writes the times of annotations while the user may drag one (a live feed, a timer): `grep -rnE "annotationStore|useAnnotationDragHandlers" src`
+
+**Replace with:** nothing to change. To keep a drag going, leave the times of the dragged annotation alone until the release; to limit where an edge can go, use the store's `beforeChange`.
+
+## A zoom, `editable` switched off, or a hidden view cancels an annotation edge drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+When the zoom changes or the `editable` option is switched off while the edge of an annotation is dragged, or the edge is let go while the page hides its box (`display: none`), the drag is cancelled, as with Escape: every edge it moved goes back, a linked neighbour's too, and the release stores nothing. In v18 the edge jumped away from the pointer at the next move after a zoom, a drag went on in a hidden view and with `editable` off, and all three were stored. A held clip does the same.
+
+**Find:** code that zooms or switches editing off while the pointer may be down (a shortcut, a timer, a resize): `grep -rnE "zoomIn|zoomOut|samplesPerPixel|setAnnotationsEditable|annotationList" src`
+
+**Replace with:** nothing to change. Where the drag must go on, wait for its release first.
+
+## The drag data of an annotation edge has no `annotationIndex`
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationBox`), `@waveform-playlist/browser` (`useAnnotationDragHandlers`).
+
+The data of an edge handle that `AnnotationBox` registers with @dnd-kit is `{ annotationId, edge }`. In v18 it had the annotation's place in the list too, `annotationIndex`, which could be another annotation's by the time of the drag. `useAnnotationDragHandlers` goes by `annotationId` alone, so a handle of your own needs it in its data. The `annotationIndex` prop of `AnnotationBox` stays.
+
+**Find:** a drag handler of yours that reads it. The search also finds the prop and the option of core's `updateAnnotationBoundaries`, which stay:
+
+```bash
+grep -rnw "annotationIndex" src
+```
+
+**Replace with:** a lookup by `annotationId`:
+
+```tsx
+// Before
+const { annotationIndex, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations()[annotationIndex];
+
+// After
+const { annotationId, edge } = event.operation.source.data;
+const annotation = annotationStore.getAnnotations().find((a) => a.id === annotationId);
+```
+
+## `useAnnotationDragHandlers`: a neighbour your app changes during the drag
+
+**Packages:** `@waveform-playlist/browser`.
+
+In v18 an edge drag let go of a neighbour it had moved as soon as your app changed either of its times. Now it lets go of the changed one only:
+
+- When your app sets the `end` of a neighbour whose `start` the drag carries, the `start` stays the drag's and the release lands. In v18 the release could be refused with a warning, because the two annotations overlapped. This holds for the built-in boxes too.
+- Without `preview`, Escape puts such a `start` back, and puts a neighbour your app had moved before the drag reached it back where your app put it. In v18 the first stayed where the drag had it, and the second went to where it was at the start of the drag.
+- When your app gives a neighbour the drag has moved a new id with the store's `rename`, the drag goes on with it. In v18 the release changed nothing in the built-in boxes (the edge went back to where it was), and without `preview` Escape left the neighbour's edge moved.
+- Without `preview`, a `rename` of the dragged annotation cancels the drag, and the edges go back, as with Escape. In v18 the drag ended with the edges moved. With `preview` they were back in v18 too.
+- Without `preview`, when your app removes the dragged annotation, the hook gets another `store` or its component unmounts, a neighbour the drag had moved goes back to where it was, in one write of the store just after that. In v18 it stayed where the drag had it. With `preview` it was back in v18 too.
+
+**Find:** `grep -rnE "useAnnotationDragHandlers|annotationStore" src`
+
+**Replace with:** nothing to change.
+
+## The time inputs keep the focus on Enter, and text that is not a time
+
+**Packages:** `@waveform-playlist/ui-components` (`TimeInput`, `SelectionTimeInputs`), `@waveform-playlist/browser` (`SelectionTimeInputs`).
+
+- **Enter** takes the time and the focus stays in the input; before, the input lost it. As before, that Enter does not submit a form around the input.
+- **Escape** puts back the time the input had; before, it did nothing. An Escape with nothing to put back is left to the page, for example to close a dialog.
+- **Text that is not a time** stays, with `aria-invalid` and a message after the input, until the user changes it, or the value or the format changes. Before, the old time came back and nothing said why.
+- **`onChange` and `onSelectionChange`** are no longer called for an edit that ends on the text that was shown, or on a time that `value` already is. Where `format` rounds, a `1` can stand for 1.4: typing the `1` again changes nothing now, and `1.0` sets exactly 1, as before.
+- The inputs have `autoComplete="off"` and `spellCheck={false}`: the browser offers no earlier times, and does not mark a time as misspelt.
+
+Each input is now in a `<span>` of its own, with its label and, under it, the space of the message. The space is always there, as high as the message needs, so that nothing on the page moves when it appears. In a row, use `align-items: baseline` instead of `center` to keep the inputs level with the buttons beside them.
+
+`className` stays on the input, and the `<span>` is the item of your flex or grid container. CSS for the input needs a change when it reaches it as a direct child (`.toolbar > input`), gives it a width in percent, or places it as an item (`flex: 1`, `align-self`, `order`, `grid-column`): put such rules on the `<span>`, for example `.toolbar > span`.
+
+Give the message your own words with the new prop `notATime`; the default is `Not a time. Write it like 00:01:23.500`, with the example in the format of the input.
+
+**Find:**
+
+```bash
+grep -rnwE "TimeInput|SelectionTimeInputs" src
+```
+
+**Replace with:** nothing, unless your app is translated, your CSS places the inputs, or your code or tests wait for the input to lose focus after Enter, or for the old text after a bad one:
+
+```tsx
+// Before
+<SelectionTimeInputs />
+
+// After
+<SelectionTimeInputs notATime={t('notATime')} />
+```
+
+## Under `mono`, a take's live preview draws the mix of its channels
+
+**Packages:** `@waveform-playlist/browser`.
+
+With `mono` set, the live recording preview of a stereo take draws one row, the mix of its channels (core's new `mixPeaksToMono`), as the take is drawn once recording stops. In v18 it drew the take's first (left) channel, so the waveform changed shape when the take became a clip. `<daw-editor mono>` draws its preview the same way.
+
+**Find:** tests that check a recording preview's peaks with `mono` (the first line), and snapshot files with `mono` in them (the second):
+
+```bash
+grep -rlE --null --include='*.test.*' --include='*.spec.*' "recordingState|useIntegratedRecording|useRecordingSession|WaveformRecordingPreview" src | xargs -0 grep -lw mono
+grep -rlw mono --include='*.snap' src
+```
+
+**Replace with:** nothing to change in the app; a test that expected the first channel expects the mix.
+
+## The shortcuts of an editor go before the annotation keys of that editor only
+
+**Packages:** `@waveform-playlist/core`, `browser`, `annotations`.
+
+The app's own shortcuts (`additionalShortcuts`) and Stop while playing or recording go before the keys of a focused annotation box or list row. In v18 that held for every annotation on the page (for Stop only while playing, not during a take recorded without playback); now it holds for the annotations under the same provider as the `<KeyboardShortcuts>` or `usePlaybackShortcuts()`. With one provider, nothing else changes for `<AnnotationList>` and the boxes drawn under it. With several:
+
+- one editor plays and focus is on a selected annotation of another: Escape deselects the annotation and the first editor goes on playing; the next Escape stops it. In v18 the first Escape stopped the playing editor and the annotation stayed selected;
+- a shortcut of one editor on a key that a focused annotation of another uses (an arrow, Enter) does not run; in v18 it ran in place of the annotation key.
+
+The shortcuts still listen on the whole window for every other key press. A shortcut that should go before the annotation keys of several providers therefore stays in one `<KeyboardShortcuts>` (under two providers it runs twice), and each other provider reserves its key:
+
+```tsx
+import { useEffect } from 'react';
+import { matchesKeyBinding, registerShortcutsFirst } from '@waveform-playlist/core';
+import { KeyboardShortcuts, usePlaybackRefs } from '@waveform-playlist/browser';
+
+const shortcut = { key: 'ArrowDown', action: nextScene };
+
+// Under the first provider
+<KeyboardShortcuts additionalShortcuts={[shortcut]} />;
+
+// Under each other provider: its annotations leave the key alone
+function ReserveShortcut() {
+  const { currentTimeRef } = usePlaybackRefs();
+  useEffect(
+    () => registerShortcutsFirst(currentTimeRef, (event) => matchesKeyBinding(event, shortcut)),
+    [currentTimeRef]
+  );
+  return null;
+}
+```
+
+Core's two functions take the editor as a new first argument, so a call written for v18 must change, and `takenBeforeAnnotationKeys` is now `takenByShortcutsFirst`. The editor is the provider's `usePlaybackRefs().currentTimeRef`, or a `<daw-editor>` element. With `null` nothing is registered, and nothing goes first. TypeScript reports each old call. In plain JavaScript an old `registerShortcutsFirst(takes)` throws nothing and has no effect: the check is never asked. The import of the old name fails.
+
+Also with one provider, three uses change:
+
+- a widget of your own built with `useAnnotationKeyboardControls` outside any provider asks no shortcuts: list their combinations in its `reservedBindings`;
+- `<AnnotationText>` used on its own no longer asks core by itself whether a shortcut takes F2: give it `takesKeyFirst`, as `<AnnotationList>` does;
+- a component of your own given as `AnnotationText` to `AnnotationIntegrationContext` gets `takesKeyFirst` as a prop: one that picks the props it hands to `<AnnotationText>` passes this one on too.
+
+**Find:**
+
+```bash
+grep -rnwE "registerShortcutsFirst|takenBeforeAnnotationKeys|AnnotationText|useAnnotationKeyboardControls" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+useEffect(() => registerShortcutsFirst((event) => event.key === 'F2'), []);
+const taken = takenBeforeAnnotationKeys(event);
+<AnnotationText annotations={annotations} store={store} />;
+
+// After
+const { currentTimeRef } = usePlaybackRefs();
+useEffect(
+  () => registerShortcutsFirst(currentTimeRef, (event) => event.key === 'F2'),
+  [currentTimeRef]
+);
+const taken = takenByShortcutsFirst(currentTimeRef, event);
+<AnnotationText
+  annotations={annotations}
+  store={store}
+  takesKeyFirst={(event) => takenByShortcutsFirst(currentTimeRef, event)}
+/>;
+```
+
+## A seek moves a play that is still waiting; a selection needs two finite times; a drag without a release changes nothing; Ctrl+click on a Mac plays no annotation
+
+**Packages:** `@waveform-playlist/browser`, `annotations`. `<daw-editor>` does the same in each case.
+
+- **`seekTo` and `setSelection` while a play waits** (the first play, for the audio context; any play, for an engine being rebuilt), under `WebAudioProvider`: the play starts at the new place. After a `seekTo` it has no end; a new range is played to its end. Before, the cursor moved and the audio started at the old place (a play waiting for an engine was already moved by `setSelection`, and by `seekTo` when playback was running as the rebuild began).
+- **`setSelection(start, end)`**, under both providers, is ignored with a warning unless both times are finite numbers. Before, a `NaN` was ignored with no warning, `WebAudioProvider` stored an infinite time, and `MediaElementProvider` held one at an end of the audio. A number given as text (an input's `value`) was converted; now it is ignored: pass `Number(value)`.
+- **A click on the waveform while stopped** whose release is a few pixels from the press (under 0.1 s) is a click where it was pressed: the cursor goes there and no range stays selected. Before, the cursor went to the left one of the two places, and a range under 0.1 s could stay highlighted.
+- **A selection drag while a play waits** moves that play with its release, not with each move. Before, a play that started during the drag (an engine rebuilt meanwhile, or the player of `MediaElementProvider` arriving) played the range drawn so far.
+- **A selection drag that ends without a release** (the window loses the focus, the release never reaches the page, the view is removed) changes nothing, under both providers: the selection, the cursor and a paused or waiting play are as they were before the press. Before, while stopped, the range drawn so far stayed the selection, with the cursor at its start.
+- **Ctrl+click on an annotation box or on a row of the annotation list** on a Mac opens the context menu and plays nothing. Before, it also selected and played the annotation in Safari and Firefox.
+
+**Find:**
+
+```bash
+grep -rnE "setSelection\(|seekTo\(" src
+```
+
+**Replace with:** the end of the audio for an infinite end: `setSelection(3, duration)`. `Number(value)` for a time read from an input. A `seekTo` that followed a `play()` and was meant for the cursor alone goes before the `play()`.
+
+## A play that waits is shown: `useIsPlaying()` has `isStarting`
+
+**Packages:** `@waveform-playlist/browser`.
+
+`IsPlayingContextValue` has a new required field, `isStarting` (#1341): a play was asked for and waits, for the audio context (the first play of a page), for a new engine or for the media player. `isPlaying` is false meanwhile, unless the waiting play took the place of one that ran. While a play waits:
+
+- **`<PlayPauseButton>` says Pause and cancels it, `<StopButton>` is available,** and Space and Escape cancel it too, as `pause()` and `stop()` do. Before, the button went on saying Play and Stop was unavailable.
+- **The cursor is at the play's start at once:** `play(3)` shows 3. Before, it showed the old place until the audio began.
+
+**Find:** a value you build for the context, and controls of your own that read `isPlaying`:
+
+```bash
+grep -rnE "IsPlayingContextValue|useIsPlaying" src
+```
+
+**Replace with:** the field in a value you build, and `isPlaying || isStarting` where a control must treat a waiting play as playback:
+
+```tsx
+// Before
+const value: IsPlayingContextValue = { isPlaying: false, canPlay: true };
+
+const { isPlaying } = useIsPlaying();
+<button onClick={() => (isPlaying ? pause() : play())}>{isPlaying ? 'Pause' : 'Play'}</button>;
+
+// After
+const value: IsPlayingContextValue = { isPlaying: false, isStarting: false, canPlay: true };
+
+const { isPlaying, isStarting } = useIsPlaying();
+const pauses = isPlaying || isStarting;
+<button onClick={() => (pauses ? pause() : play())}>{pauses ? 'Pause' : 'Play'}</button>;
+```
+
+## `setCurrentTime` is removed: call `seekTo`
+
+**Packages:** `@waveform-playlist/browser`.
+
+`setCurrentTime(time)` of `useEditorControls()` is gone (#1341). It wrote the cursor and left the playback where it was, so the two disagreed. `seekTo(time)` of `usePlaybackControls()` moves both, also before there is an engine.
+
+**Find:**
+
+```bash
+grep -rnE "setCurrentTime" src
+```
+
+A `setCurrentTime` that is the setter of your own `useState` is not this one.
+
+**Replace with:**
+
+```tsx
+// Before
+const { setCurrentTime } = useEditorControls();
+setCurrentTime(12);
+
+// After
+const { seekTo } = usePlaybackControls();
+seekTo(12);
+```
+
+While stopped or paused both put the cursor there. After `seekTo` a Stop also leaves it there; after `setCurrentTime` it went back to the start of the last play. During playback `seekTo` moves the playback too: it goes on from there.
+
+## Play, pause, stop and seek do the same under both providers and in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser`, `media-element-playout`.
+
+The two providers and `<daw-editor>` now run on one play state (#1341). What an app can notice:
+
+- **`useCurrentTime().currentTime` is where the running play started:** 8 after `play(8)`. Before, a play did not change it.
+- **A Stop, a Pause, a `seekTo` or a `setSelection` the engine throws on** ends the playback, and the error goes to `onPlayRefused`. Before, a Stop or a Pause threw to the caller and `isPlaying` stayed true. Under `WebAudioProvider` a `seekTo` or a `setSelection` refused during playback already went to `onPlayRefused`; at rest it now does too.
+- **A Play after a later engine, or any media player, could not be built** calls `onPlayRefused` and moves the cursor to the time asked for. Before, it did nothing.
+- **The promise of `play()`** resolves when no play waits any more: it has started, was cancelled or was refused, or the provider is unmounted or hidden. A play that takes its place is waited for too. Before, it resolved at once while there was no engine or player. It still never rejects.
+- **A pause of a paused annotation play that was being resumed** keeps the annotation's end: the next Play still stops there.
+- **`play(3, 0)` while stopped** moves the cursor to 3 and plays nothing.
+- **A time that is not finite** given to `play` or `seekTo` is ignored with a warning in the console. Before, it was ignored without one. A play may still have an infinite duration: it has no end. Under `MediaElementProvider` `seekTo(Infinity)` still goes to the end of the audio, and `seekTo(-Infinity)`, which went to 0, is ignored.
+- **A Play from rest no longer calls the adapter's `stop()` first.** Only an adapter of your own, or a fake one in a test, can see this.
+- **`MediaElementProvider` follows a pause and a play made on the audio element itself,** by a media key or by your code on the element: `isPlaying`, the buttons, the cursor and the screen reader messages are as after `pause()` and `play()`. Before, after such a pause the Play/Pause button went on saying "Pause", and a play after the provider's own pause was heard with the button on "Play" and the playhead still. A paused play of an annotation carried on this way keeps the annotation's end, and one inside the selection stops at the selection's end, as with the Play button; from outside the selection it plays on from where the audio is. If the context of the `audioContext` prop is suspended, such a play waits until it has been resumed (before, the audio ran on unheard); a refusal goes to `onPlayRefused`. `<daw-player>` does the same. A `load()` or a new `src` your code gives the element ends what played or was paused, as a new `track.source` does: stopped, at 0, and a screen reader is not told; before, the button went on saying "Pause". The speed shown is the one the element plays at, also when your code sets it on the element (a `load()` puts it back to 1). Code of yours that called `pause()` or `play()` of the provider for this can go.
+- **Under `MediaElementProvider`** a selection drag while stopped seeks the audio element once, at the release, and a `timeupdate` of the element while nothing plays no longer moves `currentTimeRef`.
+
+**Find:**
+
+```bash
+grep -rnE "(play|pause|stop|seekTo|setSelection)\(|onPlayRefused|currentTime|mediaSession" src
+```
+
+**Replace with:** nothing for most apps. Move a `catch` around `stop()` or `pause()` to `onPlayRefused`. Under `MediaElementProvider` a `seekTo()` or a `setSelection()` starts no play: only one made while a play waits, or while the context of the `audioContext` prop is suspended, can be followed by a refusal there. A component that took `currentTime` for the place of the last pause, stop or seek keeps that place itself.
+
+## The clip methods take a clip id, and no track id
+
+**Packages:** `@waveform-playlist/engine`, `browser`.
+
+A clip id is unique across the tracks of an arrangement, so the clip methods find a clip by its id alone, on whichever track holds it. The track id argument is gone from the arrangement's `removeClip`, `moveClip`, `trimClip`, `splitClip`, `getClipBounds` and `constrainTrimDelta`, from the same methods of `EditorEngine` except `removeClip` (which `EditorEngine` does not have), and from `useClipSplitting().splitClipAt`. `addClip(trackId, clip, options?)` keeps its track id: it names where the new clip goes.
+
+| Before                                                            | After                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------- |
+| `arrangement.removeClip(trackId, clipId, options?)`               | `arrangement.removeClip(clipId, options?)`               |
+| `moveClip(trackId, clipId, delta)`                                | `moveClip(clipId, delta)`                                |
+| `trimClip(trackId, clipId, boundary, delta)`                      | `trimClip(clipId, boundary, delta)`                      |
+| `splitClip(trackId, clipId, at)`                                  | `splitClip(clipId, at)`                                  |
+| `getClipBounds(trackId, clipId)`                                  | `getClipBounds(clipId)`                                  |
+| `constrainTrimDelta(trackId, clipId, boundary, delta)`            | `constrainTrimDelta(clipId, boundary, delta)`            |
+| `engine.moveClip(trackId, clipId, delta, skipAdapter?)`           | `engine.moveClip(clipId, delta, skipAdapter?)`           |
+| `engine.trimClip(trackId, clipId, boundary, delta, skipAdapter?)` | `engine.trimClip(clipId, boundary, delta, skipAdapter?)` |
+| `useClipSplitting().splitClipAt(trackId, clipId, splitTime)`      | `splitClipAt(clipId, splitTime)`                         |
+
+An id no track holds changes nothing, as an unknown track id or clip id did: `moveClip`, `trimClip` and `splitClip` warn (the warning names the clip id), `moveClip` and `constrainTrimDelta` return 0, `getClipBounds` returns `null`, `removeClip` does nothing and `splitClipAt` returns `false`.
+
+Called with the old arguments, TypeScript reports each call. In plain JavaScript, `moveClip`, `trimClip` and `splitClip` throw a `TypeError` and change nothing: the clip id lands where the number goes (`moveClip: delta must be a finite number, got the string "…"`). `removeClip`, `getClipBounds`, `constrainTrimDelta` and `splitClipAt` read the track id as the clip id and change nothing, with no warning: `removeClip` does nothing, `getClipBounds` returns `null`, `constrainTrimDelta` returns 0 and `splitClipAt` returns `false`.
+
+`removeClip(clipId, { undoable: false })` also takes the clip out of every saved state on every track: a clip removed for good after a move to another track no longer comes back through Undo or Redo.
+
+**Find:**
+
+```bash
+grep -rnwE "removeClip|moveClip|trimClip|splitClip|getClipBounds|constrainTrimDelta|splitClipAt" src
+```
+
+**Replace with:** drop the track id, the first argument.
+
+```typescript
+// Before
+arrangement.moveClip(track.id, clip.id, 0.5);
+arrangement.removeClip(track.id, clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(track.id, clip.id, 2);
+
+// After
+arrangement.moveClip(clip.id, 0.5);
+arrangement.removeClip(clip.id, { undoable: false });
+const { splitClipAt } = useClipSplitting();
+splitClipAt(clip.id, 2);
+```
+
+## The timeline's scroll area is a region named `Timeline`, and a Tab stop while it has something to scroll
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A focused area has a ring in the theme's `textColor`. The area is one level deeper: a parent of its own holds it and its ring, so find it by `[data-scroll-container]`, not as a child of `[data-waveform-state]` or beside the controls.
+
+A region is a landmark: on a page with several views, each needs its own name, or a screen reader's list of landmarks shows several `Timeline` regions (axe reports `landmark-unique`).
+
+**Find:** pages with more than one view, tests that count Tab stops or read the landmarks, and selectors of the scroll area:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|WaveformRoot|MediaElementWaveformRoot)([ />]|$)|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)|data-scroll-container" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a `<WaveformViewOptions timelineLabel>` around each view of such a page, and, in tests that run in Chromium (on a view whose timeline holds focusable content) or in WebKit, one more Tab stop in the counts.
+
+```tsx
+// Before: two views under one provider, both named Timeline
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <Waveform />
+  <WaveformViewOptions waveHeight={40}>
+    <WaveformRoot>
+      <WaveformTracks />
+      <WaveformPlayhead />
+    </WaveformRoot>
+  </WaveformViewOptions>
+</WebAudioProvider>
+
+// After
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
+  <WaveformViewOptions timelineLabel="Editor">
+    <Waveform />
+  </WaveformViewOptions>
+  <WaveformViewOptions waveHeight={40} timelineLabel="Overview">
+    <WaveformRoot>
+      <WaveformTracks />
+      <WaveformPlayhead />
+    </WaveformRoot>
+  </WaveformViewOptions>
+</WebAudioProvider>
+```
+
+## The providers announce what happened to a screen reader; remove live regions of your own for it
+
+**Packages:** `@waveform-playlist/browser`, `core`, `engine`, `recording`.
+
+`WebAudioProvider` and `MediaElementProvider` now hold two live regions and say what happened that is not where the focus is: an edit that is an undo step, an undo and a redo, audio that has loaded or could not be loaded, Pause, Stop, the end of a play that had an end, a finished or failed export, a recorded take and a recording that failed. A live region your app has for one of these is now read besides it.
+
+Two elements with `aria-live` are in the page, hidden from sight, in a `<div data-announcements>` where the provider is.
+
+**Find:** live regions of your own, and tests that look for one:
+
+```bash
+grep -rnE "aria-live|[rR]ole" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules . | grep -E "aria-live|alert|status"
+```
+
+**Replace with:** the text without the live region, where the provider announces the same. Keep the live region for a message of `useRecording` or `useMicrophoneAccess` used by themselves, for `onPlayRefused` and `onAdapterError`, and for your app's own.
+
+```tsx
+// Before: useIntegratedRecording's error, or ExportWavButton's onExportError
+{
+  error && <p role="alert">{error.message}</p>;
+}
+
+// After: shown here, announced by the provider
+{
+  error && <p>{error.message}</p>;
+}
+```
+
+To say it in another language, in other words or not at all, give the provider `announcementText`; for a message of your own use `useAnnounce()`:
+
+```tsx
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  announcementText={{ exportFinished: () => 'Export fertig', paused: () => '' }}
+>
+```
+
+Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
+## A take that captured nothing sets `error`; the message of a lost microphone is shorter
+
+**Package:** `@waveform-playlist/recording`.
+
+- A take that is stopped before any audio arrived sets the `error` of `useIntegratedRecording` and `useRecording` to `No audio data captured`. In v18 it was dropped with a console warning only, and `stopRecording()` of `useRecording` still resolves `null`. The next start clears it. When the microphone went away during that take, `error` says so instead.
+- The error of a microphone that is unplugged, or whose permission is revoked, is `The microphone was disconnected or its permission was revoked.`, and `startRecording()` with such a stream says `The microphone stream has ended (the device was disconnected or its permission revoked).` Both ended in `Request microphone access again.` in v18. The first is read out by a screen reader now, in the words `<daw-editor>` uses.
+
+**Find:**
+
+```bash
+grep -rnE "Request microphone access again|useIntegratedRecording|useRecording\b" src
+```
+
+**Replace with:** nothing where the code shows `error.message`. If the user should do something about a lost microphone, say it beside the button that does it:
+
+```tsx
+{
+  error && !stream && <p>Press "Enable microphone" to record again.</p>;
+}
+```
+
+## The multitrack view is a group named `Audio editor`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+The outermost element of `<Waveform />`, `<WaveformEditor />` and `<WaveformRoot>` is now a `role="group"` named by their new `aria-label` prop (default `Audio editor`, core's `DEFAULT_EDITOR_LABEL`) or by the element their `aria-labelledby` points at, around the track controls and the timeline's region. `<MediaElementWaveform />` is no group. A hand-built `WaveformFrame` takes the same two props and is a group only with one of them. The canvases of waveforms, piano rolls and spectrograms, and the icons beside the volume slider and in the track menu's button, are hidden from assistive technology, which announced each as an unnamed canvas or image. `<daw-editor>` does the same.
+
+**Find:** pages with more than one multitrack view, tests that look for a group or an image by its role, and CSS or selectors on `[role="group"]`:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|WaveformFrame|WaveformRoot)([ />]|$)|ByRole\(['\"](group|img|image)|\[role=['\"]?group" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+```
+
+**Replace with:** a name of its own for each view of such a page; in a test, the group's name (`getByRole('group', { name: 'Vocals' })`). A selector for the tracks' groups, such as `[role="group"]:has(…)`, now also matches the view around them: take the innermost, `[role="group"] [role="group"]`.
+
+```tsx
+<Waveform aria-label="Podcast" />
+```
+
+## `LoopButton` is a toggle labelled `Loop`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`<LoopButton />` said its state in its text, `Loop On` or `Loop Off`, which also reads as what a press does. The text is now always `Loop`, `aria-pressed` holds the state, and the button is filled while looping is on and outlined while it is off (in forced colours, the system's highlight while on). `children` replace the text. The tooltips `Enable loop` and `Disable loop` are gone.
+
+A `BaseControlButton` of yours with `aria-pressed` gets the same look: outlined while `aria-pressed` is `false`. The outlined state swaps two theme colours: `buttonBackground` is the colour of its word and frame, and `buttonText` its background. A theme whose `buttonBackground` is a gradient cannot colour a word with it.
+
+A class of yours that sets a background and a word colour wins at rest in both states, which then differ by the frame alone (2 px in the word's colour, while the button is off): give the state that is on, or off, colours of its own (`.my-loop[aria-pressed='true']`). Under the pointer the library's hover colours show, the background in both states and the word too while the button is off, and while the button is unavailable its dimmed colours: a class that colours those as well needs rules of more weight (`.my-loop.my-loop:hover:not([aria-disabled='true'])`). In forced colours the button that is on keeps the system's highlight (its grey while unavailable), whatever your class sets.
+
+**Find:** text queries for the old labels, loop buttons of your own that copied them, and `BaseControlButton` with `aria-pressed`:
+
+```bash
+grep -rnE "Loop (On|Off)|(Enable|Disable) loop|LoopButton|BaseControlButton" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** a query by name and state in a test, and the constant label with `aria-pressed` on a button of your own. With a gradient in `buttonBackground`, give the button a class that sets its `color` and `background` while `aria-pressed` is `false`, or use a plain colour in the theme.
+
+```tsx
+// Before
+await page.getByRole('button', { name: 'Loop Off' }).click();
+<button onClick={toggleLoop}>{isLoopEnabled ? 'Loop On' : 'Loop Off'}</button>;
+
+// After
+await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).click();
+<button onClick={toggleLoop} aria-pressed={isLoopEnabled}>
+  Loop
+</button>;
+```
+
+## Controls have a focus ring in the text colour, and an unavailable button is dimmed through its colours
+
+**Packages:** `@waveform-playlist/ui-components`, `annotations`, `browser`, `spectrogram`.
+
+Buttons, sliders, selects, checkboxes, text inputs, clips, annotation boxes and the timeline have a ring 3 px wide in the theme's `textColor` on keyboard focus. In v18 most of the controls drew a faint shadow, and an annotation box a ring in `annotationLabelColor`; that key colours the label only. The id and text fields of the annotation list had a 2 px ring in `annotationTextItemActiveColor`; that key now colours the active row only. Check that your `textColor` is at least 3:1 against what is around the controls.
+
+A button with `aria-disabled="true"` keeps an `opacity` of 1 and is dimmed through its colours, a track button to 30 % and a transport button to 40 %. What you pass into one as children (an icon, an image) and the icon of a reorder button are dimmed by an opacity of their own.
+
+A theme key given as `undefined` or `null` keeps the default theme's value.
+
+**Find:** themes that set the ring, and tests that read the opacity:
+
+```bash
+grep -rnE "aria-disabled|annotationLabelColor|annotationTextItemActiveColor|toHaveCSS\(['\"]opacity" src
+```
+
+**Replace with:** a `:focus-visible` rule of your own for a ring in another colour. In tests, read the button's `color`, not its `opacity`.
+
+## In forced colours your own colours no longer hide the state of a control
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. In v18 only the select and the sliders did, and a class of yours won over their colours. The library's forced colours for these states are now `!important`, the focus ring included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
+
+**Find:** CSS and styled components of yours that colour these controls:
+
+```bash
+grep -rnE "forced-colors|aria-(pressed|disabled)|slider-thumb|range-(thumb|track)|styled\((Base(Button|ControlButton|Select|SelectSmall|Slider)|Button|Slider)\)" --include='*.css' --include='*.scss' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing. A rule of your own inside `@media (forced-colors: active)` needs `!important` and more weight than the library's (`.my-mute.my-mute.my-mute[aria-pressed='true']`): use system colours there.
+
+## An annotation's edge handles are 24 px wide, and a click on one selects the annotation
+
+**Packages:** `@waveform-playlist/annotations`, `browser`.
+
+The pointer target at each end of an editable annotation box is 24 px wide (WCAG 2.5.8; it was 8 px). In a box under 72 px wide the handles shrink so that 24 px stay between them, to 8 px at 40 px; under 40 px the part between them shrinks too, and under 16 px each handle is half the box. The look is unchanged: the bar and the background under the pointer are drawn in the 8 px at the box's edge. Since the handles lie over more of the box, a click on one that drags nothing is a click on the box: it selects and plays the annotation, and `AnnotationBox` calls `onClick`. It did nothing before. `<daw-editor>` does the same.
+
+**Find:** boxes of your own around `AnnotationBox`, and tests that press a handle:
+
+```bash
+grep -rnE "\bAnnotationBox\b|data-edge|annotation-boundary-(start|end)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing, unless your `onClick` does more than select: it now also runs for a click on an edge.
+
+## Clips are a list with a selected clip: the header is no longer a button
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+While clips can be dragged (`ClipInteractionProvider`, or `ClipInteractionOptions enabled`), the clips of a view are one list for the keyboard and for a screen reader (#1113): the tracks area is a `listbox` named `Clips`, each track a `group`, each clip an `option` named after the clip and its times. In v18 each clip's header was a button that did nothing, and a clip could be moved and trimmed only by a drag. The [Editing Clips guide](/docs/react/guides/editing-clips) has the keys and the panel. What your app can observe:
+
+- **One Tab stop for all the clips**, on the clip's box (`[data-clip-option]`), not one on each header. The arrow keys go from clip to clip. A press on a header or a trim handle gives the focus to the clip's box.
+- **A click on a clip selects the clip** and its track, and draws a line around it in the new theme key `selectedClipIndicatorColor` (left out: `selectedTrackIndicatorColor`; `transparent` for none). `useSelectedClipId()` reads it, `useEditorControls().setSelectedClipId` sets it.
+- **`<WaveformEditor>` draws the panel `<ClipControls />` below the tracks** while clips can be dragged. A view of your own places it.
+- **Keys that act on a focused clip:** the arrows, Home, End, `[` `]` `{` `}`, Delete, Backspace, and Escape while an edit key is held. `additionalShortcuts` of `<KeyboardShortcuts>` go first, and so does its Escape for Stop while playing or recording; `shortcuts` on `ClipInteractionProvider` gives an action another key. A key the clip uses does not reach an `onKeyDown` around the view, or a listener of yours on `document` or `window`. A listener in the capture phase gets it first, before `defaultPrevented` is set, and so does one added with `addEventListener` to an element around the view: let it leave alone a key whose target is a clip (`event.target.closest('[data-clip-option]')`).
+- **ui-components' `ClipHeader` has no role and no Tab stop.** A view you build on ui-components' `Clip` directly passes the new `option` prop (`{ label, isSelected, tabIndex }`) and handles the focus and the keys, or takes `<WaveformTracks>`, which does.
+- **The header's text starts 10 px from the clip's edge** (it was 8 px), and the library's buttons have an edge in forced colours.
+
+**Find:** tests and CSS that find a clip by its button or count Tab stops, a panel of your own for the clip, and listeners for the keys above:
+
+```bash
+grep -rnE "WaveformEditor|<Clip\b|ClipHeader|ClipInteraction(Provider|Options)|data-clip-id|data-clip-container|ByRole\(.button|\.tab\(|\.keyboard\(|keyboard\.press\(|[kK]ey[dD]own" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.css' --exclude-dir=node_modules .
+```
+
+**Replace with:** `getByRole('option', { name: /^Kick/ })` for the clip, and one Tab stop for all clips. To keep `<WaveformEditor>`'s view without the panel, write its composition yourself; your view then needs another way to move and trim that is not a drag:
+
+```tsx
+// Before: a view of your own, with a drag as the only way to edit
+<ClipInteractionProvider snap="smart">
+  <WaveformRoot>…</WaveformRoot>
+</ClipInteractionProvider>
+
+// After
+<ClipInteractionProvider snap="smart">
+  <WaveformRoot>…</WaveformRoot>
+  <ClipControls />
+</ClipInteractionProvider>
+```
+
+## Clip parts carry no dnd-kit attributes, and the trim handles are for the pointer only
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+`ClipInteractionProvider` and `<WaveformAnnotationBoxes>` leave dnd-kit's `Accessibility` plugin out of their drag providers, the clip parts and the track reorder grip register with dnd-kit only under a `DragDropProvider` (with none, they registered with dnd-kit's default manager, which keeps every plugin), and the clip parts write their own attributes (#1112). No sensor drags with the keyboard, and the plugin described keyboard dragging on every part.
+
+| Part                                         | Before                                                                                                                                                                                                                                        | Now                                                                                                                                                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A clip's draggable header (`[data-clip-id]`) | `role="button"`, `tabindex="0"`, `aria-roledescription="draggable"`, `aria-pressed="false"`, `aria-grabbed`, `aria-disabled="false"`, `aria-describedby` (instructions)                                                                       | `role="none"`, `tabindex="-1"`, `aria-hidden="true"`, empty `aria-roledescription` and `aria-describedby`: for the pointer only. The clip's box is what has the focus (above) |
+| A trim handle (`[data-boundary-edge]`)       | a Tab stop and a nameless `button`, with the same dnd-kit attributes; a press focused it                                                                                                                                                      | the same as the header                                                                                                                                                        |
+| The clip container (`[data-clip-container]`) | `tabindex="-1"`; and `role="button"`, `aria-disabled="true"`, `aria-roledescription="draggable"`, … when its header did not drag (clip interaction off), it had no header, or it was drawn while loading; a press on such a header focused it | an `option` while clips can be dragged (above); else no role, no `tabindex` and no dnd-kit attribute. A press on a header that does not drag is the timeline's (below)        |
+| The track reorder grip                       | `aria-roledescription="draggable"`, `aria-pressed`, `aria-grabbed`, `aria-describedby`                                                                                                                                                        | a native `button` named `Drag to reorder track <name>`, with none of them                                                                                                     |
+
+A clip header that does not drag is part of the timeline, as on `<daw-editor>`. With clip interaction off, or on a clip still loading, a click on it moves the playhead and selects the track, a drag from it draws a selection, and focus goes to the timeline, as for a press on the clip body; it did none of these and focused the clip, because the check for "this press starts a drag" read dnd-kit's attributes, which the clip's container had in those cases. On the take being recorded, a click on its header moves the playhead and selects the track, and focus goes to the timeline; it reached no handler and focused the clip. A custom view on ui-components' `WaveformFrame` gets this through its `onTracksMouseDown` and `onTracksClick`: a press that starts on such a header reaches them, with the tracks area as `currentTarget`.
+
+**Find:** tests, CSS and markup that select the parts by dnd-kit's attributes or by `role="button"`, tests that count Tab stops or buttons, and a `DragDropProvider` of your own:
+
+```bash
+grep -rnE "aria-roledescription|aria-grabbed|aria-pressed|aria-describedby|DragDropProvider|role=.button.|keyboard\.press\(.(Shift\+)?Tab.\)|\.tab\(|getAllByRole\(.button." --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.mjs' --include='*.cjs' --include='*.css' --include='*.scss' --include='*.html' --exclude-dir=node_modules .
+```
+
+**Replace with:** the data attributes (`[data-clip-id]:not([data-boundary-edge])` for the draggable header, `[data-boundary-edge]` for a trim handle, `[data-clip-container]`), and in a test that counts Tab stops, one stop for all the clips instead of three for each. With your own `DragDropProvider`, leave the plugin out as the [custom drag setup guide](/docs/react/guides/custom-drag-setup) does; it otherwise still puts its attributes on the parts:
+
+```tsx
+import { Accessibility } from '@dnd-kit/dom';
+
+// Before
+<DragDropProvider sensors={sensors} onDragStart={onDragStart} /* … */>
+
+// After
+<DragDropProvider
+  sensors={sensors}
+  plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)}
+  onDragStart={onDragStart} /* … */
+>
+```
+
+## A fade whose `type` is not a fade curve type is refused
+
+**Packages:** `@waveform-playlist/engine`, `media-element-playout`, `browser`.
+
+A clip's `fadeIn` or `fadeOut` whose `type` is not one of `linear`, `logarithmic`, `sCurve` and `exponential` (core's new `FADE_TYPES`) is refused, as a fade whose `duration` is not a number is. Before, any value entered (`'bogus'`, `''`, a misspelt `'scurve'`) and the fade played linear. The arrangement (`useCreateArrangement`, and `setTracks`, `addTrack`, `addClip` and `updateTrack` on it) throws a `TypeError` for a loaded clip with one, `Track "A", clip "c1": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "scurve"`, before anything changes; a loading clip with one stays a loading clip when its audio arrives, with that reason. A `type` that is `undefined` or `null` is not given, and plays the default curve ([the next entry](#a-fade-with-no-type-plays-logarithmic-as-it-is-drawn)). `MediaElementProvider` (its `MediaElementTrack`) does not play such a fade, with a warning (`media element track "Track": fadeIn.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus" — the fade is not played`), where it played it linear; a fade whose `duration` is not a finite number of 0 or more is not played either, now with a warning too (`fadeIn.duration must be a finite number >= 0, got NaN — the fade is not played`), where it was dropped silently. Its view does not draw such a fade: in v18 it drew one whose `type` was not a curve type, or whose `duration` was a numeric string (one whose `duration` was `NaN`, below 0 or `Infinity` drew nothing then either). Core's `fadeProblem(fade, label)` is the rule all of these use: call it to check a fade before you pass it. TypeScript already refused these values (`FadeType`); this reaches fades built from JSON or plain JavaScript.
+
+**Find:** fades built from data a user or a file gives (an object literal, a shorthand property, JSON):
+
+```bash
+grep -rnwE "fade(In|Out)" src
+```
+
+**Replace with:** a type checked with core's `isFadeType` before the fade is built.
+
+```ts
+import { isFadeType } from '@waveform-playlist/core';
+
+// Before
+const fadeIn = { duration: saved.fadeInSeconds, type: saved.fadeInCurve };
+
+// After
+const fadeIn = {
+  duration: saved.fadeInSeconds,
+  ...(isFadeType(saved.fadeInCurve) && { type: saved.fadeInCurve }),
+};
+```
+
+## A fade with no `type` plays logarithmic, as it is drawn
+
+**Packages:** `@waveform-playlist/core`, `playout`, `media-element-playout`, `browser`.
+
+A clip fade whose `type` is `undefined` or `null` now plays and exports with a logarithmic curve, the curve the waveform view draws for it. In v18 it was drawn logarithmic and played and exported linear. The default is one constant, core's new `DEFAULT_FADE_TYPE` (`'logarithmic'`), read by the Tone.js adapter (`useToneAdapter`), `MediaElementProvider`, `useExportWav`, `<daw-editor>` and the view's `FadeOverlay`. Core's own functions follow it: `scheduleClipFades` and `scheduleLiveClipFades` schedule an untyped fade with it, `applyFadeIn` and `applyFadeOut` default their `type` to it, and `generateCurve` falls back to it for a value that is not a curve type (all were linear). A fade with a `type` sounds as before, but for its ends: core's logarithmic and sCurve curves (`logarithmicCurve`, `sCurveCurve`, `generateCurve`) now put their points at `i / (length - 1)`, so a fade-in ends at exactly the clip's gain and a fade-out at exactly 0 (a logarithmic fade-in ended 0.0003 dB low), far below hearing. `exponentialCurve` and `generateCurve('exponential')`, which no player used, now return the ramp an exponential fade plays, from 0.001 to 1, instead of `exp(2x - 1) / e` (which started at 0.135). The view now draws every type with core's new `fadeGainAt`, the curve the players schedule: a logarithmic fade's drawing moves by up to 1.1% of its height, and an exponential one is drawn as the played ramp from 0.001 rather than as `x²`, at the clip's gain (the tracks part passes it to `Clip`'s new `gain` prop; a hand-built view passes it to `Clip` or `FadeOverlay`), since the ramp starts at 0.001 whatever the gain and is a line at a gain at or below 0.001.
+
+**Find:** fades without a `type`. The first command lists one-line literals with no `type` on the line; a line that holds a typed and an untyped fade, a literal over several lines, a fade built in code and the `applyFade*` calls with three arguments come from the second, broad command, read by hand:
+
+```bash
+grep -rnE "fade(In|Out)\??: *\{[^}]*\}" src | grep -vw type
+grep -rnwE "fade(In|Out)|applyFade(In|Out)|generateCurve" src
+```
+
+**Replace with:** nothing, to take the new sound (it matches the drawing); or `type: 'linear'` to keep the old one, which the view then draws linear too.
+
+```ts
+// Before: played linear, drawn logarithmic
+const clip = createClipFromSeconds({ audioBuffer, start: 0, fadeIn: { duration: 0.5 } });
+applyFadeOut(gain.gain, start, 1);
+
+// After: keeps the linear sound
+const clip = createClipFromSeconds({
+  audioBuffer,
+  start: 0,
+  fadeIn: { duration: 0.5, type: 'linear' },
+});
+applyFadeOut(gain.gain, start, 1, 'linear');
+```
+
+## A WAV export has two channels, also when every track is mono
+
+**Packages:** `@waveform-playlist/browser`, `core`.
+
+`exportWav()` and `<ExportWavButton>` now write two channels unless you ask for one with the new `channels` option, for the mix and for one track (`trackId`). In v18 the file had one channel when every audible track was mono (the mono pan law and mono clips). One channel is the mix of both sides, (left + right) / 2, so the built-in Tremolo on a centred mono track came out as a fixed gain and a panned track lost its place. The file of an all-mono project is now twice as large. A centred mono track has the same level as before on each side, and a panned one has the level of live playback. An export that had two channels does not change.
+
+A `channels` that is not `1` or `2` rejects the export with a `TypeError`.
+
+**Find:** exports of mono tracks whose file is uploaded, measured or read by code that expects one channel:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton" src
+```
+
+**Replace with:** nothing, to take the stereo file; or `channels: 1` for a file of one channel. It mixes stereo tracks down too.
+
+```tsx
+// Before: one channel when every audible track is mono
+await exportWav(tracks, trackStates, { filename: 'voice' });
+<ExportWavButton filename="voice" />;
+
+// After: one channel, whatever the tracks are
+await exportWav(tracks, trackStates, { filename: 'voice', channels: 1 });
+<ExportWavButton filename="voice" channels={1} />;
+```
+
+`trackChannelCount` and its type `TrackChannelSource`, which only this export's old rule read, are removed from `@waveform-playlist/core`.
+
+**Find:**
+
+```bash
+grep -rnwE "trackChannelCount|TrackChannelSource" src
+```
+
+**Replace with:** the count from the clips' buffers.
+
+```ts
+// Before
+const channels = trackChannelCount(track);
+
+// After
+const channels = Math.max(1, ...track.clips.map((clip) => clip.audioBuffer?.numberOfChannels ?? 1));
+```
+
+## A WAV export runs on until its effects are quiet, and ends with the last clip without them
+
+**Package:** `@waveform-playlist/browser`.
+
+A file made by `exportWav()` or `<ExportWavButton>` ended 0.1 s after the last clip, and cut off a reverb or delay that was still ringing. Now:
+
+- **With an effect that is heard** (on the master chain or on an audible track, and not bypassed) the file runs on until the output is quiet, about -90 dBFS, at most 60 s after the last clip. An effect that still sounds then ends there, with a 10 ms fade. The export renders 60 s more than the content and cuts off what is not needed: most of the time of a short project's export, and more memory for a long one.
+- **Without effects** the file ends exactly at the end of the last clip, or of the last MIDI note still fading out. The 0.1 s of silence is gone.
+- **One track's file** (`trackId`) is as long as the mix, tail included. To know that length its export also renders the tracks of the mix that can ring on, so it takes longer. `createOfflineTrackEffects` is called for every track in every export; v18 called it only for the tracks it rendered.
+- **A new `duration`** (`exportWav()`'s options, a prop of `<ExportWavButton>`) is the file's length exactly. To export every track, export the mix first and pass its `duration` for each: equal lengths, and the mix is measured once ([One File per Track](./api/hooks.md#one-file-per-track)).
+- **The chains of the effects hooks** are rendered as they are when the export starts. In v18 an export that waited for another one read them when its own render began.
+- **Tone's `Reverb` is in every export** through the functions of `useDynamicEffects()` and `useTrackDynamicEffects()`. It makes its impulse response asynchronously, and the export of a short project started without it, so the file had no reverb. An `effectsFunction` of your own still has to wait for it: `await reverb.ready`.
+- `ExportResult.duration` is the length of `audioBuffer`, the tail included.
+- **Tracks without any clip** reject with `No clips to export`. Before, the file was 0.1 s of silence. `<ExportWavButton>` is available while the first clips load, so a press then goes to `onExportError`. With a `duration` they are exported, as silence.
+- **The type `WamEffectInstance`** (`@waveform-playlist/browser/tone`) has the new member `captureForExport()`, which gives the plugin with the settings it has now. `createWamEffectInstance()` sets it; code that builds the object itself adds it.
+
+**Find:** code that works out an exported file's length from the timeline:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|duration \+ 0?\.1" src
+```
+
+**Replace with:** the length the export returns. `<ExportWavButton>`'s `onExportComplete` gets only the file: call `useExportWav()` from a button of your own to have the length.
+
+```tsx
+// Before
+const seconds = duration + 0.1;
+
+// After
+const { duration: seconds } = await exportWav(tracks, trackStates, options);
+```
+
+## WAV export renders MIDI tracks
+
+**Packages:** `@waveform-playlist/browser` (`@waveform-playlist/browser/tone`), `@waveform-playlist/engine`, `@waveform-playlist/playout`.
+
+`exportWav()` and `<ExportWavButton>` left MIDI tracks out of the file. They now render them, with the voices that play them: the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths. The file ends when the last note has faded out, which can be after the last clip. The playout adapter makes the audio, through the new optional `prepareMidiRender(track)` of the engine's `PlayoutAdapter`. The Tone.js adapter has it; `NativePlayoutAdapter` plays no MIDI and has none. With an adapter that has none, and where there is no adapter (`useExportWav()` outside `WebAudioProvider`, or inside `MediaElementProvider`), MIDI tracks are still left out, with one warning in the console for each track (v18 warned for each clip).
+
+**Find:** exports, and adapters of your own that play MIDI:
+
+```bash
+grep -rnE "\bexportWav\b|useExportWav|ExportWavButton|PlayoutAdapter\b" src
+```
+
+**Replace with:** nothing, on the Tone.js adapter. To export without the MIDI tracks, mute them for the export:
+
+```tsx
+// Before
+await exportWav(tracks, trackStates);
+
+// After: the file has no MIDI
+const withoutMidi = trackStates.map((state, i) =>
+  tracks[i].kind === 'midi' ? { ...state, muted: true } : state
+);
+await exportWav(tracks, withoutMidi);
+```
+
+A muted track still counts for the length of the file, as every track does. Do not leave the MIDI tracks out of `tracks` instead: the file would then end with the last audio clip, and a session with MIDI alone would be refused with "No tracks to export".
+
+An adapter of your own renders MIDI once it has [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter).
+
+## MIDI drums sound shorter
+
+**Package:** `@waveform-playlist/playout`.
+
+The kick, tom and cymbal voices of the Tone.js adapter play with their own settings, in playback and in a WAV export. In v18 they played with Tone's defaults.
+
+| Voice     | Setting                      | v18               | Now                     |
+| --------- | ---------------------------- | ----------------- | ----------------------- |
+| Cymbal    | decay                        | 1.4 s             | 0.3 s                   |
+| Cymbal    | release                      | 0.2 s             | 0.1 s                   |
+| Kick, tom | release                      | 1.4 s             | 0.1 s                   |
+| Kick, tom | where the pitch sweep starts | 10 times the note | 6 times (kick), 4 (tom) |
+| Tom       | decay                        | 0.4 s             | 0.3 s                   |
+| Tom       | length of the pitch sweep    | 0.05 s            | 0.08 s                  |
+
+Tracks played with a SoundFont are unchanged.
+
+**Replace with:** nothing. For other drum sounds, use a SoundFont.
+
+## A soloed track with nothing to play silences the others
+
+**Package:** `@waveform-playlist/playout`.
+
+When the last clip of a soloed track is removed, the other tracks stay silent until its Solo is off. In v18 they sounded with the Tone.js adapter, while the Solo button was still on.
+
+**Replace with:** nothing. An app that counts on the old behaviour turns the solo off when it removes the clip.
+
+## Fades are drawn with a line along the curve, and at the lengths they play
+
+**Packages:** `@waveform-playlist/ui-components` (through `<WaveformFades />` in `@waveform-playlist/browser`).
+
+Each fade drawn by `<WaveformFades />` now has a 1 px line along its curve, beside the see-through fill, also outside forced colours: the fill alone is under 3:1 against the waveform it covers. The line is the theme's new optional `fadeCurveColor`, and without it the theme's `clipBoundaryColor` (new in this release too: the trim handle's line, black in `defaultTheme` and `#b44709` in `darkTheme`). A clip whose fades together run longer than the clip draws them shortened in proportion, the lengths the players play; in v18 the two overlays overlapped. `FadeOverlay` draws a fade-out's path left to right as shown, with no CSS mirror (`transform: scaleX(-1)`).
+
+**Find:** a custom theme (its `fadeOverlayColor`), and CSS or tests that read the fade's `<svg>` transform or its path data.
+
+```bash
+grep -rnwE "fadeOverlayColor|scaleX|data-fade-curve|data-fade-area" src
+```
+
+**Replace with:** nothing, to take the line in the trim handle's colour; or `fadeCurveColor` for a line of its own colour, 3:1 against what a clip draws below the curve (the waveform, its played part, the piano roll).
+
+```ts
+// Before: the fade had no line outside forced colours
+const theme = { ...darkTheme, fadeOverlayColor: 'rgba(255, 136, 0, 0.4)' };
+
+// After: the fades get a line of their own colour
+const theme = {
+  ...darkTheme,
+  fadeOverlayColor: 'rgba(255, 136, 0, 0.4)',
+  fadeCurveColor: '#ffcc00',
+};
+```
+
+## The track controls are 24 px targets, and their rows have no margin
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.5.8; core's `MIN_TARGET_SIZE`):
+
+| Control                                                  | Before                    | Now                 |
+| -------------------------------------------------------- | ------------------------- | ------------------- |
+| `Button` (`<TrackMuteButton />`, `<TrackSoloButton />`)  | 22 px high                | 24 px high or more  |
+| `CloseButton` (`<TrackRemoveButton>`)                    | 20 × 16 px                | 24 × 24 px          |
+| `TrackMenu`'s button (`<TrackMenuButton />`)             | 24 × 20 px                | 24 × 24 px          |
+| `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
+| `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
+
+The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges: the sliders are 124 px wide in a 200 px panel, where they were 148 px and their row stuck out of the panel by about 15 px on each side. The focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
+
+**Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
+
+```bash
+grep -rnwE "ButtonGroup|SliderWrapper|Slider|ReorderRail|CloseButton|TrackMenu|TrackMenuButton|TrackMuteButton|TrackSoloButton|TrackVolumeSlider|TrackPanSlider|TrackReorderGrip|TrackRemoveButton" src
+```
+
+**Replace with:** in a panel of your own, add the space you want between the rows (`<ButtonGroup style={{ marginBottom: '0.3rem' }}>`), check that the rows fit the track's height, and give `ReorderRail` 24 × 72 px. A `background` you set on the slider's input colours its whole 24 px box: theme the line with `sliderTrackColor`. The default panel is in the next entry.
+
+## A track is 100 px high by default, and the default panel leaves out a slider that does not fit
+
+**Packages:** `@waveform-playlist/core`, `ui-components`, `browser`.
+
+`waveHeight`, the height of one channel, is 100 px when you give none (core's `DEFAULT_WAVE_HEIGHT`). It was 80. This holds for both providers and for ui-components' `Channel` and `WaveformViewInfoContext`.
+
+The default panel (`<DefaultTrackControls />`, which `<WaveformTrackControls />` draws without children) is a row with the name, the buttons and the two sliders, and needs a track 98 px high for all of it. In v18 a lower track squeezed the row with the name, then cut the panel at the bottom. Now the panel leaves out what has no room, at the same heights as `<daw-editor>` (core's `trackSliderMinHeights`), and the name and the buttons stay whole:
+
+| Height of the track | The default panel draws               |
+| ------------------- | ------------------------------------- |
+| 98 px or more       | the name, the buttons, volume and pan |
+| 74 to 97 px         | the name, the buttons and volume      |
+| 50 to 73 px         | the name and the buttons              |
+
+The height of a track is `waveHeight` times its channels, plus 24 px with `<WaveformClipHeaders />`. Buttons that grow with the page's text size need more. The children of `<DefaultTrackControls>` need their own height as well: at 100 px a child takes the place of the pan slider. A slider that has the focus, or is being dragged, stays until that ends. A slider that is left out is not in the page: the track's volume and pan keep their values, and the mixer actions still change them.
+
+The panel is as high as its track, so an app that sets a lower height, or adds a control of its own, sizes or designs its controls for that height, with [a panel of its own](/docs/react/guides/track-management#composing-a-panel-from-the-pieces).
+
+**Find:** a view that gives no height, a lower one, a layout that counts 80 px, and a child in the default panel:
+
+```bash
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformRoot|MediaElementWaveformRoot|Channel)\b|waveHeight|DEFAULT_WAVE_HEIGHT|WaveformViewInfo|<DefaultTrackControls>" src
+```
+
+**Replace with:** nothing to take the new height. To keep the old one, give it; the default panel then draws no pan slider for a mono track without clip headers:
+
+```tsx
+<WaveformViewOptions waveHeight={80}>
+  <WaveformEditor />
+</WaveformViewOptions>
+```
+
+With a child in the default panel, add the child's height (`waveHeight={124}` for a button 24 px high) to keep both sliders. A panel you compose from the pieces leaves nothing out: give its tracks the height its rows need.
+
+## A clip header is 24 px high, and a row with headers is 2 px higher
+
+**Packages:** `@waveform-playlist/core`, `ui-components`, `browser`.
+
+The header of a clip moves the clip, so it is a pointer target: 24 px high, its 1 px line included (WCAG 2.5.8). It was 22 px. ui-components' `CLIP_HEADER_HEIGHT` keeps its name and has the new value, core's `DEFAULT_CLIP_HEADER_HEIGHT`, which `<daw-editor>` uses too. The waveform keeps its height, so each row of a view with `<WaveformClipHeaders />` is 2 px higher, its controls with it. On a page without a `box-sizing: border-box` rule the line was drawn below the 22 px and moved the waveform down 1 px, out of its row; it no longer does. Under a timescale the track controls were drawn 1 px lower than their rows; they now start with them, and the whole view is 1 px less high.
+
+**Find:** a view with headers, the constant, and layouts, tests or screenshots that count 22 px:
+
+```bash
+grep -rnE "WaveformClipHeaders|CLIP_HEADER_HEIGHT|hasClipHeaders|showHeader" src
+```
+
+**Replace with:** nothing to take the new height. In a height of your own (a container as high as the rows) use the constant, or 24 for 22. For rows as high as before, take 2 px from `waveHeight`.
+
+## The built-in themes have new colours, and a trim handle draws a solid line
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+A clip's trim handle was a see-through white, invisible on `defaultTheme`. It draws a solid line now, 2 px under the pointer and 4 px while dragged, in the new optional theme key `clipBoundaryColor`. The colours below changed so that this line, and a slider's track, are 3:1 against what is next to them (the piano roll's are in the next entry):
+
+| Key                                 | Theme          | v18                      | Now                      |
+| ----------------------------------- | -------------- | ------------------------ | ------------------------ |
+| `selectedWaveFillColor`             | `defaultTheme` | `#00b4d8`                | `#00a1c1`                |
+| `sliderTrackColor`                  | `defaultTheme` | `#ddd`                   | `#767676`                |
+| `waveOutlineColor`                  | `darkTheme`    | `#c49a6c`                | `#ffb15e`                |
+| `waveFillColor`                     | `darkTheme`    | `#1a1612`                | `#000000`                |
+| `waveProgressColor`                 | `darkTheme`    | `rgba(100, 70, 40, 0.6)` | `rgba(100, 70, 40, 0.4)` |
+| `selectedWaveOutlineColor`          | `darkTheme`    | `#e8c090`                | `#ffdca8`                |
+| `selectedWaveFillColor`             | `darkTheme`    | `#241c14`                | `#000000`                |
+| `selectedTrackBackground`           | `darkTheme`    | `#e8c090`                | `#ffdca8`                |
+| `clipHeaderBackgroundColor`         | `darkTheme`    | `rgba(20, 16, 12, 0.85)` | `#14100c`                |
+| `selectedClipHeaderBackgroundColor` | `darkTheme`    | `#3a2c20`                | `#24180e`                |
+| `sliderTrackColor`                  | `darkTheme`    | `#555`                   | `#808080`                |
+
+A pressed Mute and Solo and the remove button take their colours from the new optional keys `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor` and `removeButtonHoverColor`. In `darkTheme` a pressed Mute is `#d08070` and a pressed Solo `#63c75f`, both with dark text; they were `#dc3545` and `#128293` with white text, which a theme without the keys keeps.
+
+**Find:** the themes, and screenshots that hold these colours:
+
+```bash
+grep -rnE "darkTheme|defaultTheme|WaveformTheme|theme=" src
+```
+
+**Replace with:** nothing, to take the new colours; to keep an old one, set its key to the v18 value. A dark theme of your own that does not start from `darkTheme` sets `clipBoundaryColor`, or the line is `defaultTheme`'s black: a colour 3:1 against both the waveform's colours ([Theming](/docs/react/guides/theming)).
+
+```ts
+// Before
+const theme: Partial<WaveformTheme> = {
+  waveOutlineColor: '#101418',
+  waveFillColor: '#cfe3f7',
+};
+
+// After
+const theme: Partial<WaveformTheme> = {
+  waveOutlineColor: '#101418',
+  waveFillColor: '#cfe3f7',
+  clipBoundaryColor: '#3f78b5',
+};
+```
+
+## A selected MIDI clip changes its background, not its notes: `pianoRollSelectedNoteColor` is removed
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`.
+
+A MIDI clip on the selected track was drawn with notes of another colour (`pianoRollSelectedNoteColor`) on the same background. Its notes now keep `pianoRollNoteColor`, and its background changes to the new optional `pianoRollSelectedBackgroundColor`, as a selected waveform's does; the row beside the clip takes it too. The theme key `pianoRollSelectedNoteColor` and the prop `selectedNoteColor` of `PianoRollChannel` are removed; `PianoRollChannel` takes `selectedBackgroundColor`. In `defaultTheme` the notes are darker, `#276565` (v18: `#2a7070` on a dark `#1a1a2e`; the light theme's piano roll is now light, `#f4f4f8`). In `darkTheme` the notes are `#ffb15e` (v18: `#c49a6c`), and the background of a selected clip is `#2b1a08`.
+
+**Find:**
+
+```bash
+grep -rnwE "pianoRollSelectedNoteColor|selectedNoteColor|pianoRollNoteColor|pianoRollBackgroundColor" src
+```
+
+**Replace with:** remove `pianoRollSelectedNoteColor`, and give the selected background. Without it a theme gets `defaultTheme`'s light blue, so a custom dark theme sets it. Keep the notes at least 3:1 against both backgrounds.
+
+```ts
+// Before
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollBackgroundColor: '#0d0d14',
+};
+
+// After
+const theme = {
+  ...myDarkColours,
+  pianoRollNoteColor: '#c49a6c',
+  pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08',
+};
+```
+
+## The selected track has a mark, and its controls are a named group
+
+**Packages:** `@waveform-playlist/browser`, `ui-components` (the theme key), `core` (the widths).
+
+The selected track was shown by a tint only, which is under 3:1 against an unselected track and disappears in forced colours. It now also has a bar at the start of its controls and a line above and below the whole track, in the theme's new optional `selectedTrackIndicatorColor`, drawn over the content (nothing moves, and it takes no pointer events). `MediaElementWaveform` draws none. Each track's slot in the controls column is a `role="group"` named after the track, and the selected one has `aria-current="true"`. `<daw-editor>` does the same.
+
+**Find:** a custom theme; CSS of your own that marks the selected row; tests that look for `aria-current` or for a group by its role.
+
+```bash
+grep -rnE "data-selected|aria-current|selectedTrack(Controls)?Background|role[:=] ?.?group|ByRole\(.group" src
+```
+
+**Replace with:** in a custom dark theme, set the mark (without it the mark is `defaultTheme`'s dark blue). For a mark of your own, set it to `transparent`. A selector such as `[aria-current="true"]` for the playing annotation now also finds the selected track: scope it to the annotation's box or row.
+
+```ts
+const theme = {
+  ...myDarkColours,
+  selectedTrackIndicatorColor: '#c4530f', // 3:1 against your selected track's colours
+};
+```
+
+## Focus, or a click on any control, selects the track
+
+**Packages:** `@waveform-playlist/browser`.
+
+A track became the selected one by a click in its slot of the controls column, except on a control that stops its click. It now also does when focus enters a control there (`Tab`, `Shift+Tab`, `element.focus()`), so a keyboard user can select a track, and a click on any control selects, as a new value of a slider does. `<daw-editor>` does the same. What follows from it:
+
+- Tabbing through the controls moves the selection from track to track, and with it what your app and the shortcuts do with the selected track: the track a split (`S`) cuts, and the track your recorder takes from `useSelectedTrackId()`.
+- A press on the remove button, the menu button, the grip, a move button or an unavailable Mute selects the track. In v18 these did not. A press on the remove button selects the track and then removes it, so nothing is selected afterwards.
+- `event.stopPropagation()` in the click handler of a control of your own no longer keeps the click from selecting the track. There is no other way to opt a control out.
+- One use of a control selects once: when a press gives the control focus (Chromium), at its release in a browser that does not focus a pressed button (Safari), or at the first new value of a slider moved by a finger, which gives neither.
+
+**Find:** what your app does when the selected track changes, and controls of your own in a track's panel that stop their click to keep the selection.
+
+```bash
+grep -rnE "useSelectedTrackId|setSelectedTrackId|stopPropagation" src
+```
+
+**Replace with:** remove a `stopPropagation()` that was there for the selection only. A control that must leave the selection alone goes outside the track's panel (with `useMixer()` and the id setters of `useEditorControls()`, for a mixer).
+
+```tsx
+// Before
+<button onClick={(e) => { e.stopPropagation(); openNotes(); }}>Notes</button>
+
+// After: the click selects the track and opens its notes
+<button onClick={openNotes}>Notes</button>
+```
+
+## A scroll that starts on a slider leaves its value; a tap sets it at the release
+
+**Packages:** `@waveform-playlist/ui-components` (`BaseSlider`, `Slider`, `MasterVolumeControl`), `browser` (the track sliders and `<MasterVolumeControl />`), `core`.
+
+On a touch screen, a vertical scroll that starts on a slider scrolls the page and leaves the value as it was: `onChange` is not called, no undo step is made and the track is not selected. In v18 the value jumped to where the finger landed. A tap calls `onChange` at the release, and a horizontal drag from its first 10 px on; both called it as soon as the finger landed. The mouse, a pen and the keyboard are as before. `<daw-editor>`'s sliders do the same.
+
+**Find:** tests that touch a slider, and range inputs of your own that are not ui-components' sliders:
+
+```bash
+grep -rnE "type['\"]? *[=:,] *\{?[\"']?range|touchscreen|touchStart" src
+```
+
+**Replace with:** nothing to change for the library's sliders. A range input of your own gets the same with core's `followSliderTouch`:
+
+```tsx
+import { SLIDER_TOUCH_ACTION, followSliderTouch } from '@waveform-playlist/core';
+
+// Before
+<input type="range" value={volume} onChange={onChange} />;
+
+// After
+<input
+  type="range"
+  value={volume}
+  onChange={onChange}
+  style={{ touchAction: SLIDER_TOUCH_ACTION }}
+  onPointerDown={(e) => followSliderTouch(e.currentTarget, e.nativeEvent)}
+/>;
+```
+
+## A dragged clip or track keeps the focus
+
+**Packages:** `@waveform-playlist/ui-components` (`Clip`), `browser`.
+
+A press on a clip's header or on a track's reorder grip can give it the focus. In v18 the focus was on `<body>` after the drop, or after an Escape that cancelled the drag: always for a clip, and for a track once it had been dragged past another one. It now stays on the clip or the grip, unless your app moved it during the drag.
+
+**Find:** code that puts the focus back after a drag:
+
+```bash
+grep -rn "onDragEnd" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only.
+
+## The focus moves to the next track when its track is removed, and to the button when a track menu closes
+
+**Packages:** `@waveform-playlist/browser` (`<WaveformTrackControls>`, `<TrackRemoveButton />`), `@waveform-playlist/ui-components` (`CloseButton`, `TrackMenu`).
+
+In v18 the keyboard focus fell to `<body>` in both cases. Now:
+
+- When a track is removed while something in its panel has the focus (the remove button, a button of your own, an Undo or a Redo), the focus goes to the same control of the next track, else of the previous one, else to the timeline. No track is selected by it, and a focus elsewhere on the page is left alone. See [Track Management](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip).
+- One press of Enter on `<TrackRemoveButton />` or `CloseButton` is one click, however long the key is held.
+- A track menu that closes on Escape or after a choice in it gives the focus back to its button. The settings dialog gives it back there too. A press outside the menu leaves it with what was pressed. An Enter held on the menu's button opens the menu once.
+
+`<daw-editor>` does the first two as well.
+
+**Find:** code that moves the focus itself after a removal or a choice in the menu:
+
+```bash
+grep -rnE "TrackRemoveButton|CloseButton|TrackMenu|removeTrack\(|\.focus\(" src
+```
+
+**Replace with:** remove a `focus()` call that was there for that only. One you keep has the last word when it runs after the render that removed the track (in an effect, for example).
+
+## An edit the playout adapter throws on is reported through `onAdapterError`, and the library's own edits no longer throw it
+
+**Packages:** `@waveform-playlist/browser` (new prop `onAdapterError` of `WebAudioProvider`), `engine` (new event `adaptererror`), `recording`, `spectrogram`.
+
+The arrangement makes a change before the playout adapter hears of it, so an adapter that throws leaves the change made. `WebAudioProvider` now calls `onAdapterError?: (error: Error) => void`, once for each such change, and logs the error; it does so also for audio that arrives after its clip was added, which was only logged.
+
+The library's own edits no longer throw the adapter's error:
+
+- a dropped clip move or trim, and the undo, redo and split shortcuts: the error was uncaught;
+- the mixer setters, `undo()` and `redo()` of `useEditorControls()`, the track controls, and the spectrogram settings: they return as for a change that worked;
+- `splitClipAt()` and `splitClipAtPlayhead()` of `useClipSplitting()` return `true`. A split the arrangement refuses, which they threw, is a console warning and `false`;
+- the take's mute: the error was thrown from the effect of `useRecordingSession()` (now removed, see [Pause and Stop end a running take](#pause-and-stop-end-a-running-take-userecordingsession-and-setrecordingactive-are-removed)), and without an error boundary React unmounted the whole tree. Now the tree stays, and the take goes on;
+- a recorded take is saved and `useIntegratedRecording()`'s `error` stays `null`. It said that the take could not be saved, while the take was on its track.
+
+An `arrangement` method your app calls itself still throws the error, after `onAdapterError`. A change the arrangement refuses still throws, with no `onAdapterError`, from the mixer setters too.
+
+The exported type `EngineEvents` has the new member `adaptererror: (error: unknown) => void`. Listening with `engine.on()` needs no change; code that builds a value of the whole type adds it.
+
+**Find:** a `try` around one of those hook functions, or a `window` error handler, that was there for the adapter's error:
+
+```bash
+grep -rnwE "splitClipAt|splitClipAtPlayhead|setTrackVolume|setTrackMute|setTrackSolo|setTrackPan|setTrackPanLaw|setTrackRenderMode|setTrackSpectrogramConfig|setRecordingActive|useRecordingSession|useIntegratedRecording|undo|redo" src
+grep -rnE "addEventListener\(['\"]error|onerror" src
+```
+
+**Replace with:**
+
+```tsx
+// Before
+const { undo } = useEditorControls();
+try {
+  undo();
+} catch (error) {
+  showProblem('The sound may be out of step with the tracks');
+}
+
+// After
+<WebAudioProvider
+  arrangement={arrangement}
+  createAdapter={createAdapter}
+  onAdapterError={() => showProblem('The sound may be out of step with the tracks')}
+>
+```
+
+## `ClipInteractionOptions` is imported from the main entry
+
+**Package:** `@waveform-playlist/browser`.
+
+`ClipInteractionOptions` and its type `ClipInteractionOptionsProps` moved from `@waveform-playlist/browser/web-audio` to `@waveform-playlist/browser`: its `snap` and `touchOptimized` also work under `MediaElementProvider`, for the selection, the click that seeks and the annotation edges ([the next entry](#a-press-on-the-timeline-and-the-start-of-a-drag-do-the-same-as-in-daw-editor)). `ClipInteractionProvider` and `useClipInteractionEnabled` stay in `/web-audio`.
+
+**Find:**
+
+```bash
+grep -rnw "ClipInteractionOptions\|ClipInteractionOptionsProps" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:**
+
+```tsx
+// Before
+import { ClipInteractionOptions, WaveformEditor } from '@waveform-playlist/browser/web-audio';
+
+// After
+import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { WaveformEditor } from '@waveform-playlist/browser/web-audio';
+```
+
+## A press on the timeline and the start of a drag do the same as in `<daw-editor>`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
+
+- **The track is selected by the release**, of a click or of a selection drag: the track whose row was pressed. Before, the press selected it at once, so a press that ended without a release (the window lost the focus) left it selected.
+- **A drag starts once the pointer has moved more than 3 px** (`DRAG_THRESHOLD` of `@waveform-playlist/core`): a clip move or trim, an annotation's edge, a track's grip and a selection. Before, a clip, an edge and a grip started past 1 px, and a selection at the first move, so a click with a small slip on a zoomed-out view left a range. For a clip, a trim handle and an annotation's edge only the distance along the timeline counts; before, moving straight down picked the clip up.
+- **`snap` applies to a drawn selection, a click that seeks and an annotation's edge too**, not only to clip moves and trims. An annotation's edge lands on the grid line itself, the others on the nearest sample. A musical value counts [the beats of the song](#beatsandbarsprovider-has-no-bpm-and-no-timesignature). It is read from the `ClipInteractionProvider` or `ClipInteractionOptions` above the view; under `MediaElementProvider`, from `ClipInteractionOptions` (`ClipInteractionProvider` needs `WebAudioProvider`). `useAnnotationDragHandlers` reads it by itself, so the edges of a row of boxes you draw yourself snap as well.
+- **A press on the ruler seeks, and a drag there draws a selection**, under both providers, as one below it; it selects no track. Before, the ruler took no press. With a loop region drawn on the ruler (`<WaveformLoopRegion />` and looping on) the ruler's presses stay the loop's: a drag draws a new region and a click beside the region clears it. Only the main button does so now: a right press on the region or a marker changed the loop.
+- **With `touchOptimized`, a swipe that starts on a clip header, a trim handle, an annotation's edge or a track's grip scrolls**, until the finger has held for 250 ms. The item then moves once the finger has moved more than 3 px, as with a mouse; before, with the first pixel. Before, those parts had `touch-action: none` with the option too, and a swipe on them did nothing. `ClipHeader`, `ReorderRail` (ui-components) and `AnnotationBox` (annotations) take `touchOptimized` for it.
+- **A pointer that is where it pressed moves nothing**, also after a drag out and back. A clip, a trim handle or an annotation's edge off the snap grid that was picked up and held jumped to the grid.
+- **Only the main button presses and drags.** Its release ends a clip, trim, annotation edge or grip drag while the right button is held; the drag went on to the right button's release. Pressed while another button is held, it starts no selection.
+- **A finger that holds a clip and lifts without moving it does not move the cursor.** The mouse press that the browser sends after the lift sought there.
+- **The browser taking the pointer away (`pointercancel`) cancels a selection drag**, as the window losing the focus does.
+
+**Find:**
+
+```bash
+grep -rnE "useDragSensors|mouseDistance|<ClipInteraction(Provider|Options)|useAnnotationDragHandlers|mouse\.down|mouseDown|<(ClipHeader|ReorderRail|AnnotationBox)\b" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+```
+
+**Replace with:** nothing for most apps. A test that presses and then reads the selected track releases first, and one that drags by 2 or 3 px moves further. In a drag setup of your own:
+
+- `useDragSensors({ mouseDistance: 1 })` keeps the old distance.
+- Put `snap` on your `ClipInteractionOptions` as well as in the modifier and the trim handler, or clips snap and selections do not.
+- A `ClipHeader`, `ReorderRail` or `AnnotationBox` you render yourself takes `touchOptimized` when its sensors have it.
+
+To snap clips and not selections, put the value on the provider and switch it off around the view:
+
+```tsx
+// Before
+<ClipInteractionProvider snap="beat">
+  <Waveform />
+</ClipInteractionProvider>
+
+// After: clips snap, selections, seek clicks and annotation edges do not
+<ClipInteractionProvider snap="beat">
+  <ClipInteractionOptions snap="off">
+    <Waveform />
+  </ClipInteractionOptions>
+</ClipInteractionProvider>
+```
+
+## The playhead has a black or white edge, and is drawn on whole screen pixels
+
+**Packages:** `@waveform-playlist/ui-components`, `browser`, `core`.
+
+The playhead was hard to see on parts of both built-in themes (2.46:1 on `darkTheme`'s background, 1.17:1 on `defaultTheme`'s waveform), and WCAG 1.4.11 asks for 3:1. The line keeps its colour and width, and has a 1 px edge on each side, black or white, whichever contrasts more with `playheadColor`; both built-in themes get black. The optional theme key `playheadEdgeColor` sets another edge. The exported `Playhead` and `PlayheadWithMarker` have the edge too, and `PlayheadProps` has an optional `edgeColor`, the theme's key. A transparent `playheadColor` has no edge, and a gradient gets none by itself: set `playheadEdgeColor` with it. In forced colours the line is as before. A browser without CSS relative colours (`color(from …)`) draws the line without an edge.
+
+The line is also drawn on the nearest whole screen pixel, at most half of one from its exact place: between two pixels it was spread over both, at about half its contrast. Its width is a whole number of screen pixels too. The times and `PlayheadProps.position` are exact as before.
+
+With the built-in colours some shades of a spectrogram, and small parts of a waveform under a selection, are still under 3:1. [Theming](/docs/react/guides/theming) says which line colours are 3:1 or more on every background.
+
+**Find:** a theme with a playhead colour, a custom playhead, and a test that reads the line's `transform` or compares screenshots:
+
+```bash
+grep -rnE "playheadColor|renderPlayhead|data-playhead|PlayheadWithMarker|<Playhead" src
+```
+
+**Replace with:** nothing, to take the edge. To draw the line alone, as before:
+
+```tsx
+<WebAudioProvider theme={{ playheadEdgeColor: 'transparent' }} arrangement={arrangement}>
+```
+
+A custom playhead of your own draws an edge when it wants one, with `edgeColor` from its props: [Custom Playhead Example](/docs/react/api/components#custom-playhead-example) says how, in a CSS rule and inline.
+
+## Track and clip ids have types, and generated ids a new shape
+
+**Packages:** `@waveform-playlist/core`, `engine`, `browser`, `media-element-playout`, `playout`, `recording`, `spectrogram`, `ui-components`.
+
+`ClipTrack.id` is core's `TrackId` and a clip's `id` its `ClipId`, and every public function, hook and prop that takes or gives such an id says which. Any string can be either, so your own ids and handlers typed `(id: string) => …` compile as before. A clip's id used as a track's, or a track's as a clip's, no longer compiles: passed to a function, assigned to the same variable, or looked up in an array or a `Set` of the other kind. An id in a plain `string` is not checked, and `trackId === clipId` still compiles.
+
+Generated ids are a prefix and a UUIDv7: `track_01a2a920-…`, `clip_01a2a920-…`. (The tail that a take cuts off a clip is still named after that clip, `<id>-carve-…`, and the MIDI half of a track split by kind after its track, `<id>-midi`.) In v18 they were the time and a random part (core), `track-<time>` (`MediaElementTrack`) and `clip-<time>` (a recorded take); of the last two, a second id made in the same millisecond was the same as the first. Ids you saved keep working. `createTrackId()`, `createClipId()` and `createAnnotationId()` of `@waveform-playlist/core` give you new ones; unlike `crypto.randomUUID()` they also work on a page served over plain HTTP. An id needs the global `crypto`: every browser has it, and so does Node 20, for tracks made on a server.
+
+**Find:** the type error `Type '"clip"' is not assignable to type '"track"'` (or the reverse) from `tsc`; and code that reads the shape of a generated id:
+
+```bash
+grep -rnE "(\b[iI]|I)[dD]\)?\??\.(slice|substring|substr|startsWith|match|split|replace|at|length)\b|['\"\`^](track|clip)-" src
+```
+
+**Replace with:** pass the id of the right thing. Where one variable or list holds both kinds on purpose, type it `string`. Treat a generated id as opaque; for a short form to show, take its end (`id.slice(-8)`), since the start holds the kind and the time.
+
+```ts
+// Before
+const selected = [track.id]; // TrackId[]
+if (selected.includes(clip.id)) highlight(clip);
+
+// After: the list holds ids of both kinds
+const selected: string[] = [track.id];
+if (selected.includes(clip.id)) highlight(clip);
+```
+
+## A held Enter runs an annotation's action once
+
+**Packages:** `@waveform-playlist/annotations` (`AnnotationText`'s `controls`), `@waveform-playlist/browser` (`AnnotationList`'s `actions`), `@waveform-playlist/core` (the type).
+
+An Enter held on a button of a row pressed it again at every repeat of the key: holding it on a split button split the annotation again and again. Now one press runs the action once. An action that is a step, whose button people hold to go on, needs the new field `repeats: true`. The other buttons of the packages that did harm this way (Play/Pause, Mute, Solo, the loop buttons, the exports and downloads, Clear All) press once too, and need no change.
+
+**Find:** the actions of your lists. Look for the ones that move a time a little:
+
+```bash
+grep -rnwE 'AnnotationAction|AnnotationList|AnnotationText' src
+```
+
+**Replace with:**
+
+```ts
+// Before
+const longer: AnnotationAction = { text: '+', title: 'Longer', action: (a) => (a.end += 0.01) };
+
+// After: a held Enter goes on
+const longer: AnnotationAction = {
+  text: '+',
+  title: 'Longer',
+  action: (a) => (a.end += 0.01),
+  repeats: true,
+};
+```
+
+## A drag ends where the pointer is let go
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`.
+
+The release of a drag is one last move, with its snap and limits: a clip, a clip's edge and an annotation's edge end at its position, as a selection did already, and a track is moved there before dnd-kit gives it its place. (A track dragged past another in one or two jumps with no pause can still go back, as before; seen in Playwright's Firefox, and in its WebKit also in a slower drag.) In v18 the pointer's way since the last frame was lost, so a fast drag ended too early, and one let go before its start was drawn was lost whole. A release more than 3 px from the press with no move before it is a drag now; up to 3 px it is a click, as before. Escape and a `pointercancel` take no position. A `DragDropProvider` of your own has the same with the sensors of `useDragSensors`.
+
+A clip drag also ends at once, as with Escape, when an `Activity` hides the `ClipInteractionProvider` around it. Before, it lasted until the provider was shown again, with the grabbing cursor over the page.
+
+The loop region in the timescale does the same: its two markers, the region, and a new one drawn on the ruler, also where you render `TimescaleLoopRegion` or `LoopRegionMarkers` yourself. In v18 it stayed at the last `mousemove`. Its drag follows the mouse and not the pointer, and Escape does not cancel it. It also ends where it is when the release is lost: the window loses the focus, or the mouse moves with the button up. The release of another button no longer ends it.
+
+**Find:** tests that dispatch the release themselves, or the moves of a loop region: `grep -rnE "pointerup|pointerUp|mouseup|mouseUp|mousemove|mouseMove" src test e2e`
+
+**Replace with:** the position of the release, which is 0, 0 when it is left out:
+
+```tsx
+// Before
+fireEvent.pointerUp(handle, { pointerId: 1 });
+
+// Before, on the loop region
+fireEvent.mouseMove(document, { clientX: 150 });
+fireEvent.mouseUp(document);
+
+// After
+fireEvent.pointerUp(handle, { pointerId: 1, clientX: 160, clientY: 40 });
+
+// After, on the loop region: a move says that the main button is held
+fireEvent.mouseMove(document, { buttons: 1, clientX: 150 });
+fireEvent.mouseUp(document, { clientX: 160 });
+```
+
+## A trimmed spectrogram keeps its picture until the new one is drawn; a zoom cancels a clip drag
+
+**Packages:** `@waveform-playlist/browser`, `core`, `spectrogram`, `ui-components`.
+
+- A spectrogram clip went blank for a moment at each move of a held edge. Now the picture stays, in its place in the audio, until the new one is drawn. For this `SpectrogramCanvasRegistration` has a new optional field, `onDrawn`, which `SpectrogramProvider` calls once the canvas is drawn for the first time. While a clip is trimmed, `SpectrogramChannel` therefore has the canvases of two pictures in it, the old one without a registration.
+- A zoom while a clip is moved or trimmed by the pointer cancels the drag, as Escape does, also when the clip is let go before the new zoom is drawn: nothing is stored, and there is no undo step. Before, the clip jumped, and the release stored something else than what was shown.
+- Switching clip editing off (`enabled` of `ClipInteractionOptions`) while a clip is held by the pointer cancels the drag in the same way, and so does removing or hiding its view. Before, the drag went on and the release moved or trimmed the clip.
+
+**Find:** a spectrogram integration of your own (a value for `SpectrogramIntegrationContext`, or an `onCanvasRegister` for `SpectrogramChannel`):
+
+```bash
+grep -rnE "registerSpectrogramCanvas|onCanvasRegister" src
+```
+
+**Replace with:** the same, and call `onDrawn` when the canvas is drawn. Without the call everything is still drawn, but during a trim the old picture is held for up to 1.5 seconds at each step:
+
+```tsx
+// Before
+registerSpectrogramCanvas: ({ canvasId, canvas }) => draw(canvasId, canvas),
+
+// After
+registerSpectrogramCanvas: ({ canvasId, canvas, onDrawn }) => draw(canvasId, canvas).then(onDrawn),
+```
 
 ## From v17 to v18
 
@@ -1782,7 +4826,7 @@ The markup changes so a screen reader announces the two widgets and their items:
 | A box's edge handles                               | dnd-kit made each one a `button` and a Tab stop, with `aria-roledescription="draggable"` | not focusable, `role="none"`, `aria-hidden="true"`, no `aria-roledescription`; `data-edge="start"` or `data-edge="end"`, as in `<daw-editor>`                                       |
 | The row of boxes (`AnnotationBoxesWrapper`)        | a `<div>`                                                                                | the element holding the boxes is `role="listbox"`, `aria-orientation="horizontal"`, named by `aria-label`                                                                           |
 
-A custom row gets `fieldTabIndex` (`-1`, or `0` once F2 has moved focus into the row): give it to each of its buttons and fields, or they stay Tab stops of their own. `RenderAnnotationItemProps.fieldTabIndex` is a required field, so code that builds the object (a test that calls your row function) adds it.
+A custom row gets `fieldTabIndex` (`-1`, or `0` once F2 has moved focus into the row): give it to each of its buttons, fields and links, or they stay Tab stops of their own. `RenderAnnotationItemProps.fieldTabIndex` is a required field, so code that builds the object (a test that calls your row function) adds it.
 
 A custom annotation integration (an object given to `AnnotationIntegrationContext`) receives new props and must apply them for the keys to work: `tabIndex` and `accessibleName` on a box (with `role="option"`, `aria-selected={isActive}` and `data-annotation-id={annotationId}` on the element that takes focus), `widgetProps` on the boxes' wrapper (spread onto the element that holds the boxes), `gridProps` and `tabStopId` on the list. `AnnotationBox`, `AnnotationBoxesWrapper` and `AnnotationText` of `@waveform-playlist/annotations` take the same props. `useAnnotationOptions()`'s `AnnotationOptionsContextValue` has the required `shortcuts` (`AnnotationShortcutMap | null`): a mock value of it adds `shortcuts: null`.
 
@@ -2000,7 +5044,7 @@ The pattern also finds names that stay: `startSample`, `durationSamples` and `of
 | `@dawcore/transport`'s `ClipEvent`: `startSample`, `offsetSamples`, `durationSamples`, `fadeInDurationSamples`, `fadeOutDurationSamples`                                                                                                                 | `start`, `offset`, `duration`, `fadeInDuration`, `fadeOutDuration`, seconds                                                                                                         |
 | `<daw-editor>` events `daw-clip-move` and `daw-clip-trim`: `detail.deltaSamples`                                                                                                                                                                         | `detail.delta`, seconds                                                                                                                                                             |
 | `<daw-editor>` event `daw-recording-complete`: `detail.startSample`, `detail.durationSamples`, `detail.offsetSamples`                                                                                                                                    | `detail.start`, `detail.duration`, `detail.offset`, seconds                                                                                                                         |
-| `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`)                                                                                                                                                                          | `{ start }`, seconds                                                                                                                                                                |
+| `editor.startRecording(stream, { startSample })` (dawcore's `RecordingOptions`)                                                                                                                                                                          | `{ start }`, seconds (removed in `@dawcore/components` 0.0.41: call `seekTo()` first)                                                                                               |
 
 ```typescript
 // Before
@@ -3118,7 +6162,7 @@ What a click, a drag and Play do is in the next entry (the cursor follows the st
 | A play of an annotation (a click on it, `playAnnotation`) reaches the annotation's end with continuous play off    | the provider wrote no position: the playhead showed what the media element reported after rewinding (0 was observed) while `currentTime` kept its old value | cursor back to where playback started (the annotation's start when it was clicked), and `currentTime` agrees                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `play`                                                                                                             | `(startTime?) => void`                                                                                                                                      | `(startTime?, playDuration?) => Promise<void>`; with `playDuration` it stops by itself and returns the cursor to where the range began (the selection's start for the selection, below). The promise resolves as soon as the play has been handed to the player or queued, not when sound starts                                                                                                                                                                                                                                                                                                     |
 | `play()` before the player exists                                                                                  | did nothing                                                                                                                                                 | queued: starts when the player arrives, also when it was called from a mount effect. `stop()`, `pause()`, new audio and a player that fails to arrive cancel it; a replacement of the player for the same audio keeps it. `isPlaying` stays `false` until the player has arrived and been started. The cursor ref (`currentTimeRef`) is at the queued start position from the moment of the call; the `currentTime` state follows when the play is cancelled or a seek is made (not when it starts: during playback only the ref advances), and the cursor stays there if the play is cancelled      |
-| `seekTo(t)` during playback                                                                                        | moved the media element                                                                                                                                     | restarts playback at `t`, so the track's fades are scheduled again; a range that was playing becomes an open-ended play                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `seekTo(t)` during playback                                                                                        | moved the media element                                                                                                                                     | moves it to `t`, with the track's fades of that place; a range that was playing becomes an open-ended play                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A drag on the waveform while stopped                                                                               | highlighted a range, the cursor stayed                                                                                                                      | highlights a range and moves the cursor to its start                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | A press on the waveform during playback                                                                            | playback moved on release                                                                                                                                   | still on the release; a drag made meanwhile can now select a range when automatic scroll is off (see [a press on the waveform during playback](#during-playback-a-press-on-the-waveform-waits-for-the-release-and-a-drag-selects-a-range))                                                                                                                                                                                                                                                                                                                                                           |
 | `duration` (`useMediaElementData()`, now `useMediaElementTrack()`)                                                 | 0 until the player was created                                                                                                                              | the length from `track.waveformData`, from the first render                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -3536,7 +6580,7 @@ The playhead, the played-portion overlay of a channel, the selection highlight a
 
 A `renderPlayhead` function (and `Playhead`, `PlayheadWithMarker` from `@waveform-playlist/ui-components`) receives the same six props under either provider:
 
-| Prop              |                                                                                                                                                                                                                      |
+| Prop              | What it is                                                                                                                                                                                                           |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `position`        | pixels from the left edge, valid while not playing                                                                                                                                                                   |
 | `color`           | the theme's `playheadColor`                                                                                                                                                                                          |
@@ -3697,7 +6741,7 @@ Four things that follow from it:
 
 The MediaElement waveform (`<MediaElementWaveform>`, or a composition on `<MediaElementWaveformRoot>`; `<MediaElementPlaylist>` and the show and render props are replaced by the view's parts, see [the next entry](#the-view-is-composed-from-parts-the-show-and-render-props-and-the-providers-timescale-and-controls-are-removed)) is drawn by the same components as the multitrack view (one row of tracks, the timescale, the selection highlight, the playhead), so its markup and a few details follow the multitrack view.
 
-|                                                                         | Before                                                                                                                                 | Now                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Case                                                                    | Before                                                                                                                                 | Now                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `className`                                                             | reached an element only when the peak data could not be read (see that row below)                                                      | is on the playlist's outermost element, as for `<Waveform>`                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `theme.tracksBackgroundColor`                                           | ignored; the background was always `waveOutlineColor`                                                                                  | used when set; `waveOutlineColor` otherwise                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -3918,7 +6962,7 @@ In development a part that is not where it can work says so once in the console 
 
 ### What changes on screen
 
-|                                                                                                                                                                                                                                                         | Before                                                                                                                        | Now                                                                                                                                                                                                              |
+| Case                                                                                                                                                                                                                                                    | Before                                                                                                                        | Now                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<Waveform />` under a provider without `timescale`                                                                                                                                                                                                     | no ruler                                                                                                                      | a ruler (and the loop region in its strip while looping is on)                                                                                                                                                   |
 | `<Waveform />` under a provider without `controls`, or with `show: false`                                                                                                                                                                               | no controls column                                                                                                            | a 200 px controls column                                                                                                                                                                                         |
@@ -4221,7 +7265,7 @@ There is no `ref` for the item any more: the element that moves is the slot the 
 
 ### Behaviour
 
-|                                                                                                                     | Before                                                                                                                                                                                                                                                                             | Now                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Case                                                                                                                | Before                                                                                                                                                                                                                                                                             | Now                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `renderTrackControls`, `onRemoveTrack` or `trackReordering` left on `<Waveform>` in plain JavaScript                | the custom panel, a close button, a grip                                                                                                                                                                                                                                           | ignored: the default panel, no remove button, no grip                                                                                                                                                                                                                                                                                                                                                       |
 | `setTrackMute(0, true)` (an index; the same for the other three)                                                    | muted the first track                                                                                                                                                                                                                                                              | does nothing. In development each of the four setters warns once in the console (`[waveform-playlist] setTrackMute() takes a track id…`). A string that is no track's id is ignored without a warning                                                                                                                                                                                                       |
@@ -4513,7 +7557,7 @@ const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
 
 ### Behaviour changes
 
-|                                                                                                               | Before                                                                                                                                                                             | Now                                                                                                                                                                                                                                                                                                        |
+| Case                                                                                                          | Before                                                                                                                                                                             | Now                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The annotation props left on `<Waveform>`, `<WaveformEditor>` or `<MediaElementWaveform>` in plain JavaScript | applied                                                                                                                                                                            | ignored: default boxes (label: the id; 30 px) and default list                                                                                                                                                                                                                                             |
 | `editable` / `linkEndpoints` left on `<MediaElementWaveform>` in plain JavaScript                             | applied                                                                                                                                                                            | ignored: annotations are not editable until the provider's option says so                                                                                                                                                                                                                                  |
@@ -4536,7 +7580,8 @@ const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
 | A theme with its own `annotationBoxBorder`                                                                    | ignored: the border of a box, and the glow of the active box, were a fixed `#ff9800`                                                                                               | applied to both. The dark default of the key changed from `#c49a6c` to `#ff9800`, so the default themes draw what they drew                                                                                                                                                                                |
 | The tints and glows of the active list row, an edited field and the active box                                | fixed `rgba()` colours                                                                                                                                                             | `color-mix()` of the theme colour. In a browser without `color-mix()` (Safari before 16.2, Chrome before 111, Firefox before 113) they are not drawn; the active row keeps its edge and the active box its border                                                                                          |
 | A view with a `<WaveformAnnotationBoxes />` and annotations, under `WebAudioProvider`                         | no drag provider of the library's for annotations                                                                                                                                  | the part's own `DragDropProvider` around the row (nothing is mounted while there are no annotations or no `<AnnotationProvider>`)                                                                                                                                                                          |
-| Two annotation lists on one page                                                                              | (one list)                                                                                                                                                                         | each scrolls its own container to the selected annotation when the selection changes and to the playing one when playback moves to it. In a browser where `scrollIntoView` has no `container` option, both also scroll the page; give one of them `scrollActivePosition="none"`                            |
+| The annotation list scrolls to a row                                                                          | smoothly                                                                                                                                                                           | at once, as `<daw-annotation-list>` does, and in Firefox without moving the page                                                                                                                                                                                                                           |
+| Two annotation lists on one page                                                                              | (one list)                                                                                                                                                                         | each scrolls its own container to the selected annotation when the selection changes and to the playing one when playback moves to it. The page stays where it is, unless the newly selected row has the focus and is partly or wholly out of the window                                                   |
 | A row of the list and the keyboard                                                                            | (a row did nothing)                                                                                                                                                                | a row is played with the pointer only: it cannot be focused. The annotation shortcuts of `<KeyboardShortcuts annotations>` (arrows, Enter) play and move between annotations, under `WebAudioProvider`                                                                                                     |
 | `WaveformTheme`                                                                                               | no `annotationTextItemActiveColor`                                                                                                                                                 | the key is optional in the type, so a complete theme object of yours still compiles; without it the colour is `#ff9800`                                                                                                                                                                                    |
 | The ids of the three checkboxes                                                                               | `continuous-play`, `link-endpoints`, `editable-annotations`                                                                                                                        | generated (two of one checkbox no longer share an id)                                                                                                                                                                                                                                                      |
@@ -4704,7 +7749,7 @@ Outside a root `useWaveformViewInfo()` returns its defaults, not the options of 
 
 ### Behaviour changes
 
-|                                                                                                                                                                                            | Before                                                                                                                                                                                                                                     | Now                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Case                                                                                                                                                                                       | Before                                                                                                                                                                                                                                     | Now                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | One of the five props left on a provider in plain JavaScript                                                                                                                               | applied                                                                                                                                                                                                                                    | ignored: the defaults are drawn (80 px rows, bars 1 px wide with no gap and square ends, a playhead line 1 px wide)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth` read from a hook                                                                                                     | the provider's values, from `usePlaylistData()` or `useMediaElementData()`                                                                                                                                                                 | on no hook of the provider; a read moved to `useAudioSettings()` is `undefined` in plain JavaScript                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -6527,16 +9572,16 @@ A leftover import of a removed name fails the build (`useAudioTracks` is not exp
 
 **What replaces each returned field:**
 
-| Before                                          | After                                                                                                                                                                                                                                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useAudioTracks().tracks`                       | `useArrangementTracks(arrangement)`, or `useTimeline().tracks` below the provider                                                                                                                                                                                                |
-| `loading`                                       | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready)                                                                                                                                                              |
-| `loadedCount`, `totalCount`                     | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)`                                                                                                                                                                              |
-| `error` (a string)                              | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again                                                                                                                                        |
-| `useDynamicTracks().addTracks(sources)`         | `arrangement.addTrack(audioTrack({ src }), { undoable: true })` for each source of a user's drop (inside `beginTransaction()` / `commitTransaction()` for one undo step), without the option for content your app loads; a `{ src, name }` source is `audioTrack({ src, name })` |
-| `removeTrack(trackId)`                          | `arrangement.removeTrack(trackId)`                                                                                                                                                                                                                                               |
-| `loadingCount`, `isLoading`                     | `pendingCount`, `isLoading` of `useArrangementSources(arrangement)`                                                                                                                                                                                                              |
-| `errors` (failed tracks, removed automatically) | the `failed` entries of `useArrangementSources(arrangement).sources`. A failed track is not removed for you: to take a dropped file out again, call `arrangement.removeTrack(id, { undoable: false })` from an effect over that value (not from inside `arrangement.subscribe`)  |
+| Before                                          | After                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useAudioTracks().tracks`                       | `useArrangementTracks(arrangement)`, or `useTimeline().tracks` below the provider                                                                                                                                                                                                                                                                                                                                                                        |
+| `loading`                                       | `useArrangementSources(arrangement).isLoading` (the provider need not wait for it; Play works from the first ready)                                                                                                                                                                                                                                                                                                                                      |
+| `loadedCount`, `totalCount`                     | `sources.size - pendingCount - failedCount`, `sources.size` of `useArrangementSources(arrangement)`                                                                                                                                                                                                                                                                                                                                                      |
+| `error` (a string)                              | the `error` (an `Error`) of each `failed` entry in `useArrangementSources(arrangement).sources`; `arrangement.retry(src)` starts it again                                                                                                                                                                                                                                                                                                                |
+| `useDynamicTracks().addTracks(sources)`         | `arrangement.addTrack(audioTrack({ src }), { undoable: true })` for each source of a user's drop (inside `beginTransaction()` / `commitTransaction()` for one undo step), without the option for content your app loads; a `{ src, name }` source is `audioTrack({ src, name })`                                                                                                                                                                         |
+| `removeTrack(trackId)`                          | `arrangement.removeTrack(trackId)`                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `loadingCount`, `isLoading`                     | `pendingCount`, `isLoading` of `useArrangementSources(arrangement)`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `errors` (failed tracks, removed automatically) | the `failed` entries of `useArrangementSources(arrangement).sources`. A failed track is not removed for you: to take a dropped file out again, call `arrangement.removeTrack(id, { undoable: false })` from an effect over that value and `useArrangementTracks(arrangement)` (not from inside `arrangement.subscribe`). The effect needs both: a track that was undone before its file failed comes back through a Redo that leaves `sources` as it was |
 
 **A dropped file's track looks different while it loads.** `useDynamicTracks` added a placeholder track with `clips: []` and a name ending in `" (loading...)"`, and replaced it with the loaded track (same id). `arrangement.addTrack(audioTrack({ src: file }), { undoable: true })` adds the track at once with its plain name (the file name without its extension) and one clip that is still loading (`isLoadingClip(clip)` is true); when the file has decoded, that clip becomes a loaded clip of the same id, in place. Code that recognised a loading track by `clips.length === 0` or by the `" (loading...)"` suffix reads `isLoadingClip` or `useArrangementSources(arrangement)` instead.
 
@@ -7308,7 +10353,7 @@ A function update reads the store's list at the moment of the call: two updates 
 
 Both hooks take `store: AnnotationStore | undefined` in place of `annotations` and `onAnnotationsChange`. They read the annotations from the store and write their changes to it:
 
-- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's, and Escape writes nothing. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
+- **The drag** keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was). Each move is worked out over the store's current list with those bounds on top, so a neighbour your app moved during the drag stops the edge, or is carried by it, from where it is now. With `preview`, the moves are published to the preview (the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once) and only the release writes: the touched bounds, by id, onto the store's list as it is then; an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of the dragged annotation: those are the drag's, and Escape writes nothing. A neighbour the drag had moved and your app then moved stays where your app put it. Without `preview`, every move writes all the touched bounds, and Escape writes each touched annotation's bounds from the start of the drag back, by id.
 - **The drag ends** and writes nothing more (its preview cleared) when the dragged annotation is removed from the store (a "clear all" included), when the provider is given another store, or when the component unmounts. Without `preview` the moves already written stay.
 - **The boundary keys** (`[`, `]`, `Shift+[`, `Shift+]`) find the active annotation by id in the store's list when the key is pressed. A key at a limit (a start at 0, an end at the end of the audio, an annotation at its shortest) changes nothing and tells no subscriber.
 - **Without a store** (`store: undefined`) both hooks do nothing: there are no annotations to drag, select or move.

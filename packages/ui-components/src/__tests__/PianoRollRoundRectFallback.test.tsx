@@ -35,8 +35,8 @@ afterEach(() => {
 });
 
 const NOTES: MidiNoteData[] = [
-  { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.5 },
-  { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.5 },
+  { midi: 60, name: 'C4', startBeat: 0.125, durationBeats: 0.25, velocity: 0.5 },
+  { midi: 64, name: 'E4', startBeat: 0.5, durationBeats: 0.25, velocity: 0.5 },
 ];
 
 describe('PianoRollChannel on a canvas without roundRect', () => {
@@ -48,15 +48,13 @@ describe('PianoRollChannel on a canvas without roundRect', () => {
         length={100}
         waveHeight={80}
         devicePixelRatio={1}
-        samplesPerPixel={480}
-        sampleRate={48000}
-        clipOffsetSeconds={0}
+        pixelAtBeat={(beat) => beat * 100}
       />
     );
-    // 100 px per second: notes at 10 px and 40 px, 20 px long.
+    // 100 px per beat: notes at 12.5 px and 50 px, 25 px long.
     expect(rects.map(([x, , w]) => [x, w])).toEqual([
-      [10, 20],
-      [40, 20],
+      [12.5, 25],
+      [50, 25],
     ]);
   });
 });

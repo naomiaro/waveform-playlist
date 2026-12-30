@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { endlessTimelineEnd } from '@waveform-playlist/core';
+import { endlessTimelineEnd, type TimelineAxis } from '@waveform-playlist/core';
 import {
   useAnnotations,
   useCurrentTime,
@@ -51,35 +51,31 @@ function createReachStore(): ReachStore {
 export function useEndlessTimeline(
   scrollContainer: HTMLElement | null,
   containerWidth: number,
-  samplesPerPixel: number,
-  sampleRate: number
+  axis: TimelineAxis
 ): { endSeconds: number; store: ReachStore } {
   const [store] = useState(createReachStore);
-  const secondsPerPixel = sampleRate > 0 ? samplesPerPixel / sampleRate : 0;
-  const visibleSeconds = containerWidth * secondsPerPixel;
 
   useEffect(() => {
-    if (!scrollContainer || secondsPerPixel <= 0) return;
+    if (!scrollContainer) return;
     const readRightEdge = () =>
       store.set(
         'rightEdge',
-        (scrollContainer.scrollLeft + scrollContainer.clientWidth) * secondsPerPixel
+        axis.secondsAtPixel(scrollContainer.scrollLeft + scrollContainer.clientWidth)
       );
     readRightEdge();
     scrollContainer.addEventListener('scroll', readRightEdge, { passive: true });
     return () => scrollContainer.removeEventListener('scroll', readRightEdge);
-  }, [scrollContainer, secondsPerPixel, containerWidth, store]);
+  }, [scrollContainer, axis, containerWidth, store]);
 
   const getEnd = useCallback(() => {
     const { rightEdge, playhead, annotationsEnd } = store.read();
-    if (visibleSeconds <= 0) return annotationsEnd;
-    const end = endlessTimelineEnd(Math.max(rightEdge, playhead), visibleSeconds);
-    // On whole pixels, and half a pixel over: a step of widths in seconds can
-    // come out a hair under its pixel (2399.9999…), and the frame floors the
-    // drawn width.
-    const endPixels = Math.round(end / secondsPerPixel);
-    return Math.max((endPixels + 0.5) * secondsPerPixel, annotationsEnd);
-  }, [store, visibleSeconds, secondsPerPixel]);
+    if (containerWidth <= 0) return annotationsEnd;
+    const reach = axis.pixelAtSeconds(Math.max(rightEdge, playhead));
+    const endPixels = Math.round(endlessTimelineEnd(reach, containerWidth));
+    // Half a pixel over: the end can come out a hair under its pixel (2399.9999…), and
+    // the frame floors the drawn width.
+    return Math.max(axis.secondsAtPixel(endPixels + 0.5), annotationsEnd);
+  }, [store, containerWidth, axis]);
   const endSeconds = useSyncExternalStore(store.subscribe, getEnd, getEnd);
   return { endSeconds, store };
 }

@@ -1,3 +1,5 @@
+import { followPress, isUnavailable } from './heldPress';
+
 /**
  * Framework-agnostic keyboard shortcut handling.
  * Used by both React (useKeyboardShortcuts) and Web Components (daw-editor).
@@ -23,6 +25,23 @@ export type KeyBinding = Pick<
   KeyboardShortcut,
   'key' | 'ctrlKey' | 'shiftKey' | 'metaKey' | 'altKey'
 >;
+
+/**
+ * True when a keyboard event belongs to an active input-method (IME)
+ * composition: `isComposing` is set, the key is `'Process'`, or the legacy
+ * `keyCode` is `229`. Browsers report 229 on the `keydown` of every key of a
+ * composition. Safari also does for the Enter or Escape that ends it, which
+ * arrives after `compositionend` with `isComposing` false.
+ *
+ * Ask it before acting on Enter or Escape in a text field: there Enter
+ * confirms the text being composed and Escape cancels it. In a React handler
+ * pass `event.nativeEvent`.
+ */
+export function isComposingKey(
+  event: Pick<KeyboardEvent, 'isComposing' | 'key' | 'keyCode'>
+): boolean {
+  return event.isComposing === true || event.key === 'Process' || event.keyCode === 229;
+}
 
 /**
  * Does a keyboard event match a key binding?
@@ -110,10 +129,7 @@ function activates(element: Element, key: string): boolean {
   if (key !== ' ' && key !== 'Enter') return false;
   const tag = element.tagName;
   if (tag === 'BUTTON') {
-    return (
-      (element as HTMLButtonElement).disabled !== true &&
-      element.getAttribute('aria-disabled') !== 'true'
-    );
+    return (element as HTMLButtonElement).disabled !== true && !isUnavailable(element);
   }
   if (tag === 'SUMMARY') return true;
   return key === 'Enter' && (tag === 'A' || tag === 'AREA') && element.hasAttribute('href');
@@ -223,18 +239,29 @@ const preventedByShortcut = new WeakSet<Event>();
  * Shortcuts do not fire for a key the focused control uses itself; see
  * `keyBelongsToFocusedControl`. Nor for an Escape whose default something
  * other than a shortcut already prevented (a drag cancelled it): an Escape that
- * cancelled a drag does nothing else.
+ * cancelled a drag does nothing else. Nor for a key of an input method's
+ * composition (`isComposingKey`).
+ *
+ * A key held down is one press, of a shortcut or of the control it began on:
+ * while it repeats it presses no control that was unavailable
+ * (`aria-disabled="true"`) or did not have the focus at its start, also when
+ * `enabled` is `false` by then.
  */
 export function handleKeyboardEvent(
   event: KeyboardEvent,
   shortcuts: KeyboardShortcut[],
   enabled: boolean
 ): void {
+  if (followPress(event, elementPath(event)[0])) event.preventDefault();
+
   if (!enabled) return;
 
   // Ignore key repeat events — holding a key fires keydown repeatedly.
   // Without this guard, holding Space rapidly toggles play/pause.
   if (event.repeat) return;
+
+  // Ignore keys that belong to an active IME composition.
+  if (isComposingKey(event)) return;
 
   // A drag that took the key (dnd-kit's pointer sensor, <daw-editor>'s drag
   // cancel) has already prevented its default: an Escape that cancelled a

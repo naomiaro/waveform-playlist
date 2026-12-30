@@ -12,11 +12,11 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-  useAudioSettings,
+  useCurrentTime,
   useIsPlaying,
   usePlaybackControls,
   usePlaybackRefs,
-  useZoom,
+  useTimelineAxis,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
@@ -41,8 +41,8 @@ import {
   type WaveformTheme,
   type WaveformViewInfo,
 } from '@waveform-playlist/ui-components';
-import { audioTrack, clipTimelineSamples } from '@waveform-playlist/core';
-import type { AudioClip, AudioTrackOptions, ClipTrack, SpectrogramConfig } from '@waveform-playlist/core';
+import { audioTrack, ignoreHeldEnter } from '@waveform-playlist/core';
+import type { AudioClip, AudioTrackOptions, ClipTrack, SpectrogramConfig, TimelineAxis } from '@waveform-playlist/core';
 import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
@@ -96,10 +96,8 @@ const TIMESCALE_HEIGHT = 20;
  */
 function HandBuiltView() {
   const { tracks } = useTimeline();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
-  const { isPlaying } = useIsPlaying();
-  const { visualTimeRef } = usePlaybackRefs();
+  // Where times are drawn, for this view as for the library's.
+  const axis = useTimelineAxis();
   const { registerScrollContainer, getViewNumber, seekTo } = usePlaybackControls();
   const spectrogram = useSpectrogramIntegration();
   // The provider's theme, which the library's views draw with too.
@@ -131,12 +129,11 @@ function HandBuiltView() {
   );
 
   const durationSeconds = Math.max(0, ...tracks.flatMap((t) => t.clips.map((c) => c.start + c.duration)));
-  const width = Math.ceil((durationSeconds * sampleRate) / samplesPerPixel);
+  const width = Math.ceil(axis.pixelAtSeconds(durationSeconds));
 
   const viewInfo = useMemo<WaveformViewInfo>(
     () => ({
-      sampleRate,
-      samplesPerPixel,
+      axis,
       waveHeight: VIEW_2_ROW_HEIGHT,
       timeScaleHeight: TIMESCALE_HEIGHT,
       barWidth: 1,
@@ -144,18 +141,19 @@ function HandBuiltView() {
       roundedBars: false,
       progressBarWidth: 1,
     }),
-    [sampleRate, samplesPerPixel]
+    [axis]
   );
 
   // A click puts the cursor where it lands.
   const handleMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const element = scrollElementRef.current;
-      if (!element) return;
-      const x = event.clientX - element.getBoundingClientRect().left + element.scrollLeft;
-      seekTo((x * samplesPerPixel) / sampleRate);
+      // The timeline itself: automatic scroll can shift it by part of a pixel.
+      const timeline = scrollElementRef.current?.firstElementChild;
+      if (!timeline) return;
+      const x = event.clientX - timeline.getBoundingClientRect().left;
+      seekTo(axis.secondsAtPixel(x));
     },
-    [samplesPerPixel, sampleRate, seekTo]
+    [axis, seekTo]
   );
 
   return (
@@ -166,29 +164,43 @@ function HandBuiltView() {
         timescaleBackgroundColor={theme.timescaleBackgroundColor}
         tracksWidth={width}
         timescaleWidth={width}
-        timescaleGapHeight={TIMESCALE_HEIGHT + 1}
+        timescaleGapHeight={TIMESCALE_HEIGHT}
         timescale={<SmartScale durationMs={durationSeconds * 1000} />}
         onTracksMouseDown={handleMouseDown}
+        aria-label="View 2"
+        timelineLabel="View 2 timeline"
       >
         {tracks.map((track) => (
           <HandBuiltRow
             key={track.id}
             track={track}
-            sampleRate={sampleRate}
-            samplesPerPixel={samplesPerPixel}
+            axis={axis}
             spectrogram={spectrogram}
             viewGetters={viewGetters}
           />
         ))}
-        <PlayheadWithMarker
-          position={0}
-          isPlaying={isPlaying}
-          visualTimeRef={visualTimeRef}
-          samplesPerPixel={samplesPerPixel}
-          sampleRate={sampleRate}
-        />
+        <HandBuiltPlayhead axis={axis} />
       </WaveformFrame>
     </WaveformViewInfoContext>
+  );
+}
+
+/**
+ * The playhead of view 2. It follows the current time, so that it moves on a
+ * seek while stopped too: during playback it moves by itself. A component of
+ * its own, so that only the playhead renders then.
+ */
+function HandBuiltPlayhead({ axis }: { axis: TimelineAxis }) {
+  const { currentTime } = useCurrentTime();
+  const { isPlaying } = useIsPlaying();
+  const { visualTimeRef } = usePlaybackRefs();
+  return (
+    <PlayheadWithMarker
+      position={axis.pixelAtSeconds(currentTime)}
+      isPlaying={isPlaying}
+      visualTimeRef={visualTimeRef}
+      axis={axis}
+    />
   );
 }
 
@@ -209,14 +221,12 @@ const ClipBox = styled.div.attrs<{ $left: number; $width: number }>((props) => (
 
 function HandBuiltRow({
   track,
-  sampleRate,
-  samplesPerPixel,
+  axis,
   spectrogram,
   viewGetters,
 }: {
   track: ClipTrack;
-  sampleRate: number;
-  samplesPerPixel: number;
+  axis: TimelineAxis;
   spectrogram: ReturnType<typeof useSpectrogramIntegration>;
   viewGetters: { getViewNumber: () => number | undefined; getScrollContainer: () => HTMLElement | null };
 }) {
@@ -225,9 +235,7 @@ function HandBuiltRow({
     <Row $height={channels * VIEW_2_ROW_HEIGHT}>
       {track.clips.map((clip) => {
           if (!clip.audioBuffer) return null;
-          const { startSample, durationSamples } = clipTimelineSamples(clip, sampleRate);
-          const left = Math.floor(startSample / samplesPerPixel);
-          const length = Math.floor(durationSamples / samplesPerPixel);
+          const { left, width: length } = axis.clipBox(clip);
           return (
             <ClipBox key={clip.id} $left={left} $width={length}>
               <ClipViewportOriginProvider originX={left}>
@@ -283,7 +291,7 @@ export function MultipleViewsExample() {
           <ZoomInButton />
           <ZoomOutButton />
           <AutomaticScrollCheckbox />
-          <button type="button" onClick={() => setShowView1((shown) => !shown)} data-testid="toggle-view-1">
+          <button type="button" onClick={() => setShowView1((shown) => !shown)} onKeyDown={ignoreHeldEnter} data-testid="toggle-view-1">
             {showView1 ? 'Remove view 1' : 'Restore view 1'}
           </button>
           <SourceLoadError arrangement={arrangement} />
@@ -294,8 +302,8 @@ export function MultipleViewsExample() {
               {showView1 && (
                 <section data-view="composed">
                   <ViewLabel>View 1: composed from browser parts</ViewLabel>
-                  <WaveformViewOptions waveHeight={100}>
-                    <WaveformRoot>
+                  <WaveformViewOptions waveHeight={100} timelineLabel="View 1 timeline">
+                    <WaveformRoot aria-label="View 1">
                       <WaveformTimescale />
                       <WaveformTracks />
                       <WaveformSelection />

@@ -6,29 +6,50 @@ import {
   annotationRowKey,
   createAnnotationLookup,
   formatAnnotationTime,
+  isComposingKey,
+  isContextMenuClick,
   readableText,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
   ticksToBarBeat,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
+  FOCUS_RING_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  scrollInNearestContainer,
 } from '@waveform-playlist/core';
-import type { AnnotationData, MeterEntry } from '@waveform-playlist/core';
+import type { AnnotationData } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
+import { INSET_RING_OFFSET } from '../styles/track-button-look';
 import { ownerForHost } from '../annotations/track-annotations';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
 import { textToLines } from '../annotations/track-patch';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
+import {
+  BEAT_UNITS_PER_QUARTER,
+  beatUnits,
+  isBeatBasedAnnotation,
+  meterUnits,
+} from '@waveform-playlist/core';
+import type { MusicalTime, SongTempo } from '@waveform-playlist/core';
 import type { DawAnnotationSelectDetail, DawTimeUpdateDetail } from '../events';
 import { editorNotDefinedYet, hostEditorOf, whenEditorDefined } from '../utils/host-editor';
 
 /** Structural view of the host editor — only what bars-mode formatting touches. */
 interface AnnotationListHostEditor extends HTMLElement {
-  _secondsToTicks(seconds: number): number;
-  _meterEntries: readonly MeterEntry[];
-  ppqn: number;
+  _songTempo(): SongTempo;
+  readonly _musicalTime: MusicalTime;
+}
+
+/** What the playing mark reads of the host editor. */
+interface PlaybackHost extends HTMLElement {
+  readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  readonly currentTime: number;
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
 }
 
 /**
@@ -60,7 +81,7 @@ export class DawAnnotationListElement extends LitElement {
 
   /** Playback-following highlight, separate from the track's selection so
    *  playback never disturbs selection/keyboard editing. Driven by
-   *  daw-timeupdate, cleared on daw-stop, retained on pause. */
+   *  daw-timeupdate while the editor plays or is paused (#1084), cleared on daw-stop. */
   private _playingId: string | null = null;
   /** Core's per-frame lookup of the annotation the playhead is in. */
   private _lookup = createAnnotationLookup<AnnotationData>();
@@ -112,13 +133,8 @@ export class DawAnnotationListElement extends LitElement {
       padding: 6px 10px;
     }
     .annotation-cell:focus-visible {
-      outline: 2px solid var(--daw-annotation-text-color, #e0d4c8);
-      outline-offset: -2px;
-    }
-    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
-      .annotation-cell:focus-visible {
-        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
-      }
+      outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid var(--daw-annotation-text-color, #e0d4c8);
+      outline-offset: ${INSET_RING_OFFSET};
     }
     .annotation-row.playing {
       background: var(--daw-annotation-playing-background, rgba(196, 154, 108, 0.12));
@@ -139,7 +155,16 @@ export class DawAnnotationListElement extends LitElement {
     }
     .annotation-row-text[contenteditable='true'] {
       cursor: text;
+    }
+    .annotation-row-text[contenteditable='true']:focus-visible {
+      outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid var(--daw-annotation-text-color, #e0d4c8);
       outline-offset: 2px;
+    }
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      .annotation-cell:focus-visible,
+      .annotation-row-text[contenteditable='true']:focus-visible {
+        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+      }
     }
     .annotation-row-text:empty::before {
       content: '—';
@@ -250,15 +275,20 @@ export class DawAnnotationListElement extends LitElement {
     const stopStore = owner.subscribe(() => {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatch) this._moveFocusAfter(NO_ID_CHANGE);
+      this._markWhilePaused();
       redraw();
     });
     const stopIds = owner.onIdsChanged((change) => this._moveFocusAfter(change));
     track.addEventListener('daw-annotation-track-drawn-change', redraw);
+    const dragEnded = () => this._markWhilePaused();
+    track.addEventListener('daw-annotation-track-drag-end', dragEnded);
     this._unwatch = () => {
       stopStore();
       stopIds();
       track.removeEventListener('daw-annotation-track-drawn-change', redraw);
+      track.removeEventListener('daw-annotation-track-drag-end', dragEnded);
     };
+    this._markWhilePaused();
   }
 
   /**
@@ -356,8 +386,7 @@ export class DawAnnotationListElement extends LitElement {
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.active');
-      // happy-dom lacks scrollIntoView — guard.
-      (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
+      if (row) scrollInNearestContainer(row, { block: 'center', keepFocusInView: true });
     });
   };
 
@@ -370,17 +399,38 @@ export class DawAnnotationListElement extends LitElement {
    * (edits are rare and short-lived relative to playback).
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    if (e.target !== this.track?.closest('daw-editor')) return;
-    const playingId = this._lookup.atTime(this._listOf(this.track), e.detail.time)?.id ?? null;
+    const editor = this._playbackOf(this.track);
+    // Stopped, the cursor moves too (a seek, a play being asked for), and
+    // nothing is marked.
+    if (!editor || e.target !== editor || !(editor.isPlaying || editor.isPaused)) return;
+    this._markAt(e.detail.time);
+  };
+
+  private _playbackOf(track: DawAnnotationTrackElement | null): PlaybackHost | null {
+    return (track?.closest('daw-editor') as PlaybackHost | null | undefined) ?? null;
+  }
+
+  /** While paused no frame follows an edit of the annotations: mark again. */
+  private _markWhilePaused(): void {
+    const editor = this._playbackOf(this.track);
+    if (editor?.isPaused) this._markAt(editor.currentTime);
+  }
+
+  private _markAt(time: number): void {
+    const track = this.track;
+    const list = this._listOf(track);
+    // An edge drag counts from its release.
+    const editor = this._playbackOf(track);
+    const committed = track && editor ? editor._committedAnnotations(track, list) : list;
+    const playingId = this._lookup.atTime(committed, time)?.id ?? null;
     if (playingId === this._playingId) return;
     this._playingId = playingId;
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const row = this.shadowRoot?.querySelector('.annotation-row.playing');
-      // happy-dom lacks scrollIntoView — guard.
-      (row as HTMLElement | null)?.scrollIntoView?.({ block: 'center' });
+      if (row) scrollInNearestContainer(row, { block: 'center' });
     });
-  };
+  }
 
   private _onStop = (e: Event): void => {
     if (e.target !== this.track?.closest('daw-editor')) return;
@@ -388,14 +438,6 @@ export class DawAnnotationListElement extends LitElement {
     this._playingId = null;
     this.requestUpdate();
   };
-
-  private _onRowClick(a: AnnotationData): void {
-    const track = this.track;
-    if (!track) return;
-    track.activeAnnotationId = a.id;
-    const editor = track.closest('daw-editor') as { seekTo?: (t: number) => void } | null;
-    editor?.seekTo?.(a.start);
-  }
 
   /** Formats a row's times span per `timeDisplay`. `'bars'` resolves the
    *  host editor once (shared across all rows in a render) and falls back
@@ -408,11 +450,17 @@ export class DawAnnotationListElement extends LitElement {
   ): string {
     if (this.timeDisplay === 'bars') {
       if (editor) {
-        const ticks = isTickBased(a);
-        const startTick = ticks ? (a.startTick as number) : editor._secondsToTicks(a.start);
-        const endTick = ticks ? (a.endTick as number) : editor._secondsToTicks(a.end);
-        const start = ticksToBarBeat(startTick, editor._meterEntries, editor.ppqn);
-        const end = ticksToBarBeat(endTick, editor._meterEntries, editor.ppqn);
+        const { secondsToBeat } = editor._songTempo();
+        const beats = isBeatBasedAnnotation(a)
+          ? [a.startBeat as number, a.endBeat as number]
+          : [secondsToBeat(a.start), secondsToBeat(a.end)];
+        const [start, end] = beats.map((beat) =>
+          ticksToBarBeat(
+            beatUnits(beat),
+            meterUnits(editor._musicalTime.meters),
+            BEAT_UNITS_PER_QUARTER
+          )
+        );
         return start.bar + '.' + start.beat + ' – ' + end.bar + '.' + end.beat;
       }
       if (!this._warnedNoEditorForBars && !editorPending) {
@@ -433,7 +481,7 @@ export class DawAnnotationListElement extends LitElement {
    * the no-editor warning, and draw bars once it is defined.
    */
   private _barsEditor(track: Element): AnnotationListHostEditor | null {
-    const editor = hostEditorOf<AnnotationListHostEditor>(track, '_secondsToTicks');
+    const editor = hostEditorOf<AnnotationListHostEditor>(track, '_songTempo');
     if (!editor && !this._awaitingEditor && this._listeners && editorNotDefinedYet(track)) {
       this._awaitingEditor = true;
       whenEditorDefined(this._listeners.signal, () => {
@@ -505,7 +553,9 @@ export class DawAnnotationListElement extends LitElement {
     const track = this.track;
     if (!track) return;
     if (annotationRowKey(e, false) === 'enter') {
-      if (!track.editable || takenBeforeAnnotationKeys(e)) return;
+      if (!track.editable) return;
+      // The list's editor is its track's, wherever the list is on the page.
+      if (takenByShortcutsFirst(track.closest('daw-editor'), e)) return;
       e.preventDefault();
       e.stopPropagation();
       this._enterRow(a.id);
@@ -531,17 +581,21 @@ export class DawAnnotationListElement extends LitElement {
 
   /**
    * A key in a row's text field: Enter commits the edit, Escape cancels it,
-   * and both return focus to the row's cell. Every key stays in the field.
+   * and both return focus to the row's cell, their default prevented, as in
+   * the React list. A key of an input method's composition is the input
+   * method's (#1292). Every key stays in the field.
    */
   private _onFieldKeyDown(e: KeyboardEvent, a: AnnotationData, editable: boolean): void {
     if (!editable) return;
     e.stopPropagation(); // never leak into shortcut handlers or the cell
+    if (isComposingKey(e)) return;
     const span = e.target as HTMLElement;
     const cell = span.closest<HTMLElement>('.annotation-cell');
     if (e.key === 'Enter') {
       e.preventDefault();
       span.blur(); // blur commits
     } else if (annotationRowKey(e, true) === 'leave') {
+      e.preventDefault();
       this._cancelEdit(a, span);
     } else return;
     // Both blur the field first, which leaves the row (the row's focusout).
@@ -571,28 +625,19 @@ export class DawAnnotationListElement extends LitElement {
             class="annotation-row ${a.id === activeId ? 'active' : ''} ${a.id === this._playingId
               ? 'playing'
               : ''}"
-            @click=${(e: Event) => {
-              // Ignore clicks that land on the text span while this row is
-              // ALREADY the active/selected one and mid-edit — avoids
-              // re-seeking (jumping the playhead back to the row's start)
-              // on every cursor-repositioning click while typing.
-              //
-              // Must NOT also fire on the very first click into an unselected
-              // row's contenteditable text: browsers dispatch `focus` before
-              // `click`, so `_editingId` is already `a.id` by the time this
-              // handler runs even though `_onRowClick` (which sets it) never
-              // ran yet. Gating on the active id too lets that first
-              // click through. (Not reproducible via `row.click()` in tests —
-              // the DOM method skips the native focus-then-click sequence.)
-              if (this._editingId === a.id && activeId === a.id) return;
+            @click=${(e: MouseEvent) => {
+              // A click in a text that can be edited places the caret: it
+              // neither selects nor plays the annotation, as in the React
+              // list (#686, #1272). Anywhere else in the row it focuses the
+              // row's cell, and selects and plays the annotation.
+              if (editable && this._inField(e)) return;
               e.stopPropagation();
-              // A click on the text field focuses the field (an edit); a
-              // click anywhere else in the row focuses its cell.
+              if (isContextMenuClick(e)) return;
               const cell = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
                 '.annotation-cell'
               );
-              if (!this._inField(e)) cell?.focus();
-              this._onRowClick(a);
+              cell?.focus();
+              track?._selectAndPlay(a.id);
             }}
             @focusout=${(e: FocusEvent) => {
               // Focus leaving the row exits it (the grid pattern).

@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 
-// #843: a take mutes the track it is recording onto through the engine
-// (`setTrackRecording`), outside the undo history: the arrangement's
+// #843: a take mutes the track it is recording onto through the
+// arrangement (`addTake()`, #1294), outside the undo history: the arrangement's
 // `recordingTrackIds` holds that track, and the editor reads it (#848,
 // `mixOf` / `loadedTrack`) for the controls and for an export.
 
-vi.mock('@waveform-playlist/worklets', () => ({
+vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@waveform-playlist/worklets')>()),
   addRecordingWorkletModule: vi.fn(async (addModule: (url: string) => Promise<void>) => {
     await addModule('blob:mock-recording-processor');
   }),
@@ -23,7 +24,8 @@ import { unavailable } from './helpers/unavailable';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   // happy-dom 20 upgrades cloned <daw-piano-roll> only if defined before cloning.
   await import('../elements/daw-piano-roll');
 });
@@ -67,10 +69,9 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
@@ -153,6 +154,8 @@ describe('<daw-editor> during a take (#843)', () => {
     // exportAudioImpl skips a muted track (export-audio.test.ts, "skips
     // muted tracks and honors solo"); the take's track is handed over muted.
     const host = vi.mocked(exportAudioImpl).mock.calls[0][0];
+    // It renders the MIDI (#759).
+    expect(host.adapter).toBe(editor.adapter);
     expect(host.tracks.find((t) => t.id === aId)?.muted).toBe(true);
     expect(host.tracks.find((t) => t.id === bId)?.muted).toBe(false);
 

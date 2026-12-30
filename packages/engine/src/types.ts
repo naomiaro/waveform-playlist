@@ -1,16 +1,20 @@
-import type { ClipTrack, PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import type {
+  ClipTrack,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  TrackId,
+  Timebase,
+} from '@waveform-playlist/core';
 import type { Arrangement } from './arrangement';
 
 /**
  * Interface for pluggable audio playback adapters.
  * Implement this to connect EditorEngine to any audio backend
- * (Tone.js, openDAW, HTMLAudioElement, etc.)
+ * (Tone.js, native Web Audio, HTMLAudioElement, etc.)
  */
 export interface PlayoutAdapter {
   readonly audioContext: AudioContext;
-  readonly ppqn: number;
-  /** Set the adapter's tick resolution. Optional — adapters with fixed PPQN ignore this. */
-  setPpqn?(ppqn: number): void;
   init(): Promise<void>;
   /**
    * Copies of the engine's tracks without their view fields (core's
@@ -21,12 +25,45 @@ export interface PlayoutAdapter {
   /** Incrementally add a single track without rebuilding the entire playout. */
   addTrack?(track: PlayoutTrack): void;
   /** Incrementally remove a single track without rebuilding the entire playout. */
-  removeTrack?(trackId: string): void;
+  removeTrack?(trackId: TrackId): void;
   /** Update a single track's clips (removes old, adds new). */
-  updateTrack?(trackId: string, track: PlayoutTrack): void;
+  updateTrack?(trackId: TrackId, track: PlayoutTrack): void;
   play(startTime: number, endTime?: number): void;
+  /**
+   * Move the end of the play that runs, or take it away (`undefined`: it plays
+   * on), as if `play()` had been given that `endTime`. Nothing starts again: no
+   * gap, no count-in, and a count-in in progress goes on. What is scheduled
+   * past a nearer end must not sound, what a later end reaches must, and
+   * `onPlaybackEnded` reports the end once, where it is then. An end at or
+   * before the position ends the play. Does nothing while nothing plays. The
+   * engine switches the loop off (`setLoop`) before it gives a play an end.
+   *
+   * Optional. The engine stops an adapter without it and plays it again from
+   * the position that is heard, so its user hears a gap as long as it takes
+   * the adapter to start: its `lookAhead` at least, about 0.1 s for one on
+   * Tone.js, and silence for as long as a key that moves the end is held down.
+   * An adapter with a count-in counts in again.
+   */
+  setPlayEnd?(endTime?: number): void;
+  /**
+   * Whether a take runs with this adapter. The engine calls it with `true`
+   * before the play of a take (as the take is added, while its capture is still
+   * starting) and with `false` once the last take has ended, was refused or was
+   * cancelled, and before it lets go of the adapter. A count-in that is for
+   * recording only depends on it. Optional: for an adapter that has none.
+   */
+  setRecording?(recording: boolean): void;
   pause(): void;
   stop(): void;
+  /**
+   * Move the position. While playing, the audio goes on from `time`, with no
+   * end, and with no count-in. An adapter that has `setPlayEnd` may stop
+   * instead (`isPlaying()` is then false), as the native transport does during
+   * a count-in: the engine plays it from `time`. For one that has not,
+   * `engine.seek()` calls this alone (after `setLoop()`, when a loop is on): when
+   * it does not move the audio, `engine.setPlayEnd()` after it does, as both
+   * editors call it.
+   */
   seek(time: number): void;
   getCurrentTime(): number;
   isPlaying(): boolean;
@@ -36,43 +73,34 @@ export interface PlayoutAdapter {
    *  self-terminating playback (or whose consumers poll) omit it. */
   onPlaybackEnded?(callback: (() => void) | null): void;
   setMasterVolume(volume: number): void;
-  setTrackVolume(trackId: string, volume: number): void;
-  setTrackMute(trackId: string, muted: boolean): void;
-  setTrackSolo(trackId: string, soloed: boolean): void;
-  setTrackPan(trackId: string, pan: number): void;
+  setTrackVolume(trackId: TrackId, volume: number): void;
+  setTrackMute(trackId: TrackId, muted: boolean): void;
+  setTrackSolo(trackId: TrackId, soloed: boolean): void;
+  setTrackPan(trackId: TrackId, pan: number): void;
   /**
    * A track's pan law changed (#684). `'auto'` means "from the track's
    * clips" (core's `trackPanLaw`); it is sent when an undo returns a track
    * without audio to it. Optional: an adapter without it is sent the track
    * again (`updateTrack`, else `setTracks`), with the law in `track.panLaw`.
    */
-  setTrackPanLaw?(trackId: string, panLaw: PanLaw): void;
+  setTrackPanLaw?(trackId: TrackId, panLaw: PanLaw): void;
   setLoop(enabled: boolean, start: number, end: number): void;
-  /** Set tempo at a tick position. A defaulted (no atTick) call sets the base
-   *  tempo on a single-entry map; adapters MAY refuse it when their tempo map
-   *  has multiple entries (return `false`) so a "display BPM" write can't
-   *  clobber a consumer-installed tempo curve (#407). Pass an explicit atTick
-   *  to modify a multi-entry map. A `void` return counts as accepted. */
-  setTempo?(bpm: number, atTick?: number): boolean | void;
-  /** Set time signature at a tick position. */
-  setMeter?(numerator: number, denominator: number, atTick?: number): void;
-  /** Convert ticks to seconds using the adapter's tempo map. Accepts a
-   *  fractional tick position (e.g. from secondsToTicksExact). */
-  ticksToSeconds?(tick: number): number;
-  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)`, changing
-   *  nothing. The engine checks a tempo change with it before making it (a
-   *  clip it would move to 2^22 s or past is refused). Without it, a change
-   *  with no `atTick` is checked at one tempo for the whole timeline, and one
-   *  with an `atTick` is not checked. */
-  previewTempo?(bpm: number, atTick?: number): (tick: number) => number;
-  /** Convert seconds to an integer tick using the adapter's tempo map. */
-  secondsToTicks?(seconds: number): number;
-  /** Convert seconds to a fractional tick position using the adapter's tempo
-   *  map — for sub-tick placement (a recorded note between ticks, before
-   *  quantising). Optional; an adapter that cannot provide it leaves it out,
-   *  and a consumer that needs it should fall back to secondsToTicks (no
-   *  engine code path consumes it yet). */
-  secondsToTicksExact?(seconds: number): number;
+  /**
+   * Play at these tempos and time signatures from now on: the engine tells the
+   * adapter when it is built, before the tracks, and before every change. The
+   * arrangement owns them. They are placed in beats (quarter notes); an adapter
+   * that counts ticks works out its own. An empty list is 120 bpm or 4/4 (core's
+   * `tempoOf` converts with it). Throw for a list that cannot be played: the change is
+   * then not made anywhere. `null`: the engine has let go of the adapter, which
+   * keeps what it plays.
+   *
+   * Clips and the loop are given in seconds and are sent again when they move,
+   * so an adapter that plays audio alone misses nothing without this method. The
+   * notes of a MIDI clip are in beats: core's `timedNotes` gives their seconds at
+   * these tempos. A metronome, or a transport that other code reads, needs them
+   * too.
+   */
+  setMusicalTime?(time: MusicalTime | null): void;
   /** Register a worklet module URL on this adapter's AudioContext.
    *  Abstracts native vs standardized-audio-context differences. */
   addWorkletModule?(url: string): Promise<void>;
@@ -89,10 +117,57 @@ export interface PlayoutAdapter {
    *  `lookAhead` ahead of audible (default 0.1s); native AudioContext-based adapters
    *  have no lookahead. Consumers visualizing playback position should use
    *  `EditorEngine.getAudibleTime()`, which applies this (plus
-   *  `audioContext.outputLatency`) only while playing. Returns 0 or undefined when
+   *  `EditorEngine.outputLatency`) only while playing. Returns 0 or undefined when
    *  there's no lookahead. */
   readonly lookAhead?: number;
+  /** The output latency the app gave, in seconds: how long after the audio context
+   *  has played a sound the listener hears it. The playhead and everything that
+   *  follows what is heard wait for it, and a take skips it unless
+   *  `roundTripLatency` is given. `undefined`: the browser's figure counts. Read
+   *  on every frame, so it can change during a play. */
+  readonly outputLatency?: number | undefined;
+  /** The round trip the app measured, in seconds: output and input latency together,
+   *  without `lookAhead`, which is added. A take and its preview skip it in the place
+   *  of the output latency; the playhead does not use it. `undefined`: a take skips
+   *  the output latency. A take keeps what the adapter had when its playback began. */
+  readonly roundTripLatency?: number | undefined;
+  /** The browser's figure for the output latency, in seconds, for an adapter whose
+   *  `audioContext` does not report `outputLatency` itself (Tone.js's default
+   *  context). Return the current value; 0 while it is not known. Left out: the
+   *  engine reads `audioContext.outputLatency`. */
+  readonly contextOutputLatency?: number | undefined;
+  /**
+   * The MIDI of a track, ready to be rendered offline with the voices that play
+   * it now: an export calls this once per MIDI track when it starts. A later
+   * change of the voices (another SoundFont) does not change what it returns.
+   * `null`: the track has no notes. Works while the adapter plays, and does not
+   * change what is heard.
+   *
+   * Optional. Without it an export leaves MIDI tracks out, with a warning.
+   */
+  prepareMidiRender?(track: PlayoutTrack): MidiRender | null;
   dispose(): void;
+}
+
+/** The MIDI of one track, as an adapter's `prepareMidiRender()` gives it to an export. */
+export interface MidiRender {
+  /** When the last note has faded out, in seconds on the timeline. */
+  readonly endTime: number;
+  /**
+   * The track's notes before its effects, volume, pan and mute, as they sound in
+   * this stretch of the timeline: a note that began before `startTime` goes on in
+   * it, and does not start again. One or two channels, at `sampleRate`.
+   */
+  render(window: MidiRenderWindow): Promise<AudioBuffer>;
+}
+
+/** The stretch of the timeline an export asks a `MidiRender` for. */
+export interface MidiRenderWindow {
+  /** Start on the timeline, in seconds. */
+  readonly startTime: number;
+  /** Length in seconds. */
+  readonly duration: number;
+  readonly sampleRate: number;
 }
 
 /**
@@ -115,7 +190,7 @@ export interface EngineState {
   isPlaying: boolean;
   samplesPerPixel: number;
   sampleRate: number;
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
   zoomIndex: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
@@ -125,16 +200,14 @@ export interface EngineState {
   selectionEnd: number;
   /** Master output volume (linear gain >= 0, default 1.0). */
   masterVolume: number;
-  /** Start of the loop region. Guaranteed: loopStart <= loopEnd. */
+  /** Start of the loop region, in seconds. A tempo change moves it, as a clip. Guaranteed: loopStart <= loopEnd. */
   loopStart: number;
-  /** End of the loop region. Guaranteed: loopStart <= loopEnd. */
+  /** End of the loop region, in seconds. A tempo change moves it, as a clip. Guaranteed: loopStart <= loopEnd. */
   loopEnd: number;
   /** Whether loop playback is active. */
   isLoopEnabled: boolean;
-  /** Current base tempo in BPM. */
+  /** Tempo at the start of the timeline, in BPM (`arrangement.musicalTime` has all of them). */
   bpm: number;
-  /** Pulses per quarter note. */
-  ppqn: number;
   /** Whether undo is available. */
   canUndo: boolean;
   /** Whether redo is available. */
@@ -181,15 +254,20 @@ export interface EditorEngineOptions {
    * `dispose()`. An engine without an adapter has no context to attach.
    */
   attachDecodeContext?: boolean;
-  /** Initial tempo in BPM (default 120). Throws for a value that is not a positive finite number; `undefined` or `null` takes the default. */
+  /**
+   * A tempo to set on the arrangement, in BPM. Default: the arrangement's own (`musicalTime`),
+   * 120 when none was set. A given one is set as `setTempo(bpm)` sets it: the clips placed
+   * by beats move to their beats at it, and it does not replace several tempos (a warning says so). Throws for a value
+   * that is not a number from 1 to 1000; `undefined` or `null` takes the default.
+   */
   bpm?: number;
   /**
-   * Pulses per quarter note when there is no adapter, or when the adapter's `ppqn` is not a whole
-   * number from 1 to 2^53 - 1. A valid `adapter.ppqn` is used before it. Either one that is given
-   * but is not a whole number from 1 to 2^53 - 1 is ignored with a console warning: the next valid
-   * one is used, else 960. `undefined` or `null` is passed over without a warning.
+   * What places the clips of an audio track that has no `timebase` of its own: at a tempo change
+   * they stay where they are in time (`'seconds'`, the default) or on their beats (`'beats'`).
+   * Between two engines the last one's holds. `setAudioTimebase()` changes it. Throws a
+   * `TypeError` for anything else; `undefined` or `null` takes the default.
    */
-  ppqn?: number;
+  audioTimebase?: Timebase;
 }
 
 /**
@@ -199,5 +277,19 @@ export interface EngineEvents {
   statechange: (state: EngineState) => void;
   play: () => void;
   pause: () => void;
-  stop: () => void;
+  /**
+   * `how.atEnd`: the play came to the end it was given (`play(start, endTime)`,
+   * `setPlayEnd`), and nobody called `stop()`. A play without an end goes on
+   * until `stop()` or `pause()`.
+   */
+  stop: (how?: { readonly atEnd: true }) => void;
+  /**
+   * The adapter threw while a change of the arrangement was applied to it. The
+   * change stands; the adapter may be out of step with it. Sent once for each
+   * change the adapter threw on: an edit (the call that made it also throws the
+   * error, unless it was made from inside a listener), and audio that arrived
+   * by itself, which has no caller. With no listener, that last one is logged
+   * with `console.error`.
+   */
+  adaptererror: (error: unknown) => void;
 }

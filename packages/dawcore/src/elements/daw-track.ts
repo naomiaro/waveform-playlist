@@ -1,7 +1,16 @@
+import { createTrackId, shownValue } from '@waveform-playlist/core';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { PropertyValues } from 'lit';
-import type { PanLaw, RenderMode, SpectrogramConfig, TrackKind } from '@waveform-playlist/core';
+import type {
+  PanLaw,
+  RenderMode,
+  ColorMapValue,
+  SpectrogramConfig,
+  Timebase,
+  TrackKind,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { EffectState as TrackEffectState, SerializedEffectEntry } from '../effects/types';
 import { normalizeRenderMode } from '../types';
 import type { DawTrackUpdateDetail } from '../events';
@@ -12,6 +21,7 @@ import {
   type TrackLinkValues,
 } from '../interactions/element-links';
 import { declaredPanLaw } from '../utils/track-mix';
+import { declaredTimebase } from '../utils/declared-timebase';
 import { ATTRIBUTE_TEXT, requestedNumber } from '../utils/html-numbers';
 import { TRACK_NUMBERS } from '../utils/number-specs';
 import { editorNotDefinedYet, hostEditorOf } from '../utils/host-editor';
@@ -28,6 +38,7 @@ const TRACK_PROPS: readonly string[] = [
   'kind',
   'renderMode',
   'spectrogramConfig',
+  'spectrogramColorMap',
 ];
 
 /** Structural view of the editor's public per-track effects API (keyed by
@@ -36,26 +47,26 @@ const TRACK_PROPS: readonly string[] = [
  *  element-less (drag-dropped / programmatic) tracks; the element just supplies
  *  its own trackId. */
 interface TrackEffectsDelegate {
-  addTrackEffect(trackId: string, type: string, params?: Record<string, number>): string;
-  trackEffects(trackId: string): TrackEffectState[];
-  removeTrackEffect(trackId: string, effectId: string): void;
-  setTrackEffectParams(trackId: string, effectId: string, params: Record<string, number>): void;
-  setTrackEffectBypassed(trackId: string, effectId: string, bypassed: boolean): void;
-  moveTrackEffect(trackId: string, effectId: string, newIndex: number): void;
-  addTrackWamPlugin(trackId: string, url: string, initialState?: unknown): Promise<string>;
+  addTrackEffect(trackId: TrackId, type: string, params?: Record<string, number>): string;
+  trackEffects(trackId: TrackId): TrackEffectState[];
+  removeTrackEffect(trackId: TrackId, effectId: string): void;
+  setTrackEffectParams(trackId: TrackId, effectId: string, params: Record<string, number>): void;
+  setTrackEffectBypassed(trackId: TrackId, effectId: string, bypassed: boolean): void;
+  moveTrackEffect(trackId: TrackId, effectId: string, newIndex: number): void;
+  addTrackWamPlugin(trackId: TrackId, url: string, initialState?: unknown): Promise<string>;
   addTrackFaustEffect(
-    trackId: string,
+    trackId: TrackId,
     dspCode: string,
     options?: { name?: string }
   ): Promise<string>;
   openTrackEffectGui(
-    trackId: string,
+    trackId: TrackId,
     effectId: string,
     container: HTMLElement
   ): Promise<HTMLElement>;
-  closeTrackEffectGui(trackId: string, effectId: string): void;
-  getTrackEffectsState(trackId: string): Promise<SerializedEffectEntry[]>;
-  setTrackEffectsState(trackId: string, entries: SerializedEffectEntry[]): Promise<void>;
+  closeTrackEffectGui(trackId: TrackId, effectId: string): void;
+  getTrackEffectsState(trackId: TrackId): Promise<SerializedEffectEntry[]>;
+  setTrackEffectsState(trackId: TrackId, entries: SerializedEffectEntry[]): Promise<void>;
 }
 
 @customElement('daw-track')
@@ -127,6 +138,24 @@ export class DawTrackElement extends LitElement {
     this._request('soloed', Boolean(value));
   }
 
+  /**
+   * What places the track's clips: in `'seconds'` they stay where they are when
+   * the tempo changes, in `'beats'` they stay on their beats. `null` without
+   * one: beats for a MIDI track, and for an audio track beats in
+   * `timeline-axis="beats"`, once imported, else seconds. Setting it moves nothing; the next
+   * tempo change goes by it. Live: the arrangement's value, and a set is an
+   * undo step. A value that is none, and `'seconds'` on a MIDI track, is
+   * ignored with a warning.
+   */
+  @property({ noAccessor: true })
+  get timebase(): Timebase | null {
+    return this._linked('timebase');
+  }
+  set timebase(given: Timebase | null) {
+    const value = declaredTimebase(given, '<daw-track>');
+    if (value !== undefined) this._request('timebase', value);
+  }
+
   /** The track's position in the arrangement the editor plays; -1 when it is not there. */
   get index(): number {
     return linkHostOf(this)?._trackIndex(this.trackId) ?? -1;
@@ -140,6 +169,10 @@ export class DawTrackElement extends LitElement {
     panLaw: 'auto',
     muted: false,
     soloed: false,
+    timebase: null,
+    renderMode: 'waveform',
+    spectrogramConfig: null,
+    spectrogramColorMap: null,
   };
   private _fromAttribute = false;
   private _internals: ElementInternals | null = this.attachInternals?.() ?? null;
@@ -172,7 +205,8 @@ export class DawTrackElement extends LitElement {
       host!._requestTrackChange(this.trackId, { [key]: value } as Partial<TrackLinkValues>);
     } else if (state === 'detached') {
       const label = '<daw-track name="' + this._declared.name + '">';
-      console.warn(detachedWarning(label, key + ' = ' + String(value), host!._detachedReason()));
+      const shown = typeof value === 'object' ? shownValue(value) : String(value);
+      console.warn(detachedWarning(label, key + ' = ' + shown, host!._detachedReason()));
     }
     this.requestUpdate(key, old);
   }
@@ -183,7 +217,7 @@ export class DawTrackElement extends LitElement {
   }
 
   /**
-   * What the track holds: `'audio'` (default) or `'midi'`. Every `<daw-clip>`
+   * What the track holds: `'audio'` (default) or `'midi'`. Every clip element
    * child must be of this kind (#756). Set it before the track enters: the
    * editor reads it then. Live (#848): once the track has entered, it reads
    * the track's kind, which cannot change; a later change keeps the attribute
@@ -227,33 +261,47 @@ export class DawTrackElement extends LitElement {
   }
   private _kind: TrackKind = 'audio';
 
-  // Custom getter/setter so we can warn-and-fallback on 'both' (dawcore
-  // doesn't yet support rendering waveform + spectrogram simultaneously).
+  /**
+   * How an audio track is drawn: `'waveform'` or `'spectrogram'`. `'both'` is
+   * kept as set and drawn as a spectrogram until #491, with a warning. A MIDI
+   * track is drawn as its piano roll, and once entered its mode does not
+   * change. Any other value is `'waveform'`, with a warning. Live: the
+   * arrangement's value, and a set is an undo step.
+   */
   @property({ attribute: 'render-mode', noAccessor: true })
   get renderMode(): RenderMode {
-    return this._renderMode;
+    return this._linked('renderMode');
   }
   set renderMode(value: RenderMode) {
-    const old = this._renderMode;
-    // From markup the value is any string, and null when the attribute is
-    // removed.
-    let next = normalizeRenderMode(value);
-    if (next === 'both') {
-      console.warn(
-        '[dawcore] <daw-track render-mode="both"> is not yet supported; falling back to \'spectrogram\''
-      );
-      next = 'spectrogram';
-    }
-    this._renderMode = next;
-    this.requestUpdate('renderMode', old);
+    // From markup any string, and null when the attribute is removed.
+    this._request('renderMode', normalizeRenderMode(value));
   }
-  private _renderMode: RenderMode = 'waveform';
 
-  @property({ attribute: false }) spectrogramConfig: SpectrogramConfig | null = null;
+  /**
+   * This track's spectrogram settings; a field it does not give comes from the
+   * editor's. Live: the arrangement's value, and a set is an undo step (give a
+   * new object: a changed field of the one it has is not seen).
+   */
+  @property({ attribute: false, noAccessor: true })
+  get spectrogramConfig(): SpectrogramConfig | null {
+    return this._linked('spectrogramConfig');
+  }
+  set spectrogramConfig(value: SpectrogramConfig | null) {
+    this._request('spectrogramConfig', value ?? null);
+  }
 
-  readonly trackId = crypto.randomUUID();
+  /** This track's spectrogram colour map; `null`: the editor's. Live, as `spectrogramConfig`. */
+  @property({ attribute: false, noAccessor: true })
+  get spectrogramColorMap(): ColorMapValue | null {
+    return this._linked('spectrogramColorMap');
+  }
+  set spectrogramColorMap(value: ColorMapValue | null) {
+    this._request('spectrogramColorMap', value ?? null);
+  }
 
-  // The children stay light-DOM children, so <daw-clip> is queryable; the
+  readonly trackId = createTrackId();
+
+  // The children stay light-DOM children, so the clip elements are queryable; the
   // shadow root draws only `slot="controls"` content (#484).
   render() {
     return html`<slot name="controls" @slotchange=${this._onControlsSlotChange}></slot>`;
@@ -393,10 +441,9 @@ export class DawTrackElement extends LitElement {
       return;
     }
 
-    // The names go in the event (#843): the editor's _onTrackUpdate takes
-    // renderMode, spectrogramConfig and src only when they are among
-    // them. The mix and the name do not go through this event: their setters
-    // ask the editor directly (#848).
+    // The names go in the event (#843): the editor's _onTrackUpdate takes src
+    // when it is among them. The others do not go through this event: their
+    // setters ask the editor directly (#848).
     const trackChanged = TRACK_PROPS.filter((p) => changed.has(p as keyof this));
 
     if (trackChanged.length > 0) {

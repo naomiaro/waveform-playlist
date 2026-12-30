@@ -1,13 +1,27 @@
-import React, { FunctionComponent, ReactNode } from 'react';
+import type { ClipId, TrackId } from '@waveform-playlist/core';
+import React, { FunctionComponent, ReactNode, useCallback, useMemo, useRef } from 'react';
 import styled, { css } from 'styled-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
 import { ClipHeader } from './ClipHeader';
 import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
-import { DEFAULT_SAMPLE_RATE, clipPixelWidth, type Fade } from '@waveform-playlist/core';
+import {
+  FORCED_COLORS_QUERY,
+  edgedFocusRingCss,
+  FOCUSED_CLIP_NAME_SHIFT,
+  FORCED_SYSTEM_COLORS,
+  SELECTED_TRACK_LINE_WIDTH,
+  drawnClipFades,
+  type Fade,
+  type TimelineAxis,
+} from '@waveform-playlist/core';
+import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
-import type { WaveformTheme } from '../wfpl-theme';
+import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
+import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
+import { CLIP_NAME_ATTRIBUTE } from '../utils/clipName';
+import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
 const DEFAULT_PLACEHOLDER_CLIP_OPACITY = 0.5;
@@ -29,9 +43,10 @@ function placeholderOpacity(theme: Partial<WaveformTheme> | undefined): number {
 // so it works inside ANY DragDropProvider, and because in 0.5 an entity that
 // carries its own Feedback config resets the provider-level Feedback options.
 const CLIP_MOVE_PLUGINS = [Feedback.configure({ dropAnimation: null })];
-// Trim handles: 'none' disables the Feedback plugin for the handle — trim
-// visual feedback comes from React state resizing the clip, not CSS translate.
-const TRIM_HANDLE_PLUGINS = [Feedback.configure({ feedback: 'none' })];
+// 'none' disables the Feedback plugin: a trim handle, and a clip that draws its
+// own move, are shown where they go by React resizing or placing the clip, not
+// by a CSS translate.
+const NO_FEEDBACK_PLUGINS = [Feedback.configure({ feedback: 'none' })];
 
 interface ClipDraggableIds {
   move: string;
@@ -49,8 +64,8 @@ interface ClipDraggableIds {
  * are built from the row positions, as before.
  */
 function clipDraggableIds(
-  trackId: string | undefined,
-  clipId: string,
+  trackId: TrackId | undefined,
+  clipId: ClipId,
   trackIndex: number,
   clipIndex: number
 ): ClipDraggableIds {
@@ -76,6 +91,15 @@ interface ClipContainerProps {
   readonly $backgroundColor?: string;
 }
 
+/** The width of the selected clip's line in forced colours, where a thin one is lost. */
+const FORCED_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
+/**
+ * Where the focus ring of a clip in its list is drawn: inside its mark
+ * (`SelectedClipMark`), where neither the row's edge nor the selected track's
+ * lines cut or cover it.
+ */
+const ringInset = (markWidth: number) => SELECTED_TRACK_LINE_WIDTH + markWidth;
+
 const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
   style: {
     left: `${props.$left}px`,
@@ -95,6 +119,55 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
           background: ${props.$backgroundColor};
         `
       : ''}
+
+  /* Over the header, the channels and the trim handles. */
+  &:focus-visible {
+    outline: none;
+
+    &::after {
+      content: '';
+      z-index: 113;
+      ${(props) =>
+        edgedFocusRingCss(
+          props.theme.textColor || defaultTheme.textColor,
+          ringInset(SELECTED_TRACK_LINE_WIDTH),
+          ringInset(FORCED_MARK_WIDTH + 1)
+        )}
+    }
+
+    /* Off the ring, which would cover the top of its letters. */
+    & [${CLIP_NAME_ATTRIBUTE}] {
+      transform: translateY(${FOCUSED_CLIP_NAME_SHIFT}px);
+    }
+  }
+`;
+
+/** The mark's colour: its own key, else the selected track's mark. */
+const markColour = (theme: Partial<WaveformTheme> | undefined): string | undefined =>
+  theme?.selectedClipIndicatorColor ||
+  theme?.selectedTrackIndicatorColor ||
+  defaultTheme.selectedTrackIndicatorColor;
+
+/**
+ * The mark of the selected clip: a line around it, inside its box and inside the
+ * selected track's lines, which the box touches at the top and the bottom. Over
+ * the header (z-index 110) and the trim handles (111).
+ */
+const SelectedClipMark = styled.div.attrs({
+  'aria-hidden': true,
+  'data-selected-clip-mark': '',
+})`
+  position: absolute;
+  inset: ${SELECTED_TRACK_LINE_WIDTH}px 0;
+  z-index: 112;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: ${SELECTED_TRACK_LINE_WIDTH}px solid ${(props) => markColour(props.theme)};
+
+  @media ${FORCED_COLORS_QUERY} {
+    forced-color-adjust: none;
+    border: ${FORCED_MARK_WIDTH}px solid ${FORCED_SYSTEM_COLORS.selectedTrack};
+  }
 `;
 
 /**
@@ -116,7 +189,7 @@ const ChannelsWrapper = styled.div<{ readonly $isPlaceholder: boolean }>`
 export interface ClipProps {
   className?: string;
   children?: ReactNode;
-  clipId: string; // Unique clip ID
+  clipId: ClipId; // Unique clip ID
   trackIndex: number; // Track index (for drag operations)
   clipIndex: number; // Clip index within track (for drag operations)
   /**
@@ -124,14 +197,21 @@ export interface ClipProps {
    * name, else its track's, else the untitled word (core's `shownClipName`).
    */
   name: string;
-  /** Start on the timeline, in samples of the view: the rate `samplesPerPixel` counts in. */
+  /** Start on the timeline, in samples at the view's rate (`axis.sampleRate`). */
   startSample: number;
   /** Length on the timeline, in samples of the view. */
   durationSamples: number;
-  samplesPerPixel: number;
+  /** Where times are drawn: what `useTimelineAxis()` of the browser package returns, or core's `timeAxis.create(…)`. */
+  axis: TimelineAxis;
   // Optional header (for multi-clip editing with drag-to-move)
   showHeader?: boolean;
   disableHeaderDrag?: boolean; // Disable drag on header (for presentation-only rendering)
+  /**
+   * While the clip is dragged, dnd-kit does not move its box: whoever renders the
+   * clip draws it where it goes (`startSample`, `durationSamples`). For a clip
+   * whose length changes on the way, as a MIDI clip's does over another tempo.
+   */
+  drawsOwnMove?: boolean;
   // Track selection
   isSelected?: boolean; // Whether the track is selected
   onMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void; // Called when clip is pressed (for track selection - fires before drag)
@@ -142,15 +222,19 @@ export interface ClipProps {
    *  are built from `trackIndex` and `clipIndex`. The id is also in the drag
    *  data of the three draggables (`trackId`), where browser's drag handlers
    *  find the track by it; without it they go by `trackIndex`. */
-  trackId?: string;
+  trackId?: TrackId;
   // Fade configuration
   fadeIn?: Fade; // Fade in effect
   fadeOut?: Fade; // Fade out effect
-  sampleRate?: number; // Sample rate for converting fade duration to pixels
   showFades?: boolean; // Show fade in/out overlays
+  /** The clip's linear gain (default 1), for drawing its fades as they are
+   *  played: an exponential fade's shape depends on it (`FadeOverlay`'s
+   *  `gain`). The waveform is not scaled by it; that is the channels' own
+   *  `gain`. */
+  gain?: number;
   // Mobile optimization
-  touchOptimized?: boolean; // Enable larger touch targets for mobile devices
-  /** The clip's audio is not loaded yet. Its body (the channels) is drawn
+  touchOptimized?: boolean; // Larger trim handles; a swipe on them or on the header scrolls
+  /** The clip's audio or notes are not loaded yet. Its body (the channels) is drawn
    *  dimmed at `theme.placeholderClipOpacity` (0.5 when the theme does not
    *  set it); the header keeps full opacity, and a loaded clip sets no
    *  opacity. The container carries
@@ -158,6 +242,22 @@ export interface ClipProps {
    *  drag handle) and there are no trim handles, whatever `disableHeaderDrag`
    *  says. Default false. */
   isPlaceholder?: boolean;
+  /**
+   * Makes the clip's box an option of the list of clips (#1113): what the
+   * keyboard and a screen reader reach, with a mark while it is selected. The
+   * row around it then has to be a `role="group"` in a `role="listbox"`, and
+   * the list handles the keys: `<WaveformTracks>` does both, a view built from
+   * `Clip`s by hand has to. The box carries `data-clip-option` (the clip's id).
+   * Without it the clip has no role, no name and no Tab stop.
+   */
+  option?: {
+    /** The spoken name: core's `clipBoxName`. */
+    readonly label: string;
+    /** The clip is the selected one (`isSelected` is about its track). */
+    readonly isSelected: boolean;
+    /** 0 on the list's one Tab stop (core's `clipTabStop`), else -1. */
+    readonly tabIndex: 0 | -1;
+  };
   /**
    * Background of the whole clip box, header and body. Without it the clip
    * has none and shows what is behind it (the track). The browser package
@@ -184,26 +284,30 @@ export const Clip: FunctionComponent<ClipProps> = ({
   name,
   startSample,
   durationSamples,
-  samplesPerPixel,
+  axis,
   showHeader = false,
   disableHeaderDrag = false,
+  drawsOwnMove = false,
   isSelected = false,
   onMouseDown,
   trackId,
   fadeIn,
   fadeOut,
-  sampleRate = DEFAULT_SAMPLE_RATE,
   showFades = false,
+  gain = 1,
   touchOptimized = false,
   isPlaceholder = false,
+  option,
   backgroundColor,
 }) => {
-  // Calculate horizontal position based on start sample
-  // Use Math.floor to always snap to pixel boundaries
-  const left = Math.floor(startSample / samplesPerPixel);
-
-  // Calculate width using shared helper (must match ChannelWithProgress)
-  const width = clipPixelWidth(startSample, durationSamples, samplesPerPixel);
+  const start = startSample / axis.sampleRate;
+  const duration = durationSamples / axis.sampleRate;
+  const { left, width } = axis.clipBox({ start, duration });
+  // Kept while nothing changes: a fade is drawn again for another `xAt`.
+  const fades = useMemo(
+    () => (showFades ? drawnClipFades({ start, duration, fadeIn, fadeOut }, axis) : undefined),
+    [showFades, start, duration, fadeIn, fadeOut, axis]
+  );
 
   // Use draggable only if header is shown and drag is enabled
   const headerDragDisabled = disableHeaderDrag || isPlaceholder;
@@ -220,7 +324,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
     id: ids.move,
     data: { clipId, trackId, trackIndex, clipIndex, startSample, durationSamples },
     disabled: !enableDrag,
-    plugins: CLIP_MOVE_PLUGINS,
+    plugins: drawsOwnMove ? NO_FEEDBACK_PLUGINS : CLIP_MOVE_PLUGINS,
   });
 
   // Left boundary draggable (for trimming start)
@@ -236,7 +340,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
       durationSamples,
     },
     disabled: !enableDrag,
-    plugins: TRIM_HANDLE_PLUGINS,
+    plugins: NO_FEEDBACK_PLUGINS,
   });
 
   // Right boundary draggable (for trimming end)
@@ -252,15 +356,38 @@ export const Clip: FunctionComponent<ClipProps> = ({
       durationSamples,
     },
     disabled: !enableDrag,
-    plugins: TRIM_HANDLE_PLUGINS,
+    plugins: NO_FEEDBACK_PLUGINS,
   });
+
+  // The parts reach dnd-kit only under a DragDropProvider: without one they
+  // would register with dnd-kit's default manager and get its keyboard
+  // instructions (#1112).
+  const gate = useProviderGatedDragRefs();
+
+  // The container is registered only while the clip can be moved, when the
+  // header is the handle. dnd-kit makes a draggable with no handle its own
+  // activator: a clip whose header did not drag (clip interaction off),
+  // without a header, or loading, was a nameless `role="button"` holding the
+  // header and the trim handles, and kept those attributes after it loaded
+  // (#1112).
+  const dragRef = enableDrag ? gate(clipRef) : undefined;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const setContainer = useCallback(
+    (element: HTMLDivElement | null) => {
+      containerRef.current = element;
+      dragRef?.(element);
+    },
+    [dragRef]
+  );
+  // The press that moves a clip focuses its box; the drop leaves it there.
+  useFocusKeptThroughDrag(containerRef, isDragSource);
 
   // Elevate z-index during drag (below controls z-index: 999, above other clips)
   const style = isDragSource ? { zIndex: 100 } : undefined;
 
   return (
     <ClipContainer
-      ref={clipRef}
+      ref={setContainer}
       style={style}
       className={className}
       $left={left}
@@ -269,40 +396,49 @@ export const Clip: FunctionComponent<ClipProps> = ({
       data-clip-container="true"
       data-clip-placeholder={isPlaceholder ? 'true' : undefined}
       data-track-id={trackId}
+      {...(option && {
+        role: 'option',
+        'aria-label': option.label,
+        'aria-selected': option.isSelected,
+        tabIndex: option.tabIndex,
+        'data-clip-option': clipId,
+      })}
       onMouseDown={onMouseDown}
-      // Always set tabIndex=-1 so @dnd-kit doesn't add tabindex="0".
-      // Without this, the browser auto-scrolls overflow containers to show
-      // the focused clip element when many clips mount simultaneously.
-      // Drag still works — the handle (ClipHeader) receives keyboard focus.
-      tabIndex={-1}
     >
       {showHeader && (
-        <ClipHeader
-          clipId={clipId}
-          name={name}
-          isSelected={isSelected}
-          disableDrag={headerDragDisabled}
-          dragHandleProps={enableDrag ? { handleRef } : undefined}
-        />
+        <ClipIsOptionContext value={option !== undefined}>
+          <ClipHeader
+            clipId={clipId}
+            name={name}
+            isSelected={isSelected}
+            disableDrag={headerDragDisabled}
+            dragHandleProps={enableDrag ? { handleRef: gate(handleRef) } : undefined}
+            touchOptimized={touchOptimized}
+          />
+        </ClipIsOptionContext>
       )}
       <ClipViewportOriginProvider originX={left}>
         <ChannelsWrapper $isPlaceholder={isPlaceholder}>
           {children}
-          {/* Fade overlays */}
-          {showFades && fadeIn && fadeIn.duration > 0 && (
+          {/* Fade overlays, at the lengths the players play them (core's
+              drawnClipFades: fades longer than the clip together are
+              shortened), dimmed with the body while the clip loads */}
+          {fades && fades.fadeIn.width > 0 && (
             <FadeOverlay
+              {...fades.fadeIn}
               left={0}
-              width={Math.floor((fadeIn.duration * sampleRate) / samplesPerPixel)}
               type="fadeIn"
-              curveType={fadeIn.type}
+              curveType={fadeIn?.type}
+              gain={gain}
             />
           )}
-          {showFades && fadeOut && fadeOut.duration > 0 && (
+          {fades && fades.fadeOut.width > 0 && (
             <FadeOverlay
-              left={width - Math.floor((fadeOut.duration * sampleRate) / samplesPerPixel)}
-              width={Math.floor((fadeOut.duration * sampleRate) / samplesPerPixel)}
+              {...fades.fadeOut}
+              left={width - fades.fadeOut.width}
               type="fadeOut"
-              curveType={fadeOut.type}
+              curveType={fadeOut?.type}
+              gain={gain}
             />
           )}
         </ChannelsWrapper>
@@ -315,7 +451,7 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="left"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: leftBoundaryRef,
+              ref: gate(leftBoundaryRef),
               isDragging: isLeftBoundaryDragging,
             }}
           />
@@ -324,12 +460,13 @@ export const Clip: FunctionComponent<ClipProps> = ({
             edge="right"
             touchOptimized={touchOptimized}
             dragHandleProps={{
-              ref: rightBoundaryRef,
+              ref: gate(rightBoundaryRef),
               isDragging: isRightBoundaryDragging,
             }}
           />
         </>
       )}
+      {option?.isSelected && <SelectedClipMark />}
     </ClipContainer>
   );
 };

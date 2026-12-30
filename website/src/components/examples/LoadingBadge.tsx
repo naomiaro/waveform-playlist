@@ -20,7 +20,7 @@ import styled from 'styled-components';
 /**
  * Where the badge sits in its frame.
  * - `editor` (default): the frame wraps an editor with a timescale. Below the
- *   default 30 px timescale and the 22 px clip header of the first track, so
+ *   default 30 px timescale and the 24 px clip header of the first track, so
  *   the badge covers neither: it sits over the first track's waveform.
  * - `editor-no-timescale`: the frame wraps an editor with no timescale and no
  *   clip headers: the top-right corner of the first track's waveform.

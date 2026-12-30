@@ -1,4 +1,5 @@
-import { keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
+import { focusAfterRemoval } from '../focusAfterRemoval';
+import { isComposingKey, keyBelongsToFocusedControl, matchesKeyBinding } from '../keyboard';
 import type { ShortcutBindings } from '../shortcutBindings';
 import type { AnnotationShortcutAction } from './shortcuts';
 import { formatAnnotationTime } from './formatTime';
@@ -47,7 +48,8 @@ function applies(action: AnnotationShortcutAction, state: AnnotationWidgetState)
 
 /**
  * The annotation action a key press in a widget means, or `null` when it
- * means none there: a held key (repeat), a key the focused field owns (a text
+ * means none there: a held key (repeat, whose default is prevented here: a held
+ * arrow would go on to scroll), a key the focused field owns (a text
  * field, a button inside a row: `keyBelongsToFocusedControl`), a key bound to
  * no action, or an action that does not apply now. The selection keys need
  * annotations, Escape (deselect) a selected annotation, the boundary keys a
@@ -59,11 +61,14 @@ export function annotationWidgetAction(
   bindings: ShortcutBindings<AnnotationShortcutAction>,
   state: AnnotationWidgetState
 ): AnnotationShortcutAction | null {
-  if (event.repeat) return null;
+  if (isComposingKey(event)) return null;
   if (keyBelongsToFocusedControl(event)) return null;
   for (const action of Object.keys(bindings) as AnnotationShortcutAction[]) {
     if (!bindings[action].some((binding) => matchesKeyBinding(event, binding))) continue;
-    return applies(action, state) ? action : null;
+    if (!applies(action, state)) return null;
+    if (!event.repeat) return action;
+    event.preventDefault();
+    return null;
   }
   return null;
 }
@@ -118,6 +123,7 @@ export function annotationBoxName(label: string, start: number, end: number): st
  * to the row (`'leave'`). These two are the pattern's, not remappable.
  */
 export function annotationRowKey(event: KeyboardEvent, entered: boolean): 'enter' | 'leave' | null {
+  if (isComposingKey(event)) return null;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
   if (!entered && event.key === 'F2') return 'enter';
   if (entered && event.key === 'Escape') return 'leave';
@@ -173,19 +179,11 @@ export function annotationFocusAfterChange(
   after: readonly string[],
   renamed: ReadonlyMap<string, string> = NO_RENAMES
 ): AnnotationFocusTarget | null {
-  const left = new Set(after);
-  if (left.has(focusedId)) return null;
+  if (after.includes(focusedId)) return null;
   const newId = renamed.get(focusedId);
   if (newId !== undefined) return { id: newId, removed: false };
   // Others renamed in the same change are found under their new ids.
   const order = before.map((id) => renamed.get(id) ?? id);
-  const index = before.indexOf(focusedId);
-  if (index < 0) return null;
-  for (let i = index + 1; i < order.length; i++) {
-    if (left.has(order[i])) return { id: order[i], removed: true };
-  }
-  for (let i = index - 1; i >= 0; i--) {
-    if (left.has(order[i])) return { id: order[i], removed: true };
-  }
-  return null;
+  const id = focusAfterRemoval(focusedId, order, after)[0];
+  return id === undefined ? null : { id, removed: true };
 }

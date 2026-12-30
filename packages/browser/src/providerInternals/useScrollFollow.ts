@@ -1,19 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-
-/**
- * Scrolls so that the playhead is in the middle of the container. Whole
- * pixels: a fractional `scrollLeft` is rounded by the browser anyway, and not
- * always the same way from frame to frame, which shows as jitter.
- */
-export function centrePlayhead(
-  container: HTMLElement,
-  time: number,
-  sampleRate: number,
-  samplesPerPixel: number
-): void {
-  const pixelPosition = (time * sampleRate) / samplesPerPixel;
-  container.scrollLeft = Math.round(Math.max(0, pixelPosition - container.clientWidth / 2));
-}
+import { endCentring } from '@waveform-playlist/core';
+import { createHold, type Hold } from './hold';
 
 export interface ScrollFollow {
   /** The registered views' scrolling elements, in registration order (#803). */
@@ -35,6 +22,8 @@ export interface ScrollFollow {
   /** For the animation loop: current without waiting for a render. */
   isAutomaticScrollRef: React.RefObject<boolean>;
   setAutomaticScroll: (enabled: boolean) => void;
+  /** An edge under the pointer: automatic scroll waits, or the edge would leave the pointer. */
+  scrollHold: Hold;
 }
 
 /** The page's own document; null where there is none (a server render). */
@@ -101,6 +90,7 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   });
   const [isAutomaticScroll, setIsAutomaticScroll] = useState(initialAutomaticScroll);
   const isAutomaticScrollRef = useRef<boolean>(initialAutomaticScroll);
+  const [scrollHold] = useState(createHold);
 
   const getScrollContainers = useCallback(() => {
     if (listStaleRef.current) {
@@ -125,7 +115,11 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
   }, []);
 
   const settle = useCallback(() => {
-    for (const element of leavingRef.current) elementsRef.current.delete(element);
+    for (const element of leavingRef.current) {
+      elementsRef.current.delete(element);
+      // The loop does not reach it any more (a view hidden during playback).
+      endCentring(element);
+    }
     leavingRef.current.clear();
     updateDocuments();
     // Build the list now: the cached array would otherwise hold the elements
@@ -175,5 +169,6 @@ export function useScrollFollow(initialAutomaticScroll: boolean): ScrollFollow {
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
+    scrollHold,
   };
 }

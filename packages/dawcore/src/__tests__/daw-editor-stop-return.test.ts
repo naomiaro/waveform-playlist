@@ -41,10 +41,7 @@ describe('daw-editor: Stop after a cursor move while paused (#726)', () => {
 
   it('the pointer seek while paused: Stop leaves the cursor at the click', async () => {
     const { editor } = await pausedEditor();
-    // The click's seek: the pointer handler calls the engine's seek and sets
-    // the editor's time (pointer-handler.ts), no stop/play while paused.
-    const internals = editor as unknown as { _engine: { seek(t: number): void } };
-    internals._engine.seek(7);
+    editor._seek(7);
     editor.stop();
     expect(editor.currentTime).toBe(7);
   });

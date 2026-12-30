@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { ValueSource } from '@waveform-playlist/core';
-import { useTrimPreviewOptional, useTrimPreviewPeaksOptional } from '../contexts/providerContexts';
+import type { ValueSource, TrackId } from '@waveform-playlist/core';
+import {
+  usePeaksOptionsOptional,
+  useTrimPreviewOptional,
+  useTrimPreviewPeaksOptional,
+} from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import type { ClipPeaks } from '../WebAudioProvider';
 import { RECORDING_EXTENT_STEP_SECONDS } from './useRecordingLayout';
@@ -32,9 +36,10 @@ function useSubscribe(source: ValueSource<TrimPreview | null> | undefined) {
  * move renders the dragged clip's view and no other. Under the MediaElement
  * provider, or outside a provider, there is no preview and `clip` is drawn.
  */
-export function usePreviewedClipPeaks(clip: ClipPeaks, trackId: string): ClipPeaks {
+export function usePreviewedClipPeaks(clip: ClipPeaks, trackId: TrackId): ClipPeaks {
   const source = useTrimPreviewOptional()?.source;
   const peaks = useTrimPreviewPeaksOptional();
+  const options = usePeaksOptionsOptional();
   const subscribe = useSubscribe(source);
   const clipId = clip.clipId;
   const getSnapshot = useCallback(() => {
@@ -47,8 +52,8 @@ export function usePreviewedClipPeaks(clip: ClipPeaks, trackId: string): ClipPea
   // One record per preview object (and per committed record: a zoom or new
   // peaks during the drag change `clip`).
   return useMemo(
-    () => (preview && peaks ? (peaks.peaksFor(preview) ?? clip) : clip),
-    [preview, peaks, clip]
+    () => (preview && peaks && options ? (peaks.peaksFor(preview, options) ?? clip) : clip),
+    [preview, peaks, options, clip]
   );
 }
 

@@ -50,12 +50,24 @@ describe('stopUnavailableClicks (#726)', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('a pointer press that began while it was unavailable clicks nothing (core)', () => {
+    const onClick = vi.fn();
+    const { button } = mount(true, onClick);
+    fireEvent.pointerDown(button);
+    button.removeAttribute('aria-disabled');
+    fireEvent.pointerUp(button);
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).not.toHaveBeenCalled();
+    fireEvent.click(button, { detail: 1 });
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it('removes its listener on unmount', () => {
     const button = document.createElement('button');
     const remove = vi.spyOn(button, 'removeEventListener');
     const cleanupRef = stopUnavailableClicks(button);
     cleanupRef?.();
-    expect(remove).toHaveBeenCalledWith('click', expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('click', expect.any(Function), true);
     expect(stopUnavailableClicks(null)).toBeUndefined();
   });
 });

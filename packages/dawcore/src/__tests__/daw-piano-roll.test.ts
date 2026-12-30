@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { DawPianoRollElement } from '../elements/daw-piano-roll';
 
 let rafCallbacks: Array<(time: number) => void>;
@@ -45,10 +46,8 @@ describe('DawPianoRollElement', () => {
     const el = document.createElement('daw-piano-roll') as any;
     expect(el.midiNotes).toEqual([]);
     expect(el.length).toBe(0);
-    expect(el.waveHeight).toBe(80);
-    expect(el.samplesPerPixel).toBe(1024);
-    expect(el.sampleRate).toBe(48000);
-    expect(el.clipOffsetSeconds).toBe(0);
+    expect(el.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
+    expect(el.pixelAtBeat).toBeUndefined();
   });
 
   it('renders chunked canvases based on length', async () => {
@@ -81,11 +80,10 @@ describe('DawPianoRollElement', () => {
 
     const el = document.createElement('daw-piano-roll') as any;
     el.length = 1000;
-    el.sampleRate = 48000;
-    el.samplesPerPixel = 1024;
+    el.pixelAtBeat = (beat: number) => beat * 23;
     el.midiNotes = [
-      { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.6 },
+      { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.6 },
     ];
     document.body.appendChild(el);
     await el.updateComplete;
@@ -94,6 +92,42 @@ describe('DawPianoRollElement', () => {
     expect(mockCtx.clearRect).toHaveBeenCalled();
     expect(mockCtx.fill).toHaveBeenCalledTimes(2); // one per note
     document.body.removeChild(el);
+    vi.restoreAllMocks();
+  });
+
+  it('a selection alone draws nothing; with another change it draws', async () => {
+    const clearRect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      clearRect,
+      resetTransform: vi.fn(),
+      scale: vi.fn(),
+    } as any);
+    const el = document.createElement('daw-piano-roll') as any;
+    el.length = 1000;
+    document.body.appendChild(el);
+    const settle = async () => {
+      await el.updateComplete;
+      flushRaf();
+    };
+    await settle();
+    clearRect.mockClear();
+
+    for (const selected of [true, false]) {
+      el.selected = selected;
+      await settle();
+    }
+    expect(clearRect).not.toHaveBeenCalled();
+
+    // A resize clears the canvases, so it draws in the same update too.
+    el.selected = true;
+    el.requestUpdate('devicePixelRatio', 1);
+    await settle();
+    expect(clearRect).toHaveBeenCalledTimes(1);
+    el.selected = false;
+    el.waveHeight = 120;
+    await settle();
+    expect(clearRect).toHaveBeenCalledTimes(2);
+    el.remove();
     vi.restoreAllMocks();
   });
 
@@ -116,19 +150,18 @@ describe('DawPianoRollElement', () => {
 
     const el = document.createElement('daw-piano-roll') as DawPianoRollElement;
     el.length = 1000;
-    el.sampleRate = 48000;
-    el.samplesPerPixel = 480; // 100 px per second
+    el.pixelAtBeat = (beat) => beat * 50;
     el.midiNotes = [
-      { midi: 60, name: 'C4', time: 0.1, duration: 0.2, velocity: 0.8 },
-      { midi: 64, name: 'E4', time: 0.4, duration: 0.2, velocity: 0.6 },
+      { midi: 60, name: 'C4', startBeat: 0.25, durationBeats: 0.5, velocity: 0.8 },
+      { midi: 64, name: 'E4', startBeat: 1, durationBeats: 0.5, velocity: 0.6 },
     ];
     document.body.appendChild(el);
     await el.updateComplete;
     flushRaf();
 
     expect(mockCtx.rect.mock.calls.map(([x, , w]) => [x, w])).toEqual([
-      [10, 20],
-      [40, 20],
+      [12.5, 25],
+      [50, 25],
     ]);
     expect(mockCtx.fill).toHaveBeenCalledTimes(2);
     document.body.removeChild(el);
@@ -152,10 +185,9 @@ describe('DawPianoRollElement', () => {
 
     const el = document.createElement('daw-piano-roll') as any;
     el.length = 1000;
-    el.sampleRate = 48000;
-    el.samplesPerPixel = 48; // 1px = 1ms
-    // Note at time=10s — outside the 0..1000ms chunk
-    el.midiNotes = [{ midi: 60, name: 'C4', time: 10, duration: 0.1, velocity: 0.5 }];
+    el.pixelAtBeat = (beat: number) => beat * 500;
+    // At pixel 10000, past the 1000 of the clip
+    el.midiNotes = [{ midi: 60, name: 'C4', startBeat: 20, durationBeats: 0.2, velocity: 0.5 }];
     document.body.appendChild(el);
     await el.updateComplete;
     flushRaf();
@@ -165,28 +197,31 @@ describe('DawPianoRollElement', () => {
     vi.restoreAllMocks();
   });
 
-  it('rejects zero / negative / NaN samplesPerPixel and sampleRate', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const el = document.createElement('daw-piano-roll') as any;
-      el.samplesPerPixel = 0;
-      el.samplesPerPixel = -100;
-      el.samplesPerPixel = NaN;
-      expect(el.samplesPerPixel).toBe(1024); // default unchanged
-      el.sampleRate = 0;
-      el.sampleRate = -1;
-      el.sampleRate = NaN;
-      expect(el.sampleRate).toBe(48000); // default unchanged
-      expect(warnSpy.mock.calls.length).toBeGreaterThanOrEqual(6);
-    } finally {
-      warnSpy.mockRestore();
-    }
+  it('draws no notes without pixelAtBeat', async () => {
+    const rect = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      ...{ clearRect: vi.fn(), resetTransform: vi.fn(), scale: vi.fn() },
+      ...{ beginPath: vi.fn(), roundRect: rect, fill: vi.fn() },
+    } as unknown as CanvasRenderingContext2D);
+    const el = document.createElement('daw-piano-roll') as DawPianoRollElement;
+    el.length = 1000;
+    el.midiNotes = [{ midi: 60, name: 'C4', startBeat: 1, durationBeats: 1, velocity: 0.5 }];
+    document.body.appendChild(el);
+    await el.updateComplete;
+    flushRaf();
+    expect(rect).not.toHaveBeenCalled();
+    el.pixelAtBeat = (beat) => beat * 50;
+    await el.updateComplete;
+    flushRaf();
+    expect(rect).toHaveBeenCalledTimes(1);
+    el.remove();
+    vi.restoreAllMocks();
   });
 
   it('schedules a redraw when visibleStart/visibleEnd/originX change', async () => {
     const el = document.createElement('daw-piano-roll') as any;
     el.length = 2500;
-    el.midiNotes = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+    el.midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
     document.body.appendChild(el);
 
     await el.updateComplete;

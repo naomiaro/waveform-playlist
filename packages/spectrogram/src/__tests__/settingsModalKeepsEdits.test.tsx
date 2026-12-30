@@ -71,7 +71,6 @@ const createAdapter = () =>
       state: 'running',
       outputLatency: 0,
     },
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},

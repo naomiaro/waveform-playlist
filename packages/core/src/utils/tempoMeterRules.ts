@@ -1,15 +1,17 @@
 /**
  * The tempo, ppqn and meter rules of both editors, the engine,
  * `@dawcore/transport` and the Tone.js adapter, in one place. A ppqn (ticks
- * per quarter note) is a whole number from 1 to 2^53 - 1. A meter has a whole numerator from 1 to 32 over a power of 2 up
- * to 32, and its beat is a whole number of ticks at the ppqn; a list of meter
+ * per quarter note) is a whole number from 1 to 2^53 - 1. A tempo is from 1 to
+ * 1000 bpm. A meter has a whole numerator from 1 to 32 over a power of 2 up to 32, and its beat is a whole number of ticks at the ppqn; a list of meter
  * changes starts at tick 0, increases, and changes only on a bar line of the
  * meter before each change, so every bar starts on a whole tick and bar
  * numbers stay whole.
  */
 import type { MeterEntry } from './meterDetection';
 import { shownValue } from '../shownValue';
-import { isPositiveFinite } from '../positiveFinite';
+
+/** The slowest and the fastest tempo of a song (maintainer, 2026-12-28). */
+const [MIN_BPM, MAX_BPM] = [1, 1000];
 
 /** The largest numerator and denominator a meter may have. */
 const MAX_METER_PART = 32;
@@ -19,12 +21,18 @@ function isPowerOfTwo(value: number): boolean {
 }
 
 /**
- * True for a tempo that can be played: a finite number of beats per minute above 0.
+ * True for a tempo a song can have: a number of quarter notes per minute from 1 to 1000.
  * A `boolean`, not a type guard: it is false for numbers too (a tempo of 0 is a
  * number), and a guard would narrow a `number` to `never` where it is false.
  */
 export function isValidTempo(bpm: unknown): boolean {
-  return isPositiveFinite(bpm);
+  return typeof bpm === 'number' && bpm >= MIN_BPM && bpm <= MAX_BPM;
+}
+
+/** Why `bpm` is not a tempo of a song (a number from 1 to 1000), or `null` when it is one. */
+export function tempoProblem(bpm: unknown): string | null {
+  if (isValidTempo(bpm)) return null;
+  return `bpm must be a number from ${MIN_BPM} to ${MAX_BPM}, got ${shownValue(bpm)}`;
 }
 
 /**

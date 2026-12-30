@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createAnnotationStore } from '../annotations/store';
+import type { AnnotationStore, AnnotationStoreOptions } from '../annotations/store';
 import type { AnnotationData } from '../types';
 
 // Zero length by default: annotations that start and end at one point do not
@@ -283,4 +284,158 @@ describe('rename (#1083)', () => {
     expect(ids(store.getAnnotations())).toEqual(['a', 'b', 'b2']);
     expect(listener.mock.calls[0][0].renamed.size).toBe(0);
   });
+});
+
+describe('a rule that adjusts a change back to what the store holds (maintainer, 2026-12-25)', () => {
+  type Rule = NonNullable<AnnotationStoreOptions['beforeChange']>;
+  function followed(list: AnnotationData[], beforeChange?: Rule) {
+    const store = createAnnotationStore(list, { beforeChange });
+    const told = vi.fn();
+    store.subscribe(told);
+    return { store, told, held: store.getAnnotations() };
+  }
+  /** Always another list than the one it was given: its content is compared. */
+  const adjusting: Rule = (next) => [...next];
+  const copies: Rule = (_next, current) => current.map((a) => ({ ...a, lines: [...a.lines] }));
+
+  it.each<[string, (store: AnnotationStore) => void]>([
+    ['set', (store) => store.set([note('b')])],
+    ['update', (store) => store.update((list) => [...list, note('b')])],
+    ['rename', (store) => store.rename!('a', 'b')],
+  ])('keeps the array and tells nobody: %s', (_, change) => {
+    const rule = vi.fn(copies);
+    const { store, told, held } = followed([note('a')], rule);
+    change(store);
+    expect(rule).toHaveBeenCalledTimes(1);
+    expect(told).not.toHaveBeenCalled();
+    expect(store.getAnnotations()).toBe(held);
+  });
+
+  it.each<[string, Rule | undefined]>([
+    ['without a rule', undefined],
+    ['under a rule that returns what it was given', (next) => next],
+  ])('an equal list is a change %s', (_, rule) => {
+    const { store, told, held } = followed([note('a'), note('b', 1, 2)], rule);
+    store.set([note('a'), note('b', 1, 2)]);
+    // Out of order: the rule is given, and returns, another array than the caller's.
+    store.set([note('b', 1, 2), note('a')]);
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(store.getAnnotations()).not.toBe(held);
+    expect(store.getAnnotations()).toEqual(held);
+  });
+
+  it('nor is a result out of time order that is what the store holds', () => {
+    const { store, told, held } = followed([note('a'), note('b', 1, 2)], (_next, current) =>
+      [...current].reverse()
+    );
+    store.set([]);
+    expect(told).not.toHaveBeenCalled();
+    expect(store.getAnnotations()).toBe(held);
+  });
+
+  it('reads its rule once, when the store is made', () => {
+    const options: AnnotationStoreOptions = { beforeChange: (_next, current) => current };
+    const store = createAnnotationStore([note('a')], options);
+    options.beforeChange = undefined;
+    store.set([]);
+    expect(store.getAnnotations()).toHaveLength(1);
+  });
+
+  it('does not see a change made inside an object of the app, only another object', () => {
+    const tag = { color: 'red' };
+    const { store, told } = followed([{ ...note('a'), tag } as AnnotationData], adjusting);
+    tag.color = 'blue';
+    store.update((list) => list.map((a) => ({ ...a })));
+    expect(told).not.toHaveBeenCalled();
+    store.update((list) => list.map((a) => ({ ...a, tag: { ...tag } })));
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  const nested = { by: 'app' };
+  class Own {
+    id = 'a';
+    start = 0;
+    end = 0;
+    lines = ['a'];
+  }
+  it.each<[string, object, object]>([
+    ['a text', {}, { lines: ['b'] }],
+    ['one line more', {}, { lines: ['a', ''] }],
+    ['one line less', { lines: ['a', 'b'] }, {}],
+    ['a language', { language: 'en' }, { language: 'de' }],
+    ['a field that comes, undefined', {}, { language: undefined }],
+    ['a field that goes', { language: undefined }, {}],
+    ['an equal list of the app that is another one', { tags: ['x'] }, { tags: ['x'] }],
+    ['another field in place of one', { language: undefined }, { color: undefined }],
+    ['a field of the app', { color: 'red' }, { color: 'blue' }],
+    ['a symbol field', { [Symbol.for('app')]: 1 }, { [Symbol.for('app')]: 2 }],
+    ['minus zero', { gain: 0 }, { gain: -0 }],
+    ['an equal object that is another one', { note: nested }, { note: { ...nested } }],
+    ['lines that hold more than text', { lines: [nested] }, { lines: [{ ...nested }] }],
+    ['a field that comes on the lines', {}, { lines: Object.assign(['a'], { mark: 1 }) }],
+    ['a field that goes from the lines', { lines: Object.assign(['a'], { mark: 1 }) }, {}],
+    [
+      'a field on the lines',
+      { lines: Object.assign(['a'], { mark: 1 }) },
+      { lines: Object.assign(['a'], { mark: 2 }) },
+    ],
+  ])('tells of a change of %s', (_, before, after) => {
+    const { store, told } = followed([{ ...note('a'), ...before }], adjusting);
+    store.set([{ ...note('a'), ...after }]);
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells of an object of a class: it can hold what cannot be read', () => {
+    const { store, told } = followed([new Own()], adjusting);
+    store.set([new Own()]);
+    expect(told).toHaveBeenCalledTimes(1);
+    store.set([note('a', 0, 0)]);
+    expect(told).toHaveBeenCalledTimes(2);
+    store.set([new Own()]);
+    expect(told).toHaveBeenCalledTimes(3);
+  });
+
+  it('tells of another order, of one more and of one less', () => {
+    const { store, told } = followed([note('a'), note('b')], adjusting);
+    store.set([note('b'), note('a')]);
+    store.set([note('b'), note('a'), note('c')]);
+    store.set([note('b'), note('a')]);
+    expect(told).toHaveBeenCalledTimes(3);
+  });
+
+  it('the same object in a field of the app is the same content', () => {
+    const own = { note: nested, [Symbol.for('app')]: 1 };
+    const { store, told } = followed([{ ...note('a'), ...own }], adjusting);
+    store.set([{ ...note('a'), ...own }]);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  const round = (value: number) => Math.round(value * 10) / 10;
+  it.each<[string, Rule]>([
+    ['rounds', (next) => next.map((a) => ({ ...a, start: round(a.start), end: round(a.end) }))],
+    ['returns the old list', (next, current) => (next[0].end !== current[0].end ? current : next)],
+    [
+      'returns the old annotation',
+      (next, current) => next.map((a) => (a.id === 'a' ? current[0] : a)),
+    ],
+  ])(
+    'an undo built from the notifications has one step for each edit: a rule that %s',
+    (_, rule) => {
+      const { store } = followed([note('a'), note('b', 1, 2)], rule);
+      const past: (readonly AnnotationData[])[] = [];
+      let shown = store.getAnnotations();
+      store.subscribe(() => {
+        past.push(shown);
+        shown = store.getAnnotations();
+      });
+      // What the tempo sweep does after each change: the exact seconds again.
+      store.subscribe(() =>
+        store.update((list) => list.map((a) => (a.id === 'a' ? { ...a, end: 0.04 } : a)))
+      );
+      for (const text of ['one', 'two']) {
+        store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: [text] } : a)));
+      }
+      expect(past.map((list) => list[1].lines[0])).toEqual(['b', 'one']);
+    }
+  );
 });

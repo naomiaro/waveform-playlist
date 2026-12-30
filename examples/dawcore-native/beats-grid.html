@@ -16,7 +16,7 @@
       margin-bottom: 16px;
     }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
@@ -66,86 +66,90 @@
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — beats &amp; bars grid</h1>
 
-  <script type="module">import '@dawcore/components';</script>
+  <script type="module">import '@dawcore/components'; import '@dawcore/components/beats-axis';</script>
 
-  <daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" bpm="126" snap-to="smart"
-              samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
+  <!-- The .dat files reach 256 samples per pixel; the closest zoom, 200, is drawn from the audio. -->
+  <daw-editor id="editor" regenerate-peaks scale-mode="beats" timeline-axis="beats" grid bpm="126" snap-to="smart"
+              samples-per-pixel="600" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-annotation-track id="sections" name="Sections" editable link-endpoints box-label="none">
-      <daw-annotation start-tick="0" end-tick="7680"></daw-annotation>
-      <daw-annotation start-tick="7680" end-tick="15360"></daw-annotation>
-      <daw-annotation start-tick="15360" end-tick="23040"></daw-annotation>
+      <daw-annotation start-beat="0" end-beat="8"></daw-annotation>
+      <daw-annotation start-beat="8" end-beat="16"></daw-annotation>
+      <daw-annotation start-beat="16" end-beat="24"></daw-annotation>
     </daw-annotation-track>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 
     <!-- Kick: two clips with a gap -->
     <daw-track name="Kick">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/01_Kick.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/01_Kick.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/01_Kick.dat"
-        start="0" duration="8" offset="0"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/01_Kick.opus"
+        start="0" duration="8" offset="0"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/01_Kick.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/01_Kick.dat"
-        start="12" duration="8" offset="8"></daw-clip>
+        start="12" duration="8" offset="8"></daw-audio-clip>
     </daw-track>
 
     <!-- HiHat: one clip starting mid-timeline -->
     <daw-track name="HiHat">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/02_HiHat1.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/02_HiHat1.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/02_HiHat1.dat"
-        start="4" duration="12" offset="4"></daw-clip>
+        start="4" duration="12" offset="4"></daw-audio-clip>
     </daw-track>
 
     <!-- Claps: two clips -->
     <daw-track name="Claps">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/04_Claps.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/04_Claps.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/04_Claps.dat"
-        start="8" duration="4" offset="0"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/04_Claps.opus"
+        start="8" duration="4" offset="0"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/04_Claps.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/04_Claps.dat"
-        start="16" duration="4" offset="4"></daw-clip>
+        start="16" duration="4" offset="4"></daw-audio-clip>
     </daw-track>
 
     <!-- Shakers: two clips with gap -->
     <daw-track name="Shakers">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.dat"
-        start="0" duration="6" offset="0"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.opus"
+        start="0" duration="6" offset="0"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/07_Shakers.dat"
-        start="10" duration="6" offset="6"></daw-clip>
+        start="10" duration="6" offset="6"></daw-audio-clip>
     </daw-track>
 
     <!-- Bass: one long clip, the whole file (16.7 s) -->
     <daw-track name="Bass">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/08_Bass.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/08_Bass.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/08_Bass.dat"
-        start="0" offset="0"></daw-clip>
+        start="0" offset="0"></daw-audio-clip>
     </daw-track>
 
     <!-- Synth1: two clips with offset -->
     <daw-track name="Synth 1">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.dat"
-        start="4" duration="8" offset="2"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.opus"
+        start="4" duration="8" offset="2"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/09_Synth1_Unmodulated.dat"
-        start="14" duration="6" offset="10"></daw-clip>
+        start="14" duration="6" offset="10"></daw-audio-clip>
     </daw-track>
 
     <!-- Synth2: three clips -->
     <daw-track name="Synth 2">
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.dat"
-        start="0" duration="4" offset="0"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
+        start="0" duration="4" offset="0"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.dat"
-        start="8" duration="4" offset="4"></daw-clip>
-      <daw-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
+        start="8" duration="4" offset="4"></daw-audio-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.opus"
         peaks-src="/media/audio/AlbertKader_Ubiquitous/11_Synth2.dat"
-        start="16" duration="4" offset="8"></daw-clip>
+        start="16" duration="4" offset="8"></daw-audio-clip>
     </daw-track>
   </daw-editor>
+  <!-- Move, trim and remove the selected clip without a drag -->
+  <daw-clip-controls for="editor"></daw-clip-controls>
 
   <div class="toolbar">
     <daw-transport for="editor" style="display:contents;">
@@ -159,15 +163,22 @@
       <option value="temporal">Temporal</option>
     </select>
     <span class="separator"></span>
+    <label class="label" for="axis-select">Evenly spaced</label>
+    <select id="axis-select">
+      <option value="beats" selected>Bars</option>
+      <option value="time">Time</option>
+    </select>
+    <span class="separator"></span>
     <label class="label"><input id="grid-toggle" type="checkbox" checked> Grid</label>
     <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
-    <span id="zoom-level" class="label">24 tpp</span>
+    <span id="zoom-level" class="label">600 spp</span>
     <span class="separator"></span>
     <label class="label" for="bpm-input">BPM</label>
     <input id="bpm-input" type="number" min="20" max="300" value="126"
-           style="width:60px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:0 6px;font:inherit;">
+           style="width:60px;background:#1a1a2e;color:#e0d4c8;border:1px solid currentColor;padding:0 6px;font:inherit;" aria-describedby="bpm-hint">
+    <span id="bpm-hint" class="label" style="visibility:hidden">Pause to change the tempo</span>
     <span class="separator"></span>
     <span class="label">4/4</span>
     <span class="separator"></span>
@@ -206,10 +217,11 @@
 
   <daw-annotation-list for="sections" time-display="bars"></daw-annotation-list>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
     const editor = document.getElementById('editor');
     // Pass AudioContext at 48000 Hz to match .dat peaks
     const audioCtx = new AudioContext({ sampleRate: 48000, latencyHint: 0 });
@@ -223,6 +235,7 @@
     // Metronome toggle
     const metroBtn = document.getElementById('metro-toggle');
     let metronomeEnabled = false;
+    metroBtn.addEventListener('keydown', ignoreHeldEnter);
     metroBtn.addEventListener('click', () => {
       metronomeEnabled = !metronomeEnabled;
       transport.setMetronomeEnabled(metronomeEnabled);
@@ -238,25 +251,14 @@
       while (log.children.length > 30) log.lastChild.remove();
     }
 
-    // Zoom controls (ticks-per-pixel)
-    const tppLevels = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+    // Zoom controls. With even bars, samples per pixel at 120 bpm.
+    const zoomLevels = [200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
     const zoomLabel = document.getElementById('zoom-level');
-    // In the Temporal scale the zoom is samples per pixel
-    const sppLevels = [256, 512, 1024, 2048, 4096];
-    function updateZoomLabel() {
-      zoomLabel.textContent = editor.scaleMode === 'beats'
-        ? editor.ticksPerPixel + ' tpp'
-        : editor.samplesPerPixel + ' spp';
-    }
     function zoom(step) {
-      const beats = editor.scaleMode === 'beats';
-      const levels = beats ? tppLevels : sppLevels;
-      const idx = levels.indexOf(beats ? editor.ticksPerPixel : editor.samplesPerPixel);
-      const next = levels[idx + step];
-      if (idx < 0 || next === undefined) return;
-      if (beats) editor.ticksPerPixel = next;
-      else editor.samplesPerPixel = next;
-      updateZoomLabel();
+      const next = zoomLevels[zoomLevels.indexOf(editor.samplesPerPixel) + step];
+      if (next === undefined) return;
+      editor.samplesPerPixel = next;
+      zoomLabel.textContent = next + ' spp';
     }
     document.getElementById('zoom-in').addEventListener('click', () => zoom(-1));
     document.getElementById('zoom-out').addEventListener('click', () => zoom(1));
@@ -264,8 +266,13 @@
     // Scale control: the snap value applies in either scale
     document.getElementById('scale-select').addEventListener('change', (e) => {
       editor.scaleMode = e.target.value;
-      updateZoomLabel();
       addLog('scale: ' + e.target.value);
+    });
+
+    // What the timeline spaces evenly: the scale and the grid lines can show either
+    document.getElementById('axis-select').addEventListener('change', (e) => {
+      editor.timelineAxis = e.target.value;
+      addLog('timeline axis: ' + e.target.value);
     });
 
     // Grid toggle
@@ -274,13 +281,25 @@
       addLog('grid: ' + e.target.checked);
     });
 
-    // BPM control
+    // BPM control: the editor keeps its tempo while it plays
+    const followPlay = () => {
+      const isLocked = editor.isPlaying || editor.isStarting;
+      const input = document.getElementById('bpm-input');
+      input.readOnly = isLocked;
+      input.setAttribute('aria-disabled', String(isLocked));
+      input.style.opacity = isLocked ? '0.6' : '';
+      document.getElementById('bpm-hint').style.visibility = isLocked ? 'visible' : 'hidden';
+    };
+    for (const type of ['daw-starting', 'daw-play', 'daw-pause', 'daw-stop']) {
+      editor.addEventListener(type, followPlay);
+    }
     document.getElementById('bpm-input').addEventListener('change', (e) => {
       const bpm = Number(e.target.value);
-      if (bpm >= 20 && bpm <= 300) {
+      if (bpm >= 20 && bpm <= 300 && !e.target.readOnly) {
         editor.bpm = bpm;
         addLog('bpm: ' + bpm);
       }
+      e.target.value = String(editor.bpm);
     });
 
     // Snap control
@@ -292,6 +311,7 @@
     // Editor events
     editor.addEventListener('daw-seek', (e) => addLog('seek: ' + e.detail.time.toFixed(3) + 's'));
     editor.addEventListener('daw-track-select', (e) => addLog('track-select: ' + e.detail.trackId));
+    editor.addEventListener('daw-clip-select', (e) => addLog('clip-select: ' + e.detail.clipId));
     editor.addEventListener('daw-selection', (e) => addLog('selection: ' + e.detail.start.toFixed(3) + ' - ' + e.detail.end.toFixed(3)));
     editor.addEventListener('daw-track-ready', (e) => addLog('track-ready: ' + e.detail.trackId));
     editor.addEventListener('daw-play', () => addLog('play'));
@@ -301,5 +321,6 @@
     editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-split', (e) => addLog('clip-split: ' + e.detail.originalClipId + ' → ' + e.detail.leftClipId + ' + ' + e.detail.rightClipId));
   </script>
+</main>
 </body>
 </html>

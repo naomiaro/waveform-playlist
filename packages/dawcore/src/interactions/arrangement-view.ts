@@ -5,7 +5,13 @@
  * never written back.
  */
 import { isLoadingClip } from '@waveform-playlist/core';
-import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  TrackClip,
+  ClipTrack,
+  LoadingClip,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { Arrangement, TrackMixerValues } from '@waveform-playlist/engine';
 
 interface Cached {
@@ -40,7 +46,7 @@ export function loadedTrack(
   if (cached && cached.recording === recording && sameMix(cached.mix, mix)) return cached.view;
   const view: ClipTrack = {
     ...track,
-    clips: track.clips.filter((c): c is AudioClip => !isLoadingClip(c)),
+    clips: track.clips.filter((c): c is TrackClip => !isLoadingClip(c)),
     volume: mix.volume,
     pan: mix.pan,
     muted: mix.muted || recording,
@@ -57,14 +63,14 @@ export function loadedTrack(
  * muted while a take records onto it (as the engine plays it). Null for an
  * id the arrangement does not hold.
  */
-export function mixOf(arrangement: Arrangement, trackId: string): TrackMixerValues | null {
+export function mixOf(arrangement: Arrangement, trackId: TrackId): TrackMixerValues | null {
   const mix = arrangement.getMixer().get(trackId);
   if (!mix) return null;
   return arrangement.recordingTrackIds.has(trackId) ? { ...mix, muted: true } : mix;
 }
 
 /** A clip's place in seconds, for a loaded clip and for one still loading (0 where unknown). */
-export function clipSeconds(clip: AudioClip | LoadingClip): {
+export function clipSeconds(clip: TrackClip | LoadingClip): {
   start: number;
   duration: number;
   offset: number;

@@ -1,5 +1,5 @@
-import React, { use, useMemo } from 'react';
-import { DEFAULT_ANNOTATION_WIDGET_LABEL } from '@waveform-playlist/core';
+import React, { use, useCallback, useMemo } from 'react';
+import { DEFAULT_ANNOTATION_WIDGET_LABEL, takenByShortcutsFirst } from '@waveform-playlist/core';
 import type { AnnotationAction, RenderAnnotationItemProps } from '@waveform-playlist/core';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
 import {
@@ -8,6 +8,8 @@ import {
   useAnnotations,
   usePlaybackControls,
   useAnnotationEdgeEnd,
+  useSongTempoSource,
+  useShortcutsEditor,
 } from '../contexts/providerContexts';
 import { useAnnotationsWithPreview } from '../hooks/useAnnotationsWithPreview';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -37,7 +39,7 @@ export interface AnnotationListProps {
   /**
    * Draws a row, in place of the default one: called with
    * `{ annotation, index, isActive, isPlaying, onClick, formatTime, fieldTabIndex }`.
-   * Give `fieldTabIndex` to each button or field of the row: the row is one
+   * Give `fieldTabIndex` to each button, field or link of the row: the row is one
    * stop of the list, and F2 moves focus into it. Define the
    * function outside the component (or memoize it): one written inline is a
    * new function on every render of your component and renders every row.
@@ -113,6 +115,14 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
     () => ({ role: 'grid' as const, 'aria-label': ariaLabel, onKeyDown, onFocus }),
     [ariaLabel, onKeyDown, onFocus]
   );
+  // The list's row keys (F2) ask what the hook asks for the others.
+  const editor = useShortcutsEditor();
+  const takesKeyFirst = useCallback(
+    (event: KeyboardEvent) => takenByShortcutsFirst(editor, event),
+    [editor]
+  );
+  const isTempoThere = useSongTempoSource() !== null;
+  const hasTempo = useCallback(() => isTempoThere, [isTempoThere]);
 
   if (annotations.length === 0) return null;
 
@@ -153,6 +163,8 @@ export const AnnotationList: React.FC<AnnotationListProps> = ({
       renderAnnotationItem={children}
       gridProps={gridProps}
       tabStopId={tabStopId}
+      takesKeyFirst={takesKeyFirst}
+      hasTempo={hasTempo}
     />
   );
 };

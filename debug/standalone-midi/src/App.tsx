@@ -20,7 +20,7 @@ import {
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import type { WaveformTheme } from '@waveform-playlist/ui-components';
-import { loadMidiTracks } from '@dawcore/midi';
+import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
 import { SoundFontCache } from '@waveform-playlist/playout';
 
 const darkThemeOverrides: Partial<WaveformTheme> = {
@@ -184,10 +184,10 @@ function useMidiLoad(arrangement: ReturnType<typeof useCreateArrangement>): Midi
     if (addedRef.current) return undefined;
     const controller = new AbortController();
     loadMidiTracks(MIDI_SRC, { signal: controller.signal })
-      .then((tracks) => {
+      .then((midi) => {
         if (controller.signal.aborted) return;
         // What the app adds is not an undo step (#994).
-        tracks.forEach((track) => arrangement.addTrack(track));
+        addMidiTracks(arrangement, midi, { undoable: false });
         addedRef.current = true;
         setState({ status: 'loaded' });
       })

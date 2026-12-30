@@ -11,6 +11,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import { Clip } from '../components/Clip';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(cleanup);
 
@@ -31,7 +32,7 @@ function clipElement({ trackIndex, clipIndex, trackId, clipId = 'c1' }: Placemen
       name="Track 1"
       startSample={0}
       durationSamples={48000}
-      samplesPerPixel={100}
+      axis={evenTime(100)}
       showHeader
     />
   );

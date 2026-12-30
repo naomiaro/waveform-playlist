@@ -6,7 +6,7 @@
 // functions are given; `isExporting` stays true while any export of the hook
 // call is running. The offline render is replaced by fakes that record the
 // graph the export builds.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const built = vi.hoisted(() => ({
   volumesDb: [] as number[],
@@ -33,7 +33,11 @@ vi.mock('tone', () => {
           built.fadeCalls.push(`ramp ${value} @ ${time}`);
         },
         exponentialRampToValueAtTime() {},
-        setValueCurveAtTime() {},
+        setValueCurveAtTime(values: Float32Array, time: number, duration: number) {
+          built.fadeCalls.push(
+            `curve ${Array.from(values.slice(0, 3)).join(',')}…${values.length} @ ${time} for ${duration}`
+          );
+        },
       },
     };
     connect() {
@@ -70,7 +74,11 @@ vi.mock('../utils/renderToneOffline', () => ({
       await new Promise<void>((resolve) => built.held.push(resolve));
     }
     await build({ destination: {}, rawContext: {}, transport: { start: () => {} } });
-    return { length: 1, numberOfChannels: 1, sampleRate: 48000 } as unknown as AudioBuffer;
+    return new AudioBuffer({
+      length: Math.round(duration * 48000),
+      numberOfChannels: 1,
+      sampleRate: 48000,
+    });
   },
 }));
 vi.mock('../utils/wavEncoder', () => ({
@@ -85,9 +93,10 @@ vi.mock('@waveform-playlist/core', async (importOriginal) => ({
 }));
 
 import { renderHook, act } from '@testing-library/react';
-import { gainToDb } from '@waveform-playlist/core';
+import { DEFAULT_FADE_TYPE, gainToDb } from '@waveform-playlist/core';
 import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
 import { useExportWav } from '../hooks/useExportWav';
+import { FakeAudioBuffer } from './helpers/fakeAudioBuffer';
 
 const RATE = 48000;
 
@@ -123,7 +132,9 @@ const state = (fields: Partial<{ muted: boolean; soloed: boolean; volume: number
   ...fields,
 });
 
+beforeEach(() => vi.stubGlobal('AudioBuffer', FakeAudioBuffer));
 afterEach(() => {
+  vi.unstubAllGlobals();
   built.volumesDb.length = 0;
   built.gains.length = 0;
   built.fadeCalls.length = 0;
@@ -250,12 +261,39 @@ describe('fades and effect chains', () => {
     const { result } = renderHook(() => useExportWav());
     await act(async () => {
       await result.current.exportWav(
-        [track('A', {}, { fadeIn: { duration: 1.5 }, fadeOut: { duration: 0.5 } })],
+        [
+          track(
+            'A',
+            {},
+            {
+              fadeIn: { duration: 1.5, type: 'linear' },
+              fadeOut: { duration: 0.5, type: 'linear' },
+            }
+          ),
+        ],
         [state()],
         { autoDownload: false }
       );
     });
     expect(built.fadeCalls).toEqual(['set 0 @ 0', 'ramp 1 @ 0.75', 'set 1 @ 0.75', 'ramp 0 @ 1']);
+  });
+
+  it('an untyped fade renders DEFAULT_FADE_TYPE', async () => {
+    const exported = async (type?: typeof DEFAULT_FADE_TYPE) => {
+      built.fadeCalls.length = 0;
+      const { result } = renderHook(() => useExportWav());
+      await act(async () => {
+        await result.current.exportWav(
+          [track('A', {}, { fadeIn: { duration: 0.5, type }, fadeOut: { duration: 0.25, type } })],
+          [state()],
+          { autoDownload: false }
+        );
+      });
+      return [...built.fadeCalls];
+    };
+    const untyped = await exported();
+    expect(untyped.filter((c) => c.startsWith('curve'))).toHaveLength(2);
+    expect(untyped).toEqual(await exported(DEFAULT_FADE_TYPE));
   });
 
   it('a fade-in of no length does not silence the clip', async () => {
@@ -327,8 +365,8 @@ describe('a clip whose buffer is at another rate than the context', () => {
       await result.current.exportWav(tracks, [state()], { autoDownload: false });
     });
     expect(built.starts).toEqual([[4, 0.25, 0.5]]);
-    // The end of the last clip plus the 0.1 s tail.
-    expect(built.durations).toEqual([4.6]);
+    // The end of the last clip.
+    expect(built.durations).toEqual([4.5]);
   });
 });
 

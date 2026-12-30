@@ -23,11 +23,14 @@ describe('<daw-editor> properties set before the element is defined', () => {
     editor.innerHTML = '<daw-track id="kick" name="Kick" kind="midi"></daw-track>';
     editor.selectedTrackId = 'not-yet-known';
     editor.trackControlStrings = { mute: 'Stumm' };
+    const announcementText = { exportFinished: () => 'Fertig' };
+    editor.announcementText = announcementText;
     document.body.appendChild(editor);
 
     await import('../elements/daw-editor');
     await import('../elements/daw-track');
-    await import('../elements/daw-clip');
+    await import('../elements/daw-audio-clip');
+    await import('../elements/daw-midi-clip');
     editor.adapter = makeFakeAdapter().adapter;
     await vi.waitFor(() => expect(editor.tracks).toHaveLength(1));
     await tick(2);
@@ -35,6 +38,8 @@ describe('<daw-editor> properties set before the element is defined', () => {
     // No own copy is left over the accessors.
     expect(Object.prototype.hasOwnProperty.call(editor, 'selectedTrackId')).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(editor, 'trackControlStrings')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(editor, 'announcementText')).toBe(false);
+    expect(editor.announcementText).toBe(announcementText);
     // The early id went through the setter: no track had that id, so it was refused.
     expect(editor.selectedTrackId).toBeNull();
     expect(warn.mock.calls.some((c) => /selectedTrackId.*not-yet-known/.test(String(c[0])))).toBe(

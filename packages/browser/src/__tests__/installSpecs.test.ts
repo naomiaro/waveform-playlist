@@ -167,7 +167,6 @@ describe('installSpecs', () => {
       ['@dawcore/midi', 'dawcore-midi'],
       ['@dawcore/wam', 'dawcore-wam'],
       ['@dawcore/faust', 'dawcore-faust'],
-      ['@waveform-playlist/worklets', 'worklets'],
       ['@waveform-playlist/core', 'core'],
       ['@waveform-playlist/engine', 'engine'],
     ]) {

@@ -115,9 +115,8 @@ describe('useEngineLifetime', () => {
     const { lifetime } = harness;
     expect(lifetime.engineRef.current).not.toBeNull();
     expect(lifetime.adapterRef.current).toBe(factory.adapters[0]);
-    expect(lifetime.engineEpoch).toBe(1);
+    expect(await lifetime.nextEngine()).toBe(lifetime.engineRef.current);
     expect(lifetime.isEngineAttached).toBe(true);
-    expect(lifetime.engineBuildInFlightRef.current).toBe(false);
     // Seeded and subscribed before it is assigned.
     expect(calls).toEqual(['seed', 'onEngine']);
     expect(seen.engineRefDuringCallbacks).toEqual([null]);
@@ -152,36 +151,36 @@ describe('useEngineLifetime', () => {
     const factory = adapterFactory();
     // Another function on the same factory: a new `createAdapter` rebuilds.
     const adapterB = () => factory.createAdapter();
-    const stopLoop = vi.fn();
+    const onEngineLeaves = vi.fn(() => {
+      // It can still be read, and is not the one a play waits for.
+      expect(harness.lifetime.engineRef.current).not.toBeNull();
+    });
     const view = render(
       <Probe
         arrangement={arrangement}
         createAdapter={factory.createAdapter}
-        stopAnimationFrameLoop={stopLoop}
+        onEngineLeaves={onEngineLeaves}
       />
     );
     await act(flush);
-    // As after a first play: the next engine needs its own init().
-    harness.lifetime.audioInitializedRef.current = true;
-    arrangement.moveClip('A', 'a1', 1000 / 48000);
+    arrangement.moveClip('a1', 1000 / 48000);
     arrangement.setTrackVolume('B', 0.25);
     const tracks = arrangement.getTracks();
     const mixer = arrangement.getMixer();
     expect(arrangement.canUndo).toBe(true);
 
     view.rerender(
-      <Probe arrangement={arrangement} createAdapter={adapterB} stopAnimationFrameLoop={stopLoop} />
+      <Probe arrangement={arrangement} createAdapter={adapterB} onEngineLeaves={onEngineLeaves} />
     );
     await act(flush);
 
-    expect(stopLoop).toHaveBeenCalledTimes(1);
-    expect(harness.lifetime.audioInitializedRef.current).toBe(false);
+    expect(onEngineLeaves).toHaveBeenCalledTimes(1);
+    expect(onEngineLeaves.mock.results[0].type).toBe('return');
     expect(factory.adapters).toHaveLength(2);
     expect(factory.adapters[0].disposeCalls).toBe(1);
     expect(factory.adapters[1].disposeCalls).toBe(0);
     expect(recorded.built).toHaveLength(2);
     expect(live()).toHaveLength(1);
-    expect(harness.lifetime.engineEpoch).toBe(2);
     expect(arrangement.getTracks()).toBe(tracks);
     expect(arrangement.getMixer()).toBe(mixer);
     expect(arrangement.canUndo).toBe(true);
@@ -211,7 +210,6 @@ describe('useEngineLifetime', () => {
     expect(recorded.built).toHaveLength(1);
     expect(factory.adapters).toHaveLength(1);
     expect(factory.adapters[0].disposeCalls).toBe(0);
-    expect(harness.lifetime.engineEpoch).toBe(1);
   });
 
   it('a rebuild with other zoom levels builds the new engine with them', async () => {
@@ -301,7 +299,7 @@ describe('useEngineLifetime', () => {
     expect(vi.mocked(console.error)).toHaveBeenCalledTimes(1);
     expect(harness.lifetime.engineRef.current).toBeNull();
     expect(harness.lifetime.isEngineAttached).toBe(false);
-    expect(harness.lifetime.engineBuildInFlightRef.current).toBe(false);
+    await expect(harness.lifetime.nextEngine()).rejects.toThrow('There is no player');
     expect(loads.calls).toEqual([]);
     expect(arrangement.sources.getSnapshot()).toMatchObject({ pendingCount: 1, failedCount: 0 });
 
@@ -378,89 +376,182 @@ describe('useEngineLifetime', () => {
     expect(contextWarnings()).toEqual([]);
   });
 
-  it('a rebuild during playback queues a resume where the engine was, with the playback end', async () => {
-    const arrangement = createArrangement({ tracks: [track('A', [clip('a1', 0, 8)])] });
+  describe('the adapter for the WAV export (#759)', () => {
+    /** Asks for the adapter; `given` is what came, once it has. */
+    const ask = () => {
+      const given: unknown[] = [];
+      void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+      return given;
+    };
+
+    it('is the one in place, and the one of the engine that is being built', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const first = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const { adapterSource } = harness.lifetime;
+      const waits = [ask(), ask()];
+      await act(flush);
+      expect(waits).toEqual([[], []]);
+      first.open();
+      await act(flush);
+      for (const given of waits) expect(given).toEqual([factory.adapters[0]]);
+
+      const second = factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const rebuilt = ask();
+      await act(flush);
+      expect(rebuilt).toEqual([]);
+      second.open();
+      await act(flush);
+      expect(rebuilt).toEqual([factory.adapters[1]]);
+      expect(harness.lifetime.adapterSource).toBe(adapterSource);
+    });
+
+    it('is null when the build fails, at once after that, and when the editor leaves', async () => {
+      const arrangement = createArrangement();
+      const factory = adapterFactory();
+      const adapterB = () => factory.createAdapter();
+      const gate = factory.holdNext();
+      const view = render(
+        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} />
+      );
+      const waiting = ask();
+      gate.fail(new Error('no engine'));
+      await act(flush);
+      expect(waiting).toEqual([null]);
+      const after = ask();
+      await act(flush);
+      expect(after).toEqual([null]);
+
+      factory.holdNext();
+      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+      const left = ask();
+      await act(flush);
+      expect(left).toEqual([]);
+      view.unmount();
+      await act(flush);
+      expect(left).toEqual([null]);
+    });
+
+    describe('asked for in an effect of a component below the provider', () => {
+      // Its effects run before those of the provider, which build the engine.
+      const given: unknown[] = [];
+      const Asks: React.FC = () => {
+        React.useEffect(() => {
+          void harness.lifetime.adapterSource.next().then((adapter) => given.push(adapter));
+        });
+        return null;
+      };
+      const Editor = (props: LifetimeProps) => (
+        <>
+          <Asks />
+          <Probe {...props} />
+        </>
+      );
+      beforeEach(() => {
+        given.length = 0;
+      });
+
+      it.each([
+        ['', React.Fragment, 1],
+        [' of StrictMode, which runs every effect twice', StrictMode, 2],
+      ])('on mount%s', async (_name, Mode, asks) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        render(
+          <Mode>
+            <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+          </Mode>
+        );
+        await act(flush);
+        const adapter = harness.lifetime.adapterRef.current;
+        expect(adapter).not.toBeNull();
+        expect(new Set(given)).toEqual(new Set([adapter]));
+        expect(given.length).toBeGreaterThanOrEqual(asks);
+      });
+
+      it.each([
+        ['an engine', undefined],
+        ['a build that failed', new Error('no engine')],
+      ])('when `createAdapter` changes after %s', async (_name, failure) => {
+        const factory = adapterFactory();
+        const arrangement = createArrangement();
+        if (failure) factory.failNext(failure);
+        const view = render(
+          <Editor arrangement={arrangement} createAdapter={factory.createAdapter} />
+        );
+        await act(flush);
+        given.length = 0;
+        const adapterB = () => factory.createAdapter();
+        view.rerender(<Editor arrangement={arrangement} createAdapter={adapterB} />);
+        await act(flush);
+        const latest = factory.adapters[factory.adapters.length - 1];
+        expect(harness.lifetime.adapterRef.current).toBe(latest);
+        expect(new Set(given)).toEqual(new Set([latest]));
+      });
+    });
+  });
+
+  it('`nextEngine()` waits for the engine after the one that leaves', async () => {
+    const arrangement = createArrangement();
     const factory = adapterFactory();
     // Another function on the same factory: a new `createAdapter` rebuilds.
     const adapterB = () => factory.createAdapter();
-    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
+    const arrived: EditorEngine[] = [];
+    const onEngineLeaves = () => {
+      void harness.lifetime.nextEngine().then((engine) => arrived.push(engine));
+    };
+    const props = { arrangement, onEngineLeaves };
+    const view = render(<Probe {...props} createAdapter={factory.createAdapter} />);
     await act(flush);
-    const engine = harness.lifetime.engineRef.current as EditorEngine;
-    engine.play(2, 6);
-    harness.playbackEndTimeRef.current = 6;
+    const first = harness.lifetime.engineRef.current;
 
     const held = factory.holdNext();
-    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
+    view.rerender(<Probe {...props} createAdapter={adapterB} />);
     await act(flush);
-    const { lifetime } = harness;
-    expect(lifetime.engineRef.current).toBeNull();
-    expect(lifetime.adapterRef.current).toBeNull();
-    expect(lifetime.engineBuildInFlightRef.current).toBe(true);
-    expect(lifetime.isEngineAttached).toBe(false);
-    expect(lifetime.pendingResumeRef.current).toEqual({ position: 2, endTime: 6 });
-    expect(lifetime.engineEpoch).toBe(1);
+    expect(harness.lifetime.engineRef.current).toBeNull();
+    expect(harness.lifetime.adapterRef.current).toBeNull();
+    expect(harness.lifetime.isEngineAttached).toBe(false);
+    expect(arrived).toEqual([]);
 
     await act(async () => {
       held.open();
       await flush();
     });
-    // The resume is the provider's to start, on the new epoch.
-    expect(harness.lifetime.engineEpoch).toBe(2);
     expect(harness.lifetime.isEngineAttached).toBe(true);
-    expect(harness.lifetime.pendingResumeRef.current).toEqual({ position: 2, endTime: 6 });
+    expect(arrived).toHaveLength(1);
+    expect(arrived[0]).toBe(harness.lifetime.engineRef.current);
+    expect(arrived[0]).not.toBe(first);
   });
 
-  it('a failed build drops a queued play and clears the in-flight flag', async () => {
+  it('a failed build drops who waited, and a later `nextEngine()` rejects until another build', async () => {
     const arrangement = createArrangement();
     const factory = adapterFactory();
-    // Another function on the same factory: a new `createAdapter` rebuilds.
-    const adapterB = () => factory.createAdapter();
-    const view = render(<Probe arrangement={arrangement} createAdapter={factory.createAdapter} />);
-    await act(flush);
+    const onBuildFailure = vi.fn();
+    const props = { arrangement, onBuildFailure };
     const held = factory.holdNext();
-    view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} />);
-    await act(flush);
-    expect(harness.lifetime.engineBuildInFlightRef.current).toBe(true);
-    harness.lifetime.pendingResumeRef.current = { position: 1 };
+    const view = render(<Probe {...props} createAdapter={factory.createAdapter} />);
+    const settled = vi.fn();
+    harness.lifetime.nextEngine().then(settled, settled);
 
     await act(async () => {
       held.fail(new Error('import failed'));
       await flush();
     });
-    expect(harness.lifetime.pendingResumeRef.current).toBeNull();
-    expect(harness.lifetime.engineBuildInFlightRef.current).toBe(false);
-    expect(harness.lifetime.engineRef.current).toBeNull();
-  });
+    expect(onBuildFailure).toHaveBeenCalledTimes(1);
+    expect(settled).not.toHaveBeenCalled();
+    await expect(harness.lifetime.nextEngine()).rejects.toThrow('There is no player');
 
-  it('`bumpEngineEpoch` runs again what follows the epoch, with no new engine', async () => {
-    const arrangement = createArrangement();
-    const factory = adapterFactory();
-    // What the provider's resume effect will be: an effect on the epoch that
-    // reads the engine of that moment.
-    const runs: Array<EditorEngine | null> = [];
-    const Follower: React.FC<LifetimeProps> = (props) => {
-      harness = useLifetimeForTest(props);
-      const { engineEpoch, engineRef } = harness.lifetime;
-      React.useEffect(() => {
-        runs.push(engineRef.current);
-      }, [engineEpoch, engineRef]);
-      return null;
-    };
-    render(<Follower arrangement={arrangement} createAdapter={factory.createAdapter} />);
+    view.rerender(<Probe {...props} createAdapter={() => factory.createAdapter()} />);
+    const next = harness.lifetime.nextEngine();
     await act(flush);
-    // The mount's run (no engine yet) and the assignment's.
-    expect(runs).toHaveLength(2);
-    const engine = harness.lifetime.engineRef.current;
-    expect(runs[1]).toBe(engine);
-    const bump = harness.lifetime.bumpEngineEpoch;
-
-    act(() => bump());
-    expect(runs).toHaveLength(3);
-    expect(runs[2]).toBe(engine);
-    // A stable function, and nothing was rebuilt.
-    expect(harness.lifetime.bumpEngineEpoch).toBe(bump);
-    expect(recorded.built).toHaveLength(1);
-    expect(factory.adapters).toHaveLength(1);
+    expect(await next).toBe(harness.lifetime.engineRef.current);
+    // Nor did the wait that was dropped take the later engine.
+    expect(settled).not.toHaveBeenCalled();
   });
 
   describe('a failed build is reported only while it is current (C1)', () => {
@@ -506,13 +597,26 @@ describe('useEngineLifetime', () => {
       // Another function on the same factory: a new `createAdapter` rebuilds.
       const adapterB = () => factory.createAdapter();
       const onError = vi.fn();
+      const onBuildFailure = vi.fn();
       const first = factory.holdNext();
       const view = render(
-        <Probe arrangement={arrangement} createAdapter={factory.createAdapter} onError={onError} />
+        <Probe
+          arrangement={arrangement}
+          createAdapter={factory.createAdapter}
+          onError={onError}
+          onBuildFailure={onBuildFailure}
+        />
       );
       await act(flush);
       const second = factory.holdNext();
-      view.rerender(<Probe arrangement={arrangement} createAdapter={adapterB} onError={onError} />);
+      view.rerender(
+        <Probe
+          arrangement={arrangement}
+          createAdapter={adapterB}
+          onError={onError}
+          onBuildFailure={onBuildFailure}
+        />
+      );
       await act(flush);
       expect(factory.adapters).toHaveLength(2);
 
@@ -523,7 +627,7 @@ describe('useEngineLifetime', () => {
       expect(onError).not.toHaveBeenCalled();
       expect(vi.mocked(console.error)).not.toHaveBeenCalled();
       // The newer build is still waiting for its adapter.
-      expect(harness.lifetime.engineBuildInFlightRef.current).toBe(true);
+      expect(onBuildFailure).not.toHaveBeenCalled();
 
       await act(async () => {
         second.fail(new Error('current'));
@@ -532,7 +636,7 @@ describe('useEngineLifetime', () => {
       expect(onError).toHaveBeenCalledTimes(1);
       expect(onError.mock.calls[0][0]).toMatchObject({ message: 'current' });
       expect(vi.mocked(console.error)).toHaveBeenCalledTimes(1);
-      expect(harness.lifetime.engineBuildInFlightRef.current).toBe(false);
+      expect(onBuildFailure).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -611,8 +715,8 @@ describe('useEngineLifetime', () => {
     const undisposed = factory.adapters.filter((adapter) => adapter.disposeCalls === 0);
     expect(undisposed).toEqual([harness.lifetime.adapterRef.current]);
     expect(loads.calls.filter((call) => !call.signal.aborted)).toHaveLength(1);
-    // The first run was cancelled before its adapter arrived: one engine assigned.
-    expect(harness.lifetime.engineEpoch).toBe(1);
+    // The first run was cancelled before its adapter arrived: one engine built.
+    expect(recorded.built).toHaveLength(1);
 
     view.unmount();
     expect(live()).toHaveLength(0);
@@ -634,7 +738,7 @@ describe('useEngineLifetime', () => {
     const view = render(ui('visible'));
     await act(flush);
     expect(loads.calls).toHaveLength(1);
-    arrangement.moveClip('A', 'a1', 1000 / 48000);
+    arrangement.moveClip('a1', 1000 / 48000);
     const tracks = arrangement.getTracks();
 
     view.rerender(ui('hidden'));

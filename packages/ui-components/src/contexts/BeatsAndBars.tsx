@@ -1,89 +1,39 @@
-import React, { createContext, use, useEffect, useMemo, useRef } from 'react';
-import {
-  PPQN,
-  isValidTempo,
-  meterProblem,
-  shownValue,
-  ticksPerBeat,
-  ticksPerBar,
-} from '@waveform-playlist/core';
+import React, { createContext, use, useMemo } from 'react';
+import type { MusicalTime } from '@waveform-playlist/core';
+import { useDrawnMusicalTime } from './MusicalTime';
 
 export type ScaleMode = 'beats' | 'temporal';
 
 export interface BeatsAndBarsContextValue {
-  bpm: number;
-  timeSignature: [number, number];
+  /** Which ruler is drawn: bars and beats, or minutes and seconds (without a `BeatsAndBarsProvider`). */
   scaleMode: ScaleMode;
-  ticksPerBeat: number;
-  ticksPerBar: number;
-  /** Whether `bpm` and `timeSignature` make a tempo: `bpm` a finite number
-   *  above 0, the meter a whole numerator from 1 to 32 over a power of 2 up to
-   *  32 (core's `isValidTempo` and `meterProblem`). Without one the beats
-   *  ruler draws no ticks and a musical snap value does not snap; `bpm` and
-   *  `timeSignature` are still the values the app passed. */
-  hasTempo: boolean;
+  /**
+   * The tempos and time signatures of the song, by beat, from the provider above
+   * (`MusicalTimeContext`). An empty list is 120 bpm or 4/4. Never write to it.
+   * Core's `tempoOf(musicalTime)` converts between beats and seconds.
+   */
+  musicalTime: MusicalTime;
 }
 
 export interface BeatsAndBarsProviderProps {
-  bpm: number;
-  timeSignature: [number, number];
-  /** Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
-   *  minutes:seconds; the tempo stays available, so a musical snap value
-   *  (`ClipInteractionProvider`'s `snap`) still snaps to beats. */
+  /**
+   * Which timescale to render. Defaults to `'beats'`. `'temporal'` draws
+   * minutes:seconds, as without this provider.
+   */
   scaleMode?: ScaleMode;
   children: React.ReactNode;
 }
 
-const BeatsAndBarsContext = createContext<BeatsAndBarsContextValue | null>(null);
+const ScaleModeContext = createContext<ScaleMode>('temporal');
 
-/** Why `bpm` and `timeSignature` make no tempo, or `null` when they make one. */
-function tempoProblem(bpm: number, numerator: number, denominator: number): string | null {
-  if (!isValidTempo(bpm)) return `bpm must be a finite number above 0, got ${shownValue(bpm)}`;
-  const meter = meterProblem(numerator, denominator, PPQN);
-  return meter === null ? null : `timeSignature: ${meter}`;
+/** Draws the timescale and the grid of the views below in bars and beats, those of the song. */
+export function BeatsAndBarsProvider({ scaleMode = 'beats', children }: BeatsAndBarsProviderProps) {
+  return <ScaleModeContext value={scaleMode}>{children}</ScaleModeContext>;
 }
 
-export function BeatsAndBarsProvider({
-  bpm,
-  timeSignature,
-  scaleMode = 'beats',
-  children,
-}: BeatsAndBarsProviderProps) {
-  const [numerator, denominator] = timeSignature;
-  const problem = tempoProblem(bpm, numerator, denominator);
-  // Once per problem for this provider: StrictMode's second effect run and a
-  // return to a problem already reported stay quiet.
-  const warned = useRef(new Set<string>());
-  useEffect(() => {
-    if (problem === null || warned.current.has(problem)) return;
-    warned.current.add(problem);
-    try {
-      if (process.env.NODE_ENV !== 'production') {
-        console.warn(
-          `BeatsAndBarsProvider: ${problem}; there is no tempo: the beats ruler draws no ticks and a musical snap value does not snap.`
-        );
-      }
-    } catch {
-      /* no process: production */
-    }
-  }, [problem]);
-  const value = useMemo<BeatsAndBarsContextValue>(() => {
-    const ts: [number, number] = [numerator, denominator];
-    const tpBeat = ticksPerBeat(ts);
-    const tpBar = ticksPerBar(ts);
-    return {
-      bpm,
-      timeSignature: ts,
-      scaleMode,
-      ticksPerBeat: tpBeat,
-      ticksPerBar: tpBar,
-      hasTempo: problem === null,
-    };
-  }, [bpm, numerator, denominator, scaleMode, problem]);
-
-  return <BeatsAndBarsContext value={value}>{children}</BeatsAndBarsContext>;
-}
-
-export function useBeatsAndBars(): BeatsAndBarsContextValue | null {
-  return use(BeatsAndBarsContext);
+/** The ruler that is drawn and the song's tempos and time signatures, with or without a `BeatsAndBarsProvider`. */
+export function useBeatsAndBars(): BeatsAndBarsContextValue {
+  const scaleMode = use(ScaleModeContext);
+  const musicalTime = useDrawnMusicalTime();
+  return useMemo(() => ({ scaleMode, musicalTime }), [scaleMode, musicalTime]);
 }

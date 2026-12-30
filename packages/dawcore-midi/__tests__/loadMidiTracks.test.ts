@@ -32,8 +32,8 @@ afterEach(() => {
 
 describe('loadMidiTracks', () => {
   it('a multi-track file gives one track per MIDI track with ids from this call', async () => {
-    const first = await loadMidiTracks(midiBlob());
-    const second = await loadMidiTracks(midiBlob());
+    const { tracks: first } = await loadMidiTracks(midiBlob());
+    const { tracks: second } = await loadMidiTracks(midiBlob());
 
     expect(first).toHaveLength(2);
     expect(first.map((t) => t.name)).toEqual(['Lead', 'Bass']);
@@ -43,9 +43,9 @@ describe('loadMidiTracks', () => {
   });
 
   it('flatten gives one track', async () => {
-    const tracks = await loadMidiTracks(midiBlob(), { flatten: true });
+    const { tracks } = await loadMidiTracks(midiBlob(), { flatten: true });
     expect(tracks).toHaveLength(1);
-    expect(tracks[0].clips[0].midiNotes).toHaveLength(3);
+    expect(tracks[0].clips[0]).toMatchObject({ midiNotes: { length: 3 } });
   });
 
   it('name names the track and its clip when the file gives one track', async () => {
@@ -57,7 +57,9 @@ describe('loadMidiTracks', () => {
     const copy = new Uint8Array(new ArrayBuffer(bytes.length));
     copy.set(bytes);
     const blob = new Blob([copy]);
-    const [track, ...rest] = await loadMidiTracks(blob, {
+    const {
+      tracks: [track, ...rest],
+    } = await loadMidiTracks(blob, {
       name: 'Renamed',
     });
     expect(rest).toHaveLength(0);
@@ -66,13 +68,15 @@ describe('loadMidiTracks', () => {
   });
 
   it('name is ignored when the file gives several tracks: each keeps its MIDI name', async () => {
-    const tracks = await loadMidiTracks(midiBlob(), { name: 'Renamed' });
+    const { tracks } = await loadMidiTracks(midiBlob(), { name: 'Renamed' });
     expect(tracks.map((t) => t.name)).toEqual(['Lead', 'Bass']);
     expect(tracks.map((t) => t.clips[0].name)).toEqual(['Lead', 'Bass']);
   });
 
   it('name with flatten names the single track and its clip', async () => {
-    const [track, ...rest] = await loadMidiTracks(midiBlob(), {
+    const {
+      tracks: [track, ...rest],
+    } = await loadMidiTracks(midiBlob(), {
       flatten: true,
       name: 'Merged',
     });
@@ -82,7 +86,9 @@ describe('loadMidiTracks', () => {
   });
 
   it('start and duration are stored in seconds, with no sample rate', async () => {
-    const [track] = await loadMidiTracks(midiBlob(), {
+    const {
+      tracks: [track],
+    } = await loadMidiTracks(midiBlob(), {
       flatten: true,
       start: 2,
       duration: 10,
@@ -92,14 +98,20 @@ describe('loadMidiTracks', () => {
     expect(track.clips[0]).not.toHaveProperty('sampleRate');
   });
 
+  it('a clip without a duration has none: the song it is added to knows how long its notes are', async () => {
+    const { tracks, durationBeats } = await loadMidiTracks(midiBlob());
+    for (const { clips } of tracks) expect(clips[0].duration).toBeUndefined();
+    expect(durationBeats).toBe(5); // 2.5 s at 120 bpm
+  });
+
   it('a Blob is read, a string is fetched', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(twoTrackBytes(), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const fromBlob = await loadMidiTracks(midiBlob());
+    const { tracks: fromBlob } = await loadMidiTracks(midiBlob());
     expect(fetchMock).not.toHaveBeenCalled();
 
-    const fromUrl = await loadMidiTracks('/song.mid');
+    const { tracks: fromUrl } = await loadMidiTracks('/song.mid');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/song.mid');
     expect(fromUrl.map((t) => t.name)).toEqual(fromBlob.map((t) => t.name));
@@ -297,7 +309,7 @@ describe('loadMidiTracks', () => {
     });
 
     it('null options are options not given', async () => {
-      const tracks = await loadMidiTracks(midiBlob(), null as never);
+      const { tracks } = await loadMidiTracks(midiBlob(), null as never);
       expect(tracks).toHaveLength(2);
     });
 
@@ -310,17 +322,21 @@ describe('loadMidiTracks', () => {
     });
 
     it('null is a start or a duration that was not given', async () => {
-      const [track] = await loadMidiTracks(midiBlob(), {
+      const {
+        tracks: [track],
+      } = await loadMidiTracks(midiBlob(), {
         flatten: true,
         start: null,
         duration: null,
       } as never);
       expect(track.clips[0].start).toBe(0);
-      expect(track.clips[0].duration).toBe(2.5);
+      expect(track.clips[0].duration).toBeUndefined();
     });
 
     it('a start of 0 and a fraction of a second are accepted', async () => {
-      const [track] = await loadMidiTracks(midiBlob(), {
+      const {
+        tracks: [track],
+      } = await loadMidiTracks(midiBlob(), {
         flatten: true,
         start: 0,
         duration: 0.5,
@@ -331,7 +347,7 @@ describe('loadMidiTracks', () => {
   });
 
   it('the result passes createArrangement({ tracks }) without throwing', async () => {
-    const tracks = await loadMidiTracks(midiBlob());
+    const { tracks } = await loadMidiTracks(midiBlob());
     expect(() => createArrangement({ tracks })).not.toThrow();
   });
 });

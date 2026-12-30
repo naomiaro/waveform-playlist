@@ -7,18 +7,19 @@ import {
   getVisibleChunkIndices,
   initialVisibleRange,
   DEFAULT_TIMESCALE_HEIGHT,
-  DEFAULT_SAMPLE_RATE,
-  DEFAULT_SAMPLES_PER_PIXEL,
   RULER_MINOR_TICK_ALPHA,
   rulerTickHeight,
+  timeGrid,
 } from '@waveform-playlist/core';
-import type { MeterEntry, TickType } from '@waveform-playlist/core';
-import { getCachedMusicalTicks } from '../utils/musical-tick-cache';
+import type { MusicalTime, TickType, TimelineAxis } from '@waveform-playlist/core';
+import { DEFAULT_AXIS, NO_MUSICAL_TIME } from '../utils/default-axis';
+import { getCachedMusicalTicks, songGridOf } from '../utils/musical-tick-cache';
 import { labelCharWidth } from '../utils/ruler-label-width';
 import { canvasPixels, scaleToCanvas } from '../utils/canvas-pixels';
 import { DevicePixelRatioController } from '../controllers/device-pixel-ratio-controller';
 import { ForcedColorsController } from '../controllers/forced-colors-controller';
 import { RootFontSizeController } from '../controllers/root-font-size-controller';
+import { THEME_DEFAULTS, themeVar } from '../styles/theme';
 
 /** What the ruler draws of a tick, from either tick function. */
 interface RulerTick {
@@ -27,7 +28,7 @@ interface RulerTick {
   label?: string;
 }
 
-const DEFAULT_RULER_COLOR = '#c49a6c';
+const DEFAULT_RULER_COLOR = THEME_DEFAULTS['--daw-ruler-color'];
 /**
  * Every tier's colour in forced colours: a system colour, which a canvas
  * resolves to the forced palette (the browser does not force what a canvas
@@ -40,16 +41,13 @@ export class DawRulerElement extends LitElement {
   private _dpr = new DevicePixelRatioController(this);
   /** Forced colours, followed: a change redraws the ticks in the system text colour. */
   private _forcedColors = new ForcedColorsController(this);
-  @property({ type: Number, attribute: false }) samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
-  @property({ type: Number, attribute: false }) sampleRate = DEFAULT_SAMPLE_RATE;
+  /** Where the timeline's places are: the zoom, and what is evenly spaced. */
+  @property({ attribute: false }) axis: TimelineAxis = DEFAULT_AXIS;
+  /** The song's tempos and time signatures. The axis is made for the same ones. */
+  @property({ attribute: false }) musicalTime: MusicalTime = NO_MUSICAL_TIME;
   @property({ type: Number, attribute: false }) duration = 0;
   @property({ type: Number, attribute: false }) rulerHeight = DEFAULT_TIMESCALE_HEIGHT;
   @property({ type: String, attribute: false }) scaleMode: 'temporal' | 'beats' = 'temporal';
-  @property({ type: Number, attribute: false }) ticksPerPixel = 4;
-  @property({ attribute: false }) meterEntries: readonly MeterEntry[] = [
-    { tick: 0, numerator: 4, denominator: 4 },
-  ];
-  @property({ type: Number, attribute: false }) ppqn = 960;
   @property({ type: Number, attribute: false }) totalWidth = 0;
   /** First visible pixel: only the chunks in the visible range are drawn. */
   @property({ type: Number, attribute: false }) visibleStart = initialVisibleRange().visibleStart;
@@ -73,12 +71,12 @@ export class DawRulerElement extends LitElement {
     :host {
       display: block;
       position: relative;
-      background: var(--daw-ruler-background, #0f0f1a);
+      background: ${themeVar('--daw-ruler-background')};
     }
     .container {
       position: relative;
       /* The line under the ruler, inside its height, as React's TimeScale draws it. */
-      border-bottom: 1px solid var(--daw-ruler-color, #c49a6c);
+      border-bottom: 1px solid ${themeVar('--daw-ruler-color')};
       box-sizing: border-box;
       /* The canvases start 1 px above the container: cut that row wherever the ruler is placed. */
       overflow-y: clip;
@@ -94,7 +92,7 @@ export class DawRulerElement extends LitElement {
       font-size: 0.7rem;
       line-height: 1;
       white-space: nowrap;
-      color: var(--daw-ruler-color, #c49a6c);
+      color: ${themeVar('--daw-ruler-color')};
       top: 1px;
     }
     .label.major {
@@ -103,7 +101,7 @@ export class DawRulerElement extends LitElement {
     .label.minor {
       color: var(
         --daw-ruler-minor-label-color,
-        color-mix(in srgb, var(--daw-ruler-color, #c49a6c) 75%, transparent)
+        color-mix(in srgb, ${themeVar('--daw-ruler-color')} 75%, transparent)
       );
     }
   `;
@@ -126,9 +124,7 @@ export class DawRulerElement extends LitElement {
    */
   private _computeWidth(): number {
     if (this.scaleMode === 'beats') return this.totalWidth;
-    const widthDerivedDuration = (this.totalWidth * this.samplesPerPixel) / this.sampleRate;
-    const effectiveDuration = Math.max(this.duration, widthDerivedDuration);
-    return Math.ceil((effectiveDuration * this.sampleRate) / this.samplesPerPixel);
+    return Math.ceil(Math.max(this.totalWidth, this.axis.pixelAtSeconds(this.duration)));
   }
 
   /** The ticks of the visible chunks, in one call over their range. */
@@ -141,17 +137,14 @@ export class DawRulerElement extends LitElement {
     const charWidth = labelCharWidth();
     if (this.scaleMode === 'beats') {
       return getCachedMusicalTicks({
-        meterEntries: this.meterEntries,
-        ticksPerPixel: this.ticksPerPixel,
+        ...songGridOf(this.musicalTime, this.axis),
         startPixel,
         endPixel,
-        ppqn: this.ppqn,
         labelCharWidth: charWidth,
       }).ticks;
     }
     return computeTimeTicks({
-      samplesPerPixel: this.samplesPerPixel,
-      sampleRate: this.sampleRate,
+      ...timeGrid(this.musicalTime, this.axis),
       width: this._widthX,
       startPixel,
       endPixel,

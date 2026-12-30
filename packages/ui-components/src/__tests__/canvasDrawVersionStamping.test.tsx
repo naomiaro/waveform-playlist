@@ -20,8 +20,9 @@ import { StyledTimeScale, type RulerTick } from '../components/TimeScale';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, useWaveformViewInfo } from '../contexts/WaveformViewInfo';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './helpers/songBeats';
 import { forcedColors, removeMatchMedia } from './helpers/forcedColors';
+import { evenTime } from './helpers/evenTime';
 
 // TimeScale reads its tick colour from the theme.
 const Themed: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -98,21 +99,19 @@ const clears = () =>
   Object.fromEntries([...log.entries()].sort(([a], [b]) => a - b).map(([i, e]) => [i, e.clears]));
 
 const NOTES: MidiNoteData[] = [
-  { midi: 60, name: 'C4', time: 0.5, duration: 0.5, velocity: 0.8 },
-  { midi: 64, name: 'E4', time: 25, duration: 0.5, velocity: 0.8 },
-  { midi: 67, name: 'G4', time: 45, duration: 0.5, velocity: 0.8 },
+  { midi: 60, name: 'C4', startBeat: 0.5, durationBeats: 0.5, velocity: 0.8 },
+  { midi: 64, name: 'E4', startBeat: 25, durationBeats: 0.5, velocity: 0.8 },
+  { midi: 67, name: 'G4', startBeat: 45, durationBeats: 0.5, velocity: 0.8 },
 ];
 
-// 48 px per second: chunk 0 = 0..20.8 s, chunk 1 = ..41.7 s, chunk 2 = ..62.5 s
+// 48 px per beat: chunk 0 = beats 0..20.8, chunk 1 = ..41.7, chunk 2 = ..62.5
 const pianoProps = {
   index: 0,
   midiNotes: NOTES,
   length: 3000,
   waveHeight: 80,
   devicePixelRatio: 1,
-  samplesPerPixel: 1000,
-  sampleRate: 48000,
-  clipOffsetSeconds: 0,
+  pixelAtBeat: (beat: number) => beat * 48,
 };
 
 describe('PianoRollChannel', () => {
@@ -131,10 +130,12 @@ describe('PianoRollChannel', () => {
     visibleChunks = [0, 1];
     const { rerender } = render(<PianoRollChannel {...pianoProps} />);
 
-    rerender(<PianoRollChannel {...pianoProps} isSelected />);
+    rerender(<PianoRollChannel {...pianoProps} noteColor="#123456" />);
     expect(clears()).toEqual({ 0: 2, 1: 2 });
 
-    rerender(<PianoRollChannel {...pianoProps} isSelected samplesPerPixel={500} />);
+    rerender(
+      <PianoRollChannel {...pianoProps} noteColor="#123456" pixelAtBeat={(beat) => beat * 96} />
+    );
     expect(clears()).toEqual({ 0: 3, 1: 3 });
   });
 
@@ -150,6 +151,16 @@ describe('PianoRollChannel', () => {
     const { rerender } = render(<PianoRollChannel {...pianoProps} />);
     rerender(<PianoRollChannel {...pianoProps} midiNotes={[...NOTES]} />);
     expect(clears()).toEqual({ 0: 2 });
+  });
+
+  it('draws a note widened to 2 pixels on both canvases it reaches', () => {
+    visibleChunks = [0, 1, 2];
+    // A tenth of a pixel wide, at pixel 999.4: its second pixel is on the next canvas.
+    const view = { pixelAtBeat: (beat: number) => beat * 100 };
+    const [note] = NOTES;
+    const midiNotes = [{ ...note, startBeat: 9.994, durationBeats: 0.001 }];
+    render(<PianoRollChannel {...pianoProps} {...view} midiNotes={midiNotes} />);
+    expect([0, 1, 2].map((i) => log.get(i)!.roundRects)).toEqual([1, 1, 0]);
   });
 
   it('does not redraw on a re-render with the same props', () => {
@@ -204,6 +215,19 @@ describe('SmartChannel draws a piano roll for a clip with notes', () => {
       unmount();
     }
     expect(register).not.toHaveBeenCalled();
+  });
+
+  it('notes without their place are not drawn, and a development build says so', () => {
+    visibleChunks = [0];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { rerender } = render(<SmartChannel {...base} midiNotes={NOTES} />);
+    expect(log.get(0)!.roundRects).toBe(0);
+    rerender(<SmartChannel {...base} midiNotes={[...NOTES]} />);
+    expect(warn.mock.calls.map(String)).toEqual([expect.stringContaining('pixelAtBeat')]);
+
+    rerender(<SmartChannel {...base} midiNotes={NOTES} pixelAtBeat={pianoProps.pixelAtBeat} />);
+    expect(log.get(0)!.roundRects).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('a clip without notes is not a piano roll, and null is not notes', () => {
@@ -483,10 +507,9 @@ describe('TimeScale', () => {
 
 // These tests count pixels at 48 px per second (48000 Hz, 1000 samples per
 // pixel), given here: the context's fallback is the editors' default zoom, 1024.
+const AXIS_48_PX = evenTime();
 const At48PxPerSecond: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <WaveformViewInfoContext
-    value={{ ...viewInfoDefaults, samplesPerPixel: 1000, sampleRate: 48000 }}
-  >
+  <WaveformViewInfoContext value={{ ...viewInfoDefaults, axis: AXIS_48_PX }}>
     {children}
   </WaveformViewInfoContext>
 );
@@ -608,11 +631,11 @@ describe('SmartScale', () => {
 
   describe('in beats mode', () => {
     const scale = (bpm: number, renderTick?: (label: string) => React.ReactNode) => (
-      <BeatsAndBarsProvider bpm={bpm} timeSignature={[4, 4]}>
+      <SongBeats bpm={bpm} timeSignature={[4, 4]}>
         <At48PxPerSecond>
           <SmartScale durationMs={30000} renderTick={renderTick} />
         </At48PxPerSecond>
-      </BeatsAndBarsProvider>
+      </SongBeats>
     );
 
     it('labels bars and draws bar lines full height', () => {

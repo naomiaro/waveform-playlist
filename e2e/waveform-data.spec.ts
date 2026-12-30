@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 // Area tags (e2e/areas.ts), named here where the line would not fit.
@@ -61,6 +63,68 @@ async function expectFourRowsOfFour(page: Page) {
     ).toHaveCount(1);
   }
 }
+
+/** One of the page's peaks files (one channel, 8 bit, 256 samples a peak), `by` times coarser. */
+function coarserPeaks(name: string, by: number): Buffer {
+  const file = readFileSync(
+    join(process.cwd(), 'website/static/media/audio/AlbertKader_Ubiquitous', name)
+  );
+  const version = file.readInt32LE(0);
+  const bins = file.readUInt32LE(16);
+  const from = version === 2 ? 24 : 20;
+  const length = Math.ceil(bins / by);
+  const coarse = Buffer.alloc(from + length * 2);
+  file.copy(coarse, 0, 0, from);
+  coarse.writeInt32LE(file.readInt32LE(12) * by, 12);
+  coarse.writeUInt32LE(length, 16);
+  for (let bin = 0; bin < bins; bin++) {
+    const at = from + Math.floor(bin / by) * 2;
+    coarse.writeInt8(Math.min(coarse.readInt8(at), file.readInt8(from + bin * 2)), at);
+    coarse.writeInt8(Math.max(coarse.readInt8(at + 1), file.readInt8(from + bin * 2 + 1)), at + 1);
+  }
+  return coarse;
+}
+
+test.describe('BBC Waveform Data Example: peaks coarser than the zoom (#1262)', TAGS, () => {
+  test('the clips are blank there, before and after the audio loads, and the zoom is free', async ({
+    page,
+    baseURL,
+  }) => {
+    await page.route(PEAKS_FILES, (route) =>
+      route.fulfill({
+        contentType: 'application/octet-stream',
+        body: coarserPeaks(basename(new URL(route.request().url()).pathname), 8),
+      })
+    );
+    const blank: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('is blank at zooms finer than')) blank.push(message.text());
+    });
+
+    // The page starts at 1024 samples per pixel; these peaks reach 2048.
+    await page.goto(`${baseURL}/examples/waveform-data`);
+    await expectFourRowsOfFour(page);
+    await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+    const zoomIn = page.getByRole('button', { name: 'Zoom In' });
+    const zoomOut = page.getByRole('button', { name: 'Zoom Out' });
+    await expect(zoomIn).not.toHaveAttribute('aria-disabled', 'true');
+    const { width } = await clipGeometry(page, 0);
+    // Time enough for peaks of the audio, which no option asked for.
+    await page.waitForTimeout(1500);
+    expect(await drawnPixels(page, 0)).toBe(0);
+
+    await zoomOut.click();
+    await expect.poll(() => drawnPixels(page, 0)).toBeGreaterThan(0);
+    await zoomIn.click();
+    await expect.poll(() => drawnPixels(page, 0)).toBe(0);
+    await zoomIn.click();
+    await expect.poll(async () => (await clipGeometry(page, 0)).width / width).toBeGreaterThan(1.9);
+    expect(await drawnPixels(page, 0)).toBe(0);
+    // Once for each of the four clips, not at each zoom.
+    expect(blank).toHaveLength(4);
+    expect(blank[0]).toContain('regeneratePeaks');
+  });
+});
 
 // #812: the tracks are added when every peaks request has settled, and the
 // playlist is ready once their audio has decoded.

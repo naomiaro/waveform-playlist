@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type {
   EffectsFunction,
@@ -21,7 +22,7 @@ export interface UseToneAdapterOptions {
    * different result for a track that is already built applies the next time
    * that track is built.
    */
-  trackEffects?: (trackId: string) => TrackEffectsFunction | undefined;
+  trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** SoundFont cache for sample-based MIDI playback. When given, MIDI clips use
    *  SoundFont samples instead of PolySynth synthesis. The adapter is made
    *  with it, and told when it changes. */
@@ -31,6 +32,22 @@ export interface UseToneAdapterOptions {
    *  existing context's rate and which Tone.js 15.1.22 ignores (warning when
    *  the rates differ). Read when an adapter is made. */
   sampleRate?: number;
+  /** Ticks per quarter note, a whole number from 1; 192 when not given, as in
+   *  Tone.js. A given one is also the `PPQ` of `Tone.getTransport()`, so that
+   *  `"480i"` in your own Tone.js parts is the beat at `ppqn: 480`. Tone.js does not convert parts it has: make them once the
+   *  provider is ready. With some on its Transport already its PPQ stays, with a
+   *  warning. Read when an adapter is made. */
+  ppqn?: number | undefined;
+  /** Output latency in seconds, when you know it better than the browser: the
+   *  playhead waits for it, and a take skips it when `roundTripLatency` is not
+   *  given. A change reaches the running adapter: no new engine, and playback
+   *  goes on. `undefined`: what the browser reports. */
+  outputLatency?: number | undefined;
+  /** Round trip in seconds, output and input together, as you measured it: a
+   *  take and its preview skip it in the place of the output latency. Tone.js's
+   *  look-ahead is added, so do not count it in. A take keeps the value its
+   *  playback began with; a change after that is for the next. */
+  roundTripLatency?: number | undefined;
 }
 
 // Built when thrown, so a bundler can drop it with the code that throws it.
@@ -54,21 +71,25 @@ interface MadeAdapter {
  * the hook: a new SoundFont cache is told to the adapter made last.
  */
 export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapter {
-  const { effects, trackEffects, soundFontCache, sampleRate } = options;
+  const { effects, trackEffects, soundFontCache, sampleRate, ppqn } = options;
+  const { outputLatency, roundTripLatency } = options;
   // The latest committed values, read when they are needed.
   const trackEffectsRef = useRef(trackEffects);
   const sampleRateRef = useRef(sampleRate);
+  const ppqnRef = useRef(ppqn);
   const soundFontCacheRef = useRef(soundFontCache);
+  const latenciesRef = useRef({ outputLatency, roundTripLatency });
   useLayoutEffect(() => {
     trackEffectsRef.current = trackEffects;
     sampleRateRef.current = sampleRate;
+    ppqnRef.current = ppqn;
   });
   const madeRef = useRef<MadeAdapter | null>(null);
 
   // The adapter keeps ONE lookup for its whole life and calls it whenever it
   // builds a track; it reads the option through a ref.
   const resolveTrackEffects = useCallback(
-    (trackId: string) => trackEffectsRef.current?.(trackId),
+    (trackId: TrackId) => trackEffectsRef.current?.(trackId),
     []
   );
 
@@ -101,6 +122,8 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
       effects,
       trackEffects: resolveTrackEffects,
       soundFontCache: cache,
+      ...latenciesRef.current,
+      ppqn: ppqnRef.current,
     });
     // A cache that changed while the adapter was being made was told to the
     // adapter made before (or to none): this one gets it now. If that throws,
@@ -128,6 +151,19 @@ export function useToneAdapter(options: UseToneAdapterOptions = {}): CreateAdapt
     madeRef.current = { ...made, soundFontCache };
     made.adapter.setSoundFontCache(soundFontCache);
   }, [soundFontCache]);
+
+  // A latency that changed is set on the adapter made last; the next one is
+  // made with it.
+  useEffect(() => {
+    const before = latenciesRef.current;
+    latenciesRef.current = { outputLatency, roundTripLatency };
+    const adapter = madeRef.current?.adapter;
+    if (!adapter) return;
+    if (!Object.is(before.outputLatency, outputLatency)) adapter.outputLatency = outputLatency;
+    if (!Object.is(before.roundTripLatency, roundTripLatency)) {
+      adapter.roundTripLatency = roundTripLatency;
+    }
+  }, [outputLatency, roundTripLatency]);
 
   return createAdapter;
 }

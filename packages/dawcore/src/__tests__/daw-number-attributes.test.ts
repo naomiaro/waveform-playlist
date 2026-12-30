@@ -9,6 +9,7 @@
  * In both the attribute keeps the page's text.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { DEFAULT_CLIP_HEADER_HEIGHT, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import {
   makeFakeAdapter,
   mountEditor,
@@ -26,11 +27,11 @@ beforeAll(async () => {
   proto.attachInternals = () => ({ states: new Set<string>() });
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-annotation');
   await import('../elements/daw-annotation-track');
   await import('../elements/daw-player');
-  await import('../elements/daw-piano-roll');
 });
 
 afterAll(() => {
@@ -54,23 +55,20 @@ function make(tag: string): El {
 
 const silence = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-/** The "is invalid" warnings (a lone tick attribute also warns once that it is half-configured). */
+/** The "is invalid" warnings (a lone beat attribute also warns once that it is half-configured). */
 const invalidWarnings = (warn: ReturnType<typeof silence>): string[] =>
   warn.mock.calls.map((call) => String(call[0])).filter((text) => text.includes(' is invalid'));
 
 /** [tag, attribute, property, default, a valid text, what it means] */
 const DRAWN: Array<[string, string, string, number, string, number]> = [
-  ['daw-editor', 'wave-height', 'waveHeight', 80, '64px', 64],
+  ['daw-editor', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64px', 64],
   ['daw-editor', 'bar-width', 'barWidth', 1, '2.5', 2.5],
   ['daw-editor', 'bar-gap', 'barGap', 0, '1e0', 1],
-  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', 20, '24.9', 24],
+  ['daw-editor', 'clip-header-height', 'clipHeaderHeight', DEFAULT_CLIP_HEADER_HEIGHT, '30.9', 30],
   ['daw-editor', 'samples-per-pixel', 'samplesPerPixel', 1024, '512 spp', 512],
-  ['daw-editor', 'ticks-per-pixel', 'ticksPerPixel', 24, '48', 48],
-  ['daw-player', 'wave-height', 'waveHeight', 80, '64', 64],
+  ['daw-player', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, '64', 64],
   ['daw-player', 'bar-width', 'barWidth', 1, '3px', 3],
   ['daw-player', 'bar-gap', 'barGap', 0, '.5', 0.5],
-  ['daw-piano-roll', 'samples-per-pixel', 'samplesPerPixel', 1024, '512', 512],
-  ['daw-piano-roll', 'sample-rate', 'sampleRate', 48000, '44100Hz', 44100],
 ];
 
 describe.each(DRAWN)(
@@ -128,7 +126,7 @@ describe.each([
   ['daw-editor', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
   ['daw-player', 'bar-width', 'barWidth', 1, ['0', 'Infinity', '1e400']],
   ['daw-editor', 'bar-gap', 'barGap', 0, ['-0.5', 'Infinity', '1e400']],
-  ['daw-editor', 'wave-height', 'waveHeight', 80, ['0', '2147483648']],
+  ['daw-editor', 'wave-height', 'waveHeight', DEFAULT_WAVE_HEIGHT, ['0', '2147483648']],
 ] as const)(
   '<%s %s> refuses what core cannot draw',
   (tag, attribute, property, fallback, texts) => {
@@ -169,20 +167,22 @@ describe('<daw-player playback-rate>', () => {
 const DATA: Array<[string, string, string, number | null, string, number]> = [
   ['daw-annotation', 'start', 'start', 0, '1.5', 1.5],
   ['daw-annotation', 'end', 'end', 0, '2', 2],
-  ['daw-annotation', 'start-tick', 'startTick', null, '480', 480],
-  ['daw-annotation', 'end-tick', 'endTick', null, '960', 960],
-  ['daw-clip', 'start', 'start', 0, '1.5', 1.5],
-  ['daw-clip', 'duration', 'duration', 0, '2.25', 2.25],
-  ['daw-clip', 'offset', 'offset', 0, '.5', 0.5],
-  ['daw-clip', 'gain', 'gain', 1, '0.8', 0.8],
-  ['daw-clip', 'midi-channel', 'midiChannel', null, '9', 9],
-  ['daw-clip', 'midi-program', 'midiProgram', null, '40', 40],
-  ['daw-clip', 'fade-in', 'fadeIn', 0, '0.25', 0.25],
-  ['daw-clip', 'fade-out', 'fadeOut', 0, '1', 1],
+  ['daw-annotation', 'start-beat', 'startBeat', null, '0.5', 0.5],
+  ['daw-annotation', 'end-beat', 'endBeat', null, '1.25', 1.25],
+  ['daw-audio-clip', 'start', 'start', 0, '1.5', 1.5],
+  ['daw-audio-clip', 'duration', 'duration', 0, '2.25', 2.25],
+  ['daw-audio-clip', 'offset', 'offset', 0, '.5', 0.5],
+  ['daw-audio-clip', 'gain', 'gain', 1, '0.8', 0.8],
+  ['daw-midi-clip', 'start', 'start', 0, '1.5', 1.5],
+  ['daw-midi-clip', 'duration', 'duration', 0, '2.25', 2.25],
+  ['daw-midi-clip', 'offset', 'offset', 0, '.5', 0.5],
+  ['daw-midi-clip', 'midi-channel', 'midiChannel', null, '9', 9],
+  ['daw-midi-clip', 'midi-program', 'midiProgram', null, '40', 40],
+  ['daw-audio-clip', 'fade-in', 'fadeIn', 0, '0.25', 0.25],
+  ['daw-audio-clip', 'fade-out', 'fadeOut', 0, '1', 1],
   ['daw-track', 'volume', 'volume', 1, '0.5', 0.5],
   ['daw-track', 'pan', 'pan', 0, '-0.5', -0.5],
   ['daw-editor', 'bpm', 'bpm', 120, '96', 96],
-  ['daw-editor', 'ppqn', 'ppqn', 960, '480', 480],
 ];
 
 describe.each(DATA)(
@@ -251,14 +251,12 @@ describe('data ranges', () => {
   it.each([
     ['daw-track', 'pan', 'pan', '0.5', 0.5, '1.5'],
     ['daw-track', 'volume', 'volume', '2', 2, '-0.1'],
-    ['daw-clip', 'midi-channel', 'midiChannel', '9', 9, '16'],
-    ['daw-clip', 'midi-channel', 'midiChannel', '9', 9, '3.5'],
-    ['daw-clip', 'midi-program', 'midiProgram', '40', 40, '128'],
-    ['daw-annotation', 'start-tick', 'startTick', '480', 480, '480.5'],
-    ['daw-annotation', 'start-tick', 'startTick', '480', 480, '99999999999999999999'],
+    ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '16'],
+    ['daw-midi-clip', 'midi-channel', 'midiChannel', '9', 9, '3.5'],
+    ['daw-midi-clip', 'midi-program', 'midiProgram', '40', 40, '128'],
+    ['daw-annotation', 'start-beat', 'startBeat', '1.5', 1.5, '-1'],
+    ['daw-annotation', 'start-beat', 'startBeat', '1.5', 1.5, '1/2'],
     ['daw-editor', 'bpm', 'bpm', '90', 90, '0'],
-    ['daw-editor', 'ppqn', 'ppqn', '480', 480, '0'],
-    ['daw-editor', 'ppqn', 'ppqn', '480', 480, '480.5'],
   ])('<%s %s="%s"> refuses', async (tag, attribute, property, validText, valid, outside) => {
     const warn = silence();
     const el = make(tag);
@@ -328,7 +326,7 @@ describe('a live element: a refused value reaches nothing', () => {
     const editor = await mountEditor({
       adapter: makeFakeAdapter().adapter,
       before: (e) => stubPeakPipeline(e),
-      html: '<daw-track name="A" volume="0.8" pan="0.25"><daw-clip src="/a.wav" start="0.5" duration="1" gain="0.9"></daw-clip></daw-track>',
+      html: '<daw-track name="A" volume="0.8" pan="0.25"><daw-audio-clip src="/a.wav" start="0.5" duration="1" gain="0.9"></daw-audio-clip></daw-track>',
     });
     mounted.push(editor);
     await settle(editor);
@@ -353,9 +351,9 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(editor._arrangement.getMixer().get(track.trackId)?.volume).toBe(0.3);
   });
 
-  it('<daw-clip start="2,5"> and gain="NaN" change no clip and make no undo step', async () => {
+  it('<daw-audio-clip start="2,5"> and gain="NaN" change no clip and make no undo step', async () => {
     const editor = await mountLive();
-    const clip = editor.querySelector('daw-clip') as unknown as El;
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El;
     const warn = silence();
     const tracks = editor._arrangement.getTracks();
     const canUndo = editor._arrangement.canUndo;
@@ -369,53 +367,6 @@ describe('a live element: a refused value reaches nothing', () => {
     expect(clip.duration).toBe(1);
     expect(warn).toHaveBeenCalledTimes(3);
   });
-
-  it('an adapter without a ppqn leaves the page ppqn to the editor and the engine, with a warning naming the adapter', async () => {
-    const warn = silence();
-    const adapter = makeFakeAdapter().adapter;
-    (adapter as { ppqn: unknown }).ppqn = undefined;
-    const editor = await mountEditor({
-      adapter,
-      before: (e) => {
-        stubPeakPipeline(e);
-        e.setAttribute('ppqn', '480');
-      },
-    });
-    mounted.push(editor);
-    await settle(editor);
-    expect(editor.ppqn).toBe(480);
-    const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
-    expect(engine.getState().ppqn).toBe(480);
-    expect(invalidWarnings(warn)).toHaveLength(0);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-      "[dawcore] the adapter's ppqn undefined is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480"
-    );
-  });
-
-  it.each([0, 480.5, 2 ** 53])(
-    'an adapter with an invalid ppqn (%s) keeps the page ppqn on both editor and engine (#985)',
-    async (badPpqn) => {
-      const warn = silence();
-      const adapter = makeFakeAdapter().adapter;
-      (adapter as { ppqn: unknown }).ppqn = badPpqn;
-      const editor = await mountEditor({
-        adapter,
-        before: (e) => {
-          stubPeakPipeline(e);
-          e.setAttribute('ppqn', '480');
-        },
-      });
-      mounted.push(editor);
-      await settle(editor);
-      expect(editor.ppqn).toBe(480);
-      const engine = (editor as unknown as { _engine: { getState(): { ppqn: number } } })._engine;
-      expect(engine.getState().ppqn).toBe(480);
-      expect(invalidWarnings(warn)).toHaveLength(0);
-      expect(warn.mock.calls.map((c) => String(c[0]))).toContain(
-        `[dawcore] the adapter's ppqn ${badPpqn} is not a whole number from 1 to 2^53 - 1; <daw-editor> keeps 480`
-      );
-    }
-  );
 
   it('editor.updateTrack reads a string as the attribute and null as the default', async () => {
     const editor = await mountLive();
@@ -458,19 +409,19 @@ describe('a live element: a refused value reaches nothing', () => {
     ]);
   });
 
-  it('editor.addTrack names a midi field in its warning; updateClip does not check the fades it ignores', async () => {
+  it('editor.addTrack names a midi field in its warning; updateClip checks fadeIn like any number', async () => {
     const editor = await mountLive();
     const warn = silence();
     const api = editor as unknown as {
       addTrack: (c: object) => Promise<string>;
-      updateClip: (t: string, c: string, p: object) => void;
+      updateClip: (c: string, p: object) => void;
     };
     void api.addTrack({ kind: 'midi', midi: { notes: [], channel: 20 } }).catch(() => {});
-    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
-    const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
-    api.updateClip(track.trackId, clip.clipId, { fadeIn: 'abc' });
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El & { clipId: string };
+    api.updateClip(clip.clipId, { fadeIn: 'abc' });
     expect(invalidWarnings(warn)).toEqual([
       '[dawcore] editor.addTrack midi channel 20 is invalid — ignored',
+      '[dawcore] editor.updateClip fadeIn the string "abc" is invalid — ignored',
     ]);
   });
 
@@ -494,14 +445,12 @@ describe('a live element: a refused value reaches nothing', () => {
 
   it('editor.updateClip drops an invalid start with a warning, and applies the gain', async () => {
     const editor = await mountLive();
-    const track = editor.querySelector('daw-track') as unknown as El & { trackId: string };
-    const clip = editor.querySelector('daw-clip') as unknown as El & { clipId: string };
+    const clip = editor.querySelector('daw-audio-clip') as unknown as El & { clipId: string };
     const warn = silence();
-    (editor as unknown as { updateClip: (t: string, c: string, p: object) => void }).updateClip(
-      track.trackId,
-      clip.clipId,
-      { start: NaN, gain: 0.5 }
-    );
+    (editor as unknown as { updateClip: (c: string, p: object) => void }).updateClip(clip.clipId, {
+      start: NaN,
+      gain: 0.5,
+    });
     expect(clip.start).toBe(0.5);
     expect(clip.gain).toBe(0.5);
     expect(invalidWarnings(warn)).toEqual([
@@ -547,13 +496,14 @@ describe('a live element: a refused value reaches nothing', () => {
 
   it('<daw-editor bpm="12o"> sends no tempo to the engine', async () => {
     const editor = await mountLive();
-    const setTempo = vi.spyOn(editor._engine!, 'setTempo');
+    const setTime = vi.spyOn(editor._arrangement, 'setMusicalTime');
     silence();
     editor.setAttribute('bpm', '12o');
     await editor.updateComplete;
-    expect(setTempo).not.toHaveBeenCalled();
+    expect(setTime).not.toHaveBeenCalled();
     expect(editor.bpm).toBe(120);
     editor.setAttribute('bpm', '90');
-    expect(setTempo).toHaveBeenCalledWith(90);
+    expect(setTime).toHaveBeenCalledTimes(1);
+    expect(editor._arrangement.musicalTime.tempos).toMatchObject([{ beat: 0, bpm: 90 }]);
   });
 });

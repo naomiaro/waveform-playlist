@@ -5,17 +5,34 @@ import {
   meterProblem,
   meterEntriesProblem,
   ppqnProblem,
+  tempoProblem,
 } from '../utils/tempoMeterRules';
 
 describe('isValidTempo', () => {
-  it('accepts a finite number above 0', () => {
-    for (const bpm of [120, 0.5, 300.25, 1e-3]) expect(isValidTempo(bpm)).toBe(true);
+  it('accepts 1 to 1000, a fraction included', () => {
+    for (const bpm of [1, 120, 300.25, 1000]) expect(isValidTempo(bpm)).toBe(true);
   });
 
-  it('refuses 0, negatives, non-finite numbers and non-numbers', () => {
-    for (const bpm of [0, -0, -120, NaN, Infinity, -Infinity, '120', null, undefined, {}]) {
+  it('refuses anything else, which `tempoProblem` names', () => {
+    for (const bpm of [
+      0.999,
+      1000.001,
+      0,
+      -0,
+      -120,
+      NaN,
+      Infinity,
+      -Infinity,
+      '120',
+      null,
+      undefined,
+      {},
+    ]) {
       expect(isValidTempo(bpm)).toBe(false);
+      expect(tempoProblem(bpm)).toMatch(/^bpm must be a number from 1 to 1000, got /);
     }
+    expect(tempoProblem(1000)).toBeNull();
+    expect(tempoProblem('120')).toContain('the string "120"');
   });
 });
 

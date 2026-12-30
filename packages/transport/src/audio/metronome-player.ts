@@ -1,5 +1,5 @@
 import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
-import type { TempoMap } from '../timeline/tempo-map';
+import type { TempoMap } from '@waveform-playlist/core';
 import { MeterMap } from '../timeline/meter-map';
 
 export interface MetronomeEvent extends SchedulerEvent {
@@ -16,7 +16,8 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
   private _enabled = false;
   private _accentBuffer: AudioBuffer | null = null;
   private _normalBuffer: AudioBuffer | null = null;
-  private _activeSources: Set<AudioBufferSourceNode> = new Set();
+  /** Each click that is scheduled or sounds, with its tick. */
+  private _activeSources: Map<AudioBufferSourceNode, Tick> = new Map();
 
   constructor(
     audioContext: AudioContext,
@@ -87,11 +88,16 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
   }
 
   consume(event: MetronomeEvent): void {
+    const when = this._toAudioTime(this._tempoMap.ticksToSeconds(event.tick));
+    // A click whose time is over (the timer was held up) is dropped: the ones
+    // missed would all sound together now.
+    if (when + event.buffer.duration <= this._audioContext.currentTime) return;
+
     const source = this._audioContext.createBufferSource();
     source.buffer = event.buffer;
     source.connect(this._destination);
 
-    this._activeSources.add(source);
+    this._activeSources.set(source, event.tick);
     source.addEventListener('ended', () => {
       this._activeSources.delete(source);
       try {
@@ -104,8 +110,7 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
       }
     });
 
-    const transportTime = this._tempoMap.ticksToSeconds(event.tick);
-    source.start(this._toAudioTime(transportTime));
+    source.start(when);
   }
 
   onPositionJump(_newTick: Tick): void {
@@ -115,25 +120,29 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
     // to be cut off.
   }
 
-  silence(): void {
-    for (const source of this._activeSources) {
-      try {
-        source.stop();
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] MetronomePlayer.silence: error stopping source:',
-          String(err)
-        );
-      }
-      try {
-        source.disconnect();
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] MetronomePlayer.silence: error disconnecting:',
-          String(err)
-        );
-      }
+  /** Drops the clicks at `tick` or later: the scheduler's cursor has gone back
+   *  there, and finds them again if playback gets that far. */
+  dropFrom(tick: Tick): void {
+    for (const [source, clickTick] of this._activeSources) {
+      if (clickTick >= tick) this._silenceSource(source);
     }
-    this._activeSources.clear();
+  }
+
+  silence(): void {
+    for (const source of this._activeSources.keys()) this._silenceSource(source);
+  }
+
+  private _silenceSource(source: AudioBufferSourceNode): void {
+    try {
+      source.stop();
+    } catch (err) {
+      console.warn('[waveform-playlist] MetronomePlayer: error stopping source:', String(err));
+    }
+    try {
+      source.disconnect();
+    } catch (err) {
+      console.warn('[waveform-playlist] MetronomePlayer: error disconnecting:', String(err));
+    }
+    this._activeSources.delete(source);
   }
 }

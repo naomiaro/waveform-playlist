@@ -399,10 +399,7 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
     });
     expect(probe.isPlaying).toBe(false);
     expect(probe.currentTime).toBe(1);
-    expect(warn).toHaveBeenCalledWith(
-      '[waveform-playlist] Playback failed to start:',
-      expect.any(Error)
-    );
+    expect(warn).toHaveBeenCalledWith('[waveform-playlist] Playback failed:', expect.any(Error));
   });
 
   it('after a refused restart, a second seek in the same tick only moves the cursor (#870)', async () => {
@@ -415,7 +412,7 @@ describe('the WebAudio provider and a play that throws during a restart', () => 
       await Promise.resolve();
     });
     const refusals = warn.mock.calls.filter(
-      (call) => call[0] === '[waveform-playlist] Playback failed to start:'
+      (call) => call[0] === '[waveform-playlist] Playback failed:'
     );
     expect(refusals).toHaveLength(1);
     expect(probe.isPlaying).toBe(false);

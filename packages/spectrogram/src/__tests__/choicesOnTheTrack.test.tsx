@@ -99,7 +99,6 @@ function makeTrack(id: string, renderMode?: RenderMode): ClipTrack {
 const createAdapter = () =>
   ({
     audioContext: { currentTime: 0, sampleRate: SAMPLE_RATE, state: 'running', outputLatency: 0 },
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -193,6 +192,25 @@ describe('a spectrogram choice is stored on the track (#814)', () => {
     expect(arrangement().canUndo).toBe(false);
   });
 
+  it('a choice the playout adapter throws on stands and does not throw (#1225)', async () => {
+    mount([makeTrack('t1')]);
+    await settle();
+    const updateTrack = arrangement().updateTrack.bind(arrangement());
+    // As the arrangement does for an adapter that throws: after the change was made.
+    vi.spyOn(arrangement(), 'updateTrack').mockImplementation((...args) => {
+      updateTrack(...args);
+      throw new Error('adapter down');
+    });
+
+    await act(async () => {
+      expect(() => integration().setTrackRenderMode('t1', 'spectrogram')).not.toThrow();
+      expect(() => integration().setTrackSpectrogramConfig('t1', { fftSize: 512 })).not.toThrow();
+    });
+
+    expect(track('t1').renderMode).toBe('spectrogram');
+    expect(track('t1').spectrogramConfig).toEqual({ fftSize: 512 });
+  });
+
   it('choosing the mode the track already has is no undo step', async () => {
     mount([makeTrack('t1', 'both')]);
     await settle();
@@ -215,6 +233,23 @@ describe('a spectrogram choice is stored on the track (#814)', () => {
       spectrogramConfig: { fftSize: 4096, alpha: 0.6 },
       spectrogramColorMap: 'magma',
     });
+  });
+
+  it('applying the settings the track already has is no undo step', async () => {
+    mount([
+      {
+        ...makeTrack('t1', 'spectrogram'),
+        spectrogramConfig: { fftSize: 4096 },
+        spectrogramColorMap: 'magma',
+      },
+    ]);
+    await settle();
+
+    await act(async () =>
+      integration().setTrackSpectrogramConfig('t1', { fftSize: 4096 }, 'magma')
+    );
+
+    expect(arrangement().canUndo).toBe(false);
   });
 
   it('applying settings without a colour map keeps the track’s own', async () => {

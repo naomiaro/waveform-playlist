@@ -3,7 +3,8 @@
  * (#579, #859, #1067, #1119): React's `useIntegratedRecording` and dawcore's
  * `addRecordedClip` call this, so the two cannot disagree.
  */
-import type { ArrangementTrack, AudioClip } from '../types/clip';
+import type { ClipId } from '../ids';
+import type { ArrangementTrack, TrackClip } from '../types/clip';
 import { carveTrackClipRange } from './carveClipRange';
 
 /** What `withTake` returns: the arguments of the arrangement's `updateTrack`. */
@@ -11,7 +12,7 @@ export interface TrackWithTake {
   /** The track with the take added, after the carve. */
   track: ArrangementTrack;
   /** The ids for `updateTrack(…, { removedClips })`: the loading tails the carve dropped. */
-  removedClips: string[];
+  removedClips: ClipId[];
 }
 
 /**
@@ -28,7 +29,7 @@ export interface TrackWithTake {
  */
 export function withTake(
   track: ArrangementTrack,
-  take: AudioClip,
+  take: TrackClip,
   tracks: readonly ArrangementTrack[]
 ): TrackWithTake {
   const takenIds = [take.id, ...tracks.flatMap((t) => t.clips.map((clip) => clip.id))];

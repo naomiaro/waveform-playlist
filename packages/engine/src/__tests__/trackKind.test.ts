@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { AudioClip, ClipTrack, TrackKind } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, MidiClip, TrackClip, TrackKind } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import type { PlayoutAdapter } from '../types';
 
@@ -14,21 +14,24 @@ function audioClip(id: string): AudioClip {
   };
 }
 
-function midiClip(id: string): AudioClip {
+function midiClip(id: string): MidiClip {
   return {
-    ...audioClip(id),
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    id,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 10,
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
   };
 }
 
-function makeTrack(id: string, kind: TrackKind, clips: AudioClip[]): ClipTrack {
+function makeTrack(id: string, kind: TrackKind, clips: TrackClip[]): ClipTrack {
   return { id, kind, name: `Track ${id}`, clips, muted: false, soloed: false, volume: 1, pan: 0 };
 }
 
 function createMockAdapter(): PlayoutAdapter {
   return {
     audioContext: { sampleRate: 44100, state: 'running' } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     addTrack: vi.fn(),

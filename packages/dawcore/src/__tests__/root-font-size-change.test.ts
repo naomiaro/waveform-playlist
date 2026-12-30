@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { DawRulerElement } from '../elements/daw-ruler';
 import type { DawGridElement } from '../elements/daw-grid';
+import { drawnSong } from './helpers/even-bars';
 
 // happy-dom lays nothing out, so a ResizeObserver never fires on its own: this
 // one records what is observed and lets a test fire it, as the browser does
@@ -52,7 +53,7 @@ afterEach(() => {
 /** 10 hours at 128 samples per pixel, scrolled to its last two chunks. */
 const TEN_HOURS_AT_THE_END = {
   duration: 36_000,
-  samplesPerPixel: 128,
+  ...drawnSong({ timebase: 'seconds', samplesPerPixel: 128 }),
   visibleStart: 13_498_000,
   visibleEnd: 13_500_000,
 };
@@ -122,8 +123,7 @@ describe('<daw-grid> follows a change of the root font size', () => {
     Object.assign(el, {
       scaleMode: 'beats',
       height: 100,
-      ppqn: 960,
-      ticksPerPixel: 9.6,
+      ...drawnSong({ ticksPerPixel: 9.6 }),
       length: 1000,
       visibleStart: 0,
       visibleEnd: 1000,
@@ -143,8 +143,7 @@ describe('<daw-grid> follows a change of the root font size', () => {
     Object.assign(el, {
       scaleMode: 'beats',
       height: 100,
-      ppqn: 960,
-      ticksPerPixel: 9.6,
+      ...drawnSong({ ticksPerPixel: 9.6 }),
       length: 1000,
       visibleStart: 0,
       visibleEnd: 1000,

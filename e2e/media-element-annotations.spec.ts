@@ -79,6 +79,57 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
     await expect(play).toBeEnabled({ timeout: 10000 });
   });
 
+  // #1341: when the element's `play` event comes, its clock has moved on.
+  test('an annotation paused and played on from the audio element ends where it was to', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const made: HTMLAudioElement[] = [];
+      Object.assign(window, { __audio: made });
+      const Native = window.Audio;
+      window.Audio = function (src?: string) {
+        const element = new Native(src);
+        made.push(element);
+        return element;
+      } as unknown as typeof Audio;
+    });
+    await page.reload();
+    const onElement = (call: 'pause' | 'play' | 'time') =>
+      page.evaluate((what) => {
+        const { __audio } = window as unknown as { __audio: HTMLAudioElement[] };
+        const element = __audio.reduce((a, b) => (b.currentTime > a.currentTime ? b : a));
+        if (what === 'pause') element.pause();
+        else if (what === 'play') void element.play();
+        return element.currentTime;
+      }, call);
+    await page.getByRole('checkbox', { name: 'Continuous Play', exact: true }).uncheck();
+    const play = page.getByRole('button', { name: 'Play', exact: true });
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+
+    // Annotation 4: from 9.24 to 11.92 seconds.
+    await page.locator('[data-scroll-container]').getByText('4', { exact: true }).click();
+    await expect(pause).toBeVisible();
+    await expect.poll(() => onElement('time')).toBeGreaterThan(9.7);
+    await onElement('pause');
+    await expect(play).toBeVisible();
+    await page.waitForTimeout(300);
+    await onElement('play');
+    await expect(pause).toBeVisible();
+    let furthest = 0;
+    await expect
+      .poll(
+        async () => {
+          furthest = Math.max(furthest, await onElement('time'));
+          return pause.count();
+        },
+        { timeout: 10000, intervals: [50] }
+      )
+      .toBe(0);
+    expect(furthest).toBeGreaterThan(11);
+    expect(furthest).toBeLessThan(12.3);
+    expect(await onElement('time')).toBeCloseTo(9.24, 2);
+  });
+
   test('with continuous play off, a clicked box plays to its end and stops', async ({ page }) => {
     await page.getByRole('checkbox', { name: 'Continuous Play', exact: true }).uncheck();
     const play = page.getByRole('button', { name: 'Play', exact: true });
@@ -161,7 +212,13 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
       const boxes = await handles.evaluateAll((elements) =>
         elements.map((element) => {
           const rect = element.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, height: rect.height };
+          return {
+            x: rect.x + rect.width / 2,
+            y: rect.y + rect.height / 2,
+            height: rect.height,
+            // Not its middle: a handle gets narrower with its box.
+            edge: rect.right,
+          };
         })
       );
       const edges = boxes.filter((b) => b.height < 60 && b.x > centre).sort((a, b) => a.x - b.x);
@@ -180,7 +237,7 @@ test.describe('Media Element Annotations Example', REACT_MEDIA_ELEMENT_ANNOTATIO
 
     await expect(async () => {
       const end = await rightEdgeOfBox4();
-      expect(Math.abs(start.x - end.x - 60)).toBeLessThanOrEqual(2);
+      expect(Math.abs(start.edge - end.edge - 60)).toBeLessThanOrEqual(2);
     }).toPass({ timeout: 5000 });
   });
 

@@ -78,7 +78,7 @@ The options that only affect how the view draws are set with `<WaveformViewOptio
 
 ```tsx
 <WaveformViewOptions
-  waveHeight={128} // Height of one channel of a track in pixels (default 80)
+  waveHeight={128} // Height of one channel of a track in pixels (default 100)
   barWidth={2} // Width of a waveform bar in pixels (default 1)
   barGap={1} // Space between two bars in pixels (default 0)
 >

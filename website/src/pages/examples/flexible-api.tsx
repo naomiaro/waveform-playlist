@@ -32,7 +32,7 @@ export default function FlexibleApiExamplePage(): React.ReactElement {
           custom UI with any component library while the library handles the audio engine.
         </p>
 
-        <h3>Keyboard Shortcuts</h3>
+        <h2 className="heading-as-h3">Keyboard Shortcuts</h2>
         <ul>
           <li><code>Space</code> - Play/Pause</li>
           <li><code>Escape</code> - Stop</li>

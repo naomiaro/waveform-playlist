@@ -10,7 +10,6 @@ function makeMockAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
@@ -49,7 +48,7 @@ describe('daw-editor daw-timeupdate', () => {
     document.body.appendChild(editor);
     await editor.addTrack({
       name: 'midi',
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 2, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 4, velocity: 0.8 }] },
     });
     await editor.updateComplete;
     // Mock RAF only AFTER setup — connectedCallback paths defer via real RAF.
@@ -109,6 +108,25 @@ describe('daw-editor daw-timeupdate', () => {
     expect(posSpy).toHaveBeenCalledTimes(1);
     // time 0 -> pixel 0 regardless of spp
     expect(posSpy.mock.calls[0][0]).toBe(0);
+  });
+
+  it('follows the output latency the app gives the adapter, during the play', async () => {
+    const adapter = editor.adapter as unknown as ReturnType<typeof makeMockAdapter> & {
+      outputLatency?: number;
+    };
+    const times: number[] = [];
+    editor.addEventListener('daw-timeupdate', (e) => {
+      times.push((e as CustomEvent<{ time: number }>).detail.time);
+    });
+    await editor.play();
+    adapter.getCurrentTime.mockReturnValue(2);
+    stepFrame();
+    adapter.outputLatency = 0.25;
+    stepFrame();
+    adapter.outputLatency = undefined;
+    stepFrame();
+    expect(times).toEqual([2, 1.75, 2]);
+    expect(adapter.play).toHaveBeenCalledTimes(1);
   });
 
   it('dispatches one final daw-timeupdate on pause', async () => {

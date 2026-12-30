@@ -1,3 +1,5 @@
+import type { TrackId } from '@waveform-playlist/core';
+
 /**
  * `viewport-ready` fires at most once per `(generation, trackId)` pair after
  * the viewport-tier FFT completes. Generation bumps (setViewport with a real
@@ -6,7 +8,7 @@
  * consumers correlate ready events to their own state.
  */
 export interface ViewportReadyDetail {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly generation: number;
 }
 
@@ -16,7 +18,7 @@ export interface ViewportReadyDetail {
  * NOT surfaced here — they are part of the normal generation-bump flow.
  */
 export interface ViewportErrorDetail {
-  readonly trackId: string;
+  readonly trackId: TrackId;
   readonly generation: number;
   readonly error: Error;
 }

@@ -37,6 +37,10 @@ export {
   hasMediaStreamSource,
 } from './mediaStreamSourceManager';
 
+// The offline context of a WAV export, for browser's `renderToneOffline`
+export { createExportOfflineContext } from './exportOfflineContext';
+export type { ExportOfflineContext } from './exportOfflineContext';
+
 // Export Tone.js-specific fade helper
 export { getUnderlyingAudioParam } from './fades';
 

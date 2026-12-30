@@ -1,17 +1,20 @@
+import type { SongTempo } from '@waveform-playlist/core';
 import { LitElement, css } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import {
   annotationIndexAfter,
   annotationWidgetAction,
   compareAnnotationOrder,
-  isTickBasedAnnotation,
+  isBeatBasedAnnotation,
+  moveAnnotationEdge,
   remapBindings,
-  takenBeforeAnnotationKeys,
+  takenByShortcutsFirst,
   DEFAULT_ANNOTATION_LANE_HEIGHT,
   DEFAULT_ANNOTATION_SHORTCUTS,
 } from '@waveform-playlist/core';
 import type {
   AnnotationData,
+  AnnotationEdgeMove,
   AnnotationShortcutMap,
   AnnotationShortcutAction,
   AnnotationStore,
@@ -21,7 +24,7 @@ import type { PropertyValues } from 'lit';
 import type { DawAnnotationElement } from './daw-annotation';
 import { TrackAnnotations } from '../annotations/track-annotations';
 import { copyAnnotation } from '../annotations/track-patch';
-import { boundaryKeyWrite, editorConverters } from '../annotations/boundary-keys';
+import { editorTempo } from '../annotations/editor-tempo';
 import { editorNotDefinedYet, hostEditorOf, missingEditorText } from '../utils/host-editor';
 import { annotationLaneHeight, isValidAnnotationLaneHeight } from '../utils/annotation-lane-height';
 
@@ -32,11 +35,16 @@ const DRAWN_PROPERTIES = ['height', 'name', 'boxLabel', 'editable'] as const;
 /** Structural view of the host editor — only what this element touches. */
 interface AnnotationHostEditor extends HTMLElement {
   requestUpdate(): void;
-  play(startTime?: number, endTime?: number): Promise<void>;
-  seekTo(time: number): void;
-  _secondsToTicks(seconds: number): number;
-  _ticksToSeconds(ticks: number): number;
-  ppqn: number;
+  /** A play of the annotation; with continuous play off it ends at the
+   *  annotation's end, and a Pause and a Play from the cursor carry it on. */
+  _playAnnotation(track: DawAnnotationTrackElement, annotation: AnnotationData): Promise<void>;
+  /** Switching continuous play on while playing an annotation from `track`
+   *  drops its end and ends that annotation play (#1271). */
+  _onAnnotationContinuousPlay(track: DawAnnotationTrackElement): void;
+  /** Before the first ready a play does nothing: true then. */
+  _refusePlayBeforeReady(): boolean;
+  readonly _playheadHeld: boolean;
+  _songTempo(): SongTempo;
 }
 
 /**
@@ -55,7 +63,26 @@ interface AnnotationHostEditor extends HTMLElement {
 export class DawAnnotationTrackElement extends LitElement {
   @property({ type: Boolean, reflect: true }) editable = false;
   @property({ type: Boolean, reflect: true, attribute: 'link-endpoints' }) linkEndpoints = false;
-  @property({ type: Boolean, reflect: true, attribute: 'continuous-play' }) continuousPlay = false;
+  private _continuousPlay = false;
+
+  @property({ type: Boolean, reflect: true, noAccessor: true, attribute: 'continuous-play' })
+  get continuousPlay(): boolean {
+    return this._continuousPlay;
+  }
+
+  set continuousPlay(value: boolean) {
+    const next = Boolean(value);
+    const prev = this._continuousPlay;
+    if (next === prev) return;
+    this._continuousPlay = next;
+    this.requestUpdate('continuousPlay', prev);
+    // Notify synchronously on false -> true so the editor drops the running
+    // annotation play's end at once (#1271), before a pause() in the same
+    // task can arm a resume. Switching it off leaves playback untouched.
+    if (next) {
+      this._hostEditor('_onAnnotationContinuousPlay')?._onAnnotationContinuousPlay(this);
+    }
+  }
   /** Lane box label mode: 'text' (default) | 'id' (the annotation's id,
    * or its 1-based position when the id is a generated one) | 'none' (pure region bars). The list
    * always shows full text — this only affects the timeline lane. */
@@ -124,9 +151,15 @@ export class DawAnnotationTrackElement extends LitElement {
 
   /** @internal True while a connected editor's AnnotationController draws
    *  this track (the controller sets and clears it). A seconds set on a live
-   *  tick-based annotation is then refused: in an editor its seconds follow
-   *  its ticks. */
+   *  beat-based annotation is then refused: in an editor its seconds follow
+   *  its beats. */
   _isDrawnByEditor = false;
+  /**
+   * @internal Connected since the editor last registered it: a removal the
+   * editor reads then took the track out and put it back, which a
+   * `moveBefore()` does not.
+   */
+  _isConnectedAnew = false;
 
   /** The store's annotations, read-only: `getAnnotations()` (a frozen array,
    *  the same until a change) and `subscribe()`. The page changes annotations
@@ -139,13 +172,13 @@ export class DawAnnotationTrackElement extends LitElement {
     return this._owner.view;
   }
 
-  /** The annotations in time order (by start tick in a tick-based track), as
+  /** The annotations in time order (by start beat in a beat-based track), as
    *  fresh mutable copies. */
   get annotations(): AnnotationData[] {
     return this._owner.list().map(copyAnnotation);
   }
 
-  /** Child `<daw-annotation>` elements: those of the track's kind (tick-based
+  /** Child `<daw-annotation>` elements: those of the track's kind (beat-based
    *  or seconds-based, as the store's annotations are; seconds-based while the
    *  store is empty) in the store's time order of their read times (core's
    *  `compareAnnotationOrder`; a read time includes a set that waits for the end
@@ -156,18 +189,18 @@ export class DawAnnotationTrackElement extends LitElement {
     // Each read flushes: read each element's times once, then sort.
     const children = this.querySelectorAll<DawAnnotationElement>(':scope > daw-annotation');
     const first = this._owner.list()[0];
-    const trackTicks = first !== undefined && isTickBasedAnnotation(first);
+    const trackBeats = first !== undefined && isBeatBasedAnnotation(first);
     const read = Array.from(children, (el) => {
       const times = {
         start: el.start,
         end: el.end,
-        startTick: el.startTick ?? undefined,
-        endTick: el.endTick ?? undefined,
+        startBeat: el.startBeat ?? undefined,
+        endBeat: el.endBeat ?? undefined,
       };
-      return { el, times, otherKind: isTickBasedAnnotation(times) !== trackTicks };
+      return { el, times, otherKind: isBeatBasedAnnotation(times) !== trackBeats };
     });
-    // Two kinds are never compared with each other: ticks and seconds are not
-    // one scale (a detached element's seconds need not follow its ticks).
+    // Two kinds are never compared with each other: beats and seconds are not
+    // one scale (a detached element's seconds need not follow its beats).
     return read
       .sort(
         (a, b) =>
@@ -230,7 +263,7 @@ export class DawAnnotationTrackElement extends LitElement {
   playActive(): void {
     const active = this._activeAnnotation();
     if (!active) return;
-    const editor = this._hostEditor('play');
+    const editor = this._hostEditor('_playAnnotation');
     if (!editor) {
       console.warn(
         '[dawcore] <daw-annotation-track> playActive: ' +
@@ -239,7 +272,20 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    void editor.play(active.start, this.continuousPlay ? undefined : active.end);
+    void editor._playAnnotation(this, active);
+  }
+
+  /**
+   * @internal A click on an annotation (its box, its list row) or Enter on it:
+   * select it and play it, as the React editor's `playAnnotation` (#1272).
+   * Before the editor's first ready, and while a take runs (#1294), it does
+   * nothing, the selection included.
+   */
+  _selectAndPlay(id: string): void {
+    const editor = this._hostEditor('_refusePlayBeforeReady');
+    if (editor?._refusePlayBeforeReady() || editor?._playheadHeld) return;
+    this.activeAnnotationId = id;
+    this.playActive();
   }
 
   // --- Boundary editing (spec API) ---
@@ -260,30 +306,30 @@ export class DawAnnotationTrackElement extends LitElement {
       );
       return;
     }
-    const list = this._owner.list();
     const id = this._owner.selectedId;
-    const index = list.findIndex((a) => a.id === id);
-    if (index === -1) return;
-    // The tempo conversion a tick-based edit needs of the editor.
-    const editor = this._hostEditor('_ticksToSeconds');
-    const write = boundaryKeyWrite({
-      list,
-      index,
-      isStart,
-      deltaMs,
+    if (id === null) return;
+    // The tempo a beat-based edit needs of the editor.
+    const editor = this._hostEditor('_songTempo');
+    const move: AnnotationEdgeMove = {
+      id,
+      edge: isStart ? 'start' : 'end',
+      by: deltaMs / 1000,
       linkEndpoints: this.linkEndpoints,
-      convert: editorConverters(editor),
-      ppqn: editor?.ppqn ?? 0,
+      tempo: editorTempo(editor),
+    };
+    let hasNoTempo = false;
+    this._owner.write((current) => {
+      const next = moveAnnotationEdge(current, move);
+      hasNoTempo = next === null;
+      return next ?? current;
     });
-    if (!write) {
+    if (hasNoTempo) {
       console.warn(
-        '[dawcore] daw-annotation-track: tick-based boundary edits need a parent <daw-editor> for tempo conversion' +
+        '[dawcore] daw-annotation-track: beat-based boundary edits need a parent <daw-editor> for tempo conversion' +
           (editorNotDefinedYet(this) ? ' (it is not defined yet)' : '') +
           ' — call ignored'
       );
-      return;
     }
-    this._owner.write(write);
   }
 
   private _activeAnnotation(): AnnotationData | null {
@@ -343,12 +389,13 @@ export class DawAnnotationTrackElement extends LitElement {
    * (the widget's Tab stop). Returns the action it ran, or null when the key is
    * not an annotation key there; an action it ran has its default prevented
    * and its propagation stopped. The page's own shortcuts and Stop while
-   * playing come first (`takenBeforeAnnotationKeys`), and an Escape that a
-   * drag cancel already prevented does nothing else (#848).
+   * playing come first, those of the editor around this track only
+   * (`takenByShortcutsFirst`, #1170), and an Escape that a drag cancel
+   * already prevented does nothing else (#848).
    */
   _handleWidgetKey(e: KeyboardEvent, id: string): AnnotationShortcutAction | null {
     if (e.key === 'Escape' && e.defaultPrevented) return null;
-    if (takenBeforeAnnotationKeys(e)) return null;
+    if (takenByShortcutsFirst(this.closest('daw-editor'), e)) return null;
     const list = this._owner.list();
     const index = list.findIndex((a) => a.id === id);
     const selected = index >= 0 && list[index].id === this._owner.selectedId;
@@ -404,9 +451,7 @@ export class DawAnnotationTrackElement extends LitElement {
         this.moveEndBoundary(10);
         break;
       case 'playActive':
-        // Enter plays the focused annotation, selecting it first.
-        if (!selected) this.activeAnnotationId = list[index].id;
-        this.playActive();
+        this._selectAndPlay(list[index].id);
         break;
     }
   }
@@ -466,6 +511,24 @@ export class DawAnnotationTrackElement extends LitElement {
       delete (this as Record<string, unknown>)['annotationShortcuts'];
       this.annotationShortcuts = value as AnnotationShortcutMap | null;
     }
+    this._isConnectedAnew = true;
+    this._announceConnected();
+    // On connect the track reads its children (an upgrade of this
+    // track gives its observer no record of the children it already has).
+    this._owner.flush();
+  }
+
+  /**
+   * A move with `Node.moveBefore()`: the browser calls this instead of
+   * `disconnectedCallback` and `connectedCallback`. The track announces its
+   * new place, which can be in another editor.
+   */
+  connectedMoveCallback(): void {
+    this._announceConnected();
+  }
+
+  /** Tells the editor this element is here (a connect or a `moveBefore()`), once its listener is there. */
+  private _announceConnected(): void {
     setTimeout(() => {
       this.dispatchEvent(
         new CustomEvent('daw-annotation-track-connected', {
@@ -475,9 +538,6 @@ export class DawAnnotationTrackElement extends LitElement {
         })
       );
     }, 0);
-    // On connect the track reads its children (an upgrade of this
-    // track gives its observer no record of the children it already has).
-    this._owner.flush();
   }
 }
 

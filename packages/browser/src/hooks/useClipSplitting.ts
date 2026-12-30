@@ -1,18 +1,13 @@
+import type { ClipId } from '@waveform-playlist/core';
 import { useCallback } from 'react';
 import { MIN_CLIP_DURATION_SECONDS, clipEndUnits, clipTimeUnits } from '@waveform-playlist/core';
-import { calculateSplitPoint, canSplitAt } from '@waveform-playlist/engine';
-import {
-  useArrangement,
-  useAudioSettings,
-  usePlaybackRefs,
-  useZoom,
-  useSelectedTrackId,
-} from '../contexts/providerContexts';
+import { callPastAdapter, canSplitAt, songTempoOf } from '@waveform-playlist/engine';
+import { useArrangement, usePlaybackRefs, useSelectedTrackId } from '../contexts/providerContexts';
 import { loadedClipsOf } from '../utils/loadedTracks';
 
 export interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (trackId: string, clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: ClipId, splitTime: number) => boolean;
 }
 
 /**
@@ -20,8 +15,8 @@ export interface UseClipSplittingResult {
  *
  * Splitting is one `arrangement.splitClip()` on the provider's arrangement
  * (`useArrangement()`): an undo step, engine or not; the engine and the view
- * follow the arrangement. Throws outside `WebAudioProvider`. The
- * split point is snapped at the provider's zoom level (`useZoom()`).
+ * follow the arrangement. Throws outside `WebAudioProvider`. The split is at the
+ * exact time, whatever the zoom.
  *
  * @returns Object with split functions
  *
@@ -35,47 +30,46 @@ export interface UseClipSplittingResult {
  */
 export const useClipSplitting = (): UseClipSplittingResult => {
   const arrangement = useArrangement();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
-  const { currentTimeRef } = usePlaybackRefs();
+  const { visualTimeRef } = usePlaybackRefs();
   const { selectedTrackId } = useSelectedTrackId();
 
   /**
    * Split a specific clip at a given time
    *
-   * @param trackId - Id of the track containing the clip
-   * @param clipId - Id of the clip
+   * @param clipId - Id of the clip, on whichever track holds it
    * @param splitTime - Timeline position where to split (in seconds)
-   * @returns true if pre-validation passed and the arrangement was called, false otherwise
-   * (also for a track id or clip id that is not there, or a clip still loading:
-   * nothing changes). Note: splitClip() returns void so a true here assumes the
-   * arrangement accepted the split (it performs its own canSplitAt check).
+   * @returns true if the arrangement took the split, also when the playout adapter threw on
+   * the split (the provider reports it, `onAdapterError`); false otherwise
+   * (an invalid split point, a split the arrangement refused, a clip id no track
+   * holds, or a clip still loading: nothing changes).
    */
   const splitClipAt = useCallback(
-    (trackId: string, clipId: string, splitTime: number): boolean => {
-      const track = arrangement.getTracks().find((t) => t.id === trackId);
-      if (!track) return false;
-
+    (clipId: ClipId, splitTime: number): boolean => {
       // A clip still loading cannot be split.
-      const clip = loadedClipsOf(track).find((c) => c.id === clipId);
+      const clip = arrangement
+        .getTracks()
+        .flatMap(loadedClipsOf)
+        .find((c) => c.id === clipId);
       if (!clip) return false;
-
-      // The split time snapped down to a pixel boundary of the view (samples
-      // at the provider's rate), then back to seconds for the arrangement.
-      const splitSample = Math.round(splitTime * sampleRate);
-      const snappedSplit = calculateSplitPoint(splitSample, samplesPerPixel) / sampleRate;
 
       // Validate before committing to the arrangement, which also validates the split.
       // Duplicated here to provide early user feedback via console.warn.
-      if (!canSplitAt(clip, snappedSplit, MIN_CLIP_DURATION_SECONDS)) {
+      if (!canSplitAt(clip, splitTime, MIN_CLIP_DURATION_SECONDS, songTempoOf(arrangement))) {
         console.warn('Split point is invalid (outside bounds or too close to edge)');
         return false;
       }
 
-      arrangement.splitClip(track.id, clip.id, snappedSplit);
+      try {
+        // A split the playout adapter threw on stands: the provider reports the
+        // error (`onAdapterError`).
+        callPastAdapter(arrangement, () => arrangement.splitClip(clip.id, splitTime));
+      } catch (error) {
+        console.warn('[waveform-playlist] The split was refused: ' + String(error));
+        return false;
+      }
       return true;
     },
-    [arrangement, samplesPerPixel, sampleRate]
+    [arrangement]
   );
 
   /**
@@ -98,8 +92,9 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       return false;
     }
 
-    // Use ref for real-time position during playback (state updates are throttled)
-    const currentTime = currentTimeRef.current;
+    // Where the playhead is drawn and heard, as in `<daw-editor>`: the raw
+    // position runs ahead of it during playback (on Tone.js 0.1 s and the output latency).
+    const currentTime = visualTimeRef.current;
 
     // Find clip at current time on the selected track
     for (const clip of loadedClipsOf(track)) {
@@ -107,13 +102,13 @@ export const useClipSplitting = (): UseClipSplittingResult => {
       const at = clipTimeUnits(currentTime);
       if (at > clipTimeUnits(clip.start) && at < clipEndUnits(clip)) {
         // Found a clip! Split it
-        return splitClipAt(track.id, clip.id, currentTime);
+        return splitClipAt(clip.id, currentTime);
       }
     }
 
     console.warn(`[waveform-playlist] No clip found at playhead position on track "${track.name}"`);
     return false;
-  }, [arrangement, currentTimeRef, selectedTrackId, splitClipAt]);
+  }, [arrangement, visualTimeRef, selectedTrackId, splitClipAt]);
 
   return {
     splitClipAtPlayhead,

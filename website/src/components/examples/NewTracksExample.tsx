@@ -37,7 +37,7 @@ import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { FileDropZone } from '../FileDropZone';
-import { FailedDropsAlert, useFailedDrops } from './FailedDrops';
+import { ALERT_SAYS_FAILED_DROPS, FailedDropsAlert, useFailedDrops } from './FailedDrops';
 import { addUserTracks } from './addUserTracks';
 
 const Container = styled.div`
@@ -126,12 +126,13 @@ export function NewTracksExample() {
         <Subtext>Supports MP3, WAV, OGG, and more</Subtext>
       </StyledDropZone>
 
-      <FailedDropsAlert drops={failedDrops} />
+      <FailedDropsAlert drops={failedDrops} role="alert" />
 
       {tracks.length > 0 && (
         <WebAudioProvider
           arrangement={arrangement}
           createAdapter={createAdapter}
+          announcementText={ALERT_SAYS_FAILED_DROPS}
           sampleRate={48000}
           samplesPerPixel={8192}
           zoomLevels={[512, 1024, 2048, 4096, 8192, 16384, 32768]}

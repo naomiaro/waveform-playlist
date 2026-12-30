@@ -97,7 +97,7 @@ function App() {
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17 and from v17 to v18, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, from v17 to v18 and from v18 to v19, one section per change
 
 ## Community
 
@@ -107,34 +107,35 @@ function App() {
 
 ## Examples
 
-| Example                                                                                                           | Description                                                                                                                 |
-| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| [Minimal](https://naomiaro.github.io/waveform-playlist/next/examples/minimal)                                     | One track and the transport buttons                                                                                         |
-| [New Tracks](https://naomiaro.github.io/waveform-playlist/next/examples/newtracks)                                | Drop audio files to add tracks; remove them again                                                                           |
-| [Stem Tracks](https://naomiaro.github.io/waveform-playlist/next/examples/stem-tracks)                             | Multi-track playback with mute/solo/volume controls                                                                         |
-| [Effects](https://naomiaro.github.io/waveform-playlist/next/examples/effects)                                     | 20 Tone.js effects with real-time parameter control                                                                         |
-| [WAM! Kick It Up a Notch](https://naomiaro.github.io/waveform-playlist/next/examples/wam-effects)                 | Host WAM 2.0 plugins with community library, native GUIs, and mixed Tone+WAM chains                                         |
-| [Recording](https://naomiaro.github.io/waveform-playlist/next/examples/recording)                                 | Live recording with VU meter and waveform preview                                                                           |
-| [Multi-Clip](https://naomiaro.github.io/waveform-playlist/next/examples/multi-clip)                               | Drag-and-drop clip editing with trim handles                                                                                |
-| [Custom Drag Setup](https://naomiaro.github.io/waveform-playlist/next/examples/custom-drag-setup)                 | The same clip editing with your own `DragDropProvider` and `ClipInteractionOptions`                                         |
-| [Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/annotations)                             | Time-synced text with keyboard navigation                                                                                   |
-| [Waveform Data](https://naomiaro.github.io/waveform-playlist/next/examples/waveform-data)                         | Pre-computed peaks for fast loading                                                                                         |
-| [MIDI](https://naomiaro.github.io/waveform-playlist/next/examples/midi)                                           | MIDI file playback with piano roll and SoundFont samples                                                                    |
-| [MIDI Clip Splitting](https://naomiaro.github.io/waveform-playlist/next/examples/midi-split)                      | Split MIDI clips at the playhead (S) and undo; clip headers show the halves                                                 |
-| [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars)                         | Tempo-synced timescale with beats and bars ruler, a timeline grid toggle, and one Snap value for clip drags in either scale |
-| [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades)                                         | Fade in/out with configurable curves                                                                                        |
-| [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo)                                       | Stereo waveform rendering and pan controls                                                                                  |
-| [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram)                         | FFT-based spectrogram visualization                                                                                         |
-| [Multiple Views](https://naomiaro.github.io/waveform-playlist/next/examples/multiple-views)                       | Two views under one provider: both follow playback and draw the spectrogram; one built from ui-components parts             |
-| [Media Element](https://naomiaro.github.io/waveform-playlist/next/examples/media-element)                         | HTMLMediaElement playout with playback rate; `?t=8` puts the first player's cursor at 8 seconds                             |
-| [Media Element Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/media-element-annotations) | Time-synced annotations on streamed audio with pre-computed peaks                                                           |
-| [Styling](https://naomiaro.github.io/waveform-playlist/next/examples/styling)                                     | Bar width, gaps, rounded bars, gradients, and theme colors                                                                  |
-| [Flexible API](https://naomiaro.github.io/waveform-playlist/next/examples/flexible-api)                           | Custom playheads, timestamps, and full UI customization                                                                     |
-| [Mobile Multi-Clip](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-multi-clip)                 | Clip editing with touch: hold to drag                                                                                       |
-| [Mobile Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-annotations)               | Annotations with touch: tap to play, hold to resize                                                                         |
-| [Web Components — Basic](https://naomiaro.github.io/waveform-playlist/next/examples/wc-basic)                     | Minimal `<daw-editor>` on the native Web Audio backend, no React in the audio path                                          |
-| [Web Components — Multiclip](https://naomiaro.github.io/waveform-playlist/next/examples/wc-multiclip)             | Multiple clips per track with drag, trim, split and pre-computed peaks via `<daw-clip>`                                     |
-| [Web Components — Player](https://naomiaro.github.io/waveform-playlist/next/examples/wc-player)                   | Lightweight `<daw-player>` single-track player: HTMLMediaElement streaming, pre-computed peaks, no Tone.js                  |
+| Example                                                                                                           | Description                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Minimal](https://naomiaro.github.io/waveform-playlist/next/examples/minimal)                                     | One track and the transport buttons                                                                                                                                               |
+| [New Tracks](https://naomiaro.github.io/waveform-playlist/next/examples/newtracks)                                | Drop audio files to add tracks; remove them again                                                                                                                                 |
+| [Stem Tracks](https://naomiaro.github.io/waveform-playlist/next/examples/stem-tracks)                             | Multi-track playback with mute/solo/volume controls                                                                                                                               |
+| [Effects](https://naomiaro.github.io/waveform-playlist/next/examples/effects)                                     | 20 Tone.js effects with real-time parameter control                                                                                                                               |
+| [WAM! Kick It Up a Notch](https://naomiaro.github.io/waveform-playlist/next/examples/wam-effects)                 | Host WAM 2.0 plugins with community library, native GUIs, and mixed Tone+WAM chains                                                                                               |
+| [Recording](https://naomiaro.github.io/waveform-playlist/next/examples/recording)                                 | Live recording with VU meter and waveform preview                                                                                                                                 |
+| [Multi-Clip](https://naomiaro.github.io/waveform-playlist/next/examples/multi-clip)                               | Drag-and-drop clip editing with trim handles                                                                                                                                      |
+| [Custom Drag Setup](https://naomiaro.github.io/waveform-playlist/next/examples/custom-drag-setup)                 | The same clip editing with your own `DragDropProvider` and `ClipInteractionOptions`                                                                                               |
+| [Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/annotations)                             | Time-synced text with keyboard navigation                                                                                                                                         |
+| [Waveform Data](https://naomiaro.github.io/waveform-playlist/next/examples/waveform-data)                         | Pre-computed peaks for fast loading                                                                                                                                               |
+| [MIDI](https://naomiaro.github.io/waveform-playlist/next/examples/midi)                                           | MIDI file playback with piano roll and SoundFont samples                                                                                                                          |
+| [MIDI Clip Splitting](https://naomiaro.github.io/waveform-playlist/next/examples/midi-split)                      | Split MIDI clips at the playhead (S) and undo; clip headers show the halves                                                                                                       |
+| [Beats & Bars](https://naomiaro.github.io/waveform-playlist/next/examples/beats-and-bars)                         | Beats and bars ruler at the tempos of the song, with a tempo change to try, a timeline grid toggle, and one Snap value for clip drags, selections and seek clicks in either scale |
+| [Tone Transport](https://naomiaro.github.io/waveform-playlist/next/examples/tone-transport)                       | Your own Tone.js loops, sequences and events on Tone's Transport beside the editor's clips, with a readout of how far apart they are                                              |
+| [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades)                                         | Fade in/out with configurable curves                                                                                                                                              |
+| [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo)                                       | Stereo waveform rendering and pan controls                                                                                                                                        |
+| [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram)                         | FFT-based spectrogram visualization                                                                                                                                               |
+| [Multiple Views](https://naomiaro.github.io/waveform-playlist/next/examples/multiple-views)                       | Two views under one provider: both follow playback and draw the spectrogram; one built from ui-components parts                                                                   |
+| [Media Element](https://naomiaro.github.io/waveform-playlist/next/examples/media-element)                         | HTMLMediaElement playout with playback rate; `?t=8` puts the first player's cursor at 8 seconds                                                                                   |
+| [Media Element Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/media-element-annotations) | Time-synced annotations on streamed audio with pre-computed peaks                                                                                                                 |
+| [Styling](https://naomiaro.github.io/waveform-playlist/next/examples/styling)                                     | Bar width, gaps, rounded bars, gradients, and theme colors                                                                                                                        |
+| [Flexible API](https://naomiaro.github.io/waveform-playlist/next/examples/flexible-api)                           | Custom playheads, timestamps, and full UI customization                                                                                                                           |
+| [Mobile Multi-Clip](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-multi-clip)                 | Clip editing with touch: hold to drag                                                                                                                                             |
+| [Mobile Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/mobile-annotations)               | Annotations with touch: tap to play, hold to resize                                                                                                                               |
+| [Web Components — Basic](https://naomiaro.github.io/waveform-playlist/next/examples/wc-basic)                     | Minimal `<daw-editor>` on the native Web Audio backend, no React in the audio path                                                                                                |
+| [Web Components — Multiclip](https://naomiaro.github.io/waveform-playlist/next/examples/wc-multiclip)             | Multiple clips per track with drag, trim, split and pre-computed peaks via `<daw-audio-clip>`                                                                                     |
+| [Web Components — Player](https://naomiaro.github.io/waveform-playlist/next/examples/wc-player)                   | Lightweight `<daw-player>` single-track player: HTMLMediaElement streaming, pre-computed peaks, no Tone.js                                                                        |
 
 ## Packages
 
@@ -149,14 +150,14 @@ function App() {
 
 **Optional packages:**
 
-| Package                                    | Description                                                                                                                                                                                                                                               |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@dawcore/midi`                            | The `loadMidiTracks` function: a `.mid` file as MIDI tracks for the arrangement, drawn as piano rolls and played with SoundFont or PolySynth, and the MIDI parser. Framework-agnostic; the web components use it too. Replaces `@waveform-playlist/midi`. |
-| `@waveform-playlist/annotations`           | Time-synced text annotations with drag editing                                                                                                                                                                                                            |
-| `@waveform-playlist/recording`             | AudioWorklet recording with live waveform preview (requires [setup](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/recording#audioworklet-setup))                                                                                    |
-| `@waveform-playlist/worklets`              | Shared AudioWorklet processors for metering and recording (auto-installed with recording)                                                                                                                                                                 |
-| `@waveform-playlist/spectrogram`           | React `SpectrogramProvider` + UI (menu items, settings modal). Computation/worker/orchestrator are imported from `@dawcore/spectrogram`.                                                                                                                  |
-| `@waveform-playlist/media-element-playout` | HTMLMediaElement-based playout with pitch-preserving playback rate                                                                                                                                                                                        |
+| Package                                    | Description                                                                                                                                                                                                                                                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@dawcore/midi`                            | `loadMidiTracks` and `addMidiTracks`: a `.mid` file as MIDI tracks for the arrangement, with its tempos, drawn as piano rolls and played with SoundFont or PolySynth, and the MIDI parser. Framework-agnostic; the web components use it too. Replaces `@waveform-playlist/midi`. |
+| `@waveform-playlist/annotations`           | Time-synced text annotations with drag editing                                                                                                                                                                                                                                    |
+| `@waveform-playlist/recording`             | AudioWorklet recording with live waveform preview (requires [setup](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/recording#audioworklet-setup))                                                                                                            |
+| `@waveform-playlist/worklets`              | Shared AudioWorklet processors for metering and recording, and the peaks worker (auto-installed with recording, browser and `@dawcore/components`)                                                                                                                                |
+| `@waveform-playlist/spectrogram`           | React `SpectrogramProvider` + UI (menu items, settings modal). Computation/worker/orchestrator are imported from `@dawcore/spectrogram`.                                                                                                                                          |
+| `@waveform-playlist/media-element-playout` | HTMLMediaElement-based playout with pitch-preserving playback rate                                                                                                                                                                                                                |
 
 ## Key Hooks
 
@@ -179,7 +180,8 @@ const { play, pause, stop, seekTo } = usePlaybackControls();
 
 // Playback state, refs and per-frame callbacks for 60fps UI
 const { isPlaying } = useIsPlaying();
-const { currentTimeRef } = usePlaybackRefs();
+// visualTimeRef: the position to show; currentTimeRef: the one to play or seek from
+const { visualTimeRef, currentTimeRef } = usePlaybackRefs();
 
 // Where the cursor rests (changes on seek, pause and stop)
 const { currentTime } = useCurrentTime();
@@ -231,7 +233,7 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 <daw-editor id="editor" clip-headers interactive-clips timescale>
   <daw-track name="Vocals">
-    <daw-clip src="/audio/vocals.mp3" start="0" duration="10"></daw-clip>
+    <daw-audio-clip src="/audio/vocals.mp3" start="0" duration="10"></daw-audio-clip>
   </daw-track>
   <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
 </daw-editor>
@@ -245,7 +247,7 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 **Features:**
 
-- Declarative `<daw-track>` and `<daw-clip>` elements with auto-loading
+- Declarative `<daw-track>` and clip elements with auto-loading
 - Imperative API for programmatic mutation — `editor.addTrack/removeTrack/updateTrack/addClip/removeClip/updateClip` and `editor.ready()` for engine bootstrap before any track loads
 - Adapter-pluggable — choose Native Web Audio or Tone.js backend
 - Clip move, trim, and split with collision detection
@@ -261,14 +263,14 @@ npm install @waveform-playlist/playout tone  # Tone.js (effects, MIDI synths)
 
 **Packages:**
 
-| Package                | Description                                                                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@dawcore/components`  | Lit Web Components for multi-track editing                                                                                                                      |
-| `@dawcore/transport`   | Native Web Audio transport — scheduling, looping, tempo automation, time signatures, metronome                                                                  |
-| `@dawcore/spectrogram` | Framework-agnostic spectrogram orchestrator, FFT worker pool, and color maps — used by `render-mode="spectrogram"`                                              |
-| `@dawcore/midi`        | Framework-agnostic MIDI parser (`parseMidiFile`, `parseMidiUrl`) and `loadMidiTracks` — used by `editor.loadMidi()` and by React apps                           |
-| `@dawcore/wam`         | Web Audio Modules (WAM 2.0) plugin hosting and generic parameter GUIs — used by `editor.addWamPlugin()` and the effects chain (optional peer, loaded on demand) |
-| `@dawcore/faust`       | In-browser Faust DSP → WAM 2.0 compilation — used by `editor.addFaustEffect()` (optional peer, loaded on demand)                                                |
+| Package                | Description                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@dawcore/components`  | Lit Web Components for multi-track editing                                                                                                                              |
+| `@dawcore/transport`   | Native Web Audio transport — scheduling, looping, tempo automation, time signatures, metronome                                                                          |
+| `@dawcore/spectrogram` | Framework-agnostic spectrogram orchestrator, FFT worker pool, and color maps — used by `render-mode="spectrogram"`                                                      |
+| `@dawcore/midi`        | Framework-agnostic MIDI parser (`parseMidiFile`, `parseMidiUrl`), `loadMidiTracks`, `addMidiTracks` and `loadMidiSource` — used by the web components and by React apps |
+| `@dawcore/wam`         | Web Audio Modules (WAM 2.0) plugin hosting and generic parameter GUIs — used by `editor.addWamPlugin()` and the effects chain (optional peer, loaded on demand)         |
+| `@dawcore/faust`       | In-browser Faust DSP → WAM 2.0 compilation — used by `editor.addFaustEffect()` (optional peer, loaded on demand)                                                        |
 
 Run the examples locally:
 
@@ -297,7 +299,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`mixer.html`](examples/dawcore-native/mixer.html) — `<daw-track-name>`, `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>` and `<daw-pan-slider>` placed anywhere on the page (linked by `for`), and the strip's words translated with `trackControlStrings`
 - [`controls-slot.html`](examples/dawcore-native/controls-slot.html) — `slot="controls"` content inside a `<daw-track>` replaces that track's controls row (a row of its own with a popover menu, an app element with a shadow root, the strip plus a button); control elements nested in it link to the track
 - [`programmatic.html`](examples/dawcore-native/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, side-by-side
-- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, plus bar-aligned tick-based annotation regions (`start-tick`/`end-tick`)
+- [`beats-grid.html`](examples/dawcore-native/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, plus bar-aligned beat-based annotation regions (`start-beat`/`end-beat`)
 - [`beat-map-grid.html`](examples/dawcore-native/beat-map-grid.html) — Variable tempo from beat maps with metronome
 - [`record.html`](examples/dawcore-native/record.html) — Recording with overdub
 - [`metronome.html`](examples/dawcore-native/metronome.html) — Metronome with mixed meters, tempo presets, and looping sequences
@@ -315,6 +317,7 @@ single-track player using only `@waveform-playlist/browser` + `@waveform-playlis
 - [`multiclip.html`](examples/dawcore-tone/multiclip.html) — Multi-clip editing with Tone.js, plus drag-to-reorder tracks with a live slot-snap drop preview
 - [`programmatic.html`](examples/dawcore-tone/programmatic.html) — Imperative `editor.addTrack` / `addClip` / `updateClip` / `removeClip` plus declarative DOM mutation, with the Tone.js adapter
 - [`beats-grid.html`](examples/dawcore-tone/beats-grid.html) — Beats & bars or time scale with a grid toggle and every snap value, on Tone.js
+- [`tone-transport.html`](examples/dawcore-tone/tone-transport.html) — Your own `Tone.Loop`, `Tone.Sequence` and Transport events beside the editor's clips, with a readout of how far apart they are
 - [`record.html`](examples/dawcore-tone/record.html) — Mic recording with overdub
 - [`analyser.html`](examples/dawcore-tone/analyser.html) — Spectrum analyser connected to master output
 - [`spectrogram.html`](examples/dawcore-tone/spectrogram.html) — Per-track FFT spectrograms with the Tone.js adapter

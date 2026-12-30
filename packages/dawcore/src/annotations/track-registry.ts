@@ -1,4 +1,5 @@
 /** Module-wide links between hosts, elements and their owners, and the removal stash. Internal. */
+import type { AnnotationData } from '@waveform-playlist/core';
 import type { Carried } from './reconcile';
 import type { AnnotationChild } from './track-records';
 import type { TrackAnnotations } from './track-annotations';
@@ -77,11 +78,22 @@ export function waitingStash(el: Element): StashEntry | undefined {
   return entry && hostOwnerOfChild(el) ? entry : undefined;
 }
 
-/** The stash's values, with the element's text applied when it changed since they were kept. */
-export function stashValues(el: Element, entry: StashEntry): Carried {
-  if ((el.textContent ?? '') === entry.text) return entry.carried;
-  const lines = (el as AnnotationChild).declaredData().lines;
-  return { ...entry.carried, data: { ...entry.carried.data, lines } };
+/** The stash's values, with the element's text when it changed since they were kept. */
+export function stashValues(el: Element, { carried, text }: StashEntry): Carried {
+  if ((el.textContent ?? '') === text) return carried;
+  const { lines } = (el as AnnotationChild).declaredData();
+  return { ...carried, data: { ...carried.data, lines } };
+}
+
+/** A page set on an element that waits with a stash. */
+export function changeStash(
+  el: Element,
+  entry: StashEntry,
+  change: (data: AnnotationData) => AnnotationData
+): void {
+  const carried = stashValues(el, entry);
+  const data = change(carried.data);
+  keepStash(entry.owner, el, { ...carried, data }, el.textContent ?? '');
 }
 
 export function keepStash(owner: TrackAnnotations, el: Element, carried: Carried, text: string) {

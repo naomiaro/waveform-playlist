@@ -5,6 +5,7 @@ import type {
   ColorMapValue,
   RenderMode,
   SpectrogramCanvasRegistration,
+  TrackId,
 } from '@waveform-playlist/core';
 import type { TrackMenuItem } from '@waveform-playlist/ui-components';
 
@@ -17,14 +18,14 @@ export interface SpectrogramIntegration {
    * nothing, and so does any mode for a MIDI track (drawn as a piano roll).
    * The track menu and `useTrack().setRenderMode` call it.
    */
-  setTrackRenderMode: (trackId: string, mode: RenderMode) => void;
+  setTrackRenderMode: (trackId: TrackId, mode: RenderMode) => void;
   /**
    * Set a track's `spectrogramConfig`, and its `spectrogramColorMap` when one
    * is given, in the arrangement (an undo step). The settings dialog's Apply
    * calls it.
    */
   setTrackSpectrogramConfig: (
-    trackId: string,
+    trackId: TrackId,
     config: SpectrogramConfig,
     colorMap?: ColorMapValue
   ) => void;

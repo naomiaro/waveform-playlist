@@ -1,6 +1,11 @@
 /** Pure list helpers of `TrackAnnotations`. Internal. */
-import { annotationEntryProblem } from '@waveform-playlist/core';
+import { annotationEntryProblem, updateAnnotationsIfValid } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationProblem } from '@waveform-playlist/core';
+
+/** The rule of a list that `list` breaks, or null: core's check of a write, with no store. */
+export function listProblem(list: readonly AnnotationData[]): AnnotationProblem | null {
+  return updateAnnotationsIfValid({ update: (fn) => void fn([]) }, () => list);
+}
 
 /** An annotation's lines from its text: trimmed and split at newlines; `['']` for no text. */
 export function textToLines(text: string): string[] {
@@ -8,23 +13,23 @@ export function textToLines(text: string): string[] {
   return trimmed.length > 0 ? trimmed.split('\n') : [''];
 }
 
-/** A page request on a live element's annotation. `null` removes a tick. */
+/** A page request on a live element's annotation. `null` removes a beat. */
 export interface AnnotationRequest {
   start?: number;
   end?: number;
-  startTick?: number | null;
-  endTick?: number | null;
+  startBeat?: number | null;
+  endBeat?: number | null;
 }
 
-type TickKey = 'startTick' | 'endTick';
+type BeatKey = 'startBeat' | 'endBeat';
 
-function withoutKey(a: AnnotationData, key: TickKey): AnnotationData {
+function withoutKey(a: AnnotationData, key: BeatKey): AnnotationData {
   const copy = { ...a };
   delete copy[key];
   return copy;
 }
 
-function patchTick(a: AnnotationData, key: TickKey, value: number | null | undefined) {
+function patchBeat(a: AnnotationData, key: BeatKey, value: number | null | undefined) {
   if (value === undefined) return a;
   if (value === null) return key in a ? withoutKey(a, key) : a;
   return a[key] === value ? a : { ...a, [key]: value };
@@ -37,8 +42,8 @@ export function applyRequest(a: AnnotationData, change: AnnotationRequest): Anno
     next = { ...next, start: change.start };
   }
   if (change.end !== undefined && change.end !== next.end) next = { ...next, end: change.end };
-  next = patchTick(next, 'startTick', change.startTick);
-  return patchTick(next, 'endTick', change.endTick);
+  next = patchBeat(next, 'startBeat', change.startBeat);
+  return patchBeat(next, 'endBeat', change.endBeat);
 }
 
 /**

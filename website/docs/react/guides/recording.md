@@ -194,16 +194,8 @@ import {
 
 function RecordingControls() {
   const { stream } = useMicrophoneAccess();
-  const {
-    isRecording,
-    isPaused,
-    progress,
-    audioBuffer,
-    startRecording,
-    stopRecording,
-    pauseRecording,
-    resumeRecording,
-  } = useRecording(stream);
+  const { isRecording, progress, audioBuffer, startRecording, stopRecording } =
+    useRecording(stream);
   // Elapsed time changes every animation frame, so the hook returns it as a
   // source (`progress`) and does not re-render for it. useRecordingProgress
   // turns it into state at 10 updates a second, which is enough for a label.
@@ -217,12 +209,7 @@ function RecordingControls() {
       {!isRecording ? (
         <button onClick={startRecording}>Record</button>
       ) : (
-        <>
-          <button onClick={stopRecording}>Stop</button>
-          <button onClick={isPaused ? resumeRecording : pauseRecording}>
-            {isPaused ? 'Resume' : 'Pause'}
-          </button>
-        </>
+        <button onClick={stopRecording}>Stop</button>
       )}
 
       {audioBuffer && <p>Recorded {audioBuffer.duration.toFixed(1)}s of audio</p>}
@@ -230,6 +217,8 @@ function RecordingControls() {
   );
 }
 ```
+
+A recording cannot be paused: end the take and record another one.
 
 To start a take from an effect, start it on a value of your own (`shouldRecord` below), call the latest `startRecording` through a ref, and ignore the result once the effect has been cleaned up:
 
@@ -260,7 +249,7 @@ useEffect(() => {
 
 ### Mic Disconnect Detection
 
-`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`.
+`useRecording` automatically detects when the microphone is unplugged or permission is revoked during recording. When the `MediaStreamTrack` 'ended' event fires, the hook stops the take and sets an `error` state. What was recorded until then is kept: it is in `audioBuffer`. A take that is stopped before any audio arrived has none: `audioBuffer` is `null` and `error` says "No audio data captured".
 
 ```tsx
 const { error, audioBuffer } = useRecording(stream);
@@ -273,7 +262,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 `useIntegratedRecording` adds that take to the track it was started on, as `stopRecording()` does.
 
-`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked. Request microphone access again." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
+`useMicrophoneAccess` follows the same event, recording or not: when the microphone's track ends, `stream` becomes `null` and `error` says "The microphone was disconnected or its permission was revoked." (`useIntegratedRecording` reports this one). The hooks never open another microphone by themselves, also when one is available: call `requestAccess()` / `requestMicAccess()` again, or `changeDevice(deviceId)` for a specific one. `devices` follows what is plugged in, and `selectedDevice` of `useIntegratedRecording` is `null` until a microphone is open again (see [Choosing a Microphone](#choosing-a-microphone)).
 
 `useRecording` given an ended stream of your own refuses to start: `startRecording()` resolves `false` with an `error`, in place of recording silence. The same when the stream ends while the start is still getting ready (the audio context, the recording worklet): another microphone was opened (`requestAccess()`, or `requestMicAccess()` / `changeDevice()` of `useIntegratedRecording`), or it was unplugged. Press Record again once a microphone is open again.
 
@@ -281,7 +270,7 @@ const { error, audioBuffer } = useRecording(stream);
 
 React runs the hooks' effect cleanups when the component unmounts, when an `<Activity>` around it is hidden, and on Fast Refresh. The cleanups stop the recording worklet and the microphone stream, and the hooks' state says so:
 
-- `useRecording`: `isRecording` and `isPaused` are `false`, and `audioBuffer` holds what was received until then (the worklet's last partial block, about 16 ms, and anything it had sent that had not arrived yet are not in it; `progress` keeps the last duration it published). `useIntegratedRecording` adds it to the take's track, also on an unmount.
+- `useRecording`: the take ends as with `stopRecording()`, whole. About 20 ms later (at most about a second, when the audio context was closed) `isRecording` is `false` and `audioBuffer` holds the take; until then `startRecording()` resolves `false`. `useIntegratedRecording` adds it to the take's track, also after an unmount: the arrangement outlives the component.
 - `useMicrophoneAccess`: `stream` is `null` and `isLoading` is `false`, as after `stopStream()`. A request that was waiting for the browser when the component was hidden opens nothing: the microphone the browser grants it is stopped, also when that happens after the component is shown again, and a refusal sets no `error`. Call `requestAccess()` again when the component is shown (`requestMicAccess()` of `useIntegratedRecording`). That opens the default microphone (or the one the `audioConstraints` option names), which `selectedDevice` then names; a microphone chosen earlier is opened again with `changeDevice(deviceId)`. The hooks keep no memory of it: keep the id in your app to offer it again.
 
 ### Without `navigator.mediaDevices`
@@ -477,13 +466,15 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useIntegratedRecording } from '@waveform-playlist/recording';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
-function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null }) {
+function RecordToPlaylist() {
   const arrangement = useArrangement();
+  // The provider's selection: do not keep a second copy of it in your app
+  const { selectedTrackId } = useSelectedTrackId();
 
   const { isRecording, startRecording, stopRecording, requestMicAccess, stream, error } =
     useIntegratedRecording(arrangement, selectedTrackId);
@@ -509,27 +500,49 @@ function RecordToPlaylist({ selectedTrackId }: { selectedTrackId: string | null 
       <button onClick={handleRecord}>
         {isRecording ? 'Stop & Add to Playlist' : 'Start Recording'}
       </button>
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </>
   );
 }
 ```
 
+The provider that plays the arrangement announces the end of a take, a take that failed and a microphone that is not available to a screen reader, so the text above has no `role="alert"` ([Screen Reader Announcements](/docs/react/guides/screen-readers)). The start of a take is silent unless you give it a text: the open microphone would record it.
+
 The hook keeps no copy of the tracks: it reads the arrangement when the take starts and when it ends. The take is added to the track it was started on (whatever is selected by then) with one `arrangement.updateTrack()`, so the take and the clips it trims, removes or splits are **one undo step**.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Each message starts with `Cannot start recording: ` and names the track (a track with no name is "Untitled"):
+`startRecording()` resolves `false`, records nothing and sets `error` when the take cannot start. Except for the two about the microphone, which are checked last, each message starts with `Cannot start recording: `; one about a track names it (a track with no name is "Untitled"):
 
 | Case                                              | Message                                                                                                                                                    |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No track selected                                 | `Cannot start recording: no track selected. Select or create a track first.`                                                                               |
 | Before the playlist's first ready                 | `Cannot start recording: the playlist is not ready yet. Start the take once it is (…).`                                                                    |
+| The playlist is playing                           | `Cannot start recording: the playlist is playing. Pause or stop it first. To hear the other tracks during the take, start the take and then the playback.` |
 | The arrangement has no track of the selected id   | `Cannot start recording: the selected track "<id>" is not in the arrangement. Add it with arrangement.addTrack() first.`                                   |
 | A MIDI track                                      | `Cannot start recording: "<name>" is a MIDI track. Select or create an audio track first.`                                                                 |
 | The track holds a clip still loading              | `Cannot start recording: "<name>" holds a clip whose audio is still loading ("<clip id>"). Start the take once it has loaded.`                             |
 | A clip of the track failed to load                | `Cannot start recording: the audio of clip "<clip id>" on "<name>" could not be loaded (<reason>). Retry it with arrangement.retry(), or remove the clip.` |
 | A clip of the track cannot be made from its audio | `Cannot start recording: a clip on "<name>" cannot be made from its audio (<reason>). Correct or remove the clip.`                                         |
+| No microphone is open                             | `No microphone stream available`                                                                                                                           |
+| The open microphone has ended                     | `The microphone stream has ended (the device was disconnected or its permission revoked).`                                                                 |
 
-At the end of a take, a track that was removed meanwhile gives `Recording completed but track "<id>" no longer exists. The recorded audio could not be saved.`, and a track the arrangement refuses the take on gives `Recording completed but the take could not be saved on track "<id>": <reason>` (with the arrangement's error as `cause`). Both are logged as console warnings and set `error`; the take is not kept.
+The track of a take stays until the take is saved: `arrangement.removeTrack()` throws, and `<TrackRemoveButton />` and `<ClearAllButton />` are unavailable. To remove it, end the take first: `await stopRecording()`, then `arrangement.removeTrack(trackId)`.
+
+An Undo, a Redo or an aborted transaction can still take the track away. The take goes on, and is saved when the track is back at its end. When it is not, `error` says `The recording on "<name>" could not be saved: the track is gone.` When the arrangement refuses the finished take, it says `The recording on "<name>" could not be saved: the track does not take it.`, with the arrangement's error as `cause`. Both are logged as console warnings, and `lostTake` holds the audio, so that your app can keep it:
+
+```tsx
+const { error, lostTake, ...recording } = useIntegratedRecording(arrangement, selectedTrackId);
+
+const restore = () => {
+  if (!lostTake) return;
+  const { audioBuffer, start, duration, offset } = lostTake;
+  const clip = createClipFromSeconds({ audioBuffer, start, duration, offset });
+  arrangement.addTrack(createTrack({ name: 'Recovered', clips: [clip] }), { undoable: true });
+};
+
+return lostTake && <button onClick={restore}>Put the recording on a new track</button>;
+```
+
+`lostTake` is `null` again once the next take starts (a refused start leaves it). A component that unmounts during a take saves the take as it goes; one that cannot be saved then is only a console warning, since nothing is left to return it to. Keep the component that calls `useIntegratedRecording()` mounted, or call `stopRecording()` before it goes.
 
 ### Naming the Take
 
@@ -541,37 +554,74 @@ startRecording({ clipName: t('Recording') });
 
 ## Latency Compensation
 
-When recording, there is typically a small delay between when audio enters the microphone and when it is captured. By default, `useIntegratedRecording` automatically compensates for this delay using `AudioContext.outputLatency` plus Tone.js scheduler lookahead (~0.1 s).
+A musician plays to what they hear, and playback is heard a little late: by the latency of the audio output (the sound card, or Bluetooth headphones), and by the look-ahead of the adapter that plays (0.1 s with Tone.js, none with a `NativePlayoutAdapter`). The microphone is also open before the playback begins: a few milliseconds, or a whole count-in. A take skips both at its start, in the live preview and in the clip, so that the performance lies where it was played. What is skipped stays in the clip's audio, before its `offset`: drag the clip's left edge to bring it back (move a clip that starts at 0 to the right first). The playhead waits for the same latency during playback. A take recorded without playback is kept whole.
 
-:::tip Try it live
-The [recording example](/examples/recording) has a **Latency (s)** input in its toolbar — enter a value in seconds and record to apply the override, or leave it empty for the auto-computed value.
-:::
+By default the latency of the output is what the browser reports. That figure can be wrong for a device, and it leaves out the latency of the input. An app that measured better values gives them to the playlist's adapter, in seconds:
 
-### Overriding with a Measured Latency
+| Value              | What it is                                                                         | What uses it                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `outputLatency`    | from the audio context to the ear: the output alone                                | the playhead, the time readout, the playing annotation, a split at the playhead; and a take, when `roundTripLatency` is not given |
+| `roundTripLatency` | from the audio context, out and back into the recording: output and input together | takes and their preview, in the place of `outputLatency`; never the playhead                                                      |
 
-If you have measured the actual round-trip latency of your audio interface (for example via a loopback test), you can supply that value directly with the `latencyOffset` option (in **seconds**):
+With Tone.js they are options of `useToneAdapter`:
 
 ```tsx
-const recording = useIntegratedRecording(arrangement, selectedTrackId, {
-  currentTime,
-  latencyOffset: 0.023, // 23 ms externally-measured round-trip latency
-});
+import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+
+const [latencies, setLatencies] = useState<{ outputLatency?: number; roundTripLatency?: number }>(
+  {}
+);
+const createAdapter = useToneAdapter(latencies);
+
+// after a measurement, also while playing
+setLatencies({ outputLatency: 0.18, roundTripLatency: 0.195 });
+// back to what the browser reports
+setLatencies({});
 ```
 
-**Semantics:**
+An adapter you make yourself (`NativePlayoutAdapter` of `@dawcore/transport`, `createToneAdapter()` of `@waveform-playlist/playout`) takes the same two names as options, and has them as properties:
 
-| Value                  | Behaviour                                                   |
-| ---------------------- | ----------------------------------------------------------- |
-| Omitted                | Auto-computed value (`outputLatency` + Tone.js `lookAhead`) |
-| `0`                    | Compensation disabled — clip starts at the recorded sample  |
-| Positive number        | Absolute replacement for the auto-computed value (seconds)  |
-| Negative or non-finite | Treated as `0` (no compensation)                            |
+```tsx
+const adapter = new NativePlayoutAdapter(audioContext, { roundTripLatency: 0.031 });
 
-`latencyOffset` is an **absolute replacement**, not an additive offset. Setting it to `0.023` always skips exactly 23 ms of captured audio, regardless of the hardware's `outputLatency`.
+adapter.outputLatency = 0.024;
+adapter.roundTripLatency = undefined; // not given any more
+```
+
+- **A change needs no new engine and does not interrupt playback.** The playhead uses a new `outputLatency` at its next frame. A take keeps the values the adapter had when its playback began, also when it had none, in the preview and in the clip; a change after that is for the next one.
+- **Do not count the look-ahead in.** The adapter's look-ahead is added to either value.
+- **`0` is a value:** no latency. `undefined` is not given.
+- A value that is not a finite number of 0 or more (`NaN`, a negative one) counts as not given, with one console warning.
+
+To read the latency in use, call `useEngineRefs().getOutputLatency()`, or read `outputLatency` of the engine. `adapter.audioContext.outputLatency` is `undefined` with Tone.js, whose default audio context does not pass the browser's value on; the adapter reads it from the browser's context underneath.
+
+:::tip Try it live
+The [recording example](/examples/recording) has a **Round trip (s)** input in its toolbar: enter the round trip you measured and record, or leave it empty for the latency the browser reports.
+:::
+
+### Count-In
+
+The native transport can count in before a take ([its README](https://github.com/naomiaro/waveform-playlist/tree/main/packages/transport#count-in)). It is off until you turn it on:
+
+```tsx
+const createAdapter = useCallback(() => {
+  const adapter = new NativePlayoutAdapter(audioContext);
+  adapter.setCountIn(true); // one bar, before each take recorded with playback
+  return adapter;
+}, [audioContext]);
+```
+
+The editor tells the adapter that a take runs, so the default mode, `'recording-only'`, counts in for a take and for no other play. The playhead rests during the count-in and the preview is empty; the clip starts on the bar, with the count-in hidden before its `offset`. A take stopped before the bar saves nothing and sets `error`. The Tone.js adapter has no count-in.
+
+### Measuring the Latency
+
+The library measures nothing itself: your app finds the values with its own method. `outputLatency` is the output alone, and moves the playhead. `roundTripLatency` is output and input together, and moves takes. Do not give a round trip as `outputLatency`: the playhead would be late by the input's part.
+
+Leave the adapter's look-ahead out of both. Measure with `echoCancellation`, `noiseSuppression` and `autoGainControl` off, as takes are recorded, and measure again when the output device, the input device or the sample rate changes. Until then, set both back to `undefined`.
 
 ### Keeping Preview and Clip in Sync
 
-The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child of `<WaveformTracks>` in your composition of the view. For the live preview to match the finalized clip, pass the **same** value to both `useIntegratedRecording` and the `latencyOffset` field of the preview's `recordingState`:
+The take is drawn while it is recorded by `<WaveformRecordingPreview>`, a child of `<WaveformTracks>` in your composition of the view. The preview and the clip skip the same latency, with nothing to pass between them:
 
 ```tsx
 import {
@@ -584,40 +634,28 @@ import {
   WaveformRoot,
   WaveformTrackControls,
   WaveformRecordingPreview,
-  useRecordingSession,
 } from '@waveform-playlist/browser/web-audio';
 
-const LATENCY = 0.023; // your measured latency, in seconds
-
-const { isRecording, progress, recordingTrackId, recordingClipName, ... } =
-  useIntegratedRecording(arrangement, selectedTrackId, {
-    currentTime,
-    latencyOffset: LATENCY,
-  });
-
-// While the take runs, the take's track plays muted (a punch-in replaces
-// what it holds).
-useRecordingSession({ isRecording, trackId: recordingTrackId });
+const { progress, recordingTrackId, recordingStartSample, recordingClipName, ... } =
+  useIntegratedRecording(arrangement, selectedTrackId);
 
 <WaveformRoot>
   <WaveformTimescale />
   <WaveformTrackControls />
   <WaveformTracks>
-    {isRecording && recordingTrackId ? (
+    {recordingTrackId !== null && recordingStartSample !== null ? (
       <WaveformRecordingPreview
         recordingState={{
-          isRecording,
+          isRecording: true,
           // The track the take was started on (from useIntegratedRecording): the
           // take is added there even if another track is selected meanwhile.
           trackId: recordingTrackId,
-          // startSample is derived by the consumer: the timeline position captured
-          // when recording started — see the full recording example.
-          startSample,
+          // Where the take began, which is where its clip lands.
+          startSample: recordingStartSample,
           // The take's elapsed time and peaks, as a source. Only the preview clip
           // follows it frame by frame; this component does not re-render.
           progress,
           bits: 16,
-          latencyOffset: LATENCY, // must match the value above
           // The name the take was started with: the header reads it, else 'Recording…'.
           clipName: recordingClipName,
         }}
@@ -629,28 +667,81 @@ useRecordingSession({ isRecording, trackId: recordingTrackId });
 </WaveformRoot>
 ```
 
-`<WaveformRecordingPreview>` only draws the take. [`useRecordingSession`](/docs/react/api/hooks#userecordingsession) is what tells the provider that a take is running; call it in the component that calls `useIntegratedRecording`, under `WebAudioProvider`. A handler that starts playback together with the recording (an overdub) should also call `useEditorControls().setRecordingActive(true, trackId)` before `play()`, because the hook's effect runs a render later.
+`<WaveformRecordingPreview>` only draws the take. The provider knows that a take runs from the arrangement, where `useIntegratedRecording` puts it.
+
+### Play, Pause and Stop During a Take
+
+A take starts at rest, records in one piece and lies where the cursor was when it began. It cannot be paused. `useIntegratedRecording` adds it to the arrangement (`arrangement.takes`), so the playlist's controls reach it: everything that pauses or stops the playlist ends the take and saves it, stops the playback that runs with it, and returns the cursor to where the take began.
+
+| During a take                             | What happens                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| Space, `pause()`                          | the take ends and is saved, playback stops                         |
+| the Stop button, Escape, `stop()`         | the same                                                           |
+| `stopRecording()`                         | the same                                                           |
+| a play with a length reaches its end      | the same                                                           |
+| the app pauses or stops the engine itself | the same                                                           |
+| the playback fails                        | the same, and the error is reported (below)                        |
+| `play()`                                  | starts playback from the cursor with the take; nothing if it plays |
+
+A take that is still starting (the microphone's audio context, the recording worklet) is cancelled by the same controls: `startRecording()` resolves `false` with no `error`. After a take the user can record a second one from where the first ended: move the cursor there and press Record.
+
+**An overdub** is a take with playback. Start the take first, then the playback:
+
+```tsx
+const { play } = usePlaybackControls();
+
+const handleOverdub = async () => {
+  // false: refused (`error` says why), or stopped while it was starting
+  if (await startRecording()) await play();
+};
+```
+
+**When the playback fails, the take ends and is saved,** with the cursor back where it began: the audio context or the adapter refuses the `play()` of an overdub, the engine throws, or an engine built during the take fails. The error is reported as it is without a take, through the provider's `onPlayRefused` or, for a build that failed, `onError`. A take recorded without playback goes on when an engine cannot be built.
+
+The other order is refused. **A take does not start while the playlist plays**, and a play that still waits for its engine or the audio context counts as playing: `play()` followed by `startRecording()` in one handler goes on playing and records nothing (`false`, and `error` says the playlist is playing). Paused playback is not playing: a take started there begins at the cursor. Show your record button as unavailable meanwhile, with `aria-disabled` so that it keeps focus:
+
+```tsx
+import { useIsPlaying } from '@waveform-playlist/browser';
+import { ignoreHeldEnter } from '@waveform-playlist/core';
+import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+
+const { isPlaying, isStarting, canPlay } = useIsPlaying();
+const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
+
+<button
+  ref={stopUnavailableClicks} // stops a press while aria-disabled
+  onKeyDown={ignoreHeldEnter} // a held Enter is one press
+  aria-disabled={isUnavailable || undefined}
+  onClick={isRecording ? stopRecording : handleOverdub}
+>
+  {isRecording ? 'Stop recording' : 'Record'}
+</button>;
+```
+
+**The playhead stays with the take.** A click or a drag on the timeline, `seekTo()`, `setSelection()`, `playAnnotation()`, the `0` key and `play(time)` with a time other than the cursor's do nothing; a press on a track still selects it. The Play/Pause (it reads "Pause"), Rewind, Fast Forward and skip buttons are unavailable (`aria-disabled="true"`). A loop that is on does not wrap; it stays switched on and applies again after the take.
+
+Start playback with the take or not at all: a page that starts a take alone and calls `play()` some seconds into it hears the playlist behind the take, since the playhead did not move meanwhile.
+
+Show a `<StopButton />` on a page that records, or a button of your own that calls `stopRecording()`: `<PlayPauseButton />` does not end a take. Space on it does, where the page has `<KeyboardShortcuts playback />`.
 
 ### The Recorded Track Is Muted During the Take
 
-While a take records, the arrangement marks the track as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under the punch-in that replaces it:
+While a take records, its track plays muted, so what it already holds does not play under the punch-in that replaces it:
 
 - the mixer (`useMixer().trackStates`) and the track's Mute button show it muted;
 - the built-in `<TrackMuteButton />` of that track is unavailable (`aria-disabled="true"`: it keeps focus and ignores a press), and `useTrack().isRecording` is true for it, for a mute control of your own;
 - the take's mute is not an undo step and does not change the track's own mute: `arrangement.getMixer()` keeps it, so a mute changed on that track during the take (a `setTrackMute`) stays after it;
-- the take's mute is cleared when the take ends or the take's track changes, and when the provider unmounts or is hidden by `<Activity>` while a take is recording.
+- the take's mute ends with the take, once the take is on its track.
 
 This is not a record-arm: it lasts only while a take is recorded, and the app does not set it.
 
 Edges to know:
 
-- A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. Read `useIsPlaying().canPlay` to show a record button as unavailable until then.
-- An `<Activity>` hide of the component that calls `useRecordingSession` ends the session (the take's mute is cleared). When that component also calls `useIntegratedRecording`, the hide ends the take as well: it is added to its track, and `isRecording` is `false` when the component is shown again. With `isRecording` from a component that was not hidden, the reveal mutes the track again.
+- A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. The record button above is unavailable until then (`useIsPlaying().canPlay`).
+- An unmount or an `<Activity>` hide of the component that calls `useIntegratedRecording` ends the take: it is added to its track, and `isRecording` is `false` when the component is shown again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
 - A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
 - Only the built-in Mute button is unavailable. Solo, volume and pan stay available.
-
-If `latencyOffset` is omitted from `recordingState`, the preview uses the same auto-computed value as `useIntegratedRecording`.
 
 ---
 
@@ -718,36 +809,38 @@ The AudioWorklet runs in a separate thread to ensure smooth recording without bl
 
 When exporting recordings, you can choose:
 
-| Option                                         | Description                                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| no `trackId`                                   | Export all audible tracks as a mixdown (two channels when any audible track is stereo, else one) |
-| `trackId: id`                                  | Export that track alone as a stem (its mute and the other tracks' solo are ignored)              |
-| `bitDepth: 16`                                 | Standard CD quality (16-bit PCM)                                                                 |
-| `bitDepth: 32`                                 | High resolution (32-bit float)                                                                   |
-| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included                                  |
+| Option                                         | Description                                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| no `trackId`                                   | Export all audible tracks as a mixdown                                                   |
+| `trackId: id`                                  | Export that track alone as a stem (its mute and the other tracks' solo are ignored)      |
+| `channels: 1`                                  | One channel, the mix of both sides; left out, the file has two, also for mono recordings |
+| `bitDepth: 16`                                 | Standard CD quality (16-bit PCM)                                                         |
+| `bitDepth: 32`                                 | High resolution (32-bit float)                                                           |
+| `effectsFunction`, `createOfflineTrackEffects` | Include the master and track effects; fades are always included                          |
 
 ## Complete Example
 
 This example uses `useIntegratedRecording` for automatic track management. Recorded audio is automatically added as a clip to the selected track:
 
 ```tsx
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import {
   WaveformViewOptions,
   PlayPauseButton,
   StopButton,
-  useCurrentTime,
+  useIsPlaying,
 } from '@waveform-playlist/browser';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
-  useRecordingSession,
+  useEditorControls,
+  useSelectedTrackId,
 } from '@waveform-playlist/browser/web-audio';
 import { ExportWavButton } from '@waveform-playlist/browser/tone';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { createTrack, type RecordingProgressSource } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -757,16 +850,19 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
   return <>{duration.toFixed(1)}s</>;
 }
 
-function RecordingControls({
-  arrangement,
-  selectedTrackId,
-  onAddTrack,
-}: {
-  arrangement: Arrangement;
-  selectedTrackId: string | null;
-  onAddTrack: () => void;
-}) {
-  const { currentTime } = useCurrentTime();
+function RecordingControls({ arrangement }: { arrangement: Arrangement }) {
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  // The provider owns the selection: a click on a track changes it too
+  const { selectedTrackId } = useSelectedTrackId();
+  const { setSelectedTrackId } = useEditorControls();
+
+  // addTrack is synchronous: the next take finds the track
+  const handleAddTrack = useCallback(() => {
+    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
+    // The user's "new track": one undo step (an add without the option is none)
+    arrangement.addTrack(newTrack, { undoable: true });
+    setSelectedTrackId(newTrack.id);
+  }, [arrangement, setSelectedTrackId]);
 
   const {
     isRecording,
@@ -776,12 +872,11 @@ function RecordingControls({
     startRecording,
     stopRecording,
     requestMicAccess,
-    recordingTrackId,
     error,
-  } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+  } = useIntegratedRecording(arrangement, selectedTrackId);
 
-  // Tell the playlist a take is running (see "Keeping Preview and Clip in Sync").
-  useRecordingSession({ isRecording, trackId: recordingTrackId });
+  // A take starts at rest, once the playlist is ready
+  const isUnavailable = !isRecording && (!selectedTrackId || isPlaying || isStarting || !canPlay);
 
   const handleRecord = async () => {
     if (!stream) {
@@ -793,14 +888,18 @@ function RecordingControls({
     if (isRecording) {
       stopRecording(); // the take lands on its track: one undo step
     } else {
-      // Refused (false, and `error` set) when no track is selected
+      // Refused (false, and `error` set) when the take cannot start
       await startRecording();
     }
   };
 
   return (
     <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-      <button onClick={handleRecord} disabled={!isRecording && !selectedTrackId}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={handleRecord}
+      >
         {isRecording ? (
           <>
             Stop (<ElapsedTime progress={progress} />)
@@ -809,9 +908,9 @@ function RecordingControls({
           'Record'
         )}
       </button>
-      <button onClick={onAddTrack}>+ Add Track</button>
+      <button onClick={handleAddTrack}>+ Add Track</button>
       {stream && <SegmentedVUMeter meter={meter} />}
-      {error && <span role="alert">{error.message}</span>}
+      {error && <span>{error.message}</span>}
     </div>
   );
 }
@@ -820,15 +919,6 @@ function RecordingExample() {
   const createAdapter = useToneAdapter();
   // Starts empty: a take lands on a track added with "+ Add Track"
   const arrangement = useCreateArrangement();
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null);
-
-  // addTrack is synchronous: the next take finds the track
-  const handleAddTrack = useCallback(() => {
-    const newTrack = createTrack({ name: `Track ${arrangement.getTracks().length + 1}` });
-    // The user's "new track": one undo step (an add without the option is none)
-    arrangement.addTrack(newTrack, { undoable: true });
-    setSelectedTrackId(newTrack.id);
-  }, [arrangement]);
 
   return (
     <WebAudioProvider
@@ -841,11 +931,7 @@ function RecordingExample() {
         <StopButton />
         <ExportWavButton label="Export" filename="recording" />
       </div>
-      <RecordingControls
-        arrangement={arrangement}
-        selectedTrackId={selectedTrackId}
-        onAddTrack={handleAddTrack}
-      />
+      <RecordingControls arrangement={arrangement} />
       <WaveformViewOptions waveHeight={100}>
         <Waveform />
       </WaveformViewOptions>
@@ -967,5 +1053,6 @@ Recording requires:
 
 ## Next Steps
 
+- [Screen Reader Announcements](/docs/react/guides/screen-readers) - What is said during and after a take
 - [Annotations](/docs/react/guides/annotations) - Add annotations to recordings
 - [Track Management](/docs/react/guides/track-management) - Manage recorded tracks

@@ -123,7 +123,7 @@ describe('Transport', () => {
   it('refuses a tempo or a meter option that breaks the rules, with its own message', () => {
     const ctx = mockAudioContext();
     expect(() => new Transport(ctx, { tempo: NaN })).toThrow(
-      /^\[waveform-playlist\] Transport: tempo must be a finite number above 0/
+      /^\[waveform-playlist\] Transport: options.tempo: bpm must be a number from 1 to 1000/
     );
     expect(() => new Transport(ctx, { denominator: 6 })).toThrow(
       /^\[waveform-playlist\] Transport: denominator must be a power of 2/
@@ -399,7 +399,7 @@ describe('Transport', () => {
       expect(onTick).toHaveBeenCalledTimes(2);
     });
 
-    it('reports the clamped position after a loop wrap (what getCurrentTime() returns)', () => {
+    it('reports the position after a loop wrap as getCurrentTime() does', () => {
       const ctx = mockAudioContext(0);
       const transport = new Transport(ctx);
       const seen: number[] = [];
@@ -411,7 +411,7 @@ describe('Transport', () => {
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
       expect(seen.length).toBe(2);
       // The clock sits behind loopStart right after the wrap; the event must
-      // not leak that — it reports the same clamped value as getCurrentTime().
+      // not leak that.
       expect(seen[1]).toBe(transport.getCurrentTime());
       expect(seen[1]).toBeGreaterThanOrEqual(0);
       transport.stop();
@@ -446,6 +446,145 @@ describe('Transport', () => {
       (ctx as any).currentTime = 14; // past the 1 s bound
       vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
       expect(order).toEqual(['countInEnd', 'tick', 'ended']);
+    });
+  });
+
+  // A wrap is scheduled up to the lookahead before it is heard (#1286, #1326).
+  describe('the position with a loop ahead of the playhead', () => {
+    const LOOP_START = 3840 as Tick; // 2 s at 120 bpm
+    const LOOP_END = 7680 as Tick; // 4 s
+
+    it('is the real position for a play that started before the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      const seen: number[] = [];
+      transport.on('tick', ({ seconds }) => seen.push(seconds));
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(transport.getCurrentTime()).toBeCloseTo(1, 6);
+      expect(transport.getCurrentFrame()).toBe(48000);
+      expect(seen).toEqual([transport.getCurrentTime()]);
+      transport.stop();
+    });
+
+    it('is in the pass that is heard until the wrap is, and moves with a seek back', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(3.5);
+      (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
+      expect(transport.getCurrentFrame()).toBe(187200);
+      (ctx as any).currentTime = 0.55; // the wrap was heard at 0.5
+      expect(transport.getCurrentTime()).toBeCloseTo(2.05, 6);
+      expect(transport.getCurrentFrame()).toBe(98400);
+
+      transport.seek(0.5);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.5, 6);
+      transport.stop();
+    });
+
+    /** Pauses 0.1 s before the audible loop end, after the lookahead wrapped. */
+    function pausedRightAfterWrap() {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(3.5);
+      (ctx as any).currentTime = 0.4; // the lookahead crosses 4 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      transport.pause();
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
+      return { ctx, transport };
+    }
+
+    it('is where play() resumes after a pause right after a wrap (#1321)', () => {
+      const { ctx, transport } = pausedRightAfterWrap();
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+
+      (ctx as any).currentTime = 5; // the length of the pause does not matter
+      transport.play();
+      // The rest of the pass plays, and then the loop from its start.
+      expect(onPositionJump.mock.calls).toEqual([[7488], [LOOP_START]]);
+
+      (ctx as any).currentTime = 5.05;
+      expect(transport.getCurrentTime()).toBeCloseTo(3.95, 6);
+      (ctx as any).currentTime = 5.15;
+      expect(transport.getCurrentTime()).toBeCloseTo(2.05, 6);
+      transport.stop();
+    });
+
+    it('is where a count-in started from that pause leads to (#1321)', () => {
+      const { ctx, transport } = pausedRightAfterWrap();
+      const click = {
+        duration: 0.04,
+        length: 1920,
+        sampleRate: 48000,
+        numberOfChannels: 1,
+      } as AudioBuffer;
+      transport.setMetronomeClickSounds(click, click);
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      const onPositionJump = vi.spyOn((transport as any)._clipPlayer, 'onPositionJump');
+
+      transport.play();
+      expect(transport.isCountingIn()).toBe(true);
+      expect(transport.getCurrentTime()).toBeCloseTo(3.9, 6);
+      (ctx as any).currentTime = 2.5; // past the 2 s bar
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(transport.isCountingIn()).toBe(false);
+      expect(onPositionJump.mock.calls).toEqual([[7488], [LOOP_START]]);
+      transport.stop();
+    });
+
+    it('is still behind the loop for a play that is paused before it reaches the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      transport.pause();
+      transport.play();
+      expect(transport.getCurrentTime()).toBeCloseTo(1, 6);
+      transport.stop();
+    });
+
+    it('is the real position when a loop that has wrapped is moved ahead', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      transport.setLoop(true, 0 as Tick, 1920 as Tick); // [0, 1 s)
+      transport.play(0.9);
+      (ctx as any).currentTime = 0.05; // the lookahead crosses 1 s
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.95, 6);
+      (ctx as any).currentTime = 0.6; // 0.5 s into the second pass
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      expect(transport.getCurrentTime()).toBeCloseTo(0.5, 6);
+      transport.stop();
+    });
+
+    it('is kept by a context re-base during a play that started before the loop', () => {
+      const ctx = mockAudioContext(0);
+      const transport = new Transport(ctx);
+      const seen: number[] = [];
+      transport.on('discontinuity', ({ seconds }) => seen.push(seconds));
+      transport.setLoop(true, LOOP_START, LOOP_END);
+      transport.play(0.5);
+      (ctx as any).currentTime = 0.5;
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+      (ctx as any).currentTime = 0.3; // the context clock goes backwards
+      vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBeCloseTo(1, 6);
+      transport.stop();
     });
   });
 
@@ -710,7 +849,7 @@ describe('Transport', () => {
     const transport = new Transport(ctx);
     // Clip at tick 5000: beyond the 2 s end at 120 BPM (3840 ticks) but inside
     // it at 240 BPM (7680 ticks). After the tempo change it must be scheduled.
-    transport.setTracks([makeTrack([makeClip({ startTick: 5000 as Tick, start: 2.5 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 5000 / 960, start: 2.5 })])]);
     transport.play(0, 2);
     transport.setTempo(240);
     (ctx as any).currentTime = 1.2; // window [1.2, 1.4 s) = ticks [4608, 5376) at 240 BPM
@@ -732,7 +871,7 @@ describe('Transport', () => {
       // At 240 BPM then 60 BPM from tick 960: tick 5000 sits at 0.25 s + 4.21 s,
       // outside play(0, 2). Dropping the 60 BPM entry puts it at 1.302 s.
       transport.setTempo(60, 960 as Tick);
-      transport.setTracks([makeTrack([makeClip({ startTick: 5000 as Tick, start: 2.5 })])]);
+      transport.setTracks([makeTrack([makeClip({ startBeat: 5000 / 960, start: 2.5 })])]);
       transport.play(0, 2);
       if (method === 'removeTempo') transport.removeTempo(960 as Tick);
       else transport.clearTempos();
@@ -770,13 +909,30 @@ describe('Transport', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('a seek from a discontinuity listener near the loop end is kept', () => {
+    const ctx = mockAudioContext(0);
+    const clock = ctx as unknown as { currentTime: number };
+    const transport = new Transport(ctx);
+    transport.setLoopSeconds(true, 4, 6);
+    transport.on('discontinuity', () => transport.seek(4.5));
+    transport.play(4);
+    clock.currentTime = 1.7;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    clock.currentTime = 1.9; // read between two ticks: past the lookahead's reach of 6 s
+    expect(transport.getCurrentTime()).toBeCloseTo(5.9, 6);
+    clock.currentTime = 1;
+    vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
+    expect(transport.getCurrentTime()).toBeCloseTo(4.5, 6);
+    transport.stop();
+  });
+
   it('a backward re-based context reading re-creates scheduled sources and emits discontinuity', () => {
     // Sources already armed through the old anchor's toAudioTime() are in
     // the wrong time base after a re-base; holding the position is not
     // enough — they must be re-created from the held position.
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -802,7 +958,7 @@ describe('Transport', () => {
   it('a re-base seen by a UI reader before a stop is not replayed on the next play', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -812,9 +968,9 @@ describe('Transport', () => {
     transport.getCurrentTime(); // the rAF reader absorbs it; no tick runs before the stop
     transport.stop();
     expect(onDiscontinuity).not.toHaveBeenCalled();
-    transport.play();
     const create = ctx.createBufferSource as Mock;
     const afterPlay = create.mock.results.length;
+    transport.play();
     (ctx as any).currentTime = 0.21;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     (ctx as any).currentTime = 0.25;
@@ -822,7 +978,7 @@ describe('Transport', () => {
     expect(onDiscontinuity).not.toHaveBeenCalled();
     // A replayed resync would have silenced the sources this run created.
     const thisRun = create.mock.results.slice(afterPlay);
-    expect(thisRun.length).toBeGreaterThan(0);
+    expect(thisRun).toHaveLength(1);
     for (const r of thisRun) expect(r.value.stop).not.toHaveBeenCalled();
     transport.stop();
   });
@@ -849,7 +1005,7 @@ describe('Transport', () => {
   it('a re-base absorbed inside seek() while playing is not resynced a second time', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play();
@@ -866,21 +1022,21 @@ describe('Transport', () => {
     transport.stop();
   });
 
-  it('a resync in the post-wrap window re-creates from loopStart, not from pre-loop content', () => {
+  it('a resync before a wrap is heard re-creates the end of the pass, not pre-loop content', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0, duration: 10 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0, duration: 10 })])]);
     transport.setLoop(true, 1920 as Tick, 3840 as Tick); // [1 s, 2 s)
     const onDiscontinuity = vi.fn();
     transport.on('discontinuity', onDiscontinuity);
     transport.play(1);
     (ctx as any).currentTime = 0.85; // transport 1.85: the lookahead crosses loopEnd → wrap
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
-    expect(transport.getCurrentTime()).toBe(1); // clamped: the clock sits at 0.85
+    expect(transport.getCurrentTime()).toBeCloseTo(1.85, 6); // the clock sits at 0.85
     (ctx as any).currentTime = 0.55; // re-based backwards by 0.3 s
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
     expect(onDiscontinuity).toHaveBeenCalledTimes(1);
-    expect(onDiscontinuity.mock.calls[0][0].seconds).toBe(1);
+    expect(onDiscontinuity.mock.calls[0][0].seconds).toBeCloseTo(1.85, 6);
     expect(transport.isPlaying()).toBe(true);
     (ctx as any).currentTime = 1.6; // keeps looping afterwards
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS);
@@ -973,7 +1129,7 @@ describe('Transport', () => {
   it('seek(NaN) throws before touching playback', () => {
     const ctx = mockAudioContext(0);
     const transport = new Transport(ctx);
-    transport.setTracks([makeTrack([makeClip({ startTick: 0 as Tick, start: 0 })])]);
+    transport.setTracks([makeTrack([makeClip({ startBeat: 0, start: 0 })])]);
     transport.play();
     (ctx as any).currentTime = 0.1;
     vi.advanceTimersByTime(DEFAULT_TIMER_INTERVAL_MS); // the first window arms the clip at tick 0

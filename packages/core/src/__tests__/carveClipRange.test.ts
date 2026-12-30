@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, expectTypeOf } from 'vitest';
 import { carveClipRange } from '../utils/carveClipRange';
 import { clipTimeUnits } from '../clipTime';
-import type { AudioClip } from '../types/clip';
+import type { AudioClip, MidiClip, TrackClip } from '../types/clip';
 
 function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
   return {
@@ -14,7 +14,34 @@ function makeClip(overrides: Partial<AudioClip> & { id: string }): AudioClip {
   } as AudioClip;
 }
 
+const midiClip: MidiClip = {
+  id: 'midi',
+  start: 0,
+  startBeat: 0,
+  duration: 4,
+  durationBeats: 8,
+  offset: 0,
+  offsetBeats: 0,
+  sourceDuration: 4,
+  midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 7, velocity: 0.8 }],
+  midiChannel: 9,
+  midiProgram: 4,
+};
+
 describe('carveClipRange', () => {
+  it('gives clips of the kind it is given', () => {
+    const audio = carveClipRange([makeClip({ id: 'a' })], 2, 3);
+    const midi = carveClipRange([midiClip], 2, 3);
+    expectTypeOf(audio).toEqualTypeOf<AudioClip[]>();
+    expectTypeOf(midi).toEqualTypeOf<MidiClip[]>();
+    expectTypeOf(carveClipRange([...audio, ...midi], 2, 3)).toEqualTypeOf<TrackClip[]>();
+    const either: AudioClip[] | MidiClip[] = midi.length ? midi : audio;
+    expectTypeOf(carveClipRange(either, 2, 3)).toExtend<TrackClip[]>();
+    // A new clip of the kind, not the caller's own narrower type.
+    const tagged = [{ ...makeClip({ id: 'a' }), tag: 'mine' }];
+    expectTypeOf(carveClipRange(tagged, 2, 3)).toEqualTypeOf<AudioClip[]>();
+  });
+
   it('leaves non-overlapping clips untouched (same references)', () => {
     const before = makeClip({ id: 'before', start: 0, duration: 0.5 });
     const after = makeClip({ id: 'after', start: 3, duration: 0.5 });
@@ -35,6 +62,20 @@ describe('carveClipRange', () => {
 
     expect(result[0]).toBe(left);
     expect(result[1]).toBe(right);
+  });
+
+  it('cuts a MIDI clip into two windows on the same notes, without the beats it changed', () => {
+    const { startBeat, durationBeats, offsetBeats, ...inSeconds } = midiClip;
+
+    const result = carveClipRange([midiClip], 1, 2);
+
+    // The beats of the cut need the tempo: the arrangement works them out from the seconds.
+    expect(result).toStrictEqual([
+      { ...inSeconds, startBeat, offsetBeats, duration: 1 },
+      { ...inSeconds, id: result[1].id, start: 2, offset: 2, duration: 2 },
+    ]);
+    expect(durationBeats).toBe(8);
+    expect(result[1].id).not.toBe(midiClip.id);
   });
 
   it('a boundary that is shared on the grid is shared, whatever the doubles say', () => {
@@ -67,7 +108,7 @@ describe('carveClipRange', () => {
   });
 
   it('left-trims a clip whose head overlaps the range (offset shifts)', () => {
-    const clip = makeClip({ id: 'head', start: 1.5, duration: 1, offset: 0.25, startTick: 960 });
+    const clip = makeClip({ id: 'head', start: 1.5, duration: 1, offset: 0.25, startBeat: 1 });
 
     const result = carveClipRange([clip], 1, 2);
 
@@ -75,9 +116,9 @@ describe('carveClipRange', () => {
     expect(result[0].start).toBe(2);
     expect(result[0].duration).toBe(0.5);
     expect(result[0].offset).toBe(0.25 + 0.5); // skips the carved audio
-    // The start changed: a carve in seconds cannot recompute ticks, so the
-    // stale authoritative startTick must be dropped (the engine gives a new one).
-    expect('startTick' in result[0]).toBe(false);
+    // The start changed: a carve in seconds knows no tempo, so the
+    // stale authoritative startBeat must be dropped (the engine gives a new one).
+    expect('startBeat' in result[0]).toBe(false);
     expect(clip.start).toBe(1.5); // original untouched
   });
 

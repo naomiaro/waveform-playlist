@@ -1,5 +1,5 @@
 // packages/transport/src/timeline/meter-map.ts
-import { meterProblem, shownValue } from '@waveform-playlist/core';
+import { meterEntriesProblem, meterProblem, shownValue } from '@waveform-playlist/core';
 import type { Tick, MeterEntry, MeterSignature } from '../types';
 
 interface MutableMeterEntry {
@@ -24,6 +24,27 @@ export class MeterMap {
 
   get ppqn(): number {
     return this._ppqn;
+  }
+
+  /** The entries, in tick order. */
+  get entries(): readonly MeterEntry[] {
+    return this._entries;
+  }
+
+  /** Replaces every entry: the first at tick 0, each other on a bar line of
+   *  the one before it. A list that breaks a rule throws and changes nothing. */
+  replaceMeters(meters: readonly Omit<MeterEntry, 'barAtTick'>[]): void {
+    const problem = meterEntriesProblem(meters, this._ppqn);
+    if (problem !== null) throw new Error('[waveform-playlist] MeterMap: ' + problem);
+    const entries: MutableMeterEntry[] = [];
+    for (const { tick, numerator, denominator } of meters) {
+      const prev = entries[entries.length - 1];
+      const barAtTick = prev
+        ? prev.barAtTick + (tick - prev.tick) / this._ticksPerBarForEntry(prev)
+        : 0;
+      entries.push({ tick: tick as Tick, numerator, denominator, barAtTick });
+    }
+    this._entries = entries;
   }
 
   getMeter(atTick: Tick = 0 as Tick): MeterSignature {

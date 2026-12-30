@@ -2,8 +2,12 @@ export * from './conversions';
 export * from './beatsAndBars';
 export * from './dBUtils';
 export * from './musicalTicks';
+export { snapTickToGrid } from './gridSnap';
 export { beatRulerSteps, type BeatRulerSteps } from './beatRuler';
-export * from './timeRuler';
+export type { TickAxis } from './beatLines';
+// Named: `timeLinesOf` is for the snap.
+export { computeTimeTicks, formatRulerTime, timeRulerSteps } from './timeRuler';
+export type { RulerStep, SecondsAxis, TimeRulerSteps, TimeTick, TimeTickParams } from './timeRuler';
 export { rulerTickHeight, RULER_MINOR_TICK_ALPHA } from './rulerTickStyle';
 export * from './meterDetection';
 export * from './peaksGenerator';
@@ -17,3 +21,4 @@ export * from './snap';
 export * from './tempoMeterRules';
 export * from './snapValues';
 export * from './abort';
+export { parseClockTime } from './parseClockTime';

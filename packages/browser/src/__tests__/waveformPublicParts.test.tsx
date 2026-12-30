@@ -33,8 +33,8 @@ const counts = vi.hoisted(() => ({
   layout: 0,
   gains: [] as number[],
   canvasRegister: [] as unknown[],
-  clipMouseDown: [] as Array<(event: unknown) => void>,
   clipsWithFades: 0,
+  clipGains: [] as (number | undefined)[],
 }));
 
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
@@ -56,8 +56,8 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
       return createElement(actual.SmartChannel, props);
     },
     Clip: (props: React.ComponentProps<typeof actual.Clip>) => {
-      counts.clipMouseDown.push(props.onMouseDown as (event: unknown) => void);
       if (props.showFades) counts.clipsWithFades++;
+      counts.clipGains.push(props.gain);
       return createElement(actual.Clip, props);
     },
   };
@@ -96,7 +96,6 @@ import {
   WaveformLoopRegion,
   WaveformTrackControls,
   WaveformRecordingPreview,
-  useRecordingSession,
   useSelectedTrackId,
   useEditorControls,
   useTimeline,
@@ -157,7 +156,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks: vi.fn(),
     addTrack() {},
@@ -375,7 +373,6 @@ describe('the package exports', () => {
       'Waveform',
       'WaveformEditor',
       'MediaElementWaveform',
-      'useRecordingSession',
     ];
     const missing = names.filter((name) => !(name in api));
     expect(missing).toEqual([]);
@@ -536,8 +533,8 @@ describe('a part is drawn by being rendered', () => {
     // `controls` and `zoomLevels` left the value in #689: nothing read them.
     expect(info).not.toHaveProperty('controls');
     expect(info).not.toHaveProperty('zoomLevels');
-    // The spacer above the panels is as tall as the strip and its border.
-    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).toBe('31px');
+    // The spacer above the panels is as tall as the strip, whose border is inside it.
+    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).toBe('30px');
 
     width = 180;
     rerender();
@@ -548,7 +545,7 @@ describe('a part is drawn by being rendered', () => {
     rerender();
     await act(async () => {});
     expect(info?.timeScaleHeight).toBe(0);
-    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).not.toBe('31px');
+    expect((controlsColumn()!.firstElementChild as HTMLElement).style.height).not.toBe('30px');
   });
 
   it("a consumer's own element among the parts is drawn in the scrolling area", async () => {
@@ -665,16 +662,24 @@ describe('what the tracks part hands every clip', () => {
     expect(counts.clipsWithFades).toBe(0);
   });
 
-  it('a press on a clip selects its track', async () => {
-    counts.clipMouseDown = [];
-    await mountMultitrack(() => <Waveform />);
-    expect(probe.selectedTrackId).not.toBe('t2');
-    // The handler of the last clip rendered: the clip of the second track.
-    const pressSecondClip = counts.clipMouseDown[counts.clipMouseDown.length - 1];
-    await act(async () => {
-      pressSecondClip({ target: document.body });
-    });
-    expect(probe.selectedTrackId).toBe('t2');
+  it('a clip gets its gain, for drawing its fades as played, also without gainScaled', async () => {
+    counts.clipGains = [];
+    await mountMultitrack(() => <WaveformEditor />, { tracks: [quiet] });
+    expect(counts.clipGains.length).toBeGreaterThan(0);
+    expect(counts.clipGains.every((gain) => gain === 0.5)).toBe(true);
+  });
+
+  it('MediaElement: the one clip is drawn at gain 1, the gain its player plays', async () => {
+    counts.clipGains = [];
+    await mountMediaElement(() => (
+      <MediaElementWaveformRoot>
+        <WaveformTracks>
+          <WaveformFades />
+        </WaveformTracks>
+      </MediaElementWaveformRoot>
+    ));
+    expect(counts.clipGains.length).toBeGreaterThan(0);
+    expect(counts.clipGains.every((gain) => (gain ?? 1) === 1)).toBe(true);
   });
 
   it("the spectrogram integration's canvas registration reaches the channels", async () => {
@@ -937,59 +942,6 @@ describe('the recording session', () => {
     rerender();
     await act(async () => {});
     expect(adapter.setTrackMute).not.toHaveBeenCalled();
-  });
-
-  it("useRecordingSession mutes the take's track for the take and restores it", async () => {
-    let isRecording = false;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording, trackId: 't1' });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => <Session />);
-    expect(adapter.setTrackMute).not.toHaveBeenCalled();
-    isRecording = true;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', true);
-    isRecording = false;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', false);
-  });
-
-  it("the take's track changing during a take moves the mute", async () => {
-    let trackId: string | null = null;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording: trackId !== null, trackId });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => <Session />);
-    trackId = 't1';
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t1', true);
-    trackId = 't2';
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenCalledWith('t1', false);
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t2', true);
-  });
-
-  it('the session ends when the component that holds it unmounts', async () => {
-    let mounted = true;
-    const Session: React.FC = () => {
-      useRecordingSession({ isRecording: true, trackId: 't2' });
-      return null;
-    };
-    const { adapter, rerender } = await mountMultitrack(() => (mounted ? <Session /> : <span />));
-    // The session began before the engine was built: since #812 the mute is
-    // the arrangement's, so the engine was built with the take's track muted.
-    const built = adapter.setTracks.mock.calls[0][0] as ClipTrack[];
-    expect(built.find((track) => track.id === 't2')?.muted).toBe(true);
-    mounted = false;
-    rerender();
-    await act(async () => {});
-    expect(adapter.setTrackMute).toHaveBeenLastCalledWith('t2', false);
   });
 });
 

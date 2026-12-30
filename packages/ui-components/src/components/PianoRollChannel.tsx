@@ -1,13 +1,19 @@
 import React, { FunctionComponent, useLayoutEffect, useMemo } from 'react';
 import styled from 'styled-components';
-import type { MidiNoteData } from '@waveform-playlist/core';
-import { MAX_CANVAS_WIDTH, FORCED_SYSTEM_COLORS, addBarToPath } from '@waveform-playlist/core';
+import type { MidiNoteData, PixelAtBeat } from '@waveform-playlist/core';
+import {
+  MAX_CANVAS_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  addBarToPath,
+  placeNotes,
+} from '@waveform-playlist/core';
 import { useForcedColors } from '../hooks/useForcedColors';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
 import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels, scaleToCanvas } from '../utils/canvasPixels';
 import { useIdentityVersion } from '../hooks/useIdentityVersion';
+import { defaultTheme } from '../wfpl-theme';
 
 interface CanvasProps {
   readonly $cssWidth: number;
@@ -54,14 +60,19 @@ export interface PianoRollChannelProps {
   length: number;
   waveHeight: number;
   devicePixelRatio: number;
-  samplesPerPixel: number;
-  sampleRate: number;
-  clipOffsetSeconds: number;
+  /**
+   * Where the beats of the clip are drawn: the pixel, from the clip's left
+   * edge, of a beat counted from where its notes begin (core's `beatPixels`;
+   * `ClipPeaks.pixelAtBeat` of a drawn clip). Pass the same function while
+   * nothing moved: a new one draws the notes again.
+   */
+  pixelAtBeat: PixelAtBeat;
   noteColor?: string;
-  selectedNoteColor?: string;
   isSelected?: boolean;
   transparentBackground?: boolean;
   backgroundColor?: string;
+  /** The background on a selected track, instead of `backgroundColor`. */
+  selectedBackgroundColor?: string;
 }
 
 export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
@@ -70,14 +81,12 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   length,
   waveHeight,
   devicePixelRatio,
-  samplesPerPixel,
-  sampleRate,
-  clipOffsetSeconds,
-  noteColor = '#2a7070',
-  selectedNoteColor = '#3d9e9e',
+  pixelAtBeat,
+  noteColor = defaultTheme.pianoRollNoteColor,
   isSelected = false,
   transparentBackground = false,
-  backgroundColor = '#1a1a2e',
+  backgroundColor = defaultTheme.pianoRollBackgroundColor,
+  selectedBackgroundColor = defaultTheme.pianoRollSelectedBackgroundColor,
 }) => {
   const { canvasRef, canvasMapRef } = useChunkedCanvasRefs();
   const clipOriginX = useClipViewportOrigin();
@@ -100,25 +109,22 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
   // canvas keeps its own colours, and a note faded by velocity would fall
   // under 3:1 against the forced page colour, so velocity is not shown.
   const forcedColors = useForcedColors();
-  const color = forcedColors
-    ? FORCED_SYSTEM_COLORS.pianoRollNote
-    : isSelected
-      ? selectedNoteColor
-      : noteColor;
+  const color = forcedColors ? FORCED_SYSTEM_COLORS.pianoRollNote : noteColor;
 
   // Fingerprint of everything the drawing depends on. Each canvas is stamped
   // with it after drawing, so when only the set of visible chunks changes
   // (scrolling) the chunks already on screen are skipped and only newly mounted
   // ones are drawn. Same scheme as Channel.
   const notesVersion = useIdentityVersion(midiNotes);
-  const drawVersion = `${notesVersion}-${waveHeight}-${devicePixelRatio}-${samplesPerPixel}-${sampleRate}-${clipOffsetSeconds}-${color}-${minMidi}-${maxMidi}-${length}-${forcedColors}`;
+  const beatsVersion = useIdentityVersion(pixelAtBeat);
+  const drawVersion = `${notesVersion}-${beatsVersion}-${waveHeight}-${devicePixelRatio}-${color}-${minMidi}-${maxMidi}-${length}-${forcedColors}`;
 
   // useLayoutEffect so canvas drawing completes before the browser paints —
   // prevents flicker from clearRect being visible for one frame.
   useLayoutEffect(() => {
     const noteRange = maxMidi - minMidi + 1;
     const noteHeight = Math.max(2, waveHeight / noteRange);
-    const pixelsPerSecond = sampleRate / samplesPerPixel;
+    let notesIn: ReturnType<typeof placeNotes> | undefined;
 
     for (const [canvasIdx, canvas] of canvasMapRef.current.entries()) {
       if (canvas.dataset.drawVersion === drawVersion) continue;
@@ -133,20 +139,8 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
       ctx.imageSmoothingEnabled = false;
       scaleToCanvas(ctx, canvas, canvasWidth, waveHeight);
 
-      // Time range this chunk covers (relative to clip start)
-      const chunkStartTime = (chunkPixelStart * samplesPerPixel) / sampleRate;
-      const chunkEndTime = ((chunkPixelStart + canvasWidth) * samplesPerPixel) / sampleRate;
-
-      for (const note of midiNotes) {
-        // Note times are relative to clip start; clipOffsetSeconds shifts them
-        const noteStart = note.time - clipOffsetSeconds;
-        const noteEnd = noteStart + note.duration;
-
-        // Skip notes outside this chunk's time range
-        if (noteEnd <= chunkStartTime || noteStart >= chunkEndTime) continue;
-
-        const x = noteStart * pixelsPerSecond - chunkPixelStart;
-        const w = Math.max(2, note.duration * pixelsPerSecond);
+      notesIn ??= placeNotes(midiNotes, { pixelAtBeat, clipWidth: length });
+      for (const { note, x, width } of notesIn(chunkPixelStart, chunkPixelStart + canvasWidth)) {
         // MIDI note 127 is at top (y=0), note 0 at bottom
         const y = ((maxMidi - note.midi) / noteRange) * waveHeight;
 
@@ -158,7 +152,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
         // Rounded rectangle (1px radius); square corners where the canvas has
         // no roundRect.
         ctx.beginPath();
-        addBarToPath(ctx, { x, y, width: w, height: noteHeight }, 1);
+        addBarToPath(ctx, { x, y, width, height: noteHeight }, 1);
         ctx.fill();
       }
 
@@ -170,9 +164,7 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     midiNotes,
     waveHeight,
     devicePixelRatio,
-    samplesPerPixel,
-    sampleRate,
-    clipOffsetSeconds,
+    pixelAtBeat,
     color,
     forcedColors,
     minMidi,
@@ -201,10 +193,15 @@ export const PianoRollChannel: FunctionComponent<PianoRollChannelProps> = ({
     );
   });
 
-  const bgColor = transparentBackground ? 'transparent' : backgroundColor;
+  const bgColor = transparentBackground
+    ? 'transparent'
+    : isSelected
+      ? selectedBackgroundColor
+      : backgroundColor;
 
   return (
     <Wrapper
+      aria-hidden="true"
       data-piano-roll=""
       $index={index}
       $cssWidth={length}

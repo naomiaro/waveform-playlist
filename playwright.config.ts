@@ -30,11 +30,15 @@ process.env.DAWCORE_NATIVE_URL = dawcoreNativeURL;
 // Throws on an unknown area name, before anything is started.
 const selection = selectAreas(process.env.E2E_AREA);
 
-/* The dev servers the specs need (reused when already running). */
+/*
+ * The dev servers the specs need (reused when already running). Started here,
+ * neither opens a tab in the user's browser: Docusaurus takes `--no-open`, and
+ * Vite, whose config has `open`, reads `BROWSER`.
+ */
 type WebServer = Exclude<NonNullable<PlaywrightTestConfig['webServer']>, unknown[]>;
 const webServers: Record<ServerName, WebServer> = {
   website: {
-    command: 'cd website && pnpm start',
+    command: 'cd website && pnpm start --no-open',
     url: baseURL,
     reuseExistingServer: true, // Always reuse if server is running
     timeout: 180 * 1000,
@@ -49,6 +53,7 @@ const webServers: Record<ServerName, WebServer> = {
       'pnpm exec vite --config examples/dawcore-native/vite.config.ts --port ' +
       dawcoreNativePort +
       ' --strictPort',
+    env: { BROWSER: 'none' },
     url: dawcoreNativeURL,
     reuseExistingServer: true,
     timeout: 120 * 1000,

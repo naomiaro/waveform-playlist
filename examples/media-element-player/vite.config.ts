@@ -27,6 +27,12 @@ export default defineConfig({
     // (otherwise: "Invalid hook call" from duplicate React).
     dedupe: ['react', 'react-dom', 'styled-components'],
     alias: {
+      // A subpath alias comes before the bare one, which would otherwise match
+      // `@waveform-playlist/browser/media-element` as a prefix.
+      '@waveform-playlist/browser/media-element': path.resolve(
+        repoRoot,
+        'packages/browser/src/media-element.ts'
+      ),
       '@waveform-playlist/browser': path.resolve(repoRoot, 'packages/browser/src/index.tsx'),
       '@waveform-playlist/media-element-playout': path.resolve(
         repoRoot,

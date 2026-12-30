@@ -1,0 +1,264 @@
+// The loop stays on its beats: a tempo change moves its seconds, as a clip's
+// start, and gives the adapter the loop where it is then.
+import { describe, it, expect, vi } from 'vitest';
+import { createClipFromSeconds, createTrack } from '@waveform-playlist/core';
+import { createArrangement, type Arrangement } from '../arrangement';
+import { BeatsEngine as EditorEngine } from './helpers/beatsEngine';
+import type { EngineState, PlayoutAdapter } from '../types';
+
+function setUp({
+  arrangement = createArrangement(),
+  setMusicalTime,
+}: Pick<PlayoutAdapter, 'setMusicalTime'> & { arrangement?: Arrangement } = {}) {
+  let position = 0;
+  const loops: [boolean, number, number][] = [];
+  const adapter = {
+    audioContext: { sampleRate: 48000, currentTime: 0 } as unknown as AudioContext,
+    init: vi.fn().mockResolvedValue(undefined),
+    setTracks: vi.fn(),
+    play: vi.fn((start: number) => {
+      position = start;
+    }),
+    setPlayEnd: vi.fn(),
+    pause: vi.fn(),
+    stop: vi.fn(),
+    seek: vi.fn(),
+    getCurrentTime: () => position,
+    isPlaying: () => true,
+    setMasterVolume: vi.fn(),
+    setTrackVolume: vi.fn(),
+    setTrackMute: vi.fn(),
+    setTrackSolo: vi.fn(),
+    setTrackPan: vi.fn(),
+    setLoop: (enabled: boolean, start: number, end: number) => {
+      loops.push([enabled, start, end]);
+    },
+    dispose: vi.fn(),
+    setMusicalTime,
+  } satisfies PlayoutAdapter;
+  const engine = new EditorEngine({ adapter, arrangement });
+  const loopOver = (start: number, end: number) => {
+    engine.setLoopRegion(start, end);
+    engine.setLoopEnabled(true);
+  };
+  const region = () => {
+    const { loopStart, loopEnd } = engine.getState();
+    return [loopStart, loopEnd];
+  };
+  return {
+    engine,
+    arrangement,
+    loops,
+    loopOver,
+    region,
+    at: (seconds: number) => {
+      position = seconds;
+    },
+  };
+}
+
+const AT_140 = [(2 * 120) / 140, (2.6 * 120) / 140];
+
+function expectRegion(actual: number[], [start, end]: number[]) {
+  expect(actual[0]).toBeCloseTo(start, 8);
+  expect(actual[1]).toBeCloseTo(end, 8);
+}
+
+describe('a tempo change moves the loop', () => {
+  it('its seconds, with the clips, in one statechange', () => {
+    const { engine, loopOver, region } = setUp();
+    engine.setTracks([
+      createTrack({
+        name: 'a',
+        clips: [createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 })],
+      }),
+    ]);
+    loopOver(2, 2.6);
+    const states: EngineState[] = [];
+    engine.on('statechange', (state) => states.push(state));
+    engine.setTempo(140);
+    expect(states).toHaveLength(1);
+    expect(states[0].bpm).toBe(140);
+    expectRegion([states[0].loopStart, states[0].loopEnd], AT_140);
+    expect(region()).toEqual([states[0].loopStart, states[0].loopEnd]);
+    // The same time as a clip's that began with it, to the last bit.
+    for (const bpm of [140, 97.3, 61, 233.7]) {
+      engine.setTempo(bpm);
+      const { loopStart, tracks } = engine.getState();
+      expect(loopStart).toBe(tracks[0].clips[0].start);
+    }
+  });
+
+  it('an engine with no adapter', () => {
+    const engine = new EditorEngine();
+    engine.setLoopRegion(2, 2.6);
+    engine.setTempo(140);
+    expectRegion([engine.getState().loopStart, engine.getState().loopEnd], AT_140);
+  });
+
+  it('and moves it back: the times it was set to', () => {
+    const { engine, region } = setUp();
+    engine.setLoopRegion(1.2345, 2.6);
+    expect(region()).toEqual([1.2345, 2.6]);
+    for (const bpm of [140, 97.3, 61, 233.7, 120]) engine.setTempo(bpm);
+    expectRegion(region(), [1.2345, 2.6]);
+  });
+
+  it('a tempo set at a beat moves what comes after it, also at the bpm there is', () => {
+    const { engine, loops, loopOver, region } = setUp();
+    loopOver(1.2345, 3);
+    loops.length = 0;
+    engine.setTempo(60, 4);
+    expect(region()[0]).toBe(1.2345);
+    expect(region()[1]).toBeCloseTo(4, 8);
+    expect(loops).toEqual([[true, ...region()]]);
+    engine.setTempo(60, 2);
+    expectRegion(region(), [1 + 2 * 0.2345, 5]);
+  });
+
+  it('a loop before the tempo that is set is not touched', () => {
+    const { engine, loops, loopOver, region } = setUp();
+    loopOver(1.2345, 1.777);
+    loops.length = 0;
+    engine.setTempo(60, 4);
+    expect(region()).toEqual([1.2345, 1.777]);
+    expect(loops).toEqual([]);
+  });
+
+  it('a tempo that the adapter cannot play moves nothing', () => {
+    const { engine, loops, loopOver, region } = setUp({
+      setMusicalTime: (time) => {
+        if (time?.tempos[0]?.bpm === 140) throw new Error('no');
+      },
+    });
+    loopOver(2, 2.6);
+    loops.length = 0;
+    expect(() => engine.setTempo(140)).toThrow('no');
+    expect(region()).toEqual([2, 2.6]);
+    expect(loops).toEqual([]);
+  });
+
+  it('a region set after the change is at the new tempo', () => {
+    const { engine, region } = setUp();
+    engine.setTempo(60);
+    engine.setLoopRegion(2, 4);
+    engine.setTempo(120);
+    expectRegion(region(), [1, 2]);
+  });
+});
+
+describe('the adapter gets the loop that has moved', () => {
+  it('at rest, for the next play', () => {
+    const { engine, loops, loopOver, region } = setUp();
+    loopOver(2, 2.6);
+    loops.length = 0;
+    engine.setTempo(140);
+    expect(loops).toEqual([[true, ...region()]]);
+    engine.play(1.8);
+    expect(loops[loops.length - 1]).toEqual([true, ...region()]);
+  });
+
+  it('switched off as it is, after a paused play with an end', () => {
+    const { engine, loops, loopOver, region } = setUp();
+    loopOver(2, 2.6);
+    engine.play(2.1, 5);
+    engine.pause();
+    loops.length = 0;
+    engine.setTempo(140);
+    expect(loops).toEqual([[false, ...region()]]);
+    engine.play(1.8);
+    expect(loops[loops.length - 1]).toEqual([true, ...region()]);
+  });
+});
+
+describe('a play with an end does not loop (setLoopRegion, setLoopEnabled)', () => {
+  it('a region that is set, and a loop that is switched on, wait for the next play', () => {
+    const { engine, loops } = setUp();
+    engine.setLoopRegion(1, 2);
+    engine.play(1, 1.5);
+    loops.length = 0;
+    engine.setLoopEnabled(true);
+    engine.setLoopRegion(1, 3);
+    expect(loops).toEqual([
+      [false, 1, 2],
+      [false, 1, 3],
+    ]);
+    expect(engine.getState()).toMatchObject({ isLoopEnabled: true, loopStart: 1, loopEnd: 3 });
+    engine.stop();
+    engine.play(1);
+    expect(loops[loops.length - 1]).toEqual([true, 1, 3]);
+  });
+
+  it('an end given during the play counts, and one that is taken away does not', () => {
+    const { engine, loops } = setUp();
+    engine.play(1);
+    engine.setPlayEnd(4);
+    engine.setLoopRegion(1, 2);
+    engine.setLoopEnabled(true);
+    expect(loops[loops.length - 1]).toEqual([false, 1, 2]);
+    engine.setPlayEnd();
+    expect(loops[loops.length - 1]).toEqual([true, 1, 2]);
+    engine.setLoopRegion(1, 3);
+    expect(loops[loops.length - 1]).toEqual([true, 1, 3]);
+  });
+
+  it('a seek during the play goes on with no end, and loops', () => {
+    const { engine, loops, loopOver } = setUp();
+    loopOver(1, 2);
+    engine.play(1, 1.5);
+    engine.seek(1.2);
+    engine.setLoopRegion(1, 3);
+    expect(loops[loops.length - 1]).toEqual([true, 1, 3]);
+  });
+
+  it('a play that is over has no end any more', () => {
+    const { engine, loops } = setUp();
+    engine.setLoopRegion(1, 2);
+    engine.play(1, 1.5);
+    engine.stop();
+    engine.setLoopEnabled(true);
+    expect(loops[loops.length - 1]).toEqual([true, 1, 2]);
+  });
+});
+
+describe('a new engine on the arrangement, given the loop in seconds', () => {
+  /** The loop is from 2 to 2.6 s at 120 bpm; the first engine leaves it at 140. */
+  function rebuilt() {
+    const first = setUp();
+    first.loopOver(2, 2.6);
+    first.engine.setTempo(140);
+    const [start, end] = first.region();
+    first.engine.dispose();
+    const next = setUp({ arrangement: first.arrangement });
+    return { ...next, start, end };
+  }
+
+  it('has it on its beats', () => {
+    const { engine, loops, loopOver, region, start, end } = rebuilt();
+    loopOver(start, end);
+    engine.play(1.8);
+    loops.length = 0;
+    engine.setTempo(140); // the same tempo: no change
+    expect(loops).toEqual([]);
+    expect(region()).toEqual([start, end]);
+    engine.stop();
+    engine.setTempo(120);
+    expectRegion(region(), [2, 2.6]);
+  });
+
+  it('any region, also when the tempo is set before it', () => {
+    const { engine, region } = rebuilt();
+    engine.setLoopRegion(1, 2);
+    engine.setTempo(70);
+    expectRegion(region(), [2, 4]);
+
+    const first = setUp();
+    first.engine.setLoopRegion(4, 8);
+    first.engine.dispose();
+    const next = setUp({ arrangement: first.arrangement });
+    next.engine.setTempo(60);
+    next.engine.setLoopRegion(4, 8);
+    next.engine.setTempo(120);
+    expectRegion(next.region(), [2, 4]);
+  });
+});

@@ -39,7 +39,10 @@ import {
   useLoopOptional,
   useTrimPreviewOptional,
   useDragGuardOptional,
+  usePlayoutAdapterSource,
+  useTrackUse,
   useTrimPreviewPeaksOptional,
+  usePeaksOptionsOptional,
 } from '../contexts/providerContexts';
 import { usePlaybackRate, useMediaElementTrack } from '../contexts/mediaElementContexts';
 import { ZoomInButton, ZoomOutButton } from '../components/ZoomControls';
@@ -149,6 +152,7 @@ function makeTrack(id: string): ClipTrack {
 const WEB_AUDIO_TRACKS = [makeTrack('track-1')];
 
 function createFakeAdapter(): PlayoutAdapter {
+  let position = 0;
   return {
     audioContext: {
       currentTime: 0,
@@ -156,7 +160,6 @@ function createFakeAdapter(): PlayoutAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -165,8 +168,10 @@ function createFakeAdapter(): PlayoutAdapter {
     play: vi.fn(),
     pause() {},
     stop() {},
-    seek() {},
-    getCurrentTime: () => 0,
+    seek(time: number) {
+      position = time;
+    },
+    getCurrentTime: () => position,
     isPlaying: () => false,
     setMasterVolume() {},
     setTrackVolume() {},
@@ -208,7 +213,7 @@ const MEDIA_ELEMENT_ONLY = {
 } as const;
 
 const SHARED_FIELDS: Record<keyof typeof SHARED, string[]> = {
-  isPlaying: ['canPlay', 'isPlaying'],
+  isPlaying: ['canPlay', 'isPlaying', 'isStarting'],
   currentTime: ['currentTime'],
   selection: ['selectionEnd', 'selectionStart'],
   activeAnnotation: ['activeAnnotationId', 'playingAnnotationId'],
@@ -463,8 +468,9 @@ describe('the shared hooks under MediaElementProvider', () => {
         await readers.values.controls.play(1);
       });
       readers.reset();
+      expect(readers.values.currentTime.currentTime).toBe(1);
       act(() => readers.values.controls.stop());
-      expect(readers.rendered()).toEqual(['currentTime', 'isPlaying']);
+      expect(readers.rendered()).toEqual(['isPlaying']);
       expect(readers.values.currentTime.currentTime).toBe(1);
     });
 
@@ -588,16 +594,18 @@ describe('what only one provider has throws under the other', () => {
 
   // #812: the clip rows are shared, so the trim preview's readers mean "no
   // preview" under the MediaElement provider instead of throwing; the
-  // provider blocks both contexts, so an outer WebAudio provider's preview is
+  // provider blocks the three contexts, so an outer WebAudio provider's preview is
   // not reached through it.
   it('the trim preview readers are null under MediaElementProvider, also inside a WebAudio provider', () => {
     const outer = makeReaders({
       preview: useTrimPreviewOptional,
       peaks: useTrimPreviewPeaksOptional,
+      options: usePeaksOptionsOptional,
     });
     const inner = makeReaders({
       preview: useTrimPreviewOptional,
       peaks: useTrimPreviewPeaksOptional,
+      options: usePeaksOptionsOptional,
     });
     render(
       webAudio(
@@ -609,8 +617,10 @@ describe('what only one provider has throws under the other', () => {
     );
     expect(outer.values.preview).not.toBeNull();
     expect(outer.values.peaks).not.toBeNull();
+    expect(outer.values.options).not.toBeNull();
     expect(inner.values.preview).toBeNull();
     expect(inner.values.peaks).toBeNull();
+    expect(inner.values.options).toBeNull();
   });
 
   // The drag guard (#848) is WebAudio-only too: undo inside a MediaElement
@@ -628,6 +638,32 @@ describe('what only one provider has throws under the other', () => {
     );
     expect(outer.values.guard).not.toBeNull();
     expect(inner.values.guard).toBeNull();
+  });
+
+  // The WAV export asks the adapter for the MIDI (#759).
+  it('the playout adapter is null under MediaElementProvider, also inside a WebAudio provider', () => {
+    const outer = makeReaders({ adapter: usePlayoutAdapterSource });
+    const inner = makeReaders({ adapter: usePlayoutAdapterSource });
+    render(
+      webAudio(
+        <>
+          {outer.children}
+          {mediaElement(inner.children)}
+        </>
+      )
+    );
+    expect(outer.values.adapter).not.toBeNull();
+    expect(inner.values.adapter).toBeNull();
+  });
+
+  it('the track use is refused under MediaElementProvider, also inside a WebAudio provider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Reader = () => {
+      useTrackUse();
+      return null;
+    };
+    expect(() => render(webAudio(<Reader />))).not.toThrow();
+    expect(() => render(webAudio(mediaElement(<Reader />)))).toThrow(/WebAudioProvider/);
   });
 
   it('the shared hooks read the NEAREST provider when the two are nested', async () => {
@@ -669,12 +705,11 @@ describe('the WebAudio provider splits its actions and refs', () => {
       'clearLoopRegion',
       'redo',
       'reorderTrack',
-      'setCurrentTime',
       'setLoopEnabled',
       'setLoopRegion',
       'setLoopRegionFromSelection',
       'setMasterVolume',
-      'setRecordingActive',
+      'setSelectedClipId',
       'setSelectedTrackId',
       'setTrackDragPreview',
       'setTrackMute',
@@ -932,16 +967,17 @@ describe('the library controls under MediaElementProvider', () => {
     expect(cursor()).toBe(0);
     expect(fake.play).not.toHaveBeenCalled();
 
-    // During playback each one restarts playback at the new position.
+    // During playback each one moves playback there.
     await act(async () => {
       fireEvent.click(button('Play'));
     });
     fake.time = 3;
     await runFrame();
     act(() => fireEvent.click(button('Skip Forward')));
-    expect(fake.play).toHaveBeenLastCalledWith(undefined, 5);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(5);
     act(() => fireEvent.click(button('Rewind')));
-    expect(fake.play).toHaveBeenLastCalledWith(undefined, 0);
+    expect(fake.seekTo).toHaveBeenLastCalledWith(0);
+    expect(fake.play).toHaveBeenCalledTimes(1);
     // Still playing: the toggle says Pause.
     expect(button('Pause')).toBeTruthy();
   });
@@ -1464,14 +1500,6 @@ describe('review fixes', () => {
       act(() => readers.values.controls.seekTo(-Infinity));
       expect(readers.values.currentTime.currentTime).toBe(2);
     });
-
-    it('a recording session changes nothing about it', async () => {
-      const readers = await mountWebAudio();
-      act(() => readers.values.editor.setRecordingActive(true));
-      act(() => readers.values.editor.setRecordingActive(false));
-      act(() => readers.values.controls.seekTo(30));
-      expect(readers.values.currentTime.currentTime).toBe(30);
-    });
   });
 
   describe('setSelection under MediaElementProvider (8 s of audio)', () => {
@@ -1514,7 +1542,8 @@ describe('review fixes', () => {
 
     // #825: `Math.max(0, NaN)` is NaN, so a NaN time reached the highlight
     // and the cursor.
-    it('refuses a NaN time: the selection and the cursor stay as they were', async () => {
+    it('refuses a time that is not finite, with a warning: nothing changes', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const readers = makeReaders({
         controls: usePlaybackControls,
         selection: useSelection,
@@ -1524,9 +1553,13 @@ describe('review fixes', () => {
       act(() => readers.values.controls.setSelection(1, 2));
       act(() => readers.values.controls.setSelection(3, NaN));
       act(() => readers.values.controls.setSelection(NaN, 3));
+      act(() => readers.values.controls.setSelection(3, Infinity));
+      act(() => readers.values.controls.setSelection(-Infinity, 3));
       // From plain JavaScript: values that do not convert to a number.
       act(() => readers.values.controls.setSelection(3, undefined as unknown as number));
       act(() => readers.values.controls.setSelection('abc' as unknown as number, 3));
+      const refusals = warn.mock.calls.filter(([text]) => String(text).includes('setSelection('));
+      expect(refusals).toHaveLength(6);
       expect(readers.values.selection).toEqual({ selectionStart: 1, selectionEnd: 2 });
       expect(readers.values.currentTime.currentTime).toBe(1);
     });

@@ -1,5 +1,7 @@
+import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'fs';
+import { holdEnter } from './hold-enter';
 
 /**
  * Effects example tests
@@ -165,8 +167,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
   test.describe('Effect Controls', () => {
     test('effect has bypass button', async ({ page }) => {
       // There should be at least one effect with a bypass button
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
-      await expect(bypassButton).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
     });
 
     test('effect has remove button', async ({ page }) => {
@@ -202,14 +203,13 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
 
     test('bypass button toggles effect', async ({ page }) => {
-      const bypassButton = page.getByRole('button', { name: '⏻' }).first();
+      // The button is named after what a press does, and the heading says the state.
+      await page.getByRole('button', { name: 'Bypass Reverb' }).click();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toBeVisible();
 
-      // Click bypass
-      await bypassButton.click();
-
-      // Button should indicate bypassed state (visual change)
-      // Click again to re-enable
-      await bypassButton.click();
+      await page.getByRole('button', { name: 'Enable Reverb' }).click();
+      await expect(page.getByRole('button', { name: 'Bypass Reverb' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Reverb (bypassed)' })).toHaveCount(0);
     });
 
     test('remove button removes effect', async ({ page }) => {
@@ -228,6 +228,54 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       // Tremolo should be gone
       await expect(page.getByRole('heading', { name: 'Tremolo' })).not.toBeVisible();
     });
+  });
+
+  test(
+    'the master chain keeps the focus after Add, Remove and Clear All',
+    { tag: '@accessibility' },
+    async ({ page }) => {
+      const select = page.getByRole('combobox', { name: 'Effect to add' });
+      const add = page.getByRole('button', { name: 'Add Effect' });
+      const removes = page.getByRole('button', { name: 'Remove', exact: true });
+      await expect(removes).toHaveCount(1);
+
+      await select.selectOption('Chorus');
+      await add.focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(2);
+      await expect(add).toHaveAttribute('aria-disabled', 'true');
+      await expect(add).toBeFocused();
+
+      // The last one: to the Remove before it.
+      await removes.last().focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(1);
+      await expect(removes).toBeFocused();
+
+      await page.getByRole('button', { name: 'Clear All' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(removes).toHaveCount(0);
+      await expect(select).toBeFocused();
+    }
+  );
+
+  test('a held Enter removes one effect of the master chain, and toggles Bypass once', async ({
+    page,
+  }) => {
+    const removes = page.getByRole('button', { name: 'Remove', exact: true });
+    const select = page.getByRole('combobox', { name: 'Effect to add' });
+    for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+      await select.selectOption(effect);
+      await page.getByRole('button', { name: 'Add Effect' }).click();
+      await expect(removes).toHaveCount(i + 2);
+    }
+    await page.getByRole('button', { name: 'Bypass Reverb' }).focus();
+    await holdEnter(page);
+    await expect(page.getByRole('button', { name: 'Enable Reverb' })).toBeFocused();
+
+    await removes.first().focus();
+    await holdEnter(page);
+    await expect(removes).toHaveCount(2);
   });
 
   test.describe('Signal Chain', () => {
@@ -263,6 +311,140 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       // FX buttons should show count (e.g., "FX 1")
       await expect(page.getByRole('button', { name: 'FX 1' }).first()).toBeVisible();
     });
+
+    test(
+      'the FX button opens a dialog: axe finds nothing, Escape closes only it, focus returns',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'Play', exact: true }).click();
+        const pause = page.getByRole('button', { name: 'Pause', exact: true });
+        await expect(pause).toBeVisible();
+
+        const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+        await fxButton.focus();
+        await page.keyboard.press('Enter');
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        await expect(dialog).toBeVisible();
+        await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+        const { violations } = await new AxeBuilder({ page }).analyze();
+        expect(violations.map(({ id, nodes }) => [id, nodes[0].html])).toEqual([]);
+
+        // Escape is also the page's Stop shortcut: a shortcut leaves it to an open dialog.
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(fxButton).toBeFocused();
+        await expect(pause).toBeVisible();
+      }
+    );
+
+    test('only a press and a release on the backdrop close the dialog', async ({ page }) => {
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const box = (await dialog.boundingBox())!;
+      const inside = { x: box.x + box.width / 2, y: box.y + 8 };
+      const backdrop = { x: box.x - 40, y: box.y + 40 };
+      const drag = async (from: typeof inside, to: typeof inside) => {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 3 });
+        await page.mouse.up();
+      };
+
+      await drag(backdrop, inside);
+      await expect(dialog).toBeVisible();
+      await drag(inside, backdrop);
+      await expect(dialog).toBeVisible();
+      await drag(backdrop, backdrop);
+      await expect(dialog).toHaveCount(0);
+    });
+
+    // A browser of its own: Playwright's headless Chromium hides scrollbars,
+    // and without one nothing can move sideways.
+    test('the page behind the dialog does not scroll or move', async ({ playwright, baseURL }) => {
+      const browser = await playwright.chromium.launch({
+        ignoreDefaultArgs: ['--hide-scrollbars'],
+      });
+      try {
+        const page = await browser.newPage();
+        await page.goto(`${baseURL}/examples/effects`);
+        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+        const scrollbarWidth = await page.evaluate(
+          () => window.innerWidth - document.documentElement.clientWidth
+        );
+        expect(scrollbarWidth).toBeGreaterThan(0);
+        const place = () =>
+          page.evaluate(() => [window.scrollY, document.body.getBoundingClientRect().width]);
+        const before = await place();
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const box = (await dialog.boundingBox())!;
+        const opened = await place();
+        expect(opened[1]).toBe(before[1]);
+        await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+        for (const x of [box.x - 40, box.x + 40]) {
+          await page.mouse.move(x, box.y + 20);
+          await page.mouse.wheel(0, 300);
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        expect(await place()).toEqual(opened);
+      } finally {
+        await browser.close();
+      }
+    });
+
+    // The focus moves to the next Remove, and a held key repeats there.
+    test('a held Enter removes one effect and closes the dialog once', async ({ page }) => {
+      const fxButton = page.getByRole('button', { name: 'FX 1' }).first();
+      await fxButton.click();
+      const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+      const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+      const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+      for (const [i, effect] of ['Chorus', 'Phaser'].entries()) {
+        await select.selectOption(effect);
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+        await expect(removes).toHaveCount(i + 2);
+      }
+
+      await removes.first().focus();
+      await holdEnter(page);
+      await expect(removes).toHaveCount(2);
+
+      await dialog.getByRole('button', { name: 'Close' }).focus();
+      await holdEnter(page);
+      await expect(dialog).toHaveCount(0);
+    });
+
+    // Focus on <body> would hand the next Space to Play/Pause behind the dialog.
+    test(
+      'the dialog keeps the focus after Add and Remove',
+      { tag: '@accessibility' },
+      async ({ page }) => {
+        await page.getByRole('button', { name: 'FX 1' }).first().click();
+        const dialog = page.getByRole('dialog', { name: 'Kick Effects' });
+        const select = dialog.getByRole('combobox', { name: 'Effect to add' });
+        const add = dialog.getByRole('button', { name: 'Add', exact: true });
+        const removes = dialog.getByRole('button', { name: 'Remove', exact: true });
+
+        await select.selectOption('Chorus');
+        await add.focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+        await expect(add).toHaveAttribute('aria-disabled', 'true');
+        await expect(add).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(2);
+
+        // To the Remove that takes its place, and with none left to the select.
+        await removes.first().focus();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(1);
+        await expect(removes).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(removes).toHaveCount(0);
+        await expect(select).toBeFocused();
+      }
+    );
 
     // `webaudio-provider:ready` fires once per provider mount (#812), so it
     // cannot count engine builds any more; that an added track builds no
@@ -351,18 +533,44 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
       const failure = 'Export failed: downloads are unavailable';
       await expect(statusLine).toHaveText(failure);
       await expect(statusLine).toBeVisible();
-      await expect(statusLine).toHaveAttribute('role', 'alert');
+      // Announced by the provider, once: not by the line as well.
+      await expect(statusLine).not.toHaveAttribute('role');
+      await expect(page.locator('[data-announcements] [aria-live="assertive"]')).toHaveText(
+        failure
+      );
       // The whole message is in the tooltip when the line cuts it off.
       await expect(statusLine).toHaveAttribute('title', failure);
       expect(await height(statusLine)).toBe(lineHeight);
       expect(await pageTop(dropZone)).toBe(dropZoneTop);
+
+      // The next export clears the message when it starts (#1037): the line
+      // empties before the same failure fills it again.
+      await statusLine.evaluate((line) => {
+        const texts: (string | null)[] = [];
+        new MutationObserver(() => texts.push(line.textContent)).observe(line, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        (window as unknown as { statusTexts: typeof texts }).statusTexts = texts;
+      });
+      await page.getByRole('button', { name: 'Export Mix', exact: true }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => (window as unknown as { statusTexts: string[] }).statusTexts)
+        )
+        .toEqual(['', failure]);
 
       // Another mode clears the message of the last one.
       await page.locator('select:has-text("Full Mix")').selectOption('All Tracks (ZIP)');
       await expect(statusLine).toHaveText('');
 
       await page.getByRole('button', { name: 'Export ZIP', exact: true }).click();
-      await expect(statusLine).toHaveText('ZIP export failed: downloads are unavailable');
+      // The ZIP is written first: the mix with its tail, for the length, then
+      // the four tracks (#1305).
+      await expect(statusLine).toHaveText('ZIP export failed: downloads are unavailable', {
+        timeout: 20_000,
+      });
       expect(await pageTop(dropZone)).toBe(dropZoneTop);
     });
 
@@ -399,17 +607,20 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         page.getByRole('button', { name: 'Export Track', exact: true }).click(),
       ]);
       const { channels, change } = changeOverATenthOfASecond(readFileSync(await download.path()));
-      expect(channels).toBe(1);
+      // Two channels of a mono file too (#942).
+      expect(channels).toBe(2);
       expect(change).toBeLessThan(0.001);
       expect(download.suggestedFilename()).toBe('track_steady.wav');
     });
 
     // Tone's Chorus, Tremolo, AutoPanner and AutoFilter have an LFO that runs
     // only after start(); never started, each is a fixed delay, gain, pan and
-    // filter (#820). A steady stereo sine, soloed, is exported through each
-    // on the master chain: the file has to change over time.
+    // filter (#820). A steady sine, soloed, is exported through each on the
+    // master chain: the file has to change over time. With a mono source too:
+    // the two sides of a tremolo add up to a steady level, so a file of one
+    // channel would not change at all (#942).
     test.describe('an LFO effect modulates in an exported WAV', () => {
-      test.beforeEach(async ({ page }) => {
+      async function soloSine(page: Page, buffer: Buffer) {
         // The page starts with a reverb on the master chain. Its tail is
         // noise that is still dying away in the measured second, so it goes.
         await expect(page.getByRole('heading', { name: 'Reverb', exact: true })).toBeVisible();
@@ -419,7 +630,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         await page.locator('input[type="file"]').setInputFiles({
           name: 'steady.wav',
           mimeType: 'audio/wav',
-          buffer: stereoSineWav(3),
+          buffer,
         });
         const rows = page.locator('[data-track-row]');
         await expect(rows).toHaveCount(5, { timeout: 10000 });
@@ -429,25 +640,35 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
         const solo = page.getByRole('button', { name: /^Solo, / }).nth(4);
         await solo.click();
         await expect(solo).toHaveAttribute('aria-pressed', 'true');
-      });
+      }
 
       test('control: without an effect the exported sine does not change over time', async ({
         page,
       }) => {
+        await soloSine(page, stereoSineWav(3));
         const { channels, change } = changeOverATenthOfASecond(await exportMix(page));
         expect(channels).toBe(2);
         expect(change).toBeLessThan(0.001);
       });
 
-      for (const name of ['Chorus', 'Tremolo', 'Auto Panner', 'Auto Filter']) {
-        test(name, async ({ page }) => {
+      const cases = [
+        ...['Chorus', 'Tremolo', 'Auto Panner', 'Auto Filter'].map((name) => ({
+          name,
+          title: name,
+          wav: stereoSineWav,
+        })),
+        { name: 'Tremolo', title: 'Tremolo, with a mono source', wav: sineWav },
+      ];
+      for (const { name, title, wav } of cases) {
+        test(title, async ({ page }) => {
+          await soloSine(page, wav(3));
           await page.locator('select').nth(1).selectOption(name);
           await page.getByRole('button', { name: 'Add Effect', exact: true }).click();
           await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 
           const { channels, change } = changeOverATenthOfASecond(await exportMix(page));
-          expect(channels).toBe(2);
           expect(change).toBeGreaterThan(0.01);
+          expect(channels).toBe(2);
         });
       }
     });
@@ -470,14 +691,14 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
     });
 
     test('can toggle loop mode', async ({ page }) => {
-      const loopButton = page.getByRole('button', { name: /Loop/ });
-      await expect(loopButton).toBeVisible();
+      const loopButton = page.getByRole('button', { name: 'Loop', exact: true });
+      await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
 
       // Click to enable loop
       await loopButton.click();
 
-      // Button text should change to indicate loop is on
-      await expect(page.getByRole('button', { name: /Loop On|Loop Off/ })).toBeVisible();
+      // The name stays, the state is aria-pressed.
+      await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
     });
   });
 

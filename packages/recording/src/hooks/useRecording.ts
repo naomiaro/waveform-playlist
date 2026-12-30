@@ -10,8 +10,15 @@ import {
   createAudioBuffer,
   appendPeaks,
   createValueSource,
+  needsResume,
+  microphoneRefusal,
+  fitTakePeaks,
+  generatePeaks,
+  generatedPeaksScale,
+  sampleLineZoom,
   type RecordingProgress,
 } from '@waveform-playlist/core';
+import type { RecordingTake } from '@waveform-playlist/engine';
 import { getGlobalContext } from '@waveform-playlist/playout';
 import { addRecordingWorkletModule } from '@waveform-playlist/worklets';
 
@@ -26,6 +33,33 @@ function emptyPeaks(bits: 8 | 16): Int8Array | Int16Array {
  */
 export type TakeEndedListener = (buffer: AudioBuffer | null) => void;
 
+/** What `useIntegratedRecording` adds to `useRecording`. */
+export interface TakeOwner {
+  onTakeEnded: TakeEndedListener;
+  /** The capture runs from here on, before `startRecording()` resolves. */
+  onTakeStarted: () => void;
+  /** The take ends by itself (an unplug, an unmount): it is being finished, and
+   *  captures nothing more. */
+  onTakeEnding: () => void;
+  /** The take ended with nothing to save, and why. Before it is handed over as `null`. */
+  onTakeLost: (error: Error) => void;
+  /** Audio of the running take has arrived, with every message, and when its
+   *  first sample was captured. */
+  onTakeAudio: (captureStart: ReturnType<RecordingTake['captureStart']>) => void;
+  /** The rate the view that draws the take counts samples at, and its zoom;
+   *  `null` when nothing says one. Asked with each message: both can change
+   *  during a take. */
+  viewSampleRate: () => number | null;
+  viewSamplesPerPixel: () => number | null;
+  /** Filled in here: makes a start that has not begun to capture build nothing
+   *  and resolve false, and a start made after it a new one, as an effect
+   *  cleanup does. */
+  cancelStartRef: { current: () => void };
+}
+
+/** The error of a take whose microphone went away: the take ends, and is kept up to there. */
+export const MICROPHONE_LOST = 'Microphone disconnected during recording';
+
 export function useRecording(
   stream: MediaStream | null,
   options: RecordingOptions = {}
@@ -34,20 +68,20 @@ export function useRecording(
 }
 
 /**
- * `useRecording`, plus a listener for a take that ends by itself. Internal:
- * `useIntegratedRecording` uses it to add such a take to its track (#822).
+ * `useRecording`, plus a listener for a take that ends by itself and a way to
+ * cancel a start. Internal: `useIntegratedRecording` uses it to add such a take
+ * to its track (#822) and to stop a take that is still starting (#1294).
  * The package exports `useRecording` only.
  */
 export function useRecordingWithTakeEnded(
   stream: MediaStream | null,
   options: RecordingOptions = {},
-  onTakeEnded?: TakeEndedListener
+  owner?: TakeOwner
 ): UseRecordingReturn {
   const { channelCount = 1, samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL, bits = 16 } = options;
 
   // State
   const [isRecording, setIsRecording] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
   const [audioBuffer, setAudioBuffer] = useState<AudioBuffer | null>(null);
   const [error, setError] = useState<Error | null>(null);
   // Elapsed time changes every animation frame and the per-channel preview
@@ -71,16 +105,12 @@ export function useRecordingWithTakeEnded(
   const animationFrameRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
   const isRecordingRef = useRef<boolean>(false);
-  const isPausedRef = useRef<boolean>(false);
   const audioTrackRef = useRef<MediaStreamTrack | null>(null);
   const onTrackEndedRef = useRef<(() => void) | null>(null);
-  const stopRecordingRef = useRef<(() => Promise<AudioBuffer | null>) | null>(null);
+  const endByItselfRef = useRef<() => void>(() => {});
   // Resolved when the worklet posts the final done message after a stop command.
   const stopAckResolveRef = useRef<(() => void) | null>(null);
-  // True from the start of stopRecording until it resolves. Distinct from
-  // isPausedRef (user explicitly paused) — both freeze the duration tick,
-  // but conflating them risks pauseRecording becoming a no-op while we're
-  // stopping, or vice versa.
+  // True from the start of stopRecording until it resolves.
   const isStoppingRef = useRef<boolean>(false);
   // In-flight stop result — re-entrant stopRecording calls await this
   // instead of running a second handshake.
@@ -94,40 +124,45 @@ export function useRecordingWithTakeEnded(
   // and build two capture pipelines feeding one chunk store. A start parked
   // from before a cleanup does not block one made after it: it returns false
   // at its epoch check, the last step before building anything (#947).
-  const startingEpochRef = useRef<number | null>(null);
+  const startingEpochRef = useRef<symbol | null>(null);
   // Set by the unmount cleanup so a startRecording continuation that was
   // parked on an await doesn't build an ownerless capture graph.
   const isUnmountedRef = useRef<boolean>(false);
-  // Counts the effect's cleanups. A startRecording that was parked on an await
+  // Replaced by each of the effect's cleanups. A startRecording that was parked on an await
   // across a cleanup and a new setup (Fast Refresh, an <Activity> hidden and
-  // shown) finds isUnmountedRef reset; the count tells it the cleanup ran, and
-  // with it the cleanup of whoever owns the stream, which stops it. Counted in
+  // shown) finds isUnmountedRef reset; the epoch tells it the cleanup ran, and
+  // with it the cleanup of whoever owns the stream, which stops it. Replaced in
   // the cleanup, not the setup: a start made on mount before this hook's
   // effect runs (a child's effect, any layout effect) belongs to this mount
   // (#947).
-  const mountEpochRef = useRef(0);
+  const mountEpochRef = useRef<symbol>(Symbol('mount'));
   // Elapsed seconds, and the preview peaks accumulated so far. Written by the
   // duration loop and the worklet handler; published together, at most once
   // per animation frame, by publishProgress.
   const durationRef = useRef<number>(0);
   // Read when a take ends by itself, which can be long after the render that
   // passed the listener.
-  const onTakeEndedRef = useRef(onTakeEnded);
-  onTakeEndedRef.current = onTakeEnded;
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
   const peaksRef = useRef<(Int8Array | Int16Array)[]>(progress.getSnapshot().peaks);
+  // `RecordingProgress.lineSamplesPerPixel` of those peaks.
+  const lineZoomRef = useRef<number | undefined>(undefined);
 
   const publishProgress = useCallback(() => {
     const current = progress.getSnapshot();
     if (current.duration === durationRef.current && current.peaks === peaksRef.current) return;
-    publishProgressValue({ duration: durationRef.current, peaks: peaksRef.current });
+    publishProgressValue({
+      duration: durationRef.current,
+      peaks: peaksRef.current,
+      ...(lineZoomRef.current && { lineSamplesPerPixel: lineZoomRef.current }),
+    });
   }, [progress, publishProgressValue]);
 
-  // Shared duration update loop — starts a rAF loop that updates duration
-  // from performance.now() and publishes the progress once per frame. Used by
-  // both startRecording and resumeRecording.
+  // Starts a rAF loop that updates the duration from performance.now() and
+  // publishes the progress once per frame.
   const startDurationLoop = useCallback(() => {
     const tick = () => {
-      if (isRecordingRef.current && !isPausedRef.current && !isStoppingRef.current) {
+      if (isRecordingRef.current && !isStoppingRef.current) {
         durationRef.current = (performance.now() - startTimeRef.current) / 1000;
         publishProgress();
         animationFrameRef.current = requestAnimationFrame(tick);
@@ -160,25 +195,14 @@ export function useRecordingWithTakeEnded(
 
   // Start recording. Resolves true when the capture pipeline started.
   const startRecording = useCallback(async (): Promise<boolean> => {
-    const refuseEndedStream = (message: string): boolean => {
-      if (stream?.getAudioTracks()[0]?.readyState !== 'ended') return false;
-      setError(new Error(message));
-      return true;
-    };
     if (isRecordingRef.current || startingEpochRef.current === mountEpochRef.current) return false;
-    if (!stream) {
-      setError(new Error('No microphone stream available'));
+    // useMicrophoneAccess clears a stream that has ended; one the app passes in
+    // itself can still be ended.
+    const refusal = microphoneRefusal(stream);
+    if (!stream || refusal) {
+      setError(refusal);
       return false;
     }
-    // An ended track delivers silence and fires no further event.
-    // useMicrophoneAccess clears such a stream; one the app passes in itself
-    // can still be ended. Refuse, in place of a silent take.
-    if (
-      refuseEndedStream(
-        'The microphone stream has ended (the device was disconnected or its permission revoked). Request microphone access again.'
-      )
-    )
-      return false;
     const mountEpoch = mountEpochRef.current;
     startingEpochRef.current = mountEpoch;
 
@@ -189,7 +213,7 @@ export function useRecordingWithTakeEnded(
       const context = getGlobalContext();
 
       // Resume AudioContext if suspended
-      if (context.state === 'suspended') {
+      if (needsResume(context)) {
         await context.resume();
       }
 
@@ -207,12 +231,11 @@ export function useRecordingWithTakeEnded(
       // microphone (a stopped track fires no `ended`), or it was unplugged
       // before the take's own listener exists. Refuse, in place of a take
       // that records silence and does not end by itself (#947).
-      if (
-        refuseEndedStream(
-          'The microphone changed or was disconnected while recording was starting. Start recording again.'
-        )
-      )
+      const lost = microphoneRefusal(stream, true);
+      if (lost) {
+        setError(lost);
         return false;
+      }
 
       // Create MediaStreamSource from Tone's context
       // Each hook creates its own source to avoid cross-context issues in Firefox
@@ -247,13 +270,21 @@ export function useRecordingWithTakeEnded(
       totalSamplesRef.current = 0;
       durationRef.current = 0;
       peaksRef.current = Array.from({ length: streamChannelCount }, () => emptyPeaks(bits));
+      lineZoomRef.current = undefined;
       publishProgress();
       setAudioBuffer(null);
 
+      // A zoom counts samples of the view, which can be at another
+      // rate than the take (an adapter on a context of its own).
+      const peaksRate = context.rawContext.sampleRate;
+      let peaksScale: number | null = null;
+      let cutPeaks = peaksRef.current;
+
       // Listen for audio data from worklet
       workletNode.port.onmessage = (event: MessageEvent) => {
-        const { channels, done } = event.data as {
+        const { channels, startTime, done } = event.data as {
           channels: Float32Array[];
+          startTime?: number | null;
           done?: boolean;
         };
 
@@ -280,21 +311,42 @@ export function useRecordingWithTakeEnded(
           // final clip (which is shorter due to latency compensation).
           // Chunks are already pushed above so no audio is lost.
           if (stopAckResolveRef.current === null) {
+            ownerRef.current?.onTakeAudio(
+              startTime == null ? null : { context: context.rawContext, time: startTime }
+            );
             // A new outer array per message (one entry per channel); the
             // duration loop publishes it on the next frame.
-            const previous = peaksRef.current;
-            peaksRef.current = channels.map((channel, ch) =>
-              appendPeaks(
-                previous[ch] ?? emptyPeaks(bits),
-                channel,
-                samplesPerPixel,
-                samplesProcessedBefore,
-                bits
-              )
+            const previous = cutPeaks;
+            const viewRate = ownerRef.current?.viewSampleRate() ?? peaksRate;
+            const viewZoom = ownerRef.current?.viewSamplesPerPixel() ?? samplesPerPixel;
+            const scale = generatedPeaksScale(viewZoom, viewRate, peaksRate);
+            // The view was zoomed, or its rate changed (an adapter swapped during
+            // the take): the peaks so far were cut for the old one.
+            const isRecut = peaksScale !== null && peaksScale !== scale;
+            peaksScale = scale;
+            cutPeaks = channels.map((channel, ch) =>
+              isRecut
+                ? generatePeaks(concatenateAudioData(recordedChunksRef.current[ch]), scale, bits)
+                : appendPeaks(
+                    previous[ch] ?? emptyPeaks(bits),
+                    channel,
+                    scale,
+                    samplesProcessedBefore,
+                    bits
+                  )
             );
-            // While paused the loop is not running; messages already queued
-            // when the pause was sent still belong in the preview.
-            if (isPausedRef.current) publishProgress();
+            const lineZoom = sampleLineZoom(scale, viewZoom, viewRate, peaksRate);
+            lineZoomRef.current = lineZoom;
+            // A line has a point for each sample: nothing to fit to the pixels.
+            peaksRef.current = lineZoom
+              ? cutPeaks
+              : fitTakePeaks(cutPeaks, {
+                  samples: totalSamplesRef.current,
+                  bits,
+                  samplesPerPixel: viewZoom,
+                  viewRate,
+                  peaksRate,
+                });
           }
         }
 
@@ -321,23 +373,24 @@ export function useRecordingWithTakeEnded(
           // Stop recording to clean up worklet, rAF loop, and UI state. The
           // take up to here is kept: it is in `audioBuffer`, and goes to the
           // listener.
-          const stopped = stopRecordingRef.current?.();
-          setError(new Error('Microphone disconnected during recording'));
-          stopped?.then((buffer) => onTakeEndedRef.current?.(buffer));
+          endByItselfRef.current();
+          setError(new Error(MICROPHONE_LOST));
         };
         onTrackEndedRef.current = onEnded;
         audioTrack.addEventListener('ended', onEnded);
       }
 
       isRecordingRef.current = true;
-      isPausedRef.current = false;
       setIsRecording(true);
-      setIsPaused(false);
       startTimeRef.current = performance.now();
       startDurationLoop();
+      // Last: it may stop the take.
+      ownerRef.current?.onTakeStarted();
       return true;
     } catch (err) {
       console.warn('[waveform-playlist] Failed to start recording:', String(err));
+      // One that a cleanup or a cancel made stale is nobody's any more.
+      if (mountEpoch !== mountEpochRef.current) return false;
       setError(err instanceof Error ? err : new Error('Failed to start recording'));
       return false;
     } finally {
@@ -391,6 +444,11 @@ export function useRecordingWithTakeEnded(
     }
     return createAudioBuffer(rawContext, channelData, rawContext.sampleRate, numChannels);
   }, [channelCount]);
+
+  const cancelStart = useCallback(() => {
+    mountEpochRef.current = Symbol('cancelled start');
+  }, []);
+  if (owner) owner.cancelStartRef.current = cancelStart;
 
   // The actual stop handshake — only ever invoked via stopRecording's
   // re-entrancy gate above.
@@ -470,7 +528,13 @@ export function useRecordingWithTakeEnded(
 
       // Create final AudioBuffer from accumulated per-channel chunks
       const buffer = buildTakeBuffer();
-      if (!buffer) return null;
+      if (!buffer) {
+        const nothing = new Error('No audio data captured');
+        // An error during the take says why: the microphone went away.
+        setError((known) => known ?? nothing);
+        ownerRef.current?.onTakeLost(nothing);
+        return null;
+      }
 
       setAudioBuffer(buffer);
       durationRef.current = buffer.duration;
@@ -479,141 +543,72 @@ export function useRecordingWithTakeEnded(
       return buffer;
     } catch (err) {
       console.warn('[waveform-playlist] Failed to stop recording:', String(err));
-      setError(err instanceof Error ? err : new Error('Failed to stop recording'));
+      const failure = err instanceof Error ? err : new Error('Failed to stop recording');
+      setError(failure);
+      ownerRef.current?.onTakeLost(failure);
       return null;
     } finally {
       // Always clear recording flags, even on failure — otherwise the UI gets
       // stuck in "recording" state if AudioBuffer creation throws.
       isRecordingRef.current = false;
-      isPausedRef.current = false;
       isStoppingRef.current = false;
       setIsRecording(false);
-      setIsPaused(false);
     }
   }, [buildTakeBuffer, publishProgress]);
-  stopRecordingRef.current = stopRecording;
   finishStopRecordingRef.current = finishStopRecording;
-  const buildTakeBufferRef = useRef(buildTakeBuffer);
-  buildTakeBufferRef.current = buildTakeBuffer;
-
-  // Pause recording — guards read refs, not state: a pause in the same tick
-  // as start/resume closes over stale state and silently no-ops while the
-  // worklet keeps capturing (only visible in the resulting buffer length).
-  const pauseRecording = useCallback(() => {
-    if (isRecordingRef.current && !isPausedRef.current && !isStoppingRef.current) {
-      workletNodeRef.current?.port.postMessage({ command: 'pause' });
-      if (animationFrameRef.current !== null) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
-      isPausedRef.current = true;
-      // The loop that publishes once per frame has just been cancelled: show
-      // what arrived since its last frame.
-      publishProgress();
-      setIsPaused(true);
-    }
-  }, [publishProgress]);
-
-  // Resume recording — same ref-based guards as pauseRecording.
-  const resumeRecording = useCallback(() => {
-    if (isRecordingRef.current && isPausedRef.current && !isStoppingRef.current) {
-      workletNodeRef.current?.port.postMessage({ command: 'resume' });
-      isPausedRef.current = false;
-      setIsPaused(false);
-      startTimeRef.current = performance.now() - durationRef.current * 1000;
-      startDurationLoop();
-    }
-  }, [startDurationLoop]);
+  // A take nobody called stopRecording() for ends as any other, and goes to the owner.
+  endByItselfRef.current = () => {
+    ownerRef.current?.onTakeEnding();
+    stopRecording()
+      .then((buffer) => ownerRef.current?.onTakeEnded(buffer))
+      .catch((err: unknown) => {
+        console.warn('[waveform-playlist] Failed to hand over the ended take:', String(err));
+      });
+  };
 
   // Cleanup on unmount — the capture refs are read in the cleanup, not copied
   // in the effect body. Copying refs in the body (project skill
   // `react-patterns`, "Copy Refs in useEffect Body") doesn't apply to [] deps —
   // these refs are null at mount and only set later during startRecording.
-  // The mount epoch is the exception: it is copied on purpose (below).
   useEffect(() => {
     // Reset on (re)mount — StrictMode dev remounts reuse the same hook
     // instance, so a flag left true by the probe-unmount's cleanup would
     // make startRecording abort forever.
     isUnmountedRef.current = false;
-    // The cleanup moves the epoch on from this value (a plain assignment).
-    const epoch = mountEpochRef.current;
     return () => {
       // Abort any startRecording continuation parked on an await — it must
       // not build the capture graph after unmount.
       isUnmountedRef.current = true;
-      mountEpochRef.current = epoch + 1;
-      // Remove mic-unplug listener
-      if (audioTrackRef.current && onTrackEndedRef.current) {
-        audioTrackRef.current.removeEventListener('ended', onTrackEndedRef.current);
-      }
-      if (workletNodeRef.current) {
-        workletNodeRef.current.port.postMessage({ command: 'stop' });
-        // Nothing the worklet still sends may reach `progress`: a subscriber
-        // can outlive this hook, and while paused a message publishes directly.
-        workletNodeRef.current.port.onmessage = null;
-
-        // Disconnect worklet from source
-        if (mediaStreamSourceRef.current) {
-          try {
-            mediaStreamSourceRef.current.disconnect(workletNodeRef.current);
-          } catch (err) {
-            console.warn('[waveform-playlist] Source disconnect during cleanup:', String(err));
-          }
-        }
-        try {
-          workletNodeRef.current.disconnect();
-        } catch (err) {
-          console.warn('[waveform-playlist] Worklet disconnect during cleanup:', String(err));
-        }
-      }
-      if (animationFrameRef.current !== null) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
-      }
-      // Don't close the global AudioContext - it's shared across the app
-
+      mountEpochRef.current = Symbol('mount');
       // The same cleanup runs for Fast Refresh and a hidden <Activity>, after
-      // which this hook lives on: the capture graph above is gone, so the take
-      // is over and the state has to say so (#822). A stop already in flight
-      // finishes by itself (its worklet no longer answers, so on its safety
-      // timeout) and delivers the take to its caller.
-      if (!isRecordingRef.current || isStoppingRef.current) return;
-      isRecordingRef.current = false;
-      isPausedRef.current = false;
-      workletNodeRef.current = null;
-      mediaStreamSourceRef.current = null;
-      audioTrackRef.current = null;
-      onTrackEndedRef.current = null;
-      // What was received so far is the take. The worklet's last partial
-      // flush and any message it had posted that was not delivered yet are
-      // not in it: a cleanup cannot wait for the stop handshake and its drain.
-      let buffer: AudioBuffer | null = null;
-      try {
-        buffer = buildTakeBufferRef.current();
-      } catch (err) {
-        console.warn('[waveform-playlist] Failed to keep the interrupted take:', String(err));
+      // which this hook lives on. The take ends (#822) as on a stop, with the
+      // audio the worklet has not delivered yet: the global AudioContext, which
+      // the app shares, goes on. One already being stopped shares that stop.
+      if (isRecordingRef.current) {
+        endByItselfRef.current();
+        return;
       }
-      setIsRecording(false);
-      setIsPaused(false);
-      if (buffer) setAudioBuffer(buffer);
+      // What a start that failed half-way left.
+      const node = workletNodeRef.current;
+      if (!node) return;
+      workletNodeRef.current = null;
+      node.port.postMessage({ command: 'stop' });
+      node.port.onmessage = null;
       try {
-        onTakeEndedRef.current?.(buffer);
+        mediaStreamSourceRef.current?.disconnect(node);
+        node.disconnect();
       } catch (err) {
-        // A throw must not leave an effect cleanup.
-        console.warn('[waveform-playlist] Failed to hand over the interrupted take:', String(err));
+        console.warn('[waveform-playlist] Worklet disconnect during cleanup:', String(err));
       }
     };
   }, []);
 
   return {
     isRecording,
-    isPaused,
     progress,
     audioBuffer,
     startRecording,
     stopRecording,
-    pauseRecording,
-    resumeRecording,
     error,
   };
 }

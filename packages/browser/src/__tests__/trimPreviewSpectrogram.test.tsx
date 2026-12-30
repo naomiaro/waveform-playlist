@@ -14,7 +14,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { giveScrollAreasAWidth } from './helpers/scrollAreaWidth';
 import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React, { startTransition, useState } from 'react';
-import type { ClipTrack, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, SpectrogramCanvasRegistration } from '@waveform-playlist/core';
 
 const captured = vi.hoisted(() => ({
   dnd: {} as Record<string, unknown>,
@@ -23,6 +23,7 @@ const captured = vi.hoisted(() => ({
     offsetSamples: number | undefined;
     durationSamples: number | undefined;
   }>,
+  undrawn: [] as Array<() => void>,
 }));
 
 vi.mock('@dnd-kit/react', async (importOriginal) => {
@@ -70,6 +71,7 @@ const INTEGRATION: SpectrogramIntegration = {
       offsetSamples: reg.offsetSamples,
       durationSamples: reg.durationSamples,
     });
+    captured.undrawn.push(reg.onDrawn!);
   },
   unregisterSpectrogramCanvas: () => {},
   getColorMap: () => new Uint8Array(256 * 3),
@@ -117,8 +119,15 @@ async function mount() {
   await waitFor(() =>
     expect(new Set(captured.registered.map((r) => r.clipId))).toEqual(new Set(['a', 'b', 'c']))
   );
-  await act(async () => {});
+  await drawn();
 }
+
+/** Every canvas registered so far is drawn and on the screen: the next part can be registered. */
+const drawn = () =>
+  act(async () => {
+    captured.undrawn.splice(0).forEach((report) => report());
+    for (let i = 0; i < 3; i++) await new Promise((next) => requestAnimationFrame(next));
+  });
 
 type HandlerName = 'onDragStart' | 'onDragMove' | 'onDragEnd';
 
@@ -143,6 +152,7 @@ const COMMITTED_B = { offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE }
 beforeEach(() => {
   (HTMLCanvasElement.prototype as unknown as Prototype).transferControlToOffscreen = () => ({});
   captured.registered = [];
+  captured.undrawn = [];
 });
 
 // jsdom lays nothing out: the scroll area gets the width the viewport starts from.
@@ -172,6 +182,7 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
             ? { offsetSamples: SAMPLE_RATE + dx * SPP, durationSamples: SAMPLE_RATE - dx * SPP }
             : { offsetSamples: SAMPLE_RATE, durationSamples: SAMPLE_RATE + dx * SPP };
         expect(rangesOf('b')).toEqual([previewed]);
+        await drawn();
       }
     }
   );
@@ -188,7 +199,9 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     initialTracks = () =>
       spectrogramTracks().map((track) => ({
         ...track,
-        clips: track.clips.map((clip) => (clip.id === 'a' ? { ...clip, audioBuffer } : clip)),
+        clips: track.clips.map((clip) =>
+          clip.id === 'a' ? { ...(clip as AudioClip), audioBuffer } : clip
+        ),
       }));
     try {
       await mount();
@@ -206,6 +219,7 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     await mount();
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(30));
+    await drawn();
     captured.registered = [];
 
     dispatch('onDragEnd', trimEvent(30, 'left', { canceled: true }));
@@ -217,6 +231,7 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     await mount();
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(30));
+    await drawn();
     captured.registered = [];
 
     dispatch('onDragEnd', trimEvent(30));
@@ -229,6 +244,7 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     await mount();
     dispatch('onDragStart', trimEvent(0));
     dispatch('onDragMove', trimEvent(10));
+    await drawn();
     captured.registered = [];
 
     dispatch('onDragMove', trimEvent(20));

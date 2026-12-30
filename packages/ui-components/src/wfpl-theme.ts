@@ -71,6 +71,22 @@ export interface WaveformTheme {
   selectedWaveFillColor: WaveformColor;
   selectedTrackControlsBackground: string;
   selectedTrackBackground: string;
+  /**
+   * The mark of the selected track: a bar at the start of its controls and a
+   * line above and below the whole track. Default: `defaultTheme`'s dark blue.
+   * Keep it 3:1 against `selectedTrackControlsBackground`,
+   * `selectedTrackBackground`, `selectedWaveOutlineColor`,
+   * `selectedWaveFillColor`, `selectedClipHeaderBackgroundColor` and
+   * `pianoRollSelectedBackgroundColor`: it is drawn over them.
+   * `transparent` turns the mark off, except in forced colours.
+   */
+  selectedTrackIndicatorColor?: string;
+  /**
+   * The mark of the selected clip, a line around it. Default:
+   * `selectedTrackIndicatorColor`; the same pairs hold. `transparent` turns the
+   * mark off, except in forced colours.
+   */
+  selectedClipIndicatorColor?: string;
 
   // Timeline grid (every key optional; `transparent` turns that part off)
   /** Major grid lines (bars, or the major unit of the time grid). */
@@ -93,6 +109,12 @@ export interface WaveformTheme {
 
   // Playback UI colors
   playheadColor: string;
+  /**
+   * The 1 px edge on each side of the playhead line, which keeps it visible on
+   * a waveform of its own brightness. Unset or empty: black or white,
+   * whichever contrasts more with `playheadColor`. `transparent` turns it off.
+   */
+  playheadEdgeColor?: string;
   selectionColor: string;
 
   // Loop region colors (Audacity-style loop markers)
@@ -108,14 +130,34 @@ export interface WaveformTheme {
   // Selected clip header colors
   selectedClipHeaderBackgroundColor: string;
 
-  // Fade overlay colors
+  /** The see-through fill over a clip's faded part (`<WaveformFades />`), above its fade curve. */
   fadeOverlayColor: string;
+  /**
+   * The 1 px line along a clip's fade curve (`<WaveformFades />`). Pick a
+   * colour 3:1 against what a clip draws below the curve (the waveform, the
+   * played part, the piano roll). Optional; missing or empty, it is the
+   * theme's `clipBoundaryColor`, whose built-in values are held to that.
+   */
+  fadeCurveColor?: string;
+
+  /**
+   * A clip's trim handles: a line of this colour on the clip's edge, 2 px
+   * under the pointer and 4 px while dragged (core's
+   * `CLIP_BOUNDARY_LINE_WIDTH` and `CLIP_BOUNDARY_DRAG_LINE_WIDTH`), with
+   * nothing drawn beside it. Pick a colour 3:1 against everything a clip
+   * draws under it: both waveform colours, the selected ones, the played
+   * part, the clip header and the piano roll. A dark theme sets it: the
+   * fallback is `defaultTheme`'s black. Optional; missing or empty, it is
+   * `defaultTheme`'s.
+   */
+  clipBoundaryColor?: string;
 
   // UI component colors
   /** The background of the annotation text box, under its `textColor` and `textColorMuted` text, and the hover text of an unpressed track-control button (Mute, Solo), drawn on a `textColor` fill. Keep it opaque. */
   backgroundColor: string;
   surfaceColor: string;
   borderColor: string;
+  /** Text, and the focus ring of a control: at least 4.5:1 against the page, the track controls and the other backgrounds here. */
   textColor: string;
   textColorMuted: string;
 
@@ -124,16 +166,35 @@ export interface WaveformTheme {
   inputBorder: string;
   inputText: string;
   inputPlaceholder: string;
+  /**
+   * The border of a focused text input or select, and the checkboxes' `accent-color`.
+   * The focus ring of a control is in `textColor`.
+   */
   inputFocusBorder: string;
 
   // Button colors
+  /** The fill of a button. In a toggle that is off (`LoopButton`), the colour of its word and frame: a plain colour, not a gradient. */
   buttonBackground: string;
+  /** The word of a button. In a toggle that is off, its background. */
   buttonText: string;
   buttonBorder: string;
   buttonHoverBackground: string;
 
+  // Track-control buttons (each optional, so a complete theme object written
+  // before the key existed still type-checks; without it, `defaultTheme`'s)
+  /** The fill and border of a pressed Mute button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  muteButtonColor?: string;
+  /** The fill and border of a pressed Solo button, kept under the pointer. At least 3:1 against the track controls' backgrounds. */
+  soloButtonColor?: string;
+  /** The word on a pressed Mute or Solo fill: at least 4.5:1 on both. */
+  pressedButtonTextColor?: string;
+  /** The remove-track button's glyph under the pointer (at rest it is `textColorMuted`). */
+  removeButtonHoverColor?: string;
+
   // Slider colors
+  /** A slider's track: 3:1 or more against the track controls (`surfaceColor`, `selectedTrackControlsBackground`) and `inputBackground`. */
   sliderTrackColor: string;
+  /** A slider's thumb, ringed with `inputBackground`: 3:1 or more against that ring. */
   sliderThumbColor: string;
 
   // Annotation colors
@@ -147,8 +208,8 @@ export interface WaveformTheme {
   annotationResizeHandleActiveColor: string;
   annotationTextItemHoverBackground: string;
   /**
-   * The active row of the annotation list (its edge, tint and glow) and the
-   * list's focus rings. Optional, so a complete theme object written before
+   * The active row of the annotation list (its edge, tint and glow).
+   * Optional, so a complete theme object written before
    * the key existed still type-checks; without it the colour is `#ff9800`.
    */
   annotationTextItemActiveColor?: string;
@@ -169,8 +230,14 @@ export interface WaveformTheme {
 
   // Piano roll colors (MIDI visualization)
   pianoRollNoteColor: string;
-  pianoRollSelectedNoteColor: string;
   pianoRollBackgroundColor: string;
+  /**
+   * The background of a MIDI clip on the selected track, and of the row beside
+   * it. Default: `defaultTheme`'s light blue. Keep `pianoRollNoteColor` 3:1
+   * against it, as against `pianoRollBackgroundColor`: the notes keep their
+   * colour when the track is selected.
+   */
+  pianoRollSelectedBackgroundColor?: string;
 
   /**
    * Background behind a spectrogram. Optional so that a complete theme
@@ -180,7 +247,7 @@ export interface WaveformTheme {
   spectrogramBackgroundColor?: string;
 
   /**
-   * Opacity (0 to 1) of the body of a clip whose audio is still loading
+   * Opacity (0 to 1) of the body of a clip whose audio or notes are still loading
    * (`Clip` with `isPlaceholder`); its header keeps full opacity. Optional so
    * that a complete theme object written before the key existed still
    * type-checks; without it, or with a value that is not a number from 0 to
@@ -202,9 +269,11 @@ export const defaultTheme: WaveformTheme = {
   waveProgressColor: 'rgba(0, 0, 0, 0.10)', // Subtle dark overlay for light mode
 
   selectedWaveOutlineColor: '#ffffff',
-  selectedWaveFillColor: '#00b4d8', // Selected: brighter cyan
+  selectedWaveFillColor: '#00a1c1', // Selected: brighter cyan, 3:1 on the white outline
   selectedTrackControlsBackground: '#d9e9ff', // Light blue background for selected track controls
   selectedTrackBackground: '#e8f0fe', // Light blue tint for selected track waveform area
+  // 3:1 against the selected track's controls, row, waveform and piano roll
+  selectedTrackIndicatorColor: '#00357a',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.14)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.07)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.03)',
@@ -223,6 +292,11 @@ export const defaultTheme: WaveformTheme = {
 
   // Fade overlay colors
   fadeOverlayColor: 'rgba(0, 0, 0, 0.4)', // Semi-transparent overlay for fade regions
+
+  // Trim handle line: 21:1 on the outline; 3.14:1 or more on everything else
+  // a clip draws (the played fill 3.76, a note 3.14, the fill
+  // 4.47, the headers 14.29 or more)
+  clipBoundaryColor: '#000000',
 
   // UI component colors
   backgroundColor: '#ffffff',
@@ -245,9 +319,17 @@ export const defaultTheme: WaveformTheme = {
   buttonBorder: '#005bb5',
   buttonHoverBackground: '#005bb5',
 
+  // Pressed Mute and Solo: white text 4.5:1 on each fill, the fills 3.6:1 or
+  // more against the track controls' backgrounds
+  muteButtonColor: '#dc3545',
+  soloButtonColor: '#128293',
+  pressedButtonTextColor: '#ffffff',
+  removeButtonHoverColor: '#dc3545',
+
   // Slider colors
-  sliderTrackColor: '#ddd',
-  // Dark goldenrod: 3:1 on the track, the focused track and the selected row
+  sliderTrackColor: '#767676',
+  // Dark goldenrod, ringed with inputBackground: 4.95:1 against the ring.
+  // The track is 3:1 against the controls, selected or not, and the ring.
   sliderThumbColor: '#946800',
 
   // Annotation colors
@@ -262,10 +344,12 @@ export const defaultTheme: WaveformTheme = {
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
   annotationTextItemActiveColor: '#ff9800',
 
-  // Piano roll colors
-  pianoRollNoteColor: '#2a7070',
-  pianoRollSelectedNoteColor: '#3d9e9e',
-  pianoRollBackgroundColor: '#1a1a2e',
+  // Piano roll colors: dark notes on a light background, so the trim handle
+  // line is 3:1 against the background and the notes. The notes keep one colour,
+  // 6.1:1 against the background and 4.8:1 against the selected one
+  pianoRollNoteColor: '#276565',
+  pianoRollBackgroundColor: '#f4f4f8',
+  pianoRollSelectedBackgroundColor: '#c2dcff',
   spectrogramBackgroundColor: '#000',
 
   // Spacing and sizing
@@ -278,15 +362,18 @@ export const defaultTheme: WaveformTheme = {
 export const darkTheme: WaveformTheme = {
   // Inverted mode: waveOutlineColor = background, waveFillColor = bars
   waveformDrawMode: 'inverted',
-  // Dark bars on warm amber background
-  waveOutlineColor: '#c49a6c', // Solid warm amber for background
-  waveFillColor: '#1a1612', // Very dark warm brown for bars
-  waveProgressColor: 'rgba(100, 70, 40, 0.6)', // Warm brown progress overlay
-  // Selected: slightly lighter bars on brighter amber background
-  selectedWaveFillColor: '#241c14', // Slightly lighter warm brown bars when selected
-  selectedWaveOutlineColor: '#e8c090', // Brighter amber background when selected
+  // Black bars in the glow of an incandescent bulb, far enough apart that the
+  // trim handle's burnt-orange line (clipBoundaryColor) is 3:1 against both
+  waveOutlineColor: '#ffb15e', // Tungsten amber for background
+  waveFillColor: '#000000', // Black bars
+  waveProgressColor: 'rgba(100, 70, 40, 0.4)', // Warm brown progress overlay
+  // Selected: the same bars in a brighter glow
+  selectedWaveFillColor: '#000000',
+  selectedWaveOutlineColor: '#ffdca8', // Brighter amber background when selected
   selectedTrackControlsBackground: '#2a2218', // Dark warm brown for selected track controls
-  selectedTrackBackground: '#e8c090', // Amber for selected track waveform area (matches selected clip)
+  selectedTrackBackground: '#ffdca8', // Selected track waveform area (matches selected clip)
+  // 3:1 against the selected track's controls, row, waveform and piano roll
+  selectedTrackIndicatorColor: '#c4530f',
   gridMajorLineColor: 'rgba(0, 0, 0, 0.24)',
   gridMinorLineColor: 'rgba(0, 0, 0, 0.12)',
   gridHighlightColor: 'rgba(0, 0, 0, 0.05)',
@@ -297,14 +384,18 @@ export const darkTheme: WaveformTheme = {
   selectionColor: 'rgba(60, 140, 58, 0.6)', // Darker Ampelmännchen green selection - visible on dark backgrounds
   loopRegionColor: 'rgba(96, 165, 250, 0.35)', // Light blue - distinct from green selection
   loopMarkerColor: '#60a5fa', // Light blue marker triangles
-  clipHeaderBackgroundColor: 'rgba(20, 16, 12, 0.85)', // Dark background for clip headers
+  clipHeaderBackgroundColor: '#14100c', // Dark background for clip headers
   clipHeaderBorderColor: 'rgba(200, 160, 120, 0.25)',
   clipHeaderTextColor: '#d8c0a8', // Warm amber text
   clipHeaderFontFamily: 'inherit',
-  selectedClipHeaderBackgroundColor: '#3a2c20', // Darker warm brown for selected clip headers
+  selectedClipHeaderBackgroundColor: '#24180e', // Darker warm brown for selected clip headers
 
   // Fade overlay colors
   fadeOverlayColor: 'rgba(200, 100, 80, 0.5)', // Warm red-orange overlay visible on dark backgrounds
+
+  // Trim handle line, burnt orange: 3.0:1 or more on the amber, the bars
+  // (played or not), the headers and the piano roll
+  clipBoundaryColor: '#b44709',
 
   // UI component colors
   backgroundColor: '#1e1e1e',
@@ -326,8 +417,15 @@ export const darkTheme: WaveformTheme = {
   buttonBorder: '#52b84e',
   buttonHoverBackground: '#78d074',
 
+  // Pressed Mute and Solo, as <daw-editor>'s: dark text 6.5:1 or more on
+  // each fill, the fills 4.5:1 or more against the track controls' backgrounds
+  muteButtonColor: '#d08070',
+  soloButtonColor: '#63c75f',
+  pressedButtonTextColor: '#0a0a0f',
+  removeButtonHoverColor: '#d08070',
+
   // Slider colors
-  sliderTrackColor: '#555',
+  sliderTrackColor: '#808080',
   sliderThumbColor: '#f0c040', // brighter goldenrod for dark mode
 
   // Annotation colors (dark mode - warm amber theme)
@@ -343,9 +441,9 @@ export const darkTheme: WaveformTheme = {
   annotationTextItemActiveColor: '#ff9800',
 
   // Piano roll colors
-  pianoRollNoteColor: '#c49a6c',
-  pianoRollSelectedNoteColor: '#e8c090',
+  pianoRollNoteColor: '#ffb15e',
   pianoRollBackgroundColor: '#0d0d14',
+  pianoRollSelectedBackgroundColor: '#2b1a08', // Dark amber: the trim handle line keeps 3:1
   spectrogramBackgroundColor: '#000',
 
   // Spacing and sizing

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import { Channel } from '../components/Channel';
 
 // #662: a clip's waveform is drawn from source audio, so a clip at +17 dB
@@ -88,7 +89,7 @@ describe('Channel gain', () => {
 });
 
 // #1161: a Channel given no waveHeight, barWidth or barGap draws with core's
-// defaults (80, 1, 0), the ones both editors use.
+// defaults (100, 1, 0), the ones both editors use.
 describe('Channel defaults', () => {
   let mockCtx: ReturnType<typeof createMockCtx>;
 
@@ -104,15 +105,15 @@ describe('Channel defaults', () => {
     vi.restoreAllMocks();
   });
 
-  it('is 80 px high and steps one pixel from bar to bar', () => {
+  it('is as high as the default and steps one pixel from bar to bar', () => {
     const { container } = render(
       <Channel index={0} data={PEAKS} bits={8} length={2} drawMode="normal" />
     );
     const canvas = container.querySelector('canvas') as HTMLCanvasElement;
-    expect(canvas.height).toBe(80);
+    expect(canvas.height).toBe(DEFAULT_WAVE_HEIGHT);
     expect(mockCtx.fillRect.mock.calls).toEqual([
-      [0, 30, 1, 20],
-      [1, 30, 1, 20],
+      [0, DEFAULT_WAVE_HEIGHT * 0.375, 1, DEFAULT_WAVE_HEIGHT * 0.25],
+      [1, DEFAULT_WAVE_HEIGHT * 0.375, 1, DEFAULT_WAVE_HEIGHT * 0.25],
     ]);
   });
 });

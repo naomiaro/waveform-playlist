@@ -77,3 +77,14 @@ export const Interactive: Story = {
     );
   },
 };
+
+/** Type a text that is not a time and press Enter to see the message. */
+export const OwnMessage: Story = {
+  args: {
+    id: 'time-input',
+    label: 'Time Input',
+    value: 90.5,
+    format: 'hh:mm:ss.uuu',
+    notATime: 'Keine Zeitangabe. Zum Beispiel 00:01:23.500',
+  },
+};

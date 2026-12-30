@@ -22,7 +22,8 @@ const editorControls = {
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => contextValue,
-  useZoom: () => contextValue,
+  useTimelineAxis: () =>
+    evenTime(contextValue.samplesPerPixel as number, contextValue.sampleRate as number),
   useTimeline: () => contextValue,
   useEditorControls: () => editorControls,
   // The arrangement the handlers edit (#812): a fake that hands out `tracks`.
@@ -49,6 +50,8 @@ import type { KeyboardShortcut } from '@waveform-playlist/core';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
+import { MUSICAL_TIME } from './helpers/tempo';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();
@@ -91,10 +94,11 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
   const fake = {
     tracks: initial,
     getTracks: () => fake.tracks,
+    musicalTime: MUSICAL_TIME,
     // An open trim follows changes of the tracks (#859); none are announced here.
     subscribe: () => () => {},
     // Allows every delta: the track's own constraints decide.
-    constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, delta: number) => delta),
+    constrainTrimDelta: vi.fn((_c: string, _b: string, delta: number) => delta),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
   };
@@ -226,7 +230,7 @@ describe('useClipDragHandlers', () => {
     act(() => handlers.onDragMove(trimEvent(10)));
     act(() => handlers.onDragEnd(trimEvent(10)));
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', 10_000 / SAMPLE_RATE);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', 10_000 / SAMPLE_RATE);
     expect(preview()).toBeNull();
 
     act(() => handlers.onDragStart(trimEvent(0)));
@@ -267,12 +271,11 @@ describe('ClipInteractionProvider', () => {
 
     // The collision modifier still sees the current tracks: the arrangement's,
     // loading clips included (#859).
-    const descriptor = (dndProps.modifiers as Array<{ options?: { tracks: unknown } }>).find(
+    const descriptor = (dndProps.modifiers as Array<{ options?: { arrangement: unknown } }>).find(
       (entry) => (entry as { plugin?: unknown }).plugin === ClipCollisionModifier
     );
-    const tracksOption = descriptor?.options?.tracks;
-    expect(typeof tracksOption).toBe('function');
-    expect((tracksOption as () => ClipTrack[])()).toBe(nextTracks);
+    expect(descriptor?.options?.arrangement).toBe(arrangement);
+    expect(arrangement.getTracks()).toBe(nextTracks);
   });
 });
 

@@ -6,16 +6,40 @@
  * an array or a Map it has replaced, so a reference is a snapshot.
  */
 
-import type { ArrangementTrack } from '@waveform-playlist/core';
+import { isSameTrackView } from '@waveform-playlist/core';
+import type { ArrangementTrack, ClipId, MusicalTime, TrackId } from '@waveform-playlist/core';
 import { decidePanLaws, sameMixerValues, seedMixer, setMixerValues, withoutEntry } from './mixer';
 import type { Mixer, TrackMixerValues } from './mixer';
 
 export type Tracks = readonly ArrangementTrack[];
 
+/** The tempos and time signatures an undo step has set: those before it, and its own. */
+export interface TimeChange {
+  readonly from: MusicalTime;
+  readonly to: MusicalTime;
+}
+
 /** The tracks and the mix from one moment: an undo or redo step, a transaction's base. */
 export interface SavedState {
   readonly tracks: Tracks;
   readonly mixer: Mixer;
+  /**
+   * On an undo or redo step: the track that the edit between it and the state
+   * next to it moved. When two neighbours changed places, only this says which
+   * of them was moved.
+   */
+  readonly moved?: TrackId;
+  /**
+   * How many times a tempo had moved clips when the state was saved. On an
+   * undo or redo step it is that of the edit, as `moved` is: another count
+   * than the current one says that the edit was made at another tempo.
+   */
+  readonly tempoMoves?: number;
+  /**
+   * On an undo or redo step: the tempos the edit set, when it set any. The
+   * clips of every saved state are at the tempo of now, so this alone says it.
+   */
+  readonly time?: TimeChange;
 }
 
 export interface History {
@@ -31,6 +55,23 @@ export const EMPTY_HISTORY: History = { undo: [], redo: [] };
 export interface TransactionBase {
   readonly state: SavedState;
   readonly changed: boolean;
+  /** The track the newest reorder inside it moved. */
+  readonly moved?: TrackId;
+  /**
+   * The tracks the purges made while it was open took a clip from: the
+   * commit does not count a law on one of them that holds no clips
+   * (`sameStateByContent`), as the purge itself does not.
+   */
+  readonly lawFree?: ReadonlySet<string>;
+  /** The tempos that were set inside it as a part of its step. */
+  readonly time?: TimeChange;
+}
+
+/** The base with these tracks added to its `lawFree`; the same object when it has them all. */
+export function withLawFree(base: TransactionBase, lawFree: ReadonlySet<string>): TransactionBase {
+  const held = base.lawFree;
+  if ([...lawFree].every((id) => held?.has(id))) return base;
+  return { ...base, lawFree: new Set([...(held ?? []), ...lawFree]) };
 }
 
 /** Record `state` as the state to return to. Clears redo; keeps at most `limit` steps. */
@@ -38,6 +79,17 @@ export function pushStep(history: History, state: SavedState, limit: number): Hi
   const undo = [...history.undo, state];
   return { undo: undo.length > limit ? undo.slice(undo.length - limit) : undo, redo: [] };
 }
+
+/** `state` as the step on the other side of the edit that `step` was saved for. */
+const asStep = (state: SavedState, { moved, tempoMoves, time }: SavedState): SavedState => {
+  if (moved === undefined && time === undefined && tempoMoves === state.tempoMoves) return state;
+  return {
+    ...state,
+    tempoMoves,
+    ...(moved === undefined ? {} : { moved }),
+    ...(time === undefined ? {} : { time }),
+  };
+};
 
 /** Step back. `current` becomes the state to redo. Null when there is nothing to undo. */
 export function undoStep(
@@ -47,7 +99,10 @@ export function undoStep(
   if (history.undo.length === 0) return null;
   const state = history.undo[history.undo.length - 1];
   return {
-    history: { undo: history.undo.slice(0, -1), redo: [...history.redo, current] },
+    history: {
+      undo: history.undo.slice(0, -1),
+      redo: [...history.redo, asStep(current, state)],
+    },
     state,
   };
 }
@@ -60,7 +115,10 @@ export function redoStep(
   if (history.redo.length === 0) return null;
   const state = history.redo[history.redo.length - 1];
   return {
-    history: { undo: [...history.undo, current], redo: history.redo.slice(0, -1) },
+    history: {
+      undo: [...history.undo, asStep(current, state)],
+      redo: history.redo.slice(0, -1),
+    },
     state,
   };
 }
@@ -75,6 +133,15 @@ export function withStateTracks(state: SavedState, tracks: Tracks): SavedState {
   return tracks === state.tracks ? state : { ...state, tracks };
 }
 
+/** The steps without the tempos `isGone` picks; the same `history` when it picks none. */
+export function withoutTimes(history: History, isGone: (time: TimeChange) => boolean): History {
+  const picks = ({ time }: SavedState) => time !== undefined && isGone(time);
+  if (![...history.undo, ...history.redo].some(picks)) return history;
+  return mapHistoryStates(history, (state) =>
+    picks(state) ? { ...state, time: undefined } : state
+  );
+}
+
 /** Every step with its tracks passed through `map` (the mixes are kept). */
 export function mapHistoryTracks(history: History, map: (tracks: Tracks) => Tracks): History {
   const each = (state: SavedState) => withStateTracks(state, map(state.tracks));
@@ -82,20 +149,10 @@ export function mapHistoryTracks(history: History, map: (tracks: Tracks) => Trac
 }
 
 /** `tracks` without the track of that id; the same array when it holds no such track. */
-export function withoutTrack(tracks: Tracks, trackId: string): Tracks {
+export function withoutTrack(tracks: Tracks, trackId: TrackId): Tracks {
   return tracks.some((track) => track.id === trackId)
     ? tracks.filter((track) => track.id !== trackId)
     : tracks;
-}
-
-/** The same tracks, as the same objects, in the same order. */
-export function sameTracks(a: Tracks, b: Tracks): boolean {
-  return a === b || (a.length === b.length && a.every((track, i) => track === b[i]));
-}
-
-/** The same tracks (as objects) and the same mix (by value). */
-export function sameState(a: SavedState, b: SavedState): boolean {
-  return a === b || (sameTracks(a.tracks, b.tracks) && sameMixerValues(a.mixer, b.mixer));
 }
 
 /**
@@ -103,7 +160,7 @@ export function sameState(a: SavedState, b: SavedState): boolean {
  * entry out of its mix. A state that never held the track is the same
  * object; states that shared a Map go on sharing one.
  */
-export function stateWithoutTrack(trackId: string): (state: SavedState) => SavedState {
+export function stateWithoutTrack(trackId: TrackId): (state: SavedState) => SavedState {
   const mixers = new Map<Mixer, Mixer>();
   const mixerWithout = (mixer: Mixer): Mixer => {
     const known = mixers.get(mixer);
@@ -115,22 +172,75 @@ export function stateWithoutTrack(trackId: string): (state: SavedState) => Saved
   return (state) => {
     const tracks = withoutTrack(state.tracks, trackId);
     const mixer = mixerWithout(state.mixer);
-    return tracks === state.tracks && mixer === state.mixer ? state : { tracks, mixer };
+    return tracks === state.tracks && mixer === state.mixer ? state : { ...state, tracks, mixer };
   };
+}
+
+function sameMixerAsideFromLaws(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string>
+): boolean {
+  if (lawFree.size === 0) return sameMixerValues(a.mixer, b.mixer);
+  // "Holds no clips", which is stricter than "holds no audio": a loading
+  // clip counts, and so does a MIDI clip. A MIDI track's law pans nothing
+  // (its pan stage is always mono), but a MIDI track can carry a decided law
+  // (an audio track turned into a MIDI one keeps it): a step that differs by
+  // it on a track with clips stays.
+  const holdsNoClips = (id: string) => a.tracks.find((t) => t.id === id)?.clips.length === 0;
+  return sameMixerValues(a.mixer, b.mixer, (id) => lawFree.has(id) && holdsNoClips(id));
+}
+
+/**
+ * The same tracks by content (the same tracks in the same order, each with the
+ * same fields, and clips with the same fields in the same order; the order of
+ * a record's keys does not count) and the same mix, except the pan law
+ * of a track named in `lawFree` that holds no clips (maintainer, 2026-12-14:
+ * a law with no audio to pan changes nothing a listener hears, and the purge
+ * of a clip leaves its law behind). Nested values (fades, MIDI notes, peaks)
+ * are compared by object, so two states it calls the same are the same.
+ * Used at a transaction's commit and between neighbouring steps
+ * (`dropRepeats`), so edits that cancel out leave no undo step even when a
+ * track or clip was recreated as an equal object (#1242).
+ */
+export function sameStateByContent(
+  a: SavedState,
+  b: SavedState,
+  lawFree: ReadonlySet<string>
+): boolean {
+  if (a === b) return true;
+  if (!sameTracksByContent(a.tracks, b.tracks)) return false;
+  return sameMixerAsideFromLaws(a, b, lawFree);
 }
 
 /**
  * Drop every step that no longer differs from the state next to it (towards
- * `current`): undoing or redoing it would do nothing visible. The same
- * `history` object when no step goes.
+ * `current`): undoing or redoing it would do nothing visible. Steps are
+ * compared by content (`sameStateByContent`), since a purge or a write can
+ * leave two equal steps holding a track or a clip in different objects
+ * (#1242). The same `history` object when no step goes. A difference in the
+ * pan law of a track named in `lawFree` that holds no clips in either state
+ * does not count: the purge passes the tracks it took the clip from. A step that
+ * set the tempos is never dropped.
  */
-export function dropRepeats(history: History, current: SavedState): History {
+export function dropRepeats(
+  history: History,
+  current: SavedState,
+  lawFree: ReadonlySet<string> = new Set()
+): History {
+  const sameState = (a: SavedState, b: SavedState) => sameStateByContent(a, b, lawFree);
   // Oldest first, towards the current state: keep a step only where it differs from the one after it.
   const undo: SavedState[] = [];
   for (const step of history.undo) {
-    if (undo.length === 0 || !sameState(undo[undo.length - 1], step)) undo.push(step);
+    const last = undo[undo.length - 1];
+    if (!last || last.time || !sameState(last, step)) undo.push(step);
+    // The edit of `last` changed nothing, and the one of `step` is next: its tempos go along.
+    else if (step.time) undo[undo.length - 1] = step;
   }
-  while (undo.length > 0 && sameState(undo[undo.length - 1], current)) undo.pop();
+  for (let last = undo[undo.length - 1]; last && !last.time; last = undo[undo.length - 1]) {
+    if (!sameState(last, current)) break;
+    undo.pop();
+  }
 
   // The redo stack is stored with the next state to redo LAST: walk it away from the current state.
   const redoFromCurrent: SavedState[] = [];
@@ -138,7 +248,7 @@ export function dropRepeats(history: History, current: SavedState): History {
     const step = history.redo[i];
     const before =
       redoFromCurrent.length > 0 ? redoFromCurrent[redoFromCurrent.length - 1] : current;
-    if (!sameState(before, step)) redoFromCurrent.push(step);
+    if (step.time || !sameState(before, step)) redoFromCurrent.push(step);
   }
 
   if (undo.length === history.undo.length && redoFromCurrent.length === history.redo.length) {
@@ -179,26 +289,42 @@ export function mapHistoryStates(
 export function purgeTrack(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   base: SavedState | null = null
 ): { history: History; current: SavedState; base: SavedState | null } {
   return purgeStates(history, current, stateWithoutTrack(trackId), base);
 }
 
-/** A track's clip out of every state: what `removeClip(…, { undoable: false })` does. */
+/**
+ * A clip out of every track of every state, by its id: what
+ * `removeClip(…, { undoable: false })` does. A clip id is unique in a state,
+ * and a state that holds the id on another track holds the same clip, moved
+ * (#1233: stripping one track left the clip in the states saved before or
+ * after a move, and an undo or redo brought it back).
+ */
 export function purgeClip(
   history: History,
   current: SavedState,
-  trackId: string,
-  clipId: string,
+  clipId: ClipId,
   base: SavedState | null = null
-): { history: History; current: SavedState; base: SavedState | null } {
-  return purgeStates(
-    history,
-    current,
-    stateWithoutClip(history, current, trackId, (c) => c.id === clipId, base),
-    base
+): {
+  history: History;
+  current: SavedState;
+  base: SavedState | null;
+  /** The tracks that held the clip in some state. */
+  lawFree: ReadonlySet<string>;
+} {
+  const isGone = (c: { id: string }) => c.id === clipId;
+  const states = [...history.undo, ...history.redo, current, ...(base ? [base] : [])];
+  const trackIds = new Set(
+    states.flatMap((state) => state.tracks.filter((t) => t.clips.some(isGone)).map((t) => t.id))
   );
+  let result = { history, current, base };
+  for (const trackId of trackIds) {
+    const strip = stateWithoutClip(result.history, result.current, trackId, isGone, result.base);
+    result = purgeStates(result.history, result.current, strip, result.base, trackIds);
+  }
+  return { ...result, lawFree: trackIds };
 }
 
 /**
@@ -209,7 +335,7 @@ export function purgeClip(
 export function purgeClipObjects(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   clips: ReadonlySet<object>,
   base: SavedState | null = null
 ): {
@@ -218,9 +344,12 @@ export function purgeClipObjects(
   base: SavedState | null;
   /** What the purge made of each state, for one the caller holds (a gesture's). */
   strip: (state: SavedState) => SavedState;
+  /** The track it took the clips from. */
+  lawFree: ReadonlySet<string>;
 } {
   const strip = stateWithoutClip(history, current, trackId, (c) => clips.has(c), base);
-  return { ...purgeStates(history, current, strip, base), strip };
+  const lawFree = new Set([trackId]);
+  return { ...purgeStates(history, current, strip, base, lawFree), strip, lawFree };
 }
 
 type SavedTrack = SavedState['tracks'][number];
@@ -230,7 +359,7 @@ type SavedTrack = SavedState['tracks'][number];
  * walked in time order (undo steps oldest first, an open transaction's base,
  * the current state, the redo steps nearest first): a track that, after the
  * clip is gone, equals the same track in the state just before becomes that
- * object, so `dropRepeats` (which compares by identity) drops exactly the
+ * object, so the states go on sharing objects and `dropRepeats` drops exactly the
  * steps that now change nothing, on either side of the current state
  * (review of #919: matching the oldest equal object left a no-op step when
  * the track had held the same content at two times). A state that holds
@@ -239,7 +368,7 @@ type SavedTrack = SavedState['tracks'][number];
 export function stateWithoutClip(
   history: History,
   current: SavedState,
-  trackId: string,
+  trackId: TrackId,
   isGone: (clip: SavedTrack['clips'][number]) => boolean,
   base: SavedState | null = null
 ): (state: SavedState) => SavedState {
@@ -271,7 +400,7 @@ export function stateWithoutClip(
       state,
       next === track
         ? state
-        : { tracks: state.tracks.map((t) => (t === track ? next! : t)), mixer: state.mixer }
+        : { ...state, tracks: state.tracks.map((t) => (t === track ? next! : t)) }
     );
     before = next;
   }
@@ -279,12 +408,14 @@ export function stateWithoutClip(
 }
 
 /**
- * Every saved track that has the same fields and the same clip objects as the
- * current state's track of that id becomes that object (#962, round 7): two
- * walks over different states (the history and a gesture's saved history)
- * can make equal tracks of different objects, and `dropRepeats` compares by
- * identity. Content is not changed; a state with nothing to replace is the
- * same object.
+ * Every saved track that has the same fields as the current state's track of
+ * that id, and clips with the same fields in the same order, becomes that
+ * object (#962, round 7; #1242): two walks over different states (the history
+ * and a gesture's saved history) can make equal tracks of different objects,
+ * and so can an edit that is undone by hand (a clip moved out and back).
+ * `dropRepeats` and the gesture's checks compare by content, so this only
+ * lets the states share objects. Content is not changed; a state with nothing
+ * to replace is the same object.
  */
 export function withCurrentTracks(history: History, current: SavedState): History {
   const byId = new Map(current.tracks.map((t) => [t.id, t] as const));
@@ -292,36 +423,69 @@ export function withCurrentTracks(history: History, current: SavedState): Histor
     let changed = false;
     const tracks = state.tracks.map((t) => {
       const now = byId.get(t.id);
-      if (now && now !== t && sameTrackFields(t, now)) {
+      if (now && now !== t && sameTrackContent(t, now)) {
         changed = true;
         return now;
       }
       return t;
     });
-    return changed ? { tracks, mixer: state.mixer } : state;
+    return changed ? { ...state, tracks } : state;
   };
   return mapHistoryStates(history, canon);
 }
 
+/** The same fields as the same values, `skip` left out. */
+export function sameRecordFields<T extends object>(a: T, b: T, skip?: keyof T): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof T>;
+  for (const key of keys) {
+    if (key !== skip && a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 /** The same fields as the same values, and the same clip objects in the same order. */
 function sameTrackFields(a: SavedTrack, b: SavedTrack): boolean {
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof SavedTrack>;
-  for (const key of keys) {
-    if (key !== 'clips' && a[key] !== b[key]) return false;
-  }
-  return a.clips.length === b.clips.length && a.clips.every((c, i) => c === b.clips[i]);
+  return (
+    sameRecordFields(a, b, 'clips') &&
+    a.clips.length === b.clips.length &&
+    a.clips.every((c, i) => c === b.clips[i])
+  );
+}
+
+/** The same track but for its clips: the same values, and the same drawing (`isSameTrackView`). */
+export function sameTrackItself(a: SavedTrack, b: SavedTrack): boolean {
+  if (!isSameTrackView(a, b)) return false;
+  const { renderMode, spectrogramConfig, spectrogramColorMap } = a;
+  return sameRecordFields(a, { ...b, renderMode, spectrogramConfig, spectrogramColorMap }, 'clips');
+}
+
+/** The same track itself, and clips with the same fields in the same order. */
+export function sameTrackContent(a: SavedTrack, b: SavedTrack): boolean {
+  return (
+    a === b ||
+    (sameTrackItself(a, b) &&
+      a.clips.length === b.clips.length &&
+      a.clips.every((c, i) => c === b.clips[i] || sameRecordFields(c, b.clips[i])))
+  );
+}
+
+function sameTracksByContent(a: Tracks, b: Tracks): boolean {
+  return a === b || (a.length === b.length && a.every((track, i) => sameTrackContent(track, b[i])));
 }
 
 /**
  * Apply `strip` to the current state, an open transaction's base and every
  * undo and redo state, then drop the steps that no longer differ, also a
- * step that differs only by which object holds an equal track.
+ * step that differs only by which object holds an equal track, or only by
+ * the pan law of a track in `lawFree` (the tracks the purge takes from)
+ * that holds no clips.
  */
 function purgeStates(
   history: History,
   current: SavedState,
   strip: (state: SavedState) => SavedState,
-  base: SavedState | null
+  base: SavedState | null,
+  lawFree: ReadonlySet<string> = new Set()
 ): { history: History; current: SavedState; base: SavedState | null } {
   const nextCurrent = strip(current);
   const nextBase = base && strip(base);
@@ -332,7 +496,7 @@ function purgeStates(
   // state that differed between them, inside a transaction that was then
   // aborted): compare by content, as a gesture that returns does. Only when
   // that drops a step; otherwise every state stays the object it was.
-  const byContent = dropRepeats(withCurrentTracks(mapped, next), next);
+  const byContent = dropRepeats(withCurrentTracks(mapped, next), next, lawFree);
   const dropped =
     byContent.undo.length < mapped.undo.length || byContent.redo.length < mapped.redo.length;
   const stripped = dropped ? byContent : mapped;
@@ -351,7 +515,7 @@ function purgeStates(
  * nothing is written into a Map that exists.
  */
 export function stateWithMixerValues(
-  trackId: string,
+  trackId: TrackId,
   patch: Partial<TrackMixerValues>
 ): (state: SavedState) => SavedState {
   const mixers = new Map<Mixer, Mixer>();
@@ -409,8 +573,9 @@ export function stateWithDecidedPanLaws(): (state: SavedState) => SavedState {
  * The caller takes an older track of that id out first (D4). States that
  * shared a tracks array, or a Map, go on sharing one; `current` gives the
  * arrays and the Map the current state had before and has after the add, so
- * that a saved state that shared them shares the new ones (the history
- * compares by identity, review of #995).
+ * that a saved state that shared them shares the new ones (the history's
+ * walks map each object once, and a walk tells a changed state by its object, review
+ * of #995).
  */
 export function stateWithTrack(
   track: SavedTrack,
@@ -445,7 +610,7 @@ export function stateWithTrack(
   return (state) => {
     const known = states.get(state);
     if (known) return known;
-    const next = { tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
+    const next = { ...state, tracks: withTrack(state.tracks), mixer: withEntry(state.mixer) };
     states.set(state, next);
     return next;
   };
@@ -460,13 +625,14 @@ export function stateWithTrack(
  * states that shared a track (or a tracks array) go on sharing one;
  * `current` is the current track and tracks array before and after the add,
  * so that a saved state that held the same objects gets the current ones (the
- * history compares by identity, review of #995). The caller takes an older
+ * history's walks map each object once, and a walk tells a changed state by its
+ * object, review of #995). The caller takes an older
  * clip of that id out first (D4).
  */
 export function stateWithClip(
-  trackId: string,
+  trackId: TrackId,
   clip: SavedTrack['clips'][number],
-  fits: (track: SavedTrack) => boolean,
+  fits: (track: SavedTrack, before: SavedTrack) => boolean,
   current?: {
     track: readonly [SavedTrack, SavedTrack];
     tracks: readonly [Tracks, Tracks];
@@ -479,7 +645,7 @@ export function stateWithClip(
     const known = tracks.get(track);
     if (known) return known;
     const candidate = { ...track, clips: [...track.clips, clip] };
-    const next = fits(candidate) ? candidate : track;
+    const next = fits(candidate, track) ? candidate : track;
     tracks.set(track, next);
     return next;
   };
@@ -495,7 +661,7 @@ export function stateWithClip(
         array = state.tracks.map((t) => (t === track ? replaced! : t));
         arrays.set(state.tracks, array);
       }
-      next = { tracks: array, mixer: state.mixer };
+      next = { ...state, tracks: array };
     }
     states.set(state, next);
     return next;

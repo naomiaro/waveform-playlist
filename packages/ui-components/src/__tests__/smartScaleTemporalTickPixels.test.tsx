@@ -12,7 +12,8 @@ import { ThemeProvider } from 'styled-components';
 import { SmartScale } from '../components/SmartScale';
 import { defaultTheme } from '../wfpl-theme';
 import { WaveformViewInfoContext, type WaveformViewInfo } from '../contexts/WaveformViewInfo';
-import { BeatsAndBarsProvider } from '../contexts/BeatsAndBars';
+import { SongBeats } from './helpers/songBeats';
+import { evenTime } from './helpers/evenTime';
 
 // The real hook unless a test names the visible chunks (a scroll position far
 // along the timeline, without a scroll container in jsdom).
@@ -33,8 +34,7 @@ afterEach(() => {
 });
 
 const baseInfo: WaveformViewInfo = {
-  sampleRate: 48000,
-  samplesPerPixel: 1000,
+  axis: evenTime(),
   waveHeight: 80,
   timeScaleHeight: 15,
   barWidth: 1,
@@ -107,7 +107,7 @@ describe('SmartScale time labels (#722)', () => {
   ])('places every label at its sample pixel at %i Hz, %i samples per pixel', (sr, spp, chunks) => {
     mockedChunks = chunks;
     const durationMs = 20 * 60 * 1000;
-    const pixels = labelPixels({ info: { sampleRate: sr, samplesPerPixel: spp }, durationMs });
+    const pixels = labelPixels({ info: { axis: evenTime(spp, sr) }, durationMs });
     expect(pixels.size).toBeGreaterThan(3);
     const wrong = [...pixels]
       .filter(([label, pix]) => pix !== samplePixel(label, sr, spp))
@@ -119,7 +119,7 @@ describe('SmartScale time labels (#722)', () => {
   // a clip starting at 0.15 s is drawn; its exact position (826.875) floors to 826.
   it('puts 0:00.15 at pixel 827 at 22050 Hz and 4 samples per pixel', () => {
     const pixels = labelPixels({
-      info: { sampleRate: 22050, samplesPerPixel: 4 },
+      info: { axis: evenTime(4, 22050) },
       durationMs: 5000,
     });
     expect(pixels.get('0:00.15')).toBe(827);
@@ -129,7 +129,7 @@ describe('SmartScale time labels (#722)', () => {
   it('puts 2:27 at pixel 16000 at 48000 Hz and 441 samples per pixel', () => {
     mockedChunks = [16];
     const pixels = labelPixels({
-      info: { sampleRate: 48000, samplesPerPixel: 441 },
+      info: { axis: evenTime(441) },
       durationMs: 20 * 60 * 1000,
     });
     expect(pixels.get('2:27')).toBe(16000);
@@ -152,7 +152,7 @@ describe('SmartScale time labels (#722)', () => {
     mockedChunks = [13499];
     const { getByText } = render(
       <ThemeProvider theme={defaultTheme}>
-        <WaveformViewInfoContext value={{ ...baseInfo, samplesPerPixel: 128 }}>
+        <WaveformViewInfoContext value={{ ...baseInfo, axis: evenTime(128) }}>
           <SmartScale durationMs={10 * 60 * 60 * 1000} />
         </WaveformViewInfoContext>
       </ThemeProvider>
@@ -165,7 +165,7 @@ describe('SmartScale time labels (#722)', () => {
 describe('SmartScale label spacing follows the label font size', () => {
   // At 48000 Hz and 128 samples per pixel a minor (half-second) label is
   // 187.5 px from its neighbours: a wide enough label leaves the minors out.
-  const options = { info: { samplesPerPixel: 128 }, durationMs: 5000 };
+  const options = { info: { axis: evenTime(128) }, durationMs: 5000 };
 
   it('labels the minor ticks at the default size', () => {
     expect(labelPixels(options).has('0:00.5')).toBe(true);
@@ -222,9 +222,9 @@ describe('SmartScale with numbers out of range', () => {
       <ThemeProvider theme={defaultTheme}>
         <WaveformViewInfoContext value={{ ...baseInfo, ...info }}>
           {beats ? (
-            <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]}>
+            <SongBeats bpm={120} timeSignature={[4, 4]}>
               {scale}
-            </BeatsAndBarsProvider>
+            </SongBeats>
           ) : (
             scale
           )}
@@ -237,9 +237,9 @@ describe('SmartScale with numbers out of range', () => {
   it.each([
     ['an endless duration', {}, Infinity, false],
     ['an endless duration in beats', {}, Infinity, true],
-    ['an endless sample rate', { sampleRate: Infinity }, 10000, false],
-    ['a zoom of 0', { samplesPerPixel: 0 }, 10000, false],
-    ['a zoom of 0 in beats', { samplesPerPixel: 0 }, 10000, true],
+    ['an endless sample rate', { axis: evenTime(1000, Infinity) }, 10000, false],
+    ['a zoom of 0', { axis: evenTime(0) }, 10000, false],
+    ['a zoom of 0 in beats', { axis: evenTime(0) }, 10000, true],
   ])('draws nothing, and returns, for %s', (_name, info, durationMs, beats) => {
     expect(withCountedFloor(() => mount(info, durationMs, beats))).toEqual({
       labels: [],
@@ -249,13 +249,13 @@ describe('SmartScale with numbers out of range', () => {
 
   // A width of a pixel or so, with a step far under a pixel.
   it.each([
-    ['a zoom of 1e300', { samplesPerPixel: 1e300 }, 10000, false],
-    ['a sample rate of 1e-9', { sampleRate: 1e-9 }, 10000, false],
-    ['a zoom of 1e12 over an hour', { samplesPerPixel: 1e12 }, 3_600_000, false],
-    ['a zoom of 1e300 in beats', { samplesPerPixel: 1e300 }, 10000, true],
-    ['a sample rate of 1e-9 in beats', { sampleRate: 1e-9 }, 10000, true],
+    ['a zoom of 1e300', { axis: evenTime(1e300) }, 10000, false],
+    ['a sample rate of 1e-9', { axis: evenTime(1000, 1e-9) }, 10000, false],
+    ['a zoom of 1e12 over an hour', { axis: evenTime(1e12) }, 3_600_000, false],
+    ['a zoom of 1e300 in beats', { axis: evenTime(1e300) }, 10000, true],
+    ['a sample rate of 1e-9 in beats', { axis: evenTime(1000, 1e-9) }, 10000, true],
     // One pixel wide, so a bound on the width alone would not end the loop.
-    ['a duration of 1e300 s in one pixel', { samplesPerPixel: 1e305 }, 1e303, false],
+    ['a duration of 1e300 s in one pixel', { axis: evenTime(1e305) }, 1e303, false],
   ])('returns for %s', (_name, info, durationMs, beats) => {
     expect(withCountedFloor(() => mount(info, durationMs, beats)).canvases).toBeLessThanOrEqual(1);
   });

@@ -1,7 +1,7 @@
 // The drawing record of a clip whose audio is still loading (#812).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import WaveformData from 'waveform-data';
-import { createTrack, isLoadingClip } from '@waveform-playlist/core';
+import { createTrack, isLoadingClip, isMidiClip } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
   AudioClip,
@@ -9,16 +9,22 @@ import type {
   WaveformDataObject,
 } from '@waveform-playlist/core';
 import { attachDecodeContext, createArrangement } from '@waveform-playlist/engine';
+import { TEMPO } from '../../__tests__/helpers/tempo';
 import { placeholderPeaks } from '../placeholderPeaks';
 import { clipPeaksFor } from '../derivePeaks';
 import { extractPeaksFromWaveformDataFull } from '../../waveformDataLoader';
+import { drawnAt } from '../../__tests__/helpers/evenTime';
 
 const CONTEXT_RATE = 48000;
 const FILE_RATE = 44100;
 const SCALE = 256;
-const OPTIONS = { contextSampleRate: CONTEXT_RATE, samplesPerPixel: 1024, mono: false };
+const OPTIONS = {
+  ...drawnAt(1024, CONTEXT_RATE),
+  mono: false,
+  regeneratePeaks: false,
+};
 /** A context at the peaks file's own rate: the cases where the two rates agree. */
-const SAME_RATE = { ...OPTIONS, contextSampleRate: FILE_RATE };
+const SAME_RATE = { ...OPTIONS, ...drawnAt(1024, FILE_RATE) };
 
 function waveformData(bins: number, sampleRate: number): WaveformDataObject {
   const data: number[] = [];
@@ -62,7 +68,7 @@ async function loadedAtContextRate(clip: LoadingClip, wd: WaveformData): Promise
   attachDecodeContext(arrangement, async () => ({}) as BaseAudioContext);
   await flush();
   const loaded = arrangement.getTracks()[0].clips[0];
-  if (isLoadingClip(loaded)) throw new Error('the clip did not load');
+  if (isLoadingClip(loaded) || isMidiClip(loaded)) throw new Error('the clip did not load');
   return loaded;
 }
 
@@ -96,7 +102,7 @@ describe('placeholderPeaks', () => {
     // differs from none here, so the expected value is the plain extraction.
     const expected = extractPeaksFromWaveformDataFull(
       wd,
-      SAME_RATE.samplesPerPixel,
+      SAME_RATE.zoom,
       false,
       0,
       record!.durationSamples
@@ -120,8 +126,8 @@ describe('placeholderPeaks', () => {
       expect(record).not.toBeNull();
       // The loaded clip's record, derived as the view derives it.
       const loadedRecord = clipPeaksFor(loaded, 'T', {
-        samplesPerPixel: OPTIONS.samplesPerPixel,
-        sampleRate: CONTEXT_RATE,
+        ...drawnAt(OPTIONS.zoom, CONTEXT_RATE),
+        tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
       }).clipPeaks;
@@ -200,6 +206,7 @@ describe('placeholderPeaks', () => {
     const first = placeholderPeaks(clip, 'T', OPTIONS);
     expect(placeholderPeaks(clip, 'T', { ...OPTIONS })).toBe(first);
     expect(placeholderPeaks(clip, 'T', { ...OPTIONS, mono: true })).not.toBe(first);
+    expect(placeholderPeaks(clip, 'T', { ...OPTIONS, regeneratePeaks: true })).not.toBe(first);
     expect(placeholderPeaks(loading({ duration: 1 }), 'T', OPTIONS)).not.toBe(first);
   });
 

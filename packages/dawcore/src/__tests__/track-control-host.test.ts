@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { createArrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
 import { appendTrackElement, mountEditor, stubTrackRowRects, tick } from './helpers/editor-harness';
+import { addFakeTake } from './helpers/fake-take';
 import { trackControlHostOf, type TrackControlHost } from '../interactions/track-control-host';
 
 // The internal channel the track-control elements follow: the editor calls
@@ -11,7 +12,8 @@ import { trackControlHostOf, type TrackControlHost } from '../interactions/track
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -28,7 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Editor = any;
@@ -84,7 +86,7 @@ describe('the track-control channel', () => {
   it('notifies when a take starts on the track', async () => {
     const { editor, id } = await editorWithTrack();
     const listener = listen(editor);
-    editor._arrangement.setTrackRecording(id, true);
+    addFakeTake(editor._arrangement, id);
     expect(listener).toHaveBeenCalled();
     const state = hostOf(editor)._trackControlState(id);
     expect(state?.recording).toBe(true);
@@ -152,14 +154,6 @@ describe('the track-control channel', () => {
     editor.updateTrack(id, { volume: 0.4 });
     expect(listener).toHaveBeenCalled();
     expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.4);
-  });
-
-  it('a handed-in arrangement that holds a page track id: the state is the track played', async () => {
-    const { editor, id } = await editorWithTrack();
-    const handed = createArrangement({ tracks: editor.arrangement.getTracks() });
-    handed.setTrackVolume(id, 0.2);
-    editor.arrangement = handed;
-    expect(hostOf(editor)._trackControlState(id)?.mix.volume).toBe(0.2);
   });
 
   it('notifies on a detached editor', async () => {
@@ -250,6 +244,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
   }
 
   const down = (clientY: number) => new PointerEvent('pointerdown', { pointerId: 1, clientY });
+  const dragged = (clientY: number) => new PointerEvent('pointermove', { pointerId: 1, clientY });
 
   function gripIn(editor: Editor): HTMLElement {
     const grip = document.createElement('button');
@@ -304,7 +299,9 @@ describe('position, the reorder flag and the drag (#484)', () => {
 
   it('_beginTrackReorder does nothing while reordering is off', async () => {
     const { editor, ids } = await editorWithTwo();
-    hostOf(editor)._beginTrackReorder(ids[0], down(10), gripIn(editor));
+    const grip = gripIn(editor);
+    hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(false);
   });
 
@@ -315,6 +312,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
     const grip = gripIn(editor);
     editor.remove();
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(false);
   });
 
@@ -324,8 +322,8 @@ describe('position, the reorder flag and the drag (#484)', () => {
     await editor.updateComplete;
     const grip = gripIn(editor);
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     expect(editor._trackReorderDrag.isActive).toBe(true);
-    grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 40 }));
     const rows = [...editor.shadowRoot.querySelectorAll('.controls-row')] as HTMLElement[];
     expect(rows[0].style.transform).not.toBe('');
     editor.trackReordering = false;
@@ -339,6 +337,7 @@ describe('position, the reorder flag and the drag (#484)', () => {
     await editor.updateComplete;
     const grip = gripIn(editor);
     hostOf(editor)._beginTrackReorder(ids[0], down(10), grip);
+    grip.dispatchEvent(dragged(40));
     hostOf(editor)._cancelTrackReorderFrom(gripIn(editor));
     expect(editor._trackReorderDrag.isActive).toBe(true);
     hostOf(editor)._cancelTrackReorderFrom(grip);

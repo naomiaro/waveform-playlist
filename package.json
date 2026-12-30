@@ -17,7 +17,7 @@
     "test:areas": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"scripts/e2e/*.test.mjs\" && node scripts/e2e/check-areas.mjs",
     "format": "prettier --write \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
     "format:check": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
-    "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\" && eslint \"packages/**/src/**/*.{ts,tsx}\" \"website/src/**/*.{ts,tsx}\"",
+    "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\" && eslint \"packages/**/src/**/*.{ts,tsx}\" \"website/src/**/*.{ts,tsx}\" \"e2e/**/*.ts\"",
     "storybook": "pnpm --filter @waveform-playlist/ui-components storybook",
     "website": "pnpm --filter website start",
     "test:unit": "pnpm -r --filter './packages/*' --if-present run test",
@@ -82,7 +82,12 @@
       "webpack-dev-middleware@^6.1.2": "^7.4.6",
       "serialize-javascript@<7.0.5": "^7.0.5",
       "uuid@<11.1.1": "^11.1.1",
-      "websocket-driver@^0.7.4": "^0.8.3"
+      "websocket-driver@^0.7.4": "^0.8.3",
+      "css-what@^6.0.1": "^8.1.0",
+      "parse5@^7.0.0": "^8.1.1"
+    },
+    "patchedDependencies": {
+      "@easyops-cn/docusaurus-search-local@0.55.3": "patches/@easyops-cn__docusaurus-search-local@0.55.3.patch"
     }
   },
   "homepage": "http://naomiaro.github.io/waveform-playlist",

@@ -27,8 +27,16 @@ export default defineConfig({
     // (otherwise: "Invalid hook call" from duplicate React).
     dedupe: ['react', 'react-dom', 'styled-components'],
     alias: {
-      // Subpath alias must come before the bare one so `/tone` wins the match.
+      // Subpath aliases come before the bare one, which would otherwise match them as a prefix.
       '@waveform-playlist/browser/tone': path.resolve(repoRoot, 'packages/browser/src/tone.ts'),
+      '@waveform-playlist/browser/web-audio': path.resolve(
+        repoRoot,
+        'packages/browser/src/web-audio.ts'
+      ),
+      '@waveform-playlist/browser/tone-adapter': path.resolve(
+        repoRoot,
+        'packages/browser/src/tone-adapter.ts'
+      ),
       '@waveform-playlist/browser': path.resolve(repoRoot, 'packages/browser/src/index.tsx'),
       '@waveform-playlist/playout': path.resolve(repoRoot, 'packages/playout/src/index.ts'),
       '@waveform-playlist/core': path.resolve(repoRoot, 'packages/core/src/index.ts'),

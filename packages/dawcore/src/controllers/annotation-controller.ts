@@ -4,20 +4,23 @@ import { repeat } from 'lit/directives/repeat.js';
 import {
   annotationBoxName,
   createAnnotationLookup,
+  createAnnotationSecondsSweep,
   readableText,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
+  type TimelineAxis,
 } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationLookup } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track';
 import type { DawTimeUpdateDetail } from '../events';
 import { annotationLaneHeight } from '../utils/annotation-lane-height';
-import { derivedSeconds, withDerivedSeconds } from '../annotations/seconds-sweep';
 import { isGeneratedAnnotationId } from '../annotations/generated-id';
 import { trackOwner } from '../annotations/track-annotations';
+import { CANCELABLE_TOUCH } from '../interactions/touch-hold';
 import type { IdsChange } from '../annotations/track-flush';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
-import { isTickBasedAnnotation as isTickBased } from '@waveform-playlist/core';
+import { isBeatBasedAnnotation } from '@waveform-playlist/core';
+import type { SongTempo } from '@waveform-playlist/core';
 
 /** A box's label: the text, nothing, or the id (the 1-based position for a generated id). */
 function boxLabelText(mode: string, a: AnnotationData, index: number): string {
@@ -27,13 +30,28 @@ function boxLabelText(mode: string, a: AnnotationData, index: number): string {
 }
 
 export interface AnnotationControllerHost extends ReactiveControllerHost, HTMLElement {
+  readonly isPlaying: boolean;
+  readonly isPaused: boolean;
+  readonly currentTime: number;
   effectiveSampleRate: number;
-  seekTo(time: number): void;
-  /** Tick→seconds conversion (fixed BPM or variable-tempo callbacks) —
-   * the editor owns tempo; the controller derives annotation seconds caches. */
-  _ticksToSeconds(ticks: number): number;
+  /** The tempo that places the clips, and the annotations placed in beats. */
+  _songTempo(): SongTempo;
   /** A registered track left the editor: the editor cancels a drag on it. */
   _annotationTrackDropped(track: DawAnnotationTrackElement): void;
+  /** From the press on an edge of an annotation to its release or its cancel. */
+  readonly _isAnnotationEdgeHeld: boolean;
+  /** `list`, the annotations of `track`, without the moves of an edge drag in
+   *  progress: the playing mark counts them from the release. */
+  _committedAnnotations(
+    track: DawAnnotationTrackElement,
+    list: readonly AnnotationData[]
+  ): readonly AnnotationData[];
+  /** A registered track's annotations changed (also: it was just registered);
+   *  `renamed` when ids did. The play of one of them follows it (#1295). */
+  _annotationsChanged(
+    track: DawAnnotationTrackElement,
+    renamed?: ReadonlyMap<string, string>
+  ): void;
 }
 
 /** The annotation tracks a removed node takes with it: itself, or tracks inside a wrapper. */
@@ -47,10 +65,16 @@ function removedTracks(node: Node): DawAnnotationTrackElement[] {
     : nested;
 }
 
+/** What the lanes do with the pointer (`AnnotationDragHandler`). */
+export interface AnnotationLanePointer {
+  onPointerDown(e: PointerEvent, track: DawAnnotationTrackElement): void;
+  onClick(e: MouseEvent, track: DawAnnotationTrackElement): void;
+}
+
 /**
  * Registers <daw-annotation-track> light-DOM children, subscribes to each
  * track's store (#983) and renders their timeline lanes inside the editor's
- * shadow DOM. It owns the tempo sweep that derives the seconds of tick-based
+ * shadow DOM. It owns the tempo sweep that derives the seconds of beat-based
  * annotations. Drag interactions live in interactions/annotation-drag.ts.
  */
 export class AnnotationController implements ReactiveController {
@@ -59,12 +83,12 @@ export class AnnotationController implements ReactiveController {
   private _removalObserver: MutationObserver | null = null;
   /** The store subscription of each registered track. */
   private _unsubscribers: ReadonlyMap<DawAnnotationTrackElement, () => void> = new Map();
-  /** Annotation ids per track whose unusable tick-to-seconds result was warned about. */
-  private _warnedUnusable = new WeakMap<DawAnnotationTrackElement, ReadonlySet<string>>();
+  /** The tempo sweep of each track (core's rule, the React editor's too). */
+  private _sweeps = new WeakMap<DawAnnotationTrackElement, () => void>();
   /** Playback-following highlight per track, separate from each track's
    *  `activeAnnotationId` (selection) so playback never disturbs selection.
-   *  Driven by daw-timeupdate, cleared on daw-stop, retained on pause.
-   *  Replaced immutably (a fresh Map) on every change. */
+   *  Driven by daw-timeupdate while the editor plays or is paused (#1084),
+   *  cleared on daw-stop. Replaced immutably (a fresh Map) on every change. */
   private _playingIds: Map<DawAnnotationTrackElement, string | null> = new Map();
   /** Core's per-frame lookup, one per track: each caches against its track's list. */
   private _lookups = new WeakMap<DawAnnotationTrackElement, AnnotationLookup<AnnotationData>>();
@@ -77,6 +101,9 @@ export class AnnotationController implements ReactiveController {
     DawAnnotationTrackElement,
     { lane: HTMLElement; batch: FocusBatch; focus: string | null }
   > = new Map();
+
+  /** The box that had the focus when the editor began to draw. */
+  private _focusedBox: HTMLElement | null = null;
 
   constructor(host: AnnotationControllerHost) {
     this._host = host;
@@ -140,12 +167,22 @@ export class AnnotationController implements ReactiveController {
       const removed = mutations.flatMap((m) => Array.from(m.removedNodes, removedTracks).flat());
       // A track no record names left too: taken out of a removed wrapper
       // before this callback, which reads the wrapper only now (#991).
-      const left = this._tracks.filter((track) => !this._host.contains(track));
-      const dropped = this._tracks.filter(
-        (track) => removed.includes(track) || left.includes(track)
-      );
-      for (const track of dropped) this._dropTrack(track);
-      if (dropped.length > 0) this._host.requestUpdate();
+      // One moved into a nested editor belongs to that editor (#1226).
+      const left = this._tracks.filter((track) => {
+        const owner = track.closest('daw-editor');
+        return !this._host.contains(track) || (owner !== null && owner !== this._host);
+      });
+      const gone = this._tracks.filter((track) => left.includes(track) || removed.includes(track));
+      // An edge drag on one of them ends, however it was moved.
+      for (const track of gone) this._host._annotationTrackDropped(track);
+      // Moved with moveBefore(): the lane stays, with the focus in it. Not while
+      // an edge is held in another lane: Lit can move that one to draw the new
+      // order, which takes the pointer from it. A lane drawn anew moves no other.
+      const staysDrawn = (track: DawAnnotationTrackElement) =>
+        !left.includes(track) && !track._isConnectedAnew && !this._host._isAnnotationEdgeHeld;
+      for (const track of gone) if (!staysDrawn(track)) this._dropTrack(track);
+      this._tracks = this._inPageOrder(this._tracks);
+      if (gone.length > 0) this._host.requestUpdate();
     });
     this._removalObserver.observe(this._host, { childList: true, subtree: true });
   }
@@ -169,11 +206,24 @@ export class AnnotationController implements ReactiveController {
    * Update only on annotation-boundary crossings, not per animation frame.
    */
   private _onTimeUpdate = (e: CustomEvent<DawTimeUpdateDetail>): void => {
-    const time = e.detail.time;
+    // Stopped, the cursor moves too (a seek, a play being asked for), and
+    // nothing is marked.
+    if (this._host.isPlaying || this._host.isPaused) this._markAt(e.detail.time);
+  };
+
+  /** While paused no frame follows an edit of the annotations, or the release of
+   *  an edge drag: mark again. */
+  markWhilePaused(): void {
+    if (this._host.isPaused) this._markAt(this._host.currentTime);
+  }
+
+  /** The playing mark of each track: the annotation `time` is in, or none. */
+  private _markAt(time: number): void {
     let changed = false;
     const next = new Map(this._playingIds);
     for (const track of this._tracks) {
-      const playingId = this._lookupOf(track).atTime(trackOwner(track).list(), time)?.id ?? null;
+      const list = this._host._committedAnnotations(track, trackOwner(track).list());
+      const playingId = this._lookupOf(track).atTime(list, time)?.id ?? null;
       if (playingId !== (this._playingIds.get(track) ?? null)) {
         next.set(track, playingId);
         changed = true;
@@ -182,7 +232,7 @@ export class AnnotationController implements ReactiveController {
     if (!changed) return;
     this._playingIds = next;
     this._host.requestUpdate();
-  };
+  }
 
   private _lookupOf(track: DawAnnotationTrackElement): AnnotationLookup<AnnotationData> {
     const held = this._lookups.get(track);
@@ -200,28 +250,44 @@ export class AnnotationController implements ReactiveController {
 
   /**
    * Registers a track: it is then drawn by this editor (`_isDrawnByEditor`: a
-   * seconds set on a live tick-based annotation is refused), its store is
+   * seconds set on a live beat-based annotation is refused), its store is
    * subscribed to (each change sweeps and redraws), and the sweep runs once.
+   * The lanes are in the page's order of the elements.
    */
   handleTrackConnected(el: DawAnnotationTrackElement): void {
+    el._isConnectedAnew = false;
     if (this._tracks.includes(el)) return;
-    this._tracks = [...this._tracks, el];
+    // All of them, not `el` alone: a move of another one can still be on its way here.
+    this._tracks = this._inPageOrder([...this._tracks, el]);
     el._isDrawnByEditor = true;
     const owner = trackOwner(el);
     const stopStore = owner.subscribe(() => {
       // A change with no id change (an annotation put back) decides again too.
       if (this._focusBatches.has(el)) this._onIdsChanged(el, NO_ID_CHANGE);
       this._sweep(el);
+      this.markWhilePaused();
+      this._host._annotationsChanged(el);
       this._host.requestUpdate();
     });
-    const stopIds = owner.onIdsChanged((change) => this._onIdsChanged(el, change));
+    const stopIds = owner.onIdsChanged((change) => {
+      this._onIdsChanged(el, change);
+      this._host._annotationsChanged(el, change.renamed);
+    });
     const unsubscribe = () => {
       stopStore();
       stopIds();
     };
     this._unsubscribers = new Map([...this._unsubscribers, [el, unsubscribe]]);
     this._sweep(el);
+    this.markWhilePaused();
+    // Edits made while no editor drew the track were not heard.
+    this._host._annotationsChanged(el);
     this._host.requestUpdate();
+  }
+
+  private _inPageOrder(tracks: readonly DawAnnotationTrackElement[]): DawAnnotationTrackElement[] {
+    const inPage = Array.from(this._host.querySelectorAll('daw-annotation-track'));
+    return [...tracks].sort((a, b) => inPage.indexOf(a) - inPage.indexOf(b));
   }
 
   /** A registered track left the editor. */
@@ -229,7 +295,6 @@ export class AnnotationController implements ReactiveController {
     this._release(track);
     this._unsubscribers = new Map([...this._unsubscribers].filter(([t]) => t !== track));
     this._tracks = this._tracks.filter((t) => t !== track);
-    this._host._annotationTrackDropped(track);
   }
 
   /** The track is no longer drawn here: unsubscribed, and its seconds sets are requests again. */
@@ -239,63 +304,44 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
-   * The tempo sweep: the seconds of every tick-based annotation, derived from
-   * its ticks with the host's tempo, written to the track's store in one
-   * write when any differ. Its own write
-   * changes nothing on the next run, which ends the loop through the
-   * subscription. Runs on every store change, on registration, and when the
-   * editor's bpm, ppqn or tempo callbacks change.
+   * The tempo sweep: the seconds of every beat-based annotation, derived from
+   * its beats with the host's tempo, written to the track's store in one
+   * write when any differ (core's `createAnnotationSecondsSweep`). Runs on every
+   * store change, on registration, and when the tempo changes.
    */
   deriveSecondsCaches(): void {
     for (const track of this._tracks) this._sweep(track);
   }
 
   private _sweep(track: DawAnnotationTrackElement): void {
-    const derived = derivedSeconds(
-      trackOwner(track).list(),
-      (ticks) => this._host._ticksToSeconds(ticks),
-      (id, value) => this._warnUnusable(track, id, value)
-    );
-    // The values are computed before the write: its callback reads only `current`.
-    // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
-    if (derived.size > 0)
-      trackOwner(track).write((current) => withDerivedSeconds(current, derived), undefined, {
-        userEdit: false,
-      });
+    const held = this._sweeps.get(track);
+    if (held) return held();
+    const owner = trackOwner(track);
+    const sweep = createAnnotationSecondsSweep({
+      annotations: () => owner.list(),
+      // Not a user's edit: the page's waiting sets stay waiting for the end of the task.
+      update: (fn) => void owner.write(fn, undefined, { userEdit: false }),
+      tempo: () => this._host._songTempo().beatToSeconds,
+      warn: (message) => console.warn('[dawcore] daw-' + message),
+    });
+    this._sweeps.set(track, sweep);
+    sweep();
   }
 
-  /** One warning per annotation: a result the store refuses leaves its seconds as they are. */
-  private _warnUnusable(track: DawAnnotationTrackElement, id: string, value: number): void {
-    const warned = this._warnedUnusable.get(track) ?? new Set<string>();
-    if (warned.has(id)) return;
-    this._warnedUnusable.set(track, new Set([...warned, id]));
-    console.warn(
-      '[dawcore] daw-annotation "' +
-        id +
-        '": tick-to-seconds gave ' +
-        String(value) +
-        ' — seconds left as they are'
-    );
-  }
-
-  /** Pixel geometry for one annotation box. Tick-based annotations in beats
-   * mode use CLIP-IDENTICAL tick math (round(tick / ticksPerPixel)) so they
-   * align pixel-exactly with <daw-grid>; everything else uses the floor-based
-   * seconds math (temporal mode reads the always-fresh seconds cache). */
+  /** Pixel geometry for one annotation box. On even bars both ends
+   * are on the rounded pixel of their beat, as a clip's and the lines of
+   * <daw-grid> are; on even time the floor of the seconds' pixel, from the
+   * always-fresh seconds cache. */
   boxGeometry(
     a: AnnotationData,
-    spp: number,
-    sampleRate: number,
-    ticksPerPixel: number | null = null
+    { timebase, pixelAtBeat, pixelAtSeconds }: TimelineAxis
   ): { left: number; width: number } {
-    if (ticksPerPixel !== null && ticksPerPixel > 0 && isTickBased(a)) {
-      const left = Math.round((a.startTick as number) / ticksPerPixel);
-      const width = Math.round((a.endTick as number) / ticksPerPixel) - left;
-      return { left, width };
-    }
-    const left = Math.floor((a.start * sampleRate) / spp);
-    const width = Math.floor((a.end * sampleRate) / spp) - left;
-    return { left, width };
+    const round = timebase === 'beats' ? Math.round : Math.floor;
+    const [left, right] =
+      timebase === 'beats' && isBeatBasedAnnotation(a)
+        ? [pixelAtBeat(a.startBeat as number), pixelAtBeat(a.endBeat as number)]
+        : [pixelAtSeconds(a.start), pixelAtSeconds(a.end)];
+    return { left: round(left), width: round(right) - round(left) };
   }
 
   /**
@@ -354,17 +400,37 @@ export class AnnotationController implements ReactiveController {
     return beginFocusBatch(drawn, id, memory, startMemory);
   }
 
+  hostUpdate(): void {
+    const { activeElement } = this._host.getRootNode() as Document | ShadowRoot;
+    const focused = activeElement === this._host ? this._host.shadowRoot?.activeElement : null;
+    this._focusedBox = focused?.closest('.annotation-lane') ? (focused as HTMLElement) : null;
+  }
+
   /**
    * The lanes are drawn: each batch gives its focus, and ends. A batch that
    * changed nothing has no focus to give (`decideFocus`): the focused box
    * stays, as its key is the same id.
    */
   hostUpdated(): void {
+    this._giveFocusBack();
     if (this._focusBatches.size === 0) return;
     const batches = this._focusBatches;
     this._focusBatches = new Map();
     for (const { lane, focus } of batches.values()) {
       if (focus !== null) this._boxIn(lane, focus)?.focus();
+    }
+  }
+
+  /**
+   * Lit orders the lanes with `insertBefore()`, which takes the focus from the
+   * one it moves: that can be another lane than that of the track the page
+   * moved. A box that was removed gets nothing back.
+   */
+  private _giveFocusBack(): void {
+    // Lost: not while the editor has it, nor when something else in the page got
+    // it. Asked of the document: a shadow root the editor is in names nothing outside it.
+    if (document.activeElement === document.body) {
+      this._focusedBox?.focus({ preventScroll: true });
     }
   }
 
@@ -399,17 +465,23 @@ export class AnnotationController implements ReactiveController {
   }
 
   /**
-   * Lane templates for the editor's .timeline. onPointerDown is supplied by
+   * Lane templates for the editor's .timeline. The pointer's handlers are supplied by
    * the editor and dispatches into the drag interaction. Lanes are keyed by
    * track and boxes by annotation id, so a focused box stays with its
    * annotation when others are added or removed.
    */
   renderLanes(
-    spp: number,
-    sampleRate: number,
-    onPointerDown: (e: PointerEvent, track: DawAnnotationTrackElement) => void = () => {},
-    ticksPerPixel: number | null = null
+    axis: TimelineAxis,
+    pointer: AnnotationLanePointer,
+    touchHold = false
   ): ReturnType<typeof repeat> {
+    const edge = (which: 'start' | 'end') =>
+      html`<div
+        class="annotation-boundary"
+        data-edge=${which}
+        ?data-touch-hold=${touchHold}
+        @touchmove=${touchHold ? CANCELABLE_TOUCH : nothing}
+      ></div>`;
     return repeat(
       this._tracks,
       (track) => track,
@@ -425,7 +497,8 @@ export class AnnotationController implements ReactiveController {
             aria-orientation="horizontal"
             aria-label=${readableText(track.name) ?? DEFAULT_ANNOTATION_WIDGET_LABEL}
             style="height: ${this.laneHeight(track)}px;"
-            @pointerdown=${(e: PointerEvent) => onPointerDown(e, track)}
+            @pointerdown=${(e: PointerEvent) => pointer.onPointerDown(e, track)}
+            @click=${(e: MouseEvent) => pointer.onClick(e, track)}
             @keydown=${(e: KeyboardEvent) => this._onLaneKeyDown(e, track)}
             @focusin=${(e: FocusEvent) => this._laneTracks.set(e.currentTarget as Element, track)}
           >
@@ -433,7 +506,7 @@ export class AnnotationController implements ReactiveController {
               annotations,
               (a) => a.id,
               (a, i) => {
-                const geo = this.boxGeometry(a, spp, sampleRate, ticksPerPixel);
+                const geo = this.boxGeometry(a, axis);
                 const label = boxLabelText(track.boxLabel, a, i);
                 return html`
                   <div
@@ -448,13 +521,9 @@ export class AnnotationController implements ReactiveController {
                     aria-current=${a.id === playingId ? 'true' : nothing}
                     style="left: ${geo.left}px; width: ${geo.width}px;"
                   >
-                    ${track.editable
-                      ? html`<div class="annotation-boundary" data-edge="start"></div>`
-                      : ''}
+                    ${track.editable ? edge('start') : ''}
                     <span class="annotation-box-text">${label}</span>
-                    ${track.editable
-                      ? html`<div class="annotation-boundary" data-edge="end"></div>`
-                      : ''}
+                    ${track.editable ? edge('end') : ''}
                   </div>
                 `;
               }

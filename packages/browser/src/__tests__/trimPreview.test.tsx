@@ -17,7 +17,13 @@ import {
   createValueSource,
   isLoadingClip,
 } from '@waveform-playlist/core';
-import type { ArrangementTrack, ClipTrack, AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type {
+  ArrangementTrack,
+  ClipTrack,
+  AudioClip,
+  LoadingClip,
+  TrackClip,
+} from '@waveform-playlist/core';
 import type {
   Arrangement,
   EditorEngine,
@@ -34,7 +40,7 @@ const counts = vi.hoisted(() => ({
   // with since `log` was last cleared.
   clipProps: {} as Record<string, { startSample: number; durationSamples: number }>,
   log: [] as Array<{ clipId: string; startSample: number; durationSamples: number }>,
-  channel: {} as Record<string, { data: unknown; clipOffsetSeconds: number | undefined }>,
+  channel: {} as Record<string, { data: unknown }>,
   dnd: {} as Record<string, unknown>,
 }));
 
@@ -52,7 +58,7 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
     },
     SmartChannel: (props: React.ComponentProps<typeof actual.SmartChannel>) => {
       const id = props.spectrogramClipId ?? '?';
-      counts.channel[id] = { data: props.data, clipOffsetSeconds: props.clipOffsetSeconds };
+      counts.channel[id] = { data: props.data };
       return createElement(actual.SmartChannel, props);
     },
     Track: (props: React.ComponentProps<typeof actual.Track>) => {
@@ -90,13 +96,15 @@ import { TestProvider, testArrangement } from './helpers/arrangementProvider';
 import {
   ArrangementContext,
   AudioSettingsContext,
-  ZoomContext,
+  TimelineAxisContext,
   TrimPreviewContext,
   useEngineRefs,
+  useSelectedClipId,
   useTimeline,
 } from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
+import { MUSICAL_TIME, TEMPO } from './helpers/tempo';
 import { clipPeaksFor } from '../utils/derivePeaks';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import * as publicApi from '../index';
@@ -115,6 +123,7 @@ import {
   moveEvent,
   type Boundary,
 } from './trimPreviewFixtures';
+import { drawnAt, evenTime } from './helpers/evenTime';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -125,6 +134,7 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 let probe: {
   timeline: ReturnType<typeof useTimeline>;
   engineRefs: ReturnType<typeof useEngineRefs>;
+  selectedClipId: string | null;
   preview: () => TrimPreview | null;
 };
 const ProbeChild: React.FC = () => {
@@ -132,6 +142,7 @@ const ProbeChild: React.FC = () => {
   probe = {
     timeline: useTimeline(),
     engineRefs: useEngineRefs(),
+    selectedClipId: useSelectedClipId().selectedClipId,
     preview: () =>
       handle && typeof handle === 'object' ? (handle.source.getSnapshot() ?? null) : null,
   };
@@ -149,7 +160,10 @@ function resetCounts() {
 let arrangement: Arrangement;
 const tracksChanged = vi.fn();
 
-const App: React.FC<{ createAdapter: () => PlayoutAdapter }> = ({ createAdapter }) => {
+const App: React.FC<{
+  createAdapter: () => PlayoutAdapter;
+  snap?: (position: number) => number;
+}> = ({ createAdapter, snap }) => {
   return (
     <TestProvider
       arrangement={arrangement}
@@ -159,7 +173,7 @@ const App: React.FC<{ createAdapter: () => PlayoutAdapter }> = ({ createAdapter 
       createAdapter={createAdapter}
     >
       <ProbeChild />
-      <ClipInteractionProvider>
+      <ClipInteractionProvider snap={snap}>
         <ComposedWaveform showClipHeaders noControls />
       </ClipInteractionProvider>
     </TestProvider>
@@ -233,7 +247,7 @@ function spyOnWrites(target: Arrangement) {
   };
 }
 
-function clipOf(tracks: readonly ClipTrack[], clipId: string): AudioClip | undefined {
+function clipOf(tracks: readonly ClipTrack[], clipId: string): TrackClip | undefined {
   for (const track of tracks) {
     const found = track.clips.find((c) => c.id === clipId);
     if (found) return found;
@@ -246,6 +260,52 @@ afterEach(async () => {
     cleanup();
   });
   vi.restoreAllMocks();
+});
+
+describe('what a drag reads is what is on the screen now', () => {
+  it('a snap changed while an edge is held is used from the next move', async () => {
+    const createAdapter = singleAdapter();
+    const { view } = await mount(initialTracks(), createAdapter);
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(8));
+    expect(inSamples(probe.preview()).startSample).toBe(2 * SAMPLE_RATE + 8 * SPP);
+
+    const snapped = 2.5 * SAMPLE_RATE;
+    view.rerender(<App createAdapter={createAdapter} snap={() => snapped} />);
+    dispatch('onDragMove', trimEvent(9));
+
+    expect(inSamples(probe.preview()).startSample).toBe(snapped);
+  });
+
+  it('a clip added after the mount is selected when it is dragged', async () => {
+    const [t1, t2] = initialTracks();
+    const [a, b] = t1.clips;
+    await mount([{ ...t1, clips: [a] }, t2]);
+    await act(async () => arrangement.updateTrack('t1', (track) => ({ ...track, clips: [a, b] })));
+    expect(probe.selectedClipId).toBeNull();
+
+    dispatch('onDragStart', trimEvent(0));
+
+    expect(probe.selectedClipId).toBe('b');
+  });
+
+  it('a held clip that is renamed shows its new name', async () => {
+    const { view } = await mount();
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(8));
+    const held = probe.preview();
+    expect(held).not.toBeNull();
+
+    await act(async () =>
+      arrangement.updateTrack('t1', (track) => ({
+        ...track,
+        clips: track.clips.map((clip) => (clip.id === 'b' ? { ...clip, name: 'renamed' } : clip)),
+      }))
+    );
+
+    expect(probe.preview()).toBe(held);
+    expect(view.container.textContent).toContain('renamed');
+  });
 });
 
 describe('a trim previews in the view (#812)', () => {
@@ -302,7 +362,7 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', trimEvent(25));
 
     expect(writes.trimClip).toHaveBeenCalledTimes(1);
-    expect(writes.trimClip).toHaveBeenCalledWith('t1', 'b', 'left', (25 * SPP) / SAMPLE_RATE);
+    expect(writes.trimClip).toHaveBeenCalledWith('b', 'left', (25 * SPP) / SAMPLE_RATE);
     expect(probe.preview()).toBeNull();
     expect(tracksChanged).toHaveBeenCalledTimes(1);
     const committed = clipOf(tracksChanged.mock.calls[0][0] as ClipTrack[], 'b');
@@ -325,6 +385,35 @@ describe('a trim previews in the view (#812)', () => {
     // No transaction: the trim is one undo step by itself.
     expect(writes.beginTransaction).not.toHaveBeenCalled();
     expect(writes.commitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('a release whose `trimClip` throws still clears the preview (#1228)', async () => {
+    await mount();
+    vi.spyOn(arrangement, 'trimClip').mockImplementation(() => {
+      throw new Error('down');
+    });
+
+    dispatch('onDragStart', trimEvent(0));
+    dispatch('onDragMove', trimEvent(25));
+    expect(probe.preview()).not.toBeNull();
+    // Called outside `startTransition` to catch the throw here: inside it (as
+    // dnd-kit calls it) React reports the error globally instead.
+    let thrown: unknown;
+    act(() => {
+      try {
+        dnd('onDragEnd')(trimEvent(25) as never);
+      } catch (error) {
+        thrown = error;
+      }
+    });
+    expect((thrown as Error).message).toBe('down');
+
+    expect(probe.preview()).toBeNull();
+    // The clip is drawn where the arrangement has it, not where the preview was.
+    expect(counts.clipProps.b).toEqual({
+      startSample: 2 * SAMPLE_RATE,
+      durationSamples: SAMPLE_RATE,
+    });
   });
 
   it('Escape clears the preview and changes no track', async () => {
@@ -371,8 +460,8 @@ describe('a trim previews in the view (#812)', () => {
       },
       't1',
       {
-        samplesPerPixel: SPP,
-        sampleRate: SAMPLE_RATE,
+        ...drawnAt(SPP, SAMPLE_RATE),
+        tempo: TEMPO,
         mono: false,
         getGeneratedWaveformData: () => undefined,
       }
@@ -382,7 +471,6 @@ describe('a trim previews in the view (#812)', () => {
       startSample: inSamples(preview).startSample,
       durationSamples: inSamples(preview).durationSamples,
     });
-    expect(counts.channel.b.clipOffsetSeconds).toBe(preview.offset);
     expect(counts.channel.b.data).toEqual(expected.peaks.data[0]);
     expect(counts.channel.b.data).not.toEqual(committedPeaks);
   });
@@ -400,7 +488,7 @@ describe('a trim previews in the view (#812)', () => {
     await act(async () => {
       arrangement.updateTrack('t1', (track) => ({
         ...track,
-        clips: track.clips.map((c) => (c.id === 'a' ? { ...c, waveformData } : c)),
+        clips: track.clips.map((c) => (c.id === 'a' ? { ...(c as AudioClip), waveformData } : c)),
       }));
     });
     expect(engine()).toBe(engineBefore);
@@ -435,7 +523,7 @@ describe('a trim previews in the view (#812)', () => {
     dispatch('onDragEnd', moveEvent(50));
 
     expect(writes.moveClip).toHaveBeenCalledTimes(1);
-    expect(writes.moveClip).toHaveBeenCalledWith('t1', 'b', (50 * SPP) / SAMPLE_RATE);
+    expect(writes.moveClip).toHaveBeenCalledWith('b', (50 * SPP) / SAMPLE_RATE);
     expect(writes.beginTransaction).not.toHaveBeenCalled();
     expect(writes.commitTransaction).not.toHaveBeenCalled();
     expect(writes.abortTransaction).not.toHaveBeenCalled();
@@ -593,22 +681,20 @@ function renderHandlers(
   // the tracks and records the edits.
   const engine = {
     getTracks: () => tracks,
-    constrainTrimDelta: vi.fn((_t: string, _c: string, _b: Boundary, delta: number) =>
-      constrain(delta)
-    ),
+    musicalTime: MUSICAL_TIME,
+    constrainTrimDelta: vi.fn((_c: string, _b: Boundary, delta: number) => constrain(delta)),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
     // An open trim follows changes of the tracks (#859); these never change.
     subscribe: () => () => {},
   };
   const view = { sampleRate: SAMPLE_RATE, mono: false };
-  const zoom = { samplesPerPixel: SPP, canZoomIn: false, canZoomOut: false };
   const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <ArrangementContext value={engine as unknown as Arrangement}>
       <AudioSettingsContext value={view}>
-        <ZoomContext value={zoom}>
+        <TimelineAxisContext value={evenTime(SPP, SAMPLE_RATE)}>
           <TrimPreviewContext value={handle}>{children}</TrimPreviewContext>
-        </ZoomContext>
+        </TimelineAxisContext>
       </AudioSettingsContext>
     </ArrangementContext>
   );
@@ -627,9 +713,11 @@ function renderHandlers(
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary, true)));
     return inSamples(preview as TrimPreview);
   };
-  const release = (dx: number, boundary: Boundary = 'left') => {
+  /** A drag to `dx`, by way of `via`. */
+  const release = (dx: number, boundary: Boundary = 'left', via = dx) => {
     const handlers = hook.result.current;
     act(() => handlers.onDragStart(hookTrimEvent(0, boundary)));
+    act(() => handlers.onDragMove(hookTrimEvent(via, boundary)));
     act(() => handlers.onDragMove(hookTrimEvent(dx, boundary)));
     const preview = handle.source.getSnapshot();
     act(() => handlers.onDragEnd(hookTrimEvent(dx, boundary)));
@@ -667,6 +755,25 @@ describe('the preview is computed as the release commits', () => {
     });
   });
 
+  it('an edge off the snap grid stays there while the pointer is at its press, also out and back (#1264)', () => {
+    const grid = SAMPLE_RATE * 0.3;
+    const snap = (sample: number) => Math.round(sample / grid) * grid;
+    for (const boundary of ['left', 'right'] as const) {
+      const held = renderHandlers({ snapSamplePosition: snap });
+      expect(held.release(0, boundary)).toMatchObject({
+        startSample: SAMPLE_RATE,
+        durationSamples: SAMPLE_RATE,
+      });
+      expect(held.engine.trimClip).toHaveBeenCalledWith('b', boundary, 0);
+      const back = renderHandlers({ snapSamplePosition: snap });
+      expect(back.release(0, boundary, 20)).toMatchObject({
+        startSample: SAMPLE_RATE,
+        durationSamples: SAMPLE_RATE,
+      });
+      expect(back.engine.trimClip).toHaveBeenCalledWith('b', boundary, 0);
+    }
+  });
+
   it("the arrangement's constraint decides the preview, and the release sends the delta of the last preview", () => {
     // The arrangement allows at most 0.1 s of a trim, either way.
     const limit = SAMPLE_RATE / 10;
@@ -677,7 +784,6 @@ describe('the preview is computed as the release commits', () => {
     // 10 px is 0.21 s, which the track allows.
     const preview = release(-10);
     expect(engine.constrainTrimDelta).toHaveBeenLastCalledWith(
-      'track-1',
       'b',
       'left',
       (-10 * SPP) / SAMPLE_RATE
@@ -688,7 +794,7 @@ describe('the preview is computed as the release commits', () => {
       offsetSamples: SAMPLE_RATE - limit,
     });
     expect(engine.trimClip).toHaveBeenCalledTimes(1);
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -0.1);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', -0.1);
   });
 });
 

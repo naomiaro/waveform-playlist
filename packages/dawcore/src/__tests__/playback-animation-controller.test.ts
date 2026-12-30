@@ -47,6 +47,23 @@ describe('PlaybackAnimationController', () => {
     expect(event.detail).toEqual({ time: 1.5 });
   });
 
+  it('does not dispatch the time of a frame in which playback was stopped and started again', () => {
+    const { host, dispatchEvent } = makeHost();
+    const controller = new PlaybackAnimationController(host, {
+      timeToPixels: (t) => t * 100,
+      getPlayhead: () => null,
+    });
+    controller.start(() => {
+      controller.stop(2);
+      controller.start(() => 5);
+      return 9;
+    });
+    rafCallbacks[0](16);
+    rafCallbacks[1](32);
+    // The stop's own, and the new loop's: never the 9.
+    expect(dispatchEvent.mock.calls.map(([event]) => event.detail.time)).toEqual([2, 5]);
+  });
+
   it('does not dispatch a trailing daw-timeupdate for a frame whose getTime() callback called stop() mid-frame', () => {
     // Mirrors the editor's stop of a play with an end (play(start, end)):
     // the frame callback (`getTime`) itself calls

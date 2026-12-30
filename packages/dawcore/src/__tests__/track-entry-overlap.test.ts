@@ -1,32 +1,28 @@
 import { describe, it, expect } from 'vitest';
+import { tempoOf } from '@waveform-playlist/core';
 import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
 import { buildArrangementTrack } from '../interactions/track-entry';
-import type { DomClipDescriptor, StoredTrackDescriptor } from '../types';
+import type { DeclaredDomClipDescriptor, StoredTrackDescriptor } from '../types';
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
+const TEMPO = tempoOf({ tempos: [] });
 const MIX = { volume: 1, pan: 0, muted: false, soloed: false, panLaw: 'auto' as const };
 
-function midiClip(clipId: string, start: number, duration = 1): DomClipDescriptor {
+function midiClip(clipId: string, start: number, duration = 1): DeclaredDomClipDescriptor {
   return {
     kind: 'dom',
     clipId,
-    src: '',
-    peaksSrc: '',
     start,
     duration,
     offset: 0,
-    gain: 1,
     name: clipId,
-    fadeIn: 0,
-    fadeOut: 0,
-    fadeType: 'linear',
     midiNotes: NOTES,
     midiChannel: null,
     midiProgram: null,
   };
 }
 
-function descriptor(clips: DomClipDescriptor[]): StoredTrackDescriptor {
+function descriptor(clips: DeclaredDomClipDescriptor[]): StoredTrackDescriptor {
   return {
     name: 'Keys',
     src: '',
@@ -41,7 +37,8 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
     const built = buildArrangementTrack(
       't',
       descriptor([midiClip('a', 0), midiClip('b', 0.5)]),
-      MIX
+      MIX,
+      TEMPO
     );
     expect(built.refused.map((r) => r.clipId)).toEqual(['b']);
   });
@@ -58,6 +55,7 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
       't',
       descriptor([midiClip('a', 0), midiClip('b', 0.5)]),
       MIX,
+      TEMPO,
       (id) => (id === 'a' ? held : undefined)
     );
     expect(built.refused).toEqual([]);
@@ -72,6 +70,7 @@ describe('buildArrangementTrack: the overlap check sees where a moved clip is (#
       't',
       descriptor([midiClip('a', 5), midiClip('b', 1)]),
       MIX,
+      TEMPO,
       (id) => (id === 'a' ? heldAudio : undefined)
     );
     expect(built.refused).toEqual([]);

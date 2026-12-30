@@ -10,8 +10,8 @@ import { test, expect } from '@playwright/test';
 const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 const NOTES = [
-  { midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 },
-  { midi: 64, name: 'E4', time: 0.5, duration: 0.5, velocity: 0.7 },
+  { midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 },
+  { midi: 64, name: 'E4', startBeat: 1, durationBeats: 1, velocity: 0.7 },
 ];
 
 test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () => {
@@ -81,7 +81,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
 
     expect(result.trackErrors).toBe(1);
     expect(result.clipErrors).toHaveLength(1);
-    expect(result.clipErrors[0]).toContain('kind="midi"');
+    expect(result.clipErrors[0]).toContain('midiNotes is a field of a MIDI clip');
     expect(result.engineClips).toBe(0);
     await expect(page.locator('daw-piano-roll')).toHaveCount(0);
   });
@@ -97,7 +97,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
       const trackId = await editor.addTrack({ name: 'Keys', midi: { notes } });
       let message = 'resolved';
       try {
-        await editor.addClip(trackId, { src: '/media/audio/refused-take.opus' });
+        await editor.addClip(trackId, { src: '/media/audio/refused-take.opus', gain: 0.5 });
       } catch (err) {
         message = String((err as Error)?.message ?? err);
       }
@@ -105,7 +105,7 @@ test.describe('dawcore track kinds', { tag: ['@webcomponents', '@midi'] }, () =>
       return { message, clipCount: engineTrack.clips.length };
     }, NOTES);
 
-    expect(result.message).toContain('audio clip on MIDI track "Keys"');
+    expect(result.message).toContain('gain is a field of an audio clip');
     expect(result.clipCount).toBe(1);
     expect(audioRequests).toEqual([]);
   });

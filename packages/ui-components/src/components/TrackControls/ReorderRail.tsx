@@ -1,66 +1,76 @@
 import React from 'react';
 import styled from 'styled-components';
+import {
+  MIN_TARGET_SIZE,
+  TOUCH_HOLD_ACTION,
+  UNAVAILABLE_TRACK_BUTTON_SHARE,
+} from '@waveform-playlist/core';
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
+import { insetFocusRing } from '../../styled/focusRing';
 import { stopUnavailableClicks } from '../../utils/stopUnavailableClicks';
 
 /**
- * Vertical flex column. Position-agnostic — the consumer places it via the
+ * Vertical flex column of three touching targets, each 24 × 24 px (core's
+ * `MIN_TARGET_SIZE`). Position-agnostic — the consumer places it via the
  * `style` prop (e.g. absolute positioning within a track control panel).
  */
 const Rail = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  color: ${(props) => props.theme.textColor};
-  opacity: 0.55;
-  transition: opacity 0.15s ease-in-out;
-
-  &:hover,
-  &:focus-within {
-    opacity: 1;
-  }
+  /* Quieter at rest through a solid colour, not an opacity (which would mix
+     with whatever is behind it): textColorMuted, as dawcore's grip. */
+  color: ${(props) => props.theme.textColorMuted};
 `;
 
 const RailButton = styled.button.attrs({ type: 'button' })`
   border: none;
   background: transparent;
   color: inherit;
+  box-sizing: border-box;
+  width: ${MIN_TARGET_SIZE}px;
+  height: ${MIN_TARGET_SIZE}px;
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: ${(props) => props.theme.borderRadius};
+  transition: color 0.15s ease-in-out;
 
-  &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 0.2rem ${(props) => props.theme.inputFocusBorder}33;
+  /* The glyph, not a fill, as dawcore's: the focus ring is inside the button
+     and would lie on the fill. */
+  &:hover:not(:disabled):not([aria-disabled='true']),
+  &:focus-visible:not([aria-disabled='true']) {
+    color: ${(props) => props.theme.textColor};
   }
+
+  /* Inside: the rail sits at the panel's edge, which clips, and the three
+     buttons touch. */
+  ${insetFocusRing}
 `;
 
 const ChevronButton = styled(RailButton)`
-  width: 16px;
-  height: 14px;
   cursor: pointer;
 
-  &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: ${(props) => props.theme.borderColor};
-  }
-
+  /* The icon is dimmed, not the button: an opacity on the button would fade
+     the focus ring of an aria-disabled button, which keeps focus. */
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.15;
     cursor: default;
+  }
+
+  &:disabled > *,
+  &[aria-disabled='true'] > * {
+    opacity: ${UNAVAILABLE_TRACK_BUTTON_SHARE / 100};
   }
 `;
 
-const GripButton = styled(RailButton)`
-  width: 16px;
-  height: 20px;
+const GripButton = styled(RailButton)<{ readonly $touchOptimized: boolean }>`
   cursor: grab;
-  touch-action: none;
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
 
   &:active {
     cursor: grabbing;
@@ -80,6 +90,8 @@ export interface ReorderRailProps {
   /** Attach to the grip element (drag activation surface). */
   gripRef?: React.Ref<HTMLButtonElement>;
   onGripClick?: (e: React.MouseEvent) => void;
+  /** A finger drags the grip only after a hold, so a swipe that starts on it scrolls. Default false. */
+  touchOptimized?: boolean;
   /** Positioning within the parent panel is the consumer's responsibility. */
   style?: React.CSSProperties;
   /** The move-up button's name. Default `Move track up`; browser's `TrackReorderGrip` adds the track. */
@@ -92,7 +104,7 @@ export interface ReorderRailProps {
 
 /**
  * Channel-strip reorder rail: chevron-up / drag-grip / chevron-down stacked
- * vertically. Fades to 55% opacity at rest, full opacity on hover/focus.
+ * vertically. textColorMuted at rest, textColor on hover/focus.
  */
 export const ReorderRail: React.FC<ReorderRailProps> = ({
   onMoveUp,
@@ -101,6 +113,7 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
   downDisabled = false,
   gripRef,
   onGripClick,
+  touchOptimized = false,
   style,
   moveUpLabel = 'Move track up',
   moveDownLabel = 'Move track down',
@@ -115,7 +128,13 @@ export const ReorderRail: React.FC<ReorderRailProps> = ({
     >
       <MoveUpIcon size={12} aria-hidden="true" />
     </ChevronButton>
-    <GripButton ref={gripRef} aria-label={gripLabel} title={gripLabel} onClick={onGripClick}>
+    <GripButton
+      ref={gripRef}
+      aria-label={gripLabel}
+      title={gripLabel}
+      onClick={onGripClick}
+      $touchOptimized={touchOptimized}
+    >
       <GripIcon size={14} aria-hidden="true" />
     </GripButton>
     <ChevronButton

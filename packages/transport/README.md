@@ -10,7 +10,7 @@ Native Web Audio transport for the dawcore family — multi-track scheduling, lo
 - **Built-in metronome** — Beat-grid click scheduling with accent on beat 1. Default synthesized click sounds out of the box.
 - **Count-in (pre-roll)** — Configurable bars of click sounds before playback begins. Beat-by-beat events for UI countdown.
 - **Per-track signal chain** — clip sources → effects insert (pre-fader) → GainNode (volume) → pan stage (a gain matrix, not a `StereoPannerNode` — see [Panning](#panning)) → GainNode (mute) → master output.
-- **Clip fades** — a clip's `fadeIn` / `fadeOut` (`{ duration, type? }`, seconds) play with their curve: `linear`, `logarithmic`, `sCurve` or `exponential`. Playback that starts inside a fade (play from a position inside the clip, a seek, a loop wrap) continues it, and a clip cut at the loop end keeps its fade-out at the clip's own end (it is not moved to the loop end).
+- **Clip fades** — a clip's `fadeIn` / `fadeOut` (`{ duration, type? }`, seconds) play with their curve: `linear`, `logarithmic`, `sCurve` or `exponential` (none is `logarithmic`, core's `DEFAULT_FADE_TYPE`). Playback that starts inside a fade (play from a position inside the clip, a seek, a loop wrap) continues it, and a clip cut at the loop end keeps its fade-out at the clip's own end (it is not moved to the loop end).
 - **Effects plugin hook** — `connectTrackEffects(trackId, input, output)` (pre-fader track insert) and `connectMasterOutput(node)` insert any `AudioNode` chain (Tone.js effects, WAM plugins, native nodes) per-track or on the master bus.
 - **Type-safe coordinates** — Branded `Tick` and `Sample` types prevent accidentally passing seconds where ticks or samples are expected. Zero runtime cost.
 - **PlayoutAdapter bridge** — `NativePlayoutAdapter` implements the `PlayoutAdapter` interface from `@waveform-playlist/engine`.
@@ -96,7 +96,7 @@ transport.setMetronomeClickSounds(accentBuffer, normalBuffer);
 ```typescript
 transport.setCountIn(true);
 transport.setCountInBars(1); // 1–8 bars, default 1
-transport.setCountInMode('always'); // 'always' | 'recording-only' (default)
+transport.setCountInMode('always'); // 'always' | 'recording-only' (default: only while setRecording(true))
 
 // Beat-by-beat events for UI countdown
 transport.on('countIn', ({ beat, totalBeats }) => {
@@ -109,6 +109,10 @@ transport.on('countInEnd', () => {
 
 transport.play(); // Plays count-in clicks, then starts playback
 ```
+
+In the mode `'recording-only'` a `play()` counts in only after `setRecording(true)`. Both editors (`WebAudioProvider` and `<daw-editor>`) call it for each take through the adapter, so an app only turns the count-in on.
+
+A count-in belongs to a `play()`. `seek()`, `setPlayEnd()`, a loop wrap and a change of the tracks during playback go on without one. A `seek()` during the count-in cancels it and stops the transport at the new position; `setPlayEnd()` during it lets it go on.
 
 ### Mixed Meter
 
@@ -235,7 +239,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 |--------|---------|-------------|
 | `sampleRate` | `audioContext.sampleRate` | Sample rate for timeline conversions |
 | `ppqn` | `960` | Ticks per quarter note |
-| `tempo` | `120` | Initial tempo in BPM |
+| `tempo` | `120` | Initial tempo in BPM, from 1 to 1000, else the constructor throws |
 | `numerator` | `4` | Beats per bar (time signature numerator) |
 | `denominator` | `4` | Beat unit (time signature denominator) |
 | `schedulerLookahead` | `0.2` | How far ahead to schedule (seconds) |
@@ -245,6 +249,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 **Playback:**
 
 - `play(startTime?, endTime?)` — Start or resume playback
+- `setPlayEnd(endTime?)` — Move the end of the play that runs, or take it away (no argument: it plays on). Nothing starts again: no gap, no count-in. What is scheduled past a nearer end does not sound, what a later end reaches does. An end at or before the position ends the play (`stop`, then `ended`). While a loop is on, an end inside it ends the play in this pass, and one past the loop's end is not reached. Does nothing while nothing plays; throws on an end that is not a finite number
 - `pause()` — Pause, preserving position
 - `stop()` — Stop and reset to beginning
 - `seek(time)` — Jump to a position (works during playback)
@@ -278,15 +283,15 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 **Tempo & Meter:**
 
-- `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
+- `setTempo(bpm, atTick?, options?)` / `getTempo(atTick?: Tick)` — `bpm` is from 1 to 1000, else it throws; options: `{ interpolation: 'step' | 'linear' | { type: 'curve', slope } }`. Returns `boolean`: a defaulted `atTick` is the single-BPM convenience path and is refused (with a warning) when the tempo map has more than one entry — pass an explicit `atTick` to modify a tempo curve.
 - `removeTempo(atTick: Tick)` — remove the tempo entry at a tick (the tick-0 entry cannot be removed)
 - `clearTempos()` — remove all tempo entries
-- `tempoMap` (getter) — the current `TempoMap`. It is an immutable value: every edit that changes the map swaps in a new one, so a reference you hold keeps converting with the tempo it had. `TempoMap` itself exposes `withTempo(bpm, atTick?, options?)`, `withoutTempo(atTick)`, `withoutTempos()` (each returns a new map) and `entries` (frozen, tick-ordered, with cumulative `secondsAtTick`).
+- While an engine plays the transport (`new EditorEngine({ adapter })`, `<daw-editor>`), `setTempo`, `removeTempo`, `clearTempos`, `setMeter`, `removeMeter` and `clearMeters` throw: its arrangement owns the tempos and time signatures, set them with `arrangement.setMusicalTime()`. What was set before is replaced, with a warning when it differs. After the engine is disposed with `keepAdapter`, the transport takes them again
+- `tempoMap` (getter) — the current `TempoMap` (`@waveform-playlist/core`). It is an immutable value: every edit that changes the map swaps in a new one, so a reference you hold keeps converting with the tempo it had. `TempoMap` itself exposes `withTempo(bpm, atTick?, options?)`, `withoutTempo(atTick)`, `withoutTempos()` (each returns a new map) and `entries` (frozen, tick-ordered, with cumulative `secondsAtTick`).
 - `setMeter(numerator, denominator, atTick?: Tick)` / `getMeter(atTick?: Tick)` — the numerator a whole number from 1 to 32, the denominator a power of 2 up to 32 whose beat is a whole number of ticks at the ppqn, and `atTick` on a bar line of the meter there (`barToTick(bar)` gives one); anything else throws and changes nothing. Later meter changes keep their bar numbers: their ticks follow
 - `removeMeter(atTick: Tick)` / `clearMeters()` — after a removal the later changes keep their bar numbers too
 - `barToTick(bar): Tick` / `tickToBar(tick: Tick)`
 - `timeToTick(seconds): Tick` / `tickToTime(tick: number)` — `timeToTick` is the integer tick (`TempoMap.secondsToTicks` rounds the exact value once); `tickToTime` accepts an integer or fractional tick position
-- `tickToTimeWithTempo(bpm, atTick?): (tick: number) => number` — `tickToTime` as it would be after `setTempo(bpm, atTick)`, changing nothing (a defaulted `atTick` on a map of several tempos, which `setTempo` refuses, gives the current map's; an invalid bpm or tick throws)
 - `timeToTickExact(seconds): number` — fractional tick position, for sub-tick placement (e.g. a recorded note between ticks before quantising); `tickToTime` accepts it back. The same pairing exists one layer down: `TempoMap.secondsToTicks` / `secondsToTicksExact`, `SampleTimeline.samplesToTicks` / `samplesToTicksExact` (rounding happens once, in the integer variant), and `TempoMap.secondsToBeats` is continuous.
 - `quantizeTick(tick, subdivision, { mode?, strength? }): Tick` — snap a (possibly fractional) tick to the meter grid. `subdivision`: `{ ticks: n }`, `{ note: 8, dotted?, triplet? }` (PPQN-independent), `'bar'` or `'beat'`; `mode`: `'nearest'` (default, ties go up) | `'next'` (ceiling) | `'previous'` (floor) — all idempotent, a tick already on a line stays (unlike Tone's strict `nextSubdivision`; pass `tick + 1` with `'next'` for the following line); `strength` 0–1. A fractional tick within 1e-6 of a line counts as on it. Grid lines restart at each bar line, so odd meters stay aligned. Also exported standalone as `quantizeTick(meterMap, …)`.
 
@@ -300,7 +305,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `setCountIn(enabled)` — enable/disable count-in
 - `setCountInBars(bars)` — number of bars (1–8, default 1)
 - `setCountInMode(mode)` — `'recording-only'` (default) or `'always'`
-- `setRecording(recording)` — consumer signals recording state (for `'recording-only'` mode)
+- `setRecording(recording)` — says that a take runs (for `'recording-only'` mode); the editors do it
 - `isCountingIn()` — whether count-in is active
 
 **Effects:**
@@ -316,10 +321,10 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 - `on(event, callback)` / `off(event, callback)`
 - Events: `play`, `pause`, `stop`, `ended`, `seek`, `loop`, `tick`, `tempochange`, `meterchange`, `countIn`, `countInEnd`, `discontinuity`, `error`
 - `tick` — `{ seconds }`: one scheduler tick advanced the timeline (every `timerIntervalMs`, default 25 ms, while playing; driven by the Worker timer so it keeps its cadence in a hidden tab). For consumers that must poll the playhead for state the transport does not announce (e.g. a tempo-map boundary crossed mid-playback); UI position updates should still use `requestAnimationFrame`
-- `ended` — a bounded `play(start, end)` reached `end` and the transport stopped itself; fires right after `stop` (so a handler may restart playback), never for a consumer `stop()`/`pause()`/`seek()`
+- `ended` — a play reached its end (the one given to `play(start, end)`, or moved by `setPlayEnd`) and the transport stopped itself; fires right after `stop` (so a handler may restart playback), never for a consumer `stop()`/`pause()`/`seek()`
 - `discontinuity` — `{ seconds, shiftSeconds }`: the AudioContext clock went backwards while playing (defensive; the spec makes it monotonic). The position was held (`seconds` is what `getCurrentTime()` reports) and, outside a count-in, scheduled audio re-created from it; during a count-in the already-armed clicks are dropped. Diagnostics only — with no subscriber the first occurrence is warned to the console
 - `seek` payload: `{ seconds: number }`
-- `tempochange` payload: `{ bpm: number, atTick: Tick }`
+- `tempochange` payload: `{ bpm: number, atTick: Tick }`. While an engine plays the transport, `tempochange` and `meterchange` come in a microtask after `arrangement.setMusicalTime()`, and the arrangement and the engine read the new values by then
 - `meterchange` payload: `{ numerator: number, denominator: number, atTick: Tick }`
 - `countIn` payload: `{ beat: number, totalBeats: number }`
 - `error` payload: `SchedulerListenerError`, discriminated on `phase` — `{ phase: 'generate', fromTick, toTick }`, `{ phase: 'consume', event }` or `{ phase: 'positionJump', tick }`, each with `listener` and `error`. A scheduler listener (clip player, metronome, count-in, or your own) threw; the scheduler skipped it and kept going. Delivered on a microtask after the scheduler window completes. With no `error` subscriber at delivery time the failure goes to `console.warn` instead (once per listener and failure kind).
@@ -331,21 +336,21 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 ### NativePlayoutAdapter
 
 ```typescript
-new NativePlayoutAdapter(audioContext: AudioContext, options?: TransportOptions)
+new NativePlayoutAdapter(audioContext: AudioContext, options?: NativePlayoutAdapterOptions)
 ```
 
-Implements `PlayoutAdapter` from `@waveform-playlist/engine`. All methods delegate to the internal `Transport` instance.
+`NativePlayoutAdapterOptions` is `TransportOptions` with `outputLatency` and `roundTripLatency`. Implements `PlayoutAdapter` from `@waveform-playlist/engine`. All methods delegate to the internal `Transport` instance.
 
 - `adapter.transport` — Direct access to the `Transport` for tempo, metronome, count-in, and effects APIs
-- `adapter.ppqn` — Tick resolution, read by the engine on construction
+- `adapter.outputLatency` — Output latency in seconds, when the app knows it better than the browser: the playhead waits for it. Also an option of the constructor; set it at any time, `undefined` for what the context reports
+- `adapter.roundTripLatency` — Output and input latency together, in seconds, as the app measured it: a recorded take skips it in the place of the output latency. Also an option of the constructor; a change is for the takes whose playback begins after it
 - `adapter.masterOutputNode` — Master gain node for parallel taps (analyzers, recorders)
-- `adapter.init()` — Resumes a suspended AudioContext and waits for the hardware pipeline to warm up (Safari needs this before clips scheduled at time 0 play on time)
-- `setTempo(bpm, atTick?)`, `setMeter(numerator, denominator, atTick?)`, `ticksToSeconds(tick)`, `secondsToTicks(seconds)`, `secondsToTicksExact(seconds)` — tempo/meter surface the engine uses for tick-based timeline math
-- `previewTempo(bpm, atTick?)` — `ticksToSeconds` as it would be after `setTempo(bpm, atTick)`, changing nothing (`Transport.tickToTimeWithTempo`): the engine checks a tempo change against the clip-time limit with it
+- `adapter.init()` — Resumes an AudioContext that does not run (`suspended`, or `interrupted` in WebKit) and waits for the hardware pipeline to warm up (Safari needs this before clips scheduled at time 0 play on time)
+- `adapter.setMusicalTime(time | null)` — How an engine tells the transport what to play: the tempos and time signatures of its arrangement (`MusicalTime` from `@waveform-playlist/core`), and `null` when it lets go. Your app sets them with `arrangement.setMusicalTime()`. Both lists are in beats (quarter notes from 0), and the transport works out its own ticks. Time signatures that its `ppqn` cannot count (`[4, 32]` at a `ppqn` of 4) make its metronome and count-in play in 4/4, with a warning; the clips play on. Give it a larger `ppqn` then: `new NativePlayoutAdapter(audioContext, { ppqn: 960 })`, the default
 
 ### Advanced (Low-Level Building Blocks)
 
-For consumers assembling a custom scheduler or embedding transport internals elsewhere, the layers underneath `Transport` are also exported: `Clock`, `Scheduler`, `Timer`, `SampleTimeline`, `TempoMap`, `MeterMap`, `MasterNode`, `TrackNode`, `ClipPlayer`, `MetronomePlayer`. See [`src/index.ts`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/transport/src/index.ts) for the full export list — most consumers only need `Transport` and `NativePlayoutAdapter`.
+For consumers assembling a custom scheduler or embedding transport internals elsewhere, the layers underneath `Transport` are also exported: `Clock`, `Scheduler`, `Timer`, `SampleTimeline`, `MeterMap`, `MasterNode`, `TrackNode`, `ClipPlayer`, `MetronomePlayer`. See [`src/index.ts`](https://github.com/naomiaro/waveform-playlist/blob/main/packages/transport/src/index.ts) for the full export list — most consumers only need `Transport` and `NativePlayoutAdapter`.
 
 ## Examples
 

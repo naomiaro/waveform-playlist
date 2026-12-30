@@ -6,8 +6,6 @@ export type {
   SchedulerEvent,
   SchedulerListener,
   TransportOptions,
-  TempoEntry,
-  TempoInterpolation,
   TransportPosition,
   MeterSignature,
   MeterEntry,
@@ -22,7 +20,6 @@ export { Clock, RENDER_QUANTUM_FRAMES } from './core/clock';
 export { Scheduler, type SchedulerOptions } from './core/scheduler';
 export { Timer, DEFAULT_TIMER_INTERVAL_MS, type TimerOptions } from './core/timer';
 export { SampleTimeline } from './timeline/sample-timeline';
-export { TempoMap, type SetTempoOptions, type TempoMapInternalToken } from './timeline/tempo-map';
 export { MeterMap } from './timeline/meter-map';
 export {
   quantizeTick,
@@ -37,4 +34,4 @@ export { MetronomePlayer, type MetronomeEvent } from './audio/metronome-player';
 export type { CountInEvent } from './audio/count-in-player';
 export type { ClickSoundOptions } from './audio/click-sounds';
 export { Transport, type TransportEvents } from './transport';
-export { NativePlayoutAdapter } from './adapter';
+export { NativePlayoutAdapter, type NativePlayoutAdapterOptions } from './adapter';

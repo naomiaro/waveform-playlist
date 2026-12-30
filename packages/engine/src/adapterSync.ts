@@ -16,11 +16,12 @@
 import { isLoadingClip, TRACK_VIEW_FIELDS } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
-  AudioClip,
+  TrackClip,
   ClipTrack,
   PanLaw,
   PlayoutTrack,
   TrackViewField,
+  TrackId,
 } from '@waveform-playlist/core';
 import type {
   ArrangementChange,
@@ -46,14 +47,15 @@ export class AdapterSync {
    */
   private _skipAt = new Set<number>();
   /**
-   * The arrangement's `tracksVersion` when the adapter was last sent every
-   * track. A change that is delivered later than it was made (from inside a
-   * listener) may already be in what the adapter was sent.
+   * The arrangement's `tracksVersion` the adapter is in step with. A change
+   * that is delivered later than it was made (from inside a listener) may
+   * already be in what the adapter was sent, and one that leaves the tracks as
+   * they are (another time signature) has nothing to send.
    */
   private _syncedTracksVersion = -1;
   /**
    * An adapter call for a track change threw, so what the adapter holds is
-   * not known: the next track change sends it every track.
+   * not known: the next change sends it every track.
    */
   private _needsAllTracks = false;
   private _projection: {
@@ -117,14 +119,18 @@ export class AdapterSync {
     this._adapter?.setTracks(this._playoutTracks());
     // Only now: a send that threw has covered nothing.
     this._syncedTracksVersion = version;
+    this._needsAllTracks = false;
   }
 
   /** Send the arrangement's current track to the adapter. False when there is no such track. */
-  sendTrack(trackId: string): boolean {
+  sendTrack(trackId: TrackId): boolean {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!track) return false;
+    const needsAllTracks = this._needsAllTracks;
+    this._needsAllTracks = true;
     if (this._adapter?.updateTrack) {
       this._adapter.updateTrack(trackId, this._playout(this._project(track)));
+      this._needsAllTracks = needsAllTracks;
     } else {
       this.sendAllTracks();
     }
@@ -136,7 +142,7 @@ export class AdapterSync {
    * one the track plays with: muted while a take records onto the track,
    * whatever the value given.
    */
-  sendMixerValues(trackId: string, values: Partial<TrackMixerValues>): void {
+  sendMixerValues(trackId: TrackId, values: Partial<TrackMixerValues>): void {
     if (values.volume !== undefined) this._adapter?.setTrackVolume(trackId, values.volume);
     if (values.muted !== undefined) {
       this._adapter?.setTrackMute(trackId, values.muted || this._recordingNow(trackId));
@@ -147,7 +153,7 @@ export class AdapterSync {
   }
 
   /** The adapter's setter for a pan law, or, for an adapter without one, the track again (#684). */
-  private _sendPanLaw(trackId: string, panLaw: PanLaw): void {
+  private _sendPanLaw(trackId: TrackId, panLaw: PanLaw): void {
     if (!this._adapter) return;
     if (this._adapter.setTrackPanLaw) this._adapter.setTrackPanLaw(trackId, panLaw);
     else this.sendTrack(trackId);
@@ -174,8 +180,14 @@ export class AdapterSync {
    * track, once, and the changes still waiting are then already sent.
    */
   follow(change: TracksChange, at: ArrangementVersions): void {
-    const skipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
-    if (skipped || at.tracksVersion <= this._syncedTracksVersion) return;
+    const isSkipped = change.type === 'update' && this._skipAt.delete(at.tracksVersion);
+    // After a call that threw, also one that has nothing to send brings it in step.
+    if (at.tracksVersion <= this._syncedTracksVersion && !this._needsAllTracks) return;
+    if (isSkipped) {
+      // The caller sends that track, with `sendTrack`.
+      this._syncedTracksVersion = at.tracksVersion;
+      return;
+    }
     const needsAllTracks = this._needsAllTracks;
     // Until the calls below have returned, the adapter's state is not known.
     this._needsAllTracks = true;
@@ -188,6 +200,7 @@ export class AdapterSync {
       if (at.switched && this._syncedTracksVersion < at.tracksVersion) this._restore(at.switched);
     }
     this._needsAllTracks = false;
+    this._syncedTracksVersion = Math.max(this._syncedTracksVersion, at.tracksVersion);
   }
 
   /**
@@ -235,6 +248,10 @@ export class AdapterSync {
         this._restore(change.previous);
         break;
       case 'recompute':
+        if (change.previous && !this._isSameSet(change.previous)) {
+          this.sendAllTracks();
+          break;
+        }
         // Use incremental updates to avoid full playout rebuild during playback
         for (const track of this._arrangement.getTracks()) {
           this.sendTrack(track.id);
@@ -243,13 +260,20 @@ export class AdapterSync {
     }
   }
 
-  private _addTrack(trackId: string): void {
+  private _addTrack(trackId: TrackId): void {
     const track = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (track && this._adapter?.addTrack) {
       this._adapter.addTrack(this._playout(this._project(track)));
     } else {
       this.sendAllTracks();
     }
+  }
+
+  /** Whether the tracks that are there now have the ids of `previous`. */
+  private _isSameSet(previous: readonly ArrangementTrack[]): boolean {
+    const ids = new Set(previous.map((t) => t.id));
+    const now = this._arrangement.getTracks();
+    return ids.size === now.length && now.every((t) => ids.has(t.id));
   }
 
   /**
@@ -261,10 +285,9 @@ export class AdapterSync {
   private _restore(previous: readonly ArrangementTrack[]): void {
     const restored = this._arrangement.getTracks();
     const oldById = new Map(previous.map((t) => [t.id, t]));
-    const sameSet = previous.length === restored.length && restored.every((t) => oldById.has(t.id));
-    if (this._adapter && sameSet) {
+    if (this._adapter && this._isSameSet(previous)) {
       for (const track of restored) {
-        // `sameSet`: every restored track has a track of its id in `previous`.
+        // The same set: every restored track has a track of its id in `previous`.
         const old = oldById.get(track.id) as ArrangementTrack;
         if (!this._playsTheSame(old, track.id)) this.sendTrack(track.id);
       }
@@ -279,7 +302,7 @@ export class AdapterSync {
    * the same fields. Only its loading clips differ, and an adapter is not
    * given those, so there is nothing to send.
    */
-  private _playsTheSame(previous: ArrangementTrack, trackId: string): boolean {
+  private _playsTheSame(previous: ArrangementTrack, trackId: TrackId): boolean {
     const current = this._arrangement.getTracks().find((t) => t.id === trackId);
     if (!current) return false;
     if (current === previous) return true;
@@ -307,7 +330,7 @@ export class AdapterSync {
   private _loaded(track: ArrangementTrack): ClipTrack {
     const known = this._loadedMemo.get(track);
     if (known) return known;
-    const clips = track.clips.filter((clip): clip is AudioClip => !isLoadingClip(clip));
+    const clips = track.clips.filter((clip): clip is TrackClip => !isLoadingClip(clip));
     const loaded: ClipTrack =
       clips.length === track.clips.length ? (track as ClipTrack) : { ...track, clips };
     this._loadedMemo.set(track, loaded);
@@ -319,7 +342,7 @@ export class AdapterSync {
    * (it has an entry in the current mix): it plays muted. A recording id that
    * is not in the tracks mutes nothing until it enters.
    */
-  private _recordingNow(trackId: string): boolean {
+  private _recordingNow(trackId: TrackId): boolean {
     return (
       this._arrangement.recordingTrackIds.has(trackId) && this._arrangement.getMixer().has(trackId)
     );

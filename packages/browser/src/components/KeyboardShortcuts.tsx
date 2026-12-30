@@ -17,7 +17,12 @@ import type {
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { useClipSplitting } from '../hooks/useClipSplitting';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
-import { useIsPlaying, useEditorControlsOptional } from '../contexts/providerContexts';
+import {
+  useIsPlaying,
+  useEditorControlsOptional,
+  usePlaybackPhaseContext,
+  useShortcutsEditor,
+} from '../contexts/providerContexts';
 
 export interface KeyboardShortcutsProps {
   /** Enable default playback shortcuts (Space, Escape, 0). Defaults to false. */
@@ -36,7 +41,7 @@ export interface KeyboardShortcutsProps {
   /**
    * The app's own shortcuts. They are matched before the built-in ones, so one
    * on a built-in's key combination runs in its place, the annotation keys of
-   * a focused lane or list included.
+   * a focused lane or list of the same provider included.
    */
   additionalShortcuts?: KeyboardShortcut[];
   /**
@@ -111,7 +116,8 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const editorControls = useEditorControlsOptional();
   const editingActionsRef = useRef<EditingActions | null>(null);
 
-  const { isPlaying } = useIsPlaying();
+  const { isPlaying, isStarting } = useIsPlaying();
+  const { isTakeRunning } = usePlaybackPhaseContext();
   const { togglePlayPause, stopPlayback, rewindToStart } = usePlaybackShortcuts({
     enabled: false,
   });
@@ -123,7 +129,7 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   const redo = useCallback(() => editingActionsRef.current?.redo(), []);
 
   // One list, so a key press runs one action: the first match. The order is
-  // <daw-editor>'s: the app's shortcuts, Stop while playing, then playback,
+  // <daw-editor>'s: the app's shortcuts, Stop while playing or recording, then playback,
   // splitting and undo, with core's bindings.
   const playbackBindings = remapBindings(DEFAULT_PLAYBACK_SHORTCUTS, playbackShortcuts);
   const stop = { action: stopPlayback, description: 'Stop' };
@@ -150,19 +156,24 @@ export const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   ];
   useKeyboardShortcuts({ shortcuts });
 
-  // A focused annotation lane or list asks before it acts on a key: the
-  // app's shortcuts go first, and so does Stop while playing (maintainer):
-  // the first Escape of a playing editor stops it and keeps the selection,
-  // the next one, stopped, deselects. As in <daw-editor>.
+  // A focused annotation lane or list of this provider (not of another one,
+  // #1170) asks before it acts on a key: the app's shortcuts go first, and so
+  // does Stop while playing (maintainer) or starting, or during a take (#1294). The first
+  // Escape of a playing editor stops it and keeps the selection, the next one,
+  // stopped, deselects. As in <daw-editor>.
   const takesFirstRef = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useLayoutEffect(() => {
     takesFirstRef.current = (event) =>
       additionalShortcuts.some((shortcut) => matchesKeyBinding(event, shortcut)) ||
       (playback &&
-        isPlaying &&
+        (isPlaying || isStarting || isTakeRunning) &&
         playbackBindings.stop.some((binding) => matchesKeyBinding(event, binding)));
   });
-  useLayoutEffect(() => registerShortcutsFirst((event) => takesFirstRef.current(event)), []);
+  const editor = useShortcutsEditor();
+  useLayoutEffect(
+    () => registerShortcutsFirst(editor, (event) => takesFirstRef.current(event)),
+    [editor]
+  );
 
   if (!editorControls) return null;
   return (

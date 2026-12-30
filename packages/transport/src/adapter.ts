@@ -1,17 +1,36 @@
-import type { PanLaw, PlayoutTrack } from '@waveform-playlist/core';
+import { GivenLatencies } from '@waveform-playlist/core';
+import type {
+  LatencyOptions,
+  MusicalTime,
+  PanLaw,
+  PlayoutTrack,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { Transport } from './transport';
-import type { Tick, TransportOptions, CountInMode } from './types';
+import type { TransportOptions, CountInMode } from './types';
+
+/** The transport's options, and the latencies the app measured. */
+export interface NativePlayoutAdapterOptions extends TransportOptions, LatencyOptions {}
+
+/** The transport an engine plays: only the adapter can say so. */
+class AdapterTransport extends Transport {
+  playForEngine(time: MusicalTime | null): void {
+    this._playForEngine(time);
+  }
+}
 
 export class NativePlayoutAdapter implements PlayoutAdapter {
-  private _transport: Transport;
+  private _transport: AdapterTransport;
   private _audioContext: AudioContext;
+  private readonly _latencies: GivenLatencies;
 
   private _onPlaybackEnded: (() => void) | null = null;
 
-  constructor(audioContext: AudioContext, options?: TransportOptions) {
+  constructor(audioContext: AudioContext, options?: NativePlayoutAdapterOptions) {
     this._audioContext = audioContext;
-    this._transport = new Transport(audioContext, options);
+    this._latencies = new GivenLatencies('NativePlayoutAdapter', options);
+    this._transport = new AdapterTransport(audioContext, options);
     // Bounded playback (#608 parity): the transport emits 'ended' (then 'stop')
     // when play(start, end) reaches end inside its timer tick. Only that
     // reaches the engine's onPlaybackEnded hook — a stop() the consumer
@@ -24,8 +43,24 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     return this._audioContext;
   }
 
-  get ppqn(): number {
-    return this._transport.ppqn;
+  /** The output latency the app gave, in seconds; set it at any time, also
+   *  while playing. `undefined`: the engine uses what the context reports. */
+  get outputLatency(): number | undefined {
+    return this._latencies.outputLatency;
+  }
+
+  set outputLatency(seconds: number | undefined) {
+    this._latencies.outputLatency = seconds;
+  }
+
+  /** The round trip the app measured, in seconds, for the takes whose
+   *  playback begins after it is set. `undefined`: a take skips the output latency. */
+  get roundTripLatency(): number | undefined {
+    return this._latencies.roundTripLatency;
+  }
+
+  set roundTripLatency(seconds: number | undefined) {
+    this._latencies.roundTripLatency = seconds;
   }
 
   get transport(): Transport {
@@ -36,7 +71,8 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     if (this._audioContext.state === 'closed') {
       throw new Error('[waveform-playlist] Cannot init: AudioContext is closed');
     }
-    if (this._audioContext.state === 'suspended') {
+    // Not only `suspended`: WebKit says `interrupted`, before a gesture too.
+    if (this._audioContext.state !== 'running') {
       await this._audioContext.resume();
       // Safari's audio thread may not be ready to output audio immediately
       // after resume() resolves. Wait for currentTime to advance past the
@@ -91,16 +127,22 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.addTrack(track);
   }
 
-  removeTrack(trackId: string): void {
+  removeTrack(trackId: TrackId): void {
     this._transport.removeTrack(trackId);
   }
 
-  updateTrack(trackId: string, track: PlayoutTrack): void {
+  updateTrack(trackId: TrackId, track: PlayoutTrack): void {
     this._transport.updateTrack(trackId, track);
   }
 
   play(startTime: number, endTime?: number): void {
     this._transport.play(startTime, endTime);
+  }
+
+  /** Moves the end of the play that runs, without a restart or a count-in
+   *  (engine `PlayoutAdapter.setPlayEnd`). */
+  setPlayEnd(endTime?: number): void {
+    this._transport.setPlayEnd(endTime);
   }
 
   pause(): void {
@@ -135,23 +177,23 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     this._transport.setMasterVolume(volume);
   }
 
-  setTrackVolume(trackId: string, volume: number): void {
+  setTrackVolume(trackId: TrackId, volume: number): void {
     this._transport.setTrackVolume(trackId, volume);
   }
 
-  setTrackMute(trackId: string, muted: boolean): void {
+  setTrackMute(trackId: TrackId, muted: boolean): void {
     this._transport.setTrackMute(trackId, muted);
   }
 
-  setTrackSolo(trackId: string, soloed: boolean): void {
+  setTrackSolo(trackId: TrackId, soloed: boolean): void {
     this._transport.setTrackSolo(trackId, soloed);
   }
 
-  setTrackPan(trackId: string, pan: number): void {
+  setTrackPan(trackId: TrackId, pan: number): void {
     this._transport.setTrackPan(trackId, pan);
   }
 
-  setTrackPanLaw(trackId: string, panLaw: PanLaw): void {
+  setTrackPanLaw(trackId: TrackId, panLaw: PanLaw): void {
     this._transport.setTrackPanLaw(trackId, panLaw);
   }
 
@@ -204,37 +246,11 @@ export class NativePlayoutAdapter implements PlayoutAdapter {
     return this._transport.isCountingIn();
   }
 
-  setTempo(bpm: number, atTick?: number): boolean {
-    return this._transport.setTempo(bpm, atTick !== undefined ? (atTick as Tick) : undefined);
-  }
-
-  setMeter(numerator: number, denominator: number, atTick?: number): void {
-    this._transport.setMeter(
-      numerator,
-      denominator,
-      atTick !== undefined ? (atTick as Tick) : undefined
-    );
-  }
-
-  ticksToSeconds(tick: number): number {
-    return this._transport.tickToTime(tick);
-  }
-
-  /** `ticksToSeconds` as it would be after `setTempo(bpm, atTick)` (engine `PlayoutAdapter.previewTempo`). */
-  previewTempo(bpm: number, atTick?: number): (tick: number) => number {
-    return this._transport.tickToTimeWithTempo(
-      bpm,
-      atTick !== undefined ? (atTick as Tick) : undefined
-    );
-  }
-
-  secondsToTicks(seconds: number): number {
-    return this._transport.timeToTick(seconds) as number;
-  }
-
-  /** Fractional tick position (engine `PlayoutAdapter.secondsToTicksExact`). */
-  secondsToTicksExact(seconds: number): number {
-    return this._transport.timeToTickExact(seconds);
+  /** Engine hook: the transport plays at the arrangement's tempos and time
+   *  signatures, and refuses to have them changed on it (`transport.setTempo()`
+   *  and the like throw) until the engine lets go of it with `null`. */
+  setMusicalTime(time: MusicalTime | null): void {
+    this._transport.playForEngine(time);
   }
 
   get masterOutputNode(): AudioNode {

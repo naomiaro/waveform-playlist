@@ -1,5 +1,5 @@
 import { sitePath } from '../../utils/sitePath';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import '@dawcore/components';
 import styles from './wc-example.module.css';
@@ -12,6 +12,7 @@ declare global {
       'daw-player': {
         ref?: RefObject<DawPlayerElement | null>;
         src?: string;
+        name?: string;
         'peaks-src'?: string;
         'wave-height'?: string | number;
         timescale?: boolean;
@@ -29,11 +30,53 @@ interface DawPlayerElement extends HTMLElement {
   pause(): void;
   stop(): void;
   setPlaybackRate(rate: number): void;
+  readonly isPlaying: boolean;
+  readonly isPaused: boolean;
   duration: number;
   currentTime: number;
 }
 
 const RATES = [0.75, 1, 1.25, 1.5];
+
+const STATE_EVENTS = ['daw-play', 'daw-pause', 'daw-stop', 'daw-ended', 'daw-error'];
+
+/**
+ * Play, Pause and Stop for one player. They follow the player, not their own
+ * clicks: a media key, the end of the audio or a script changes it too, and
+ * each sends an event. `aria-disabled` and not `disabled`, so that a button
+ * keeps the focus.
+ */
+function PlayerButtons({ player }: { player: RefObject<DawPlayerElement | null> }) {
+  const [{ isPlaying, isPaused }, setState] = useState({ isPlaying: false, isPaused: false });
+
+  useEffect(() => {
+    const el = player.current;
+    if (!el) return;
+    const update = () => setState({ isPlaying: el.isPlaying, isPaused: el.isPaused });
+    STATE_EVENTS.forEach((type) => el.addEventListener(type, update));
+    return () => STATE_EVENTS.forEach((type) => el.removeEventListener(type, update));
+  }, [player]);
+
+  const button = (label: string, unavailable: boolean, press: (el: DawPlayerElement) => void) => (
+    <button
+      type="button"
+      aria-disabled={unavailable || undefined}
+      onClick={() => {
+        if (!unavailable && player.current) press(player.current);
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <>
+      {button('Play', isPlaying, (el) => el.play())}
+      {button('Pause', !isPlaying, (el) => el.pause())}
+      {button('Stop', !isPlaying && !isPaused, (el) => el.stop())}
+    </>
+  );
+}
 
 export default function WcPlayerExample() {
   const waveformRef = useRef<DawPlayerElement | null>(null);
@@ -62,7 +105,7 @@ export default function WcPlayerExample() {
     };
 
     player.addEventListener('daw-timeupdate', onTime);
-    const logged = ['daw-ready', 'daw-play', 'daw-pause', 'daw-stop', 'daw-ended'];
+    const logged = ['daw-ready', ...STATE_EVENTS];
     logged.forEach((type) => player.addEventListener(type, showEvent));
     return () => {
       player.removeEventListener('daw-timeupdate', onTime);
@@ -72,27 +115,20 @@ export default function WcPlayerExample() {
 
   return (
     <>
-      <h3>
+      <h2 className="heading-as-h3">
         With a waveform (<code>peaks-src</code>)
-      </h3>
+      </h2>
       <daw-player
         ref={waveformRef}
         src={`${BASE}/AlbertKader_Whiptails/01_Loop1.opus`}
+        name="Loop"
         peaks-src={`${BASE}/AlbertKader_Whiptails/01_Loop1.dat`}
         wave-height="96"
         timescale
         class={styles.player}
       />
       <div className={styles.playerControls}>
-        <button type="button" onClick={() => waveformRef.current?.play()}>
-          Play
-        </button>
-        <button type="button" onClick={() => waveformRef.current?.pause()}>
-          Pause
-        </button>
-        <button type="button" onClick={() => waveformRef.current?.stop()}>
-          Stop
-        </button>
+        <PlayerButtons player={waveformRef} />
         <label>
           Rate{' '}
           <select
@@ -112,9 +148,9 @@ export default function WcPlayerExample() {
         </code>
       </div>
 
-      <h3>
+      <h2 className="heading-as-h3">
         Scrubber fallback (no <code>peaks-src</code>)
-      </h3>
+      </h2>
       <daw-player
         ref={scrubberRef}
         src={`${BASE}/sonnet.mp3`}
@@ -122,15 +158,7 @@ export default function WcPlayerExample() {
         class={styles.playerAlt}
       />
       <div className={styles.playerControls}>
-        <button type="button" onClick={() => scrubberRef.current?.play()}>
-          Play
-        </button>
-        <button type="button" onClick={() => scrubberRef.current?.pause()}>
-          Pause
-        </button>
-        <button type="button" onClick={() => scrubberRef.current?.stop()}>
-          Stop
-        </button>
+        <PlayerButtons player={scrubberRef} />
       </div>
     </>
   );

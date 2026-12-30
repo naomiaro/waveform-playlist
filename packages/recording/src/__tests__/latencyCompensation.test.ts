@@ -1,21 +1,24 @@
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachedArrangement } from './helpers/attachedArrangement';
-import type { Arrangement } from '@waveform-playlist/engine';
-import type { ArrangementTrack, AudioClip } from '@waveform-playlist/core';
-import { env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
+import {
+  attachPlayback,
+  takeSkip,
+  type Arrangement,
+  type TakePhase,
+} from '@waveform-playlist/engine';
+import { createValueSource, type ArrangementTrack, type AudioClip } from '@waveform-playlist/core';
+import { createMockNode, env, pushSamples, resetRecordingEnv } from './helpers/recordingEnv';
 
 /**
  * Latency compensation of a finalized take, run through useIntegratedRecording
  * on an arrangement (#812).
  *
- * Two sources of delay between worklet capture and audible playback:
- * 1. Tone.js lookAhead (~100ms) — Transport schedules audio ahead of real time
- * 2. outputLatency — hardware DAC delay before audio reaches speakers
- *
- * The clip's offsetSamples skips this combined latency period, and
- * durationSamples is reduced by the same amount. A take shorter than the
- * compensation is discarded.
+ * The playback that runs with a take is heard late, by the adapter's
+ * `lookAhead` (Tone.js: 100 ms) and the device's latency. The clip's
+ * offset skips both (engine's `takeSkip`), and its duration is shorter by
+ * the same amount. A take shorter than that is discarded. The context that
+ * records is another one here, with latencies of its own that count for nothing.
  */
 
 vi.mock(
@@ -36,9 +39,11 @@ const { useIntegratedRecording } = await import('../hooks/useIntegratedRecording
 interface TakeInput {
   bufferLength: number;
   sampleRate: number;
+  /** Of the adapter that plays. */
   outputLatency: number;
   lookAhead: number;
-  overrideSeconds?: number;
+  /** The take runs with no playback. */
+  isSolo?: boolean;
   recordingStartTime: number;
   /** Clips already on the track. */
   clips?: AudioClip[];
@@ -57,8 +62,8 @@ const TRACK_ID = 'track-1';
 /** Record one take of `bufferLength` samples and read it back from the arrangement. */
 async function recordTake(input: TakeInput): Promise<TakeResult> {
   resetRecordingEnv(input.sampleRate);
-  env.rawAudioContext.outputLatency = input.outputLatency;
-  env.context.lookAhead = input.lookAhead;
+  env.rawAudioContext.outputLatency = 0.3;
+  env.context.lookAhead = 0.4;
   const existing = input.clips ?? [];
   const track = {
     kind: 'audio',
@@ -70,20 +75,39 @@ async function recordTake(input: TakeInput): Promise<TakeResult> {
     name: TRACK_ID,
     clips: existing,
   } satisfies ArrangementTrack;
-  const arrangement: Arrangement = attachedArrangement({ tracks: [track] });
-  const { result } = renderHook(() =>
-    useIntegratedRecording(arrangement, TRACK_ID, {
-      currentTime: input.recordingStartTime,
-      latencyOffset: input.overrideSeconds,
-    })
+  let isPlaying = false;
+  const arrangement: Arrangement = attachedArrangement(
+    { tracks: [track] },
+    {
+      isPlaying: () => isPlaying,
+      position: () => 0,
+      latency: () =>
+        isPlaying
+          ? {
+              lookAhead: input.lookAhead,
+              given: undefined,
+              reported: () => input.outputLatency,
+              playedFrom: 0,
+              position: () => 1,
+            }
+          : null,
+    }
   );
+  attachPlayback(arrangement, {
+    isPlaying: () => false,
+    position: () => input.recordingStartTime,
+  });
+  const { result } = renderHook(() => useIntegratedRecording(arrangement, TRACK_ID));
   await act(async () => {
     await result.current.requestMicAccess();
   });
   await act(async () => {
     await result.current.startRecording();
   });
+  isPlaying = !input.isSolo;
   act(() => pushSamples(input.bufferLength));
+  // Playback stops before the take is saved.
+  isPlaying = false;
   await act(async () => {
     await result.current.stopRecording();
   });
@@ -114,6 +138,157 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/** One track, played by an adapter 0.12 s ahead of what is heard while `player.isPlaying`. */
+function playedLate() {
+  resetRecordingEnv();
+  const player = { isPlaying: false, played: () => 1 };
+  const track = {
+    ...{ kind: 'audio', id: TRACK_ID, name: TRACK_ID, clips: [] },
+    ...{ muted: false, soloed: false, volume: 1, pan: 0 },
+  } as ArrangementTrack;
+  const arrangement = attachedArrangement(
+    { tracks: [track] },
+    {
+      isPlaying: () => player.isPlaying,
+      position: () => 0,
+      latency: () =>
+        player.isPlaying
+          ? { lookAhead: 0, given: 0.12, reported: () => 0, playedFrom: 0, position: player.played }
+          : null,
+    }
+  );
+  const offsets = () => (arrangement.getTracks()[0].clips as AudioClip[]).map((c) => c.offset);
+  return { arrangement, player, offsets };
+}
+
+async function mountRecorder(arrangement: Arrangement) {
+  const hook = renderHook(() => useIntegratedRecording(arrangement, TRACK_ID));
+  await act(async () => hook.result.current.requestMicAccess());
+  await act(async () => void (await hook.result.current.startRecording()));
+  return hook;
+}
+
+describe('the latency is the take’s own', () => {
+  it('a play that begins while a take without playback is being saved takes nothing from it', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    const { result } = await mountRecorder(arrangement);
+    act(() => pushSamples(48000));
+    await act(async () => {
+      const saved = result.current.stopRecording();
+      player.isPlaying = true;
+      await saved;
+    });
+    expect(offsets()).toEqual([0]);
+  });
+
+  it('of two takes on one track, the one being saved keeps its own', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    const first = await mountRecorder(arrangement);
+    const node = env.recNode;
+    node.port.postMessage = vi.fn(); // the end of the first take waits
+    player.isPlaying = true;
+    act(() => pushSamples(48000));
+    let saved = Promise.resolve();
+    act(() => {
+      saved = first.result.current.stopRecording();
+    });
+    player.isPlaying = false;
+
+    env.recNode = createMockNode();
+    const second = await mountRecorder(arrangement);
+    expect(arrangement.takes).toHaveLength(1);
+    await act(async () => {
+      node.port.onmessage!({ data: { channels: [], done: true } } as MessageEvent);
+      await saved;
+    });
+    expect(offsets()).toEqual([0.12]);
+    act(() => pushSamples(48000 * 2));
+    await act(async () => second.result.current.stopRecording());
+    // It is longer than the first, which it replaces.
+    expect(offsets()).toEqual([0]);
+  });
+
+  it('a take without playback that starts while an overdub is being saved is kept whole', async () => {
+    const { arrangement, player, offsets } = playedLate();
+    // The overdub of another capture, held until it is on its track.
+    const phase = createValueSource<TakePhase>('recording');
+    arrangement.addTake({
+      trackId: TRACK_ID,
+      phase: phase.source,
+      captureStart: () => null,
+      stop: async () => {},
+    });
+    player.isPlaying = true;
+    phase.publish('stopping');
+    player.isPlaying = false;
+    const { result } = await mountRecorder(arrangement);
+    act(() => pushSamples(48000));
+    await act(async () => result.current.stopRecording());
+    expect(offsets()).toEqual([0]);
+  });
+});
+
+describe('what was captured before the playback began', () => {
+  const RATE = 48000;
+
+  /** A take of `seconds`, with playback that has played `played` of them. */
+  async function countedIn(seconds: number, played: number) {
+    const setup = playedLate();
+    const hook = await mountRecorder(setup.arrangement);
+    env.context.rawContext.currentTime = 20; // its first sample is at 20 s
+    setup.player.isPlaying = true;
+    setup.player.played = () => 0;
+    const shown: number[] = [];
+    const seen = () => shown.push(takeSkip(setup.arrangement, TRACK_ID));
+    env.context.rawContext.currentTime = 20.5;
+    act(() => pushSamples(RATE / 2, 20));
+    seen();
+    env.context.rawContext.currentTime = 20 + seconds;
+    setup.player.played = () => played;
+    act(() => pushSamples((seconds - 0.5) * RATE, 20));
+    seen();
+    setup.player.isPlaying = false;
+    await act(async () => hook.result.current.stopRecording());
+    const clips = setup.arrangement.getTracks()[0].clips as AudioClip[];
+    return { ...setup, hook, clips, shown };
+  }
+
+  it('a count-in is kept in the audio, before the offset of the clip', async () => {
+    const { clips, shown } = await countedIn(4, 2);
+    expect(clips).toHaveLength(1);
+    const [clip] = clips;
+    expect(clip.audioBuffer!.length).toBe(4 * RATE);
+    expect([clip.start, clip.sourceDuration]).toEqual([0, 4]);
+    expect(clip.offset * RATE).toBeCloseTo(2.12 * RATE, 6);
+    expect((clip.offset + clip.duration) * RATE).toBeCloseTo(4 * RATE, 6);
+    // The preview: nothing in the count-in, then what the clip has.
+    expect(shown[0]).toBeGreaterThan(0.5);
+    expect(shown[1]).toBeCloseTo(2.12, 9);
+  });
+
+  it('its left edge brings the count-in back; Undo and Redo of the take', async () => {
+    const { arrangement, clips } = await countedIn(4, 2);
+    const { id, offset } = clips[0];
+    const clip = () => (arrangement.getTracks()[0].clips as AudioClip[])[0];
+    arrangement.undo();
+    expect(clip()).toBeUndefined();
+    arrangement.redo();
+    expect(clip()).toMatchObject({ id, offset });
+    arrangement.moveClip(id, 3);
+    arrangement.trimClip(id, 'left', -2);
+    expect(clip().offset).toBeCloseTo(0.12, 6);
+    expect(clip().start).toBeCloseTo(1, 6);
+  });
+
+  it('a stop before the bar saves nothing, and says so', async () => {
+    const { clips, hook } = await countedIn(1, 0);
+    expect(clips).toHaveLength(0);
+    expect(hook.result.current.error?.message).toBe(
+      'Recording was too short to save. Try recording for longer.'
+    );
+  });
+});
+
 describe('latency compensation', () => {
   const defaultInput: TakeInput = {
     bufferLength: 44100, // 1 second
@@ -130,6 +305,12 @@ describe('latency compensation', () => {
     expect(result.offsetSamples).toBe(4851);
     expect(result.durationSamples).toBe(44100 - 4851);
     expect(result.discarded).toBe(false);
+  });
+
+  it('a take without playback is kept whole: nothing was heard late', async () => {
+    const result = await recordTake({ ...defaultInput, isSolo: true });
+    expect(result.offsetSamples).toBe(0);
+    expect(result.durationSamples).toBe(44100);
   });
 
   it('discards recording shorter than latency compensation', async () => {
@@ -251,26 +432,5 @@ describe('latency compensation', () => {
 
     // totalLatency = 1.1s, offset = floor(1.1 * 44100) = 48510 > 44100
     expect(result.discarded).toBe(true);
-  });
-
-  it('override seconds replaces the auto-computed latency', async () => {
-    const result = await recordTake({
-      ...defaultInput,
-      overrideSeconds: 0.05, // 50ms wins over auto (0.11s)
-    });
-
-    // floor(0.05 * 44100) = 2205
-    expect(result.offsetSamples).toBe(2205);
-    expect(result.durationSamples).toBe(44100 - 2205);
-  });
-
-  it('override of 0 disables compensation', async () => {
-    const result = await recordTake({
-      ...defaultInput,
-      overrideSeconds: 0,
-    });
-
-    expect(result.offsetSamples).toBe(0);
-    expect(result.durationSamples).toBe(44100);
   });
 });

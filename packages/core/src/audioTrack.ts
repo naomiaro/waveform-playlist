@@ -11,19 +11,22 @@ import {
 import { SOURCE_END_TOLERANCE_UNITS } from './sourceEndTolerance';
 import { shownValue } from './shownValue';
 import { isPositiveFinite } from './positiveFinite';
+import { createClipId } from './ids';
+import type { ClipId, TrackId } from './ids';
 import type {
   AudioClip,
   ClipSource,
-  LoadingClip,
+  LoadingAudioClip,
   ArrangementTrack,
+  Timebase,
   WaveformDataObject,
 } from './types/clip';
 
 export interface AudioTrackOptions {
   /** Track id. Default: generated. An empty string counts as none. */
-  id?: string;
+  id?: TrackId;
   /** Id of the clip. Default: generated. An empty string counts as none. */
-  clipId?: string;
+  clipId?: ClipId;
   /** Track name. Default: the file name of `src` without its extension, else 'Untitled'. */
   name?: string;
   /** The audio to load. A string is a URL; a Blob or File is keyed by identity. */
@@ -49,14 +52,11 @@ export interface AudioTrackOptions {
   pan?: number;
   /** The pan law the track enters with. Default: 'auto', decided by its first decoded audio. */
   panLaw?: PanLaw;
+  /** What places its clips. Default: see `ClipTrack.timebase`. */
+  timebase?: Timebase;
   renderMode?: RenderMode;
   spectrogramConfig?: SpectrogramConfig;
   spectrogramColorMap?: ColorMapValue;
-}
-
-// A copy of the private generateId in types/clip.ts (same id format).
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
 }
 
 function checkNonNegative(name: string, value: number | undefined): void {
@@ -120,11 +120,11 @@ function fitToAudio(
 }
 
 function buildLoadingClip(
-  id: string,
+  id: ClipId,
   src: ClipSource,
   name: string,
   options: AudioTrackOptions
-): LoadingClip {
+): LoadingAudioClip {
   const given = {
     start: options.start,
     duration: options.duration,
@@ -139,10 +139,10 @@ function buildLoadingClip(
   return { id, src, name, ...Object.fromEntries(present) };
 }
 
-function buildClip(options: AudioTrackOptions, name: string): AudioClip | LoadingClip {
+function buildClip(options: AudioTrackOptions, name: string): AudioClip | LoadingAudioClip {
   const { audioBuffer, waveformData, start = 0, offset = 0, duration } = options;
   const src = options.src || undefined; // '' counts as none
-  const id = options.clipId || generateId();
+  const id = options.clipId || createClipId();
   if (src !== undefined && !audioBuffer) return buildLoadingClip(id, src, name, options);
   if (!audioBuffer && !waveformData) {
     throw new Error('audioTrack: give src, audioBuffer or waveformData');
@@ -179,7 +179,7 @@ function buildClip(options: AudioTrackOptions, name: string): AudioClip | Loadin
 
 /**
  * Builds a track whose one clip names its audio. With `src` and no
- * `audioBuffer` the clip is a `LoadingClip` (audio not loaded yet); with
+ * `audioBuffer` the clip is a `LoadingAudioClip` (audio not loaded yet); with
  * `audioBuffer`, or `waveformData` and no `src`, it is an `AudioClip` built now.
  * A duration that runs past the end of the audio is cut to it, with a warning.
  */
@@ -189,6 +189,7 @@ export function audioTrack(options: AudioTrackOptions): ArrangementTrack {
   const clip = buildClip(options, name);
   const base = createTrack({
     name,
+    timebase: options.timebase,
     muted: options.muted,
     soloed: options.soloed,
     volume: options.volume,

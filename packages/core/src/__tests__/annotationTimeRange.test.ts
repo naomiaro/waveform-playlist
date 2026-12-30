@@ -1,7 +1,7 @@
 /**
  * An annotation's times are from 0 to less than the clip-time limit (#1141):
  * the store refuses a time below 0 or at or past CLIP_TIME_LIMIT_SECONDS, as
- * clips are refused, and a tick that is below 0.
+ * clips are refused, and a beat that is below 0.
  */
 import { describe, it, expect } from 'vitest';
 import { createAnnotationStore, updateAnnotationsIfValid } from '../annotations/store';
@@ -23,10 +23,10 @@ const sec = (id: string, start: number, end: number): AnnotationData => ({
   end,
   lines: [id],
 });
-const tick = (id: string, startTick: number, endTick: number, start = 0, end = 0) => ({
+const beat = (id: string, startBeat: number, endBeat: number, start = 0, end = 0) => ({
   ...sec(id, start, end),
-  startTick,
-  endTick,
+  startBeat,
+  endBeat,
 });
 const PREFIX = '[waveform-playlist] Invalid annotations: ';
 const LIMIT = CLIP_TIME_LIMIT_SECONDS;
@@ -80,13 +80,15 @@ describe('the store refuses an annotation time out of range (#1141)', () => {
     expect(createAnnotationStore([sec('a', 0, LIMIT - 1)]).getAnnotations()).toHaveLength(1);
   });
 
-  it('a tick-based annotation: a tick below 0 throws, and so do its seconds out of range', () => {
-    expect(() => createAnnotationStore([tick('a', -5, 10)])).toThrow(
-      new TypeError(PREFIX + 'annotation "a" has a startTick of -5; ticks must be 0 or more.')
+  it('a beat-based annotation: a beat below 0 throws, and so do its seconds out of range', () => {
+    expect(() => createAnnotationStore([beat('a', -5, 10)])).toThrow(
+      new TypeError(
+        PREFIX + 'annotation "a" has a startBeat of -5; beats must be 0 or more and less than 2^32.'
+      )
     );
-    expect(() => createAnnotationStore([tick('a', 0, -1)])).toThrow(/has an endTick of -1;/);
-    expect(() => createAnnotationStore([tick('a', 0, 10, -1, 1)])).toThrow(/has a start of -1;/);
-    expect(createAnnotationStore([tick('a', 0, 2 ** 60, 0, 1)]).getAnnotations()).toHaveLength(1);
+    expect(() => createAnnotationStore([beat('a', 0, -1)])).toThrow(/has an endBeat of -1;/);
+    expect(() => createAnnotationStore([beat('a', 0, 10, -1, 1)])).toThrow(/has a start of -1;/);
+    expect(() => createAnnotationStore([beat('a', 0, 2 ** 32, 0, 1)])).toThrow(/has an endBeat of/);
   });
 
   it('is checked before the other rules of an annotation', () => {
@@ -118,17 +120,17 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
     expect(() => createAnnotationStore([sec('a', NaN, 1)])).toThrow(/needs numeric start and end/);
   });
 
-  it('a tick that is not a finite number is left to the shape check too', () => {
+  it('a beat that is not a finite number is left to the shape check too', () => {
     for (const bad of [-Infinity, NaN, Infinity, '-5']) {
-      const startBad = { ...tick('a', 0, 960), startTick: bad as number };
-      const endBad = { ...tick('a', 0, 960), endTick: bad as number };
+      const startBad = { ...beat('a', 0, 960), startBeat: bad as number };
+      const endBad = { ...beat('a', 0, 960), endBeat: bad as number };
       expect(annotationEntryProblem([], startBad)?.rule).not.toBe('outOfRange');
       expect(annotationEntryProblem([], endBad)?.rule).not.toBe('outOfRange');
       expect(() => createAnnotationStore([startBad])).toThrow(
-        /startTick or endTick that is not a number/
+        /startBeat or endBeat that is not a number/
       );
     }
-    expect(annotationEntryProblem([], tick('a', -1, 960))).toMatchObject({ field: 'startTick' });
+    expect(annotationEntryProblem([], beat('a', -1, 960))).toMatchObject({ field: 'startBeat' });
   });
 
   it('annotationEntryProblem reports it before endsBeforeStart and before mixed', () => {
@@ -139,9 +141,9 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
       field: 'end',
     });
     // Of the other kind than the held list too.
-    expect(annotationEntryProblem([sec('a', 0, 1)], tick('b', -1, 960))).toMatchObject({
+    expect(annotationEntryProblem([sec('a', 0, 1)], beat('b', -1, 960))).toMatchObject({
       rule: 'outOfRange',
-      field: 'startTick',
+      field: 'startBeat',
     });
   });
 
@@ -161,9 +163,9 @@ describe('an editor edit out of range is refused, not thrown (#1141)', () => {
       rule: 'outOfRange',
       field: 'end',
     });
-    expect(annotationListProblem([sec('a', 0, 1), tick('b', -1, 2)])).toMatchObject({
+    expect(annotationListProblem([sec('a', 0, 1), beat('b', -1, 2)])).toMatchObject({
       rule: 'outOfRange',
-      field: 'startTick',
+      field: 'startBeat',
     });
     expect(
       annotationProblemMessage({ rule: 'outOfRange', annotation: sec('b', 2, 1e300), field: 'end' })
@@ -238,7 +240,7 @@ describe('the boundary edits stop an end at the limit, as clip edits do (#1141)'
     expect(createAnnotationStore([moved]).getAnnotations()).toHaveLength(1);
   });
 
-  it('endLimit: Infinity (a run in ticks) has no limit of its own', () => {
+  it('endLimit: Infinity (a run in beats) has no limit of its own', () => {
     expect(moveEnd([sec('a', 0, 1)], 1e12, Infinity, Infinity)[0].end).toBe(1e12);
   });
 });

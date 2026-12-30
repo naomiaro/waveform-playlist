@@ -14,19 +14,19 @@
 import {
   CLIP_TIME_UNITS_PER_SECOND,
   clipDurationUnits,
-  clipEndUnits,
   clipSourceSamples,
   clipTimeLimitMessage,
   clipTimeOverLimit,
   clipTimeSeconds,
   clipTimeUnits,
   createClipFromSeconds,
+  fadeProblem,
   fitClipToSource,
   isPositiveFinite,
+  loadingClipSpan,
   shownValue,
 } from '@waveform-playlist/core';
-import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
-import type { ClipSpan } from '../operations/clipOperations';
+import type { AudioClip, ClipId, LoadingClip } from '@waveform-playlist/core';
 
 /**
  * What a loading clip becomes with its audio: a loaded clip; a clip that
@@ -59,19 +59,6 @@ const isNonNegative = (n: number): boolean => Number.isFinite(n) && n >= 0;
 /** The clip's duration; `null` (plain JavaScript, JSON) is a duration that was not given. */
 function givenDuration(loading: LoadingClip): number | undefined {
   return loading.duration ?? undefined;
-}
-
-/** What is wrong with a fade; undefined or null is no fade. */
-function fadeProblem(fade: unknown, name: 'fadeIn' | 'fadeOut'): string | null {
-  if (fade == null) return null;
-  if (typeof fade !== 'object') {
-    return `${name} must be an object with a finite duration >= 0, got ${shownValue(fade)}`;
-  }
-  const duration = (fade as { duration?: unknown }).duration;
-  if (typeof duration !== 'number' || !isNonNegative(duration)) {
-    return `${name}.duration must be a finite number >= 0, got ${shownValue(duration)}`;
-  }
-  return null;
 }
 
 /** What is wrong with the loading clip's own numbers, or null. */
@@ -189,47 +176,47 @@ export function resolveLoadingClip(loading: LoadingClip, buffer: AudioBuffer): R
     : { clip: converted };
 }
 
-/** Per arrived clip and the time it is cut at (in grid units): the same cut clip in every state. */
+/** The clip after a loading one, and how many grid units after its start it was put. */
+export interface NextClip {
+  readonly id: ClipId;
+  readonly gap: number;
+}
+
+/** Per arrived clip and the length it is cut to (in grid units): the same cut clip in every state. */
 const cuts = new WeakMap<AudioClip, Map<number, AudioClip>>();
 
 /**
- * A clip whose audio arrived, fitted among the other clips of its track
- * (#859: clips do not overlap). `others` is what the rest of the track holds,
- * in time order (`trackClipSpans`). The entry check and the edits keep every
- * clip off a loading clip's start, so only its end can run into a clip: a
- * clip whose length was not known (or whose audio is longer than its peaks
- * said) is cut where the next clip starts, with one warning. A start that
- * another clip covers (two clips of unknown length at one start) leaves
- * nothing, and the clip is not usable.
+ * A clip whose audio arrived, among the other clips of its track (#859: clips
+ * do not overlap). The entry check and the edits keep every clip off a loading
+ * clip's start and off the length it was known to have. What can run into a
+ * clip is audio that is longer than that, or whose length was not known: it is
+ * cut where the next clip starts, with one warning. `next.gap` is counted
+ * where the two were put, so an overlap that a tempo change made since cuts
+ * nothing, as it does not cut a loaded clip.
  */
 export function fitArrivedClip(
   loading: LoadingClip,
   clip: AudioClip,
-  others: readonly ClipSpan[]
-): ResolvedLoadingClip {
-  const start = clipTimeUnits(clip.start);
-  const end = clipEndUnits(clip);
-  const covering = others.find((o) => clipTimeUnits(o.start) <= start && clipEndUnits(o) > start);
-  if (covering) {
-    return { unusable: `${label(loading)}: its start lies inside clip "${covering.id}"` };
-  }
-  const next = others.find((o) => clipTimeUnits(o.start) > start);
-  if (!next) return { clip };
-  const nextStart = clipTimeUnits(next.start);
-  if (nextStart >= end) return { clip };
+  next: NextClip | null
+): AudioClip {
+  const span = loadingClipSpan(loading);
+  const known = span && span.end !== null ? clipTimeUnits(span.end) - clipTimeUnits(span.start) : 0;
+  if (!next) return clip;
+  const length = Math.max(known, next.gap);
+  if (clipDurationUnits(clip) <= length) return clip;
 
   warnOnce(loading, `its audio ran into clip "${next.id}" and was cut where it starts`);
-  const byEnd = cuts.get(clip) ?? new Map<number, AudioClip>();
-  cuts.set(clip, byEnd);
-  const known = byEnd.get(nextStart);
-  if (known) return { clip: known };
+  const byLength = cuts.get(clip) ?? new Map<number, AudioClip>();
+  cuts.set(clip, byLength);
+  const same = byLength.get(length);
+  if (same) return same;
   // The start goes on the grid with the length, as an edit writes them: a
   // length in units after a start between two units can end a unit off.
   const cut: AudioClip = {
     ...clip,
-    start: clipTimeSeconds(start),
-    duration: clipTimeSeconds(nextStart - start),
+    start: clipTimeSeconds(clipTimeUnits(clip.start)),
+    duration: clipTimeSeconds(length),
   };
-  byEnd.set(nextStart, cut);
-  return { clip: cut };
+  byLength.set(length, cut);
+  return cut;
 }

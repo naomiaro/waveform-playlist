@@ -14,10 +14,10 @@ import {
   useAnnotationOptions,
   useAnnotations,
   usePlaybackControls,
-  useAudioSettings,
-  useZoom,
+  useTimelineAxis,
 } from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
+import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
@@ -70,7 +70,8 @@ export interface WaveformAnnotationBoxesProps {
  * preview, one write to the annotation store on release. The edges can be dragged
  * while the provider's `editable` option is on; `linkEndpoints` and
  * `continuousPlay` come from the same place (`useAnnotationOptions()`). The
- * touch setting of the drag is `ClipInteractionOptions`' `touchOptimized`.
+ * touch setting and the snap of the drag are `ClipInteractionOptions`'
+ * `touchOptimized` and `snap`.
  * The box colour is the theme's `annotationBoxBorder`.
  *
  * It is the one part of the view that reads the annotations and the active
@@ -101,8 +102,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
     setActiveAnnotationId,
     getScrollContainers,
   } = usePlaybackControls();
-  const { sampleRate } = useAudioSettings();
-  const { samplesPerPixel } = useZoom();
+  const axis = useTimelineAxis();
   const { touchOptimized } = useClipInteraction();
   const theme = useTheme() as Partial<WaveformTheme>;
   // While an edge is dragged, the boxes follow the drag.
@@ -112,8 +112,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   const { onDragStart, onDragMove, onDragEnd } = useAnnotationDragHandlers({
     store: annotationStore,
     preview: annotationPreview,
-    samplesPerPixel,
-    sampleRate,
+    axis,
     duration: annotationEdgeEnd,
     linkEndpoints,
   });
@@ -147,6 +146,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
   return (
     <DragDropProvider
       sensors={sensors}
+      plugins={withoutAccessibilityPlugin}
       onDragStart={onDragStart}
       onDragMove={onDragMove}
       onDragEnd={onDragEnd}
@@ -157,11 +157,11 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
         activeAnnotationId={activeAnnotationId}
         playingAnnotationId={playingAnnotationId}
         editable={editable}
+        touchOptimized={touchOptimized}
         width={width}
         height={rowHeight}
         color={theme.annotationBoxBorder}
-        sampleRate={sampleRate}
-        samplesPerPixel={samplesPerPixel}
+        axis={axis}
         getLabel={getLabel}
         tabStopId={tabStopId}
         widgetProps={widgetProps}

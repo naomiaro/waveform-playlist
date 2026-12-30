@@ -17,11 +17,7 @@ import { sampleClip } from './helpers/samples';
 const SAMPLE_RATE = 48000;
 
 function timeBase() {
-  return {
-    ppqn: 960,
-    secondsToTicks: (seconds: number) => Math.round(seconds * 1920),
-    ticksToSeconds: (tick: number) => tick / 1920,
-  };
+  return {};
 }
 
 function clip(id: string, startSample: number): AudioClip {
@@ -89,13 +85,13 @@ describe('outside production builds', () => {
       () => arrangement.setTracks(fixture()),
       () => void arrangement.addTrack(track('C', [clip('c1', 0)])),
       () => void arrangement.updateTrack('C', track('C', [clip('c2', 0)])),
-      () => void arrangement.moveClip('A', 'a1', 1000 / SAMPLE_RATE),
-      () => arrangement.trimClip('A', 'a1', 'right', -1000 / SAMPLE_RATE),
-      () => arrangement.splitClip('A', 'a2', 120000 / SAMPLE_RATE),
+      () => void arrangement.moveClip('a1', 1000 / SAMPLE_RATE),
+      () => arrangement.trimClip('a1', 'right', -1000 / SAMPLE_RATE),
+      () => arrangement.splitClip('a2', 120000 / SAMPLE_RATE),
       () => arrangement.reorderTrack('A', 2),
       () => arrangement.removeTrack('B'),
       () => arrangement.setTrackVolume('A', 0.5),
-      () => arrangement.recomputeStarts(),
+      () => arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 90 }], meters: [] }),
       () => arrangement.undo(),
       () => arrangement.redo(),
     ];
@@ -144,7 +140,7 @@ describe('outside production builds', () => {
     const engine = new EditorEngine({ adapter, sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackPan('A', 0.5);
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     engine.addTrack(track('C', []));
     const sets = adapter.rawCalls[0].args[0] as ClipTrack[];
     const updated = adapter.rawCalls.find((c) => c.method === 'updateTrack')?.args[1] as ClipTrack;
@@ -169,7 +165,7 @@ describe('outside production builds, at the moment the adapter is called', () =>
     engine.setTrackVolume('A', 0.4);
     // No listener and no getState() in between: nothing else has frozen it.
     engine.updateTrack('A');
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     expect(frozenAtCall).toEqual([true, true]);
   });
 });
@@ -180,7 +176,7 @@ describe('in a production build', () => {
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
     engine.setTrackVolume('A', 0.4);
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     expectFrozen(engine.getState().tracks, false);
   });
 });
@@ -193,7 +189,7 @@ describe('where there is no `process`, or one without `env` (no bundler)', () =>
     vi.stubGlobal('process', value);
     const engine = new EditorEngine({ sampleRate: SAMPLE_RATE });
     engine.setTracks(fixture());
-    engine.moveClip('A', 'a1', 1000 / SAMPLE_RATE);
+    engine.moveClip('a1', 1000 / SAMPLE_RATE);
     expectFrozen(engine.getState().tracks, false);
   });
 });

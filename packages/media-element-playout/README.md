@@ -82,16 +82,16 @@ class MediaElementPlayout {
   // Track management
   addTrack(options: MediaElementTrackOptions): MediaElementTrack;
   setSource(options: MediaElementTrackOptions): MediaElementTrack; // silent in-place replace
-  removeTrack(trackId: string): void;
-  getTrack(trackId: string): MediaElementTrack | undefined;
+  removeTrack(trackId: TrackId): void;
+  getTrack(trackId: TrackId): MediaElementTrack | undefined;
 
   // Playback
   play(when?: number, offset?: number, duration?: number): void;
   resume(): void; // resume from current position (no reset to 0)
   pause(): void;
   stop(): void;
-  seekTo(time: number): void;
-  getCurrentTime(): number;
+  seekTo(time: number): void; // before the length is known too
+  getCurrentTime(): number; // at rest the time asked for; in a `play` listener, where a play from outside began
 
   // Lifecycle events (typed via MediaElementTrackEvents)
   on<K extends keyof MediaElementTrackEvents>(event: K, listener: MediaElementTrackEvents[K]): void;
@@ -105,7 +105,7 @@ class MediaElementPlayout {
   setPlaybackRate(rate: number): void; // the audio element decides; a refused rate keeps the current one, with a warning
 
   // State
-  readonly isPlaying: boolean;
+  readonly isPlaying: boolean; // follows a pause, a play or a load made on the element too (a media key, the page)
   readonly duration: number;
   readonly playbackRate: number;
 }
@@ -117,7 +117,7 @@ class MediaElementPlayout {
 interface MediaElementTrackOptions {
   source: string | HTMLAudioElement; // URL or audio element
   peaks?: WaveformDataObject; // Pre-computed peaks (optional — omit for scrubber-only / headless players)
-  id?: string;
+  id?: TrackId; // any string; without one, core's createTrackId()
   name?: string;
   volume?: number;
   playbackRate?: number;
@@ -139,8 +139,11 @@ playout.setSource({ source: '/audio/episode-2.mp3', name: 'Episode 2' });
 
 // Observe media lifecycle without reaching into the audio element
 playout.on('loadedmetadata', () => console.log('duration:', playout.duration));
-playout.on('play', () => updateTransportUI('playing'));
-playout.on('pause', () => updateTransportUI('paused'));
+// `play` and `pause` come as tasks, a media key's or the page's included: isPlaying
+// says what holds by then
+playout.on('play', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
+playout.on('pause', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
+playout.on('ended', () => updateTransportUI('paused'));
 playout.on('error', (err) => surfaceError(err));
 // The browser did not start a play() (no user gesture, unplayable source)
 playout.on('playrejected', (err) => updateTransportUI('paused'));

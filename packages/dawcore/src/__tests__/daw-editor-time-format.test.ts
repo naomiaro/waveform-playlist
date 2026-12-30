@@ -11,7 +11,6 @@ function makeMockAdapter() {
       state: 'running',
       outputLatency: 0.01,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
@@ -117,7 +116,7 @@ describe('daw-editor timeFormat + public playback getters', () => {
   it('exposes duration derived from loaded tracks', async () => {
     await editor.addTrack({
       name: 'midi',
-      midi: { notes: [{ midi: 60, name: 'C4', time: 0, duration: 2, velocity: 0.8 }] },
+      midi: { notes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 4, velocity: 0.8 }] },
     });
     await editor.updateComplete;
     expect(editor.duration).toBeCloseTo(2);

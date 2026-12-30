@@ -6,7 +6,8 @@ import type { DawAnnotationTrackElement } from '../elements/daw-annotation-track
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-ruler');
   await import('../elements/daw-grid');
@@ -61,21 +62,21 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
   };
 }
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 async function makeEditor(trackCount = 1, attrs: Record<string, string> = {}) {
   const editor = document.createElement('daw-editor') as DawEditorElement;
@@ -119,6 +120,19 @@ function spacers(editor: DawEditorElement): HTMLElement[] {
   return Array.from(editor.shadowRoot!.querySelectorAll('.annotation-lane-spacer'));
 }
 
+/**
+ * `parent.moveBefore(track, next)` (happy-dom has none): the same records for
+ * an observer, and `connectedMoveCallback` in place of the connect, whose mark
+ * is taken back. The real one: e2e/dawcore-annotation-lane-move.spec.ts.
+ */
+function moveBefore(parent: HTMLElement, track: HTMLElement, next: Node | null): void {
+  const el = track as any;
+  const { _isConnectedAnew } = el;
+  parent.insertBefore(track, next);
+  Object.assign(el, { _isConnectedAnew });
+  el.connectedMoveCallback();
+}
+
 describe('<daw-annotation-track height>', () => {
   it('draws the lane and its controls-column spacer at the declared height', async () => {
     const editor = await makeEditor();
@@ -143,6 +157,98 @@ describe('<daw-annotation-track height>', () => {
     await addAnnotationTracks(editor, ['height="20"', '', 'height="60"']);
     expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '32px', '60px']);
     expect(spacers(editor).map((s) => s.style.height)).toEqual(['20px', '32px', '60px']);
+    editor.remove();
+  });
+
+  it('keeps lane and spacer order in DOM order after reordering annotation tracks (#979)', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '60px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['20px', '60px']);
+
+    // Reorder DOM: move the 60px track before the 20px track.
+    editor.insertBefore(second, first);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '20px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['60px', '20px']);
+    editor.remove();
+  });
+
+  it('keeps the lane of a track moved with moveBefore(), and makes a new one at insertBefore()', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    const lane = lanes(editor)[0];
+    const draw = async () => {
+      await flush();
+      await flush();
+      await editor.updateComplete;
+      return lanes(editor).map((l) => l.style.height);
+    };
+    moveBefore(editor, first, null);
+    expect(await draw()).toEqual(['60px', '20px']);
+    expect(lanes(editor)[1]).toBe(lane);
+    // Out and back in one task, a moveBefore() after it or not.
+    editor.insertBefore(first, second);
+    moveBefore(editor, first, null);
+    expect(await draw()).toEqual(['60px', '20px']);
+    expect(lanes(editor)[1]).not.toBe(lane);
+    editor.remove();
+  });
+
+  it('draws the new order of tracks in a page element of the editor', async () => {
+    const editor = await makeEditor();
+    const [first, second] = await addAnnotationTracks(editor, ['height="20"', 'height="60"']);
+    const wrapper = document.createElement('div');
+    editor.append(wrapper);
+    wrapper.append(first, second);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    moveBefore(wrapper, second, first);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '20px']);
+    editor.remove();
+  });
+
+  it('draws the lanes in DOM order after several moves in one task', async () => {
+    const editor = await makeEditor();
+    const [a, b, c] = await addAnnotationTracks(editor, [
+      'height="20"',
+      'height="40"',
+      'height="60"',
+    ]);
+    editor.insertBefore(c, a);
+    editor.insertBefore(b, a);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['60px', '40px', '20px']);
+    expect(spacers(editor).map((s) => s.style.height)).toEqual(['60px', '40px', '20px']);
+    editor.remove();
+  });
+
+  it('draws the lanes in DOM order when a listener of a new track moves another', async () => {
+    const editor = await makeEditor();
+    const [, moved] = await addAnnotationTracks(editor, [
+      'height="20"',
+      'height="40"',
+      'height="60"',
+    ]);
+    const added = document.createElement('daw-annotation-track');
+    added.setAttribute('height', '80');
+    added.addEventListener('daw-annotation-track-connected', () => editor.append(moved), {
+      once: true,
+    });
+    editor.append(added);
+    await flush();
+    await flush();
+    await editor.updateComplete;
+    expect(lanes(editor).map((l) => l.style.height)).toEqual(['20px', '60px', '80px', '40px']);
     editor.remove();
   });
 

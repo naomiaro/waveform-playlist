@@ -16,11 +16,24 @@ const SAMPLE_RATE = 48000;
 
 let selectedTrackId: string | null = 'track-1';
 let currentTime = 0;
+// How far the drawn playhead is behind the engine's own time.
+let lookAhead = 0;
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => ({ sampleRate: SAMPLE_RATE }),
-  useZoom: () => ({ samplesPerPixel: 1000, canZoomIn: false, canZoomOut: false }),
-  usePlaybackRefs: () => ({ currentTimeRef: { current: currentTime } }),
+  useTimelineAxis: () => evenTime(1000, SAMPLE_RATE),
+  usePlaybackRefs: () => ({
+    currentTimeRef: {
+      get current() {
+        return currentTime;
+      },
+    },
+    visualTimeRef: {
+      get current() {
+        return currentTime - lookAhead;
+      },
+    },
+  }),
   useSelectedTrackId: () => ({ selectedTrackId }),
 }));
 
@@ -29,12 +42,15 @@ import { useClipSplitting } from '../hooks/useClipSplitting';
 import { ArrangementContext, TrimPreviewContext } from '../contexts/providerContexts';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
+import { MUSICAL_TIME } from './helpers/tempo';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   selectedTrackId = 'track-1';
   currentTime = 0;
+  lookAhead = 0;
 });
 
 function clip(id: string, startSample: number, durationSamples: number): AudioClip {
@@ -73,9 +89,10 @@ function fakeArrangement(initial: ClipTrack[] = makeTracks()) {
   const fake = {
     tracks: initial,
     getTracks: () => fake.tracks,
+    musicalTime: MUSICAL_TIME,
     // An open trim follows changes of the tracks (#859); none are announced here.
     subscribe: () => () => {},
-    constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, delta: number) => delta),
+    constrainTrimDelta: vi.fn((_c: string, _b: string, delta: number) => delta),
     trimClip: vi.fn(),
     moveClip: vi.fn(),
     splitClip: vi.fn(),
@@ -105,30 +122,61 @@ describe('splitClipAt by ids', () => {
     return { engine, result };
   }
 
+  it('during playback, splitClipAtPlayhead splits where the playhead is drawn', () => {
+    const { engine, result } = setup();
+    currentTime = 3;
+    lookAhead = 0.5;
+    expect(result.current.splitClipAtPlayhead()).toBe(true);
+    expect(engine.splitClip).toHaveBeenCalledWith('b', 2.5);
+    // Drawn before the clip, although the engine is inside it already.
+    currentTime = 2.2;
+    expect(result.current.splitClipAtPlayhead()).toBe(false);
+  });
+
   it('splits the named clip when it is not the first of its track', () => {
     const { engine, result } = setup();
-    expect(result.current.splitClipAt('track-1', 'b', 3)).toBe(true);
+    expect(result.current.splitClipAt('b', 3)).toBe(true);
     expect(engine.splitClip).toHaveBeenCalledTimes(1);
-    expect(engine.splitClip).toHaveBeenCalledWith('track-1', 'b', 3);
+    expect(engine.splitClip).toHaveBeenCalledWith('b', 3);
+  });
+
+  it('finds the clip on whichever track holds it', () => {
+    const [first] = makeTracks();
+    const engine = fakeArrangement([
+      first,
+      {
+        ...first,
+        id: 'track-2',
+        name: 'Track 2',
+        clips: [clip('d', 2 * SAMPLE_RATE, SAMPLE_RATE)],
+      },
+    ]);
+    const { result } = renderHook(() => useClipSplitting(), { wrapper: withArrangement(engine) });
+    expect(result.current.splitClipAt('d', 2.5)).toBe(true);
+    expect(engine.splitClip).toHaveBeenCalledWith('d', 2.5);
   });
 
   it('an unknown clip id returns false and changes nothing', () => {
     const { engine, result } = setup();
-    expect(result.current.splitClipAt('track-1', 'nope', 3)).toBe(false);
+    expect(result.current.splitClipAt('nope', 3)).toBe(false);
     expect(engine.splitClip).not.toHaveBeenCalled();
   });
 
-  it('an unknown track id returns false and changes nothing', () => {
+  it('the old arguments (a track id first) find no clip: false, no warning, nothing changes', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { engine, result } = setup();
-    expect(result.current.splitClipAt('nope', 'b', 3)).toBe(false);
+    const split = result.current.splitClipAt as unknown as (...args: unknown[]) => boolean;
+    expect(split('track-1', 'b', 3)).toBe(false);
     expect(engine.splitClip).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('the playhead split names the clip under the playhead on the selected track', () => {
     currentTime = 3;
     const { engine, result } = setup();
     expect(result.current.splitClipAtPlayhead()).toBe(true);
-    expect(engine.splitClip).toHaveBeenCalledWith('track-1', 'b', 3);
+    expect(engine.splitClip).toHaveBeenCalledWith('b', 3);
   });
 });
 
@@ -169,7 +217,7 @@ describe('a drag whose clipIndex does not match the clip', () => {
       start: (2 * SAMPLE_RATE - 10000) / SAMPLE_RATE,
     });
     hook.result.current.onDragEnd(event(-10, data));
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -10000 / SAMPLE_RATE);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', -10000 / SAMPLE_RATE);
   });
 
   it('a trim is held back by the neighbours of the clip named by clipId', () => {
@@ -184,7 +232,7 @@ describe('a drag whose clipIndex does not match the clip', () => {
     hook.result.current.onDragMove(event(-5000, data));
     expect(preview()).toMatchObject({ clipId: 'b', start: 1 });
     hook.result.current.onDragEnd(event(-5000, data));
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'left', -1);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'left', -1);
   });
 
   it('a trim of the right boundary is held back by the source of the clip named by clipId', () => {
@@ -199,7 +247,7 @@ describe('a drag whose clipIndex does not match the clip', () => {
     hook.result.current.onDragMove(event(5000, data));
     expect(preview()).toMatchObject({ duration: 3 });
     hook.result.current.onDragEnd(event(5000, data));
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'right', 1);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'right', 1);
   });
 
   it('a trim follows a neighbour that is replaced mid-drag', () => {
@@ -227,7 +275,7 @@ describe('a drag whose clipIndex does not match the clip', () => {
     const data = { clipId: 'b' };
     hook.result.current.onDragStart(event(0, data));
     hook.result.current.onDragEnd(event(5, data));
-    expect(engine.moveClip).toHaveBeenCalledWith('track-1', 'b', 5000 / SAMPLE_RATE);
+    expect(engine.moveClip).toHaveBeenCalledWith('b', 5000 / SAMPLE_RATE);
   });
 
   it('a trim of a clip id that is not in the track does nothing and does not throw', () => {
@@ -294,7 +342,7 @@ describe('a drag follows its clip and its track by id', () => {
       duration: (2 * SAMPLE_RATE - 20000) / SAMPLE_RATE,
     });
     dispatch('onDragEnd', event(-20, data));
-    expect(engine.trimClip).toHaveBeenCalledWith('track-1', 'b', 'right', -20000 / SAMPLE_RATE);
+    expect(engine.trimClip).toHaveBeenCalledWith('b', 'right', -20000 / SAMPLE_RATE);
   });
 
   it('a move of a clip id that is not in the track makes no engine call', () => {
@@ -312,9 +360,8 @@ describe('ClipCollisionModifier by id', () => {
   it('constrains the clip named by clipId, not the one at clipIndex', () => {
     const tracks = makeTracks();
     const modifier = new ClipCollisionModifier({} as never, {
-      tracks,
-      samplesPerPixel: 1000,
-      sampleRate: SAMPLE_RATE,
+      arrangement: fakeArrangement(tracks) as unknown as Arrangement,
+      axis: evenTime(1000, SAMPLE_RATE),
     });
     // b may move left by at most 1 s (a ends at 1 s, b starts at 2 s): 48 px.
     const op = (clipId: string) =>
@@ -387,7 +434,7 @@ describe('a drag finds its track by the id in the drag data', () => {
     hook.result.current.onDragStart(event(0, data));
     hook.result.current.onDragEnd(event(5, data));
     expect(engine.moveClip).toHaveBeenCalledTimes(1);
-    expect(engine.moveClip).toHaveBeenCalledWith('upper', 'x', 5000 / SAMPLE_RATE);
+    expect(engine.moveClip).toHaveBeenCalledWith('x', 5000 / SAMPLE_RATE);
   });
 
   it('a trim with a row index that is out of date trims the clip of the named track', () => {
@@ -397,13 +444,13 @@ describe('a drag finds its track by the id in the drag data', () => {
     hook.result.current.onDragMove(event(-10, data));
     expect(preview()).toMatchObject({ trackId: 'upper', clipId: 'x', start: 0 });
     hook.result.current.onDragEnd(event(-10, data));
-    expect(engine.trimClip).toHaveBeenCalledWith('upper', 'x', 'right', -10000 / SAMPLE_RATE);
+    expect(engine.trimClip).toHaveBeenCalledWith('x', 'right', -10000 / SAMPLE_RATE);
   });
 
   it('a drop whose drag start was not seen moves the clip of the named track', () => {
     const { hook, engine } = setup();
     hook.result.current.onDragEnd(event(5, { trackId: 'upper' }));
-    expect(engine.moveClip).toHaveBeenCalledWith('upper', 'x', 5000 / SAMPLE_RATE);
+    expect(engine.moveClip).toHaveBeenCalledWith('x', 5000 / SAMPLE_RATE);
   });
 
   it('a track id that is not in the arrangement is not replaced by the row index', () => {
@@ -425,6 +472,6 @@ describe('a drag finds its track by the id in the drag data', () => {
     const { hook, engine } = setup();
     hook.result.current.onDragStart(event(0, { clipId: 'y' }));
     hook.result.current.onDragEnd(event(5, { clipId: 'y' }));
-    expect(engine.moveClip).toHaveBeenCalledWith('lower', 'y', 5000 / SAMPLE_RATE);
+    expect(engine.moveClip).toHaveBeenCalledWith('y', 5000 / SAMPLE_RATE);
   });
 });

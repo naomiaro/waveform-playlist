@@ -25,8 +25,9 @@ export interface SchedulerListener<T extends SchedulerEvent> {
   /** Realize an event (create audio nodes, start sources) */
   consume(event: T): void;
   /** Position jumped (loop/seek) — listeners may stop and re-schedule as appropriate
-   *  (ClipPlayer stops sources and creates mid-clip restarts; MetronomePlayer is a no-op
-   *  since clicks are short one-shots that finish naturally) */
+   *  (ClipPlayer stops its sources when the new position is heard and creates mid-clip
+   *  restarts; MetronomePlayer is a no-op since clicks are short one-shots that finish
+   *  naturally). At a loop wrap the clock has already moved. */
   onPositionJump(newTick: Tick): void;
   /** Stop all active audio immediately */
   silence(): void;
@@ -70,25 +71,6 @@ export interface MeterEntry {
   denominator: number;
   /** Cached cumulative bar count from tick 0 to this entry. Derived — do not set manually. */
   readonly barAtTick: number;
-}
-
-/** How to interpolate tempo from the previous entry to this one.
- *  'step' = instant jump (default). 'linear' = linear ramp.
- *  { type: 'curve', slope } = Möbius-Ease curve (slope 0-1 exclusive). */
-export type TempoInterpolation =
-  | 'step'
-  | 'linear'
-  | { readonly type: 'curve'; readonly slope: number };
-
-export interface TempoEntry {
-  /** Tick position where this tempo starts */
-  readonly tick: Tick;
-  /** Beats per minute */
-  readonly bpm: number;
-  /** How to arrive at this BPM from the previous entry */
-  readonly interpolation: TempoInterpolation;
-  /** Cached cumulative seconds up to this tick (for O(log n) lookup). Derived — do not set manually. */
-  readonly secondsAtTick: number;
 }
 
 export interface TransportPosition {

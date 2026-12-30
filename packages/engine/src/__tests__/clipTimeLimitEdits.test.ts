@@ -33,12 +33,12 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
     const arrangement = arrangementWith(
       createClipFromSeconds({ start: 2 ** 22 - 100, duration: 10, sourceDuration: 10 })
     );
-    const applied = arrangement.moveClip('t', 'c', 1e12);
+    const applied = arrangement.moveClip('c', 1e12);
     expect(clipEndUnits(clipOf(arrangement))).toBe(LAST_UNIT);
     expect(applied).toBeGreaterThan(89);
     expect(applied).toBeLessThan(90);
     // At the stop, a further move to the right changes nothing.
-    expect(arrangement.moveClip('t', 'c', 1)).toBe(0);
+    expect(arrangement.moveClip('c', 1)).toBe(0);
     expect(clipEndUnits(clipOf(arrangement))).toBe(LAST_UNIT);
   });
 
@@ -46,7 +46,7 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
     const arrangement = arrangementWith(
       createClipFromSeconds({ start: 2 ** 22 - 100, duration: 10, sourceDuration: 1000 })
     );
-    arrangement.trimClip('t', 'c', 'right', 500);
+    arrangement.trimClip('c', 'right', 500);
     expect(clipEndUnits(clipOf(arrangement))).toBe(LAST_UNIT);
   });
 
@@ -59,7 +59,7 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
         sourceDuration: 2 ** 22 + 1000,
       })
     );
-    arrangement.trimClip('t', 'c', 'right', 500);
+    arrangement.trimClip('c', 'right', 500);
     const clip = clipOf(arrangement);
     expect(clipTimeUnits(clip.offset) + clipDurationUnits(clip)).toBe(LAST_UNIT);
     expect(clipTimeOverLimit(clip)).toBeNull();
@@ -74,12 +74,12 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
         sourceDuration: 2 ** 22 + 1000,
       })
     );
-    arrangement.splitClip('t', 'c', 500);
+    arrangement.splitClip('c', 500);
     const halves = arrangement.getTracks()[0].clips as AudioClip[];
     expect(halves).toHaveLength(2);
     expect(halves.map(clipTimeOverLimit)).toEqual([null, null]);
     const right = halves[1];
-    arrangement.trimClip('t', right.id, 'left', 1e6);
+    arrangement.trimClip(right.id, 'left', 1e6);
     const trimmed = (arrangement.getTracks()[0].clips as AudioClip[])[1];
     expect(trimmed.duration).toBeCloseTo(0.1, 9);
     expect(clipTimeOverLimit(trimmed)).toBeNull();
@@ -89,6 +89,6 @@ describe('an edit stops before the limit of clip times (#1066)', () => {
     const arrangement = arrangementWith(
       createClipFromSeconds({ start: 0, duration: 10, sourceDuration: 10 })
     );
-    expect(arrangement.moveClip('t', 'c', 3600)).toBe(3600);
+    expect(arrangement.moveClip('c', 3600)).toBe(3600);
   });
 });

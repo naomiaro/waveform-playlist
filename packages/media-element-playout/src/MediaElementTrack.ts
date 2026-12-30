@@ -1,5 +1,11 @@
-import type { WaveformDataObject, FadeConfig } from '@waveform-playlist/core';
-import { scheduleLiveClipFades, shownValue } from '@waveform-playlist/core';
+import type { WaveformDataObject, FadeConfig, TrackId } from '@waveform-playlist/core';
+import {
+  fadeProblem,
+  needsResume,
+  scheduleLiveClipFades,
+  shownValue,
+  createTrackId,
+} from '@waveform-playlist/core';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -30,7 +36,7 @@ export interface MediaElementTrackOptions {
    *  scrubber-only / headless players that don't render a waveform. */
   peaks?: WaveformDataObject;
   /** Track ID */
-  id?: string;
+  id?: TrackId;
   /** Track name for display */
   name?: string;
   /** Initial volume (0.0 to 1.0) */
@@ -106,7 +112,7 @@ export class MediaElementTrack {
   private audioElement: HTMLAudioElement;
   private ownsElement: boolean; // Whether we created the element (need to clean up)
   private _peaks: WaveformDataObject | null;
-  private _id: string;
+  private _id: TrackId;
   private _name: string;
   private _playbackRate: number = 1;
   // Counts play/pause/stop/load/dispose calls. A start that is waiting for
@@ -114,6 +120,8 @@ export class MediaElementTrack {
   // came in meanwhile: a Stop pressed while it waited must not be followed
   // by sound.
   private _startGeneration = 0;
+  // The start that waits for it.
+  private _waitingStart: (() => void) | null = null;
   private _volume: number;
   private onStopCallback?: () => void;
   private onTimeUpdateCallback?: (time: number) => void;
@@ -134,12 +142,12 @@ export class MediaElementTrack {
 
   constructor(options: MediaElementTrackOptions) {
     this._peaks = options.peaks ?? null;
-    this._id = options.id ?? `track-${Date.now()}`;
+    this._id = options.id ?? createTrackId();
     this._name = options.name ?? 'Track';
     const initialRate = options.playbackRate ?? 1;
     this._volume = options.volume ?? 1;
-    this._fadeIn = options.fadeIn;
-    this._fadeOut = options.fadeOut;
+    this._fadeIn = this._playableFade(options.fadeIn, 'fadeIn');
+    this._fadeOut = this._playableFade(options.fadeOut, 'fadeOut');
 
     // Create or use provided audio element
     if (typeof options.source === 'string') {
@@ -208,6 +216,7 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('pause', this.handlePause);
     this.audioElement.addEventListener('error', this.handleError);
     this.audioElement.addEventListener('ratechange', this.handleRateChange);
+    this.audioElement.addEventListener('emptied', this.handleEmptied);
   }
 
   private handleEnded = () => {
@@ -230,6 +239,11 @@ export class MediaElementTrack {
   };
 
   private handlePlay = () => {
+    // A play from outside (a media key, or the page): the pause before it took
+    // the envelope off.
+    if (!this.audioElement.paused && !this._fadesScheduled) {
+      this._scheduleFades(this.audioElement.currentTime);
+    }
     this._emit('play');
   };
 
@@ -239,6 +253,14 @@ export class MediaElementTrack {
     // a play() has already followed finds the element playing.)
     if (this.audioElement.paused) this._cancelFades();
     this._emit('pause');
+  };
+
+  private handleEmptied = () => {
+    // A load stops the element with no `pause`. What was played since has its
+    // `play` event after this one, which schedules the fades again.
+    this._cancelFades();
+    // Two loads in one task: the second drops the `ratechange` of the first.
+    this.followRate();
   };
 
   private handleError = () => {
@@ -256,6 +278,7 @@ export class MediaElementTrack {
    * of 0 or below the gain holds the envelope's value at the position.
    */
   private _scheduleFades(offset: number): void {
+    if (this._fadesScheduled) this._renewFadeGain();
     if (!this._fadeGain || !this._audioContext) return;
     this._fadesScheduled = true;
 
@@ -289,11 +312,25 @@ export class MediaElementTrack {
    * Cancel any scheduled fade automation.
    */
   private _cancelFades(): void {
+    if (!this._fadesScheduled) return;
     this._fadesScheduled = false;
-    if (this._fadeGain) {
-      this._fadeGain.gain.cancelScheduledValues(0);
-      this._fadeGain.gain.value = 1;
-    }
+    this._renewFadeGain();
+  }
+
+  /**
+   * A clean gain node in the place of the one with an envelope: Firefox has no
+   * way to take a value curve that has begun off a param. It plays on through
+   * `cancelScheduledValues()`, and the param refuses every other value until
+   * its end (`NotSupportedError`; run in Firefox 159).
+   */
+  private _renewFadeGain(): void {
+    if (!this._audioContext || !this._sourceNode || !this._fadeGain || !this._volumeGain) return;
+    const next = this._audioContext.createGain();
+    next.connect(this._volumeGain);
+    this._sourceNode.connect(next);
+    this._sourceNode.disconnect(this._fadeGain);
+    this._fadeGain.disconnect();
+    this._fadeGain = next;
   }
 
   /**
@@ -302,10 +339,11 @@ export class MediaElementTrack {
    * (fades depend on audioContext.currentTime being non-zero).
    */
   play(offset: number = 0): void {
-    const generation = ++this._startGeneration;
+    this._nextGeneration();
+    this.audioElement.currentTime = offset;
+    let at = () => offset;
     const startPlayback = () => {
-      this._scheduleFades(offset);
-      this.audioElement.currentTime = offset;
+      this._scheduleFades(at());
       this.audioElement.play().catch((err) => {
         // A pause() or a newer play() before this one started rejects it with
         // an AbortError. That is not a failure, and reporting it would end
@@ -322,24 +360,42 @@ export class MediaElementTrack {
     // Resume AudioContext if suspended (browser autoplay policy).
     // Must await resume before scheduling fades — audioContext.currentTime
     // is 0 while suspended, which would schedule all fades in the past.
-    if (this._audioContext && this._audioContext.state === 'suspended') {
-      this._audioContext
-        .resume()
-        .then(() => {
-          // Paused, stopped, reloaded, disposed or played again while waiting.
-          if (generation !== this._startGeneration) return;
-          startPlayback();
-        })
-        .catch((err) => {
-          if (generation !== this._startGeneration) return;
-          console.warn(
-            '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
-          );
-          this._emit('playrejected', err);
-        });
+    if (this._audioContext && needsResume(this._audioContext)) {
+      // The element stands where the play will start, and may be moved there.
+      this.audioElement.pause();
+      at = () => this.audioElement.currentTime;
+      this._waitingStart = startPlayback;
+      this._resumeContext(this._audioContext);
     } else {
       startPlayback();
     }
+  }
+
+  private _nextGeneration(): void {
+    this._startGeneration++;
+    this._waitingStart = null;
+  }
+
+  /** For the start that waits, or the element that plays: a refusal ends either. */
+  private _resumeContext(context: AudioContext): void {
+    const generation = this._startGeneration;
+    context
+      .resume()
+      .then(() => {
+        // Paused, stopped, reloaded, disposed or played again while waiting.
+        if (generation !== this._startGeneration) return;
+        const start = this._waitingStart;
+        this._waitingStart = null;
+        start?.();
+      })
+      .catch((err) => {
+        if (generation !== this._startGeneration) return;
+        console.warn(
+          '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
+        );
+        this.pause();
+        this._emit('playrejected', err);
+      });
   }
 
   /**
@@ -373,7 +429,7 @@ export class MediaElementTrack {
       );
       return;
     }
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
     this.audioElement.src = source;
@@ -392,7 +448,7 @@ export class MediaElementTrack {
    * Pause playback
    */
   pause(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
   }
@@ -401,17 +457,25 @@ export class MediaElementTrack {
    * Stop playback and reset to beginning
    */
   stop(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this._cancelFades();
     this.audioElement.pause();
     this.audioElement.currentTime = 0;
   }
 
   /**
-   * Seek to a specific time
+   * Seek to a specific time, held to the length once that is known; the
+   * element keeps a time set before it. During a play the fades are those of
+   * the new place, and an AudioContext that was suspended meanwhile is asked
+   * for again, as by a press of Play: also for a play that waits for it.
    */
   seekTo(time: number): void {
-    this.audioElement.currentTime = Math.max(0, Math.min(time, this.duration));
+    const at = Math.max(0, Math.min(time, this.duration || Infinity));
+    this.audioElement.currentTime = at;
+    if (this._fadesScheduled) this._scheduleFades(at);
+    const context = this._audioContext;
+    const isPlay = this._waitingStart !== null || !this.audioElement.paused;
+    if (isPlay && context && needsResume(context)) this._resumeContext(context);
   }
 
   /**
@@ -491,14 +555,36 @@ export class MediaElementTrack {
    * Set fade in configuration
    */
   setFadeIn(fadeIn: FadeConfig | undefined): void {
-    this._fadeIn = fadeIn;
+    this._fadeIn = this._playableFade(fadeIn, 'fadeIn');
   }
 
   /**
    * Set fade out configuration
    */
   setFadeOut(fadeOut: FadeConfig | undefined): void {
-    this._fadeOut = fadeOut;
+    this._fadeOut = this._playableFade(fadeOut, 'fadeOut');
+  }
+
+  /**
+   * The fade as it is played (#489): one core's `fadeProblem` refuses (a
+   * `duration` that is not a finite number of 0 or more, a `type` that is
+   * not one of `FADE_TYPES`) is not played, with a warning each time; the
+   * arrangement refuses such a fade too. A duration of 0 is no fade.
+   */
+  private _playableFade(
+    fade: FadeConfig | undefined,
+    side: 'fadeIn' | 'fadeOut'
+  ): FadeConfig | undefined {
+    const problem = fadeProblem(fade, side);
+    if (!problem) return fade;
+    console.warn(
+      '[waveform-playlist] media element track "' +
+        this._name +
+        '": ' +
+        problem +
+        ' — the fade is not played'
+    );
+    return undefined;
   }
 
   /**
@@ -599,7 +685,7 @@ export class MediaElementTrack {
    * Clean up resources
    */
   dispose(): void {
-    this._startGeneration++;
+    this._nextGeneration();
     this.audioElement.removeEventListener('ended', this.handleEnded);
     this.audioElement.removeEventListener('timeupdate', this.handleTimeUpdate);
     this.audioElement.removeEventListener('loadedmetadata', this.handleLoadedMetadata);
@@ -607,6 +693,7 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('pause', this.handlePause);
     this.audioElement.removeEventListener('error', this.handleError);
     this.audioElement.removeEventListener('ratechange', this.handleRateChange);
+    this.audioElement.removeEventListener('emptied', this.handleEmptied);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();
@@ -646,7 +733,7 @@ export class MediaElementTrack {
   }
 
   // Getters
-  get id(): string {
+  get id(): TrackId {
     return this._id;
   }
 

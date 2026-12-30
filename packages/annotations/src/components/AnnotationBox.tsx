@@ -1,8 +1,15 @@
-import React, { FunctionComponent } from 'react';
+import React, { FunctionComponent, useEffect, useRef } from 'react';
 import styled, { type DefaultTheme } from 'styled-components';
+import {
+  ANNOTATION_HANDLE_STRIP_WIDTH,
+  annotationHandleWidth,
+  edgedFocusRingCss,
+  isContextMenuClick,
+  TOUCH_HOLD_ACTION,
+} from '@waveform-playlist/core';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import { useDraggable } from '@dnd-kit/react';
 import { Feedback } from '@dnd-kit/dom';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 
 // Per-entity Feedback plugin config (@dnd-kit 0.5+), hoisted for a stable
 // reference. 'none' disables the Feedback plugin for the edge handles — resize
@@ -38,7 +45,7 @@ interface BoxProps {
 // the box the playhead is in while playing (a tint of the box colour, same
 // border), and any other box. A box that is both shows the selected look.
 const restingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
-  props.theme?.annotationBoxBackground || 'rgba(255, 255, 255, 0.85)';
+  props.theme?.annotationBoxBackground || defaultTheme.annotationBoxBackground;
 const playingBackground = (props: BoxProps & { theme?: DefaultTheme }) =>
   props.theme?.annotationBoxPlayingBackground ||
   `color-mix(in srgb, ${props.$color} 30%, ${restingBackground(props)})`;
@@ -51,13 +58,15 @@ const Box = styled.div<BoxProps>`
   height: 100%;
   background: ${(props) =>
     props.$isActive
-      ? props.theme?.annotationBoxActiveBackground || 'rgba(255, 200, 100, 0.95)'
+      ? props.theme?.annotationBoxActiveBackground || defaultTheme.annotationBoxActiveBackground
       : props.$isPlaying
         ? playingBackground(props)
         : restingBackground(props)};
   border: ${(props) => (props.$isActive ? '3px' : '2px')} solid
     ${(props) =>
-      props.$isActive ? props.theme?.annotationBoxActiveBorder || '#ff9800' : props.$color};
+      props.$isActive
+        ? props.theme?.annotationBoxActiveBorder || defaultTheme.annotationBoxActiveBorder
+        : props.$color};
   border-radius: 4px;
   cursor: pointer;
   pointer-events: auto;
@@ -75,29 +84,39 @@ const Box = styled.div<BoxProps>`
 
   &:hover {
     background: ${(props) =>
-      props.theme?.annotationBoxHoverBackground || 'rgba(255, 255, 255, 0.98)'};
-    border-color: ${(props) => props.theme?.annotationBoxActiveBorder || '#ff9800'};
+      props.theme?.annotationBoxHoverBackground || defaultTheme.annotationBoxHoverBackground};
+    border-color: ${(props) =>
+      props.theme?.annotationBoxActiveBorder || defaultTheme.annotationBoxActiveBorder};
     border-width: 3px;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   }
 
-  /* The lane's focused option (#723): an outline, which forced colours keep. */
+  /* FocusRing, below. */
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.annotationLabelColor || '#2a2a2a'};
-    outline-offset: 1px;
+    outline: none;
   }
+`;
 
-  @media ${FORCED_COLORS_QUERY} {
-    &:focus-visible {
-      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
-    }
+/**
+ * The ring of the lane's focused option (#723): inside the box's border (3 px
+ * when selected), since the box fills the lane's height, which clips, and over
+ * the label and the edge handles. Beside the box, which would clip the ring of
+ * a box too narrow for it.
+ */
+const FocusRing = styled.div`
+  display: none;
+  z-index: 121;
+  ${(props) => edgedFocusRingCss(props.theme?.textColor || defaultTheme.textColor, 3)}
+
+  ${Box}:focus-visible + & {
+    display: block;
   }
 `;
 
 const Label = styled.span`
   font-size: 12px;
   font-weight: 600;
-  color: ${(props) => props.theme?.annotationLabelColor || '#2a2a2a'};
+  color: ${(props) => props.theme?.annotationLabelColor || defaultTheme.annotationLabelColor};
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -109,38 +128,54 @@ const Label = styled.span`
 interface ResizeHandleStyledProps {
   $position: 'left' | 'right';
   $isDragging?: boolean;
+  $touchOptimized: boolean;
 }
 
 // ResizeHandles sit inside their annotation's bounds so adjacent annotations'
-// handles never overlap — each handle is independently grabbable.
+// handles never overlap — each handle is independently grabbable. The element
+// is the pointer target, core's width (WCAG 2.5.8, #1111); what shows is the
+// strip at the box's edge (::before) and the grip in it (::after).
 const ResizeHandle = styled.div<ResizeHandleStyledProps>`
   position: absolute;
   top: 0;
   ${(props) => (props.$position === 'left' ? 'left: 0' : 'right: 0')};
-  width: 8px;
+  width: ${annotationHandleWidth()};
   height: 100%;
   cursor: ew-resize;
   z-index: 120;
-  background: ${(props) =>
-    props.$isDragging
-      ? props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.2)'
-      : 'transparent'};
-  border-radius: 4px;
-  touch-action: none; /* Important for @dnd-kit on touch devices */
+  /* A finger drags it at once, or after a hold until which it may scroll. */
+  touch-action: ${(props) => (props.$touchOptimized ? TOUCH_HOLD_ACTION : 'none')};
   pointer-events: auto;
 
   &::before {
     content: '';
     position: absolute;
+    top: 0;
+    ${(props) => (props.$position === 'left' ? 'left: 0' : 'right: 0')};
+    width: min(${ANNOTATION_HANDLE_STRIP_WIDTH}px, 100%);
+    height: 100%;
+    background: ${(props) =>
+      props.$isDragging
+        ? props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor
+        : 'transparent'};
+    border-radius: 4px;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
     top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    ${(props) => (props.$position === 'left' ? 'left' : 'right')}: calc(
+      min(${ANNOTATION_HANDLE_STRIP_WIDTH}px, 100%) / 2 - 2px
+    );
+    transform: translateY(-50%);
     width: 4px;
     height: 60%;
     background: ${(props) =>
       props.$isDragging
-        ? props.theme?.annotationResizeHandleActiveColor || 'rgba(0, 0, 0, 0.8)'
-        : props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.4)'};
+        ? props.theme?.annotationResizeHandleActiveColor ||
+          defaultTheme.annotationResizeHandleActiveColor
+        : props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor};
     border-radius: 2px;
     opacity: ${(props) => (props.$isDragging ? 1 : 0.6)};
     transition:
@@ -148,14 +183,16 @@ const ResizeHandle = styled.div<ResizeHandleStyledProps>`
       background 0.2s;
   }
 
-  &:hover {
-    background: ${(props) => props.theme?.annotationResizeHandleColor || 'rgba(0, 0, 0, 0.1)'};
+  &:hover::before {
+    background: ${(props) =>
+      props.theme?.annotationResizeHandleColor || defaultTheme.annotationResizeHandleColor};
   }
 
-  &:hover::before {
+  &:hover::after {
     opacity: 1;
     background: ${(props) =>
-      props.theme?.annotationResizeHandleActiveColor || 'rgba(0, 0, 0, 0.7)'};
+      props.theme?.annotationResizeHandleActiveColor ||
+      defaultTheme.annotationResizeHandleActiveColor};
   }
 `;
 
@@ -173,6 +210,8 @@ export interface AnnotationBoxComponentProps {
   onClick?: () => void;
   /** Whether the two edge handles are drawn. Default false. */
   editable?: boolean;
+  /** A finger drags an edge only after a hold, so a swipe that starts on it scrolls. Default false. */
+  touchOptimized?: boolean;
   /** `0` on the box that is the lane's Tab stop, `-1` on the others (#723). Default -1. */
   tabIndex?: 0 | -1;
   /** The accessible name of the box (its label and time range). */
@@ -204,6 +243,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   isPlaying = false,
   onClick,
   editable = false,
+  touchOptimized = false,
   tabIndex = -1,
   accessibleName,
 }) => {
@@ -213,7 +253,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   const leftBoundaryId = `annotation-boundary-start-${annotationIndex}`;
   const { ref: leftRef, isDragSource: isLeftDragging } = useDraggable({
     id: leftBoundaryId,
-    data: { annotationId, annotationIndex, edge: 'start' as const },
+    data: { annotationId, edge: 'start' as const },
     disabled: !editable,
     plugins: EDGE_HANDLE_PLUGINS,
   });
@@ -222,18 +262,35 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   const rightBoundaryId = `annotation-boundary-end-${annotationIndex}`;
   const { ref: rightRef, isDragSource: isRightDragging } = useDraggable({
     id: rightBoundaryId,
-    data: { annotationId, annotationIndex, edge: 'end' as const },
+    data: { annotationId, edge: 'end' as const },
     disabled: !editable,
     plugins: EDGE_HANDLE_PLUGINS,
   });
+
+  // Whether the last press became a drag of a handle: the click its release may
+  // give is then none on the box, wherever the pointer is by then.
+  const pressDraggedRef = useRef(false);
+  const isDragging = isLeftDragging || isRightDragging;
+  useEffect(() => {
+    if (isDragging) pressDraggedRef.current = true;
+  }, [isDragging]);
+  const startPress = () => {
+    // A second finger during a drag does not begin the press anew.
+    pressDraggedRef.current = isDragging;
+  };
 
   if (width <= 0) {
     return null;
   }
 
-  const handleHandleClick = (e: React.MouseEvent) => {
-    // Prevent clicks on resize handles from bubbling to annotation box
-    e.stopPropagation();
+  // The handles lie over the box: a press and a release on one is a click on
+  // the box (#1111), as in <daw-editor>. Pressed on one and released on the
+  // other, the click goes to the wrapper. A click on a handle does not bubble.
+  const handleClick = (e: React.MouseEvent) => {
+    if ((e.target as Element).closest('[data-edge]')) e.stopPropagation();
+    // A click with no pointer (assistive technology, `click()`) ends no drag.
+    if (pressDraggedRef.current && (e.nativeEvent as PointerEvent).pointerType !== '') return;
+    if (!isContextMenuClick(e)) onClick?.();
   };
 
   // A press on a handle focuses the box, as in <daw-editor>: the handle is
@@ -248,7 +305,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
   };
 
   return (
-    <Wrapper $left={startPosition} $width={width}>
+    <Wrapper $left={startPosition} $width={width} onPointerDown={startPress} onClick={handleClick}>
       <Box
         $color={color}
         $isActive={isActive}
@@ -259,10 +316,10 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
         aria-current={isPlaying ? 'true' : undefined}
         data-annotation-id={annotationId}
         tabIndex={tabIndex}
-        onClick={onClick}
       >
         {label && <Label>{label}</Label>}
       </Box>
+      <FocusRing data-focus-ring="" />
       {editable && (
         <ResizeHandle
           ref={leftRef}
@@ -271,7 +328,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           onMouseDown={focusBoxOnPress}
           $position="left"
           $isDragging={isLeftDragging}
-          onClick={handleHandleClick}
+          $touchOptimized={touchOptimized}
         />
       )}
       {editable && (
@@ -282,7 +339,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
           onMouseDown={focusBoxOnPress}
           $position="right"
           $isDragging={isRightDragging}
-          onClick={handleHandleClick}
+          $touchOptimized={touchOptimized}
         />
       )}
     </Wrapper>

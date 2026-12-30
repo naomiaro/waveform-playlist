@@ -16,7 +16,7 @@
     p.desc a { color: #63C75F; }
     p.desc code { background: #1a1a2e; padding: 1px 5px; border-radius: 3px; font-size: 0.8rem; }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
@@ -48,8 +48,10 @@
     .drop-zone.loaded { border-color: #63C75F; border-style: solid; }
     .drop-zone p { margin: 4px 0; font-size: 0.85rem; color: #888; }
     .drop-zone .filename { color: #c49a6c; font-family: 'Courier New', monospace; font-size: 0.8rem; }
-    .drop-zone .or { color: #555; font-size: 0.8rem; margin: 8px 0; }
-    .file-input { display: none; }
+    .drop-zone .or { color: #888; font-size: 0.8rem; margin: 8px 0; }
+    /* Not drawn, but still there for the keyboard; the zone shows its focus */
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .drop-zone:has(.file-input:focus-visible) { outline: 2px solid #e0d4c8; outline-offset: 2px; }
     .file-label { display: inline-block; cursor: pointer; color: #63C75F; font-size: 0.85rem; text-decoration: underline; }
     .drop-zones { display: flex; gap: 16px; }
     .drop-zones .drop-zone { flex: 1; }
@@ -74,6 +76,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>beat map grid</h1>
   <p class="desc">
     Drop an audio file and its <a href="https://github.com/CPJKU/beat_this">Beat This!</a> beat map
@@ -88,24 +91,26 @@
       <p>Drop audio file here</p>
       <p class="or">or</p>
       <label class="file-label" for="audio-input">choose file</label>
-      <input class="file-input" type="file" id="audio-input" accept="audio/*" />
+      <input class="file-input" type="file" id="audio-input" aria-label="Choose file: audio" accept="audio/*" />
       <p class="filename" id="audio-name"></p>
     </div>
     <div class="drop-zone" id="beats-drop">
       <p>Drop <code>.beats</code> file here</p>
       <p class="or">or</p>
       <label class="file-label" for="beats-input">choose file</label>
-      <input class="file-input" type="file" id="beats-input" accept=".beats,.txt" />
+      <input class="file-input" type="file" id="beats-input" aria-label="Choose file: .beats" accept=".beats,.txt" />
       <p class="filename" id="beats-name"></p>
     </div>
   </div>
 
-  <script type="module">import '@dawcore/components';</script>
+  <script type="module">import '@dawcore/components'; import '@dawcore/components/beats-axis';</script>
 
-  <daw-editor id="editor" scale-mode="beats" grid ticks-per-pixel="24" bpm="120" snap-to="smart"
-              samples-per-pixel="1024" wave-height="80" timescale file-drop clip-headers interactive-clips>
+  <daw-editor id="editor" scale-mode="beats" timeline-axis="beats" grid bpm="120" snap-to="smart"
+              samples-per-pixel="600" wave-height="80" timescale file-drop clip-headers interactive-clips>
     <daw-keyboard-shortcuts playback splitting undo></daw-keyboard-shortcuts>
   </daw-editor>
+  <!-- Move, trim and remove the selected clip without a drag -->
+  <daw-clip-controls for="editor"></daw-clip-controls>
 
   <div class="toolbar">
     <daw-transport for="editor" style="display:contents;">
@@ -115,7 +120,7 @@
     <span class="separator"></span>
     <button id="zoom-in">+</button>
     <button id="zoom-out">&minus;</button>
-    <span id="zoom-level" class="label">24 tpp</span>
+    <span id="zoom-level" class="label">600 spp</span>
     <span class="separator"></span>
     <label class="label" for="snap-select">Snap</label>
     <select id="snap-select">
@@ -147,8 +152,8 @@
       </optgroup>
     </select>
     <span class="separator"></span>
-    <label class="label">Metro</label>
-    <input type="range" id="metro-vol" min="0" max="100" value="50" />
+    <label class="label" for="metro-vol">Metro</label>
+    <input type="range" id="metro-vol" aria-label="Metro volume" min="0" max="100" value="50" />
   </div>
 
   <div id="status-section" class="hidden">
@@ -159,10 +164,10 @@
     <div class="info" id="stats"></div>
   </div>
 
-  <div id="log"></div>
+  <div id="log" role="region" aria-label="Event log" tabindex="0"></div>
 
   <script type="module">
-    import { detectMeterChanges } from '@waveform-playlist/core';
+    import { SLIDER_TOUCH_ACTION, detectMeterChanges, followSliderTouch, isValidTempo, tempoOf } from '@waveform-playlist/core';
 
     import { NativePlayoutAdapter } from '@dawcore/transport';
 
@@ -258,9 +263,9 @@
         return { time: parseFloat(parts[0]), beat: parseInt(parts[1]) };
       }).filter(b => !isNaN(b.time) && !isNaN(b.beat));
       parsed.sort((a, b) => a.time - b.time);
-      // Drop near-duplicate detections: a zero interval means an infinite
-      // per-beat BPM, which TempoMap rejects. 50ms = 1200 BPM ceiling.
-      const MIN_BEAT_INTERVAL = 0.05;
+      // Drop near-duplicate detections: a tempo is at most 1000 bpm, which is
+      // 60 ms a beat.
+      const MIN_BEAT_INTERVAL = 0.06;
       const beats = [];
       for (const b of parsed) {
         if (beats.length === 0 || b.time - beats[beats.length - 1].time >= MIN_BEAT_INTERVAL) {
@@ -271,15 +276,12 @@
     }
 
     // --- Build tempo curve ---
-    // Single-clock: tick 0 = audio time 0 (start of file).
+    // Single-clock: beat 0 = audio time 0 (start of file).
     // First downbeat (beat === 1) lands on the first bar boundary with room
     // for the intro audio and any pickup beats before it (e.g. bar 2 beat 1
     // for a 4/4 song with a short intro). Empty lead-in bars run at the
-    // first segment's tempo so ticksToSeconds maps to correct audio times.
+    // first segment's tempo so the beats keep the times of the audio.
     function buildTempoCurve(beats) {
-      const ppqn = 960;
-      const ticksPerBeat = ppqn;
-
       const firstDownbeatIdx = beats.findIndex(b => b.beat === 1);
       if (firstDownbeatIdx < 0) throw new Error('No downbeat (beat 1) found in beat map');
 
@@ -295,50 +297,47 @@
       );
       const leadMeter =
         secondDownbeatIdx > firstDownbeatIdx ? secondDownbeatIdx - firstDownbeatIdx : 4;
-      const ticksPerBar = leadMeter * ticksPerBeat;
 
       // BPM from first full beat interval (at the downbeat)
       let beatBpm = 120;
       if (firstDownbeatIdx < beats.length - 1) {
         const interval = beats[firstDownbeatIdx + 1].time - beats[firstDownbeatIdx].time;
-        if (interval > 0.1) beatBpm = 60 / interval;
+        if (interval > 0.1 && isValidTempo(60 / interval)) beatBpm = 60 / interval;
       }
 
-      // Use beatBpm uniformly from tick 0 — no gap BPM needed.
+      // Use beatBpm uniformly from beat 0 — no gap BPM needed.
       // Compute where beat 1 naturally falls at beatBpm, then round up
       // to the next bar boundary for the downbeat.
-      const naturalFirstBeatTick = Math.round(
-        (beats[0].time * ppqn * beatBpm) / 60
-      );
-      const firstDownbeatBar = Math.max(1, Math.ceil(
-        (naturalFirstBeatTick + pickupBeats * ticksPerBeat) / ticksPerBar
+      const naturalFirstBeat = (beats[0].time * beatBpm) / 60;
+      // A rounding error above a bar line is no extra bar.
+      const leadBars = Math.max(1, Math.ceil(
+        (naturalFirstBeat + pickupBeats) / leadMeter - 1e-6
       ));
-      const firstDownbeatTick = firstDownbeatBar * ticksPerBar;
 
-      // Clip starts at the tick where the audio begins — shifted so that
+      // Clip starts at the beat where the audio begins — shifted so that
       // beat 1 in the audio lines up with the bar boundary.
-      const firstBeatTick = firstDownbeatTick - pickupBeats * ticksPerBeat;
-      const clipStartTick = Math.max(0, firstBeatTick - naturalFirstBeatTick);
+      const firstBeat = leadBars * leadMeter - pickupBeats;
+      const clipStartBeat = Math.max(0, firstBeat - naturalFirstBeat);
 
-      // Build tempo events — beatBpm from tick 0, per-beat BPMs from first beat
-      const tempoEvents = [{ tick: 0, bpm: beatBpm }];
-      let currentTick = firstBeatTick;
+      // Build tempo events — beatBpm from beat 0, per-beat BPMs from first beat
+      const tempoEvents = [];
       for (let i = 0; i < beats.length - 1; i++) {
         const interval = beats[i + 1].time - beats[i].time;
-        // Defensive: parseBeats dedupes, but a non-positive interval would
-        // make TempoMap.setTempo throw. Carry the previous tempo instead.
-        if (interval > 0) {
-          tempoEvents.push({ tick: currentTick, bpm: 60 / interval });
+        // setMusicalTime() throws for a tempo no song can have (a gap of over a
+        // minute, for one). Carry the previous tempo instead.
+        if (isValidTempo(60 / interval)) {
+          tempoEvents.push({ beat: firstBeat + i, bpm: 60 / interval });
         }
-        currentTick += ticksPerBeat;
       }
+      // A song has a tempo from beat 0 on.
+      if (tempoEvents[0]?.beat !== 0) tempoEvents.unshift({ beat: 0, bpm: beatBpm });
 
       const bpms = tempoEvents.map(e => e.bpm).filter(b => b > 30 && b < 300);
       bpms.sort((a, b) => a - b);
       const medianBpm = bpms.length > 0 ? bpms[Math.floor(bpms.length / 2)] : beatBpm;
 
-      const meterChanges = detectMeterChanges(beats, firstBeatTick, ppqn);
-      return { medianBpm, tempoEvents, totalBeats: beats.length, firstBeatTick, clipStartTick, meterChanges };
+      const meterChanges = detectMeterChanges(beats, firstBeat);
+      return { medianBpm, tempoEvents, totalBeats: beats.length, firstBeat, clipStartBeat, meterChanges };
     }
 
     // --- Apply tempo curve ---
@@ -347,26 +346,14 @@
 
     function applyTempoCurve(curve) {
       lastCurve = curve;
-      transport.stop();
-      // Display BPM for the readout. First run: the callbacks aren't assigned
-      // yet, so this forwards and writes tick 0 — harmless, the clearTempos()
-      // + explicit tick-0 event below overwrite it. Repeat runs: the callbacks
-      // (assigned below) make editor.bpm display-only, and the transport's
-      // #407 guard refuses defaulted tick-0 writes on multi-entry maps anyway.
-      // No ordering of these statements can corrupt the final tick-0 entry.
-      editor.bpm = Math.round(curve.medianBpm);
-      transport.clearTempos();
-      transport.clearMeters();
-      transport.setMeter(4, 4);
-      for (const event of curve.tempoEvents) {
-        transport.setTempo(event.bpm, event.tick);
-      }
-      for (const meter of curve.meterChanges) {
-        transport.setMeter(meter.numerator, meter.denominator, meter.tick);
-      }
-      editor.secondsToTicks = (s) => transport.timeToTick(s);
-      editor.ticksToSeconds = (t) => transport.tickToTime(t);
-      editor.meterEntries = curve.meterChanges;
+      // The tempo changes only at rest.
+      editor.stop();
+      // Every tempo and time signature in one call: the arrangement owns them,
+      // the transport plays them and the ruler and grid draw them.
+      editor.arrangement.setMusicalTime({
+        tempos: curve.tempoEvents,
+        meters: curve.meterChanges,
+      });
     }
 
     // --- Handle loading independently or together ---
@@ -374,19 +361,19 @@
 
     // Reposition every loaded clip so beat 1 in the audio lands on the
     // curve's bar boundary. Needed in BOTH drop orders: beats-then-audio
-    // (after loadFiles) and audio-then-beats (clip sits at tick 0 until
+    // (after loadFiles) and audio-then-beats (clip sits at beat 0 until
     // the curve arrives).
     function repositionClips(curve) {
       if (!editor.engine) return false;
       const state = editor.engine.getState();
       if (state.tracks.length === 0) return false;
-      const clipStartSec = transport.tickToTime(curve.clipStartTick);
+      const start = tempoOf(editor.arrangement.musicalTime).beatToSeconds(curve.clipStartBeat);
       const tracks = state.tracks.map(t => ({
         ...t,
         clips: t.clips.map(c => ({
           ...c,
-          startTick: curve.clipStartTick,
-          start: clipStartSec,
+          startBeat: curve.clipStartBeat,
+          start,
         })),
       }));
       editor.engine.setTracks(tracks);
@@ -434,7 +421,7 @@
 
         if (beatsApplied && lastCurve) {
           repositionClips(lastCurve);
-          addLog('meters: ' + lastCurve.meterChanges.map(m => m.numerator + '/' + m.denominator + ' @tick ' + m.tick).join(', '));
+          addLog('meters: ' + lastCurve.meterChanges.map(m => m.numerator + '/' + m.denominator + ' @beat ' + m.beat).join(', '));
         } else {
           addLog('audio loaded — single BPM (drop .beats to add variable tempo)');
         }
@@ -446,16 +433,17 @@
     }
 
     // --- Zoom controls ---
-    const tppLevels = [8, 12, 16, 24, 32, 48, 64, 96, 128];
+    // Samples per pixel at 120 bpm
+    const zoomLevels = [200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
     const zoomLabel = document.getElementById('zoom-level');
-    function updateZoomLabel() { zoomLabel.textContent = editor.ticksPerPixel + ' tpp'; }
+    function updateZoomLabel() { zoomLabel.textContent = editor.samplesPerPixel + ' spp'; }
     document.getElementById('zoom-in').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx > 0) { editor.ticksPerPixel = tppLevels[idx - 1]; updateZoomLabel(); }
+      const idx = zoomLevels.indexOf(editor.samplesPerPixel);
+      if (idx > 0) { editor.samplesPerPixel = zoomLevels[idx - 1]; updateZoomLabel(); }
     });
     document.getElementById('zoom-out').addEventListener('click', () => {
-      const idx = tppLevels.indexOf(editor.ticksPerPixel);
-      if (idx < tppLevels.length - 1) { editor.ticksPerPixel = tppLevels[idx + 1]; updateZoomLabel(); }
+      const idx = zoomLevels.indexOf(editor.samplesPerPixel);
+      if (idx < zoomLevels.length - 1) { editor.samplesPerPixel = zoomLevels[idx + 1]; updateZoomLabel(); }
     });
 
     // Snap control
@@ -471,12 +459,15 @@
       const normal = createClickBuffer(800, 0.04, 0.5 * vol);
       transport.setMetronomeClickSounds(accent, normal);
     }
+    // A scroll that starts on the slider leaves its value.
+    metroVolEl.style.touchAction = SLIDER_TOUCH_ACTION;
+    metroVolEl.addEventListener('pointerdown', (e) => followSliderTouch(metroVolEl, e));
     metroVolEl.addEventListener('input', (e) => applyMetroVolume(e.target.value / 100));
     applyMetroVolume(metroVolEl.value / 100);
 
     // --- Track playback state for the tempo/position display ---
     // No custom playhead wiring: daw-editor animates the playhead itself
-    // through the secondsToTicks/ticksToSeconds callbacks set above, with
+    // by the tempos of its arrangement, with
     // output-latency compensation (engine.getAudibleTime). Re-driving it
     // from raw transport.getCurrentTime() would undo that compensation.
     editor.addEventListener('daw-play', () => {
@@ -492,6 +483,7 @@
     // --- Editor events ---
     editor.addEventListener('daw-seek', (e) => addLog('seek: ' + e.detail.time.toFixed(3) + 's'));
     editor.addEventListener('daw-track-select', (e) => addLog('track-select: ' + e.detail.trackId));
+    editor.addEventListener('daw-clip-select', (e) => addLog('clip-select: ' + e.detail.clipId));
     editor.addEventListener('daw-selection', (e) => addLog('selection: ' + e.detail.start.toFixed(3) + ' - ' + e.detail.end.toFixed(3)));
     editor.addEventListener('daw-clip-move', (e) => addLog('clip-move: ' + e.detail.clipId + ' delta=' + e.detail.delta.toFixed(3) + 's'));
     editor.addEventListener('daw-clip-trim', (e) => addLog('clip-trim: ' + e.detail.clipId + ' ' + e.detail.boundary + ' delta=' + e.detail.delta.toFixed(3) + 's'));
@@ -520,5 +512,6 @@
     }
     requestAnimationFrame(tick);
   </script>
+</main>
 </body>
 </html>

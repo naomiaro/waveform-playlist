@@ -49,7 +49,6 @@ type ListProp = {
 const fakeAdapter = () =>
   ({
     audioContext: { currentTime: 0, sampleRate: 44100, state: 'running', outputLatency: 0 },
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -294,6 +293,14 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(downloads).toEqual(['annotations.json']);
     });
 
+    it('the download button: a held Enter presses it once', async () => {
+      const { getByRole } = await mount(kind, <DownloadAnnotationsButton />);
+      const button = getByRole('button', { name: 'Download JSON' });
+      // `false`: prevented, so the browser sends no click for it.
+      expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+      expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+    });
+
     it('the download button is unavailable, and says why, without annotations', async () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
       const { getByRole } = await mount(kind, <DownloadAnnotationsButton />, { annotations: [] });
@@ -302,6 +309,32 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(button.title).toBe('No annotations to download');
       fireEvent.click(button);
       expect(click).not.toHaveBeenCalled();
+      // It keeps focus, so it is dimmed through its colours, not an opacity,
+      // which would fade its focus ring too (#1108).
+      const unavailableRules = Array.from(document.querySelectorAll('style'))
+        .map((style) => style.textContent ?? '')
+        .join('\n')
+        .match(/[^{}]*\[aria-disabled=['"]true['"]\][^{}]*\{[^{}]*\}/g);
+      expect(unavailableRules?.length).toBeGreaterThan(0);
+      // An app's content in it (an icon) is dimmed by its own opacity, at the
+      // same share, in a rule with no specificity (maintainer, 2026-12-14).
+      const ownRules = (unavailableRules ?? []).filter((rule) => !/>\s*\*\s*\{/.test(rule));
+      expect(ownRules.length).toBeGreaterThan(0);
+      for (const rule of ownRules) expect(rule).not.toMatch(/opacity/);
+      const childRule = (unavailableRules ?? []).find((rule) => />\s*\*\s*\{/.test(rule));
+      expect(childRule?.trim()).toMatch(/^:where\(/);
+      expect(childRule).toMatch(/opacity:\s*0\.6\b/);
+      // In forced colours GrayText is the dimming: the opacity is lifted.
+      const forcedChildRule = (unavailableRules ?? []).find(
+        (rule) => />\s*\*\s*\{/.test(rule) && /GrayText/.test(rule)
+      );
+      expect(forcedChildRule).toMatch(/opacity:\s*1\b/);
+      // In forced colours an app's class does not make it look available.
+      const css = [...document.querySelectorAll('style')].map((el) => el.textContent).join('');
+      const own = [...button.classList].map((name) => css.split(`.${name}[aria-disabled='true']{`));
+      expect(own.flat().map((rule) => rule.split('}')[0])).toContain(
+        'color:GrayText!important;border-color:GrayText!important;'
+      );
     });
 
     it('the download button: `title` replaces the tooltip, with and without annotations', async () => {

@@ -164,7 +164,7 @@ describe('a drag across an arrival (#812)', () => {
     expect(probeTransform).toEqual({ x: -30, y: 0 });
 
     expect(moveClip).toHaveBeenCalledTimes(1);
-    expect(moveClip.mock.calls[0][1]).toBe(DRAGGED);
+    expect(moveClip.mock.calls[0][0]).toBe(DRAGGED);
     expect(startOf(ARRIVING)).toBe(arrivedStart);
     expect(startOf(DRAGGED)).toBeLessThan(DRAGGED_START);
   });
@@ -180,7 +180,7 @@ describe('a drag across an arrival (#812)', () => {
     await dropAt(270);
 
     expect(trimClip).toHaveBeenCalledTimes(1);
-    expect(trimClip.mock.calls[0][1]).toBe(DRAGGED);
+    expect(trimClip.mock.calls[0][0]).toBe(DRAGGED);
     expect(timeline.tracks[0].clips.find((c) => c.id === ARRIVING)).toEqual(arrived);
   });
 });

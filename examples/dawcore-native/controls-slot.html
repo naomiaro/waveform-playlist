@@ -22,7 +22,7 @@
       margin: 0 0 16px;
     }
     daw-editor {
-      --daw-wave-color: #c49a6c;
+      --daw-wave-color: #ffc47a;
       --daw-playhead-color: #d08070;
       --daw-background: #1a1a2e;
       --daw-track-background: #16213e;
@@ -79,8 +79,10 @@
       font-size: 12px;
       font-weight: 600;
     }
+    /* Not wider than the row: a range input's own width is 129px. */
     .row .wide {
       flex: 1 1 100%;
+      min-width: 0;
     }
     /* Resolves against the <daw-track>, the size container of a row. */
     @container (max-height: 70px) {
@@ -123,9 +125,15 @@
       font-size: 11px;
       writing-mode: vertical-rl;
     }
+    /* The button is as high as the row: its ring is drawn inside the selected track's 2px lines. */
+    .strip-plus button:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
+    }
   </style>
 </head>
 <body>
+<main>
   <h1>dawcore — custom track-controls rows</h1>
   <p class="intro">
     Content marked <code>slot="controls"</code> inside a <code>&lt;daw-track&gt;</code> replaces that
@@ -147,16 +155,16 @@
         <button class="fx" popovertarget="fx-lead">FX</button>
         <div popover id="fx-lead">Effects menu for Synth 1 (drawn in the top layer)</div>
       </div>
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/09_Synth1.opus"
-        peaks-src="/media/audio/AlbertKader_Whiptails/09_Synth1.dat"></daw-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/09_Synth1.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/09_Synth1.dat"></daw-audio-clip>
     </daw-track>
 
     <daw-track id="drums" name="Kick">
       <div slot="controls">
         <app-row></app-row>
       </div>
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus"
-        peaks-src="/media/audio/AlbertKader_Whiptails/03_Kick.dat"></daw-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/03_Kick.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/03_Kick.dat"></daw-audio-clip>
     </daw-track>
 
     <daw-track id="pad" name="Synth 2">
@@ -164,13 +172,13 @@
         <daw-track-controls></daw-track-controls>
         <button>More</button>
       </div>
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/10_Synth2.opus"
-        peaks-src="/media/audio/AlbertKader_Whiptails/10_Synth2.dat"></daw-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/10_Synth2.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/10_Synth2.dat"></daw-audio-clip>
     </daw-track>
 
     <daw-track id="bass" name="Bass">
-      <daw-clip src="/media/audio/AlbertKader_Whiptails/07_Bass1.opus"
-        peaks-src="/media/audio/AlbertKader_Whiptails/07_Bass1.dat"></daw-clip>
+      <daw-audio-clip src="/media/audio/AlbertKader_Whiptails/07_Bass1.opus"
+        peaks-src="/media/audio/AlbertKader_Whiptails/07_Bass1.dat"></daw-audio-clip>
     </daw-track>
   </daw-editor>
 
@@ -189,6 +197,7 @@
 
   <script type="module">
     import { NativePlayoutAdapter } from '@dawcore/transport';
+    import { SLIDER_TOUCH_ACTION, followSliderTouch, ignoreHeldEnter } from '@waveform-playlist/core';
 
     // An element of the page that holds track control elements in its own shadow root.
     customElements.define('app-row', class extends HTMLElement {
@@ -219,6 +228,10 @@
     // Switch Lead between its own row and the strip.
     const lead = document.getElementById('lead');
     const leadRow = lead.querySelector('[slot="controls"]');
+    // A held Enter flips each of the page's toggles once.
+    for (const toggle of document.querySelectorAll('#toggle-lead, .fx')) {
+      toggle.addEventListener('keydown', ignoreHeldEnter);
+    }
     document.getElementById('toggle-lead').addEventListener('click', () => {
       if (leadRow.isConnected) leadRow.remove();
       else lead.prepend(leadRow);
@@ -226,10 +239,14 @@
 
     const heightInput = document.getElementById('wave-height');
     const heightValue = document.getElementById('wave-height-value');
+    // A scroll that starts on the slider leaves its value.
+    heightInput.style.touchAction = SLIDER_TOUCH_ACTION;
+    heightInput.addEventListener('pointerdown', (e) => followSliderTouch(heightInput, e));
     heightInput.addEventListener('input', () => {
       editor.waveHeight = Number(heightInput.value);
       heightValue.textContent = heightInput.value;
     });
   </script>
+</main>
 </body>
 </html>

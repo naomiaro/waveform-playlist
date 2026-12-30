@@ -17,10 +17,99 @@ import type {
 import { fftMagnitudeDb } from '../computation/fft';
 import { getWindowFunction } from '../computation/windowFunctions';
 import { getFrequencyScale, type FrequencyScaleName } from '../computation/frequencyScales';
-import { pixelColumnToFrame, pixelRowToBin } from '../computation/renderGeometry';
+import { bufferSamplesPerPixel } from '../computation/bufferSamplesPerPixel';
+import { pixelColumnToFrame, pixelRowToBin, sampleToFrame } from '../computation/renderGeometry';
 
 // --- Canvas registry ---
-const canvasRegistry = new Map<string, OffscreenCanvas>();
+interface RegisteredCanvas {
+  readonly canvas: OffscreenCanvas;
+  /** Null until the first draw has got it. */
+  readonly context: OffscreenCanvasRenderingContext2D | null;
+  /** The zoom and height it was last drawn at (`scaleOf`). */
+  readonly scale?: string;
+}
+
+const canvasRegistry = new Map<string, RegisteredCanvas>();
+
+/**
+ * The canvases last released under an id, held for a while: the page can still show
+ * them, until the ones that replace them are drawn (core's `SpectrogramLayers`). In
+ * Firefox a canvas on the page goes blank when its OffscreenCanvas is collected here.
+ */
+const releasedCanvases = new Map<
+  string,
+  {
+    canvases: readonly OffscreenCanvas[];
+    /** All were drawn at this one: a draw at another lets go of them. */
+    scale: string;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+/**
+ * How many drawn canvases of an id. No rule of the page bounds this: an old
+ * chunk stays until its place is covered, however many pictures come and go
+ * meanwhile. Past it the oldest can go blank too early, in Firefox. In drags of
+ * 400 moves to and fro it was usually below ten, 12 seen (Chromium).
+ */
+const RELEASED_KEPT = 10;
+/** From the last release under the id: twice core's `SPECTROGRAM_DRAW_LIMIT_MS`. */
+const RELEASED_KEPT_MS = 3000;
+
+function releaseCanvas(canvasId: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (!registered) return;
+  canvasRegistry.delete(canvasId);
+  const before = releasedCanvases.get(canvasId);
+  clearTimeout(before?.timer);
+  const earlier = before?.canvases ?? [];
+  // One that was never drawn shows nothing the page could lose.
+  const canvases = registered.scale ? [registered.canvas, ...earlier] : earlier;
+  const scale = registered.scale ?? before?.scale;
+  if (scale === undefined) return;
+  releasedCanvases.set(canvasId, {
+    canvases: canvases.slice(0, RELEASED_KEPT),
+    scale,
+    // Without the canvases in its closure, or it would hold them itself.
+    timer: setTimeout(forgetReleased, RELEASED_KEPT_MS, canvasId),
+  });
+}
+
+function forgetReleased(canvasId: string): void {
+  releasedCanvases.delete(canvasId);
+}
+
+/**
+ * What the page keeps an old picture for: at another zoom or height it takes the
+ * old ones away at once. Not the pixel ratio, at which the React view keeps them.
+ */
+const scaleOf = (samplesPerPixel: number, canvasHeight: number): string =>
+  `${samplesPerPixel}-${canvasHeight}`;
+
+/** The canvas is drawn at `scale`: those released at another are on no page any more. */
+function drawAt(canvasId: string, scale: string): void {
+  const registered = canvasRegistry.get(canvasId);
+  if (registered) canvasRegistry.set(canvasId, { ...registered, scale });
+  const released = releasedCanvases.get(canvasId);
+  if (!released || released.scale === scale) return;
+  clearTimeout(released.timer);
+  releasedCanvases.delete(canvasId);
+}
+
+/**
+ * The canvas's 2d context, asked for once and kept in its registry entry, so
+ * that it goes when the canvas is released or its id registered again. Firefox
+ * 159 throws on the second `getContext('2d')` of a transferred canvas ("Cannot
+ * update created context to different thread").
+ */
+function contextOf(
+  canvasId: string,
+  registered: RegisteredCanvas
+): OffscreenCanvasRenderingContext2D | null {
+  if (registered.context) return registered.context;
+  const created = registered.canvas.getContext('2d');
+  if (created) canvasRegistry.set(canvasId, { ...registered, context: created });
+  return created;
+}
 
 // --- Audio data registry ---
 // Pre-transferred audio data keyed by clipId, avoiding re-transfer on compute-fft.
@@ -173,9 +262,11 @@ interface RenderChunksRequest {
   canvasIds: string[]; // flat list of canvas IDs to render
   canvasWidths: number[]; // per-chunk CSS widths
   globalPixelOffsets: number[]; // pixel offset for each chunk
+  columnSamples?: Float64Array[]; // file sample of each pixel column, per chunk
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
+  contextSampleRate?: number; // rate samplesPerPixel is expressed in (AudioContext rate)
   colorLUT: Uint8Array;
   frequencyScale: string;
   minFrequency: number;
@@ -183,6 +274,7 @@ interface RenderChunksRequest {
   gainDb: number;
   rangeDb: number;
   channelIndex: number;
+  reportsShown?: boolean; // a `shown` follows the `done`
 }
 
 type WorkerMessage =
@@ -197,6 +289,7 @@ type WorkerMessage =
 type ComputeResponse =
   | { id: string; type: 'cache-key'; cacheKey: string }
   | { id: string; type: 'done' }
+  | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
   | { id: string; type: 'error'; error: string };
 
@@ -360,9 +453,13 @@ interface RenderJob {
   canvasWidths: number[];
   /** Clip-relative pixel offset per chunk; omitted → widths accumulate. */
   globalPixelOffsets?: number[];
+  /** File sample of each pixel column, per chunk; omitted → one zoom, `samplesPerPixel`. */
+  columnSamples?: Float64Array[];
   canvasHeight: number;
   devicePixelRatio: number;
   samplesPerPixel: number;
+  /** Rate samplesPerPixel is expressed in (the AudioContext rate); scaled into the FFT data's rate when set. */
+  contextSampleRate?: number;
   colorLUT: Uint8Array;
   scaleFn: (f: number, minF: number, maxF: number) => number;
   minFrequency: number;
@@ -389,10 +486,19 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     maxFrequency,
     isLinear,
     globalPixelOffsets,
+    columnSamples,
     fftStartSample,
     clipOffsetSamples,
+    contextSampleRate,
   } = job;
   const { frequencyBinCount, frameCount, hopSize, sampleRate } = specData;
+  // samplesPerPixel is in context-rate samples; pixel columns map to file
+  // samples at the FFT data's rate, so scale when the two rates differ.
+  const effectiveSamplesPerPixel = bufferSamplesPerPixel(
+    samplesPerPixel,
+    sampleRate,
+    contextSampleRate
+  );
   const gainDb = job.gainDb ?? specData.gainDb;
   const rawRangeDb = job.rangeDb ?? specData.rangeDb;
   const rangeDb = rawRangeDb === 0 ? 1 : rawRangeDb;
@@ -435,15 +541,17 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     });
   }
 
+  const scale = scaleOf(samplesPerPixel, canvasHeight);
   for (let chunkIdx = 0; chunkIdx < canvasIds.length; chunkIdx++) {
     const canvasId = canvasIds[chunkIdx];
-    const offscreen = canvasRegistry.get(canvasId);
-    if (!offscreen) {
+    const registered = canvasRegistry.get(canvasId);
+    if (!registered) {
       console.warn(`[spectrogram-worker] Canvas "${canvasId}" not found in registry`);
       if (!globalPixelOffsets) accumulatedOffset += canvasWidths[chunkIdx];
       continue;
     }
 
+    const offscreen = registered.canvas;
     const canvasWidth = canvasWidths[chunkIdx];
     const globalPixelOffset = globalPixelOffsets ? globalPixelOffsets[chunkIdx] : accumulatedOffset;
 
@@ -452,12 +560,13 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     offscreen.width = Math.round(canvasWidth * devicePixelRatio);
     offscreen.height = Math.round(canvasHeight * devicePixelRatio);
 
-    const ctx = offscreen.getContext('2d');
+    const ctx = contextOf(canvasId, registered);
     if (!ctx) {
       console.warn(`[spectrogram-worker] getContext('2d') returned null for canvas "${canvasId}"`);
       if (!globalPixelOffsets) accumulatedOffset += canvasWidth;
       continue;
     }
+    drawAt(canvasId, scale);
 
     ctx.resetTransform();
     ctx.clearRect(0, 0, offscreen.width, offscreen.height);
@@ -467,15 +576,17 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
     const imgData = ctx.createImageData(canvasWidth, canvasHeight);
     const pixels = imgData.data;
 
+    const samples = columnSamples?.[chunkIdx];
     for (let x = 0; x < canvasWidth; x++) {
-      const globalX = globalPixelOffset + x;
-      const frame = pixelColumnToFrame({
-        pixelX: globalX,
-        samplesPerPixel,
-        clipOffsetSamples,
-        fftStartSample,
-        hopSize,
-      });
+      const frame = samples
+        ? sampleToFrame(samples[x], { fftStartSample, hopSize })
+        : pixelColumnToFrame({
+            pixelX: globalPixelOffset + x,
+            samplesPerPixel: effectiveSamplesPerPixel,
+            clipOffsetSamples,
+            fftStartSample,
+            hopSize,
+          });
 
       if (frame < 0 || frame >= frameCount) continue;
 
@@ -670,6 +781,17 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
   (self as unknown as Worker).postMessage(response);
 }
 
+/**
+ * Calls back once what was drawn has gone to the browser's compositor. A canvas
+ * goes there at the end of a frame of this worker, which waits while another
+ * computation runs: a page told before it could take the old picture away and
+ * show black for a frame. A worker without frames calls back at once.
+ */
+function afterHandover(callback: () => void): void {
+  if (typeof requestAnimationFrame !== 'function') callback();
+  else requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+
 // --- Message handler ---
 
 self.onmessage = (e: MessageEvent<WorkerMessage>) => {
@@ -678,7 +800,8 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Register canvas
   if (msg.type === 'register-canvas') {
     try {
-      canvasRegistry.set(msg.canvasId, msg.canvas);
+      releaseCanvas(msg.canvasId);
+      canvasRegistry.set(msg.canvasId, { canvas: msg.canvas, context: null });
     } catch (err) {
       console.warn(
         '[spectrogram-worker] register-canvas failed: ' +
@@ -691,7 +814,7 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   // Unregister canvas
   if (msg.type === 'unregister-canvas') {
     try {
-      canvasRegistry.delete(msg.canvasId);
+      releaseCanvas(msg.canvasId);
     } catch (err) {
       console.warn(
         '[spectrogram-worker] unregister-canvas failed: ' +
@@ -776,9 +899,11 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasIds,
         canvasWidths,
         globalPixelOffsets,
+        columnSamples,
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,
+        contextSampleRate,
         colorLUT,
         frequencyScale,
         minFrequency,
@@ -814,9 +939,11 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
         canvasIds,
         canvasWidths,
         globalPixelOffsets,
+        columnSamples,
         canvasHeight,
         devicePixelRatio,
         samplesPerPixel,
+        contextSampleRate,
         colorLUT,
         scaleFn,
         minFrequency,
@@ -830,6 +957,12 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
 
       const response: ComputeResponse = { id, type: 'done' };
       (self as unknown as Worker).postMessage(response);
+      if (msg.reportsShown) {
+        afterHandover(() => {
+          const shown: ComputeResponse = { id, type: 'shown' };
+          (self as unknown as Worker).postMessage(shown);
+        });
+      }
     } catch (err) {
       const response: ComputeResponse = { id, type: 'error', error: String(err) };
       (self as unknown as Worker).postMessage(response);

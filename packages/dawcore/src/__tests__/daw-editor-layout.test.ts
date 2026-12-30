@@ -7,7 +7,8 @@ beforeAll(async () => {
   // cloned elements only if the class is defined first).
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
   await import('../elements/daw-ruler');
   await import('../elements/daw-grid');
@@ -60,21 +61,21 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
     seek: vi.fn(),
+    getCurrentTime: vi.fn().mockReturnValue(0),
     init: vi.fn().mockResolvedValue(undefined),
     dispose: vi.fn(),
     isPlaying: vi.fn().mockReturnValue(false),
   };
 }
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 async function makeEditor(trackCount: number, attrs: Record<string, string> = {}) {
   const editor = document.createElement('daw-editor') as any;
@@ -260,7 +261,13 @@ describe('<daw-editor> frozen-panes layout', () => {
 
     const rv = sr.querySelector('.ruler-viewport') as HTMLElement;
     rv.dispatchEvent(
-      new PointerEvent('pointerdown', { clientX: 100, clientY: 15, bubbles: true, composed: true })
+      new PointerEvent('pointerdown', {
+        clientX: 100,
+        clientY: 15,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      })
     );
     // A non-drag pointerdown emits seek on pointerup
     timeline.dispatchEvent(

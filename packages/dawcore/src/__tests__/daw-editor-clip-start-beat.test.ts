@@ -1,0 +1,178 @@
+// A clip's `startBeat` decides its place when there is one. A start the page
+// sets on a live clip writes the beat too, as `arrangement.moveClip()` does:
+// with the old beat the native transport played the clip at its old place, the
+// beats view drew it there, and the next tempo change put its start back.
+import { describe, it, expect, vi, beforeAll, afterEach, type Mock } from 'vitest';
+import { isLoadingClip, TempoMap, type TrackClip } from '@waveform-playlist/core';
+import type { Arrangement } from '@waveform-playlist/engine';
+import { ClipPlayer, type Tick } from '@dawcore/transport';
+import {
+  makeFakeAdapter,
+  mountEditor,
+  restoreFetch,
+  settle,
+  stubFetch,
+  stubPeakPipeline,
+  tick,
+} from './helpers/editor-harness';
+import '../beats-axis';
+
+beforeAll(async () => {
+  await import('../index');
+});
+
+const editors: HTMLElement[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.remove();
+  restoreFetch();
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+type Editor = HTMLElement & {
+  _arrangement: Arrangement;
+  bpm: number;
+  updateComplete: Promise<boolean>;
+  updateClip(clipId: string, partial: Record<string, unknown>): void;
+  addTrack(config: Record<string, unknown>): Promise<string>;
+  undo(): void;
+  redo(): void;
+};
+
+async function setup(kind: 'audio' | 'midi') {
+  stubFetch({ '/a.wav': 'ok' });
+  const fake = makeFakeAdapter({ sampleRate: 48000 });
+  const mounted = await mountEditor({
+    adapter: fake.adapter,
+    before: (e) => {
+      stubPeakPipeline(e);
+      e.setAttribute('timeline-axis', 'beats');
+      e.setAttribute('samples-per-pixel', '600');
+    },
+    html:
+      kind === 'audio'
+        ? '<daw-track><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip></daw-track>'
+        : '',
+  });
+  const editor = mounted as unknown as Editor;
+  editors.push(editor);
+  await settle(mounted);
+  if (kind === 'midi') {
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
+    await editor.addTrack({ kind: 'midi', clips: [{ midiNotes, start: 0, duration: 1 }] });
+  }
+  await editor.updateComplete;
+  const clip = () => {
+    const held = editor._arrangement.getTracks()[0].clips[0];
+    if (isLoadingClip(held)) throw new Error('still loading');
+    return held as TrackClip;
+  };
+  const drawnLeft = async () => {
+    await editor.updateComplete;
+    const box = editor.shadowRoot!.querySelector<HTMLElement>(
+      '.clip-container[data-clip-id="' + clip().id + '"]'
+    )!;
+    return parseFloat(box.style.left);
+  };
+  return { editor, clip, drawnLeft, adapter: fake.adapter };
+}
+
+const placeOf = ({ start, startBeat }: TrackClip) => ({ start, startBeat });
+
+describe.each(['audio', 'midi'] as const)(
+  'a new start of a live %s clip moves its beat',
+  (kind) => {
+    it('updateClip(): the beat moveClip() gives; a tempo change keeps the place in the music', async () => {
+      const { editor, clip } = await setup(kind);
+
+      editor.updateClip(clip().id, { start: 0.5 });
+      const set = placeOf(clip());
+      expect(set).toEqual({ start: 0.5, startBeat: 1 });
+
+      editor.undo();
+      editor._arrangement.moveClip(clip().id, 0.5);
+      expect(placeOf(clip())).toEqual(set);
+
+      editor.bpm = 60;
+      expect(placeOf(clip())).toEqual({ start: 1, startBeat: 1 });
+    });
+
+    it('the beats view draws it at the new place', async () => {
+      const { editor, clip, drawnLeft } = await setup(kind);
+      expect(await drawnLeft()).toBe(0);
+
+      editor.updateClip(clip().id, { start: 0.5 });
+
+      // Beat 1: half a second at 120 bpm.
+      expect(await drawnLeft()).toBe(40);
+    });
+
+    it('an Undo and a Redo bring back the beat with the start', async () => {
+      const { editor, clip } = await setup(kind);
+      editor.updateClip(clip().id, { start: 0.5 });
+
+      editor.undo();
+      expect(placeOf(clip())).toEqual({ start: 0, startBeat: 0 });
+      editor.redo();
+      expect(placeOf(clip())).toEqual({ start: 0.5, startBeat: 1 });
+    });
+
+    it('a start equal to the one held keeps the start and the beat as they are', async () => {
+      const { editor, clip } = await setup(kind);
+      const track = editor._arrangement.getTracks()[0];
+      editor._arrangement.updateTrack(track.id, (t) => ({
+        ...t,
+        clips: [{ ...clip(), startBeat: 1.001 }],
+      }));
+
+      const held = placeOf(clip());
+      expect(held.startBeat).toBeCloseTo(1.001, 5);
+      editor.updateClip(clip().id, { start: held.start + 1e-12, name: 'New' });
+
+      expect(clip().name).toBe('New');
+      expect(placeOf(clip())).toEqual(held);
+    });
+
+    it('a tempo map with two tempos: the beat is the one of the map', async () => {
+      const { editor, clip } = await setup(kind);
+      // 120 bpm for the first second, then 60.
+      editor._arrangement.setMusicalTime({
+        tempos: [
+          { beat: 0, bpm: 120 },
+          { beat: 2, bpm: 60 },
+        ],
+        meters: [],
+      });
+
+      editor.updateClip(clip().id, { start: 2 });
+
+      expect(placeOf(clip())).toEqual({ start: 2, startBeat: 3 });
+    });
+  }
+);
+
+it('<daw-audio-clip start> set on a live clip moves the beat too', async () => {
+  const { editor, clip } = await setup('audio');
+  const el = editor.querySelector('daw-audio-clip') as unknown as { start: number };
+
+  el.start = 0.5;
+  await tick();
+
+  expect(placeOf(clip())).toEqual({ start: 0.5, startBeat: 1 });
+});
+
+it("the native transport's clip player starts the clip at its new place", async () => {
+  const { editor, clip, adapter } = await setup('audio');
+  const tempoMap = new TempoMap(960, 120);
+  const player = new ClipPlayer(adapter.audioContext, tempoMap, (t) => t);
+
+  editor.updateClip(clip().id, { start: 0.5 });
+
+  // The track as the adapter got it with the edit.
+  const [, track] = (adapter.updateTrack as Mock).mock.lastCall!;
+  player.setTracks([track], new Map());
+  const startsIn = (from: number, to: number) =>
+    player.generate(from as Tick, to as Tick).map(({ clipId, tick }) => ({ clipId, tick }));
+  expect(startsIn(0, 960)).toEqual([]);
+  expect(startsIn(960, 1920)).toEqual([{ clipId: clip().id, tick: 960 }]);
+});

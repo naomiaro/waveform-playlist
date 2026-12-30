@@ -11,8 +11,9 @@ import { render, cleanup } from '@testing-library/react';
 import { snapSampleToStep, type SnapTo } from '@waveform-playlist/core';
 
 let contextValue: Record<string, unknown> = {};
-// What `useBeatsAndBars` answers; null is no provider.
-let beatsContext: Record<string, unknown> | null = null;
+const NO_BEATS = { scaleMode: 'temporal', musicalTime: { tempos: [], meters: [] } };
+// What `useBeatsAndBars` answers.
+let beatsContext: Record<string, unknown> = NO_BEATS;
 vi.mock('@waveform-playlist/ui-components', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@waveform-playlist/ui-components')>()),
   useBeatsAndBars: () => beatsContext,
@@ -21,7 +22,8 @@ const arrangement = { getTracks: () => [], subscribe: () => () => {} };
 vi.mock('../contexts/providerContexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../contexts/providerContexts')>()),
   useAudioSettings: () => contextValue,
-  useZoom: () => contextValue,
+  useTimelineAxis: () =>
+    evenTime(contextValue.samplesPerPixel as number, contextValue.sampleRate as number),
   useTimeline: () => contextValue,
   useEditorControls: () => ({
     setSelectedTrackId: vi.fn(),
@@ -54,10 +56,11 @@ vi.mock('../hooks/useClipDragHandlers', () => ({
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { ClipInteractionOptions, useClipInteraction } from '../contexts/ClipInteractionContext';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
+import { evenTime } from './helpers/evenTime';
 
 afterEach(() => {
   cleanup();
-  beatsContext = null;
+  beatsContext = NO_BEATS;
 });
 
 type Snap = (samplePosition: number) => number;
@@ -152,13 +155,9 @@ describe('timescale snap', () => {
 });
 
 describe('beats snap', () => {
-  const beats = () => ({
+  const beats = (numerator = 4) => ({
     scaleMode: 'beats',
-    bpm: 120,
-    timeSignature: [4, 4],
-    ticksPerBeat: 192,
-    ticksPerBar: 768,
-    hasTempo: true,
+    musicalTime: { tempos: [], meters: [{ beat: 0, numerator, denominator: 4 }] },
   });
 
   it('snaps moves and trims to the beat or bar line', () => {
@@ -173,7 +172,7 @@ describe('beats snap', () => {
   });
 
   it('follows the meter', () => {
-    beatsContext = { ...beats(), timeSignature: [3, 4], ticksPerBar: 576 };
+    beatsContext = beats(3);
     expect(mount(1024, 'bar').trimSnap?.(80000)).toBe(72000); // a 3/4 bar is 72000 samples
   });
 
@@ -221,13 +220,7 @@ describe('an app snap function', () => {
   });
 
   it('replaces the beats snap too', () => {
-    beatsContext = {
-      scaleMode: 'beats',
-      bpm: 120,
-      timeSignature: [4, 4],
-      ticksPerBeat: 192,
-      hasTempo: true,
-    };
+    beatsContext = { ...NO_BEATS, scaleMode: 'beats' };
     const { modifierSnap, trimSnap } = mount(1024, custom);
     expect(modifierSnap).toBe(custom);
     expect(trimSnap).toBe(custom);

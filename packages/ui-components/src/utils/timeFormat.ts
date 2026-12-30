@@ -2,7 +2,7 @@
  * Time format utilities for displaying and parsing audio timestamps
  */
 
-import { isPositiveFinite } from '@waveform-playlist/core';
+import { isPositiveFinite, parseClockTime } from '@waveform-playlist/core';
 
 export type TimeFormat =
   | 'seconds'
@@ -84,43 +84,6 @@ export function formatTime(seconds: number, format: TimeFormat): string {
 }
 
 /**
- * A non-negative decimal number with nothing around it: `5`, `1.5`, `1.`, `.5`.
- * Each string has one way to match (the point is not optional inside the
- * digits), so a long digit string that fails is refused in linear time.
- */
-const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
-/** A whole number of hours or minutes. */
-const WHOLE = /^\d+$/;
-const SECONDS_PER_UNIT = [3600, 60, 1];
-
-/** A plain non-negative number, or `null`. */
-function parseNumber(text: string): number | null {
-  if (!DECIMAL.test(text)) return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
-}
-
-/**
- * Read `s`, `m:s` or `h:m:s`. Only the last part (the seconds) may have
- * decimals; the first part may be any size, and each later part must be
- * under 60.
- */
-function parseClock(text: string): number | null {
-  const parts = text.split(':');
-  if (parts.length > 3) return null;
-  const units = SECONDS_PER_UNIT.slice(3 - parts.length);
-  let total = 0;
-  for (let i = 0; i < parts.length; i++) {
-    const isLast = i === parts.length - 1;
-    if (!(isLast ? DECIMAL : WHOLE).test(parts[i])) return null;
-    const value = Number(parts[i]);
-    if (i > 0 && value >= 60) return null;
-    total += value * units[i];
-  }
-  return Number.isFinite(total) ? total : null;
-}
-
-/**
  * Parse text typed for a time back to seconds, or `null` when it is not a
  * time: empty text, a negative number, letters, a number followed by
  * anything else, a number too large to be finite, or a value that is not a
@@ -137,12 +100,12 @@ export function parseTime(timeStr: string, format: TimeFormat): number | null {
   switch (format) {
     case 'seconds':
     case 'thousandths':
-      return parseNumber(text);
+      return text.includes(':') ? null : parseClockTime(text);
     case 'hh:mm:ss':
     case 'hh:mm:ss.u':
     case 'hh:mm:ss.uu':
     case 'hh:mm:ss.uuu':
     default:
-      return parseClock(text);
+      return parseClockTime(text);
   }
 }

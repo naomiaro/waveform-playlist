@@ -1,3 +1,4 @@
+import type { TrackId } from '@waveform-playlist/core';
 import {
   Volume,
   Gain,
@@ -6,7 +7,6 @@ import {
   MembraneSynth,
   MetalSynth,
   NoiseSynth,
-  Part,
   ToneAudioNode,
   connect,
   getDestination,
@@ -17,11 +17,11 @@ import {
   Track,
   gainToDb,
   createPanStage,
-  type MidiNoteData,
+  type TimedNote,
   type PanStage,
 } from '@waveform-playlist/core';
 import type { TrackEffectsFunction } from './ToneTrack';
-import { noteInWindow } from './midiWindow';
+import { scheduleClipNotes, type ScheduledNotes } from './midiPart';
 
 /**
  * Shared interface for tracks managed by TonePlayout.
@@ -29,11 +29,12 @@ import { noteInWindow } from './midiWindow';
  * allowing TonePlayout to manage them uniformly.
  */
 export interface PlayableTrack {
-  id: string;
+  id: TrackId;
   startTime: number;
   muted: boolean;
   duration: number;
-  stopAllSources(): void;
+  /** Now, or at `when` (context time): the end of a loop pass that is still heard. */
+  stopAllSources(when?: number): void;
   startMidClipSources(offset: number, time: number): void;
   setScheduleGuardOffset(offset: number): void;
   prepareFades(when: number, offset: number): void;
@@ -46,10 +47,10 @@ export interface PlayableTrack {
 }
 
 export interface MidiClipInfo {
-  notes: readonly MidiNoteData[];
+  /** The notes at their seconds from the start of the clip (core's `timedNotes`). */
+  notes: readonly TimedNote[];
   startTime: number; // When this clip starts relative to track start (seconds)
   duration: number; // Clip duration (seconds)
-  offset: number; // Trim offset into the MIDI data (seconds)
 }
 
 export interface MidiToneTrackOptions {
@@ -58,6 +59,14 @@ export interface MidiToneTrackOptions {
   effects?: TrackEffectsFunction;
   destination?: ToneAudioNode;
   synthOptions?: Partial<SynthOptions>;
+  /**
+   * The destination is the pre-fader input of a caller-owned mix chain
+   * (offline export): voices feed it directly from the summing input,
+   * skipping this track's own volume, pan and mute stages — the caller's
+   * chain applies them once, in the live order. An effects function, when
+   * given, is still inserted between the summing input and the destination.
+   */
+  preFaderDestination?: boolean;
 }
 
 /**
@@ -85,10 +94,45 @@ function getDrumCategory(midiNote: number): DrumCategory {
   return 'cymbal';
 }
 
+/** The snare's release after its note ends, in seconds. */
+const SNARE_RELEASE_SECONDS = 0.05;
+
+/** The release of the kick, tom and cymbal voices, in seconds. */
+const DRUM_RELEASE_SECONDS = 0.1;
+
+/**
+ * How long a synth voice rings after its note ends, in seconds. For a track
+ * made without `synthOptions`.
+ *
+ * The kick, tom and cymbal voices are built with `DRUM_RELEASE_SECONDS` in the
+ * constructor below. `e2e/midi-export.spec.ts` compares this with real voices.
+ */
+export function synthReleaseSeconds(midiNote: number, channel?: number): number {
+  if (channel !== 9) return Number(Synth.getDefaults().envelope.release);
+  switch (getDrumCategory(midiNote)) {
+    case 'snare':
+      return SNARE_RELEASE_SECONDS;
+    case 'cymbal':
+    case 'kick':
+    case 'tom':
+      return DRUM_RELEASE_SECONDS;
+  }
+}
+
+/** The channels a synth voice sounds in: the snare's noise is stereo. */
+export function synthChannels(midiNote: number, channel?: number): number {
+  return channel === 9 && getDrumCategory(midiNote) === 'snare' ? 2 : 1;
+}
+
+/** How many notes one of the synths plays at once; it leaves out the next one. */
+export function synthVoices(): number {
+  return PolySynth.getDefaults().maxPolyphony;
+}
+
 /** Per-clip scheduling info */
 interface ScheduledMidiClip {
   clipInfo: MidiClipInfo;
-  part: Part;
+  notes: ScheduledNotes;
 }
 
 /**
@@ -112,23 +156,24 @@ export class MidiToneTrack implements PlayableTrack {
   private panStage: PanStage;
   private muteGain: Gain;
   private track: Track;
+  /** The raw context this track was built on, whatever the global one is later. */
+  private rawContext: BaseAudioContext;
   private effectsCleanup?: () => void;
 
   constructor(options: MidiToneTrackOptions) {
     this.track = options.track;
+    this.rawContext = getContext().rawContext as BaseAudioContext;
 
     // Create shared track-level Tone.js nodes (same chain as ToneTrack)
     this.inputGain = new Gain({ gain: 1 });
     this.volumeNode = new Volume(gainToDb(options.track.gain));
     // Synth voices are mono: the balance stage keeps a stereo effect stereo.
-    this.panStage = createPanStage(
-      getContext().rawContext as BaseAudioContext,
-      options.track.stereoPan,
-      'mono'
-    );
+    this.panStage = createPanStage(this.rawContext, options.track.stereoPan, 'mono');
     this.muteGain = new Gain(options.track.muted ? 0 : 1);
-    this.volumeNode.connect(this.panStage.input);
-    connect(this.panStage.output, this.muteGain);
+    if (!options.preFaderDestination) {
+      this.volumeNode.connect(this.panStage.input);
+      connect(this.panStage.output, this.muteGain);
+    }
 
     // Melodic: PolySynth with basic Synth voice
     this.synth = new PolySynth(Synth, options.synthOptions);
@@ -136,104 +181,69 @@ export class MidiToneTrack implements PlayableTrack {
 
     // Percussion: PolySynth wrappers for polyphonic playback
     this.kickSynth = new PolySynth(MembraneSynth, {
-      voice: MembraneSynth,
-      options: {
-        pitchDecay: 0.05,
-        octaves: 6,
-        envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.1 },
+      pitchDecay: 0.05,
+      octaves: 6,
+      envelope: {
+        attack: 0.001,
+        decay: 0.4,
+        sustain: 0,
+        release: DRUM_RELEASE_SECONDS,
       },
-    } as never);
+    });
     this.snareSynth = new NoiseSynth({
       noise: { type: 'white' },
-      envelope: { attack: 0.001, decay: 0.15, sustain: 0, release: 0.05 },
+      envelope: {
+        attack: 0.001,
+        decay: 0.15,
+        sustain: 0,
+        release: SNARE_RELEASE_SECONDS,
+      },
     });
     this.cymbalSynth = new PolySynth(MetalSynth, {
-      voice: MetalSynth,
-      options: {
-        envelope: { attack: 0.001, decay: 0.3, release: 0.1 },
-        harmonicity: 5.1,
-        modulationIndex: 32,
-        resonance: 4000,
-        octaves: 1.5,
-      },
-    } as never);
+      envelope: { attack: 0.001, decay: 0.3, release: DRUM_RELEASE_SECONDS },
+      harmonicity: 5.1,
+      modulationIndex: 32,
+      resonance: 4000,
+      octaves: 1.5,
+    });
     this.tomSynth = new PolySynth(MembraneSynth, {
-      voice: MembraneSynth,
-      options: {
-        pitchDecay: 0.08,
-        octaves: 4,
-        envelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.1 },
+      pitchDecay: 0.08,
+      octaves: 4,
+      envelope: {
+        attack: 0.001,
+        decay: 0.3,
+        sustain: 0,
+        release: DRUM_RELEASE_SECONDS,
       },
-    } as never);
+    });
 
     this.kickSynth.connect(this.inputGain);
     this.snareSynth.connect(this.inputGain);
     this.cymbalSynth.connect(this.inputGain);
     this.tomSynth.connect(this.inputGain);
 
-    // Connect to destination; effects (if any) are inserted pre-fader
-    const destination = options.destination || getDestination();
-    this.muteGain.connect(destination);
-    // Pre-fader insert (#660): inputGain → [effects] → Volume → Pan → Mute.
+    // Insert effects before whichever fader owns this mix.
+    const destination = options.destination ?? getDestination();
+    const faderInput = options.preFaderDestination ? destination : this.volumeNode;
+    if (!options.preFaderDestination) {
+      this.muteGain.connect(destination);
+    }
     if (options.effects) {
-      const cleanup = options.effects(this.inputGain, this.volumeNode, false);
-      if (cleanup) {
-        this.effectsCleanup = cleanup;
-      }
+      const cleanup = options.effects(this.inputGain, faderInput, false);
+      if (cleanup) this.effectsCleanup = cleanup;
     } else {
-      this.inputGain.connect(this.volumeNode);
+      this.inputGain.connect(faderInput);
     }
 
-    // Create a Tone.Part for each clip, scheduling notes relative to Transport
-    this.scheduledClips = options.clips.map((clipInfo) => {
-      // Filter notes within the clip's visible window (after trim offset)
-      const visibleNotes = clipInfo.notes.filter((note) => {
-        const noteEnd = note.time + note.duration;
-        // Note must start before clip ends and end after clip's trim offset
-        return note.time < clipInfo.offset + clipInfo.duration && noteEnd > clipInfo.offset;
-      });
-
-      // Create Part events with absolute Transport times
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-
-      const partEvents = visibleNotes.map((note) => {
-        // Adjust note timing relative to clip's trim offset
-        const adjustedTime = note.time - clipInfo.offset;
-        // Clamp to clip boundaries
-        const clampedStart = Math.max(0, adjustedTime);
-        const clampedDuration = Math.min(
-          note.duration - Math.max(0, clipInfo.offset - note.time),
-          clipInfo.duration - clampedStart
-        );
-
-        return {
-          time: absClipStart + clampedStart,
-          note: note.name,
-          midi: note.midi,
-          duration: Math.max(0, clampedDuration),
-          velocity: note.velocity,
-          channel: note.channel,
-        };
-      });
-
-      const part = new Part((time, event) => {
-        if (event.duration > 0) {
-          this.triggerNote(
-            event.midi,
-            event.note,
-            event.duration,
-            time,
-            event.velocity,
-            event.channel
-          );
-        }
-      }, partEvents);
-
-      // Part starts automatically with Transport
-      part.start(0);
-
-      return { clipInfo, part };
-    });
+    this.scheduledClips = options.clips.map((clipInfo) => ({
+      clipInfo,
+      notes: scheduleClipNotes(
+        clipInfo,
+        this.track.startTime + clipInfo.startTime,
+        ({ midi, note, duration, velocity, channel }, time) =>
+          this.triggerNote(midi, note, duration, time, velocity, channel)
+      ),
+    }));
   }
 
   /**
@@ -294,60 +304,43 @@ export class MidiToneTrack implements PlayableTrack {
     }
   }
 
-  /**
-   * No-op for MIDI — schedule guard is for AudioBufferSourceNode ghost tick prevention.
-   * Tone.Part handles its own scheduling relative to Transport.
-   */
-  setScheduleGuardOffset(_offset: number): void {
-    // No-op: Tone.Part handles scheduling internally
+  /** Leave the notes after `offset` to the Transport; see `ScheduledNotes`. */
+  setScheduleGuardOffset(offset: number): void {
+    this.scheduledClips.forEach(({ notes }) => notes.setScheduleGuardOffset(offset));
   }
 
   /**
-   * For MIDI, mid-clip sources are notes that should already be sounding.
-   * We trigger them with their remaining duration.
+   * Start the notes that sound at `transportOffset`, for what is left of them,
+   * and those that begin at it (no event starts them, see `ScheduledNotes`).
    */
   startMidClipSources(transportOffset: number, audioContextTime: number): void {
-    for (const { clipInfo } of this.scheduledClips) {
-      const absClipStart = this.track.startTime + clipInfo.startTime;
-      const absClipEnd = absClipStart + clipInfo.duration;
-
-      if (absClipStart < transportOffset && absClipEnd > transportOffset) {
-        // Find notes that should be currently sounding, inside the clip's window
-        for (const note of clipInfo.notes) {
-          const sounding = noteInWindow(note, clipInfo);
-          if (!sounding) continue;
-          const noteAbsStart = absClipStart + sounding.start;
-          const noteAbsEnd = noteAbsStart + sounding.duration;
-
-          if (noteAbsStart < transportOffset && noteAbsEnd > transportOffset) {
-            const remainingDuration = noteAbsEnd - transportOffset;
-            try {
-              this.triggerNote(
-                note.midi,
-                note.name,
-                remainingDuration,
-                audioContextTime,
-                note.velocity,
-                note.channel
-              );
-            } catch (err) {
-              console.warn(
-                `[waveform-playlist] Failed to start mid-clip MIDI note "${note.name}" on track "${this.id}":` +
-                  ' ' +
-                  String(err)
-              );
-            }
-          }
+    for (const { notes } of this.scheduledClips) {
+      for (const { note, delay } of notes.soundingAt(transportOffset)) {
+        try {
+          this.triggerNote(
+            note.midi,
+            note.note,
+            note.duration,
+            audioContextTime + delay,
+            note.velocity,
+            note.channel
+          );
+        } catch (err) {
+          console.warn(
+            `[waveform-playlist] Failed to start mid-clip MIDI note "${note.note}" on track "${this.id}":` +
+              ' ' +
+              String(err)
+          );
         }
       }
     }
   }
 
   /**
-   * Stop all sounding notes and cancel scheduled Part events.
+   * Release all sounding notes, now or at `when` (context time).
    */
-  stopAllSources(): void {
-    const now = getContext().rawContext.currentTime;
+  stopAllSources(when?: number): void {
+    const time = when ?? this.rawContext.currentTime;
     // Per-synth guard: one failing releaseAll must not skip the others —
     // this runs on every stop() and loop boundary, and a skipped percussion
     // release leaves voices ringing/stuck.
@@ -360,10 +353,10 @@ export class MidiToneTrack implements PlayableTrack {
         );
       }
     };
-    release('melodic', () => this.synth.releaseAll(now));
-    release('kick', () => this.kickSynth.releaseAll(now));
-    release('cymbal', () => this.cymbalSynth.releaseAll(now));
-    release('tom', () => this.tomSynth.releaseAll(now));
+    release('melodic', () => this.synth.releaseAll(time));
+    release('kick', () => this.kickSynth.releaseAll(time));
+    release('cymbal', () => this.cymbalSynth.releaseAll(time));
+    release('tom', () => this.tomSynth.releaseAll(time));
     // NoiseSynth has no releaseAll — it decays naturally via short envelope
   }
 
@@ -418,13 +411,13 @@ export class MidiToneTrack implements PlayableTrack {
 
     this.stopAllSources();
 
-    // Dispose Parts
-    this.scheduledClips.forEach(({ part }, index) => {
+    // Take the notes off the Transport
+    this.scheduledClips.forEach(({ notes }, index) => {
       try {
-        part.dispose();
+        notes.dispose();
       } catch (err) {
         console.warn(
-          `[waveform-playlist] Error disposing Part ${index} on MIDI track "${this.id}":` +
+          `[waveform-playlist] Error clearing the notes of clip ${index} on MIDI track "${this.id}":` +
             ' ' +
             String(err)
         );
@@ -488,7 +481,7 @@ export class MidiToneTrack implements PlayableTrack {
     }
   }
 
-  get id(): string {
+  get id(): TrackId {
     return this.track.id;
   }
 

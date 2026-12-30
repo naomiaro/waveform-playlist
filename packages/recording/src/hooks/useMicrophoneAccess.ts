@@ -148,11 +148,8 @@ export function useMicrophoneAccess(): UseMicrophoneAccessReturn {
           newStream.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
           setStream(null);
-          setError(
-            new Error(
-              'The microphone was disconnected or its permission was revoked. Request microphone access again.'
-            )
-          );
+          // The words `<daw-editor>` says too: what to do about it is the page's to show.
+          setError(new Error('The microphone was disconnected or its permission was revoked.'));
         };
         newStream
           .getTracks()

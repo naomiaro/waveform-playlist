@@ -15,7 +15,6 @@ function transportLikeAdapter() {
   const calls: string[] = [];
   const adapter: PlayoutAdapter = {
     audioContext: mockAudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     play: vi.fn((start: number) => {
@@ -42,9 +41,6 @@ function transportLikeAdapter() {
     setTrackSolo: vi.fn(),
     setTrackPan: vi.fn(),
     setLoop: vi.fn(),
-    setTempo: vi.fn(),
-    ticksToSeconds: vi.fn((tick: number) => (tick * 60) / (960 * 120)),
-    secondsToTicks: vi.fn((seconds: number) => Math.round((seconds * 960 * 120) / 60)),
     onPlaybackEnded: vi.fn((callback: (() => void) | null) => {
       ended = callback;
     }),

@@ -60,8 +60,8 @@ export default function WaveformDataExamplePage(): React.ReactElement {
           <p>
             <strong>Sample rate note:</strong> Pre-computed peaks embed the source audio's sample rate.
             The browser's AudioContext typically runs at 48000 Hz. If the rates don't match (e.g., peaks
-            generated from 44100 Hz audio on a 48000 Hz device), waveform-playlist falls back to generating
-            peaks from the decoded audio. For best results, generate peaks from 48000 Hz audio or resample first.
+            generated from 44100 Hz audio on a 48000 Hz device), waveform-playlist draws them scaled to the clip.
+            For best results, generate peaks from 48000 Hz audio or resample first.
           </p>
 
           <h3>Generating BBC Peaks Files</h3>

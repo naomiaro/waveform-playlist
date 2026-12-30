@@ -41,7 +41,7 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
             <li>Drag a clip header to move the clip; it stops at its neighbours</li>
             <li>Drag a clip edge to trim it</li>
             <li>Untick the first box: the trim handles go away and headers no longer drag</li>
-            <li>Tick the second box: trim handles widen from 8px to 24px, and a touch has to hold for 250ms before it drags</li>
+            <li>Tick the second box: trim handles widen from 8px to 24px, and a touch has to hold for 250ms, then move more than 3px, before it drags</li>
           </ul>
 
           <h3>How it is wired</h3>
@@ -58,25 +58,22 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
           }}>
 {`const sensors = useDragSensors({ touchOptimized });
 const arrangement = useArrangement();
-const { samplesPerPixel } = useZoom();
-const { sampleRate } = useAudioSettings();
+const axis = useTimelineAxis();
 const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
 // Memoized: a list built in the JSX is a new \`modifiers\` prop on every render.
 const modifiers = useMemo(
   () => [
     RestrictToHorizontalAxis,
-    // The arrangement's tracks: a move stops at a clip still loading
-    ClipCollisionModifier.configure({
-      tracks: () => arrangement.getTracks(),
-      samplesPerPixel,
-      sampleRate,
-    }),
+    // Reads the tracks and the tempo at each move
+    ClipCollisionModifier.configure({ arrangement, axis }),
   ],
-  [arrangement, samplesPerPixel, sampleRate]
+  [arrangement, axis]
 );
 
 <DragDropProvider
   sensors={sensors}
+  // dnd-kit's plugins without Accessibility: no keyboard dragging to describe
+  plugins={(defaults) => defaults.filter((plugin) => plugin !== Accessibility)}
   onDragStart={onDragStart}
   onDragMove={onDragMove}
   onDragEnd={onDragEnd}
@@ -89,7 +86,7 @@ const modifiers = useMemo(
           </pre>
           <p>
             This is shortened: the page also selects the track of a clip when its drag starts. The collision
-            modifier takes a function for <code>tracks</code>, so the list is not rebuilt each time the tracks change.
+            modifier takes the <code>arrangement</code>, so the list is not rebuilt each time the tracks change.
             The full walkthrough, with snap-to-grid and annotation dragging, is in the{' '}
             <Link to="/docs/react/guides/custom-drag-setup">Custom Drag Setup guide</Link>.
           </p>

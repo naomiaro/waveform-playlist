@@ -58,6 +58,7 @@ const theme: Partial<WaveformTheme> = {
   backgroundColor: '#16161e',
   surfaceColor: '#1d1d26',
   selectedTrackControlsBackground: '#2a2433',
+  selectedTrackIndicatorColor: '#d4a574',
   borderColor: '#2a2a35',
   textColor: '#e6e6ea',
   textColorMuted: '#9a9aa6',
@@ -69,7 +70,7 @@ const theme: Partial<WaveformTheme> = {
   sliderThumbColor: '#d4a574',
 };
 
-const Page = styled.div`
+const Page = styled.main`
   max-width: 1100px;
   margin: 0 auto;
   padding: 2.5rem 1.5rem 4rem;

@@ -92,7 +92,7 @@ interface MediaElementTrackConfig {
 interface FadeConfig {
   /** Duration of the fade in seconds */
   duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   type?: 'linear' | 'logarithmic' | 'exponential' | 'sCurve';
 }
 ```
@@ -108,9 +108,45 @@ Zoom level for waveform rendering. The provider follows it: a new value redraws 
 
 On a change the view keeps one point in place, as far as the scroll range allows: the time under a mouse or pen hovering over the timeline (the tracks or the ruler); without one, a selected range that is on screen and does not fill the view (its centre, or the centre of its visible part); else the cursor, when it is on screen; else the centre of the view. A value finer than the waveform data (below its `scale`, the samples per pixel the `.dat` file was made at) is drawn at the data's own resolution, and `useZoom().samplesPerPixel` reports that value.
 
-`waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. `waveHeight` is the height of one channel and is 80 px by default (it was 100 while it was a prop of this provider); the row is that times the number of channels, plus the clip header when the view has one. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
+`waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. `waveHeight` is the height of one channel and is 100 px by default; the row is that times the number of channels, plus the clip header when the view has one. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 The time ruler is not a provider prop. It is a part of the view: `<MediaElementWaveform />` draws it, and a composition has it when it renders `<WaveformTimescale />` inside `<MediaElementWaveformRoot>`. There is no controls column for this player. See [Composing the View](/docs/react/guides/composing-the-view).
+
+#### `timelineAxis`
+
+**Type:** `TimelineAxisKind` (from `@waveform-playlist/core`)
+**Default:** `timeAxis`
+
+What the timeline spaces evenly: time, or bars with core's `beatsAxis`. The bars are those of `musicalTime`, and `samplesPerPixel` is then the zoom at 120 bpm. See [Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars). A value that is neither draws even time, with a development warning. The prop is followed.
+
+```tsx
+import { beatsAxis } from '@waveform-playlist/core';
+
+<MediaElementProvider track={track} musicalTime={musicalTime} timelineAxis={beatsAxis}>
+  <MediaElementWaveform />
+</MediaElementProvider>;
+```
+
+#### `musicalTime`
+
+**Type:** `MusicalTime` (from `@waveform-playlist/core`)
+**Default:** 120 bpm in 4/4
+
+The tempos and time signatures of the audio, by beat (a quarter note from 0): where the beats ruler ([`BeatsAndBarsProvider`](/docs/react/guides/beats-and-bars)) has its bars, and what a musical `snap` value of `ClipInteractionOptions` snaps to. It changes nothing about how the audio plays.
+
+It is also the tempo of the annotations placed by beats: with it they can be [edited](/docs/react/guides/annotations#editing-a-beat-based-list), and their `start` and `end` follow their beats. Without it they are left as they are, and an edit of their times is refused.
+
+```tsx
+<MediaElementProvider
+  track={track}
+  musicalTime={{
+    tempos: [{ beat: 0, bpm: 98 }],
+    meters: [{ beat: 0, numerator: 3, denominator: 4 }],
+  }}
+>
+```
+
+An empty list is 120 bpm or 4/4. The provider follows the prop and compares it by content, so an object written in the JSX is fine. A value that cannot be a song's (a `bpm` of 0, a time signature of 4/6) draws the default, with a development warning that says what is wrong, and counts as no tempo for the annotations.
 
 ### Web Audio
 
@@ -149,7 +185,15 @@ Auto-scroll to keep the playhead centered during playback. This is the initial v
 
 **Type:** `Partial<WaveformTheme>`
 
-Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
+Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value, and a key given as `undefined` or `null` keeps its `defaultTheme` value too; without the prop the theme is `defaultTheme`. It is a provider prop and not a view option: the transport controls, the checkboxes and the annotation list are drawn outside a view and read it too. See [Theming Guide](/docs/react/guides/theming).
+
+### Screen Readers
+
+#### `announcementText`
+
+**Type:** `Partial<AnnouncementText>` (from `@waveform-playlist/core`)
+
+The words announced to a screen reader when something happened that is not where the focus is: a pause, a stop, the end of the audio, audio that loaded or could not be loaded. A message left out is said in English, and a function that returns `''` silences its message. It is read for each message, so an object written inline costs nothing. Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
 
 ### Annotations
 
@@ -157,7 +201,7 @@ Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; the edge drag, the boundary keys and the list's text, id and action edits write to the store, and so does the provider, with a [`musicalTime`](#musicaltime), when the seconds of [beat-based annotations](/docs/react/guides/annotations#beat-based-annotations-and-the-tempo) do not match their beats. The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -202,7 +246,7 @@ Called when the player could not be created (a missing optional peer, a throwing
 
 **Type:** `(error: Error) => void`
 
-Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). The error is the browser's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor stays where it was, and the play can be tried again, for example after a click. A refusal while nothing is playing is not reported. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
+Called when the browser refuses to start a play, most often a play without a user gesture (a play from a mount effect, or one queued until the player arrived). Also a Stop, a Pause, a seek or a selection the player throws on, playing or not, and a `play()` after the player could not be built. The error is the browser's or the player's own. It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where the play was to start, or where the seek or selection was to go; after a Stop it is where the play began, and after a Pause where playback was. The play can be tried again, for example after a click. A refusal the browser reports while nothing plays is not passed on. A throw from `onPlayRefused` is written to the console and goes no further. It is read when it is called: unlike `onReady` and `onError`, a new function identity does not recreate the player.
 
 `onError` is not called for a refused play.
 
@@ -212,10 +256,10 @@ Called when the browser refuses to start a play, most often a play without a use
 
 | Hook                     | Returns under this provider                                                                                                                                                                                                                                                                                       |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useIsPlaying()`         | `isPlaying`, `canPlay` (always `true` here)                                                                                                                                                                                                                                                                       |
+| `useIsPlaying()`         | `isPlaying`, `isStarting` (a play waits for the player), `canPlay` (always `true` here)                                                                                                                                                                                                                           |
 | `useCurrentTime()`       | `currentTime`: where the cursor rests. It does not advance during playback                                                                                                                                                                                                                                        |
-| `useSelection()`         | `selectionStart`, `selectionEnd`                                                                                                                                                                                                                                                                                  |
-| `useActiveAnnotation()`  | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store                                                    |
+| `useSelection()`         | `selectionStart`, `selectionEnd`. New audio (another `source` or `waveformData`) sets both to 0                                                                                                                                                                                                                   |
+| `useActiveAnnotation()`  | `activeAnnotationId` (the selection; playback and Stop do not change it), `playingAnnotationId` (the annotation the playhead is in while playing, or the cursor while paused; read-only). New audio sets both to `null`; the selection is also `null` once its annotation leaves the store                        |
 | `useAnnotations()`       | `annotations`                                                                                                                                                                                                                                                                                                     |
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                                                                                                                                                                                                        |
 | `usePlaybackControls()`  | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
@@ -223,6 +267,8 @@ Called when the browser refuses to start a play, most often a play without a use
 | `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                   |
 | `useDisplaySettings()`   | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll`                                                                                                                                                                                                                                                      |
 | `useZoom()`              | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false`                                                                                                                                                                                                                                                |
+| `useTimelineAxis()`      | where times and beats are drawn: `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                                                                                                                                                                                 |
+| `useAnnounce()`          | a function that says a message to a screen reader                                                                                                                                                                                                                                                                 |
 
 Two hooks exist under this provider only:
 
@@ -267,7 +313,7 @@ interface MediaElementTrackContextValue {
 
 ### Hooks that throw under this provider
 
-`useEditorControls()`, `useEngineRefs()`, `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()` and `useUndoRedo()` need `WebAudioProvider`. Under this provider they throw, also when it is nested inside a `WebAudioProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
+`useEditorControls()`, `useEngineRefs()`, `useTimeline()`, `useMixer()`, `useTrackReorderPreview()`, `useLoop()`, `useSelectedTrackId()`, `useSelectedClipId()` and `useUndoRedo()` need `WebAudioProvider`. Under this provider they throw, also when it is nested inside a `WebAudioProvider`: every hook reads the nearest playlist provider. The message reads, for example, "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
 ### Controls
 
@@ -287,6 +333,8 @@ interface MediaElementProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  timelineAxis?: TimelineAxisKind; // what is spaced evenly: core's timeAxis (the default) or beatsAxis
+  musicalTime?: MusicalTime; // { tempos, meters }, for the beats ruler, a musical snap and beat-based annotations
 
   // Web Audio
   audioContext?: AudioContext;
@@ -306,11 +354,11 @@ interface MediaElementProviderProps {
   // Callbacks
   onReady?: () => void;
   onError?: (error: Error) => void;
-  onPlayRefused?: (error: Error) => void; // the browser refused a play, after it has ended; read when called
+  onPlayRefused?: (error: Error) => void; // a play was refused, or the player threw; playback has ended; read when called
 
   // Custom engine
   /** Supply a custom MediaElementPlayout — skips dynamic import of @waveform-playlist/media-element-playout.
-   *  It must implement on() and emit 'loadedmetadata'. */
+   *  It must implement on() and emit 'loadedmetadata'; isPlaying is read at its 'play' and 'pause'. */
   createPlayout?: () => MediaElementPlayout;
 }
 ```

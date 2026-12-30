@@ -586,3 +586,35 @@ describe('SpectrogramSettingsModal — primary button colour (#1110)', () => {
     );
   });
 });
+
+// #1108: the dialog's controls have the editors' focus ring, in the theme's text
+// colour, 2 px off the control so it borders the dialog's background, not
+// Apply's fill; a hover changes the fill, not the opacity, which would fade
+// a focused button's ring under the pointer.
+describe('SpectrogramSettingsModal focus ring', () => {
+  const css = () =>
+    Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+  const rules = (pseudo: string) =>
+    Array.from(css().matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      .filter(([, selector]) => selector.includes(pseudo))
+      .map(([, , body]) => body);
+
+  it("draws the ring 2 px off every control, in the theme's text colour", () => {
+    renderModal();
+    const [ring, forced] = rules(':is(button');
+    expect(ring).toBe('outline:3px solid #333;outline-offset:2px;');
+    expect(forced).toBe('outline-color:Highlight;');
+  });
+
+  it('a hover changes the fill, not the opacity', () => {
+    renderModal();
+    const hover = rules(':hover');
+    expect(hover.length).toBeGreaterThan(0);
+    for (const body of hover) {
+      expect(body).not.toMatch(/opacity/);
+      expect(body).toMatch(/background:/);
+    }
+  });
+});

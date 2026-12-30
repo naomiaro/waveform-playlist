@@ -11,6 +11,14 @@ function trackNameFromButton(btn: Element): string | null {
   return slot?.querySelector<HTMLElement>('[data-track-name]')?.textContent ?? null;
 }
 
+/** What the lift test keeps on the page between its steps. */
+interface LiftWindow {
+  /** Timers of the layout's window that were held open. */
+  __heldTimers: number;
+  __liftSamples: { top: number; dragging: boolean; layoutAnimates: boolean }[];
+  __sampleLift: boolean;
+}
+
 test.describe('Track Reordering', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
     await page.goto(`${baseURL}/examples/stem-tracks`);
@@ -252,16 +260,20 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
       liftedId
     );
 
-    // The time of the drop, taken in the page (the first pointerup from here).
+    // For 200 ms after a drop the layout keeps its `top` transitions on
+    // (`useTrailingActive` in WaveformRoot). How soon after the drop the page
+    // lifts a slot depends on the machine's load (70 to 800 ms), so hold that
+    // window open: its timer runs out after the test.
     await page.evaluate(() => {
-      const w = window as unknown as { __dropAt?: number };
-      window.addEventListener(
-        'pointerup',
-        () => {
-          w.__dropAt = performance.now();
-        },
-        { capture: true, once: true }
-      );
+      const LAYOUT_WINDOW_MS = 200;
+      const w = window as unknown as LiftWindow;
+      w.__heldTimers = 0;
+      const setTimer = window.setTimeout.bind(window) as (...args: unknown[]) => number;
+      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+        if (delay !== LAYOUT_WINDOW_MS) return setTimer(handler, delay, ...args);
+        w.__heldTimers += 1;
+        return setTimer(handler, 120_000, ...args);
+      }) as typeof window.setTimeout;
     });
 
     // Drag the first track onto the second and drop it.
@@ -273,35 +285,50 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     }
     await page.mouse.up();
 
-    // At once, lift the third track and sample its slot on every frame.
-    const lifted = page.evaluate(
-      (id) =>
-        new Promise<{ at: number; top: number; dragging: boolean }[]>((resolve) => {
-          const samples: { at: number; top: number; dragging: boolean }[] = [];
-          const t0 = performance.now();
-          const frame = () => {
-            const slot = document.querySelector(`[data-track-controls="${id}"]`)?.parentElement;
-            if (slot) {
-              samples.push({
-                at: performance.now(),
-                top: slot.getBoundingClientRect().top,
-                dragging: slot.hasAttribute('data-dnd-dragging'),
-              });
-            }
-            if (performance.now() - t0 < 300) requestAnimationFrame(frame);
-            else resolve(samples);
-          };
-          frame();
-        }),
-      liftedId
-    );
+    // dnd-kit ignores a press while it still finishes the drop.
+    await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as LiftWindow).__heldTimers), {
+        message:
+          'no timer was held open: LAYOUT_WINDOW_MS must equal the delay WaveformRoot passes to useTrailingActive',
+      })
+      .toBeGreaterThan(0);
+
+    // Lift the third track, sampling its slot on every frame from before the
+    // press until the test has moved it.
+    await page.evaluate((id) => {
+      const w = window as unknown as LiftWindow;
+      w.__liftSamples = [];
+      w.__sampleLift = true;
+      const frame = () => {
+        const slot = document.querySelector(`[data-track-controls="${id}"]`)?.parentElement;
+        const row = document.querySelector('[data-track-row]');
+        if (slot && row) {
+          w.__liftSamples.push({
+            top: slot.getBoundingClientRect().top,
+            dragging: slot.hasAttribute('data-dnd-dragging'),
+            layoutAnimates: getComputedStyle(row).transitionProperty.includes('top'),
+          });
+        }
+        if (w.__sampleLift) requestAnimationFrame(frame);
+      };
+      frame();
+    }, liftedId);
     await page.mouse.move(g2.x, g2.y);
     await page.mouse.down();
     for (let i = 1; i <= 4; i++) {
       await page.mouse.move(g2.x, g2.y + i * 3);
       await page.waitForTimeout(30);
     }
-    const samples = await lifted;
+    // The press lifts the slot once it has moved a few pixels.
+    await expect(
+      page.locator('[data-dnd-dragging]').locator(`[data-track-controls="${liftedId}"]`)
+    ).toHaveCount(1);
+    const samples = await page.evaluate(() => {
+      const w = window as unknown as LiftWindow;
+      w.__sampleLift = false;
+      return w.__liftSamples;
+    });
     await page.keyboard.press('Escape');
     await page.mouse.up();
 
@@ -310,15 +337,16 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
       const after = await waveformOrder();
       expect(after.slice(0, 2)).toEqual([before[1], before[0]]);
     }).toPass({ timeout: 5000 });
-    // ... the third track was lifted, inside the 200 ms after the drop that
-    // the layout keeps animating (else this would pass for nothing) ...
-    const whileLifted = samples.filter((sample) => sample.dragging);
-    expect(whileLifted.length).toBeGreaterThan(0);
-    const dropAt = await page.evaluate(() => (window as unknown as { __dropAt?: number }).__dropAt);
-    expect(dropAt).toBeDefined();
-    expect(whileLifted[0].at - dropAt!).toBeLessThan(150);
-    // ... and never left its place by more than the few pixels it was moved.
-    const farthest = Math.max(...whileLifted.map((sample) => Math.abs(sample.top - homeTop)));
+    // ... the layout still animated in the last frame before the lift (else
+    // this would pass for nothing) ...
+    const liftedAt = samples.findIndex((sample) => sample.dragging);
+    expect(liftedAt).toBeGreaterThan(0);
+    expect(samples[liftedAt - 1].layoutAnimates).toBe(true);
+    // ... and the slot never left its place by more than the few pixels it was
+    // moved.
+    const farthest = Math.max(
+      ...samples.slice(liftedAt).map((sample) => Math.abs(sample.top - homeTop))
+    );
     expect(farthest).toBeLessThan(40);
   });
 

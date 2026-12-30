@@ -89,7 +89,6 @@ export function makeFakeAdapter(sampleRate: number, name: string): FakeAdapter {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {
       adapter.setTracksCalls += 1;
@@ -177,12 +176,12 @@ export interface LifetimeProps {
   onError?: (error: Error) => void;
   seedEngine?: (engine: EditorEngine) => void;
   onEngine?: (engine: EditorEngine) => void;
-  stopAnimationFrameLoop?: () => void;
+  onEngineLeaves?: () => void;
+  onBuildFailure?: () => void;
 }
 
 export interface LifetimeHarness {
   lifetime: EngineLifetime;
-  playbackEndTimeRef: React.RefObject<number | null>;
 }
 
 const NOTHING = () => {};
@@ -195,7 +194,6 @@ export function useLifetimeForTest(props: LifetimeProps): LifetimeHarness {
     onErrorRef.current = props.onError;
   });
   const samplesPerPixelRef = useRef(1024);
-  const playbackEndTimeRef = useRef<number | null>(null);
   const lifetime = useEngineLifetime({
     arrangement: props.arrangement,
     createAdapter: props.createAdapter,
@@ -203,11 +201,12 @@ export function useLifetimeForTest(props: LifetimeProps): LifetimeHarness {
     sampleRateProp: props.sampleRate,
     zoomLevels: props.zoomLevels,
     samplesPerPixelRef,
-    playbackEndTimeRef,
+    audioTimebase: 'seconds',
     seedEngine: props.seedEngine ?? NOTHING,
     onEngine: props.onEngine ?? NOTHING,
-    stopAnimationFrameLoop: props.stopAnimationFrameLoop ?? NOTHING,
+    onEngineLeaves: props.onEngineLeaves ?? NOTHING,
+    onBuildFailure: props.onBuildFailure ?? NOTHING,
     onErrorRef,
   });
-  return { lifetime, playbackEndTimeRef };
+  return { lifetime };
 }

@@ -10,8 +10,7 @@
  */
 
 import { sitePath } from '../../utils/sitePath';
-import React, { useRef, useEffect, useState } from 'react';
-import { getContext } from 'tone';
+import React, { useCallback, useId, useRef, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { Theme, Button, Flex, Card, Text, Separator, Slider, Select, Switch, TextField } from '@radix-ui/themes';
 import {
@@ -47,7 +46,6 @@ import {
 import {
   WebAudioProvider,
   useEditorControls,
-  useEngineRefs,
   ClipInteractionProvider,
   useTimeline,
   useMixer,
@@ -60,7 +58,7 @@ import {
   useArrangementSources,
 } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { audioTrack, createMixerGesture } from '@waveform-playlist/core';
+import { audioTrack, createMixerGesture, ignoreHeldEnter, isComposingKey } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import {
   PlayheadWithMarker,
@@ -97,8 +95,8 @@ interface AnimatedTimeDisplayProps {
 const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ duration, format }) => {
   const timeRef = useRef<HTMLSpanElement>(null);
   const animationFrameRef = useRef<number | null>(null);
-  const { currentTimeRef } = usePlaybackRefs();
-  const { playbackStartTimeRef, audioStartPositionRef } = useEngineRefs();
+  // The position that is heard, as the playhead draws it.
+  const { visualTimeRef } = usePlaybackRefs();
   const { isPlaying } = useIsPlaying();
   // Where the cursor rests. It changes on a seek, a pause and a stop (not
   // during playback), which is when the stopped display below must update.
@@ -109,14 +107,7 @@ const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ dura
   useEffect(() => {
     const updateTime = () => {
       if (timeRef.current) {
-        let time: number;
-        if (isPlaying) {
-          const elapsed = getContext().currentTime - playbackStartTimeRef.current;
-          time = audioStartPositionRef.current + elapsed;
-        } else {
-          time = currentTimeRef.current;
-        }
-        timeRef.current.textContent = formatTime(time, format);
+        timeRef.current.textContent = formatTime(visualTimeRef.current, format);
       }
 
       if (isPlaying) {
@@ -136,7 +127,7 @@ const AnimatedTimeDisplayComponent: React.FC<AnimatedTimeDisplayProps> = ({ dura
         animationFrameRef.current = null;
       }
     };
-  }, [isPlaying, format, currentTimeRef, playbackStartTimeRef, audioStartPositionRef]);
+  }, [isPlaying, format, visualTimeRef]);
 
   // Update when stopped (for seeks)
   useEffect(() => {
@@ -199,6 +190,26 @@ const TrackButtonsRow = styled.div`
   gap: 0.2rem;
 `;
 
+// White text on Radix's solid green and red is 3.15:1 and 3.9:1: these fills
+// are the next step of the same scales (4.5:1 or more), in both themes.
+const SOLID_GREEN = '#218358';
+const SOLID_RED = '#ce2c31';
+
+// Radix Themes gives a Slider's props to its root, and the thumb, which has the
+// slider role, takes no name from there: it is set on the thumb itself.
+const NamedSlider: React.FC<{ name: string } & React.ComponentProps<typeof Slider>> = ({
+  name,
+  ...props
+}) => {
+  const nameThumb = useCallback(
+    (root: HTMLDivElement | null) => {
+      root?.querySelector('[role="slider"]')?.setAttribute('aria-label', name);
+    },
+    [name]
+  );
+  return <Slider ref={nameThumb} {...props} />;
+};
+
 const VolumeSliderContainer = styled.div`
   flex: 1;
   min-width: 40px;
@@ -236,7 +247,8 @@ const CustomTrackControls: React.FC = () => {
   return (
     <TrackControlsContainer>
       <TrackTitle title={trackName}>{trackName}</TrackTitle>
-      <TrackButtonsRow>
+      {/* A held Enter flips M or S once. */}
+      <TrackButtonsRow onKeyDown={ignoreHeldEnter}>
         <Button
           size="1"
           variant={muted ? "solid" : "outline"}
@@ -245,6 +257,7 @@ const CustomTrackControls: React.FC = () => {
           style={{
             padding: '0 0.4rem',
             minWidth: 0,
+            ...(muted && { backgroundColor: SOLID_RED }),
             ...(!muted && { color: 'rgba(255,255,255,0.9)', borderColor: 'rgba(255,255,255,0.4)' })
           }}
         >
@@ -267,7 +280,8 @@ const CustomTrackControls: React.FC = () => {
       <VolumeSliderContainer>
         {/* Radix's Slider is not an <input>, so gesture.attach() does not apply:
             the gesture ends where a drag or a key press ends. */}
-        <Slider
+        <NamedSlider
+          name={'Volume, ' + trackName}
           value={[volume * 100]}
           onValueChange={([v]) => setVolume(v / 100, { gesture: gesture.id })}
           onPointerUp={() => gesture.end()}
@@ -284,39 +298,105 @@ const CustomTrackControls: React.FC = () => {
   );
 };
 
-// A Radix text field for one time. Like the library's TimeInput, only the text
-// being typed is state, with the format it was typed in (a format change
-// abandons the edit); otherwise the field shows `value`. It commits on blur
-// (or Enter), and text that is not a time (parseTime gives null) changes
-// nothing: the field shows `value` again.
+// Keeps the space of a field's message free, as high as the text needs: a
+// message that moved the page when the focus leaves the field would move the
+// button that is being pressed.
+const MessageSpace = styled.span`
+  display: grid;
+  width: 140px;
+  font-size: var(--font-size-1);
+  line-height: var(--line-height-1);
+  letter-spacing: var(--letter-spacing-1);
+  white-space: normal;
+
+  &::before {
+    content: attr(data-message);
+    visibility: hidden;
+  }
+
+  &::before,
+  & > * {
+    grid-area: 1 / 1;
+  }
+`;
+
+// What is typed in a time field. `refusedAt` is the value of the field when the
+// text was refused as no time; null while it is typed.
+interface TimeDraft {
+  text: string;
+  format: TimeFormat;
+  refusedAt: number | null;
+}
+
+// A Radix text field for one time, which works like the library's TimeInput.
+// Only the text being typed is state; otherwise the field shows `value`. Enter
+// and leaving the field commit it and Escape puts the time back. Text that is
+// not a time (parseTime gives null) stays, with a message, until it is changed.
+// A change of the format, or of the value under refused text, drops the text.
 const TimeField: React.FC<{
   value: number;
   format: TimeFormat;
   placeholder: string;
   onCommit: (seconds: number) => void;
 }> = ({ value, format, placeholder, onCommit }) => {
-  const [draft, setDraft] = useState<{ text: string; format: TimeFormat } | null>(null);
-  const activeDraft = draft?.format === format ? draft : null;
+  const messageId = useId();
+  const [draft, setDraft] = useState<TimeDraft | null>(null);
+  const isOver =
+    draft !== null &&
+    (draft.format !== format || (draft.refusedAt !== null && draft.refusedAt !== value));
+  if (isOver) setDraft(null);
+  const shown = formatTime(value, format);
+  const isRefused = draft !== null && draft.refusedAt !== null;
+  const message = 'Not a time. Write it like ' + formatTime(83.5, format);
 
   const commit = () => {
+    if (draft === null) return;
+    const seconds = parseTime(draft.text, format);
+    if (seconds === null) {
+      setDraft({ ...draft, refusedAt: value });
+      return;
+    }
     setDraft(null);
-    if (activeDraft === null) return;
-    const seconds = parseTime(activeDraft.text, format);
-    if (seconds !== null) onCommit(seconds);
+    if (seconds !== value) onCommit(seconds);
   };
 
   return (
-    <TextField.Root
-      value={activeDraft?.text ?? formatTime(value, format)}
-      onChange={(e) => setDraft({ text: e.target.value, format })}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur();
-      }}
-      placeholder={placeholder}
-      size="2"
-      style={{ width: '140px' }}
-    />
+    <Flex direction="column" gap="1">
+      <TextField.Root
+        value={draft?.text ?? shown}
+        onChange={(e) => {
+          const text = e.target.value;
+          setDraft(text === shown ? null : { text, format, refusedAt: null });
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (isComposingKey(e.nativeEvent)) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape' && draft !== null) {
+            e.preventDefault();
+            setDraft(null);
+          }
+        }}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={placeholder}
+        aria-label={'Selection ' + placeholder.toLowerCase()}
+        aria-invalid={isRefused || undefined}
+        aria-describedby={isRefused ? messageId : undefined}
+        size="2"
+        style={{ width: '140px' }}
+      />
+      {/* Drawn only with a message: VoiceOver's cursor stops at an empty alert. */}
+      <MessageSpace data-message={message}>
+        {isRefused && (
+          <Text id={messageId} role="alert" size="1">
+            {message}
+          </Text>
+        )}
+      </MessageSpace>
+    </Flex>
   );
 };
 
@@ -328,14 +408,14 @@ const CustomSelectionInputs: React.FC = () => {
   const format = timeFormat as TimeFormat;
 
   return (
-    <Flex gap="2" align="center">
+    <Flex gap="2" align="start">
       <TimeField
         value={selectionStart}
         format={format}
         placeholder="Start"
         onCommit={(start) => setSelection(start, selectionEnd)}
       />
-      <Text size="2" color="gray">to</Text>
+      <Text size="2" color="gray" style={{ lineHeight: 'var(--space-6)' }}>to</Text>
       <TimeField
         value={selectionEnd}
         format={format}
@@ -382,31 +462,31 @@ const FlexibleApiContent: React.FC = () => {
       <Card>
         <Flex gap="3" align="center" wrap="wrap">
           <Flex gap="2">
-            <Button onClick={handleRewind} variant="soft" size="2">
+            <Button onClick={handleRewind} variant="soft" highContrast size="2">
               <CaretDoubleLeftIcon size={16} weight="light" />
               Rewind
             </Button>
-            <Button onClick={handleSkipBackward} variant="soft" size="2">
+            <Button onClick={handleSkipBackward} variant="soft" highContrast size="2">
               <SkipBackIcon size={16} weight="light" />
               Skip -5s
             </Button>
-            <Button onClick={handlePlay} variant="solid" color="green" size="2">
+            <Button onClick={handlePlay} variant="solid" color="green" style={{ backgroundColor: SOLID_GREEN }} size="2">
               <PlayIcon size={16} weight="fill" />
               Play
             </Button>
-            <Button onClick={() => pause()} variant="soft" color="amber" size="2">
+            <Button onClick={() => pause()} variant="soft" highContrast color="amber" size="2">
               <PauseIcon size={16} weight="fill" />
               Pause
             </Button>
-            <Button onClick={() => stop()} variant="soft" color="red" size="2">
+            <Button onClick={() => stop()} variant="soft" highContrast color="red" size="2">
               <StopIcon size={16} weight="fill" />
               Stop
             </Button>
-            <Button onClick={handleSkipForward} variant="soft" size="2">
+            <Button onClick={handleSkipForward} variant="soft" highContrast size="2">
               <SkipForwardIcon size={16} weight="light" />
               Skip +5s
             </Button>
-            <Button onClick={handleFastForward} variant="soft" size="2">
+            <Button onClick={handleFastForward} variant="soft" highContrast size="2">
               <CaretDoubleRightIcon size={16} weight="light" />
               Fast Forward
             </Button>
@@ -421,11 +501,14 @@ const FlexibleApiContent: React.FC = () => {
               }}
               variant={isLoopEnabled ? "solid" : "soft"}
               color={isLoopEnabled ? "green" : "gray"}
+              highContrast={!isLoopEnabled}
+              style={isLoopEnabled ? { backgroundColor: SOLID_GREEN } : undefined}
               size="2"
-              title={isLoopEnabled ? 'Disable loop' : 'Enable loop'}
+              aria-pressed={isLoopEnabled}
+              onKeyDown={ignoreHeldEnter}
             >
               <ArrowsClockwiseIcon size={16} weight={isLoopEnabled ? "fill" : "light"} />
-              {isLoopEnabled ? 'Loop On' : 'Loop Off'}
+              Loop
             </Button>
           </Flex>
         </Flex>
@@ -436,11 +519,11 @@ const FlexibleApiContent: React.FC = () => {
         <Flex gap="3" align="center" wrap="wrap">
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Zoom:</Text>
-            <Button onClick={zoomIn} size="2" variant="soft">
+            <Button onClick={zoomIn} size="2" variant="soft" highContrast>
               <MagnifyingGlassPlusIcon size={16} weight="light" />
               In
             </Button>
-            <Button onClick={zoomOut} size="2" variant="soft">
+            <Button onClick={zoomOut} size="2" variant="soft" highContrast>
               <MagnifyingGlassMinusIcon size={16} weight="light" />
               Out
             </Button>
@@ -451,8 +534,10 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Auto-scroll:</Text>
             <Switch
+              aria-label="Auto-scroll"
               checked={isAutomaticScroll}
               onCheckedChange={setAutomaticScroll}
+              onKeyDown={ignoreHeldEnter}
             />
           </Flex>
 
@@ -461,7 +546,8 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center" style={{ minWidth: '200px' }}>
             <SpeakerHighIcon size={16} weight="light" />
             <Text size="2" color="gray">Volume:</Text>
-            <Slider
+            <NamedSlider
+              name="Master volume"
               value={[masterVolume * 100]}
               onValueChange={([v]) => setMasterVolume(v / 100)}
               min={0}
@@ -498,7 +584,8 @@ const FlexibleApiContent: React.FC = () => {
 
       {/* Time Controls Bar */}
       <Card>
-        <Flex gap="3" align="center" justify="center" wrap="wrap">
+        {/* Aligned on the text: under the time fields is the free space of their message */}
+        <Flex gap="3" align="baseline" justify="center" wrap="wrap">
           <AnimatedTimeDisplayComponent duration={duration} format={format} />
 
           <Separator orientation="vertical" />
@@ -506,7 +593,7 @@ const FlexibleApiContent: React.FC = () => {
           <Flex gap="2" align="center">
             <Text size="2" color="gray">Time Format:</Text>
             <Select.Root value={timeFormat} onValueChange={(v) => setTimeFormat(v as TimeFormat)}>
-              <Select.Trigger />
+              <Select.Trigger aria-label="Time format" />
               <Select.Content>
                 <Select.Item value="seconds">Seconds</Select.Item>
                 <Select.Item value="hh:mm:ss">hh:mm:ss</Select.Item>
@@ -519,7 +606,7 @@ const FlexibleApiContent: React.FC = () => {
 
           <Separator orientation="vertical" />
 
-          <Flex gap="2" align="center">
+          <Flex gap="2" align="baseline">
             <Text size="2" color="gray">Selection Range:</Text>
             <CustomSelectionInputs />
           </Flex>
@@ -551,7 +638,7 @@ export function FlexibleApiExample() {
   // Custom theme with dark blue/teal aesthetic (matching old flexible-api example)
   const customTheme = {
     ...theme,
-    // Normal mode: waveFillColor draws the bars, waveOutlineColor is background
+    // Inverted mode: waveOutlineColor is the background around the bars, waveFillColor the bars
     waveformDrawMode: 'inverted' as const,
     // Waveforms - Dark blue background with light blue bars
     waveOutlineColor: '#1e3a5f',
@@ -559,6 +646,19 @@ export function FlexibleApiExample() {
     waveProgressColor: '#e74c3c',
     selectedWaveOutlineColor: '#3a5a8f', // Brighter blue for selected waveforms
     selectedWaveFillColor: '#5dade2',
+    // The tracks area and a selected row, in this palette (without them a
+    // selected row takes the site theme's light tint, under the see-through
+    // selected clip header too)
+    tracksBackgroundColor: '#16304f',
+    selectedTrackBackground: '#2c4a78',
+    // Trim handle line, against the clip on its inner side: white is the best
+    // one colour, but only 2.46:1 against the bars (#5dade2); 3.82:1 or more
+    // against the rest (the played bars 3.82, a selected clip header 5.75,
+    // the blue around the bars 11.5, the selected 6.91, a clip header 11.31).
+    // No colour reaches 3:1 against both the bars and the blue around them
+    // (#1e3a5f), which are 4.68:1 apart. Its outer side borders the rows
+    // (13.38 and 8.91 here), the grid or the next clip.
+    clipBoundaryColor: '#ffffff',
 
     // Playback UI - Red accents for contrast
     playheadColor: '#8b0000', // Dark red playhead
@@ -566,6 +666,9 @@ export function FlexibleApiExample() {
 
     // Track controls - Subtle blue tint for selected tracks
     selectedTrackControlsBackground: 'rgba(52, 152, 219, 0.2)',
+    // The mark of the selected track: white, since the editor is dark on the
+    // light page too (the theme's own mark is under 3:1 against the blue row)
+    selectedTrackIndicatorColor: '#ffffff',
 
     // Clip headers - Dark blue-gray with grungy monospace font
     clipHeaderBackgroundColor: 'rgba(44, 62, 80, 0.85)',
@@ -596,7 +699,7 @@ export function FlexibleApiExample() {
               <Text size="3" color="red">
                 Error loading audio: {failed.message}
               </Text>
-              <Button size="1" variant="soft" color="red" onClick={() => arrangement.retry(failed.src)}>
+              <Button size="1" variant="soft" highContrast color="red" onClick={() => arrangement.retry(failed.src)}>
                 Retry
               </Button>
             </Flex>
@@ -624,7 +727,7 @@ export function FlexibleApiExample() {
             </Text>
             <ul style={{ margin: 0, paddingLeft: '1.5rem' }}>
               <li><Text size="2" color="gray"><code>usePlaybackControls()</code> - Get <code>play</code>, <code>pause</code>, <code>stop</code> functions; <code>useEditorControls()</code> - Get the mixer, zoom and loop setters</Text></li>
-              <li><Text size="2" color="gray"><code>useIsPlaying()</code> and <code>usePlaybackRefs()</code> - Get <code>isPlaying</code>, and <code>currentTimeRef</code> for the live position</Text></li>
+              <li><Text size="2" color="gray"><code>useIsPlaying()</code> and <code>usePlaybackRefs()</code> - Get <code>isPlaying</code>, and <code>visualTimeRef</code> for the position to show, <code>currentTimeRef</code> for the one to play or seek from</Text></li>
               <li><Text size="2" color="gray"><code>useTimeline()</code> and <code>useMixer()</code> - Get <code>duration</code>, <code>tracks</code>, <code>masterVolume</code></Text></li>
               <li><Text size="2" color="gray"><code>useTrack()</code> - Inside the track controls: the track's name, <code>muted</code>, <code>soloed</code>, <code>volume</code> and their setters</Text></li>
               <li><Text size="2" color="gray"><code>useDisplaySettings()</code>, <code>useAudioSettings()</code> and <code>useLoop()</code> - Get <code>timeFormat</code>, <code>isAutomaticScroll</code>, <code>sampleRate</code>, and the loop region</Text></li>

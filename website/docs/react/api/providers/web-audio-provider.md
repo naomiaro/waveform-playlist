@@ -85,7 +85,7 @@ The prop is required: without it (or with a value that is not an object) the pro
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
-A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
+A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. The new engine plays every tempo and time signature of the arrangement (`arrangement.musicalTime`; `useMusicalTime(arrangement)` in a component). `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
 
 Audio starts loading when the provider has its first adapter: nothing is fetched before. See [Loading Audio](/docs/react/guides/loading-audio).
 
@@ -106,6 +106,21 @@ The zoom level the provider starts at. Higher values show more audio, lower valu
 | 2048  | Overview         |
 | 4096+ | Long files       |
 
+#### `timelineAxis`
+
+**Type:** `TimelineAxisKind` (from `@waveform-playlist/core`)
+**Default:** `timeAxis`
+
+What the timeline spaces evenly: time, or bars with core's `beatsAxis`. With even bars `samplesPerPixel` is the zoom at 120 bpm, and the clips of audio tracks without a `timebase` stay on their beats when the tempo changes. See [Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars). A value that is neither draws even time, with a development warning. The prop is followed.
+
+```tsx
+import { beatsAxis } from '@waveform-playlist/core';
+
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} timelineAxis={beatsAxis}>
+  <WaveformEditor />
+</WebAudioProvider>;
+```
+
 `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth` are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), not of the provider. A leftover one on the provider is a compile error in TypeScript and is ignored in plain JavaScript (the defaults are drawn). See the [upgrade guide](/docs/react/upgrading#the-options-that-only-affect-how-a-view-draws-are-waveformviewoptions-they-leave-the-providers).
 
 The time ruler and the column of track controls are not provider props. They are parts of the view: `<Waveform />` draws both (the column 200 px wide), and a composition has them when it renders `<WaveformTimescale />` and `<WaveformTrackControls width={180} />`. See [Composing the View](/docs/react/guides/composing-the-view).
@@ -116,7 +131,7 @@ The time ruler and the column of track controls are not provider props. They are
 
 **Type:** `Partial<WaveformTheme>`
 
-Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value; without the prop the theme is `defaultTheme`. See [Theming Guide](/docs/react/guides/theming).
+Theme keys to change. The provider merges the object over `defaultTheme` (`{ ...defaultTheme, ...theme }`), so a key left out keeps its `defaultTheme` value, and a key given as `undefined` or `null` keeps its `defaultTheme` value too; without the prop the theme is `defaultTheme`. See [Theming Guide](/docs/react/guides/theming).
 
 ```tsx
 <WebAudioProvider
@@ -137,7 +152,7 @@ The theme is a provider prop and not a view option: the transport controls, the 
 
 **Type:** `AnnotationStore` (from `@waveform-playlist/core`)
 
-The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and writes nothing back; the edge drag, the boundary keys and the list's text, id and action edits write to the store. The same prop on both providers, and the same store works under either.
+The owner of the annotations. Make it with `useCreateAnnotationStore` and change the annotations with its methods, `set(list)`, `update(fn)` and `rename(from, to)`. The provider publishes what the store holds (`useAnnotations()`) and keeps no copy; the edge drag, the boundary keys and the list's text, id and action edits write to the store, and so does the provider when the tempo moves the seconds of [beat-based annotations](/docs/react/guides/annotations#beat-based-annotations-and-the-tempo). The same prop on both providers, and the same store works under either.
 
 Without it there are no annotations: `useAnnotations().annotations` is `[]`, and the provider makes no store of its own. `usePlaybackControls().annotationStore` is this prop, or `undefined`.
 
@@ -194,9 +209,19 @@ It is not called for audio that fails to load: that is in `useArrangementSources
 
 **Type:** `(error: Error) => void`
 
-Called when the engine refuses to start a play: a `play()` or a click on an annotation; the restart of a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, or its `stop()` or `seek()` before a restart). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where that play started. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
+Called when the engine refuses to start a play: a `play()` or a click on an annotation; a seek or a `setSelection` during playback; continuous play switched on during playback; or a play resumed on a rebuilt engine. Also a Stop, a Pause, a seek or a selection the engine throws on, playing or not, and a `play()` after a later engine could not be built. A take that runs then has ended and is saved. The error is the engine's own: the audio context cannot start (the engine's `init()` throws), or the adapter throws (its `play()`, `stop()`, `seek()` or `setPlayEnd()`). It is called after the provider has ended the play in its own state, so a `play()` called from the callback starts a new play; the `isPlaying` that components read turns `false` with the next render. The cursor is where the play was to start or go on; when the engine throws on a Pause, or on continuous play switched on, it is where playback was. The playlist still works, and the play can be tried again, for example after a click. `play()` itself resolves. A play that a newer request replaced is not reported. A throw from `onPlayRefused` is written to the console and goes no further. Like `onError`, it is read when it is called.
 
 `onError` is not called for a refused play.
+
+#### `onAdapterError`
+
+**Type:** `(error: Error) => void`
+
+Called when the playout adapter throws on a change of the arrangement: an edit (a track or clip added, changed, moved, trimmed, split or removed, the mix, an undo or redo, a recorded take and its mute), or audio that arrives after its clip was added. The change stands, the view shows it and the editor goes on, but the sound may be out of step with it. When it threw on a change of a track or a clip, the next change of the tracks, the tempo or the time signature sends it every track again; to start the audio over, pass a new `createAdapter` function, which builds a new engine.
+
+It is called once for each change the adapter threw on, in order, before the call that made the change returns. The library's own drags, track controls, shortcuts and hooks (`useEditorControls()`, `useClipSplitting()`, `useIntegratedRecording()`) then return normally. An `arrangement` method your app calls itself (`arrangement.moveClip()`, `addTrack()`) also throws the error: to tell it from a refusal in your `catch`, run the call through the engine's [`callPastAdapter`](/docs/framework-agnostic/engine). A change you make from inside a listener of the arrangement reaches the adapter after its own call returned, so that call does not throw; the report comes before the outer call returns. A change the arrangement refuses (it throws and changes nothing) is not reported here.
+
+The provider already logs the error. A throw from `onAdapterError` is written to the console and goes no further. Like `onError`, it is read when it is called. `onError` is not called for an adapter that throws on a change. `<daw-editor>` reports the same failures with `daw-error` (`operation: 'adapter'`).
 
 ### Other options
 
@@ -207,28 +232,43 @@ Called when the engine refuses to start a play: a `play()` or a click on an anno
 
 Draw and analyse every track as one channel. It is a provider option and not a view option because the provider computes the peaks with it.
 
+It changes the drawing, not the sound. Bars average the channels' lowest and highest values, while the line at 2 samples per pixel and closer is their true mix, so channels that cancel each other show bars, and a flat line there.
+
+#### `regeneratePeaks`
+
+**Type:** `boolean`
+**Default:** `false`
+
+Whether peaks are generated from the audio of a clip that has pre-computed ones (`waveformData`). Off, such a clip is drawn only from those, and nothing is generated: scaled to the clip when their sample rate is not the view's, and blank, with one console warning, at a zoom finer than they reach. On, a worker generates peaks from the audio once that has loaded, where they are needed: they replace peaks at another rate, and they are drawn at the zooms that peaks at the view's rate do not reach. Until they are ready, or when the clip has no audio, the pre-computed ones are drawn where they reach. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Generating Peaks Beside Pre-computed Ones](/docs/react/guides/loading-audio#generating-peaks-beside-pre-computed-ones).
+
 #### `zoomLevels`
 
 **Type:** `number[]`
 
-Array of zoom levels in samples per pixel.
+Array of zoom levels in samples per pixel. A clip with pre-computed peaks is blank at a level finer than they reach, unless [`regeneratePeaks`](#regeneratepeaks) is on: offer levels your peaks files reach. A clip drawn from its audio is drawn at any level.
 
 #### `automaticScroll`
 
 **Type:** `boolean`
 **Default:** `false`
 
-Auto-scroll to keep the playhead centered during playback. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed.
+Auto-scroll to keep the playhead centered during playback. This is the initial value: afterwards the provider owns the setting, which `usePlaybackControls().setAutomaticScroll()` (or the `AutomaticScrollCheckbox`) changes, and a later change of the prop is not followed. While it is on, a drag on the waveform during playback does not select a range: the press and its release seek to where the press landed. It waits while a held key moves or trims a clip: the view then follows that clip.
 
 :::note The timeline has no end (matched with dawcore)
 Playback runs until an explicit `stop()` or `pause()`: past the end of the audio, and on an empty timeline too. A play with a length, `play(start, duration)` (selection playback, a play of an annotation with continuous play off), stops at its end and returns the cursor to where that play began (for selection playback, also one resumed part-way, the selection's start). The multitrack view always fills its scroll container and is drawn one to two container widths ahead of the visible right edge and of the playhead, and automatic scroll follows the playhead on an empty timeline too. Removing the last track during playback does not stop it. `<daw-editor>` plays past the end, keeps playing when its last track is removed and draws its timeline by the same rules; it has no automatic scroll, and its `play(start, end)` returns the cursor to that play's own start (it has no selection playback that resumes part-way).
 :::
 
+#### `announcementText`
+
+**Type:** `Partial<AnnouncementText>` (from `@waveform-playlist/core`)
+
+The words announced to a screen reader when something happened that is not where the focus is: an edit, an undo, a pause, a stop, a finished export, a failure. A message left out is said in English, and a function that returns `''` silences its message. It is read for each message, so an object written inline costs nothing. Every message: [Screen Reader Announcements](/docs/react/guides/screen-readers).
+
 #### `sampleRate`
 
 **Type:** `number`
 
-The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to fill the clip. Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
 Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
@@ -243,12 +283,15 @@ Makes the playout adapter of each engine. The provider loads no engine of its ow
 
 For the Tone.js engine pass `useToneAdapter()` from `@waveform-playlist/browser/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
 
-| Option           | Type                                                     | Notes                                                                                                                                                                                                                                   |
-| ---------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `effects`        | `EffectsFunction`                                        | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
-| `trackEffects`   | `(trackId: string) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
-| `soundFontCache` | `SoundFontCache`                                         | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
-| `sampleRate`     | `number`                                                 | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+| Option             | Type                                                      | Notes                                                                                                                                                                                                                                   |
+| ------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `effects`          | `EffectsFunction`                                         | Master effects chain from `useDynamicEffects()`. A new function returns a new `createAdapter`, so the provider builds a new engine.                                                                                                     |
+| `trackEffects`     | `(trackId: TrackId) => TrackEffectsFunction \| undefined` | Returns the effects function of a track by id: pass `getTrackEffectsFunction` from `useTrackDynamicEffects()`. Called when a track's audio graph is built, with the function of the latest render, so an inline arrow rebuilds nothing. |
+| `soundFontCache`   | `SoundFontCache`                                          | Sample-based MIDI playback: MIDI clips use SoundFont samples instead of PolySynth synthesis. The adapter is made with it and told when it changes, without a rebuild. See [MIDI](/docs/react/guides/midi).                              |
+| `sampleRate`       | `number`                                                  | The `AudioContext` rate to request, as described under [`sampleRate`](#samplerate).                                                                                                                                                     |
+| `ppqn`             | `number`                                                  | Ticks per quarter note, 192 when not given. Also the `PPQ` of `Tone.getTransport()`, for [your own Tone.js parts](/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips). Read when an adapter is made                 |
+| `outputLatency`    | `number`                                                  | Output latency in seconds, when you know it better than the browser. The playhead waits for it, and a take skips it when `roundTripLatency` is not given. A change reaches the running engine, without a rebuild.                       |
+| `roundTripLatency` | `number`                                                  | Round trip in seconds, output and input together, as you measured it. Takes skip it. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).                                                                     |
 
 ```tsx
 const trackFx = useTrackDynamicEffects();
@@ -256,6 +299,8 @@ const createAdapter = useToneAdapter({ trackEffects: trackFx.getTrackEffectsFunc
 
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 ```
+
+With a `createAdapter` of your own, set `outputLatency` and `roundTripLatency` on the adapter it makes (`NativePlayoutAdapter` and `createToneAdapter()` take them as options and have them as properties): keep the adapter, and set them on it when they change. The provider has no props for them.
 
 Tracks are plain data and have no `effects` field.
 
@@ -274,6 +319,8 @@ The hooks marked "either provider" below are the same hooks `MediaElementProvide
 ```typescript
 interface IsPlayingContextValue {
   isPlaying: boolean;
+  /** A play was asked for and waits, for the audio context or a new engine. pause() and stop() cancel it. */
+  isStarting: boolean;
   /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
   canPlay: boolean;
 }
@@ -311,7 +358,7 @@ interface EngineRefsContextValue {
   getAudioContextTime: () => number;
   /** Adapter scheduler lookahead in seconds (~0.1 s for Tone.js, 0 for native). */
   getLookAhead: () => number;
-  /** Adapter AudioContext output latency in seconds. */
+  /** Output latency in seconds: the value you gave the adapter, else the browser's. */
   getOutputLatency: () => number;
   /** The engine. `current` is null until the first build and during a rebuild. */
   playoutRef: RefObject<EditorEngine | null>;
@@ -336,7 +383,7 @@ interface CurrentTimeContextValue {
 }
 ```
 
-Changes on a seek, a pause, a stop and a selection whose start moves. For a live position during playback use `currentTimeRef` or a frame callback from `usePlaybackRefs()`.
+Changes on a seek, a pause, a stop and a selection whose start moves. For a live position during playback use `usePlaybackRefs()`: `visualTimeRef` to show it, `currentTimeRef` to act on it, or a frame callback.
 
 ### Selected and playing annotation (useActiveAnnotation)
 
@@ -346,8 +393,8 @@ interface ActiveAnnotationContextValue {
    *  `setActiveAnnotationId`. Playback and Stop never change it. It names an
    *  annotation the store holds (`null` once that leaves the store). */
   activeAnnotationId: string | null;
-  /** The annotation the playhead is in while playing, `null` in a gap. Kept
-   *  on pause, `null` once playback stops. Read-only. */
+  /** The annotation the playhead is in while playing, `null` in a gap.
+   *  On pause the one the cursor is in, `null` once playback stops. Read-only. */
   playingAnnotationId: string | null;
 }
 ```
@@ -383,7 +430,7 @@ interface AnnotationOptionsContextValue {
 ```typescript
 interface LoopContextValue {
   isLoopEnabled: boolean;
-  loopStart: number;
+  loopStart: number; // seconds; a tempo change moves both, to stay on their beats
   loopEnd: number;
 }
 ```
@@ -392,7 +439,15 @@ interface LoopContextValue {
 
 ```typescript
 interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
+}
+```
+
+### Selected clip (useSelectedClipId)
+
+```typescript
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null; // a clip of the selected track
 }
 ```
 
@@ -400,37 +455,44 @@ interface SelectedTrackIdContextValue {
 
 ```typescript
 interface UndoRedoContextValue {
-  canUndo: boolean;
+  canUndo: boolean; // whether undo() does something now: a step that brings back another tempo waits until nothing plays
   canRedo: boolean;
 }
 ```
 
 ### Playback controls (usePlaybackControls)
 
-Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does, and under `MediaElementProvider` also when the sample rate of the track's waveform data does.
+Either provider. The actions both providers have, and the annotation store. The value changes only when the `annotationStore` prop does.
 
 ```typescript
 interface PlaybackControlsContextValue {
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
   setTimeFormat: (format: TimeFormat) => void;
   setAutomaticScroll: (enabled: boolean) => void;
@@ -453,29 +515,28 @@ interface PlaybackControlsContextValue {
 
 ```typescript
 interface EditorControlsContextValue {
-  /** Moves the cursor without touching playback. Use seekTo from a control. */
-  setCurrentTime: (time: number) => void;
   // Track mixer, by track id: the arrangement's mix, also while no engine is
   // attached. A first argument that is not a string, or an id no track has,
   // is ignored. Each call is an undo step; options (MixerChangeOptions from
   // @waveform-playlist/engine): { gesture } makes the calls of one drag one
   // step, { undoable: false } makes no step.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   setTrackPanLaw: (
-    trackId: string,
+    trackId: TrackId,
     panLaw: 'mono' | 'stereo',
     options?: MixerChangeOptions
   ) => void;
   /** An undo step of the arrangement. `toIndex` is an integer; anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
+  setSelectedClipId: (clipId: ClipId | null) => void; // and its track; null leaves the track
   zoomIn: () => void;
   zoomOut: () => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
@@ -487,18 +548,6 @@ interface EditorControlsContextValue {
   /** The arrangement's history, engine or not. Does nothing during a clip or track drag (#848). */
   undo: () => void;
   redo: () => void;
-  /** Mark a recording session active/inactive. While active with a
-   *  recordingTrackId, that track is marked in the arrangement as the one the take is recording onto
-   *  (setTrackRecording), which plays it muted and is no undo step:
-   *  trackStates and the track's Mute button show it muted, the built-in
-   *  <TrackMuteButton /> of that track is unavailable (aria-disabled) and
-   *  useTrack().isRecording is true for it, while arrangement.getMixer()
-   *  keeps the track's own mute, so a mute changed during the take stays
-   *  after it. The take's mute is cleared when the session ends, when the
-   *  take's track changes and when the provider unmounts.
-   *  `useRecordingSession` calls it for the life of a take; overdub flows
-   *  should also call it eagerly (before play()). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 
@@ -632,8 +681,12 @@ interface WebAudioProviderProps {
 
   // Display
   samplesPerPixel?: number;
+  /** What is spaced evenly: time (core's timeAxis, the default) or bars (beatsAxis). */
+  timelineAxis?: TimelineAxisKind;
   /** Draw and analyse every track as one channel. The provider computes the peaks with it. */
   mono?: boolean;
+  /** Generate peaks from the audio of clips with `waveformData` at another rate, or too coarse for the zoom. */
+  regeneratePeaks?: boolean;
   zoomLevels?: number[];
   automaticScroll?: boolean;
 
@@ -650,12 +703,19 @@ interface WebAudioProviderProps {
   /** The engine or its adapter could not be built, or onReady threw. Not for a source that
    *  fails to load (see useArrangementSources). The provider already logs the error. */
   onError?: (err: Error) => void;
-  /** The engine refused to start a play, after that play has ended; play() resolves. */
+  /** A play was refused or the engine threw; playback has ended. play() resolves. */
   onPlayRefused?: (error: Error) => void;
+  /** The playout adapter threw on a change of the arrangement, or on audio that arrived later.
+   *  The change stands; the sound may be out of step. The provider already logs the error. */
+  onAdapterError?: (error: Error) => void;
+
+  // Screen readers
+  /** The words announced to a screen reader; a message left out is said in English. */
+  announcementText?: Partial<AnnouncementText>;
 
   // Advanced
   /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
-   *  instantly when they match; peaks at another rate are drawn scaled to fill the clip. Read on mount (a new `arrangement` object remounts the provider). */
+   *  instantly when they match; peaks at another rate are drawn scaled to the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
 }
 

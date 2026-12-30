@@ -17,7 +17,7 @@ import type { Arrangement } from '@waveform-playlist/engine';
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 type Editor = DawEditorElement & { _arrangement: Arrangement };
@@ -40,16 +40,17 @@ async function setup(html: string): Promise<Editor> {
 }
 
 const ONE =
-  '<daw-track name="A"><daw-clip src="/a.wav" start="0" duration="1"></daw-clip></daw-track>';
+  '<daw-track name="A"><daw-audio-clip src="/a.wav" start="0" duration="1"></daw-audio-clip></daw-track>';
 const TWO =
-  ONE + '<daw-track name="B"><daw-clip src="/b.wav" start="0" duration="1"></daw-clip></daw-track>';
+  ONE +
+  '<daw-track name="B"><daw-audio-clip src="/b.wav" start="0" duration="1"></daw-audio-clip></daw-track>';
 
 describe('<daw-editor> reads its arrangement (#848)', () => {
   it('editor.tracks lists clips as the arrangement holds them, after a moveClip', async () => {
     const editor = await setup(ONE);
     const [track] = editor._arrangement.getTracks();
     const clipId = track.clips[0].id;
-    editor._arrangement.moveClip(track.id, clipId, 1);
+    editor._arrangement.moveClip(clipId, 1);
     const listed = editor.tracks[0].clips.find((c) => c.clipId === clipId);
     expect(listed?.start).toBe(1);
     expect(listed?.duration).toBe(1);

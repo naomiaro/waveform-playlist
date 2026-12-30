@@ -11,7 +11,13 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import type {
+  WaveformDataObject,
+  ClipTrack,
+  AudioClip,
+  SpectrogramConfig,
+} from '@waveform-playlist/core';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 import { resetPartWarnings } from '../components/partWarnings';
@@ -30,6 +36,7 @@ import {
 } from '../index';
 import {
   Waveform,
+  WaveformEditor,
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
@@ -90,7 +97,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -260,13 +266,13 @@ describe('WaveformViewOptions (#689)', () => {
         </Root>
       ));
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
         progressBarWidth: 1,
       });
-      expect(new Set(rowHeights())).toEqual(new Set(['80px']));
+      expect(new Set(rowHeights())).toEqual(new Set([`${DEFAULT_WAVE_HEIGHT}px`]));
       expect(playheadWidth()).toBe('1px');
     });
 
@@ -444,7 +450,7 @@ describe('WaveformViewOptions (#689)', () => {
         }
       );
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
@@ -562,7 +568,7 @@ describe('WaveformViewOptions (#689)', () => {
       expect([seen.none.barWidth, seen.none.barGap]).toEqual([1, 0]);
       // A step under one pixel is drawn: core's barStep steps one pixel. No gap is added.
       expect([seen.thin.barWidth, seen.thin.barGap]).toEqual([0.5, 0]);
-      expect(seen.flat.waveHeight).toBe(80);
+      expect(seen.flat.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
       // The playhead's default does not follow the bars (#1164).
       expect(seen.negative.progressBarWidth).toBe(1);
       const messages = warn.mock.calls.map((call) => String(call[0]));
@@ -575,15 +581,15 @@ describe('WaveformViewOptions (#689)', () => {
 
   describe.each(MOUNTS)('values that are no size, under %s', (_name, mount, Root) => {
     it.each([
-      ['waveHeight', Number.NaN, 80],
-      ['waveHeight', -5, 80],
+      ['waveHeight', Number.NaN, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', -5, DEFAULT_WAVE_HEIGHT],
       ['barWidth', Number.NaN, 1],
       ['barWidth', -2, 1],
       ['barGap', Number.NaN, 0],
       // Core's rules, the ones <daw-editor> draws with.
-      ['waveHeight', 0.5, 80],
-      ['waveHeight', Number.POSITIVE_INFINITY, 80],
-      ['waveHeight', 2147483648, 80],
+      ['waveHeight', 0.5, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', Number.POSITIVE_INFINITY, DEFAULT_WAVE_HEIGHT],
+      ['waveHeight', 2147483648, DEFAULT_WAVE_HEIGHT],
       ['barWidth', Number.POSITIVE_INFINITY, 1],
       ['barGap', -1.5, 0],
       ['barGap', Number.POSITIVE_INFINITY, 0],
@@ -637,10 +643,13 @@ describe('WaveformViewOptions (#689)', () => {
     );
 
     it.each([
-      ['waveHeight', 'tall', 'the string "tall" is replaced by 80'],
+      ['waveHeight', 'tall', `the string "tall" is replaced by ${DEFAULT_WAVE_HEIGHT}`],
       ['barGap', 'wide', 'the string "wide" is replaced by 0'],
       ['progressBarWidth', 'wide', 'the string "wide" is replaced by 1'],
       ['untitledTrack', true, 'a value of type boolean is replaced by'],
+      ['timelineLabel', 7, ': 7 is replaced by Timeline'],
+      ['timelineLabel', false, 'a value of type boolean is replaced by Timeline'],
+      ['timelineLabel', { text: 'Takes' }, 'a value of type object is replaced by Timeline'],
     ] as const)('%s of %j is named with shownValue (#1156)', async (name, value, text) => {
       const { warn } = await mount(() => (
         <WaveformViewOptions {...{ [name]: value }}>
@@ -736,7 +745,7 @@ describe('WaveformViewOptions (#689)', () => {
         </WaveformViewOptions>
       ));
       expect(drawn(seen.view)).toEqual({
-        waveHeight: 80,
+        waveHeight: DEFAULT_WAVE_HEIGHT,
         barWidth: 1,
         barGap: 0,
         roundedBars: false,
@@ -756,12 +765,104 @@ describe('WaveformViewOptions (#689)', () => {
           <InfoProbe />
         </Root>
       ));
-      expect(seen.view.waveHeight).toBe(80);
+      expect(seen.view.waveHeight).toBe(DEFAULT_WAVE_HEIGHT);
       const messages = warn.mock.calls.map((call) => String(call[0]));
       expect(
         messages.filter((m) => m.includes('<WaveformViewOptions> inside a waveform root')).length
       ).toBe(1);
     });
+  });
+
+  it('a multitrack view is a group named by its aria-label, else Audio editor (#481)', async () => {
+    const names = () =>
+      [...document.querySelectorAll('[data-waveform-state]')].map((view) => [
+        view.getAttribute('role'),
+        view.getAttribute('aria-label'),
+        view.getAttribute('aria-labelledby'),
+      ]);
+    await mountMultitrack(() => (
+      <>
+        <Waveform />
+        <Waveform aria-label="Takes" />
+        <WaveformEditor aria-label="Mix" />
+        <WaveformRoot aria-label="Comping">
+          <WaveformTracks />
+        </WaveformRoot>
+        <Waveform aria-labelledby="heading" />
+        <WaveformEditor aria-label="Mix" aria-labelledby="heading" />
+        <Waveform aria-labelledby="" />
+      </>
+    ));
+    expect(names()).toEqual([
+      ['group', 'Audio editor', null],
+      ['group', 'Takes', null],
+      ['group', 'Mix', null],
+      ['group', 'Comping', null],
+      // The heading names it; the default is what is left when the page has none.
+      ['group', 'Audio editor', 'heading'],
+      ['group', 'Mix', 'heading'],
+      ['group', 'Audio editor', ''],
+    ]);
+    cleanup();
+    // One region with nothing beside it, as <daw-player>: no group around it.
+    await mountMediaElement(() => <MediaElementWaveform />);
+    expect(names()).toEqual([[null, null, null]]);
+  });
+
+  it("names each view's scroll area, a region, from timelineLabel, else Timeline (#1122)", async () => {
+    const regionNames = () =>
+      [...document.querySelectorAll('[data-scroll-container]')].map((area) => [
+        area.getAttribute('role'),
+        area.getAttribute('aria-label'),
+      ]);
+    await mountMultitrack(() => <Waveform />);
+    expect(regionNames()).toEqual([['region', 'Timeline']]);
+    cleanup();
+    // Inherited, trimmed, and a nested one names a single view.
+    await mountMultitrack(() => (
+      <WaveformViewOptions timelineLabel=" Takes ">
+        <Waveform />
+        <WaveformViewOptions timelineLabel="Comping">
+          <Waveform />
+        </WaveformViewOptions>
+        <WaveformViewOptions waveHeight={50}>
+          <Waveform />
+        </WaveformViewOptions>
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([
+      ['region', 'Takes'],
+      ['region', 'Comping'],
+      ['region', 'Takes'],
+    ]);
+    cleanup();
+    // Followed after mount.
+    let label = 'First';
+    const { rerender } = await mountMultitrack(() => (
+      <WaveformViewOptions timelineLabel={label}>
+        <Waveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'First']]);
+    label = 'Second';
+    rerender();
+    expect(regionNames()).toEqual([['region', 'Second']]);
+    cleanup();
+    await mountMediaElement(() => (
+      <WaveformViewOptions timelineLabel="Interview">
+        <MediaElementWaveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'Interview']]);
+    cleanup();
+    // A blank text keeps the default, with no warning.
+    const { warn } = await mountMediaElement(() => (
+      <WaveformViewOptions timelineLabel="  ">
+        <MediaElementWaveform />
+      </WaveformViewOptions>
+    ));
+    expect(regionNames()).toEqual([['region', 'Timeline']]);
+    expect(warn.mock.calls.filter((call) => String(call[0]).includes('timelineLabel'))).toEqual([]);
   });
 
   it('the ready-made views take their options from above too', async () => {
@@ -818,40 +919,47 @@ describe('WaveformViewOptions (#689)', () => {
     expect(rows.map((row) => row.style.top)).toEqual(['0px', '50px']);
   });
 
-  it('the frequency labels of a spectrogram track are as tall as the row', async () => {
-    const spectrogram = {
-      spectrogramConfig: { labels: true },
-      setTrackRenderMode: () => {},
-      setTrackSpectrogramConfig: () => {},
-      registerSpectrogramCanvas: () => {},
-      unregisterSpectrogramCanvas: () => {},
-      getColorMap: () => new Uint8Array(0),
-      getFrequencyScale: () => (f: number) => f,
-    } as unknown as SpectrogramIntegration;
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    await mountMultitrack(
-      () => (
-        <SpectrogramIntegrationContext value={spectrogram}>
-          <WaveformViewOptions waveHeight={64}>
-            <WaveformRoot>
-              <WaveformTracks />
-            </WaveformRoot>
-          </WaveformViewOptions>
-        </SpectrogramIntegrationContext>
-      ),
-      {
-        tracks: TRACKS.map((t) =>
-          t.id === 't1' ? { ...t, renderMode: 'spectrogram' as const } : t
+  it.each<[string, SpectrogramConfig, SpectrogramConfig, string[]]>([
+    ["with the provider's `labels`", { labels: true }, { gainDb: 3 }, ['64px']],
+    ['with `labels` of its own', { gainDb: 3 }, { labels: true }, ['64px']],
+    ['that switches them off', { labels: true }, { labels: false }, []],
+  ])(
+    'the frequency labels of a spectrogram track %s are as tall as the row',
+    async (_case, shared, own, heights) => {
+      const spectrogram = {
+        spectrogramConfig: shared,
+        setTrackRenderMode: () => {},
+        setTrackSpectrogramConfig: () => {},
+        registerSpectrogramCanvas: () => {},
+        unregisterSpectrogramCanvas: () => {},
+        getColorMap: () => new Uint8Array(0),
+        getFrequencyScale: () => (f: number) => f,
+      } as unknown as SpectrogramIntegration;
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      await mountMultitrack(
+        () => (
+          <SpectrogramIntegrationContext value={spectrogram}>
+            <WaveformViewOptions waveHeight={64}>
+              <WaveformRoot>
+                <WaveformTracks />
+              </WaveformRoot>
+            </WaveformViewOptions>
+          </SpectrogramIntegrationContext>
         ),
-      }
-    );
-    // The labels canvas is the one 72 px wide; the channels' canvases are as
-    // wide as their clip.
-    const labels = [...document.querySelectorAll('canvas')].filter(
-      (canvas) => canvas.style.width === '72px'
-    );
-    expect(labels.map((canvas) => canvas.style.height)).toEqual(['64px']);
-  });
+        {
+          tracks: TRACKS.map((t) =>
+            t.id === 't1' ? { ...t, renderMode: 'spectrogram' as const, spectrogramConfig: own } : t
+          ),
+        }
+      );
+      // The labels canvas is the one 72 px wide; the channels' canvases are as
+      // wide as their clip.
+      const labels = [...document.querySelectorAll('canvas')].filter(
+        (canvas) => canvas.style.width === '72px'
+      );
+      expect(labels.map((canvas) => canvas.style.height)).toEqual(heights);
+    }
+  );
 
   it('the audio settings value follows `mono` on the provider', async () => {
     let props: Record<string, unknown> = { mono: true };
@@ -884,7 +992,7 @@ describe('the timescale strip has a height option (#689)', () => {
   const stripHeight = () => seen.view.timeScaleHeight;
   const spacerHeight = () =>
     (
-      document.querySelector('[data-scroll-container]')?.previousElementSibling
+      document.querySelector('[data-scroll-container]')?.parentElement?.previousElementSibling
         ?.firstElementChild as HTMLElement | null
     )?.style.height;
 
@@ -900,7 +1008,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(30);
-    expect(spacerHeight()).toBe('31px');
+    expect(spacerHeight()).toBe('30px');
     timescale = false;
     await act(async () => rerender());
     expect(stripHeight()).toBe(30);
@@ -916,7 +1024,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(44);
-    expect(spacerHeight()).toBe('45px');
+    expect(spacerHeight()).toBe('44px');
     cleanup();
     await mountMediaElement(() => (
       <MediaElementWaveformRoot>
@@ -953,7 +1061,7 @@ describe('the timescale strip has a height option (#689)', () => {
       </WaveformRoot>
     ));
     expect(stripHeight()).toBe(44);
-    expect(spacerHeight()).toBe('45px');
+    expect(spacerHeight()).toBe('44px');
     expect(
       warn.mock.calls.filter((call) => String(call[0]).includes('<WaveformTimescale height>'))
         .length

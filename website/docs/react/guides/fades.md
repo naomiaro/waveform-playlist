@@ -107,6 +107,8 @@ function MyEditor() {
 
 The fades are applied to the audio whatever the view draws. To draw each clip's fade-in and fade-out curve over its waveform, render `<WaveformFades />` inside `<WaveformTracks>`. The ready-made `<WaveformEditor />` does (together with clip headers); `<Waveform />` does not.
 
+Each fade is drawn as a see-through fill above the curve (the theme's `fadeOverlayColor`) and a 1 px line along it (`fadeCurveColor`, else the trim handle's `clipBoundaryColor`; see [Theming](/docs/react/guides/theming)), at the curve the players play. Fades that together run longer than the clip are played, and drawn, shortened in proportion, so they meet and do not overlap. `<daw-editor fades>` draws the same.
+
 ```tsx
 import {
   WaveformTimescale,
@@ -138,7 +140,7 @@ Each fade is defined with just two properties:
 interface Fade {
   /** Duration of the fade in seconds */
   readonly duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   readonly type?: FadeType; // 'linear' | 'logarithmic' | 'exponential' | 'sCurve'
 }
 ```
@@ -148,6 +150,8 @@ interface Fade {
 **For fade out:** The fade ends at the end of the clip, starting `duration` seconds before the clip ends.
 
 Playback that starts inside a fade (a seek, a loop) continues it from where it had got to, on the same curve. A fade-in and a fade-out that together are longer than the clip are both shortened in proportion, so they meet and do not overlap. Playback and export place the fades by the same code.
+
+A fade with no `type` plays logarithmic, the curve the view draws for it: core's `DEFAULT_FADE_TYPE`, which the players, the export and the drawing all read. Give `type: 'linear'` for a linear fade.
 
 ## Fade Type Comparison
 
@@ -342,7 +346,7 @@ type FadeType = 'linear' | 'logarithmic' | 'exponential' | 'sCurve';
 interface Fade {
   /** Duration of the fade in seconds */
   readonly duration: number;
-  /** Type of fade curve (default: 'linear') */
+  /** Type of fade curve (default: core's `DEFAULT_FADE_TYPE`, 'logarithmic') */
   readonly type?: FadeType;
 }
 

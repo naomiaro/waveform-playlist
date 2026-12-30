@@ -22,13 +22,10 @@ afterEach(() => {
 
 function makeEngine() {
   return {
-    undo: vi.fn(),
-    redo: vi.fn(),
-    canUndo: true,
-    canRedo: true,
     moveClip: vi.fn((_t: string, _c: string, delta: number) => delta),
     trimClip: vi.fn(),
     updateTrack: vi.fn(),
+    selectTrack: vi.fn(),
     constrainTrimDelta: vi.fn((_t: string, _c: string, _b: string, d: number) => d),
     getClipBounds: vi.fn(() => ({
       offset: 0,
@@ -103,6 +100,9 @@ async function setupEditor(withShortcuts = false): Promise<TestEditor> {
       },
     ],
   });
+  // Undo and redo go to the arrangement, with or without an engine (#1243).
+  vi.spyOn(editor.arrangement, 'undo').mockImplementation(() => {});
+  vi.spyOn(editor.arrangement, 'redo').mockImplementation(() => {});
   await editor.updateComplete;
   return editor;
 }
@@ -116,7 +116,12 @@ function pressClipHeader(editor: TestEditor, clientX = 100): HTMLElement {
   header.dataset.trackId = 't1';
   header.dataset.interactive = '';
   timeline.appendChild(header);
-  const down = new PointerEvent('pointerdown', { clientX, pointerId: 1, bubbles: true });
+  const down = new PointerEvent('pointerdown', {
+    clientX,
+    pointerId: 1,
+    isPrimary: true,
+    bubbles: true,
+  });
   Object.defineProperty(down, 'composedPath', { value: () => [header] });
   vi.spyOn(console, 'warn').mockImplementation(() => {}); // fabricated pointer capture
   editor._pointer.onPointerDown(down);
@@ -144,7 +149,9 @@ function grabTrack(editor: TestEditor): { handler: TrackReorderHandler; host: Tr
   });
   const host: TrackReorderHost = {
     isConnected: true,
+    touchOptimized: false,
     reorderTrack: vi.fn(),
+    _onTrackDragStart: vi.fn(),
     shadowRoot: {
       querySelector: (sel: string) => (sel === '.controls-column' ? column : null),
     } as unknown as ShadowRoot,
@@ -154,6 +161,7 @@ function grabTrack(editor: TestEditor): { handler: TrackReorderHandler; host: Tr
   const grip = document.createElement('button');
   rows[0].appendChild(grip);
   handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 2, clientY: 40 }), grip);
+  grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 2, clientY: 50 }));
   return { handler, host };
 }
 
@@ -170,18 +178,18 @@ describe('<daw-editor> during a drag (#848)', () => {
     movePointer(timeline, 110);
     editor.undo();
     editor.redo();
-    expect(editor._engine.undo).not.toHaveBeenCalled();
-    expect(editor._engine.redo).not.toHaveBeenCalled();
+    expect(editor.arrangement.undo).not.toHaveBeenCalled();
+    expect(editor.arrangement.redo).not.toHaveBeenCalled();
     timeline.dispatchEvent(new PointerEvent('pointerup', { clientX: 110, pointerId: 1 }));
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
   });
 
   it('undo works while a clip is pressed but not yet dragged', async () => {
     const editor = await setupEditor();
     pressClipHeader(editor);
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
   });
 
   it('undo and redo do nothing while a track-reorder drag is in progress', async () => {
@@ -189,11 +197,11 @@ describe('<daw-editor> during a drag (#848)', () => {
     const { handler } = grabTrack(editor);
     editor.undo();
     editor.redo();
-    expect(editor._engine.undo).not.toHaveBeenCalled();
-    expect(editor._engine.redo).not.toHaveBeenCalled();
+    expect(editor.arrangement.undo).not.toHaveBeenCalled();
+    expect(editor.arrangement.redo).not.toHaveBeenCalled();
     handler.cancel();
     editor.redo();
-    expect(editor._engine.redo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.redo).toHaveBeenCalledTimes(1);
   });
 
   it('Escape cancels a clip drag and prevents its default', async () => {
@@ -239,7 +247,7 @@ describe('<daw-editor> during a drag (#848)', () => {
     const editor = await setupEditor();
     const timeline = pressClipHeader(editor);
     editor.undo();
-    expect(editor._engine.undo).toHaveBeenCalledTimes(1);
+    expect(editor.arrangement.undo).toHaveBeenCalledTimes(1);
     movePointer(timeline, 140);
     expect(editor._engine.moveClip).not.toHaveBeenCalled();
     timeline.dispatchEvent(new PointerEvent('pointerup', { clientX: 140, pointerId: 1 }));
@@ -272,5 +280,26 @@ describe('<daw-editor> during a drag (#848)', () => {
     expect(engine.moveClip).not.toHaveBeenCalled();
     document.body.appendChild(editor);
     expect(editor._dragInProgress).toBe(false);
+  });
+
+  it('a seek press cut short by disconnect does not seek on a later release outside (#818)', async () => {
+    const editor = await setupEditor();
+    const timeline = editor.shadowRoot!.querySelector('.timeline') as HTMLElement;
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); // fabricated pointer capture
+    const seeks: Event[] = [];
+    editor.addEventListener('daw-seek', (e) => seeks.push(e));
+    timeline.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: 100,
+        pointerId: 1,
+        isPrimary: true,
+        bubbles: true,
+        composed: true,
+      })
+    );
+    editor.remove();
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, pointerId: 1 }));
+    document.body.appendChild(editor);
+    expect(seeks).toHaveLength(0);
   });
 });

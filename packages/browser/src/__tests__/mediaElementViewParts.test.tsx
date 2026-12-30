@@ -14,7 +14,7 @@ import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
 import type { WaveformDataObject } from '@waveform-playlist/core';
-import { createAnnotationStore } from '@waveform-playlist/core';
+import { createAnnotationStore, DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 
 const counts = vi.hoisted(() => ({ clip: 0, channel: 0, track: 0, frame: 0, scale: 0, layout: 0 }));
 
@@ -52,11 +52,10 @@ vi.mock('../hooks/useAnnotationDragHandlers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../hooks/useAnnotationDragHandlers')>();
   return {
     ...actual,
-    useAnnotationDragHandlers: (
-      options: Parameters<typeof actual.useAnnotationDragHandlers>[0]
-    ) => {
+    useAnnotationDragHandlers: (...args: Parameters<typeof actual.useAnnotationDragHandlers>) => {
+      const [options] = args;
       dragOptions.durations.push(options.duration);
-      return actual.useAnnotationDragHandlers(options);
+      return actual.useAnnotationDragHandlers(...args);
     },
   };
 });
@@ -265,8 +264,11 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(row.getAttribute('data-track-kind')).toBe('audio');
     expect(row.getAttribute('data-selected')).toBe('true');
     expect(row.hasAttribute('data-track-drag-source')).toBe(false);
+    // Always the selected one, so it is not marked: a mark tells tracks apart (#1116).
+    expect(document.querySelector('[data-selected-track-mark]')).toBeNull();
+    expect(document.querySelector('[aria-current]')).toBeNull();
     // As tall as one channel: no clip header is drawn.
-    expect((row.parentElement as HTMLElement).style.height).toBe('80px');
+    expect((row.parentElement as HTMLElement).style.height).toBe(`${DEFAULT_WAVE_HEIGHT}px`);
     // The clip keeps the id it had.
     const clip = row.querySelector('[data-clip-container]') as HTMLElement;
     expect(clip.getAttribute('data-track-id')).toBe('media-element-track-0');
@@ -275,7 +277,7 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
   it('no controls column: the scroll area is the only child', async () => {
     await mount();
     expect(root()!.children.length).toBe(1);
-    expect(root()!.firstElementChild).toBe(scrollArea());
+    expect(root()!.firstElementChild!.contains(scrollArea())).toBe(true);
   });
 
   it('the timeline is as long as the audio, with a timescale when its part is rendered', async () => {
@@ -338,7 +340,7 @@ describe('when the peaks cannot be extracted', () => {
     // no clip in it.
     const rows = document.querySelectorAll('[data-track-row]');
     expect(rows.length).toBe(1);
-    expect((rows[0].parentElement as HTMLElement).style.height).toBe('80px');
+    expect((rows[0].parentElement as HTMLElement).style.height).toBe(`${DEFAULT_WAVE_HEIGHT}px`);
     expect(rows[0].querySelectorAll('[data-clip-container]').length).toBe(0);
     const inner = scrollArea().firstElementChild as HTMLElement;
     expect(inner.style.width).toBe(`${CLIP_WIDTH}px`);
@@ -414,6 +416,36 @@ describe('fades are the clip’s', () => {
     expect(trackValue.peaksDataArray[0][0].peaks.length).toBe(CLIP_WIDTH + 1);
     expect(boxes[1].style.left).toBe(`${CLIP_WIDTH - fadeOutWidth}px`);
     expect(boxes[1].style.width).toBe(`${fadeOutWidth}px`);
+  });
+
+  it('a fade the player does not play is not drawn either (#489)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount({
+      playlist: <ComposedMediaElementWaveform showFades />,
+      provider: {
+        track: {
+          ...TRACK,
+          fadeIn: { duration: 1, type: 'bogus' as never },
+          fadeOut: { duration: Number.POSITIVE_INFINITY },
+        },
+      },
+    });
+    const clip = trackValue.peaksDataArray[0][0];
+    expect(clip.fadeIn).toBeUndefined();
+    expect(clip.fadeOut).toBeUndefined();
+    expect(fadeBoxes().length).toBe(0);
+    warn.mockRestore();
+  });
+
+  it('a fade with a string duration is not drawn; a usable one beside it is', async () => {
+    await mount({
+      provider: {
+        track: { ...TRACK, fadeIn: { duration: '2' as never }, fadeOut: { duration: 2 } },
+      },
+    });
+    const clip = trackValue.peaksDataArray[0][0];
+    expect(clip.fadeIn).toBeUndefined();
+    expect(clip.fadeOut).toEqual({ duration: 2 });
   });
 
   it('a change of the fades alone does not extract the peaks again', async () => {

@@ -70,6 +70,7 @@ const REACT_ROUTES: readonly string[] = [
   '/examples/stem-tracks',
   '/examples/stereo',
   '/examples/styling',
+  '/examples/tone-transport',
   '/examples/wam-effects',
   '/examples/waveform-data',
   '/examples/wc-basic',
@@ -93,8 +94,14 @@ export const AREAS: Readonly<Record<string, Area>> = {
       '/examples/mobile-annotations',
     ],
   },
-  effects: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
-  export: { servers: ['website'], routes: ['/examples/effects', '/examples/wam-effects'] },
+  effects: {
+    servers: ['website', 'dawcore-native'],
+    routes: ['/examples/effects', '/examples/wam-effects'],
+  },
+  export: {
+    servers: ['website', 'dawcore-native'],
+    routes: ['/examples/effects', '/examples/tone-transport', '/examples/wam-effects'],
+  },
   'media-element': {
     servers: ['website'],
     routes: ['/examples/fades', '/examples/media-element', '/examples/media-element-annotations'],
@@ -104,7 +111,7 @@ export const AREAS: Readonly<Record<string, Area>> = {
     routes: ['/examples/midi', '/examples/midi-split'],
   },
   peaks: { servers: ['website'], routes: ['/examples/waveform-data'] },
-  recording: { servers: ['website'], routes: ['/examples/recording'] },
+  recording: { servers: ['website', 'dawcore-native'], routes: ['/examples/recording'] },
   spectrogram: {
     servers: ['website', 'dawcore-native'],
     routes: ['/examples/mir-spectrogram', '/examples/multiple-views'],

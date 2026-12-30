@@ -11,8 +11,11 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, waitFor, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import { TestProvider, testArrangement } from './helpers/arrangementProvider';
+import { TEMPO } from './helpers/tempo';
 import { useTimeline } from '../contexts/providerContexts';
-import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
+import { createMidiClip } from '@waveform-playlist/core';
+import type { ClipTrack, TrackClip, TrackKind } from '@waveform-playlist/core';
+import { midiClipAt } from '@waveform-playlist/engine';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
@@ -23,7 +26,11 @@ if (typeof globalThis.requestAnimationFrame === 'undefined') {
 
 const SAMPLE_RATE = 48000;
 
-function clip(id: string, midi = false): AudioClip {
+function clip(id: string, midi = false): TrackClip {
+  if (midi) {
+    const midiNotes = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
+    return midiClipAt({ ...createMidiClip({ midiNotes }), id }, TEMPO);
+  }
   return {
     id,
     start: 0,
@@ -31,13 +38,10 @@ function clip(id: string, midi = false): AudioClip {
     offset: 0,
     sourceDuration: 1,
     gain: 1,
-    ...(midi && {
-      midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-    }),
   };
 }
 
-function track(id: string, kind: TrackKind, clips: AudioClip[]): ClipTrack {
+function track(id: string, kind: TrackKind, clips: TrackClip[]): ClipTrack {
   return { id, kind, name: id, clips, muted: false, soloed: false, volume: 1, pan: 0 };
 }
 
@@ -49,7 +53,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     init: vi.fn(async () => {}),
     setTracks: vi.fn(),
     addTrack: vi.fn(),

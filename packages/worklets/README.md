@@ -1,8 +1,8 @@
 # @waveform-playlist/worklets
 
-AudioWorklet processors for waveform-playlist — metering (VU) and recording capture.
+AudioWorklet processors for waveform-playlist — metering (VU) and recording capture — and the peaks worker both editors use.
 
-Used by `@waveform-playlist/recording`, `@waveform-playlist/browser` (output metering), and the dawcore recording controller.
+Used by `@waveform-playlist/recording`, `@waveform-playlist/browser` (output metering, peaks) and `@dawcore/components` (recording, peaks).
 
 ## Features
 
@@ -69,3 +69,29 @@ meterNode.port.onmessage = (event: MessageEvent<MeterMessage>) => {
 ## License
 
 MIT
+
+## The peaks worker
+
+`createWaveformDataWorker()` turns audio channels into the binary format of [waveform-data](https://github.com/bbc/waveform-data.js) (the `.dat` layout) at one scale, in a Web Worker. Both editors use it; `WaveformData.create(buffer)` reads the result.
+
+```typescript
+import { createWaveformDataWorker } from '@waveform-playlist/worklets';
+import WaveformData from 'waveform-data';
+
+const worker = createWaveformDataWorker();
+const channels = [0, 1].map((c) => audioBuffer.getChannelData(c).slice().buffer);
+const binary = await worker.generate({
+  channels,
+  length: audioBuffer.length,
+  sampleRate: audioBuffer.sampleRate,
+  scale: 128,
+  bits: 16,
+  splitChannels: true,
+});
+const waveform = WaveformData.create(binary);
+worker.terminate();
+```
+
+The worker runs from a `blob:` URL (started with `startSourceWorker` from `@waveform-playlist/core`, which keeps the URL until the worker's first answer). A page whose Content Security Policy has no `blob:` in `worker-src` refuses it: every request then rejects with a hint saying so. A worker that fails rejects what runs, and `isTerminated()` is `true`. `MAX_PEAK_GENERATION_ATTEMPTS` (3) is how often the editors ask for one buffer's peaks, and `peakGenerationFailureText(attempts, err)` their warning for a failed request.
+
+The worker is in its own module: a bundle that imports only the worklet loaders does not carry its script.

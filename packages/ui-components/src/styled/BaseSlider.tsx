@@ -1,14 +1,33 @@
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import type { InputHTMLAttributes, PointerEvent } from 'react';
+import {
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  SLIDER_TOUCH_ACTION,
+  followSliderTouch,
+} from '@waveform-playlist/core';
+import { focusRing } from './focusRing';
+
+/** Off the thumb, which is 5 px higher than the line on each side. */
+const RING_OFFSET = 6;
 
 /**
  * BaseSlider - Themed range input for volume controls, etc.
  *
  * Uses theme values for consistent styling across light/dark modes.
  * Provides custom styling for the track and thumb, and core's system colours
- * for both in forced colours.
+ * for both in forced colours. A finger that scrolls the page from it leaves
+ * its value as it was (core's `followSliderTouch`, #1293).
  */
-export const BaseSlider = styled.input.attrs({ type: 'range' })`
+export const BaseSlider = styled.input.attrs(
+  ({ onPointerDownCapture }: InputHTMLAttributes<HTMLInputElement>) => ({
+    type: 'range',
+    onPointerDownCapture: (event: PointerEvent<HTMLInputElement>) => {
+      followSliderTouch(event.currentTarget, event.nativeEvent);
+      onPointerDownCapture?.(event);
+    },
+  })
+)`
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -16,7 +35,7 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
   background: ${(props) => props.theme.sliderTrackColor};
   border-radius: 3px;
   cursor: pointer;
-  outline: none;
+  touch-action: ${SLIDER_TOUCH_ACTION};
 
   /* WebKit (Chrome, Safari) */
   &::-webkit-slider-thumb {
@@ -64,17 +83,7 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
     height: 6px;
   }
 
-  &:focus {
-    outline: none;
-  }
-
-  &:focus::-webkit-slider-thumb {
-    box-shadow: 0 0 0 3px ${(props) => props.theme.inputFocusBorder}33;
-  }
-
-  &:focus::-moz-range-thumb {
-    box-shadow: 0 0 0 3px ${(props) => props.theme.inputFocusBorder}33;
-  }
+  ${focusRing(RING_OFFSET)}
 
   &:disabled {
     cursor: not-allowed;
@@ -91,36 +100,45 @@ export const BaseSlider = styled.input.attrs({ type: 'range' })`
 
   /* Forced colours would paint the track and the thumb, both backgrounds, in
      the page colour (#1149): core's system colours instead, the thumb ringed
-     with the page colour so it stays apart from the track. */
+     with the page colour so it stays apart from the track. The opt-out would
+     keep the theme's focus ring: core's focus-ring colour.
+     All !important: after the opt-out an app's own rule would show. */
   @media ${FORCED_COLORS_QUERY} {
-    forced-color-adjust: none;
-    background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+    forced-color-adjust: none !important;
+    background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
+
+    &:focus-visible {
+      outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
+    }
 
     &::-webkit-slider-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
-      box-shadow: none;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
+      box-shadow: none !important;
     }
 
     &::-moz-range-thumb {
-      background: ${FORCED_SYSTEM_COLORS.sliderThumb};
-      border: 2px solid Canvas;
-      box-shadow: none;
+      background: ${FORCED_SYSTEM_COLORS.sliderThumb} !important;
+      border: 2px solid Canvas !important;
+      box-shadow: none !important;
+    }
+
+    /* The line is the input's own background here. */
+    &::-webkit-slider-runnable-track {
+      background: transparent !important;
     }
 
     &::-moz-range-track {
-      background: ${FORCED_SYSTEM_COLORS.sliderTrack};
+      background: ${FORCED_SYSTEM_COLORS.sliderTrack} !important;
     }
 
-    /* The focused thumb: a Highlight ring in place of the theme's faint shadow. */
+    /* The focused thumb: a Highlight ring. */
     &:focus::-webkit-slider-thumb {
-      border-color: Highlight;
-      box-shadow: none;
+      border-color: Highlight !important;
     }
 
     &:focus::-moz-range-thumb {
-      border-color: Highlight;
-      box-shadow: none;
+      border-color: Highlight !important;
     }
   }
 `;

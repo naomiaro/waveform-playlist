@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock audioContext module
-vi.mock('../audioContext', () => ({
+vi.mock('../audioContext', async (importOriginal) => ({
+  browserOutputLatency: (await importOriginal<typeof import('../audioContext')>())
+    .browserOutputLatency,
   getGlobalAudioContext: vi.fn().mockReturnValue({
     sampleRate: 48000,
   } as unknown as AudioContext),
@@ -20,6 +22,7 @@ vi.mock('../TonePlayout', () => {
         addSoundFontTrack: vi.fn(),
         applyInitialSoloState: vi.fn(),
         play: vi.fn(),
+        setPlayEnd: vi.fn(),
         pause: vi.fn(),
         stop: vi.fn(),
         seekTo: vi.fn(),
@@ -31,8 +34,9 @@ vi.mock('../TonePlayout', () => {
           setVolume: vi.fn(),
           setPan: vi.fn(),
         }),
-        getTrackIds: vi.fn().mockReturnValue([]),
+        heldTrackIds: vi.fn().mockReturnValue([]),
         removeTrack: vi.fn(),
+        takeOutTrack: vi.fn(),
         replaceTrackClips: vi.fn().mockReturnValue(false),
         resumeTrackMidPlayback: vi.fn(),
         dispose: vi.fn(),
@@ -49,57 +53,73 @@ vi.mock('../TonePlayout', () => {
 });
 
 // Mock Tone.js now() function
+vi.mock('../songTempo', async () => (await import('./helpers/fakeSong')).fakeSongTempo);
 vi.mock('tone', () => ({
   now: vi.fn().mockReturnValue(0.1),
+  OfflineContext: class {},
+  // The length of a synth's release.
+  Synth: { getDefaults: () => ({ envelope: { release: 1 } }) },
 }));
 
 import { createToneAdapter, isToneAdapter } from '../TonePlayoutAdapter';
 import { TonePlayout } from '../TonePlayout';
-import { getGlobalContext, isNativeGlobalContext } from '../audioContext';
-import type { ClipTrack, AudioClip, TrackKind } from '@waveform-playlist/core';
-import type { PlayoutAdapter } from '@waveform-playlist/engine';
+import { getGlobalAudioContext, getGlobalContext, isNativeGlobalContext } from '../audioContext';
+import { song } from './helpers/fakeSong';
+import { createMidiClip, tempoOf } from '@waveform-playlist/core';
+import type {
+  AudioClip,
+  ClipTrack,
+  MidiClip,
+  MusicalTime,
+  TrackClip,
+  TrackKind,
+} from '@waveform-playlist/core';
+import { createArrangement, EditorEngine, type PlayoutAdapter } from '@waveform-playlist/engine';
 import type { SoundFontCache } from '../SoundFontCache';
+import { inBeats } from './helpers/notes';
 
 /** The cases count in samples at 44.1 kHz; a clip holds seconds. */
-type ClipCase = Partial<AudioClip> & {
+type ClipCase<T extends TrackClip = AudioClip> = Partial<T> & {
   id: string;
   startSample: number;
   durationSamples: number;
   offsetSamples?: number;
 };
 
-function clipTimes({ startSample, durationSamples, offsetSamples = 0, ...rest }: ClipCase) {
+const inSeconds = (samples: number) => samples / 44100;
+
+function makeClip(overrides: ClipCase): AudioClip {
+  const { startSample, durationSamples, offsetSamples = 0, ...rest } = overrides;
   return {
-    start: startSample / 44100,
-    duration: durationSamples / 44100,
-    offset: offsetSamples / 44100,
+    audioBuffer: {} as AudioBuffer, // Fake buffer so clip is "playable"
+    start: inSeconds(startSample),
+    duration: inSeconds(durationSamples),
+    offset: inSeconds(offsetSamples),
     sourceDuration: 10,
     gain: 1,
     ...rest,
   };
 }
 
-function makeClip(overrides: ClipCase): AudioClip {
-  return {
-    audioBuffer: {} as AudioBuffer, // Fake buffer so clip is "playable"
-    ...clipTimes(overrides),
-  };
-}
-
 function makeTrack(
   id: string,
-  clips: AudioClip[],
+  clips: TrackClip[],
   kind: TrackKind = clips[0]?.midiNotes ? 'midi' : 'audio'
 ): ClipTrack {
   return { id, kind, name: `Track ${id}`, clips, muted: false, soloed: false, volume: 1, pan: 0 };
 }
 
-function makeMidiClip(overrides: ClipCase): AudioClip {
+function makeMidiClip(overrides: ClipCase<MidiClip>): MidiClip {
+  const { startSample, durationSamples, offsetSamples = 0, ...rest } = overrides;
   return {
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
+    midiNotes: [inBeats({ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 })],
     midiChannel: 0,
     midiProgram: 5,
-    ...clipTimes(overrides),
+    start: inSeconds(startSample),
+    duration: inSeconds(durationSamples),
+    offset: inSeconds(offsetSamples),
+    sourceDuration: 10,
+    ...rest,
   };
 }
 
@@ -109,6 +129,56 @@ const unloadedCache = { isLoaded: false } as unknown as SoundFontCache;
 describe('createToneAdapter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('prepares the MIDI of an export with the SoundFont it was given last (#759)', () => {
+    // A sample of `seconds` that does not loop: it plays to its own end.
+    const soundFont = (seconds: number) =>
+      ({
+        isLoaded: true,
+        getAudioBuffer: () => ({
+          buffer: { duration: seconds },
+          playbackRate: 1,
+          loopMode: 0,
+          releaseVolEnv: 0,
+        }),
+      }) as unknown as SoundFontCache;
+    const track = makeTrack('M', [
+      makeMidiClip({ id: 'c', startSample: 44100, durationSamples: 44100 }),
+    ]);
+    const adapter = createToneAdapter({ soundFontCache: soundFont(3) });
+    const ends = () => adapter.prepareMidiRender!(track)?.endTime;
+    expect(ends()).toBeCloseTo(4, 9);
+    adapter.setSoundFontCache(soundFont(5));
+    expect(ends()).toBeCloseTo(6, 9);
+    adapter.setSoundFontCache(undefined);
+    // The note's 0.5 s and the synth's release of 1 s.
+    expect(ends()).toBeCloseTo(2.5, 9);
+    expect(adapter.prepareMidiRender!(makeTrack('A', [], 'midi'))).toBeNull();
+  });
+
+  it('prepares the MIDI of an export with the voices that play the track (#759)', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = {
+      isLoaded: false,
+      getAudioBuffer: () => ({
+        buffer: { duration: 3 },
+        playbackRate: 1,
+        loopMode: 0,
+        releaseVolEnv: 0,
+      }),
+    };
+    const track = makeTrack('M', [
+      makeMidiClip({ id: 'c', startSample: 0, durationSamples: 44100 }),
+    ]);
+    const adapter = createToneAdapter({ soundFontCache: cache as unknown as SoundFontCache });
+    adapter.setTracks([track]);
+    const ends = () => adapter.prepareMidiRender!(track)?.endTime;
+    // Loaded later: the synths go on playing until it is given again.
+    cache.isLoaded = true;
+    expect(ends()).toBeCloseTo(1.5, 9);
+    adapter.setSoundFontCache(cache as unknown as SoundFontCache);
+    expect(ends()).toBeCloseTo(3, 9);
   });
 
   describe('init', () => {
@@ -212,11 +282,11 @@ describe('createToneAdapter', () => {
         .value;
 
       // Second setTracks should NOT dispose — incremental update
-      firstInstance.getTrackIds.mockReturnValue(['t1']);
+      firstInstance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
       expect(firstInstance.dispose).not.toHaveBeenCalled();
       // Old track removed, new track added
-      expect(firstInstance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(firstInstance.takeOutTrack).toHaveBeenCalledWith('t1');
     });
 
     // #752: a track's effects come from the adapter's `trackEffects` lookup,
@@ -400,7 +470,7 @@ describe('createToneAdapter', () => {
       const callback = instance.setOnPlaybackComplete.mock.calls[0][0];
 
       // Incremental update — same playout, callback still valid
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t1', [clip])]);
 
       // Callback fires — resets isPlaying (not stale, same playout)
@@ -464,6 +534,51 @@ describe('createToneAdapter', () => {
       const mockInstance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0]
         .value;
       expect(mockInstance.seekTo).toHaveBeenCalledWith(2.5);
+    });
+
+    // The sources are on the audio context's clock: a Transport moved alone
+    // leaves them playing where they were.
+    it('while playing, plays from the new position, with no end', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1, 3);
+      adapter.seek(2.5);
+      expect(playout.play).toHaveBeenLastCalledWith(0.1, 2.5);
+      expect(playout.seekTo).not.toHaveBeenCalled();
+      expect(adapter.isPlaying()).toBe(true);
+    });
+
+    it('while playing, a refused seek leaves the adapter not playing', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1);
+      playout.play.mockImplementationOnce(() => {
+        throw new Error('refused');
+      });
+      expect(() => adapter.seek(2.5)).toThrow('refused');
+      expect(adapter.isPlaying()).toBe(false);
+    });
+  });
+
+  describe('setPlayEnd', () => {
+    it('moves the end of the play that runs, and does not play again', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.play(1, 3);
+      adapter.setPlayEnd!(5);
+      adapter.setPlayEnd!();
+      expect(playout.setPlayEnd.mock.calls).toEqual([[5], [undefined]]);
+      expect(playout.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing while nothing plays', () => {
+      const adapter = createToneAdapter();
+      const playout = vi.mocked(TonePlayout).mock.results[0].value;
+      adapter.setPlayEnd!(5);
+      adapter.play(1, 3);
+      adapter.pause();
+      adapter.setPlayEnd!(5);
+      expect(playout.setPlayEnd).not.toHaveBeenCalled();
     });
   });
 
@@ -551,9 +666,14 @@ describe('createToneAdapter', () => {
     // companion id for any control to forward to.
     describe('one playout track per track', () => {
       function everyIdTouched(instance: Record<string, ReturnType<typeof vi.fn>>): string[] {
-        return ['getTrack', 'setMute', 'setSolo', 'removeTrack', 'resumeTrackMidPlayback'].flatMap(
-          (method) => instance[method].mock.calls.map((call) => String(call[0]))
-        );
+        return [
+          'getTrack',
+          'setMute',
+          'setSolo',
+          'removeTrack',
+          'takeOutTrack',
+          'resumeTrackMidPlayback',
+        ].flatMap((method) => instance[method].mock.calls.map((call) => String(call[0])));
       }
 
       it.each(['audio', 'midi'] as const)('controls of a %s track address only its id', (kind) => {
@@ -623,7 +743,7 @@ describe('createToneAdapter', () => {
         adapter.updateTrack!('t1', track);
 
         expect(instance.replaceTrackClips).not.toHaveBeenCalled();
-        expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+        expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
         expect(instance.addMidiTrack).toHaveBeenCalledTimes(2);
       });
 
@@ -636,13 +756,203 @@ describe('createToneAdapter', () => {
 
         adapter.updateTrack!('t1', makeTrack('t1', [], 'midi'));
 
-        expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+        expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
         expect(instance.addMidiTrack).toHaveBeenCalledTimes(1);
       });
     });
   });
 
   describe('setLoop', () => {
+    it('a tempo change gives Tone.js the loop where its beats are now', async () => {
+      const adapter = createToneAdapter();
+      const engine = new EditorEngine({ adapter });
+      await engine.init();
+      engine.setTracks([
+        makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
+      ]);
+      engine.setLoopRegion(2, 2.6);
+      engine.setLoopEnabled(true);
+      engine.setTempo(140);
+      const { results } = vi.mocked(TonePlayout).mock;
+      const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+      const [enabled, start, end] = playout.setLoop.mock.lastCall!;
+      expect(enabled).toBe(true);
+      expect(start).toBeCloseTo((2 * 120) / 140, 8);
+      expect(end).toBeCloseTo((2.6 * 120) / 140, 8);
+      expect(engine.getState()).toMatchObject({ loopStart: start, loopEnd: end });
+    });
+
+    it('several tempos: the clips and the loop are given to Tone.js in the seconds of their beats', () => {
+      const arrangement = createArrangement();
+      const engine = new EditorEngine({
+        adapter: createToneAdapter(),
+        arrangement,
+        audioTimebase: 'beats',
+      });
+      arrangement.setTracks([
+        makeTrack('t1', [
+          makeClip({ id: 'c1', startSample: 44100, durationSamples: 4410 }), // beat 2
+          makeClip({ id: 'c2', startSample: 44100 * 4, durationSamples: 4410 }), // beat 8
+        ]),
+      ]);
+      engine.setLoopRegion(1, 4);
+      const time: MusicalTime = {
+        tempos: [
+          { beat: 0, bpm: 120 },
+          { beat: 4, bpm: 60 },
+          { beat: 10, bpm: 90, interpolation: 'linear' },
+        ],
+        meters: [
+          { beat: 0, numerator: 4, denominator: 4 },
+          { beat: 8, numerator: 3, denominator: 4 },
+        ],
+      };
+      arrangement.setMusicalTime(time);
+      const { beatToSeconds } = tempoOf(time);
+      const { results } = vi.mocked(TonePlayout).mock;
+      const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+      const { track, clips } = playout.addTrack.mock.lastCall![0];
+      const starts = clips!.map((clip) => track.startTime + clip.startTime);
+      [1, beatToSeconds(8)].forEach((at, i) => expect(starts[i]).toBeCloseTo(at, 8));
+      const [, start, end] = playout.setLoop.mock.lastCall!;
+      expect(start).toBeCloseTo(1, 8);
+      expect(end).toBeCloseTo(beatToSeconds(8), 8);
+      expect(arrangement.musicalTime).toMatchObject(time);
+      engine.dispose();
+    });
+
+    describe('a note is at the seconds of its beat', () => {
+      const note = (startBeat: number) => ({
+        midi: 60,
+        name: 'C4',
+        startBeat,
+        durationBeats: 0.5,
+        velocity: 1,
+      });
+      /** The two beats of the clip are 1.5 s long either way round: only the notes move. */
+      const tempos = (first: number, then: number): MusicalTime => ({
+        tempos: [
+          { beat: 0, bpm: first },
+          { beat: 1, bpm: then },
+        ],
+        meters: [],
+      });
+      const setup = () => {
+        const adapter = createToneAdapter();
+        const arrangement = createArrangement({ musicalTime: tempos(120, 60) });
+        const engine = new EditorEngine({ adapter, arrangement });
+        const midiNotes = [note(0), note(1)];
+        const clip = createMidiClip({ midiNotes, startBeat: 0, durationBeats: 2 });
+        arrangement.setTracks([{ ...makeTrack('t1', [], 'midi'), clips: [clip] }]);
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        return { adapter, arrangement, engine, playout };
+      };
+      type Subject = ReturnType<typeof setup>;
+      const played = ({ playout }: Subject) =>
+        playout.addMidiTrack.mock.lastCall![0].clips[0].notes.map((n) => [n.start, n.duration]);
+
+      it('also after a tempo change that leaves the clip where it is', () => {
+        const subject = setup();
+        const [clip] = subject.arrangement.getTracks()[0].clips;
+        expect(played(subject)).toEqual([
+          [0, 0.25],
+          [0.5, 0.5],
+        ]);
+        subject.arrangement.setMusicalTime(tempos(60, 120));
+        const [moved] = subject.arrangement.getTracks()[0].clips;
+        expect([moved.start, moved.duration]).toEqual([clip.start, clip.duration]);
+        expect(played(subject)).toEqual([
+          [0, 0.5],
+          [1, 0.25],
+        ]);
+      });
+
+      it('and an export has them there, at the tempo of now', () => {
+        const { adapter, arrangement } = setup();
+        const end = () => {
+          const { clips } = arrangement.getTracks()[0];
+          const track = makeTrack('t1', clips as TrackClip[]);
+          return adapter.prepareMidiRender!(track)!.endTime;
+        };
+        expect(end()).toBe(2); // Beat 1.5 is 1 s, and a synth fades out in 1 s.
+        arrangement.setMusicalTime(tempos(60, 120));
+        expect(end()).toBe(2.25);
+      });
+
+      it('and an adapter the engine has let go of keeps them', () => {
+        const subject = setup();
+        subject.arrangement.setMusicalTime(tempos(60, 120));
+        const before = played(subject);
+        subject.adapter.setMusicalTime!(null);
+        subject.adapter.setTracks([
+          makeTrack('t1', [...(subject.arrangement.getTracks()[0].clips as MidiClip[])]),
+        ]);
+        expect(played(subject)).toEqual(before);
+      });
+
+      it('at 120 bpm for an adapter that is told no tempo', () => {
+        const adapter = createToneAdapter();
+        const clip = makeMidiClip({ id: 'm', startSample: 0, durationSamples: 88200 });
+        adapter.setTracks([makeTrack('t1', [{ ...clip, midiNotes: [note(1)] }])]);
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        expect(playout.addMidiTrack.mock.lastCall![0].clips[0].notes[0].start).toBe(0.5);
+      });
+    });
+
+    it('random tempos: every clip and the loop are where the arrangement has them', () => {
+      let state = 5;
+      const pick = (below: number) => (state = (state * 48271) % 2147483647) % below;
+      for (let run = 0; run < 60; run++) {
+        const arrangement = createArrangement();
+        const engine = new EditorEngine({
+          adapter: createToneAdapter(),
+          arrangement,
+          audioTimebase: 'beats',
+        });
+        const { results } = vi.mocked(TonePlayout).mock;
+        const playout = vi.mocked(results[results.length - 1].value as TonePlayout);
+        const beats = [0, 1 + pick(8), 12 + pick(30)];
+        arrangement.setTracks([
+          makeTrack(
+            't1',
+            beats.map((beat, i) =>
+              makeClip({ id: `c${i}`, startSample: beat * 22050, durationSamples: 441 })
+            )
+          ),
+        ]);
+        engine.setLoopRegion(beats[1] / 2, beats[2] / 2);
+        for (let step = 0; step < 8; step++) {
+          let beat = 0;
+          const tempos = Array.from({ length: 1 + pick(5) }, (_, i) => ({
+            beat: i === 0 ? 0 : (beat += (1 + pick(2000)) / 192),
+            bpm: 40 + pick(200),
+            interpolation: (['step', 'linear', { type: 'curve', slope: 0.3 }] as const)[pick(3)],
+          }));
+          if (pick(3) > 0) arrangement.setMusicalTime({ tempos, meters: [] });
+          else if (pick(2) === 0) engine.setTempo(40 + pick(200), pick(3000) / 192);
+          else {
+            engine.play();
+            engine.pause();
+          }
+          const { beatToSeconds } = tempoOf(arrangement.musicalTime);
+          const at = beats.map(beatToSeconds);
+          const { track, clips } = playout.addTrack.mock.lastCall![0];
+          clips!.forEach((clip, i) =>
+            expect(track.startTime + clip.startTime, `run ${run}, step ${step}`).toBeCloseTo(
+              at[i],
+              7
+            )
+          );
+          const [, start, end] = playout.setLoop.mock.lastCall!;
+          expect(start, `run ${run}, step ${step}`).toBeCloseTo(at[1], 7);
+          expect(end, `run ${run}, step ${step}`).toBeCloseTo(at[2], 7);
+        }
+        engine.dispose();
+      }
+    });
+
     it('delegates to playout.setLoop', () => {
       const adapter = createToneAdapter();
       adapter.setTracks([
@@ -668,7 +978,7 @@ describe('createToneAdapter', () => {
       adapter.setLoop(true, 2.0, 6.0);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
 
       // Incremental update — same playout, loop state persists
       adapter.setTracks([makeTrack('t2', [clip])]);
@@ -691,7 +1001,7 @@ describe('createToneAdapter', () => {
       expect(instance.init).toHaveBeenCalled();
 
       // Incremental update — no new playout, no re-init needed
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Only one TonePlayout instance was ever created
@@ -706,7 +1016,7 @@ describe('createToneAdapter', () => {
       // No init() call
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.getTrackIds.mockReturnValue(['t1']);
+      instance.heldTrackIds.mockReturnValue(['t1']);
       adapter.setTracks([makeTrack('t2', [clip])]);
 
       // Same playout, no re-init
@@ -919,70 +1229,6 @@ describe('createToneAdapter', () => {
     });
   });
 
-  describe('tempo and meter', () => {
-    it('setTempo sets the BPM', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(120);
-      expect(adapter.ticksToSeconds!(192)).toBeCloseTo(0.5);
-    });
-
-    it('setTempo throws when atTick is provided', () => {
-      const adapter = createToneAdapter();
-      expect(() => adapter.setTempo!(140, 960)).toThrow('Multiple tempo changes not supported');
-    });
-
-    it('setMeter does not throw for single meter', () => {
-      const adapter = createToneAdapter();
-      adapter.setMeter!(3, 4);
-    });
-
-    it('setMeter throws when atTick is provided', () => {
-      const adapter = createToneAdapter();
-      expect(() => adapter.setMeter!(6, 8, 960)).toThrow('Multiple meter changes not supported');
-    });
-
-    it('ticksToSeconds converts using current BPM and ppqn', () => {
-      const adapter = createToneAdapter();
-      // Default: 120 BPM, 192 PPQ → 384 ticks = 2 beats = 1s
-      expect(adapter.ticksToSeconds!(384)).toBeCloseTo(1.0);
-    });
-
-    it('secondsToTicks converts using current BPM and ppqn, returning an integer tick', () => {
-      const adapter = createToneAdapter();
-      expect(adapter.secondsToTicks!(1.0)).toBe(384);
-      // 0.0005 s is 0.192 ticks: the integer contract rounds it, as the native adapter does
-      expect(adapter.secondsToTicks!(0.0005)).toBe(0);
-      expect(adapter.secondsToTicks!(0.002)).toBe(1); // 0.768 ticks
-    });
-
-    it('secondsToTicksExact returns the fractional tick position', () => {
-      const adapter = createToneAdapter();
-      // 120 BPM × 192 PPQN = 384 ticks/s → 0.0005 s is 0.192 ticks
-      expect(adapter.secondsToTicksExact!(0.0005)).toBeCloseTo(0.192, 10);
-    });
-
-    it('secondsToTicksExact follows tempo and ppqn changes', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(60);
-      expect(adapter.secondsToTicksExact!(0.0005)).toBeCloseTo(0.096, 10);
-      const fine = createToneAdapter({ ppqn: 960 });
-      expect(fine.secondsToTicksExact!(0.0005)).toBeCloseTo(0.96, 10);
-    });
-
-    it('ticksToSeconds reflects updated BPM', () => {
-      const adapter = createToneAdapter();
-      adapter.setTempo!(60);
-      // At 60 BPM, 192 PPQ: 192 ticks = 1 beat = 1s
-      expect(adapter.ticksToSeconds!(192)).toBeCloseTo(1.0);
-    });
-
-    it('accepts custom ppqn via options', () => {
-      const adapter = createToneAdapter({ ppqn: 960 });
-      // At 120 BPM, 960 PPQ: 960 ticks = 1 beat = 0.5s
-      expect(adapter.ticksToSeconds!(960)).toBeCloseTo(0.5);
-    });
-  });
-
   describe('audioContext', () => {
     it('exposes the global audio context', () => {
       const adapter = createToneAdapter();
@@ -998,23 +1244,78 @@ describe('createToneAdapter', () => {
     });
   });
 
+  describe('output latency', () => {
+    /** The adapter on Tone's context, whose own (raw) context is this. */
+    function adapterOn(raw: object) {
+      const context = { sampleRate: 48000, ...raw } as unknown as AudioContext;
+      vi.mocked(getGlobalAudioContext).mockReturnValue(context);
+      return createToneAdapter();
+    }
+
+    it('reads what the browser says from the context under the wrapper, each time', () => {
+      const under = { outputLatency: 0 };
+      const adapter = adapterOn({ _nativeAudioContext: under });
+      expect(adapter.contextOutputLatency).toBe(0);
+      under.outputLatency = 0.024;
+      expect(adapter.contextOutputLatency).toBe(0.024);
+    });
+
+    it('a context that reports it itself (native mode) is read first', () => {
+      const adapter = adapterOn({
+        outputLatency: 0.03,
+        _nativeAudioContext: { outputLatency: 0.5 },
+      });
+      expect(adapter.contextOutputLatency).toBe(0.03);
+    });
+
+    it.each([
+      ['no context under it', {}],
+      ['a browser that reports none', { _nativeAudioContext: {} }],
+      ['a field that holds something else', { _nativeAudioContext: null }],
+    ])('is 0 with %s', (_name, raw) => {
+      expect(adapterOn(raw).contextOutputLatency).toBe(0);
+    });
+
+    it('keeps what the app gives apart: options, then set and taken away at any time', () => {
+      expect(createToneAdapter().outputLatency).toBeUndefined();
+      expect(createToneAdapter().roundTripLatency).toBeUndefined();
+      const adapter = createToneAdapter({ outputLatency: 0.2, roundTripLatency: 0.25 });
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([0.2, 0.25]);
+      adapter.outputLatency = 0.03;
+      adapter.roundTripLatency = undefined;
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([0.03, undefined]);
+      adapter.outputLatency = undefined;
+      adapter.roundTripLatency = 0.05;
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([undefined, 0.05]);
+    });
+
+    it('null options are none, as in plain JavaScript', () => {
+      const adapter = createToneAdapter(null as unknown as undefined);
+      expect([adapter.outputLatency, adapter.roundTripLatency]).toEqual([undefined, undefined]);
+    });
+
+    it('refuses one that is no latency, naming itself', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const adapter = createToneAdapter({ roundTripLatency: -1 });
+      expect(adapter.roundTripLatency).toBeUndefined();
+      expect(warn.mock.calls).toEqual([
+        [expect.stringContaining('createToneAdapter: roundTripLatency must be')],
+      ]);
+      warn.mockRestore();
+    });
+  });
+
   describe('ppqn', () => {
-    it('defaults to 192', () => {
-      const adapter = createToneAdapter();
-      expect(adapter.ppqn).toBe(192);
-    });
-
-    it('uses custom ppqn from options', () => {
-      const adapter = createToneAdapter({ ppqn: 960 });
-      expect(adapter.ppqn).toBe(960);
-    });
-
-    it('takes 1 and 2^53 - 1, and reads a null ppqn as not given', () => {
-      expect(createToneAdapter({ ppqn: 1 }).ppqn).toBe(1);
-      expect(createToneAdapter({ ppqn: Number.MAX_SAFE_INTEGER }).ppqn).toBe(
-        Number.MAX_SAFE_INTEGER
-      );
-      expect(createToneAdapter({ ppqn: null as unknown as number }).ppqn).toBe(192);
+    it.each([
+      ['is not touched when none is given', undefined, []],
+      ['nor for null', null, []],
+      ['is a given one', 960, [[960]]],
+      ['also 1', 1, [[1]]],
+      ['also 2^53 - 1', Number.MAX_SAFE_INTEGER, [[Number.MAX_SAFE_INTEGER]]],
+    ])('the PPQ of Tone.js %s', (_, ppqn, asked) => {
+      song.countIn.mockClear();
+      createToneAdapter({ ppqn: ppqn as number });
+      expect(song.countIn.mock.calls).toEqual(asked);
     });
 
     // The rule and the error of the native Transport (core's meterProblem): both
@@ -1048,7 +1349,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
       expect(instance.addSoundFontTrack.mock.calls[0][0].soundFontCache).toBe(loadedCache);
       expect(instance.applyInitialSoloState).toHaveBeenCalled();
@@ -1068,8 +1369,8 @@ describe('createToneAdapter', () => {
 
       // Audio track was not removed or re-added
       expect(instance.addTrack).toHaveBeenCalledTimes(1);
-      expect(instance.removeTrack).not.toHaveBeenCalledWith('audio');
-      expect(instance.removeTrack).toHaveBeenCalledWith('midi');
+      expect(instance.takeOutTrack).not.toHaveBeenCalledWith('audio');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('midi');
     });
 
     it('reverts to PolySynth when called with undefined', () => {
@@ -1083,7 +1384,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(undefined);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addMidiTrack).toHaveBeenCalledTimes(1);
     });
 
@@ -1094,13 +1395,13 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
       instance.addSoundFontTrack.mockClear();
       instance.applyInitialSoloState.mockClear();
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
       expect(instance.applyInitialSoloState).not.toHaveBeenCalled();
     });
@@ -1122,7 +1423,7 @@ describe('createToneAdapter', () => {
       (lateCache as unknown as { isLoaded: boolean }).isLoaded = true;
       adapter.setSoundFontCache(lateCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t1');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t1');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
     });
 
@@ -1163,11 +1464,11 @@ describe('createToneAdapter', () => {
       adapter.removeTrack!('t1');
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
     });
 
@@ -1225,7 +1526,7 @@ describe('createToneAdapter', () => {
       );
       expect(swappedIds).toEqual(['m1', 'm2']);
       expect(instance.addTrack).toHaveBeenCalledTimes(1);
-      expect(instance.removeTrack).not.toHaveBeenCalledWith('audio');
+      expect(instance.takeOutTrack).not.toHaveBeenCalledWith('audio');
       expect(instance.applyInitialSoloState).toHaveBeenCalledTimes(1);
     });
 
@@ -1237,13 +1538,13 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockClear();
+      instance.takeOutTrack.mockClear();
       instance.addMidiTrack.mockClear();
       instance.applyInitialSoloState.mockClear();
 
       adapter.setSoundFontCache(unloadedCache);
 
-      expect(instance.removeTrack).not.toHaveBeenCalled();
+      expect(instance.takeOutTrack).not.toHaveBeenCalled();
       expect(instance.addMidiTrack).not.toHaveBeenCalled();
       expect(instance.addSoundFontTrack).not.toHaveBeenCalled();
       expect(instance.applyInitialSoloState).not.toHaveBeenCalled();
@@ -1261,7 +1562,7 @@ describe('createToneAdapter', () => {
       ]);
 
       const instance = (TonePlayout as unknown as ReturnType<typeof vi.fn>).mock.results[0].value;
-      instance.removeTrack.mockImplementationOnce(() => {
+      instance.takeOutTrack.mockImplementationOnce(() => {
         throw new Error('cross-context connect failure');
       });
 
@@ -1308,7 +1609,7 @@ describe('createToneAdapter', () => {
 
       adapter.setSoundFontCache(loadedCache);
 
-      expect(instance.removeTrack).toHaveBeenCalledWith('t2');
+      expect(instance.takeOutTrack).toHaveBeenCalledWith('t2');
       expect(instance.addSoundFontTrack).toHaveBeenCalledTimes(1);
     });
 

@@ -1,7 +1,9 @@
 import './elements/daw-annotation';
 import './elements/daw-annotation-track';
 import './elements/daw-annotation-list';
-import './elements/daw-clip';
+import './elements/daw-audio-clip';
+import './elements/daw-midi-clip';
+import './elements/daw-midi-file';
 import './elements/daw-track';
 import './elements/daw-track-name';
 import './elements/daw-remove-track-button';
@@ -27,15 +29,17 @@ import './elements/daw-keyboard-shortcuts';
 import './elements/daw-spectrogram';
 import './elements/daw-time-display';
 import './elements/daw-time-format';
+import './elements/daw-clip-controls';
 import './elements/daw-player';
 
 export { DawAnnotationElement } from './elements/daw-annotation';
 export { DawAnnotationTrackElement } from './elements/daw-annotation-track';
 export { DawAnnotationListElement } from './elements/daw-annotation-list';
-export { DawClipElement } from './elements/daw-clip';
+export { DawAudioClipElement } from './elements/daw-audio-clip';
+export { DawMidiClipElement } from './elements/daw-midi-clip';
+export { DawMidiFileElement } from './elements/daw-midi-file';
 export { DawTrackElement } from './elements/daw-track';
 export { DawWaveformElement } from './elements/daw-waveform';
-export type { WaveformSegment } from './elements/daw-waveform';
 export { DawPianoRollElement } from './elements/daw-piano-roll';
 export { DawPlayheadElement } from './elements/daw-playhead';
 export { DawTransportElement } from './elements/daw-transport';
@@ -59,6 +63,7 @@ export { DawKeyboardShortcutsElement } from './elements/daw-keyboard-shortcuts';
 export { DawSpectrogramElement } from './elements/daw-spectrogram';
 export { DawTimeDisplayElement } from './elements/daw-time-display';
 export { DawTimeFormatElement } from './elements/daw-time-format';
+export { DawClipControlsElement } from './elements/daw-clip-controls';
 export { DawPlayerElement } from './elements/daw-player';
 
 export { AudioResumeController } from './controllers/audio-resume-controller';
@@ -75,6 +80,8 @@ export type {
   TrackConfig,
   UpdateTrackOptions,
   ClipConfig,
+  AudioClipConfig,
+  MidiClipConfig,
   EditorCallOptions,
 } from './types';
 export type { DawTrackControlStrings } from './elements/track-control-strings';
@@ -89,6 +96,8 @@ export type {
   DawTrackIdDetail,
   DawTrackUpdateDetail,
   DawTrackErrorDetail,
+  DawMidiFileConnectedDetail,
+  DawMidiFileErrorDetail,
   DawFilesLoadErrorDetail,
   DawErrorDetail,
   DawRecordingStartDetail,
@@ -99,6 +108,7 @@ export type {
   DawClipUpdateDetail,
   DawClipIdDetail,
   DawClipErrorDetail,
+  DawClipSelectDetail,
   DawClipMoveDetail,
   DawClipTrimDetail,
   DawClipSplitDetail,

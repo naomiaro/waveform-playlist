@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DEFAULT_FADE_TYPE } from '@waveform-playlist/core';
 import { MediaElementTrack } from '../src/MediaElementTrack';
 
 /**
@@ -55,7 +56,8 @@ function setup(options: {
     currentTime: 100,
     destination: {},
     createMediaElementSource: () => ({ connect: vi.fn(), disconnect: vi.fn() }),
-    createGain: () => gains.shift(),
+    // Later ones take the place of the fade gain: their calls are read with its.
+    createGain: () => gains.shift() ?? { ...mockGain(), gain: fadeGain.gain },
   };
   const track = new MediaElementTrack({
     source: 'test.mp3',
@@ -80,8 +82,8 @@ describe('MediaElementTrack fades', () => {
   it('a play from the start: fade-in now, fade-out against the end of the media', () => {
     const { track, param } = setup({
       duration: 10,
-      fadeIn: { duration: 2 },
-      fadeOut: { duration: 1 },
+      fadeIn: { duration: 2, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' },
     });
     track.play(0);
     expect(param.cancelScheduledValues).toHaveBeenCalledWith(0);
@@ -113,7 +115,7 @@ describe('MediaElementTrack fades', () => {
   });
 
   it('a play from inside the fade-out continues it', () => {
-    const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+    const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
     track.play(9.5);
     expect(param.setValueAtTime.mock.calls).toEqual([[0.25, 100]]);
     expect(param.linearRampToValueAtTime.mock.calls).toEqual([[0, 100.5]]);
@@ -138,8 +140,8 @@ describe('MediaElementTrack fades', () => {
   ])('media whose length is %s: the fade-in plays, there is no fade-out', (_name, duration) => {
     const { track, param } = setup({
       duration,
-      fadeIn: { duration: 2 },
-      fadeOut: { duration: 1 },
+      fadeIn: { duration: 2, type: 'linear' },
+      fadeOut: { duration: 1, type: 'linear' },
     });
     track.play(0);
     expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
@@ -153,8 +155,8 @@ describe('MediaElementTrack fades', () => {
     (offset) => {
       const { track, param } = setup({
         duration: 10,
-        fadeIn: { duration: 2 },
-        fadeOut: { duration: 1 },
+        fadeIn: { duration: 2, type: 'linear' },
+        fadeOut: { duration: 1, type: 'linear' },
       });
       track.play(offset);
       expect(param.setValueAtTime.mock.calls).toEqual([
@@ -168,11 +170,70 @@ describe('MediaElementTrack fades', () => {
     }
   );
 
+  it('an untyped fade plays the default curve (DEFAULT_FADE_TYPE), also from a play inside it', () => {
+    const calls = (type?: typeof DEFAULT_FADE_TYPE) => {
+      const { track, param } = setup({ duration: 10, fadeIn: { duration: 2, type } });
+      track.play(0.5);
+      return param.setValueCurveAtTime.mock.calls;
+    };
+    const untyped = calls();
+    expect(untyped.length).toBe(1);
+    expect(untyped).toEqual(calls(DEFAULT_FADE_TYPE));
+  });
+
   it('no fades: the gain is held at 1', () => {
     const { track, param } = setup({ duration: 10 });
     track.play(3);
     expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
     expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+  });
+
+  it('a fade whose type is not a fade curve type is not played, with a warning (#489)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { track, param } = setup({
+      duration: 10,
+      fadeIn: { duration: 2, type: 'bogus' as never },
+    });
+    track.setFadeOut({ duration: 1, type: 'scurve' as never });
+    track.play(3);
+    expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
+    expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] media element track "Track": fadeIn.type must be one of linear, logarithmic, sCurve, exponential, got the string "bogus" — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.type must be one of linear, logarithmic, sCurve, exponential, got the string "scurve" — the fade is not played',
+    ]);
+    // A valid type, or none, is kept.
+    track.setFadeOut({ duration: 1, type: 'sCurve' });
+    track.setFadeIn({ duration: 2 });
+    warn.mockClear();
+    track.play(0);
+    expect(warn).not.toHaveBeenCalled();
+    expect(param.setValueCurveAtTime).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('a fade whose duration is not a finite number of 0 or more is not played, with a warning (#489)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { track, param } = setup({
+      duration: 10,
+      fadeIn: { duration: Number.NaN, type: 'linear' },
+    });
+    track.setFadeOut({ duration: -1 });
+    track.setFadeOut({ duration: '2' as never });
+    track.play(3);
+    expect(param.setValueAtTime.mock.calls).toEqual([[1, 100]]);
+    expect(param.linearRampToValueAtTime).not.toHaveBeenCalled();
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      '[waveform-playlist] media element track "Track": fadeIn.duration must be a finite number >= 0, got NaN — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration must be a finite number >= 0, got -1 — the fade is not played',
+      '[waveform-playlist] media element track "Track": fadeOut.duration must be a finite number >= 0, got the string "2" — the fade is not played',
+    ]);
+    // A length of 0 is no fade, not a refusal; none given is no fade.
+    warn.mockClear();
+    track.setFadeIn({ duration: 0 });
+    track.setFadeOut(undefined);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   describe('at a playback rate other than 1 (a fade is media seconds)', () => {
@@ -195,8 +256,8 @@ describe('MediaElementTrack fades', () => {
     it('at rate 2 both fades take half as long and the fade-out ends with the media', () => {
       const { track, param } = setupAtRate(2, {
         duration: 10,
-        fadeIn: { duration: 2 },
-        fadeOut: { duration: 2 },
+        fadeIn: { duration: 2, type: 'linear' },
+        fadeOut: { duration: 2, type: 'linear' },
       });
       track.play(0);
       expect(param.setValueAtTime.mock.calls).toEqual([
@@ -212,8 +273,8 @@ describe('MediaElementTrack fades', () => {
     it('at rate 0.5 both fades take twice as long and the fade-out ends with the media', () => {
       const { track, param } = setupAtRate(0.5, {
         duration: 10,
-        fadeIn: { duration: 2 },
-        fadeOut: { duration: 2 },
+        fadeIn: { duration: 2, type: 'linear' },
+        fadeOut: { duration: 2, type: 'linear' },
       });
       track.play(0);
       expect(param.setValueAtTime.mock.calls).toEqual([
@@ -227,7 +288,10 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a play from part-way in counts what is left at the rate', () => {
-      const { track, param } = setupAtRate(2, { duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setupAtRate(2, {
+        duration: 10,
+        fadeOut: { duration: 2, type: 'linear' },
+      });
       track.play(4);
       expect(param.setValueAtTime.mock.calls).toEqual([
         [1, 100],
@@ -237,7 +301,10 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate changed during playback schedules the fades again from where the media is', () => {
-      const { track, param, audioContext } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param, audioContext } = setup({
+        duration: 10,
+        fadeOut: { duration: 2, type: 'linear' },
+      });
       track.play(0);
       clearCalls(param);
       audioContext.currentTime = 103;
@@ -252,7 +319,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate changed while paused schedules nothing; the next play uses it', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       track.play(0);
       track.pause();
       clearCalls(param);
@@ -264,7 +331,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate changed after the media ended schedules nothing', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       track.play(0);
       const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
       element.dispatchEvent(new Event('ended'));
@@ -274,7 +341,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate changed to the one already playing schedules nothing', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       track.play(0);
       clearCalls(param);
       track.setPlaybackRate(1);
@@ -284,8 +351,8 @@ describe('MediaElementTrack fades', () => {
     it('at rate 0 the media does not move: the gain holds the envelope at its position', () => {
       const { track, param, audioContext } = setupAtRate(0, {
         duration: 10,
-        fadeIn: { duration: 2 },
-        fadeOut: { duration: 2 },
+        fadeIn: { duration: 2, type: 'linear' },
+        fadeOut: { duration: 2, type: 'linear' },
       });
       track.play(1);
       expect(param.setValueAtTime.mock.calls).toEqual([[0.5, 100]]);
@@ -307,7 +374,10 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate the page sets on the element during playback is followed (ratechange)', () => {
-      const { track, param, audioContext } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param, audioContext } = setup({
+        duration: 10,
+        fadeOut: { duration: 2, type: 'linear' },
+      });
       track.play(0);
       clearCalls(param);
       audioContext.currentTime = 103;
@@ -320,7 +390,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('after dispose a rate the page sets on the element reaches nothing', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       track.play(0);
       track.dispose();
       clearCalls(param);
@@ -332,7 +402,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a pause the page makes on the element stops the envelope; a rate change then schedules nothing', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       track.play(0);
       const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
       element.paused = true;
@@ -344,7 +414,7 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('the pause event of a pause() that a play() has already followed keeps the new envelope', () => {
-      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param } = setup({ duration: 10, fadeOut: { duration: 2, type: 'linear' } });
       const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
       track.play(0);
       track.pause();
@@ -358,7 +428,10 @@ describe('MediaElementTrack fades', () => {
     });
 
     it('a rate changed to 0 during playback clears the envelope and holds the gain', () => {
-      const { track, param, audioContext } = setup({ duration: 10, fadeOut: { duration: 2 } });
+      const { track, param, audioContext } = setup({
+        duration: 10,
+        fadeOut: { duration: 2, type: 'linear' },
+      });
       track.play(0);
       clearCalls(param);
       audioContext.currentTime = 109;
@@ -372,8 +445,8 @@ describe('MediaElementTrack fades', () => {
     it('at rate 0 a play from the end holds the start of the fade-in (the browser plays from 0)', () => {
       const { track, param } = setupAtRate(0, {
         duration: 10,
-        fadeIn: { duration: 2 },
-        fadeOut: { duration: 2 },
+        fadeIn: { duration: 2, type: 'linear' },
+        fadeOut: { duration: 2, type: 'linear' },
       });
       track.play(10);
       expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
@@ -391,6 +464,111 @@ describe('MediaElementTrack fades', () => {
       expect(time).toBe(100);
       expect(value).toBeCloseTo(0.5, 2);
     });
+  });
+
+  // Firefox: a curve that has begun outlives cancelScheduledValues(), and its
+  // param refuses every other value until the end of it.
+  it.each<[string, (track: MediaElementTrack) => void]>([
+    ['a pause', (track) => track.pause()],
+    ['a stop', (track) => track.stop()],
+    ['a new speed', (track) => track.setPlaybackRate(2)],
+    ['a play from elsewhere', (track) => track.play(1)],
+  ])('%s during a value curve that cannot be cancelled', (_name, act) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const made: ReturnType<typeof stuckGain>[] = [];
+    function stuckGain() {
+      let isInCurve = false;
+      const add = () => {
+        if (isInCurve) throw new DOMException("Can't add events during a curve event");
+      };
+      const node = {
+        targets: [] as unknown[],
+        gain: {
+          get value() {
+            return isInCurve ? 0.5 : 1;
+          },
+          set value(_value: number) {
+            add();
+          },
+          cancelScheduledValues: () => {},
+          setValueAtTime: add,
+          linearRampToValueAtTime: add,
+          exponentialRampToValueAtTime: add,
+          setValueCurveAtTime: () => {
+            add();
+            isInCurve = true;
+          },
+        },
+        connect: (to: unknown) => void node.targets.push(to),
+        disconnect: () => void (node.targets = []),
+      };
+      return node;
+    }
+    let heard: unknown[] = [];
+    const track = new MediaElementTrack({
+      source: 'test.mp3',
+      fadeIn: { duration: 5, type: 'sCurve' },
+      audioContext: {
+        state: 'running',
+        currentTime: 100,
+        destination: {},
+        createMediaElementSource: () => ({
+          connect: (to: unknown) => void (heard = [...heard, to]),
+          disconnect: (from: unknown) => void (heard = heard.filter((node) => node !== from)),
+        }),
+        createGain: () => {
+          const node = stuckGain();
+          made.push(node);
+          return node;
+        },
+      } as unknown as AudioContext,
+    });
+    const element = (track as unknown as { audioElement: MockAudioElement }).audioElement;
+    element.duration = 20;
+    const pause = vi.spyOn(element, 'pause');
+    track.play(0);
+    element.currentTime = 1;
+    act(track);
+    expect(warn).not.toHaveBeenCalled();
+    if (_name === 'a pause' || _name === 'a stop') expect(pause).toHaveBeenCalled();
+    // One way through: the source, the new fade gain, the volume.
+    const volume = made[1];
+    expect(heard).toEqual([made[made.length - 1]]);
+    expect(made.filter((node) => node.targets.includes(volume))).toEqual(heard);
+    warn.mockRestore();
+  });
+
+  it('a seek during a play has the fades of the place it is held to', () => {
+    const { track, param } = setup({ duration: 10, fadeIn: { duration: 2, type: 'linear' } });
+    track.play(5);
+    param.setValueAtTime.mockClear();
+    track.seekTo(-1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0, 100]]);
+    expect(param.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 102);
+  });
+
+  it('a play moved while it waits for the context has the fades of its new place', async () => {
+    const { track, param, audioContext } = setup({
+      duration: 10,
+      fadeIn: { duration: 2, type: 'linear' },
+    });
+    Object.assign(audioContext, { state: 'suspended', resume: () => Promise.resolve() });
+    track.play(0);
+    track.seekTo(1);
+    await Promise.resolve();
+    expect(track.currentTime).toBe(1);
+    expect(param.setValueAtTime.mock.calls).toEqual([[0.5, 100]]);
+  });
+
+  it('a pause with no fade on the gain leaves the audio graph alone', () => {
+    const { track } = setup({ duration: 10, fadeIn: { duration: 2 } });
+    const renew = vi.spyOn(track as unknown as { _renewFadeGain(): void }, '_renewFadeGain');
+    track.play(0);
+    track.pause();
+    expect(renew).toHaveBeenCalledTimes(1);
+    track.pause();
+    track.stop();
+    expect(renew).toHaveBeenCalledTimes(1);
   });
 
   it('a fade the browser refuses does not stop the play', () => {

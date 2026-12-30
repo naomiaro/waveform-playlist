@@ -21,7 +21,15 @@ export interface PixelColumnToFrameParams {
  */
 export function pixelColumnToFrame(params: PixelColumnToFrameParams): number {
   const fileSample = params.clipOffsetSamples + params.pixelX * params.samplesPerPixel;
-  return Math.floor((fileSample - params.fftStartSample) / params.hopSize);
+  return sampleToFrame(fileSample, params);
+}
+
+/** The FFT frame that holds a sample of the audio file. */
+export function sampleToFrame(
+  fileSample: number,
+  { fftStartSample, hopSize }: Pick<PixelColumnToFrameParams, 'fftStartSample' | 'hopSize'>
+): number {
+  return Math.floor((fileSample - fftStartSample) / hopSize);
 }
 
 export interface PixelRowToBinParams {

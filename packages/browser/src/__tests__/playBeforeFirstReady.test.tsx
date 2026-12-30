@@ -281,7 +281,7 @@ describe('Play before the first ready (#812)', () => {
     expect(probe.canPlay).toBe(true);
 
     await act(async () => {
-      await probe.controls.play(1);
+      void probe.controls.play(1);
     });
     expect(probe.isPlaying).toBe(false);
 
@@ -329,7 +329,7 @@ describe('Play before the first ready (#812)', () => {
 
     act(() => probe.controls.seekTo(2));
     expect(probe.currentTime).toBe(2);
-    act(() => probe.editor.setCurrentTime(3));
+    act(() => probe.controls.seekTo(3));
     expect(probe.currentTime).toBe(3);
     act(() => probe.controls.setSelection(1, 1.5));
     expect(probe.selection).toEqual({ selectionStart: 1, selectionEnd: 1.5 });
@@ -340,7 +340,7 @@ describe('Play before the first ready (#812)', () => {
     expect(adapter.count('setTrackVolume')).toBeGreaterThan(0);
 
     act(() => {
-      view.arrangement.moveClip('A', 'a1', 1);
+      view.arrangement.moveClip('a1', 1);
     });
     expect(probe.timeline.tracks[0].clips[0].start).toBe(1);
     act(() => probe.editor.undo());

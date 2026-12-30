@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createSpectrogramWorker, SpectrogramAbortError } from '../src/worker/createSpectrogramWorker';
+import {
+  createReportingWorker,
+  createSpectrogramWorker,
+  SpectrogramAbortError,
+} from '../src/worker/createSpectrogramWorker';
 import type { SpectrogramWorkerApi } from '../src/worker/createSpectrogramWorker';
 
 /** Minimal mock Worker that captures postMessage calls and exposes onmessage. */
@@ -190,14 +194,43 @@ describe('createSpectrogramWorker', () => {
         gainDb: 20,
         rangeDb: 80,
         channelIndex: 0,
+        contextSampleRate: 48000,
+        columnSamples: [new Float64Array([1, 5])],
       });
 
       const msg = mockWorker.messages[0] as { id: string; type: string };
-      expect(msg.type).toBe('render-chunks');
+      expect(msg).toMatchObject({
+        type: 'render-chunks',
+        samplesPerPixel: 1024,
+        contextSampleRate: 48000,
+        columnSamples: [new Float64Array([1, 5])],
+      });
 
       respond(mockWorker.worker, { id: msg.id, type: 'done' });
 
       await expect(promise).resolves.toBeUndefined();
+      expect(msg).not.toHaveProperty('reportsShown');
+    });
+
+    it('for the orchestrator, tells when the browser has the drawing', async () => {
+      const { worker, messages } = mockWorker;
+      const reporting = createReportingWorker(worker);
+      const [first, second] = [vi.fn(), vi.fn()];
+      const params = {} as Parameters<typeof reporting.renderChunks>[0];
+      const drawn = reporting.renderChunks(params, 0, first);
+      const failed = reporting.renderChunks(params, 0, second);
+      const [a, b] = messages.slice(-2) as Array<{ id: string }>;
+      expect(a).toMatchObject({ reportsShown: true });
+      respond(worker, { id: a.id, type: 'done' });
+      respond(worker, { id: b.id, type: 'error', error: 'no' });
+      await drawn;
+      await expect(failed).rejects.toThrow('no');
+      expect(first).not.toHaveBeenCalled();
+      respond(worker, { id: a.id, type: 'shown' });
+      respond(worker, { id: a.id, type: 'shown' });
+      respond(worker, { id: b.id, type: 'shown' });
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
     });
   });
 

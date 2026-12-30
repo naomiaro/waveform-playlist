@@ -22,7 +22,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import '../elements/daw-track';
-import '../elements/daw-clip';
+import '../elements/daw-midi-file';
+import '../elements/daw-audio-clip';
 import '../elements/daw-annotation';
 import '../elements/daw-annotation-track';
 import '../elements/daw-annotation-list';
@@ -51,6 +52,7 @@ beforeAll(async () => {
   document.body.innerHTML =
     '<daw-editor>' +
     '<daw-track name="Drums"></daw-track>' +
+    '<daw-midi-file></daw-midi-file>' +
     '<daw-annotation-track id="sections" height="48">' +
     '<daw-annotation id="intro" start="0" end="1">Intro</daw-annotation>' +
     '</daw-annotation-track>' +
@@ -141,6 +143,16 @@ describe('once <daw-editor> is defined', () => {
 
   it('registers the <daw-track> already inside it', () => {
     expect(editor.tracks.map((t) => t.trackId)).toEqual([track.trackId]);
+  });
+
+  it('loads the <daw-midi-file> already inside it', async () => {
+    const fetched = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetched);
+    const file = editor.querySelector('daw-midi-file')!;
+    const failed = new Promise((resolve) => file.addEventListener('daw-midi-file-error', resolve));
+    file.src = 'http://localhost/song.mid';
+    await failed;
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
 
   it('draws the lane of the <daw-annotation-track> already inside it', async () => {

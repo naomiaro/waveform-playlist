@@ -1,12 +1,12 @@
 // #1034: a clip id is on one track of an arrangement only, so a clip moved to
 // another track leaves its track before it enters the other.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import type { AudioClip } from '@waveform-playlist/core';
+import type { AudioClip, NewMidiClip } from '@waveform-playlist/core';
 import { moveClipToTrack } from '../interactions/clip-rehome';
-import { sampleClip } from './helpers/samples';
+import { sampleClip, sampleMidiClip } from './helpers/samples';
 
 function clip(id: string, startSample: number, extra: Partial<AudioClip> = {}): AudioClip {
   return {
@@ -19,7 +19,11 @@ function clip(id: string, startSample: number, extra: Partial<AudioClip> = {}): 
 const layout = (arrangement: Arrangement) =>
   arrangement.getTracks().map((t) => [t.id, t.clips.map((c) => c.id)]);
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
+
+function midiClip(id: string, startSample: number): NewMidiClip {
+  return { ...sampleMidiClip({ startSample, durationSamples: 48000, midiNotes: NOTES }), id };
+}
 
 describe('moveClipToTrack (#1034)', () => {
   it('moves the clip with its id, never on two tracks, in one undo step', () => {
@@ -66,7 +70,8 @@ describe('moveClipToTrack (#1034)', () => {
       const error = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
 
       expect(error?.message).toBe(
-        '[waveform-playlist] Track "B": clip "m" overlaps clip "b1". Clips on a track cannot overlap.'
+        'clip "m" overlaps clip "b1" on track "B". ' +
+          'Clips on a track cannot overlap: give it a start after the other ends.'
       );
       expect(arrangement.getTracks()).toBe(before);
       expect(arrangement.inTransaction).toBe(inApp);
@@ -85,7 +90,7 @@ describe('moveClipToTrack (#1034)', () => {
             ...createTrack({
               name: 'B',
               kind: 'midi',
-              clips: [clip('n', 96000, { midiNotes: NOTES })],
+              clips: [midiClip('n', 96000)],
             }),
             id: 'B',
           },
@@ -117,14 +122,14 @@ describe('moveClipToTrack (#1034)', () => {
           ...createTrack({
             name: 'B',
             kind: 'midi',
-            clips: [clip('n', 96000, { midiNotes: NOTES })],
+            clips: [midiClip('n', 96000)],
           }),
           id: 'B',
         },
       ],
     });
     arrangement.beginTransaction();
-    arrangement.removeClip('A', 'a2');
+    arrangement.removeClip('a2');
     expect(moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio')).toBeInstanceOf(Error);
     arrangement.commitTransaction();
 
@@ -142,6 +147,77 @@ describe('moveClipToTrack (#1034)', () => {
     expect(layout(arrangement)).toEqual([
       ['A', ['m']],
       ['B', ['n']],
+    ]);
+  });
+
+  it.each([false, true])(
+    'a refusal after the first update: the put-back past a throwing adapter still returns the refusal (#1224; app transaction: %s)',
+    (appTransaction) => {
+      const arrangement = createArrangement({
+        tracks: [
+          { ...createTrack({ name: 'A', clips: [clip('m', 0)] }), id: 'A' },
+          { ...createTrack({ name: 'B', clips: [clip('b1', 96000)] }), id: 'B' },
+        ],
+      });
+      const down = new Error('adapter down');
+      // A listener that throws after the change, as the engine's does when its adapter throws.
+      (arrangement as unknown as { onChange(listener: () => void): void }).onChange(() => {
+        throw down;
+      });
+      const refused = new Error('refused');
+      const real = arrangement.updateTrack.bind(arrangement);
+      let calls = 0;
+      vi.spyOn(arrangement, 'updateTrack').mockImplementation((...args) => {
+        calls += 1;
+        if (calls === 2) throw refused;
+        return real(...args);
+      });
+      if (appTransaction) arrangement.beginTransaction();
+
+      let result: Error | null = null;
+      expect(() => {
+        result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
+      }).not.toThrow();
+
+      expect(result).toBe(refused);
+      if (!appTransaction) {
+        expect(layout(arrangement)).toEqual([
+          ['A', ['m']],
+          ['B', ['b1']],
+        ]);
+      }
+    }
+  );
+
+  it('a refusal after the first update: an adapter that throws only on the put-back does not hide it (#1224)', () => {
+    const arrangement = createArrangement({
+      tracks: [
+        { ...createTrack({ name: 'A', clips: [clip('m', 0)] }), id: 'A' },
+        { ...createTrack({ name: 'B', clips: [clip('b1', 96000)] }), id: 'B' },
+      ],
+    });
+    const down = new Error('adapter down on the put-back');
+    let putBack = false;
+    (arrangement as unknown as { onChange(listener: () => void): void }).onChange(() => {
+      if (putBack) throw down;
+    });
+    const real = arrangement.updateTrack.bind(arrangement);
+    let calls = 0;
+    vi.spyOn(arrangement, 'updateTrack').mockImplementation((...args) => {
+      calls += 1;
+      if (calls === 2) {
+        putBack = true;
+        throw new Error('refused');
+      }
+      return real(...args);
+    });
+
+    const result = moveClipToTrack(arrangement, 'A', 'B', 'm', 'audio');
+
+    expect(result?.message).toBe('refused');
+    expect(layout(arrangement)).toEqual([
+      ['A', ['m']],
+      ['B', ['b1']],
     ]);
   });
 });

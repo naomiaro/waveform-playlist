@@ -7,10 +7,11 @@
 import './jsdom-polyfills'; // must be first
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
+const generate = vi.hoisted(() => vi.fn(() => new Promise(() => {})));
 vi.mock('../workers/peaksWorker', () => ({
   // A worker whose jobs never finish: nothing here is drawn from generated peaks.
   createPeaksWorker: vi.fn(() => ({
-    generate: () => new Promise(() => {}),
+    generate,
     isTerminated: () => false,
     terminate: () => {},
   })),
@@ -34,14 +35,14 @@ import {
   type ArrangementViewOptions,
 } from '../providerInternals/useArrangementView';
 import { placeholdersEnd } from '../utils/placeholderPeaks';
+import { evenTime } from './helpers/evenTime';
 
 const RATE = 48000;
 const OPTIONS: ArrangementViewOptions = {
-  samplesPerPixel: 1024,
-  sampleRate: RATE,
+  axis: evenTime(1024, RATE),
   mono: false,
-  baseScale: 256,
-  placeholderSampleRate: RATE,
+  regeneratePeaks: false,
+  isRateKnown: true,
 };
 
 function clip(id: string, startSeconds: number, seconds = 1): AudioClip {
@@ -80,13 +81,13 @@ function waveformData(seconds: number): WaveformDataObject {
   }) as unknown as WaveformDataObject;
 }
 
-function fakeBuffer(seconds: number): AudioBuffer {
+function fakeBuffer(seconds: number, rate = RATE): AudioBuffer {
   return {
-    sampleRate: RATE,
-    length: seconds * RATE,
+    sampleRate: rate,
+    length: seconds * rate,
     duration: seconds,
     numberOfChannels: 1,
-    getChannelData: () => new Float32Array(seconds * RATE),
+    getChannelData: () => new Float32Array(seconds * rate),
   } as unknown as AudioBuffer;
 }
 
@@ -184,6 +185,40 @@ describe('useArrangementView', () => {
     expect(after.peaksCacheRef.current.clips.get('L')?.clipPeaks).toBe(row[1]);
   });
 
+  it.each([true, false])(
+    'asks the worker for one scale, whatever the rate of the buffer, that of the view known or not (%s)',
+    (isRateKnown) => {
+      generate.mockClear();
+      const arrangement = createArrangement({
+        tracks: [track('A', [{ ...clip('a1', 0, 1), audioBuffer: fakeBuffer(8, 44100) }])],
+      });
+      view(arrangement, { ...OPTIONS, isRateKnown });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(generate).toHaveBeenCalledWith(expect.objectContaining({ scale: 128 }));
+    }
+  );
+
+  it('a loading clip keeps the channels of its peaks file at a zoom the file does not reach', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const stereo = WaveformData.create({
+      version: 2,
+      channels: 2,
+      sample_rate: RATE,
+      samples_per_pixel: 512,
+      bits: 16,
+      length: 100,
+      data: new Array(400).fill(1),
+    }) as unknown as WaveformDataObject;
+    const arrangement = createArrangement({
+      tracks: [track('A', [loading('L', { waveformData: stereo })])],
+    });
+    const channels = (samplesPerPixel: number, mono = false) =>
+      view(arrangement, { ...OPTIONS, axis: evenTime(samplesPerPixel), mono }).result.current
+        .peaksDataArray[0][0].peaks.data.length;
+    expect([channels(512), channels(256)]).toEqual([2, 2]);
+    expect([channels(512, true), channels(256, true)]).toEqual([1, 1]);
+  });
+
   it('`duration` ignores a placeholder that ends later, `placeholdersEnd` of its rows reports it', () => {
     const arrangement = createArrangement({
       tracks: [
@@ -227,7 +262,7 @@ describe('useArrangementView', () => {
     expect([result.current.canUndo, result.current.canRedo]).toEqual([false, false]);
 
     act(() => {
-      arrangement.moveClip('A', 'a1', 1);
+      arrangement.moveClip('a1', 1);
     });
     expect([result.current.canUndo, result.current.canRedo]).toEqual([true, false]);
 
@@ -252,7 +287,7 @@ describe('useArrangementView', () => {
     const rows = result.current.peaksDataArray;
 
     act(() => {
-      arrangement.moveClip('A', 'a1', 1);
+      arrangement.moveClip('a1', 1);
     });
     expect(result.current.tracks).not.toBe(tracks);
     expect(result.current.trackStates).toBe(states);
@@ -267,16 +302,41 @@ describe('useArrangementView', () => {
     expect(result.current.trackStates[1].name).toBe('Bass');
   });
 
+  it('own peaks are not called too coarse for the zoom while the rate is not known', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const own = { ...clip('a1', 0), waveformData: waveformData(1) };
+    const arrangement = createArrangement({ tracks: [track('A', [own])] });
+    const finer = { ...OPTIONS, axis: evenTime(250) };
+    const { rerender } = view(arrangement, { ...finer, isRateKnown: false });
+    expect(warn).not.toHaveBeenCalled();
+    rerender(finer);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a loading clip whose peaks end before the zoom: one warning, when no peaks of its audio are to come', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const waiting = loading('L', { duration: 1, waveformData: waveformData(1) });
+    const arrangement = createArrangement({ tracks: [track('A', [waiting])] });
+    const finer = { ...OPTIONS, axis: evenTime(250) };
+    const { result, rerender } = view(arrangement, { ...finer, regeneratePeaks: true });
+    expect(result.current.peaksDataArray[0][0].peaks.data).toEqual([new Int16Array(0)]);
+    expect(warn).not.toHaveBeenCalled();
+    rerender(finer);
+    expect(warn.mock.calls.map(([text]) => String(text))).toEqual([
+      expect.stringContaining('is blank at zooms finer than 256'),
+    ]);
+  });
+
   it('no placeholder record while the rate is not known; it appears, at the real rate, when it is', () => {
     const arrangement = createArrangement({
       tracks: [track('A', [clip('a1', 0), loading('L', { start: 2, duration: 1 })])],
     });
-    const { result, rerender } = view(arrangement, { ...OPTIONS, placeholderSampleRate: null });
+    const { result, rerender } = view(arrangement, { ...OPTIONS, isRateKnown: false });
     expect(rowIds(result.current.peaksDataArray[0])).toEqual(['a1']);
     expect(placeholdersEnd(result.current.peaksDataArray)).toBe(0);
 
     const realRate = 44100;
-    rerender({ ...OPTIONS, placeholderSampleRate: realRate });
+    rerender({ ...OPTIONS, axis: evenTime(1024, realRate) });
     const row = result.current.peaksDataArray[0];
     expect(rowIds(row)).toEqual(['a1', 'L']);
     expect(row[1].isPlaceholder).toBe(true);

@@ -3,6 +3,7 @@ import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
 import { EditorEngine } from '../EditorEngine';
 import { createArrangement } from '../arrangement';
 import type { PlayoutAdapter } from '../types';
+import { fakeTake } from './helpers/fakeTake';
 import { sampleClip, toSamples } from './helpers/samples';
 import type { SampleClipOptions } from './helpers/samples';
 
@@ -32,7 +33,6 @@ const mockAudioContext = {
 function createMockAdapter(): PlayoutAdapter {
   return {
     audioContext: mockAudioContext,
-    ppqn: 960,
     init: vi.fn().mockResolvedValue(undefined),
     setTracks: vi.fn(),
     play: vi.fn(),
@@ -47,9 +47,7 @@ function createMockAdapter(): PlayoutAdapter {
     setTrackSolo: vi.fn(),
     setTrackPan: vi.fn(),
     setLoop: vi.fn(),
-    setTempo: vi.fn(),
-    ticksToSeconds: vi.fn((tick: number) => (tick * 60) / (960 * 120)),
-    secondsToTicks: vi.fn((seconds: number) => Math.round((seconds * 960 * 120) / 60)),
+    setMusicalTime: vi.fn(),
     dispose: vi.fn(),
   };
 }
@@ -103,7 +101,7 @@ describe('EditorEngine', () => {
       expect(state1.tracks).toBe(state2.tracks);
       expect(state1.tracks[0]).toBe(state2.tracks[0]);
 
-      engine.moveClip('t1', 'c1', 100 / 44100);
+      engine.moveClip('c1', 100 / 44100);
       expect(engine.getState().tracks).not.toBe(state1.tracks);
       expect(toSamples(state1.tracks[0].clips[0].start, 44100)).toBe(0);
       engine.dispose();
@@ -123,7 +121,7 @@ describe('EditorEngine', () => {
         makeTrack('t1', [makeClip({ id: 'c1', startSample: 0, durationSamples: 44100 })]),
       ];
       engine.setTracks(tracks);
-      // setTracks enriches clips with startTick, so stored tracks differ from input
+      // setTracks enriches clips with startBeat, so stored tracks differ from input
       const state = engine.getState();
       expect(state.tracks).toHaveLength(1);
       expect(state.tracks[0].id).toBe('t1');
@@ -152,7 +150,6 @@ describe('EditorEngine', () => {
       const mockSetTracks = vi.fn();
       const adapter = {
         audioContext: mockAudioContext,
-        ppqn: 960,
         init: vi.fn().mockResolvedValue(undefined),
         setTracks: mockSetTracks,
         addTrack: mockAddTrack,
@@ -384,14 +381,14 @@ describe('EditorEngine', () => {
     });
 
     it('moves a clip with collision constraints', () => {
-      engine.moveClip('t1', 'c1', 22050 / 44100);
+      engine.moveClip('c1', 22050 / 44100);
       const clip = engine.getState().tracks[0].clips[0];
       expect(toSamples(clip.start, 44100)).toBe(22050);
       engine.dispose();
     });
 
     it('prevents clip overlap on move', () => {
-      engine.moveClip('t1', 'c1', 100000 / 44100);
+      engine.moveClip('c1', 100000 / 44100);
       const clip = engine.getState().tracks[0].clips[0];
       // c1 (duration 44100) cannot overlap c2 (starts at 88200)
       // max position = 88200 - 44100 = 44100
@@ -400,7 +397,7 @@ describe('EditorEngine', () => {
     });
 
     it('splits a clip', () => {
-      engine.splitClip('t1', 'c1', 22050 / 44100);
+      engine.splitClip('c1', 22050 / 44100);
       const track = engine.getState().tracks[0];
       expect(track.clips).toHaveLength(3);
       expect(track.clips[0].name).toBe('Clip 1 (1)');
@@ -409,14 +406,14 @@ describe('EditorEngine', () => {
     });
 
     it('trims right boundary', () => {
-      engine.trimClip('t1', 'c1', 'right', -22050 / 44100);
+      engine.trimClip('c1', 'right', -22050 / 44100);
       const clip = engine.getState().tracks[0].clips[0];
       expect(toSamples(clip.duration, 44100)).toBe(22050);
       engine.dispose();
     });
 
     it('trims left boundary', () => {
-      engine.trimClip('t1', 'c1', 'left', 11025 / 44100);
+      engine.trimClip('c1', 'left', 11025 / 44100);
       const clip = engine.getState().tracks[0].clips[0];
       expect(toSamples(clip.start, 44100)).toBe(11025);
       expect(toSamples(clip.offset, 44100)).toBe(11025);
@@ -429,7 +426,7 @@ describe('EditorEngine', () => {
       const listener = vi.fn();
       engine.on('statechange', listener);
       listener.mockClear();
-      engine.moveClip('t1', 'c1', -1000 / 44100);
+      engine.moveClip('c1', -1000 / 44100);
       expect(listener).not.toHaveBeenCalled();
       engine.dispose();
     });
@@ -439,23 +436,8 @@ describe('EditorEngine', () => {
       const listener = vi.fn();
       engine.on('statechange', listener);
       listener.mockClear();
-      engine.trimClip('t1', 'c1', 'left', -1000 / 44100);
+      engine.trimClip('c1', 'left', -1000 / 44100);
       expect(listener).not.toHaveBeenCalled();
-      engine.dispose();
-    });
-
-    it('ignores operations on non-existent track without emitting', () => {
-      const listener = vi.fn();
-      engine.on('statechange', listener);
-      listener.mockClear(); // clear from setTracks in beforeEach
-
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      engine.moveClip('nonexistent', 'c1', 1000 / 44100);
-      engine.splitClip('nonexistent', 'c1', 22050 / 44100);
-      engine.trimClip('nonexistent', 'c1', 'left', 1000 / 44100);
-      expect(listener).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledTimes(3);
-      warnSpy.mockRestore();
       engine.dispose();
     });
 
@@ -465,9 +447,9 @@ describe('EditorEngine', () => {
       listener.mockClear();
 
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      engine.moveClip('t1', 'nonexistent', 1000 / 44100);
-      engine.splitClip('t1', 'nonexistent', 22050 / 44100);
-      engine.trimClip('t1', 'nonexistent', 'left', 1000 / 44100);
+      engine.moveClip('nonexistent', 1000 / 44100);
+      engine.splitClip('nonexistent', 22050 / 44100);
+      engine.trimClip('nonexistent', 'left', 1000 / 44100);
       expect(listener).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledTimes(3);
       warnSpy.mockRestore();
@@ -501,13 +483,13 @@ describe('EditorEngine', () => {
       engine.setTracks([makeTrack('t1', [clip])]);
       const versionAfterSet = engine.getState().tracksVersion;
 
-      engine.moveClip('t1', 'c1', 1000 / 44100);
+      engine.moveClip('c1', 1000 / 44100);
       expect(engine.getState().tracksVersion).toBe(versionAfterSet + 1);
 
-      engine.trimClip('t1', 'c1', 'right', -5000 / 44100);
+      engine.trimClip('c1', 'right', -5000 / 44100);
       expect(engine.getState().tracksVersion).toBe(versionAfterSet + 2);
 
-      engine.splitClip('t1', 'c1', engine.getState().tracks[0].clips[0].start + 10000 / 44100);
+      engine.splitClip('c1', engine.getState().tracks[0].clips[0].start + 10000 / 44100);
       expect(engine.getState().tracksVersion).toBe(versionAfterSet + 3);
       engine.dispose();
     });
@@ -551,12 +533,12 @@ describe('EditorEngine', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       // Move constrained to 0 (already at left edge)
-      engine.moveClip('t1', 'c1', -1000 / 44100);
+      engine.moveClip('c1', -1000 / 44100);
       // Trim constrained to 0 (already at left edge)
-      engine.trimClip('t1', 'c1', 'left', -1000 / 44100);
-      // Non-existent track/clip (produces console.warn)
-      engine.moveClip('nope', 'c1', 1000 / 44100);
-      engine.splitClip('t1', 'nope', 22050 / 44100);
+      engine.trimClip('c1', 'left', -1000 / 44100);
+      // Non-existent clip (produces console.warn)
+      engine.moveClip('nope', 1000 / 44100);
+      engine.splitClip('nope', 22050 / 44100);
 
       warnSpy.mockRestore();
       expect(engine.getState().tracksVersion).toBe(version);
@@ -597,7 +579,7 @@ describe('EditorEngine', () => {
       const version = engine.getState().mixerVersion;
 
       engine.addTrack(makeTrack('t2', []));
-      engine.moveClip('t1', 'c1', 1000 / 44100);
+      engine.moveClip('c1', 1000 / 44100);
       engine.setMasterVolume(0.5);
       engine.zoomIn();
       engine.selectTrack('t1');
@@ -633,7 +615,7 @@ describe('EditorEngine', () => {
       const mixerV0 = engine.getState().mixerVersion;
 
       engine.setTrackVolume('t1', 0.4); // mixer
-      engine.moveClip('t1', 'c1', 1000 / 44100); // structural
+      engine.moveClip('c1', 1000 / 44100); // structural
       engine.setTrackPan('t1', -0.2); // mixer
 
       const state = engine.getState();
@@ -700,7 +682,7 @@ describe('EditorEngine', () => {
       engine.dispose();
     });
 
-    it('setTrackRecording reaches the arrangement: the track plays muted, the stored mute stays, no step', () => {
+    it('a take added to the arrangement: its track plays muted, the stored mute stays, no step', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter, arrangement });
@@ -708,7 +690,7 @@ describe('EditorEngine', () => {
       engine.on('statechange', listener);
       const tracksVersion = engine.getState().tracksVersion;
 
-      engine.setTrackRecording('t1', true);
+      const endTake = arrangement.addTake(fakeTake('t1').take);
       expect([...arrangement.recordingTrackIds]).toEqual(['t1']);
       expect(engine.getState().tracks[0].muted).toBe(true);
       expect(arrangement.getMixer().get('t1')?.muted).toBe(false);
@@ -718,7 +700,7 @@ describe('EditorEngine', () => {
       expect(engine.getState().canUndo).toBe(false);
       expect(engine.getState().tracksVersion).toBe(tracksVersion);
 
-      engine.setTrackRecording('t1', false);
+      endTake();
       expect(arrangement.recordingTrackIds.size).toBe(0);
       expect(engine.getState().tracks[0].muted).toBe(false);
       expect(vi.mocked(adapter.setTrackMute).mock.calls).toEqual([
@@ -728,25 +710,25 @@ describe('EditorEngine', () => {
       engine.dispose();
     });
 
-    it("recordingTrackIds is the arrangement's set, read-only, and follows setTrackRecording", () => {
+    it("recordingTrackIds is the arrangement's set, read-only, and follows its takes", () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const engine = new EditorEngine({ adapter: createMockAdapter(), arrangement });
       expect(engine.recordingTrackIds.size).toBe(0);
-      engine.setTrackRecording('t1', true);
+      const endTake = arrangement.addTake(fakeTake('t1').take);
       expect(engine.recordingTrackIds.has('t1')).toBe(true);
       expect(engine.recordingTrackIds).toBe(arrangement.recordingTrackIds);
-      engine.setTrackRecording('t1', false);
+      endTake();
       expect(engine.recordingTrackIds.has('t1')).toBe(false);
       engine.dispose();
     });
 
-    it('a disposed engine: setTrackRecording still changes the arrangement and calls no adapter', () => {
+    it('a disposed engine: a take calls no adapter', () => {
       const arrangement = createArrangement({ tracks: [makeTrack('t1', [])] });
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter, arrangement });
       engine.dispose();
 
-      engine.setTrackRecording('t1', true);
+      arrangement.addTake(fakeTake('t1').take);
       expect([...arrangement.recordingTrackIds]).toEqual(['t1']);
       expect(adapter.setTrackMute).not.toHaveBeenCalled();
     });
@@ -761,7 +743,7 @@ describe('EditorEngine', () => {
       engine.setTracks([makeTrack('t1', [clip1, clip2])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
-      engine.moveClip('t1', 'c1', 22050 / 44100);
+      engine.moveClip('c1', 22050 / 44100);
       expect(adapter.setTracks).toHaveBeenCalledTimes(1);
       const tracks = (adapter.setTracks as ReturnType<typeof vi.fn>).mock.calls[0][0];
       expect(toSamples(tracks[0].clips[0].start, 44100)).toBe(22050);
@@ -775,7 +757,7 @@ describe('EditorEngine', () => {
       engine.setTracks([makeTrack('t1', [clip])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
-      engine.trimClip('t1', 'c1', 'right', -22050 / 44100);
+      engine.trimClip('c1', 'right', -22050 / 44100);
       expect(adapter.setTracks).toHaveBeenCalledTimes(1);
       const tracks = (adapter.setTracks as ReturnType<typeof vi.fn>).mock.calls[0][0];
       expect(toSamples(tracks[0].clips[0].duration, 44100)).toBe(22050);
@@ -789,7 +771,7 @@ describe('EditorEngine', () => {
       engine.setTracks([makeTrack('t1', [clip])]);
       (adapter.setTracks as ReturnType<typeof vi.fn>).mockClear();
 
-      engine.splitClip('t1', 'c1', 22050 / 44100);
+      engine.splitClip('c1', 22050 / 44100);
       expect(adapter.setTracks).toHaveBeenCalledTimes(1);
       const tracks = (adapter.setTracks as ReturnType<typeof vi.fn>).mock.calls[0][0];
       expect(tracks[0].clips).toHaveLength(2);
@@ -816,19 +798,19 @@ describe('EditorEngine', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
       // Zero-delta move (already at left edge, constrained to 0)
-      engine.moveClip('t1', 'c1', -1000 / 44100);
+      engine.moveClip('c1', -1000 / 44100);
       expect(adapter.setTracks).not.toHaveBeenCalled();
 
       // Zero-delta trim (already at left edge)
-      engine.trimClip('t1', 'c1', 'left', -1000 / 44100);
+      engine.trimClip('c1', 'left', -1000 / 44100);
       expect(adapter.setTracks).not.toHaveBeenCalled();
 
-      // Non-existent track
-      engine.moveClip('nope', 'c1', 1000 / 44100);
+      // Non-existent clip for a move
+      engine.moveClip('nope', 1000 / 44100);
       expect(adapter.setTracks).not.toHaveBeenCalled();
 
       // Non-existent clip for split
-      engine.splitClip('t1', 'nope', 22050 / 44100);
+      engine.splitClip('nope', 22050 / 44100);
       expect(adapter.setTracks).not.toHaveBeenCalled();
 
       warnSpy.mockRestore();
@@ -942,7 +924,7 @@ describe('EditorEngine', () => {
 
       // moveClip triggers adapter.setTracks(this._tracks) — verify
       // the tracks carry the updated audio state
-      engine.moveClip('t1', 'c1', 1000 / 44100);
+      engine.moveClip('c1', 1000 / 44100);
 
       const setTracksCalls = (adapter.setTracks as ReturnType<typeof vi.fn>).mock.calls;
       // Last call is from moveClip (first was from setTracks above)
@@ -1626,33 +1608,27 @@ describe('EditorEngine', () => {
   });
 
   describe('tempo management', () => {
-    it('has default bpm of 120 and ppqn of 960', () => {
+    it('has default bpm of 120', () => {
       const engine = new EditorEngine();
       const state = engine.getState();
       expect(state.bpm).toBe(120);
-      expect(state.ppqn).toBe(960);
     });
 
-    it('accepts bpm and ppqn in constructor', () => {
-      const engine = new EditorEngine({ bpm: 140, ppqn: 480 });
+    it('accepts bpm in constructor', () => {
+      const engine = new EditorEngine({ bpm: 140 });
       const state = engine.getState();
       expect(state.bpm).toBe(140);
-      expect(state.ppqn).toBe(480);
     });
 
-    it('setTempo updates bpm and forwards to adapter', () => {
+    it('setTempo updates bpm and tells the adapter (engineTellsAdapter.test.ts has the rest)', () => {
       const adapter = createMockAdapter();
       const engine = new EditorEngine({ adapter });
       engine.setTempo(140);
       expect(engine.getState().bpm).toBe(140);
-      expect(adapter.setTempo).toHaveBeenCalledWith(140, undefined);
-    });
-
-    it('setTempo with atTick forwards to adapter', () => {
-      const adapter = createMockAdapter();
-      const engine = new EditorEngine({ adapter });
-      engine.setTempo(140, 960);
-      expect(adapter.setTempo).toHaveBeenCalledWith(140, 960);
+      expect(adapter.setMusicalTime).toHaveBeenLastCalledWith({
+        tempos: [{ beat: 0, bpm: 140, interpolation: 'step' }],
+        meters: [],
+      });
     });
 
     it('setTempo emits statechange', () => {
@@ -1662,44 +1638,12 @@ describe('EditorEngine', () => {
       engine.setTempo(140);
       expect(listener).toHaveBeenCalledTimes(1);
     });
-
-    it('setTempo keeps prior bpm and emits nothing when the adapter refuses', () => {
-      const adapter = createMockAdapter();
-      adapter.setTempo = vi.fn().mockReturnValue(false); // transport multi-entry guard (#407)
-      const engine = new EditorEngine({ adapter });
-      const listener = vi.fn();
-      engine.on('statechange', listener);
-
-      engine.setTempo(140);
-
-      expect(engine.getState().bpm).toBe(120);
-      expect(listener).not.toHaveBeenCalled();
-    });
-
-    it('setTempo with the same bpm forwards again after an earlier refusal', () => {
-      const adapter = createMockAdapter();
-      adapter.setTempo = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
-      const engine = new EditorEngine({ adapter });
-
-      engine.setTempo(140); // refused — _bpm must NOT stick at 140
-      engine.setTempo(140); // consumer fixed the map (e.g. clearTempos) and retried
-
-      expect(adapter.setTempo).toHaveBeenCalledTimes(2);
-      expect(engine.getState().bpm).toBe(140);
-    });
-
-    it('setTempo treats a void-returning adapter as accepted', () => {
-      const adapter = createMockAdapter(); // setTempo: vi.fn() → returns undefined
-      const engine = new EditorEngine({ adapter });
-      engine.setTempo(140);
-      expect(engine.getState().bpm).toBe(140);
-    });
   });
 
-  describe('startTick enrichment', () => {
-    it('setTracks enriches clips without startTick', () => {
+  describe('startBeat enrichment', () => {
+    it('setTracks enriches clips without startBeat', () => {
       const adapter = createMockAdapter();
-      const engine = new EditorEngine({ adapter, bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ adapter, bpm: 120 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ sampleRate: 48000, id: 'c1', startSample: 24000, durationSamples: 48000 }),
@@ -1707,12 +1651,12 @@ describe('EditorEngine', () => {
       ]);
       const clip = engine.getState().tracks[0].clips[0];
       // Engine _sampleRate is 48000; 24000 / 48000 = 0.5 seconds
-      // 0.5 * 960 * 120 / 60 = 960 ticks
-      expect(clip.startTick).toBe(960);
+      // 0.5 * 120 / 60 = 1 beat
+      expect(clip.startBeat).toBe(1);
     });
 
-    it('setTracks preserves existing startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('setTracks preserves existing startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120, audioTimebase: 'beats' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1720,15 +1664,15 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000,
             durationSamples: 48000,
-            startTick: 500,
+            startBeat: 500 / 960,
           }),
         ]),
       ]);
-      expect(engine.getState().tracks[0].clips[0].startTick).toBe(500);
+      expect(engine.getState().tracks[0].clips[0].startBeat).toBe(500 / 960);
     });
 
-    it('setTempo recomputes start from startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('setTempo recomputes start from startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120, audioTimebase: 'beats' });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -1736,27 +1680,20 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000,
             durationSamples: 48000,
-            startTick: 960,
+            startBeat: 1,
           }),
         ]),
       ]);
-      // At 120 BPM: 960 ticks → 0.5s → 0.5 * 48000 = 24000 samples
+      // At 120 BPM: 1 beat → 0.5s → 0.5 * 48000 = 24000 samples
       expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(24000);
 
       engine.setTempo(60);
-      // At 60 BPM: 960 ticks → 1.0s → 1.0 * 48000 = 48000 samples
+      // At 60 BPM: 1 beat → 1.0s → 1.0 * 48000 = 48000 samples
       expect(toSamples(engine.getState().tracks[0].clips[0].start, 48000)).toBe(48000);
     });
   });
 
-  describe('getCurrentTime (adapter always)', () => {
-    it('reads from adapter even when not playing', () => {
-      const adapter = createMockAdapter();
-      (adapter.getCurrentTime as ReturnType<typeof vi.fn>).mockReturnValue(2.5);
-      const engine = new EditorEngine({ adapter });
-      expect(engine.getCurrentTime()).toBe(2.5);
-    });
-
+  describe('getCurrentTime (restingPosition.test.ts has the rest)', () => {
     it('returns cached time when no adapter', () => {
       const engine = new EditorEngine();
       expect(engine.getCurrentTime()).toBe(0);
@@ -1888,6 +1825,47 @@ describe('EditorEngine', () => {
       warn.mockRestore();
     });
 
+    it.each(['stop', 'statechange'] as const)(
+      'a page that plays again on the %s of a disposal leaves nothing playing on the kept adapter',
+      (event) => {
+        const adapter = createMockAdapter();
+        const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+        engine.play(3);
+        const heard = vi.fn(() => {
+          if (!engine.getState().isPlaying) engine.play(4);
+        });
+        engine.on(event, heard);
+        engine.dispose({ keepAdapter: true });
+        expect(heard).toHaveBeenCalled();
+        const last = (method: 'play' | 'stop') =>
+          Math.max(...vi.mocked(adapter[method]).mock.invocationCallOrder);
+        expect(adapter.play).toHaveBeenCalledTimes(2);
+        expect(last('stop')).toBeGreaterThan(last('play'));
+        expect(engine.getState().isPlaying).toBe(false);
+      }
+    );
+
+    it('a disposed engine sends a kept adapter nothing: the next engine plays on it', async () => {
+      const adapter = createMockAdapter();
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      engine.play(3);
+      engine.dispose({ keepAdapter: true });
+      const methods = Object.values(adapter).filter((value) => vi.isMockFunction(value));
+      methods.forEach((method) => method.mockClear());
+
+      engine.play(4);
+      expect(engine.getState().isPlaying).toBe(false);
+      engine.pause();
+      engine.stop();
+      engine.seek(2);
+      engine.setPlayEnd(5);
+      engine.setLoopRegion(1, 2);
+      engine.setLoopEnabled(true);
+      engine.setMasterVolume(0.5);
+      await engine.init();
+      expect(methods.filter((method) => method.mock.calls.length > 0)).toEqual([]);
+    });
+
     it('an engine disposed while playing is not playing', () => {
       const adapter = createMockAdapter();
       const arrangement = createArrangement();
@@ -1998,6 +1976,70 @@ describe('EditorEngine', () => {
       await Promise.resolve();
       expect(engineB.getState().isPlaying).toBe(false);
     });
+
+    it("says that a 'stop' is the play's own end, and says nothing of one that was asked for", async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      await Promise.resolve();
+      engine.play(0, 1);
+      engine.stop();
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }], []]);
+    });
+
+    it('says one stop, and no end, when stop() is called as the play ends', async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      engine.stop();
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([[]]);
+    });
+
+    it('says no end when the adapter throws on a change of the end', () => {
+      const adapter = {
+        ...createMockAdapter(),
+        setPlayEnd: vi.fn(() => {
+          throw new Error('adapter');
+        }),
+      };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 5);
+      expect(() => engine.setPlayEnd(2)).toThrow('adapter');
+      expect(listener.mock.calls).toEqual([[]]);
+    });
+
+    it('goes on with a play that a listener starts when it hears the end', async () => {
+      const adapter = { ...createMockAdapter(), onPlaybackEnded: vi.fn() };
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn(() => engine.play(3, 4));
+      engine.on('stop', listener);
+      engine.play(0, 1);
+      vi.mocked(adapter.onPlaybackEnded).mock.calls[0][0]();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }]]);
+      expect(engine.getState()).toMatchObject({ isPlaying: true, currentTime: 3 });
+    });
+
+    it("says so also when setPlayEnd puts the end where the play already is, without the adapter's help", () => {
+      const adapter = createMockAdapter();
+      const engine = new EditorEngine({ adapter, sampleRate: 48000 });
+      const listener = vi.fn();
+      engine.on('stop', listener);
+      engine.play(0, 5);
+      vi.mocked(adapter.getCurrentTime).mockReturnValue(3);
+      engine.setPlayEnd(2);
+      expect(listener.mock.calls).toEqual([[{ atEnd: true }]]);
+    });
   });
 
   describe('split ids (#848)', () => {
@@ -2008,7 +2050,7 @@ describe('EditorEngine', () => {
           makeClip({ sampleRate: 48000, id: 'c1', startSample: 0, durationSamples: 48000 }),
         ]),
       ]);
-      engine.splitClip('t1', 'c1', 24000 / 48000);
+      engine.splitClip('c1', 24000 / 48000);
       const clips = engine.getState().tracks[0].clips;
       expect(
         clips.map((c) => [c.id === 'c1', toSamples(c.start, 48000), toSamples(c.duration, 48000)])
@@ -2024,12 +2066,12 @@ describe('EditorEngine', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // startTick propagation through clip mutations
+  // startBeat propagation through clip mutations
   // ---------------------------------------------------------------------------
 
-  describe('startTick propagation', () => {
+  describe('startBeat propagation', () => {
     function setupWithTick() {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120 });
       engine.setTracks([
         makeTrack('t1', [
           makeClip({
@@ -2037,7 +2079,7 @@ describe('EditorEngine', () => {
             id: 'c1',
             startSample: 24000, // 0.5s at 48kHz
             durationSamples: 48000, // 1.0s
-            startTick: 960,
+            startBeat: 1,
           }),
         ]),
       ]);
@@ -2045,97 +2087,97 @@ describe('EditorEngine', () => {
     }
 
     function setupWithoutTick() {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+      const engine = new EditorEngine({ bpm: 120 });
       const clip = makeClip({
         sampleRate: 48000,
         id: 'c1',
         startSample: 24000,
         durationSamples: 48000,
       });
-      // Remove startTick that setTracks would add
+      // Remove startBeat that setTracks would add
       engine.setTracks([makeTrack('t1', [clip])]);
       return engine;
     }
 
     // --- moveClip ---
 
-    it('moveClip recomputes startTick when present', () => {
+    it('moveClip recomputes startBeat when present', () => {
       const engine = setupWithTick();
-      engine.moveClip('t1', 'c1', 24000 / 48000); // move +0.5s = +960 ticks
+      engine.moveClip('c1', 24000 / 48000); // move +0.5s = +1 beat
       const clip = engine.getState().tracks[0].clips[0];
-      // new startSample = 24000 + 24000 = 48000 → 1.0s → 1920 ticks
+      // new startSample = 24000 + 24000 = 48000 → 1.0s → 2 beats
       expect(toSamples(clip.start, 48000)).toBe(48000);
-      expect(clip.startTick).toBe(1920);
+      expect(clip.startBeat).toBe(2);
     });
 
-    it('moveClip leaves startTick undefined when not present', () => {
+    it('moveClip leaves startBeat undefined when not present', () => {
       const engine = setupWithoutTick();
-      // startTick was enriched by setTracks, so get the enriched value
-      const before = engine.getState().tracks[0].clips[0].startTick;
-      engine.moveClip('t1', 'c1', 24000 / 48000);
-      const after = engine.getState().tracks[0].clips[0].startTick;
-      // startTick should be recomputed (was enriched by setTracks)
+      // startBeat was enriched by setTracks, so get the enriched value
+      const before = engine.getState().tracks[0].clips[0].startBeat;
+      engine.moveClip('c1', 24000 / 48000);
+      const after = engine.getState().tracks[0].clips[0].startBeat;
+      // startBeat should be recomputed (was enriched by setTracks)
       expect(after).toBeDefined();
       expect(after).not.toBe(before);
     });
 
     // --- splitClip ---
 
-    it('splitClip enriches both halves with startTick', () => {
+    it('splitClip enriches both halves with startBeat', () => {
       const engine = setupWithTick();
       // Split at sample 36000 (0.75s, midpoint of clip)
-      engine.splitClip('t1', 'c1', 36000 / 48000);
+      engine.splitClip('c1', 36000 / 48000);
       const clips = engine.getState().tracks[0].clips;
       expect(clips).toHaveLength(2);
-      // Left half: startSample = 24000 → startTick = 960
-      expect(clips[0].startTick).toBe(960);
-      // Right half: startSample = 36000 → 0.75s → 1440 ticks
+      // Left half: startSample = 24000 → startBeat = 960
+      expect(clips[0].startBeat).toBe(1);
+      // Right half: startSample = 36000 → 0.75s → 1.5 beats
       expect(toSamples(clips[1].start, 48000)).toBe(36000);
-      expect(clips[1].startTick).toBe(1440);
+      expect(clips[1].startBeat).toBe(1.5);
     });
 
-    it('splitClip does not add startTick when original lacks it', () => {
+    it('splitClip does not add startBeat when original lacks it', () => {
       const engine = setupWithoutTick();
-      // The clip was enriched by setTracks, so it has startTick.
+      // The clip was enriched by setTracks, so it has startBeat.
       // This test verifies the split propagates it.
-      engine.splitClip('t1', 'c1', 36000 / 48000);
+      engine.splitClip('c1', 36000 / 48000);
       const clips = engine.getState().tracks[0].clips;
       expect(clips).toHaveLength(2);
-      expect(clips[0].startTick).toBeDefined();
-      expect(clips[1].startTick).toBeDefined();
+      expect(clips[0].startBeat).toBeDefined();
+      expect(clips[1].startBeat).toBeDefined();
     });
 
     // --- trimClip ---
 
-    it('left trim recomputes startTick', () => {
+    it('left trim recomputes startBeat', () => {
       const engine = setupWithTick();
-      engine.trimClip('t1', 'c1', 'left', 12000 / 48000); // trim 0.25s from left
+      engine.trimClip('c1', 'left', 12000 / 48000); // trim 0.25s from left
       const clip = engine.getState().tracks[0].clips[0];
-      // new startSample = 24000 + 12000 = 36000 → 0.75s → 1440 ticks
+      // new startSample = 24000 + 12000 = 36000 → 0.75s → 1.5 beats
       expect(toSamples(clip.start, 48000)).toBe(36000);
-      expect(clip.startTick).toBe(1440);
+      expect(clip.startBeat).toBe(1.5);
     });
 
-    it('right trim does not change startTick', () => {
+    it('right trim does not change startBeat', () => {
       const engine = setupWithTick();
-      engine.trimClip('t1', 'c1', 'right', -12000 / 48000); // shorten by 0.25s
+      engine.trimClip('c1', 'right', -12000 / 48000); // shorten by 0.25s
       const clip = engine.getState().tracks[0].clips[0];
       expect(toSamples(clip.start, 48000)).toBe(24000); // unchanged
-      expect(clip.startTick).toBe(960); // unchanged
+      expect(clip.startBeat).toBe(1); // unchanged
     });
 
     // --- setTempo ---
 
-    it('setTempo does not modify clips without startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('setTempo does not modify clips without startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120 });
       // Bypass setTracks enrichment by directly setting _tracks
-      // (simulating a legacy clip that somehow has no startTick)
+      // (simulating a legacy clip that somehow has no startBeat)
       engine.setTracks([
         makeTrack('t1', [
           makeClip({ sampleRate: 48000, id: 'c1', startSample: 24000, durationSamples: 48000 }),
         ]),
       ]);
-      // setTracks always enriches with startTick, so this test just verifies
+      // setTracks always enriches with startBeat, so this test just verifies
       // that setTempo doesn't crash and the bpm updates correctly.
       engine.setTempo(60);
       expect(engine.getState().bpm).toBe(60);
@@ -2143,8 +2185,8 @@ describe('EditorEngine', () => {
 
     // --- addTrack enrichment ---
 
-    it('addTrack enriches clips with startTick', () => {
-      const engine = new EditorEngine({ bpm: 120, ppqn: 960 });
+    it('addTrack enriches clips with startBeat', () => {
+      const engine = new EditorEngine({ bpm: 120 });
       engine.setTracks([]);
       engine.addTrack(
         makeTrack('t1', [
@@ -2152,8 +2194,8 @@ describe('EditorEngine', () => {
         ])
       );
       const clip = engine.getState().tracks[0].clips[0];
-      // 24000 / 48000 = 0.5s → 960 ticks at 120 BPM
-      expect(clip.startTick).toBe(960);
+      // 24000 / 48000 = 0.5s → 1 beat at 120 BPM
+      expect(clip.startBeat).toBe(1);
     });
 
     // --- setTempo validation: arrangementIndexAndTick.test.ts, "setTempo throws for a bpm" ---

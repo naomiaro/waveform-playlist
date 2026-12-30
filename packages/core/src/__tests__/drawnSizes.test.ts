@@ -16,13 +16,15 @@ import {
   drawnPixels,
   isValidBarGap,
   isValidBarWidth,
+  DEFAULT_CLIP_HEADER_HEIGHT,
 } from '../drawnSizes';
 import { numberUnder } from '../htmlNumbers';
 import * as core from '../index';
 
 describe('the defaults both editors draw with', () => {
-  it('are 80, 1, 0, 32, 30, 200 and a 1 px playhead', () => {
-    expect(DEFAULT_WAVE_HEIGHT).toBe(80);
+  it('are 100, 24, 1, 0, 32, 30, 200 and a 1 px playhead', () => {
+    expect(DEFAULT_WAVE_HEIGHT).toBe(100);
+    expect(DEFAULT_CLIP_HEADER_HEIGHT).toBe(24);
     expect(DEFAULT_BAR_WIDTH).toBe(1);
     expect(DEFAULT_BAR_GAP).toBe(0);
     expect(DEFAULT_ANNOTATION_LANE_HEIGHT).toBe(32);

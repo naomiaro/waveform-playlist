@@ -16,7 +16,7 @@ vi.mock('@dawcore/wam', () => ({ ensureWamHost, createWamInstance, createWamTran
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
 });
 
 const PLUGIN_URL = 'https://plugins.example.com/reverb/index.js';
@@ -79,11 +79,10 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     transport,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),

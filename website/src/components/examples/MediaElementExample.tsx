@@ -27,13 +27,13 @@ import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 // Audio files with pre-computed peaks
 const AUDIO_CONFIGS = [
   {
-    source: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/08_Bass.opus'),
-    peaksSrc: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/08_Bass.dat'),
+    source: sitePath('/media/audio/AlbertKader_Ubiquitous/08_Bass.opus'),
+    peaksSrc: sitePath('/media/audio/AlbertKader_Ubiquitous/08_Bass.dat'),
     name: 'Bass',
   },
   {
-    source: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/01_Kick.opus'),
-    peaksSrc: sitePath('/storybook/media/audio/AlbertKader_Ubiquitous/01_Kick.dat'),
+    source: sitePath('/media/audio/AlbertKader_Ubiquitous/01_Kick.opus'),
+    peaksSrc: sitePath('/media/audio/AlbertKader_Ubiquitous/01_Kick.dat'),
     name: 'Kick',
   },
 ];
@@ -47,7 +47,7 @@ const Section = styled.div`
   margin-bottom: 2rem;
 `;
 
-const SectionLabel = styled.h3`
+const SectionLabel = styled.h2.attrs({ className: 'heading-as-h3' })`
   margin-bottom: 0.5rem;
   font-size: 1rem;
   color: var(--ifm-font-color-secondary, #666);
@@ -79,7 +79,7 @@ const Button = styled.button<{ $active?: boolean }>`
     ? 'var(--ifm-color-primary, #3578e5)'
     : 'var(--ifm-background-color, white)'};
   color: ${props => props.$active
-    ? 'white'
+    ? 'var(--wfpl-on-primary, #0a0a0f)'
     : 'var(--ifm-font-color-base, #333)'};
   cursor: pointer;
   font-size: 1rem;
@@ -298,7 +298,7 @@ export function MediaElementExample() {
   if (error) {
     return (
       <Container>
-        <div style={{ padding: '2rem', color: 'red' }}>
+        <div style={{ padding: '2rem', color: 'var(--wfpl-danger-text, #af272b)' }}>
           Error: {error}
         </div>
       </Container>
@@ -337,11 +337,13 @@ export function MediaElementExample() {
                   </SpeedButton>
                 </ControlGroup>
               </Controls>
-              <MediaElementWaveformRoot>
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Default playhead">
+                <MediaElementWaveformRoot>
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}
@@ -355,12 +357,14 @@ export function MediaElementExample() {
               theme={{ ...theme, playheadColor: '#00bcd4' }}
             >
               <PlaybackControls />
-              <MediaElementWaveformRoot>
-                <WaveformTimescale />
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Custom playhead">
+                <MediaElementWaveformRoot>
+                  <WaveformTimescale />
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead renderPlayhead={PlayheadWithMarker} />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}
@@ -376,11 +380,13 @@ export function MediaElementExample() {
             >
               <EffectWiring />
               <PlaybackControls />
-              <MediaElementWaveformRoot>
-                <WaveformTracks />
-                <WaveformSelection />
-                <WaveformPlayhead />
-              </MediaElementWaveformRoot>
+              <WaveformViewOptions timelineLabel="Tone.js effect">
+                <MediaElementWaveformRoot>
+                  <WaveformTracks />
+                  <WaveformSelection />
+                  <WaveformPlayhead />
+                </MediaElementWaveformRoot>
+              </WaveformViewOptions>
             </MediaElementProvider>
           </Section>
         )}

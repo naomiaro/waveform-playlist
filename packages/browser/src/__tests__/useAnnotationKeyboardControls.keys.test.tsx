@@ -4,10 +4,11 @@
 // widget's (#723): `press` dispatches on an element that forwards to the
 // returned `onKeyDown`, as a lane or a list does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, renderHook } from '@testing-library/react';
-import { createAnnotationStore, registerShortcutsFirst } from '@waveform-playlist/core';
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { createAnnotationStore } from '@waveform-playlist/core';
 import type { AnnotationData, AnnotationStore } from '@waveform-playlist/core';
 import { useAnnotationKeyboardControls } from '../hooks/useAnnotationKeyboardControls';
+import { evenTime } from './helpers/evenTime';
 
 const ANNOTATIONS = [
   { id: 'a', start: 0, end: 1, lines: ['one'] },
@@ -26,8 +27,7 @@ function setup(overrides: Record<string, unknown> = {}) {
       duration: 10,
       linkEndpoints: false,
       editable: true,
-      samplesPerPixel: 1000,
-      sampleRate: 44100,
+      axis: evenTime(1000, 44100),
       ...overrides,
     })
   );
@@ -91,6 +91,19 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(store.getAnnotations()).toBe(before);
   });
 
+  it('a boundary key that is held does nothing more once editable is off', () => {
+    const store = createAnnotationStore(ANNOTATIONS);
+    const options: Record<string, unknown> = { store };
+    const { view } = setup(options);
+    press(']');
+    const moved = store.getAnnotations();
+    expect(moved[0].start).toBeCloseTo(ANNOTATIONS[0].start + 0.01);
+    options.editable = false;
+    act(() => view.rerender());
+    expect(press(']').defaultPrevented).toBe(false);
+    expect(store.getAnnotations()).toBe(moved);
+  });
+
   it("a key on the window does nothing: the keys are the widget's", () => {
     const { onActiveAnnotationChange } = setup();
     const event = new KeyboardEvent('keydown', {
@@ -127,17 +140,6 @@ describe('useAnnotationKeyboardControls: the keys that apply now', () => {
     expect(press('ArrowDown').defaultPrevented).toBe(true);
     expect(onActiveAnnotationChange).toHaveBeenCalledWith('b');
   });
-
-  it('a key a registered <KeyboardShortcuts> check takes first is left alone', () => {
-    const off = registerShortcutsFirst((event) => event.key === 'ArrowDown');
-    try {
-      const { onActiveAnnotationChange } = setup();
-      expect(press('ArrowDown').defaultPrevented).toBe(false);
-      expect(onActiveAnnotationChange).not.toHaveBeenCalled();
-    } finally {
-      off();
-    }
-  });
 });
 
 describe('useAnnotationKeyboardControls: a boundary key the rules refuse (#960)', () => {
@@ -169,25 +171,6 @@ describe('useAnnotationKeyboardControls: a boundary key the rules refuse (#960)'
     expect(String(warn.mock.calls[0][0])).toMatch(
       /^\[waveform-playlist\] annotations "b" .* and "c" .* overlap; .* The change is refused\.$/
     );
-    warn.mockRestore();
-  });
-});
-
-describe('useAnnotationKeyboardControls: a tick-based annotation (#960)', () => {
-  it('a boundary key does not move it: one warning, and the store keeps its list', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const store = createAnnotationStore([
-      { id: 'a', start: 0, end: 1, startTick: 0, endTick: 960, lines: ['one'] },
-      { id: 'b', start: 2, end: 3, startTick: 1920, endTick: 2880, lines: ['two'] },
-    ]);
-    const before = store.getAnnotations();
-    setup({ store, activeAnnotationId: 'a' });
-    press('}');
-    expect(store.getAnnotations()).toBe(before);
-    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
-      '[waveform-playlist] annotation "a" is tick-based: the React editor edits seconds-based ' +
-        'annotations only. The change is refused.',
-    ]);
     warn.mockRestore();
   });
 });

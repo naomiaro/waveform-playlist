@@ -160,6 +160,15 @@ export class Clock {
     this._seekToPosition(whole, whole / this._sampleRate);
   }
 
+  /** Moves the position by `seconds` and keeps the anchor. A seekTo() while
+   *  running anchors to the context's clock of now, which may have moved on
+   *  since the caller read the position; this places the timeline exactly. */
+  shift(seconds: number): void {
+    assertFinite('shift', seconds);
+    this._seekFrames += seconds * this._sampleRate;
+    this._seekSeconds += seconds;
+  }
+
   /**
    * Convert transport time to AudioContext.currentTime space, for
    * AudioBufferSourceNode.start(when). Anchor-based in both states: while

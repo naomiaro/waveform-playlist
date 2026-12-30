@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
 // `<WaveformGrid />`: a marker of the tracks part that draws the timeline grid
-// under the rows. The grid is drawn in time mode always, in beats mode only
-// with a tempo, and never under `MediaElementProvider` (its one clip fills the
+// under the rows. The grid is drawn in time mode and in beats mode, and never
+// under `MediaElementProvider` (its one clip fills the
 // row). While it is drawn the rows are transparent so the lines show, and the
 // selected row takes `gridSelectedTrackBackground`. The empty tracks area is
 // `<WaveformViewOptions emptyTracksHeight>` tall, grid or not.
@@ -13,7 +13,8 @@ import { render, act, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import WaveformData from 'waveform-data';
 import type { MediaElementPlayout } from '@waveform-playlist/media-element-playout';
-import type { WaveformDataObject, ClipTrack, AudioClip } from '@waveform-playlist/core';
+import type { WaveformDataObject, ClipTrack, AudioClip, MidiClip } from '@waveform-playlist/core';
+import { DEFAULT_WAVE_HEIGHT } from '@waveform-playlist/core';
 import type { PlayoutAdapter } from '@waveform-playlist/engine';
 
 const seen = vi.hoisted(() => ({
@@ -42,7 +43,11 @@ vi.mock('@waveform-playlist/ui-components', async (importOriginal) => {
   };
 });
 
-import { BeatsAndBarsProvider, defaultTheme } from '@waveform-playlist/ui-components';
+import {
+  BeatsAndBarsProvider,
+  defaultTheme,
+  type WaveformTheme,
+} from '@waveform-playlist/ui-components';
 import { TestProvider } from './helpers/arrangementProvider';
 import { resetPartWarnings } from '../components/partWarnings';
 import type { WaveformRecordingState } from '../components/visualizationLayout';
@@ -109,9 +114,8 @@ function midiTrack(id: string): ClipTrack {
     duration: 1,
     offset: 0,
     sourceDuration: 1,
-    gain: 1,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-  } as AudioClip;
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
+  } satisfies MidiClip;
   return {
     id,
     kind: 'midi',
@@ -134,7 +138,6 @@ function createFakeAdapter() {
       state: 'running',
       outputLatency: 0,
     } as unknown as AudioContext,
-    ppqn: 960,
     async init() {},
     setTracks() {},
     addTrack() {},
@@ -166,14 +169,21 @@ const ProviderProbe: React.FC = () => {
 
 async function mountMultitrack(
   tree: () => React.ReactElement,
-  tracks: readonly ClipTrack[] = TRACKS
+  tracks: readonly ClipTrack[] = TRACKS,
+  theme?: Partial<WaveformTheme>
 ) {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const adapter = createFakeAdapter();
   const createAdapter = () => adapter as unknown as PlayoutAdapter;
   const ui = () => (
-    <TestProvider tracks={tracks} sampleRate={SAMPLE_RATE} createAdapter={createAdapter} mono>
+    <TestProvider
+      tracks={tracks}
+      sampleRate={SAMPLE_RATE}
+      createAdapter={createAdapter}
+      theme={theme}
+      mono
+    >
       <ProviderProbe />
       {tree()}
     </TestProvider>
@@ -323,20 +333,6 @@ describe('<WaveformGrid />', () => {
     expect(last.durationMs).toBeGreaterThan(0);
   });
 
-  it('draws no grid in beats mode without a tempo, and rows keep their background', async () => {
-    await mountMultitrack(() => (
-      <BeatsAndBarsProvider bpm={0} timeSignature={[4, 4]} scaleMode="beats">
-        <WaveformRoot>
-          <WaveformTracks>
-            <WaveformGrid />
-          </WaveformTracks>
-        </WaveformRoot>
-      </BeatsAndBarsProvider>
-    ));
-    expect(grid()).toBeNull();
-    expect(rowBackground('t1')).toBe(computed('#ffffff'));
-  });
-
   it('rows are transparent only while the grid is drawn', async () => {
     // An audio row, a spectrogram row and a MIDI row.
     const tracks = [
@@ -410,6 +406,43 @@ describe('<WaveformGrid />', () => {
     expect(clipBackground('t2')).toBe(selectedClip);
   });
 
+  // #1191: the row beside a selected MIDI clip looks like the clip.
+  it.each([
+    ['the default theme', undefined],
+    [
+      'a theme with the keys undefined',
+      { pianoRollSelectedBackgroundColor: undefined, gridSelectedTrackBackground: undefined },
+    ],
+    ['a theme with the key empty', { pianoRollSelectedBackgroundColor: '' }],
+  ])(
+    "a selected MIDI row takes the selected piano roll's background, and so does its clip over the grid (%s)",
+    async (_name, theme) => {
+      const selected = computed(defaultTheme.pianoRollSelectedBackgroundColor!);
+      const unselected = computed(defaultTheme.pianoRollBackgroundColor);
+      const view = (withGrid: boolean) => () => (
+        <WaveformRoot>
+          <WaveformTracks>{withGrid ? <WaveformGrid /> : null}</WaveformTracks>
+        </WaveformRoot>
+      );
+      /** The clip's own background layer, under its notes. */
+      const rollBackground = () => {
+        const notes = document.querySelector('[data-track-id="m1"] [data-piano-roll]')!;
+        const layer = notes.parentElement!.previousElementSibling as HTMLElement;
+        return layer.style.background;
+      };
+      await mountMultitrack(view(false), TRACKS, theme);
+      expect([rowBackground('m1'), rollBackground()]).toEqual([unselected, unselected]);
+      await act(async () => controls!.setSelectedTrackId('m1'));
+      expect([rowBackground('m1'), rollBackground()]).toEqual([selected, selected]);
+      cleanup();
+
+      await mountMultitrack(view(true), TRACKS, theme);
+      await act(async () => controls!.setSelectedTrackId('m1'));
+      expect(rowBackground('m1')).toBe(computed(defaultTheme.gridSelectedTrackBackground!));
+      expect(clipBackground('m1')).toBe(selected);
+    }
+  );
+
   it("the live take's clip box is solid over the grid, and unset without it", async () => {
     // One snapshot object: a new one per call would re-render without end.
     const snapshot = { duration: 2, peaks: [new Int16Array(2000).fill(100)] };
@@ -451,7 +484,7 @@ describe('<WaveformGrid />', () => {
   it('switching scaleMode redraws the grid and keeps the rows transparent', async () => {
     let scaleMode: 'beats' | 'temporal' = 'beats';
     const { rerender } = await mountMultitrack(() => (
-      <BeatsAndBarsProvider bpm={120} timeSignature={[4, 4]} scaleMode={scaleMode}>
+      <BeatsAndBarsProvider scaleMode={scaleMode}>
         <WaveformRoot>
           <WaveformTracks>
             <WaveformGrid />
@@ -578,8 +611,8 @@ describe('<WaveformGrid />', () => {
 
     it('a view with tracks is as tall as its rows', async () => {
       await mountMultitrack(emptyView({ emptyTracksHeight: 120 }));
-      // Three rows of one 80 px channel each.
-      expect(tracksLayout().style.height).toBe('240px');
+      // Three rows of one channel each.
+      expect(tracksLayout().style.height).toBe(`${3 * DEFAULT_WAVE_HEIGHT}px`);
     });
   });
 

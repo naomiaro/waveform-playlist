@@ -46,6 +46,7 @@ import {
   useTrackReorderPreview,
   useLoop,
   useSelectedTrackId,
+  useSelectedClipId,
   useUndoRedo,
   useTrack, // inside <WaveformTrackControls> only
   useTrackReorderHandle, // inside <WaveformTrackControls> only
@@ -53,12 +54,11 @@ import {
   useCreateArrangement,
   useArrangementTracks,
   useArrangementSources,
+  useMusicalTime,
   // Drag & drop
   useClipDragHandlers,
   // Clip editing
   useClipSplitting,
-  // Recording session (with @waveform-playlist/recording)
-  useRecordingSession,
 } from '@waveform-playlist/browser/web-audio';
 
 // MediaElementProvider only
@@ -99,17 +99,19 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 | Hook                                              | Returns                                                                                                                     | The component re-renders on                                                                                                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `canPlay`                                                                                                      | play, pause, stop, the first ready                                                                                                                                                      |
-| [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a seek, a pause, a stop, a selection whose start moves                                                                                                                                  |
+| [`useIsPlaying()`](#useisplaying)                 | `isPlaying`, `isStarting`, `canPlay`                                                                                        | play, a play that starts to wait, pause, stop, the first ready                                                                                                                          |
+| [`useCurrentTime()`](#usecurrenttime)             | `currentTime`                                                                                                               | a play, a seek, a pause, a stop, a selection whose start moves                                                                                                                          |
 | [`useSelection()`](#useselection)                 | `selectionStart`, `selectionEnd`                                                                                            | every pointer move of a selection drag                                                                                                                                                  |
 | [`useActiveAnnotation()`](#useactiveannotation)   | `activeAnnotationId`, `playingAnnotationId`                                                                                 | every annotation boundary during playback; a change of the selected annotation                                                                                                          |
 | [`useAnnotations()`](#useannotations)             | `annotations`                                                                                                               | an annotation edit                                                                                                                                                                      |
 | [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                  | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content |
-| [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop; under `MediaElementProvider` also a track whose waveform data has another sample rate                                                                     |
+| [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop                                                                                                                                                            |
 | [`usePlaybackRefs()`](#useplaybackrefs)           | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback`                                       | never                                                                                                                                                                                   |
 | [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
 | [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
 | [`useZoom()`](#usezoom)                           | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                | a zoom                                                                                                                                                                                  |
+| [`useTimelineAxis()`](#usetimelineaxis)           | `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                            | a zoom; a tempo change                                                                                                                                                                  |
+| [`useAnnounce()`](#useannounce)                   | a function that says a message to a screen reader                                                                           | never                                                                                                                                                                                   |
 
 **`WebAudioProvider` only:**
 
@@ -124,7 +126,8 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | every drag-over of a track reorder                                                                                                                    |
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
-| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit                                                                                                                                         |
+| [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
+| [`useUndoRedo()`](#useundoredo)                       | `canUndo`, `canRedo`                                                                                      | after an edit, and when playback or a take begins or ends while the next step brings back another tempo                                               |
 
 **`MediaElementProvider` only:**
 
@@ -163,7 +166,7 @@ The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap
 import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
 
 const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = useWaveformViewInfo();
-// also: sampleRate, samplesPerPixel, timeScaleHeight
+// also: axis (useTimelineAxis() of the provider), timeScaleHeight
 ```
 
 Outside a root `useWaveformViewInfo()` returns its defaults, not the options of a `<WaveformViewOptions>` above.
@@ -189,11 +192,57 @@ The zoom level. The value changes on a zoom. Under `MediaElementProvider` the le
 function useZoom(): ZoomContextValue;
 
 interface ZoomContextValue {
-  samplesPerPixel: number;
+  samplesPerPixel: number; // with even bars (timelineAxis={beatsAxis}), the zoom at 120 bpm
   canZoomIn: boolean;
   canZoomOut: boolean;
 }
 ```
+
+To turn a time into a pixel, use `useTimelineAxis()` and not this number.
+
+### useTimelineAxis
+
+Where times and beats are drawn. The four functions do not round.
+
+```typescript
+function useTimelineAxis(): TimelineAxis; // from @waveform-playlist/core
+
+interface TimelineAxis {
+  readonly pixelAtSeconds: (seconds: number) => number;
+  readonly secondsAtPixel: (pixel: number) => number;
+  readonly pixelAtBeat: (beat: number) => number; // a beat is a quarter note from 0
+  readonly beatAtPixel: (pixel: number) => number;
+  /** 'seconds' when time is evenly spaced, 'beats' when bars are. */
+  readonly timebase: 'seconds' | 'beats';
+  readonly sampleRate: number;
+  readonly samplesPerPixel: number;
+  // clipBox and clipSegments: see the LLM reference
+}
+```
+
+```tsx
+const { pixelAtSeconds, pixelAtBeat } = useTimelineAxis();
+<div style={{ position: 'absolute', left: pixelAtSeconds(12.5) }} />; // at 12.5 s
+<div style={{ position: 'absolute', left: pixelAtBeat(16) }} />; // at bar 5 in 4/4
+```
+
+What it spaces evenly is the provider's prop `timelineAxis` ([Even Time or Even Bars](/docs/react/guides/beats-and-bars#even-time-or-even-bars)). The object changes with the zoom, the tempos of the song and that prop. The parts and modifiers of a view of your own take it whole, as their prop or option `axis`.
+
+### useAnnounce
+
+Either provider. Returns a function that says a message to a screen reader through the provider's live regions. Its identity never changes.
+
+```typescript
+function useAnnounce(): (message: string, options?: { assertive?: boolean }) => void;
+```
+
+```tsx
+const announce = useAnnounce();
+announce('Mix saved');
+announce('The mix could not be saved', { assertive: true }); // interrupts: for failures only
+```
+
+What the provider announces by itself, and how to change those texts: [Screen Reader Announcements](/docs/react/guides/screen-readers).
 
 ### useTimeline
 
@@ -227,6 +276,7 @@ interface TimelineContextValue {
 
 - **One entry per track.** `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track of the arrangement, also while its audio loads.
 - **Clips: by id, not by position.** A clip still loading is not in `tracks[i].clips`; when it has a `duration` or `waveformData` its placeholder record is in `peaksDataArray[i]`, so the two arrays of a row do not line up. Look a record up by `clipId`.
+- **A MIDI clip's record** has `midiNotes` and `pixelAtBeat(beat)`: the pixel of the clip, from its left edge, for a beat of its notes, at the song's tempos and the current zoom. A piano roll of your own passes both to `SmartChannel` or `PianoRollChannel` (`@waveform-playlist/ui-components`), or places the notes with core's `placeNotes(midiNotes, { pixelAtBeat, clipWidth })`. It is the same function until the clip, the tempo or the zoom changes.
 - **Do not write to them.** A track whose clips are all loaded is the arrangement's own object (frozen outside production builds); a track that holds a clip still loading is a copy without it. Change tracks through the arrangement.
 - **`duration`** counts loaded audio only. The view is drawn wide enough for a placeholder that ends later.
 - **`isReady`** is false until the first time an engine is attached and no source of the arrangement is pending (a failed source counts as settled); from then on it is false only while a later engine is being built (a new `createAdapter` function, which `useToneAdapter` makes when its `effects` change, or a `zoomLevels` change), whatever is still loading then. `play()` does nothing until the first `true`. See [Loading Audio](/docs/react/guides/loading-audio#ready).
@@ -261,7 +311,7 @@ interface TrackState {
 const anySolo = trackStates.some((s) => s.soloed);
 ```
 
-The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id. A track keeps its mute, solo, volume and pan for as long as its id is in the arrangement: when other tracks are removed, when tracks are added in front of it, and when it is reordered. A mixer change is an undo step, so an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track (`setRecordingActive`, `useRecordingSession`), its `muted` is true: the take plays the track muted, while `arrangement.getMixer()` holds the track's own mute. A track that enters with an id the arrangement has no mix for starts from its own `muted`, `soloed`, `volume` and `pan` fields; after that those fields are only the values it entered with, and the current ones are here. The `name` follows the track's `name`.
+The values are the arrangement's mix (`arrangement.getMixer()`), kept by track id. A track keeps its mute, solo, volume and pan for as long as its id is in the arrangement: when other tracks are removed, when tracks are added in front of it, and when it is reordered. A mixer change is an undo step, so an undo or a redo brings back the values of the state it returns to. While a take is recorded onto a track (`arrangement.takes`), its `muted` is true: the take plays the track muted, while `arrangement.getMixer()` holds the track's own mute. A track that enters with an id the arrangement has no mix for starts from its own `muted`, `soloed`, `volume` and `pan` fields; after that those fields are only the values it entered with, and the current ones are here. The `name` follows the track's `name`.
 
 The array keeps its identity while no entry changed (a trim or another clip edit gives new `tracks` and the same `trackStates`), and a change to one track replaces the object of that track only.
 
@@ -318,7 +368,9 @@ The options are provider state. Each starts from its field of the provider's `an
 
 ### useLoop
 
-`WebAudioProvider` only. The loop region, which is separate from the selection. The value changes on a loop change.
+`WebAudioProvider` only. The loop region, in seconds, which is separate from the selection. The value changes on a loop change.
+
+The loop stays on its beats: a tempo change (`arrangement.setMusicalTime()` or `playoutRef.current.setTempo(140)`) moves `loopStart` and `loopEnd`, as it moves MIDI clips, the clips of tracks with `timebase: 'beats'`, the selection and the cursor. The tempo changes only while nothing plays or records; otherwise both calls throw. A loop set on the engine itself is not followed; use `setLoopRegion` of `useEditorControls()`.
 
 ```typescript
 function useLoop(): LoopContextValue;
@@ -338,13 +390,25 @@ interface LoopContextValue {
 function useSelectedTrackId(): SelectedTrackIdContextValue;
 
 interface SelectedTrackIdContextValue {
-  selectedTrackId: string | null;
+  selectedTrackId: TrackId | null;
+}
+```
+
+### useSelectedClipId
+
+`WebAudioProvider` only. The selected clip, always a clip of the selected track: the one the clip panel edits ([Editing Clips](/docs/react/guides/editing-clips)). The value changes when another clip is selected. Select one with `useEditorControls().setSelectedClipId`.
+
+```typescript
+function useSelectedClipId(): SelectedClipIdContextValue;
+
+interface SelectedClipIdContextValue {
+  selectedClipId: ClipId | null;
 }
 ```
 
 ### useUndoRedo
 
-`WebAudioProvider` only. Whether undo and redo are available. The value changes after an edit.
+`WebAudioProvider` only. Whether undo and redo do something now. The value changes after an edit, and when playback or a take begins or ends while the next step brings back another tempo. A step that brings back another tempo (a MIDI file that set the song's) is made only while nothing plays or records: until then `canUndo` or `canRedo` is `false`, and the call does nothing. Both are the arrangement's history, with or without an engine playing it; `<daw-editor>`'s `canUndo` / `canRedo` are the same (#1243).
 
 ```typescript
 function useUndoRedo(): UndoRedoContextValue;
@@ -357,13 +421,18 @@ interface UndoRedoContextValue {
 
 ### useIsPlaying
 
-Whether playback is running, and whether a press of Play would play (`canPlay`). The value changes on play, pause and stop, and once at the first ready.
+Whether playback is running (`isPlaying`), whether a play was asked for and still waits (`isStarting`), and whether a press of Play would play (`canPlay`). The value changes on play, pause and stop, when a play starts to wait, and once at the first ready.
+
+The first play of a page waits for the browser's audio context; a play can also wait for a new engine or for the media player. While it waits, `isStarting` is true, `isPlaying` stays what it was, the cursor is already at the play's start, and `pause()`, `stop()`, Space and Escape cancel it. Test `isPlaying || isStarting` where a control must treat a waiting play as playback, as the built-in buttons do.
 
 ```typescript
 function useIsPlaying(): IsPlayingContextValue;
 
 interface IsPlayingContextValue {
+  /** There is sound, or there was when a play that waits took its place. */
   isPlaying: boolean;
+  /** A play was asked for and waits: for the audio context, a new engine or the media player. pause() and stop() cancel it. */
+  isStarting: boolean;
   /** A press of Play would play: false under WebAudioProvider until the first ready (#1203); always true under MediaElementProvider. */
   canPlay: boolean;
 }
@@ -400,17 +469,21 @@ interface FrameData {
   /** engine.getAudibleTime() while playing, raw time when resting. Use for any DOM
    *  positioning that should match the audible output. */
   readonly visualTime: number;
-  readonly sampleRate: number;
-  readonly samplesPerPixel: number;
+  /** Where that time is drawn: axis.pixelAtSeconds(visualTime). */
+  readonly axis: TimelineAxis;
 }
 
 function usePlaybackRefs(): PlaybackRefsContextValue;
 
 interface PlaybackRefsContextValue {
-  /** The playback position, in seconds. Advances during playback. */
+  /**
+   * The playback position, in seconds: the one to give to `play()` and `seekTo()`.
+   * Advances during playback. The Tone.js adapter schedules ahead, so there it is
+   * about 0.1 s plus the output latency in front of the sound: show `visualTimeRef`.
+   */
   currentTimeRef: RefObject<number>;
   /**
-   * The position to DRAW. Under the WebAudio provider it is the audible
+   * The position to show: a playhead, a time readout. Under the WebAudio provider it is the audible
    * position (the raw time less output latency and lookahead while playing);
    * under the MediaElement provider it is `currentTimeRef` itself, because a
    * media element reports the audible position.
@@ -427,7 +500,7 @@ The engine's refs and clock functions (`playoutRef`, `getPlaybackTime` and the o
 
 #### Example
 
-Use `registerFrameCallback` rather than your own `requestAnimationFrame` loop — it shares the provider's single rAF, runs only while playing, and hands you a fresh `FrameData` so closure values can't go stale during zoom changes.
+Use `registerFrameCallback` rather than your own `requestAnimationFrame` loop — it shares the provider's single rAF, runs only while playing, and hands you a fresh `FrameData` so closure values can't go stale during zoom changes. A callback may call `pause()`, `stop()`, `play()`, `seekTo()` or `setSelection()` itself, for example to stop at a marker.
 
 ```tsx
 function AnimatedPlayhead() {
@@ -435,9 +508,9 @@ function AnimatedPlayhead() {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    registerFrameCallback('playhead', ({ visualTime, sampleRate, samplesPerPixel }) => {
+    registerFrameCallback('playhead', ({ visualTime, axis }) => {
       if (!ref.current) return;
-      const pixels = (visualTime * sampleRate) / samplesPerPixel;
+      const pixels = axis.pixelAtSeconds(visualTime);
       ref.current.style.transform = `translateX(${pixels}px)`;
     });
     return () => unregisterFrameCallback('playhead');
@@ -451,7 +524,7 @@ For static positioning when playback is stopped (initial render, after pause/see
 
 ### useEngineRefs
 
-`WebAudioProvider` only. Refs and functions of the multitrack engine. Like `usePlaybackRefs()`, the value never changes, so calling this hook never re-renders the component. `playoutRef.current` is `null` until the engine is first built and during a rebuild: read it in an event handler, or in an effect that depends on `isReady` from `useTimeline()`. The provider owns the selection, the loop, the zoom, the selected track and the master volume and gives them to the engine: change them with the setters of `usePlaybackControls()` and `useEditorControls()`. A call on the engine for one of them (`playoutRef.current.setSelection(…)`, `.zoomIn()`) is not followed by the view.
+`WebAudioProvider` only. Refs and functions of the multitrack engine. Like `usePlaybackRefs()`, the value never changes, so calling this hook never re-renders the component. `playoutRef.current` is `null` until the engine is first built and during a rebuild: read it in an event handler, or in an effect that depends on `isReady` from `useTimeline()`. The provider owns the selection, the loop, the zoom, the selected track and the master volume and gives them to the engine: change them with the setters of `usePlaybackControls()` and `useEditorControls()`. A call on the engine for one of them (`playoutRef.current.setSelection(…)`, `.zoomIn()`) is not followed by the view. The engine's own `play()`, `pause()` and `stop()` are followed: `isPlaying`, the cursor and the next Play are as after the provider's. The provider's `play()` initialises the engine; before a first `play()` of your own, `await playoutRef.current.init()` (the Tone.js engine throws without it).
 
 ```typescript
 function useEngineRefs(): EngineRefsContextValue;
@@ -468,7 +541,8 @@ interface EngineRefsContextValue {
   /** Returns the current adapter scheduler lookahead (Tone ~0.1s, native 0). Use this
    *  for any audible-latency calculation that must match the playhead. */
   getLookAhead: () => number;
-  /** Returns the adapter AudioContext's output latency in seconds. */
+  /** Returns the engine's output latency in seconds: the value you gave the adapter, else
+   *  the browser's. `adapter.audioContext.outputLatency` is undefined with Tone.js. */
   getOutputLatency: () => number;
   /** The engine, from @waveform-playlist/engine. `current` is null until the
    *  first build and during a rebuild. */
@@ -527,19 +601,21 @@ An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack edito
 
 ```typescript
 function useCreateArrangement(
-  init?: () => readonly ArrangementTrack[],
+  init?: () => readonly NewTrack[], // from core: a MIDI clip's times may be missing
   options?: UseCreateArrangementOptions
 ): Arrangement;
 
 interface UseCreateArrangementOptions {
+  musicalTime?: MusicalTime; // the first tempos and time signatures (from core). Default: 120 bpm, 4/4
   loadSource?: LoadSource; // how a clip's source is fetched and decoded
+  loadMidiSource?: LoadMidiSource; // how a MIDI file a clip names becomes notes: loadMidiSource of @dawcore/midi
   undoLimit?: number; // how many undo steps the arrangement keeps (default 100)
   sourceTimeout?: number; // ms; the total time one load may take. Default: no limit (Infinity)
   sourceStallTimeout?: number; // ms; how long a load may receive no data. Default 30000; Infinity: no limit
 }
 ```
 
-Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `loadSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
+Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `loadMidiSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
 import {
@@ -565,7 +641,9 @@ function Editor() {
 }
 ```
 
-An initializer that throws (a track of the wrong kind, a clip still loading on a MIDI track, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+An initializer that throws (a track whose clips are not of its kind, a duplicate track id, two clips with one id on a track, clips on a track that overlap) throws out of the render, so it lands in the nearest error boundary above the component that calls the hook, not in a provider's `onError`. Under StrictMode the initializer runs twice and one result is kept.
+
+A MIDI track may name a file in a clip, `{ kind: 'midi', id, src, midiTrack }`, when the options have `loadMidiSource`: see [Clips That Name a MIDI File](/docs/react/guides/midi#clips-that-name-a-midi-file).
 
 Creating an arrangement fetches nothing. A loading clip's source is fetched and decoded once a decode context is attached: `WebAudioProvider` attaches its adapter's `AudioContext` when its first adapter exists, and takes it away again when it unmounts.
 
@@ -604,6 +682,23 @@ function useArrangementTracks(arrangement: Arrangement): readonly ArrangementTra
 ```
 
 Returns `arrangement.getTracks()`, loading clips included (narrow a clip with `isLoadingClip` from `@waveform-playlist/core`). `useTimeline().tracks` is the same tracks without the clips still loading. The component re-renders when the tracks change, not when the mix changes (a volume, mute, solo or pan). Do not write to what it returns. The argument is required, so the hook also works above the provider.
+
+### useMusicalTime
+
+```typescript
+function useMusicalTime(arrangement: Arrangement): MusicalTime;
+```
+
+Returns `arrangement.musicalTime`: every tempo and time signature of the song, with or without tracks in it. It is the same object until one of them changes (`arrangement.setMusicalTime()`, a MIDI file that brings its own, an undo of either), so an edit of the tracks does not re-render the component. An empty list is 120 bpm or 4/4. Do not write to what it returns. The argument is required, so the hook also works above the provider.
+
+```tsx
+import { useArrangement, useMusicalTime } from '@waveform-playlist/browser/web-audio';
+
+function TempoReadout() {
+  const { tempos } = useMusicalTime(useArrangement());
+  return <span>{tempos[0]?.bpm ?? 120} bpm</span>;
+}
+```
 
 ### useArrangementSources
 
@@ -656,7 +751,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and write nothing back; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 
@@ -667,7 +762,8 @@ function useCreateAnnotationStore(
 ): AnnotationStore;
 
 interface AnnotationStoreOptions {
-  /** Returns the list to store: `next` to accept, `current` to refuse, another list to adjust. */
+  /** Returns the list to store: `next` to accept, `current` to refuse, another list to adjust.
+   *  An adjusted list with the same content as `current` changes nothing and tells nobody. */
   beforeChange?: (
     next: readonly AnnotationData[],
     current: readonly AnnotationData[]
@@ -675,7 +771,7 @@ interface AnnotationStoreOptions {
 }
 ```
 
-Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, a time below 0 or at 2^22 seconds and past, two annotations with one id, two that overlap, one ending before it starts, or a list that mixes tick-based and seconds-based annotations; see [What a List Must Be](../guides/annotations.md#what-a-list-must-be)) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
+Makes one store per component instance and returns the same one on every render. `init` is read on the first render only. An initializer whose list the store refuses (an annotation without finite numeric `start` and `end`, a time below 0 or at 2^22 seconds and past, two annotations with one id, two that overlap, one ending before it starts, or a list that mixes beat-based and seconds-based annotations; see [What a List Must Be](../guides/annotations.md#what-a-list-must-be)) throws out of the render, to the nearest error boundary above the component that calls the hook. Under StrictMode the initializer runs twice and one result is kept.
 
 `options.beforeChange` is followed: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. It is not called for the initial list.
 
@@ -761,7 +857,7 @@ function SelectionReadout() {
   return (
     <span>
       {selectionStart.toFixed(2)}s to {selectionEnd.toFixed(2)}s{' '}
-      <button onClick={() => setSelection(0, 0)}>Clear</button>
+      <button onClick={() => setSelection(selectionStart, selectionStart)}>Clear</button>
     </span>
   );
 }
@@ -773,7 +869,7 @@ Available under either provider.
 
 ## useCurrentTime
 
-Where the cursor rests, in seconds: the position playback starts from. It changes on a seek (`seekTo`; under `WebAudioProvider` also `setCurrentTime`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `currentTimeRef` or register a frame callback, both from `usePlaybackRefs()`.
+Where the cursor rests, in seconds: the position playback starts from. It changes on a play (to where it starts), a seek (`seekTo`), a pause, a stop (including playback that ends by itself: the end of a range, and under `MediaElementProvider` the end of the audio) and a selection whose start moves. It does **not** advance during playback; for a live position read `visualTimeRef` (to show it) or `currentTimeRef` (to act on it), or register a frame callback, all from `usePlaybackRefs()`.
 
 It has its own context so that a component reading `isPlaying` (`useIsPlaying()`) or a ref (`usePlaybackRefs()`) is not re-rendered by every seek, nor by every pointer move of a selection drag to the left.
 
@@ -830,24 +926,24 @@ interface ActiveAnnotationContextValue {
   activeAnnotationId: string | null;
   /**
    * The annotation the playhead is in while playing (`start <= time < end`),
-   * `null` in a gap. Kept on pause, `null` once playback stops. Read-only:
-   * playback is its only writer.
+   * `null` in a gap. On pause it follows the cursor, `null` once playback
+   * stops. Read-only: the provider is its only writer.
    */
   playingAnnotationId: string | null;
 }
 ```
 
-|                                                                                                                                          | `activeAnnotationId` (the selection)                                                                                                                          | `playingAnnotationId`                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Written by                                                                                                                               | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | playback only; there is no setter                              |
-| During playback                                                                                                                          | does not change                                                                                                                                               | follows the playhead: the annotation it is in, `null` in a gap |
-| Pause                                                                                                                                    | kept                                                                                                                                                          | kept                                                           |
-| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept                                                                                                                                                          | `null`                                                         |
-| `seekTo`, `setSelection`                                                                                                                 | kept                                                                                                                                                          | follows the playhead while playing                             |
-| New audio under `MediaElementProvider` (another `source` or `waveformData`)                                                              | `null`                                                                                                                                                        | `null`                                                         |
-| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store)                                   | `null`                                                                                                                                                        | not changed                                                    |
-| The store's `rename(from, to)` of the selected annotation                                                                                | the new id                                                                                                                                                    | not changed                                                    |
-| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders                                                 | not changed (a warning in development)                                                                                                                        | not changed                                                    |
+| Aspect                                                                                                                                   | `activeAnnotationId` (the selection)                                                                                                                          | `playingAnnotationId`                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Written by                                                                                                                               | a click on a box or a list row (`playAnnotation`), the keys of a focused annotation box or list row, `setActiveAnnotationId(id)` from `usePlaybackControls()` | the provider only; there is no setter                                                 |
+| During playback                                                                                                                          | does not change                                                                                                                                               | follows the playhead: the annotation it is in, `null` in a gap                        |
+| Pause                                                                                                                                    | kept                                                                                                                                                          | the annotation the cursor is in, `null` in a gap                                      |
+| Stop, a play that reaches its own end (a play with a length, a play of an annotation), the end of the audio under `MediaElementProvider` | kept                                                                                                                                                          | `null`                                                                                |
+| `seekTo`, `setSelection`                                                                                                                 | kept                                                                                                                                                          | follows the playhead while playing and the cursor while paused; stopped, stays `null` |
+| New audio under `MediaElementProvider` (another `source` or `waveformData`)                                                              | `null`                                                                                                                                                        | `null`                                                                                |
+| The selected annotation leaves the store (removed, its id changed by `set` or `update`, another store)                                   | `null`                                                                                                                                                        | worked out again: on the next frame, or at once while paused                          |
+| The store's `rename(from, to)` of the selected annotation                                                                                | the new id                                                                                                                                                    | worked out again: on the next frame, or at once while paused                          |
+| `setActiveAnnotationId(id)` with an id the store does not hold when the provider renders                                                 | not changed (a warning in development)                                                                                                                        | not changed                                                                           |
 
 The built-in boxes and list rows draw both: the selected look for the selected annotation, a lighter look for the playing one when it is not the selected one, and `aria-current="true"` on the playing one. See [Styling](../guides/annotations.md#styling-annotations) for the theme keys.
 
@@ -869,7 +965,7 @@ Available under either provider.
 
 ## usePlaybackControls
 
-The actions both providers have. The value changes only when the provider is given another `annotationStore`, and under `MediaElementProvider` also when the sample rate of the track's waveform data changes, so calling this hook does not re-render the component otherwise.
+The actions both providers have. The value changes only when the provider is given another `annotationStore`, so calling this hook does not re-render the component otherwise.
 
 ### Signature
 
@@ -890,27 +986,41 @@ interface PlaybackControlsContextValue {
    * the audio too (the timeline has no end); under MediaElementProvider it
    * stops at the end of the audio. A start that is not a finite number, or a
    * `playDuration` that leaves the end NaN, plays nothing.
+   * While a take runs (`useIntegratedRecording`) this is how an overdub's
+   * playback starts: from the cursor or not at all, and a second one does
+   * nothing.
+   * The promise resolves when no play waits any more: it has started, was
+   * cancelled or was refused, or the provider is unmounted or hidden. A play
+   * that takes its place is waited for too. It never rejects: see
+   * `onPlayRefused`.
    */
   play: (startTime?: number, playDuration?: number) => Promise<void>;
+  /**
+   * Pauses playback. A take cannot be paused: while one runs this ends and
+   * saves it and stops playback, as `stop()` does.
+   */
   pause: () => void;
   /**
    * Ends playback and returns the cursor to where playback started; after a
    * cursor move while paused (`seekTo`, a click), it leaves the cursor where
-   * it was moved.
+   * it was moved. A running take ends and is saved, one that is still starting
+   * is cancelled, and the cursor returns to where the take began.
    */
   stop: () => void;
   /** Moves the cursor. Under WebAudioProvider the timeline has no end: any finite time
    *  from 0 on is kept, past the end of the audio included, and a time that is not a
    *  finite number (NaN, an infinity) changes nothing. Under MediaElementProvider it is
-   *  held between 0 and the length of the audio (an infinity is its end), and NaN changes
-   *  nothing. During playback, playback restarts there. */
+   *  held between 0 and the length of the audio (`Infinity` is its end), and NaN and
+   *  `-Infinity` change nothing. During playback, playback goes on from there. While a take runs it does
+   *  nothing. */
   seekTo: (time: number) => void;
   /** Sets the selected range and moves the cursor to its start. The two times may come in
    *  either order (the smaller is the start), and each is held at 0 or later; under
-   *  MediaElementProvider also at the length of the audio. A call with a time that is
-   *  NaN changes nothing. During playback, playback
-   *  restarts: a range is played start to end (open-ended under WebAudioProvider with
-   *  looping on), a collapsed one carries on from there. */
+   *  MediaElementProvider also at the length of the audio. A call is ignored with a
+   *  warning unless both times are finite numbers. During playback it is
+   *  what plays from then on: a range is played start to end (open-ended under WebAudioProvider with
+   *  looping on), a collapsed one carries on from there. While a take runs it does
+   *  nothing. */
   setSelection: (start: number, end: number) => void;
 
   setTimeFormat: (format: TimeFormat) => void;
@@ -965,19 +1075,17 @@ interface PlaybackControlsContextValue {
   setActiveAnnotationId: (id: string | null) => void;
   /**
    * What a click on an annotation does (its box, or its row in the list): the
-   * annotation becomes the selected one and is played from its start. With
-   * continuous play off, playback ends where the annotation ends: this is
-   * the only play an annotation's end cuts. Call it
-   * from a box or a row of your own. Each provider plays an annotation its
-   * own way: `WebAudioProvider` starts a play of the annotation's
-   * length, `MediaElementProvider` starts an open-ended play that its
-   * loop ends with that annotation. Left alone, both end at the
-   * annotation's end, also when the play is paused and resumed with
-   * `play()`; a Stop, a seek or a cursor move ends the play of the
-   * annotation, and what plays after it is not cut. They differ when something changes during the play:
-   * under MediaElement the play follows an end that is moved, and continuous
-   * play switched on lets it run on; under WebAudio the first keeps the end
-   * it started with. A start that fails is logged as a warning.
+   * annotation becomes the selected one and is played from its start. Call it
+   * from a box or a row of your own. With continuous play off, playback ends
+   * where the annotation ends, also when the play is paused and resumed with
+   * `play()`: this is the only play an annotation's end cuts. The end is the
+   * one the annotation has then: moved during the play, playback ends at the
+   * new end (an edge drag counts at its release), at once when that is at the
+   * playhead or behind it. An annotation removed during its play leaves the
+   * play its last end. Continuous play switched on lets the play run on. A
+   * Stop, a seek or a cursor move ends the play of the annotation, and what
+   * plays after it is not cut. The same under both providers. A start that
+   * fails is logged as a warning.
    */
   playAnnotation: (annotation: AnnotationData) => void;
 }
@@ -1016,25 +1124,21 @@ function useEditorControls(): EditorControlsContextValue;
 
 ```typescript
 interface EditorControlsContextValue {
-  /** Moves the cursor without touching playback. `seekTo` is the one to use
-   *  from a control; this is for the view's own press and drag handling. */
-  setCurrentTime: (time: number) => void;
-
   // Track mixer, by track id. An id no track has is ignored. They change the
   // arrangement's mix, also while no engine is attached. Each call is an undo
   // step of the arrangement; `options` (`MixerChangeOptions` from
   // `@waveform-playlist/engine`) makes calls with one `gesture` id one step,
   // or a value with `undoable: false` no step. Inside a track's control
   // panel, `useTrack()` has the same actions already bound to that track.
-  setTrackMute: (trackId: string, muted: boolean, options?: MixerChangeOptions) => void;
-  setTrackSolo: (trackId: string, soloed: boolean, options?: MixerChangeOptions) => void;
+  setTrackMute: (trackId: TrackId, muted: boolean, options?: MixerChangeOptions) => void;
+  setTrackSolo: (trackId: TrackId, soloed: boolean, options?: MixerChangeOptions) => void;
   /** Finite and 0 or more (above 1 boosts). A non-number or a non-finite value throws a TypeError, a negative one a RangeError, before anything changes. */
-  setTrackVolume: (trackId: string, volume: number, options?: MixerChangeOptions) => void;
+  setTrackVolume: (trackId: TrackId, volume: number, options?: MixerChangeOptions) => void;
   /** Finite, from -1 to 1. A non-number or a non-finite value throws a TypeError, one outside the range a RangeError, before anything changes. */
-  setTrackPan: (trackId: string, pan: number, options?: MixerChangeOptions) => void;
+  setTrackPan: (trackId: TrackId, pan: number, options?: MixerChangeOptions) => void;
   /** `'mono'` or `'stereo'`; any other value, `'auto'` included, throws a `TypeError`. */
   setTrackPanLaw: (
-    trackId: string,
+    trackId: TrackId,
     panLaw: 'mono' | 'stereo',
     options?: MixerChangeOptions
   ) => void;
@@ -1042,12 +1146,15 @@ interface EditorControlsContextValue {
    *  organizational — playback is not interrupted. An undo step of the
    *  arrangement. `toIndex` is an integer: one outside the order is the
    *  first or the last place, anything else throws a `TypeError`. */
-  reorderTrack: (trackId: string, toIndex: number) => void;
+  reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring for ClipInteractionProvider: publishes/clears the live
    *  track-reorder drag preview. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
-  setSelectedTrackId: (trackId: string | null) => void;
+  setSelectedTrackId: (trackId: TrackId | null) => void;
+  /** Selects a clip, and its track with it; `null` selects none and leaves the
+   *  track. An id that no track holds is ignored, with a development warning. */
+  setSelectedClipId: (clipId: ClipId | null) => void;
 
   // Zoom
   zoomIn: () => void;
@@ -1067,25 +1174,6 @@ interface EditorControlsContextValue {
   // a clip move, a clip trim or a track-reorder drag is in progress (#848).
   undo: () => void;
   redo: () => void;
-
-  // Recording
-  /** Mark a recording session active/inactive. While active with a
-   *  `recordingTrackId`, that track is marked in the arrangement as the one
-   *  the take is recording onto (`setTrackRecording`): punch-in recording replaces whatever the take
-   *  overlaps, so the doomed material must not play under the overdub. The
-   *  take's mute plays the track muted and is no undo step. `trackStates`
-   *  and the track's Mute button show it muted, the built-in
-   *  `<TrackMuteButton />` of that track is unavailable (`aria-disabled`), and
-   *  `useTrack().isRecording` is true for it, while
-   *  `arrangement.getMixer()` keeps the track's own mute: nothing is written
-   *  to it, so a mute changed during the take stays after it. One track is
-   *  recorded onto at a time: naming one clears any other, and
-   *  `setRecordingActive(false)` clears every track. `useRecordingSession`
-   *  calls it for the length of a take; overdub flows should also call it
-   *  eagerly (before `play()`), so the material the take replaces does not
-   *  play before the hook's effect has run. Playback runs past the end of
-   *  the audio with or without a session: the timeline has no end (#851). */
-  setRecordingActive: (active: boolean, recordingTrackId?: string | null) => void;
 }
 ```
 
@@ -1122,7 +1210,7 @@ function useTrack(): TrackContextValue;
 ```typescript
 interface TrackContextValue {
   /** The track's id. */
-  id: string;
+  id: TrackId;
   /** `'audio'` or `'midi'`. */
   kind: TrackKind;
   /** The track's position in the list of tracks, from 0. Changes on a reorder. */
@@ -1156,8 +1244,8 @@ interface TrackContextValue {
    */
   hasSpectrogram: boolean;
   /**
-   * True while a take is being recorded onto this track (`setRecordingActive`,
-   * `useRecordingSession`). The track plays muted for the take and `muted` is
+   * True while a take is being recorded onto this track (one of
+   * `arrangement.takes`, past its start). The track plays muted for the take and `muted` is
    * true, while the track's own mute (`arrangement.getMixer()`) is not
    * changed by the take: a mute set meanwhile stays after it. The built-in
    * `<TrackMuteButton />` is unavailable (`aria-disabled`) while this is true; an app's own mute
@@ -1225,8 +1313,8 @@ function TrackStrip() {
       <strong>{name}</strong>
       {/* Named with the track, after the word. Pressed during a take, and
           unavailable: a click would set the track's own mute from it.
-          stopUnavailableClicks stops the click of an aria-disabled button
-          before React sees it (it would also select the track). */}
+          stopUnavailableClicks stops the click of an aria-disabled button,
+          so onClick is not called. */}
       <button
         ref={stopUnavailableClicks}
         aria-pressed={muted}
@@ -1255,6 +1343,8 @@ function TrackStrip() {
   <TrackStrip />
 </WaveformTrackControls>;
 ```
+
+A range input of your own also needs two lines for touch screens, or a scroll that starts on it changes its value: see [Touch](/docs/react/guides/track-management#a-panel-of-your-own-with-usetrack).
 
 ### Where it throws
 
@@ -1291,7 +1381,6 @@ function MyGrip() {
     <button
       ref={handleRef}
       aria-label={`Drag to reorder track ${name}`}
-      onClick={(e) => e.stopPropagation()}
       style={{ cursor: isDragSource ? 'grabbing' : 'grab' }}
     >
       ⠿
@@ -1384,26 +1473,26 @@ Full-featured recording hook that integrates with the playlist: microphone acces
 ```typescript
 function useIntegratedRecording(
   arrangement: Arrangement, // the owner of the tracks (useCreateArrangement)
-  selectedTrackId: string | null, // the track the next take is recorded onto
+  selectedTrackId: TrackId | null, // the track the next take is recorded onto
   options?: IntegratedRecordingOptions
 ): UseIntegratedRecordingReturn;
 ```
 
-The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. At the end it adds the take to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
+The hook keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The take is placed at the playlist's cursor. At the end it is added to the track it was started on with one `arrangement.updateTrack()`, so a take, together with the clips it trims, removes or splits (punch-in), is one undo step.
 
-`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio). Each message starts with `Cannot start recording: ` and names the track, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` At the end of a take, a track that is gone (`Recording completed but track "t1" no longer exists. The recorded audio could not be saved.`) or one the arrangement refuses the take on (`Recording completed but the take could not be saved on track "t1": …`, with the arrangement's error as `cause`) sets `error` and keeps nothing.
+`startRecording()` resolves `false`, records nothing and sets `error` when no track is selected, before the playlist's first ready (`arrangement.canPlay`, `useIsPlaying().canPlay`), while the playlist plays (start the take, then `play()`), when the arrangement holds no track of the selected id, for a MIDI track, and for a track that holds a clip whose audio is not loaded (still loading, failed to load, or a clip that cannot be made from its audio); then, when no microphone is open (`No microphone stream available`) or the open one has ended. Each of the others starts with `Cannot start recording: ` and one about a track names it, for example `Cannot start recording: the selected track "t1" is not in the arrangement. Add it with arrangement.addTrack() first.` The track of a take cannot be removed until the take is saved. A take whose track an Undo, a Redo or an aborted transaction took away, and which is not back when the take ends, sets `error` (`The recording on "Vocals" could not be saved: the track is gone.`) and `lostTake`, which holds its audio; so does a take the arrangement refuses (`… the track does not take it.`, with the arrangement's error as `cause`).
 
 #### Options
 
 ```typescript
 interface IntegratedRecordingOptions {
-  currentTime?: number; // Current playhead position for recording start
   audioConstraints?: MediaTrackConstraints; // Override recording-optimized defaults
   channelCount?: number; // Default: 1 (auto-detected from stream; fallback)
-  samplesPerPixel?: number; // Default: 1024
-  latencyOffset?: number; // Seconds skipped at the start; omitted: auto (outputLatency + lookAhead)
+  samplesPerPixel?: number; // The preview's zoom while no provider plays the arrangement (default: 1024); else the provider's
 }
 ```
+
+The latency a take skips at its start is the adapter's: give a value you measured to `useToneAdapter({ roundTripLatency })`. See [Latency Compensation](/docs/react/guides/recording#latency-compensation).
 
 #### Returns
 
@@ -1411,13 +1500,16 @@ interface IntegratedRecordingOptions {
 interface UseIntegratedRecordingReturn {
   // Recording state
   isRecording: boolean;
-  isPaused: boolean;
   // The track the running take will be added to (the one selected when
   // startRecording() was called); null whenever isRecording is false.
-  recordingTrackId: string | null;
+  recordingTrackId: TrackId | null;
   // The clipName the running take was started with, as given; null without one
   // and whenever isRecording is false. Pass it on as recordingState.clipName.
   recordingClipName: string | null;
+  // Where the running take begins, in samples at the provider's rate: the place
+  // its clip gets. null whenever isRecording is false. Pass it on as
+  // recordingState.startSample.
+  recordingStartSample: number | null;
 
   // Live microphone levels: { levels, peakLevels, rmsLevels } per channel (0-1).
   // A source, not state: the hook does not re-render as levels change.
@@ -1444,17 +1536,20 @@ interface UseIntegratedRecordingReturn {
   /** Resolves true when the capture pipeline actually started; false (and sets error)
    *  when the take is refused. options.clipName names the take (else 'Recording'). */
   startRecording: (options?: { clipName?: string }) => Promise<boolean>;
-  /** Stops the take and adds it to the track it was started on: one undo step.
+  /** Ends the take, stops the playback that runs with it, and adds the take to the
+   *  track it was started on: one undo step. Cancels one that is still starting.
    *  A take that ends by itself (microphone unplugged, component hidden or
    *  unmounted mid-take) is added the same way. */
   stopRecording: () => Promise<void>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   requestMicAccess: () => Promise<void>;
   changeDevice: (deviceId: string) => Promise<void>;
 
   // Error handling
   error: Error | null;
+  // The last take that was recorded and is on no track, with its place in
+  // seconds: { trackId, audioBuffer, start, duration, offset }. Set together
+  // with error; null otherwise, and once the next take starts.
+  lostTake: LostTake | null;
 }
 ```
 
@@ -1463,7 +1558,6 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
-import { useCurrentTime } from '@waveform-playlist/browser';
 import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
 import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
@@ -1474,7 +1568,6 @@ import type { RecordingProgressSource } from '@waveform-playlist/core';
 function RecordingControls() {
   const arrangement = useArrangement();
   const { selectedTrackId } = useSelectedTrackId();
-  const { currentTime } = useCurrentTime();
 
   const {
     isRecording,
@@ -1489,7 +1582,7 @@ function RecordingControls() {
     requestMicAccess,
     changeDevice,
     error,
-  } = useIntegratedRecording(arrangement, selectedTrackId, { currentTime });
+  } = useIntegratedRecording(arrangement, selectedTrackId);
 
   // Before a first grant the browser names no device: open the default one.
   if (!stream && !hasLabels) {
@@ -1534,46 +1627,16 @@ function ElapsedTime({ progress }: { progress: RecordingProgressSource }) {
 
 ---
 
-### useRecordingSession
-
-`WebAudioProvider` only. Tells the playlist that a take is being recorded into a track, for as long as `isRecording` is true. The provider then marks the track in the arrangement as the one the take is recording onto (`arrangement.setTrackRecording`), which plays it muted for the take, so what it already holds does not play under a punch-in that replaces it. `useMixer().trackStates` and the track's Mute button show it muted, its built-in `<TrackMuteButton />` is unavailable (`aria-disabled="true"`) and `useTrack().isRecording` is true for it. The take's mute is no undo step and does not change the track's own mute (`arrangement.getMixer()`), so a mute changed during the take stays after it. The take's mute is cleared when the take ends, the track changes or the component unmounts; the provider also clears it when it unmounts itself. An `<Activity>` hide of the component ends the session the same way. When the component also calls `useIntegratedRecording`, that hide ends the take too (it is added to its track), so `isRecording` is `false` at the reveal; with `isRecording` from elsewhere still `true`, the reveal mutes the track again.
-
-```typescript
-function useRecordingSession(options: RecordingSessionOptions): void;
-
-interface RecordingSessionOptions {
-  /** True while a take is being recorded. */
-  isRecording: boolean;
-  /** The track being recorded into, or null when there is none. */
-  trackId: string | null | undefined;
-}
-```
-
-Call it in the component that calls `useIntegratedRecording`. `<WaveformRecordingPreview>` only draws the take: without this hook the track is not muted for the take and plays as it is.
-
-```tsx
-import { useRecordingSession } from '@waveform-playlist/browser/web-audio';
-
-const { isRecording, recordingTrackId } = useIntegratedRecording(arrangement, selectedTrackId);
-useRecordingSession({ isRecording, trackId: recordingTrackId });
-```
-
-The hook runs `setRecordingActive` (from `useEditorControls()`) in an effect, which is after the render that follows the start of the take. A handler that starts playback together with the recording should also call `setRecordingActive(true, trackId)` itself, before `play()`. `play()` does nothing before the playlist's first ready (`useTimeline().isReady`), so a take started during the first load records without playback.
-
-Edges to know: if the take's track is removed during a take as an undo step, the end of the take still clears its take mute, so undoing that removal after the take brings the track back with its own mute; undone during the take, it comes back muted until the take ends. An app's own mute control (one that does not use `<TrackMuteButton />`) reads `useTrack().isRecording` or tracks the take's track id itself: during a take `muted` is true because of the take, so a toggle from it (`setMuted(!muted)`) sets the track's own mute to false, and the track comes out of the take unmuted.
-
----
-
 ## Drag & Drop Hooks
 
 ### useClipDragHandlers
 
-Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
+Handles clip dragging (move) and boundary trimming on the provider's arrangement (`useArrangement()`): `WebAudioProvider` only; it throws outside one and under `MediaElementProvider`. A move is one `arrangement.moveClip()` on drop. A trim is previewed in the view while the handle is dragged (only the dragged clip's view follows; the tracks do not change) and is one `arrangement.trimClip()` on release, so each is one undo step. The move of a MIDI clip is previewed the same way, since its width can change over another tempo; for that pass `onDragMove` to `DragDropProvider` as it is, or hand on both of its arguments. Escape clears the preview and changes nothing. From `onDragStart` of a clip to its `onDragEnd` (or the unmount of the component that holds the handlers) `useEditorControls().undo()` / `redo()` do nothing (#848); a setup that calls `onDragStart` must also call `onDragEnd`, or undo stays off until that component unmounts. A move or a trim released while no engine is attached (before the first build, during a rebuild) is kept, and the next engine plays it. A move or a trim commits the clip and track picked up at drag start (by their ids), also if the row moves or other clips change position during the drag. A move whose clip is no longer in that track at the drop is dropped with a console warning. A clip still loading cannot be dragged (its placeholder has no handles). Collision detection for moves is `ClipCollisionModifier`, passed to the `modifiers` prop of `DragDropProvider`. A pointer move is turned into samples at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
 
 ```typescript
 function useClipDragHandlers(options?: UseClipDragHandlersOptions): {
   onDragStart: (event: DragStartEvent) => void;
-  onDragMove: (event: DragMoveEvent) => void;
+  onDragMove: (event: DragMoveEvent, manager?: DragDropManager) => void; // dnd-kit passes the manager
   onDragEnd: (event: DragEndEvent) => void;
 };
 ```
@@ -1595,22 +1658,19 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import {
   ClipCollisionModifier,
-  useAudioSettings,
+  ClipInteractionOptions,
   useDragSensors,
-  useZoom,
+  useTimelineAxis,
 } from '@waveform-playlist/browser';
 import {
-  ClipInteractionOptions,
   WaveformEditor,
   useArrangement,
   useClipDragHandlers,
 } from '@waveform-playlist/browser/web-audio';
 
 function EditablePlaylist() {
-  // The arrangement's tracks: a move stops at a clip still loading, as moveClip does.
   const arrangement = useArrangement();
-  const { samplesPerPixel } = useZoom();
-  const { sampleRate } = useAudioSettings();
+  const axis = useTimelineAxis();
   const sensors = useDragSensors();
 
   const { onDragStart, onDragMove, onDragEnd } = useClipDragHandlers();
@@ -1618,13 +1678,10 @@ function EditablePlaylist() {
   const modifiers = useMemo(
     () => [
       RestrictToHorizontalAxis,
-      ClipCollisionModifier.configure({
-        tracks: () => arrangement.getTracks(),
-        samplesPerPixel,
-        sampleRate,
-      }),
+      // Reads the arrangement's tracks and tempo: a move stops where moveClip does
+      ClipCollisionModifier.configure({ arrangement, axis }),
     ],
-    [arrangement, samplesPerPixel, sampleRate]
+    [arrangement, axis]
   );
 
   return (
@@ -1651,15 +1708,17 @@ Pre-configured drag sensors for clip editing.
 function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 ```
 
+While a trim handle or an annotation's edge is held, the view does not scroll: neither with playback nor at its border. Call the hook below the provider; dnd-kit's own `PointerSensor` does not do this.
+
 ### useSnapFunction
 
-The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`) and, when there is one, the `BeatsAndBarsProvider` above (its tempo for the musical values, its scale mode for `'smart'`); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
+The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`), the ruler that is drawn (`'smart'` follows it) and the tempos and time signatures of the song (the musical values); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
 
 ```typescript
 function useSnapFunction(value: SnapTo | SnapFunction | null | undefined): SnapFunction | undefined;
 ```
 
-`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler drawn has no step, a musical value without a `BeatsAndBarsProvider` above the caller, a musical value or `'smart'` in beats mode under a provider with no tempo (`hasTempo` false), and a value that is not a `SnapTo`. A missing provider and a value that is not a `SnapTo` warn once per value for each calling component, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
+`undefined` is no snap: `'off'`, `null`, `undefined`, `'smart'` at a zoom where the ruler draws no step, and a value that is not a `SnapTo`, which warns once per value for the page, in development builds. What each value snaps to: [Snap-to-Grid](/docs/react/guides/beats-and-bars#snap-to-grid); a full setup: [Custom Drag Setup](/docs/react/guides/custom-drag-setup#built-in-snap-values).
 
 ### useAnnotationDragHandlers
 
@@ -1668,19 +1727,23 @@ Drag handlers for the edges of annotation boxes, for `@dnd-kit/react`'s `DragDro
 ```typescript
 function useAnnotationDragHandlers(options: {
   store: AnnotationStore | undefined; // usePlaybackControls().annotationStore
-  samplesPerPixel: number;
-  sampleRate?: number; // default 48000; pass the provider's
+  axis: TimelineAxis; // useTimelineAxis()
   duration: number; // how far an end may be moved, in seconds; Infinity for no end but the 2^22 s limit
   linkEndpoints: boolean;
   preview?: AnnotationPreviewHandle;
 }): { onDragStart; onDragMove; onDragEnd };
 ```
 
-Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the `start` and `end` of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, except to the `start` and `end` of an annotation the drag has touched: those are the drag's. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
+Pass `preview: annotationPreview` (from `usePlaybackControls()`) to keep the drag out of the store until it ends: each move is published to the preview, which the built-in annotation boxes and list follow, and the store is written once, on release. The drag keeps the bounds (`start` and `end`; in a beat-based list `startBeat` and `endBeat`, and the seconds follow) of every annotation it has touched (the dragged one and the neighbours it moved, also one moved back to where it was), and works out each move over the store's current list with those bounds on top, so a neighbour moved elsewhere during the drag stops the edge, or is carried by it, from where it is now. The release writes the touched bounds, by id, onto the store's list as it is then: an annotation added during the drag stays, and so does any other edit made elsewhere, also a bound your app gave a neighbour the drag had moved; the bounds of the dragged annotation are the drag's. A beat-based annotation needs a tempo: under `MediaElementProvider` without a valid `musicalTime` there is none, and the drag is refused with a warning. During the drag the preview shows the store's current list with the drag's bounds on top, so a change made elsewhere is drawn at once. Without `preview`, every move writes all the touched bounds, which re-renders whatever reads the annotations for each one. Without a store the handlers do nothing.
 
-The drag ends and writes nothing more, its preview cleared, when the dragged annotation is removed from the store (a "clear all" included), when the `store` option becomes another store, or when the component unmounts. Without `preview` the moves already written stay.
+The drag ends, its preview cleared, when your app gives the dragged annotation other times, removes it (a "clear all" included) or gives it a new id with the store's `rename`, when the `store` option becomes another store, when the component unmounts, when the tempo changes (the arrangement's, or the `musicalTime` of `MediaElementProvider`), and, under `WebAudioProvider`, when the engine leaves. What your app wrote stays, and what the drag had moved goes back: with `preview` nothing was written, and without it the hook writes the store once more, just after your app's change. Your app's writes during the drag are checked against what the store holds:
+
+- Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. Times for the dragged annotation that cover the place a neighbour had before the drag are accepted, and that neighbour then stays where the drag had it.
+- With `preview` the store has every annotation where it was before the drag: adding that neighbour back does not throw, and times that cover its place do.
 
 Pressing Escape cancels the drag and puts back every annotation it touched, carried neighbours included: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back.
+
+The dragged edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the component that calls the hook, as in the built-in boxes; a snap function of your own counts in samples at `axis.sampleRate`. Without one it follows the pointer.
 
 ### useAnnotationsWithPreview
 
@@ -1705,18 +1768,18 @@ Split clips at the playhead position. Each split is one `arrangement.splitClip()
 function useClipSplitting(): UseClipSplittingResult;
 ```
 
-The split point is snapped at the provider's zoom level (`useZoom().samplesPerPixel`), which the hook reads itself.
+The split is at the exact time of the playhead, whatever the zoom.
 
 #### Returns
 
 ```typescript
 interface UseClipSplittingResult {
   splitClipAtPlayhead: () => boolean;
-  splitClipAt: (trackId: string, clipId: string, splitTime: number) => boolean;
+  splitClipAt: (clipId: ClipId, splitTime: number) => boolean;
 }
 ```
 
-`splitClipAt` takes the ids of the track and of the clip and returns `false`, changing nothing, for an id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track.
+`splitClipAt` takes the clip's id (it finds the clip on whichever track holds it) and returns `false`, changing nothing, for a clip id that is not in the arrangement, for a clip still loading, and for a split point outside the clip or too close to one of its edges (with a console warning). Otherwise it returns `true`, also with no engine attached, and also when the playout adapter threw on the split: the split stands, and the provider's [`onAdapterError`](/docs/react/api/providers/web-audio-provider#onadaptererror) is called. A split the arrangement refuses warns and returns `false`. `splitClipAtPlayhead()` splits the loaded clip under the playhead on the selected track, during playback where the playhead is drawn and heard (`visualTimeRef`).
 
 #### Example
 
@@ -1793,7 +1856,7 @@ interface UseDynamicEffectsReturn {
   masterEffects: EffectsFunction;
   /**
    * Returns the effects function for offline rendering (the same function on
-   * every call). It rebuilds the chain as it is when the export runs:
+   * every call). It rebuilds the chain as it is when the export starts:
    * built-in effects are re-created on the offline context, WAM entries
    * re-instantiated with the live instance's state, registered custom effects
    * prepared and created there; with no active effect it passes the audio
@@ -1849,7 +1912,7 @@ interface UseTrackDynamicEffectsReturn {
    * the component that draws that track's effects: this hook does not
    * re-render when a chain changes.
    */
-  getTrackEffects: (trackId: string) => ValueSource<TrackActiveEffect[]>;
+  getTrackEffects: (trackId: TrackId) => ValueSource<TrackActiveEffect[]>;
   /**
    * Adds a built-in effect or a registered custom effect to a track by id. A
    * built-in is in the chain before this returns. A registered type is added
@@ -1857,7 +1920,7 @@ interface UseTrackDynamicEffectsReturn {
    * native-context mode. Resolves with the new entry's instanceId; rejects
    * for an unknown id.
    */
-  addEffectToTrack: (trackId: string, effectId: string) => Promise<string>;
+  addEffectToTrack: (trackId: TrackId, effectId: string) => Promise<string>;
   /**
    * Hosts a WAM plugin from a module URL and appends it to a track's chain.
    * Requires native-context mode — call configureGlobalContext({ nativeAudioContext: true })
@@ -1865,35 +1928,35 @@ interface UseTrackDynamicEffectsReturn {
    * WAM entries render in offline WAV export (re-instantiated on the offline context).
    * Resolves with the new entry's instanceId.
    */
-  addWamEffectToTrack: (trackId: string, url: string, initialState?: unknown) => Promise<string>;
+  addWamEffectToTrack: (trackId: TrackId, url: string, initialState?: unknown) => Promise<string>;
   /** Live plugin handle for a hosted WAM entry (for GUI mounting via WamEffectGui). */
-  getTrackWamPlugin: (trackId: string, instanceId: string) => WamPluginInstance | undefined;
-  removeEffectFromTrack: (trackId: string, instanceId: string) => void;
+  getTrackWamPlugin: (trackId: TrackId, instanceId: string) => WamPluginInstance | undefined;
+  removeEffectFromTrack: (trackId: TrackId, instanceId: string) => void;
   updateTrackEffectParameter: (
-    trackId: string,
+    trackId: TrackId,
     instanceId: string,
     paramName: string,
     value: EffectParameterValue
   ) => void;
-  toggleBypass: (trackId: string, instanceId: string) => void;
-  reorderTrackEffects: (trackId: string, fromIndex: number, toIndex: number) => void;
+  toggleBypass: (trackId: TrackId, instanceId: string) => void;
+  reorderTrackEffects: (trackId: TrackId, fromIndex: number, toIndex: number) => void;
   /** Remove and dispose every effect of one track. An add to that track that
    *  is still waiting is dropped too: its promise rejects. */
-  clearTrackEffects: (trackId: string) => void;
+  clearTrackEffects: (trackId: TrackId) => void;
   /**
    * The effects function of a track. The same function is returned for the
    * same track id. Pass this function itself to `useToneAdapter`:
    * `useToneAdapter({ trackEffects: getTrackEffectsFunction })`.
    */
-  getTrackEffectsFunction: (trackId: string) => TrackEffectsFunction;
+  getTrackEffectsFunction: (trackId: TrackId) => TrackEffectsFunction;
   /**
    * Returns a track's effects function for offline rendering (the same
    * function for the same track id). It rebuilds the chain as it is when the
-   * export runs; with no active effect it passes the audio straight through.
+   * export starts; with no active effect it passes the audio straight through.
    * It is async and may reject — a WAV export never silently renders without
    * an effect the live chain has.
    */
-  createOfflineTrackEffectsFunction: (trackId: string) => OfflineTrackEffectsFunction;
+  createOfflineTrackEffectsFunction: (trackId: TrackId) => OfflineTrackEffectsFunction;
   /**
    * The effects that can be added: the built-ins, then (in native-context
    * mode) every type registered with `registerEffect()`. Read when the calling
@@ -1928,6 +1991,7 @@ import {
   Waveform,
   useArrangementTracks,
 } from '@waveform-playlist/browser/web-audio';
+import type { TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
@@ -1975,7 +2039,7 @@ function TrackRack({
   trackId,
   trackFx,
 }: {
-  trackId: string;
+  trackId: TrackId;
   trackFx: UseTrackDynamicEffectsReturn;
 }) {
   const trackEffects = useActiveEffects(trackFx.getTrackEffects(trackId));
@@ -2161,7 +2225,6 @@ function useRecording(
   options?: RecordingOptions
 ): {
   isRecording: boolean;
-  isPaused: boolean;
   /** Elapsed time and live-preview peaks: { duration, peaks }. A source, not
    *  state; published once per animation frame while recording. After a stop,
    *  duration is the recorded buffer's length. */
@@ -2170,8 +2233,6 @@ function useRecording(
   /** Resolves true when the capture pipeline actually started. */
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<AudioBuffer | null>;
-  pauseRecording: () => void;
-  resumeRecording: () => void;
   error: Error | null;
 };
 ```
@@ -2184,7 +2245,7 @@ A recording's elapsed time and preview peaks as React state, at most `updateRate
 function useRecordingProgress(
   progress: RecordingProgressSource,
   options?: { updateRate?: number } // Default: 10 (updates per second)
-): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[] }
+): RecordingProgress; // { duration: number; peaks: (Int8Array | Int16Array)[]; lineSamplesPerPixel?: number }
 ```
 
 ### useMicrophoneLevel
@@ -2224,6 +2285,7 @@ type MeterSource = ValueSource<MeterLevels>;
 interface RecordingProgress {
   duration: number; // Elapsed seconds
   peaks: (Int8Array | Int16Array)[]; // Per-channel preview peaks
+  lineSamplesPerPixel?: number; // Set at 2 samples per pixel and closer: how many of the pairs fill a pixel
 }
 type RecordingProgressSource = ValueSource<RecordingProgress>;
 ```
@@ -2326,7 +2388,7 @@ function useExportWav(): {
 };
 ```
 
-`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks, an unknown `trackId`) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
+`trackStates[i]` is the mix of `tracks[i]`; a track with no entry is rendered with its own `muted`, `soloed`, `volume` and `pan`, the values it was created with and not the arrangement's current mix (under the provider, `useMixer().trackStates` has an entry for every track). An export refused at once (no tracks or no clips and no `duration`, an unknown `trackId`, a `channels` that is not 1 or 2, a `duration` that is not a finite number above 0) rejects and sets `error` without changing `isExporting` or `progress`. The state belongs to the hook call: each `useExportWav()` has its own, so `ExportWavButton`'s is not visible to the page. To show it, call `useExportWav()` and draw the button yourself (the example below).
 
 `progress` is a milestone, not a measured fraction of rendering. It resets to 0 on start. The `onProgress` callback reports 0.1 before offline rendering, 0.9 after it, and 1 after WAV encoding. It does not run during the offline render, so show an indeterminate state if you draw your own export button.
 
@@ -2335,18 +2397,25 @@ function useExportWav(): {
 ```typescript
 interface ExportOptions {
   filename?: string; // Filename for download (default: 'export'); one track: '<filename>_<track name>', control characters and / \ : * ? " < > | in the name replaced by _
-  trackId?: string; // The one track to export; left out or undefined, the mix
+  trackId?: TrackId; // The one track to export; left out or undefined, the mix
+  channels?: 1 | 2; // Channels of the file (default: 2)
+  duration?: number; // Length of the file in seconds, exactly (default: the content and the tail of its effects)
   bitDepth?: 16 | 32; // WAV bit depth (default: 16)
   effectsFunction?: OfflineEffectsFunction; // Master effects chain for export (native + WAM)
-  createOfflineTrackEffects?: (trackId: string) => OfflineTrackEffectsFunction | undefined; // Each track's chain
+  createOfflineTrackEffects?: (trackId: TrackId) => OfflineTrackEffectsFunction | undefined; // Each track's chain
   autoDownload?: boolean; // Trigger automatic download (default: true)
   onProgress?: (progress: number) => void;
 }
 ```
 
-- **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible. Two channels when any audible track is stereo (a stereo clip or the stereo pan law), else one.
-- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix (to the end of the last clip on any track, plus 0.1 s), so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
-- **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects.
+- **The mix** (no `trackId`): every audible track. A muted track is left out, soloed or not; when a track is soloed, only soloed tracks are audible.
+- **One track** (`trackId`): that track as it sounds on its own, with its volume, pan and track effects, through the master chain when `effectsFunction` is given; its mute and the other tracks' solo are ignored. The file lasts as long as the mix, so stems exported one by one line up (when each is exported after loading has finished: `tracks` hold loaded clips only). Any value that is not the id of one of `tracks` (`null` included; only a left-out or `undefined` `trackId` means the mix) rejects with `No track with id "<id>" to export`.
+- **Length**: the file ends at the end of the last clip on any track, rendered or not, or of the last MIDI note still fading out after it. With effects it runs on until their tail is quiet (about -90 dBFS), at most 60 s; an effect that still sounds then is cut there, with a 10 ms fade. Bypassed effects, those of a track that is not heard and those with nothing to play into them (no clips) add nothing, also when an effect makes a sound by itself. An export with effects renders 60 s more than the content and cuts off what is not needed: most of the time of a short project's export, and more memory for a long one.
+- **One track's length** is the mix's, so its export also renders the tracks of the mix that can ring on, to find it. A track that is not heard in the mix (muted, or not soloed) and rings on longer is cut at the mix's end, with a 10 ms fade. When the mix cannot be rendered, the file keeps the length of its own sound, with a warning in the console.
+- **A given `duration`** is the file's length exactly, for the mix and for one track: no tail is looked for, a tail or a clip past it is cut off without a fade, and a longer one ends in silence. Tracks without clips are then exported too, as silence. `undefined` and `null` are the default; any other value that is not a finite number above 0 rejects with a `TypeError`. For several tracks, pass the mix's ([One File per Track](#one-file-per-track)).
+- **Channels**: two by default, for the mix and for one track, also when every track is mono: effects and pan can differ between the sides. `channels: 1` writes the mix of both sides, (left + right) / 2; the built-in Tremolo on a centred mono track is then a fixed gain, since it moves the two sides in opposite directions. Any other value rejects with a `TypeError`.
+- **MIDI tracks** are rendered by the provider's adapter with the voices that play them: on Tone.js the SoundFont given to `useToneAdapter({ soundFontCache })`, else the built-in synths, so `useExportWav()` in a button of your own needs no option for it. The voices are those of the moment the export starts. An export started while the engine is being built waits for it, as long as your `createAdapter` takes: when its promise never settles, neither does the export. MIDI tracks are left out, with a warning in the console for each, when there is no adapter (outside `WebAudioProvider`, inside `MediaElementProvider`, after a failed engine build) or the adapter has no [`prepareMidiRender()`](/docs/framework-agnostic/engine#playoutadapter), as `NativePlayoutAdapter`, which plays no MIDI.
+- **Fades** are always rendered. **Effects** are rendered when their functions are given: leave out `effectsFunction` and `createOfflineTrackEffects` for an export without effects. The chains of the effects hooks are rendered as they are when the export starts, also when it has to wait for another one.
 
 ### Effects Function
 
@@ -2368,7 +2437,25 @@ type OfflineEffectsFunction = (
 interface ExportResult {
   audioBuffer: AudioBuffer; // Rendered audio buffer
   blob: Blob; // WAV file as Blob
-  duration: number; // Duration in seconds
+  duration: number; // Duration of audioBuffer in seconds, the effects' tail included
+}
+```
+
+### One File per Track
+
+Export the mix first and give its `duration` to each track. Every file then has the same length, and none of the exports has to measure the mix again. Without it the lengths can differ: Tone's `Reverb` makes a new random impulse response for every render, so its tail does not end at the same time twice.
+
+```tsx
+const options = { effectsFunction, createOfflineTrackEffects, autoDownload: false };
+const mix = await exportWav(tracks, trackStates, options);
+const stems = [];
+for (const { id } of tracks) {
+  const stem = await exportWav(tracks, trackStates, {
+    ...options,
+    trackId: id,
+    duration: mix.duration,
+  });
+  stems.push(stem.blob);
 }
 ```
 
@@ -2408,15 +2495,15 @@ function ExportButton() {
 
 ### usePlaybackShortcuts
 
-Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
+Enable common playback keyboard shortcuts, under `WebAudioProvider` or `MediaElementProvider`. The keys act on the whole window. While `enabled`, the hook's keys go before the keys of a focused annotation box or list row of the same provider, as `<KeyboardShortcuts playback />`'s do: its `additionalShortcuts` and Stop while playing or recording; given a `shortcuts` list in place of the built-in keys, the keys of that list only (Stop goes first only if the list holds it). The first Escape of a playing editor there stops it and keeps the selection; the next one deselects.
 
 #### Default Shortcuts
 
-| Key      | Action                                                       |
-| -------- | ------------------------------------------------------------ |
-| `Space`  | Toggle play/pause                                            |
-| `Escape` | Stop playback (during a drag it only cancels the drag, #848) |
-| `0`      | Rewind to start                                              |
+| Key      | Action                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------- |
+| `Space`  | Toggle play/pause; during a take, end and save it                                             |
+| `Escape` | Stop playback, and end and save a running take (during a drag it only cancels the drag, #848) |
+| `0`      | Rewind to start (nothing while a take runs)                                                   |
 
 Each is the key alone: with Ctrl, Cmd or Alt held (Space also with Shift) the key is left to the browser and to your own shortcuts. The bindings are `DEFAULT_PLAYBACK_SHORTCUTS` in `@waveform-playlist/core`, the same keys `<daw-keyboard-shortcuts playback>` uses.
 

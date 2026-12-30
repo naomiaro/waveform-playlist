@@ -67,7 +67,7 @@
     .pattern-desc {
       font-family: 'Courier New', monospace;
       font-size: 0.75rem;
-      color: #666;
+      color: #888;
       min-height: 1.4em;
       margin-top: 4px;
     }
@@ -102,6 +102,7 @@
   </style>
 </head>
 <body>
+<main>
   <h1>tempo automation demo</h1>
 
   <div class="section">
@@ -123,6 +124,7 @@
 
   <script type="module">
     import { Transport } from '@dawcore/transport';
+    import { ignoreHeldEnter } from '@waveform-playlist/core';
 
     const audioCtx = new AudioContext({ sampleRate: 48000 });
     const transport = new Transport(audioCtx, { tempo: 120, numerator: 4, denominator: 4 });
@@ -414,7 +416,7 @@
       const btn = document.createElement('button');
       btn.textContent = pattern.name;
       btn.addEventListener('click', async () => {
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        if (audioCtx.state !== 'running') await audioCtx.resume();
         const wasPlaying = isPlaying;
         selectPattern(index);
         if (wasPlaying) {
@@ -438,7 +440,7 @@
     }
 
     playBtn.addEventListener('click', async () => {
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
+      if (audioCtx.state !== 'running') await audioCtx.resume();
       transport.play();
       uiSetPlaying(true);
     });
@@ -450,6 +452,7 @@
     });
 
     let metronomeEnabled = true;
+    metronomeBtn.addEventListener('keydown', ignoreHeldEnter);
     metronomeBtn.addEventListener('click', () => {
       metronomeEnabled = !metronomeEnabled;
       transport.setMetronomeEnabled(metronomeEnabled);
@@ -478,5 +481,6 @@
     // --- Init ---
     selectPattern(0);
   </script>
+</main>
 </body>
 </html>

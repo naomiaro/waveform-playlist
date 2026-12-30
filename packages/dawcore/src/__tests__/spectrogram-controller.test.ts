@@ -8,6 +8,7 @@ const mockOrchestrator = {
   unregisterCanvas: vi.fn(),
   setConfig: vi.fn(),
   setColorMap: vi.fn(),
+  setTrackSettings: vi.fn(),
   setViewport: vi.fn(),
   setDevicePixelRatio: vi.fn(),
   dispose: vi.fn(),
@@ -20,6 +21,8 @@ vi.mock('@dawcore/spectrogram', () => ({
     return mockOrchestrator;
   }),
 }));
+
+const noSettings = () => new Map();
 
 function makeHost() {
   return {
@@ -52,7 +55,7 @@ describe('SpectrogramController', () => {
 
   it('lazily creates orchestrator on first registerCanvas', async () => {
     const host = makeHost();
-    const controller = new SpectrogramController(host, () => new Worker(''));
+    const controller = new SpectrogramController(host, () => new Worker(''), noSettings);
     const mod = await import('@dawcore/spectrogram');
     expect(mod.SpectrogramOrchestrator).not.toHaveBeenCalled();
     controller.registerCanvas(makeCanvasReg());
@@ -61,7 +64,7 @@ describe('SpectrogramController', () => {
 
   it('dispose terminates the orchestrator if created', () => {
     const host = makeHost();
-    const controller = new SpectrogramController(host, () => new Worker(''));
+    const controller = new SpectrogramController(host, () => new Worker(''), noSettings);
     controller.registerCanvas(makeCanvasReg());
     controller.dispose();
     expect(mockOrchestrator.dispose).toHaveBeenCalledTimes(1);
@@ -69,22 +72,116 @@ describe('SpectrogramController', () => {
 
   it('dispose is a no-op when orchestrator was never created', () => {
     const host = makeHost();
-    const controller = new SpectrogramController(host, () => new Worker(''));
+    const controller = new SpectrogramController(host, () => new Worker(''), noSettings);
     controller.dispose();
     expect(mockOrchestrator.dispose).not.toHaveBeenCalled();
   });
 
-  it('editor config + colorMap are applied after lazy orchestrator creation', () => {
-    const host = makeHost();
-    const controller = new SpectrogramController(host, () => new Worker(''));
-    controller.setEditorConfig({ fftSize: 2048, frequencyScale: 'mel' });
+  it("creates the orchestrator with the editor's config and colour map, and passes changes on", async () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
+    const config = { fftSize: 1024, frequencyScale: 'mel' } as const;
+    controller.setEditorConfig(config);
     controller.setEditorColorMap('magma');
     controller.registerCanvas(makeCanvasReg());
+    const mod = await import('@dawcore/spectrogram');
+    // As given: a hop size comes from the FFT size where it is drawn.
+    expect(vi.mocked(mod.SpectrogramOrchestrator).mock.calls[0][0]).toMatchObject({
+      config,
+      colorMap: 'magma',
+    });
+    expect(mockOrchestrator.setConfig).not.toHaveBeenCalled();
 
-    const lastConfig = mockOrchestrator.setConfig.mock.lastCall?.[0];
-    const lastColorMap = mockOrchestrator.setColorMap.mock.lastCall?.[0];
-    expect(lastConfig.fftSize).toBe(2048);
-    expect(lastColorMap).toBe('magma');
+    controller.setEditorConfig({ fftSize: 512 });
+    expect(mockOrchestrator.setConfig.mock.calls).toEqual([[{ fftSize: 512 }]]);
+    expect(mockOrchestrator.setColorMap).not.toHaveBeenCalled();
+    controller.setEditorConfig(null);
+    controller.setEditorColorMap(null);
+    expect(mockOrchestrator.setConfig).toHaveBeenLastCalledWith({});
+    expect(mockOrchestrator.setColorMap.mock.calls).toEqual([['viridis']]);
+  });
+
+  it('gives a new orchestrator the settings of every track, and takes away those that are gone', () => {
+    const [a, b] = [{ colorMap: 'magma' }, { config: { fftSize: 256 } }] as const;
+    let settings = new Map<string, object>([
+      ['a', a],
+      ['b', b],
+    ]);
+    const controller = new SpectrogramController(
+      makeHost(),
+      () => new Worker(''),
+      () => settings
+    );
+    controller.syncTrackSettings();
+    expect(mockOrchestrator.setTrackSettings).not.toHaveBeenCalled();
+    controller.registerCanvas(makeCanvasReg());
+    expect(mockOrchestrator.setTrackSettings.mock.calls).toEqual([
+      ['a', a],
+      ['b', b],
+    ]);
+    mockOrchestrator.setTrackSettings.mockClear();
+
+    settings = new Map([['b', b]]);
+    controller.syncTrackSettings();
+    controller.syncTrackSettings();
+    expect(mockOrchestrator.setTrackSettings.mock.calls).toEqual([
+      ['a', null],
+      ['b', b],
+      ['b', b],
+    ]);
+
+    // A new one was told nothing yet.
+    controller.dispose();
+    settings = new Map();
+    mockOrchestrator.setTrackSettings.mockClear();
+    controller.registerCanvas(makeCanvasReg());
+    expect(mockOrchestrator.setTrackSettings).not.toHaveBeenCalled();
+  });
+});
+
+// #1003: a clip can be released by the path that removed it and by the
+// arrangement change that follows; the orchestrator hears of it once, and
+// never of a clip this controller did not register.
+describe('SpectrogramController releases clip audio once', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function clipReg(clipId: string) {
+    return {
+      clipId,
+      trackId: 't1',
+      channelData: [new Float32Array(4)],
+      sampleRate: 48000,
+      durationSamples: 4,
+      offsetSamples: 0,
+    };
+  }
+
+  it('a second release, and the release of a clip never registered, reach nothing', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    controller.unregisterClipAudio('c1');
+    controller.unregisterClipAudio('never');
+    expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1']]);
+  });
+
+  it('a clip registered again after its release is released again', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    controller.registerClipAudio(clipReg('c1'));
+    controller.unregisterClipAudio('c1');
+    expect(mockOrchestrator.unregisterClip.mock.calls).toEqual([['c1'], ['c1']]);
+  });
+
+  it('after dispose, a clip the disposed orchestrator held is not released on a new one', () => {
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
+    controller.registerClipAudio(clipReg('c1'));
+    controller.dispose();
+    controller.registerCanvas(makeCanvasReg()); // a new orchestrator
+    controller.unregisterClipAudio('c1');
+    expect(mockOrchestrator.unregisterClip).not.toHaveBeenCalled();
   });
 });
 
@@ -107,7 +204,7 @@ describe('SpectrogramController and the device pixel ratio', () => {
   });
 
   it('creates the orchestrator at the current ratio', async () => {
-    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
     controller.hostConnected();
     controller.registerCanvas(makeCanvasReg());
     const mod = await import('@dawcore/spectrogram');
@@ -118,7 +215,7 @@ describe('SpectrogramController and the device pixel ratio', () => {
   });
 
   it('gives the orchestrator a new ratio, and stops listening when disconnected', () => {
-    const controller = new SpectrogramController(makeHost(), () => new Worker(''));
+    const controller = new SpectrogramController(makeHost(), () => new Worker(''), noSettings);
     controller.hostConnected();
     controller.registerCanvas(makeCanvasReg());
 

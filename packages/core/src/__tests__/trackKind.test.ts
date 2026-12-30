@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { assertTrackKind, clipKind, splitTrackByKind, trackKind } from '../trackKind';
 import { createClipFromSeconds, createTrack } from '../types';
-import type { AudioClip, ClipTrack } from '../types';
+import { createMidiClip } from '../midiClip';
+import type { AudioClip, ClipTrack, MidiClip } from '../types';
 
 function audioClip(name = 'audio'): AudioClip {
   return createClipFromSeconds({
@@ -12,20 +13,23 @@ function audioClip(name = 'audio'): AudioClip {
   });
 }
 
-function midiClip(name = 'midi'): AudioClip {
-  return createClipFromSeconds({
+function midiClip(name = 'midi'): MidiClip {
+  return {
+    ...createMidiClip({
+      midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }],
+      name,
+    }),
     start: 0,
     duration: 1,
+    offset: 0,
     sourceDuration: 1,
-    midiNotes: [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }],
-    name,
-  });
+  };
 }
 
 describe('clipKind', () => {
   it('is midi when the clip has midiNotes, even an empty array', () => {
     expect(clipKind(midiClip())).toBe('midi');
-    expect(clipKind({ ...audioClip(), midiNotes: [] })).toBe('midi');
+    expect(clipKind({ ...midiClip(), midiNotes: [] })).toBe('midi');
   });
 
   it('is audio otherwise', () => {

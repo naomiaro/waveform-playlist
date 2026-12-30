@@ -1,0 +1,486 @@
+// @vitest-environment jsdom
+//
+// The seconds of a beat-based annotation follow the tempo (#1099), as in
+// `<daw-editor>`: the rule is core's `createAnnotationSecondsSweep`, tested
+// there; here when the provider asks for it, and what it converts with.
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, waitFor } from '@testing-library/react';
+import React, { Activity, StrictMode, useEffect } from 'react';
+import {
+  createAnnotationStore,
+  createClipFromSeconds,
+  createTrack,
+  type AnnotationData,
+  type AnnotationStore,
+  type AnnotationStoreOptions,
+  type MusicalTime,
+} from '@waveform-playlist/core';
+import type { EditorEngine } from '@waveform-playlist/engine';
+import {
+  recordingAdapter,
+  renderWithArrangement,
+  testArrangement,
+  type RecordingAdapter,
+} from './helpers/arrangementProvider';
+import {
+  useAnnotations,
+  useEditorControls,
+  useEngineRefs,
+  usePlaybackControls,
+  usePlaybackPhaseContext,
+} from '../contexts/providerContexts';
+
+let playoutRef: React.RefObject<EditorEngine | null>;
+let shown: readonly AnnotationData[];
+let probe: {
+  controls: ReturnType<typeof usePlaybackControls>;
+  editor: ReturnType<typeof useEditorControls>;
+  phase: string;
+};
+/** What each render of a reader of the annotations got. */
+let renders: (readonly AnnotationData[])[] = [];
+
+const List: React.FC = () => {
+  shown = useAnnotations().annotations;
+  renders.push(shown);
+  return null;
+};
+const Probe: React.FC = () => {
+  playoutRef = useEngineRefs().playoutRef;
+  probe = {
+    controls: usePlaybackControls(),
+    editor: useEditorControls(),
+    phase: usePlaybackPhaseContext().phase,
+  };
+  return null;
+};
+
+/** In beats; its seconds are those at 120 bpm. */
+const inBeats = (id: string, startBeat: number, endBeat: number): AnnotationData => ({
+  id,
+  start: startBeat / 2,
+  end: endBeat / 2,
+  startBeat,
+  endBeat,
+  lines: [id],
+});
+const VERSE = inBeats('verse', 4, 5.2); // 2 to 2.6 s
+
+interface MountOptions {
+  make?: () => RecordingAdapter;
+  list?: AnnotationData[];
+  storeOptions?: AnnotationStoreOptions;
+  musicalTime?: MusicalTime;
+  wrapper?: React.ComponentType<{ children: React.ReactNode }>;
+  extra?: React.ReactNode;
+}
+
+async function mount({
+  make = recordingAdapter,
+  list = [VERSE],
+  storeOptions,
+  musicalTime,
+  wrapper,
+  extra,
+}: MountOptions = {}) {
+  const store = createAnnotationStore(list, storeOptions);
+  const adapters: RecordingAdapter[] = [];
+  const factory = (next: () => RecordingAdapter) => async () => {
+    const adapter = next();
+    adapters.push(adapter);
+    return adapter;
+  };
+  const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
+  const onError = vi.fn();
+  const arrangement = testArrangement([
+    createTrack({ name: 't', timebase: 'beats', clips: [clip] }),
+  ]);
+  if (musicalTime) arrangement.setMusicalTime(musicalTime);
+  const view = renderWithArrangement([], {
+    arrangement,
+    createAdapter: factory(make),
+    annotationStore: store,
+    onError,
+    wrapper,
+    children: (
+      <>
+        <List />
+        <Probe />
+        {extra}
+      </>
+    ),
+  });
+  await waitFor(() => expect(playoutRef.current).not.toBeNull());
+  await act(async () => {});
+  return {
+    store,
+    view,
+    adapters,
+    onError,
+    clipStart: () => view.arrangement.getTracks()[0].clips[0].start,
+    async rebuild(next: () => RecordingAdapter, between?: () => void) {
+      act(() => view.update({ createAdapter: factory(next) }));
+      expect(playoutRef.current).toBeNull();
+      if (between) act(between);
+      await waitFor(() => expect(playoutRef.current).not.toBeNull());
+      await act(async () => {});
+    },
+  };
+}
+
+const engine = () => playoutRef.current!;
+const times = (list: readonly AnnotationData[]) => list.map((a) => [a.start, a.end]);
+function expectTimes(store: AnnotationStore, expected: number[][]) {
+  expect(shown).toBe(store.getAnnotations());
+  const actual = times(shown);
+  expect(actual).toHaveLength(expected.length);
+  expected.forEach(([start, end], i) => {
+    expect(actual[i][0]).toBeCloseTo(start, 8);
+    expect(actual[i][1]).toBeCloseTo(end, 8);
+  });
+}
+
+afterEach(async () => {
+  await act(async () => cleanup());
+  renders = [];
+  vi.restoreAllMocks();
+});
+
+describe('WebAudioProvider: a beat-based annotation at another tempo', () => {
+  it('is where the clip on its beat is', async () => {
+    const { store, clipStart } = await mount();
+    act(() => engine().setTempo(140));
+    expectTimes(store, [[(2 * 120) / 140, (2.6 * 120) / 140]]);
+    expect(shown[0].start).toBeCloseTo(clipStart()!, 8);
+    expect(shown[0]).toMatchObject({ startBeat: 4, endBeat: 5.2 });
+    act(() => engine().setTempo(120));
+    expectTimes(store, [[2, 2.6]]);
+  });
+
+  it('follows a tempo at a beat as the clips do', async () => {
+    const { store } = await mount({
+      list: [inBeats('a', 2, 4), inBeats('b', 4, 6)],
+    });
+    act(() => engine().setTempo(60, 4));
+    expectTimes(store, [
+      [1, 2],
+      [2, 4],
+    ]);
+  });
+
+  it('stays there in an undo and a redo of a clip edit', async () => {
+    const { store, view } = await mount();
+    act(() => engine().moveClip(view.arrangement.getTracks()[0].clips[0].id, 1));
+    act(() => engine().setTempo(60));
+    act(() => probe.editor.undo());
+    expectTimes(store, [[4, 5.2]]);
+    act(() => probe.editor.redo());
+    expectTimes(store, [[4, 5.2]]);
+  });
+
+  it('a refused tempo changes nothing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store } = await mount();
+    act(() => engine().setTempo(60, 4));
+    const before = store.getAnnotations();
+    act(() => engine().setTempo(60)); // would replace two tempos
+    expect(store.getAnnotations()).toBe(before);
+  });
+});
+
+describe('WebAudioProvider: when the seconds are derived', () => {
+  it('at mount, by the tempo the arrangement has', async () => {
+    const { store } = await mount({ musicalTime: { tempos: [{ beat: 0, bpm: 60 }], meters: [] } });
+    expectTimes(store, [[4, 5.2]]);
+  });
+
+  it('at a new engine, by the tempo the arrangement got in between', async () => {
+    const { store, view, rebuild, clipStart } = await mount();
+    await rebuild(recordingAdapter, () =>
+      view.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 100 }], meters: [] })
+    );
+    expectTimes(store, [[2.4, 3.12]]);
+    expect(shown[0].start).toBeCloseTo(clipStart()!, 8);
+  });
+
+  it('between two engines too, also in a store given meanwhile', async () => {
+    const { view } = await mount();
+    const next = createAnnotationStore([]);
+    act(() => view.update({ createAdapter: () => new Promise(() => {}) }));
+    expect(playoutRef.current).toBeNull();
+    act(() => view.update({ annotationStore: next }));
+    act(() => next.set([{ ...VERSE, start: 7, end: 8 }]));
+    expectTimes(next, [[2, 2.6]]);
+    act(() => view.arrangement.setMusicalTime({ tempos: [{ beat: 0, bpm: 60 }], meters: [] }));
+    expectTimes(next, [[4, 5.2]]);
+  });
+
+  it('for annotations the app adds or gives other beats', async () => {
+    const { store } = await mount({ list: [] });
+    act(() => engine().setTempo(60));
+    act(() => store.set([VERSE]));
+    expectTimes(store, [[4, 5.2]]);
+    act(() => store.update((list) => list.map((a) => ({ ...a, endBeat: 6 }))));
+    expectTimes(store, [[4, 6]]);
+  });
+
+  it('for another store, and no longer for the one before it', async () => {
+    const { store, view } = await mount();
+    act(() => engine().setTempo(60));
+    const next = createAnnotationStore([VERSE]);
+    act(() => view.update({ annotationStore: next }));
+    expectTimes(next, [[4, 5.2]]);
+    act(() => engine().setTempo(120));
+    expectTimes(next, [[2, 2.6]]);
+    expect(times(store.getAnnotations())[0][0]).toBe(4);
+  });
+
+  it('for an annotation an effect of a child adds', async () => {
+    let added = false;
+    const Adds: React.FC = () => {
+      const { annotationStore } = usePlaybackControls();
+      useEffect(() => {
+        if (added) return;
+        added = true;
+        annotationStore!.set([{ ...VERSE, start: 0, end: 0 }]);
+      }, [annotationStore]);
+      return null;
+    };
+    const { store } = await mount({ list: [], extra: <Adds /> });
+    expectTimes(store, [[2, 2.6]]);
+  });
+
+  it('under StrictMode, with one warning for a time that cannot be used', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store } = await mount({
+      wrapper: StrictMode,
+      list: [VERSE, inBeats('far', 10, 2 ** 22)], // past the limit at 60 bpm
+    });
+    act(() => engine().setTempo(60));
+    act(() => engine().setTempo(50));
+    expectTimes(store, [
+      [4.8, 6.24],
+      [5, 2 ** 21],
+    ]);
+    const said = warn.mock.calls.map(String).filter((text) => text.includes('beat-to-seconds'));
+    expect(said).toEqual([
+      '[waveform-playlist] annotation "far": beat-to-seconds gave 4194304 — seconds left as they are',
+    ]);
+  });
+
+  it('after the provider was hidden, and not while it is', async () => {
+    let mode: 'visible' | 'hidden' = 'visible';
+    const Hides: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <Activity mode={mode}>{children}</Activity>
+    );
+    const { store, view } = await mount({ wrapper: Hides });
+    mode = 'hidden';
+    act(() => view.update({}));
+    expect(playoutRef.current).toBeNull();
+    const wrong = [{ ...VERSE, start: 7, end: 8 }];
+    act(() => store.set(wrong));
+    expect(times(store.getAnnotations())).toEqual([[7, 8]]);
+    mode = 'visible';
+    act(() => view.update({}));
+    await waitFor(() => expect(times(store.getAnnotations())).toEqual([[2, 2.6]]));
+  });
+
+  it('not after an unmount', async () => {
+    const { store, view } = await mount();
+    await act(async () => view.unmount());
+    store.set([{ ...VERSE, start: 7, end: 8 }]);
+    expect(times(store.getAnnotations())).toEqual([[7, 8]]);
+  });
+});
+
+describe('WebAudioProvider: what a sweep costs and what it must not break', () => {
+  it('one more render of what shows the annotations, and none when they are in seconds', async () => {
+    const { store } = await mount();
+    renders = [];
+    act(() => engine().setTempo(140));
+    expect(renders).toHaveLength(1);
+    act(() => store.set([{ id: 's', start: 1, end: 2, lines: [] }]));
+    renders = [];
+    act(() => engine().setTempo(100));
+    expect(renders).toHaveLength(0);
+  });
+
+  it('a change of the app is drawn once, with the seconds of its beats', async () => {
+    const { store } = await mount();
+    act(() => engine().setTempo(60));
+    renders = [];
+    act(() => store.update((list) => [...list, inBeats('b', 6, 7)]));
+    expect(renders.map(times)).toEqual([
+      [
+        [4, 5.2],
+        [6, 7],
+      ],
+    ]);
+  });
+
+  it('a rule of the app that rounds the seconds is no loop', async () => {
+    const round = (value: number) => Math.round(value * 10) / 10;
+    const beforeChange = vi.fn((next: readonly AnnotationData[]) =>
+      next.map((a) => ({ ...a, start: round(a.start), end: round(a.end) }))
+    );
+    const { store } = await mount({ storeOptions: { beforeChange } });
+    act(() => engine().setTempo(140));
+    expectTimes(store, [[1.7, 2.2]]);
+    expect(beforeChange).toHaveBeenCalledTimes(1);
+    // An edit of the app is one change: the seconds are asked for again, and are the same.
+    renders = [];
+    const told = vi.fn();
+    store.subscribe(told);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    expect(shown[0].lines).toEqual(['edited']);
+    expect(beforeChange).toHaveBeenCalledTimes(3);
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(renders).toHaveLength(1);
+  });
+
+  const roundTime = (value: number) => Math.round(value * 10) / 10;
+  type Rule = (
+    next: readonly AnnotationData[],
+    current: readonly AnnotationData[]
+  ) => readonly AnnotationData[];
+  it.each<[string, Rule]>([
+    [
+      'rounds',
+      (next) => next.map((a) => ({ ...a, start: roundTime(a.start), end: roundTime(a.end) })),
+    ],
+    [
+      'refuses what changes the first one',
+      (next, current) => (next[0].start === current[0].start ? next : current),
+    ],
+    [
+      'keeps the first one',
+      (next, current) => next.map((a) => (a.id === current[0].id ? { ...current[0] } : a)),
+    ],
+  ])(
+    'an undo of the app has one step for each edit, under a rule that %s',
+    async (_, beforeChange) => {
+      const { store } = await mount({
+        list: [VERSE, inBeats('b', 6, 7)],
+        storeOptions: { beforeChange },
+      });
+      act(() => engine().setTempo(140));
+      const past: (readonly AnnotationData[])[] = [];
+      let last = store.getAnnotations();
+      store.subscribe(() => {
+        past.push(last);
+        last = store.getAnnotations();
+      });
+      for (const text of ['one', 'two']) {
+        act(() =>
+          store.update((list) => list.map((a) => (a.id === 'b' ? { ...a, lines: [text] } : a)))
+        );
+      }
+      expect(past.map((list) => list[1].lines[0])).toEqual(['b', 'one']);
+    }
+  );
+
+  it('two providers of one store at two tempos write once each after an edit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { store } = await mount();
+    const first = engine();
+    const clip = createClipFromSeconds({ start: 2, duration: 1, sourceDuration: 1 });
+    renderWithArrangement([createTrack({ name: 'u', clips: [clip] })], {
+      createAdapter: async () => recordingAdapter(),
+      annotationStore: store,
+      children: <Probe />,
+    });
+    await waitFor(() => expect(engine()).not.toBe(first));
+    await waitFor(() => expect(playoutRef.current).not.toBeNull());
+    await act(async () => {});
+    act(() => first.setTempo(60));
+    act(() => engine().setTempo(100));
+    warn.mockClear();
+    const told = vi.fn();
+    store.subscribe(told);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    expect(told.mock.calls.length).toBeLessThanOrEqual(3);
+    expect(warn).not.toHaveBeenCalled();
+    expect(times(store.getAnnotations())[0][0]).toBeCloseTo(2.4, 8);
+  });
+
+  it('a lock of one annotation is asked again when it is off', async () => {
+    let isLocked = true;
+    const { store } = await mount({
+      storeOptions: {
+        beforeChange: (next, current) => (isLocked ? [...current] : next),
+      },
+    });
+    act(() => engine().setTempo(60));
+    act(() => engine().setTempo(120));
+    isLocked = false;
+    act(() => engine().setTempo(60));
+    expectTimes(store, [[4, 5.2]]);
+  });
+
+  it('a lock that compares beats and text lets the seconds through (the sample of the upgrade guide)', async () => {
+    let isLocked = true;
+    const isSameButSeconds = (a: AnnotationData, b: AnnotationData | undefined) =>
+      a.id === b?.id &&
+      a.startBeat != null &&
+      a.startBeat === b.startBeat &&
+      a.endBeat != null &&
+      a.endBeat === b.endBeat &&
+      a.lines.join('\n') === b.lines.join('\n');
+    const { store } = await mount({
+      storeOptions: {
+        beforeChange: (next, current) => {
+          const isTempoChange =
+            next.length === current.length && next.every((a, i) => isSameButSeconds(a, current[i]));
+          return isLocked && !isTempoChange ? current : next;
+        },
+      },
+    });
+    act(() => engine().setTempo(60));
+    expectTimes(store, [[4, 5.2]]);
+    act(() => store.update((list) => list.map((a) => ({ ...a, lines: ['edited'] }))));
+    act(() => store.update((list) => list.map((a) => ({ ...a, endBeat: 6 }))));
+    act(() => store.set([]));
+    expectTimes(store, [[4, 5.2]]);
+    expect(shown[0].lines).toEqual(VERSE.lines);
+    isLocked = false;
+    act(() => store.set([]));
+    expect(shown).toEqual([]);
+  });
+
+  it('a rule of the app that throws stops neither the tempo change nor an engine', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let isBroken = false;
+    const { store, rebuild, onError, clipStart } = await mount({
+      storeOptions: {
+        beforeChange: (next) => {
+          if (isBroken) throw new Error('no change today');
+          return next;
+        },
+      },
+    });
+    isBroken = true;
+    expect(() => act(() => engine().setTempo(60))).not.toThrow();
+    expect(clipStart()).toBe(4);
+    expect(times(store.getAnnotations())).toEqual([[2, 2.6]]);
+    await rebuild(recordingAdapter);
+    expect(onError).not.toHaveBeenCalled();
+    expect(
+      warn.mock.calls.map(String).filter((text) => text.includes('no change today'))
+    ).not.toEqual([]);
+  });
+
+  it('a paused play of the annotation goes on from its beat, and ends where its end is now', async () => {
+    const { store, adapters } = await mount();
+    await act(async () => probe.controls.playAnnotation(store.getAnnotations()[0]));
+    expect(probe.phase).toBe('playing');
+    adapters[0].setTime(2.3);
+    act(() => probe.controls.pause());
+    await act(async () => engine().setTempo(100));
+    await act(async () => probe.controls.play());
+    expect(probe.phase).toBe('playing');
+    const [from, end] = adapters[0].calls.filter(({ method }) => method === 'play').pop()!.args;
+    expect(from).toBeCloseTo(2.76, 8);
+    expect(end).toBeCloseTo(3.12, 8);
+  });
+});

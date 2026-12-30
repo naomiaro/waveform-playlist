@@ -8,8 +8,9 @@
  * Both editors now draw in core's `FORCED_SYSTEM_COLORS`: the bars and notes
  * in CanvasText, the grid's line elements in GrayText (minor dashed), the playhead, the selection and the
  * loop region in Highlight, the selection's edges solid and the loop region's
- * dashed. React's fades (SVG, whose fill Chromium does not force) take a
- * see-through GrayText fill and a GrayText line along the curve. The expected
+ * dashed. The fades of both editors (SVG, whose fill Chromium does not
+ * force) take a see-through GrayText fill and a GrayText line along the
+ * curve. The expected
  * colours are resolved in the page (a probe element per system colour), so
  * the test holds in either palette.
  */
@@ -296,6 +297,46 @@ test.describe('Forced colours: dawcore editor', WEBCOMPONENTS_TAGS, () => {
   }
 });
 
+// #1267: dawcore's fades are SVG too: the same see-through GrayText fill and
+// GrayText line as React's.
+test.describe('Forced colours: dawcore fades', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`fades take a see-through fill and a line along the curve, ${scheme} palette`, async ({
+      page,
+    }) => {
+      await forcedPage(page, scheme);
+      await openDawcore(page, 'multiclip.html');
+      const grayText = await systemColor(page, 'GrayText');
+      await expect(async () => {
+        const look = await page.evaluate(() => {
+          const svg = document
+            .querySelector('daw-editor')!
+            .shadowRoot!.querySelector('svg.clip-fade');
+          if (!svg) return null;
+          const area = getComputedStyle(svg.querySelector('.fade-area')!);
+          const curve = getComputedStyle(svg.querySelector('.fade-curve')!);
+          return {
+            fill: area.fill,
+            fillOpacity: area.fillOpacity,
+            stroke: curve.stroke,
+            strokeWidth: curve.strokeWidth,
+            vectorEffect: curve.vectorEffect,
+            curveFill: curve.fill,
+          };
+        });
+        expect(look).toEqual({
+          fill: grayText,
+          fillOpacity: '0.3',
+          stroke: grayText,
+          strokeWidth: '1px',
+          vectorEffect: 'non-scaling-stroke',
+          curveFill: 'none',
+        });
+      }).toPass({ timeout: 10_000 });
+    });
+  }
+});
+
 /**
  * #1149: a range input drawn with `appearance: none` has its track and thumb
  * as backgrounds, which forced colours paint in the page colour: the track
@@ -361,6 +402,66 @@ test.describe('Forced colours: React sliders', REACT_TAGS, () => {
         expect(track, `${word} track`).toBeGreaterThan(MIN_SLIDER_PIXELS);
         expect(thumb, `${word} thumb`).toBeGreaterThan(MIN_SLIDER_PIXELS);
       }
+    });
+  }
+});
+
+/** The example pages' own controls whose fill is what shows them. */
+test.describe('Forced colours: controls of the React example pages', REACT_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`the MIDI page's switches show their edge, thumb and state, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/midi`);
+      const control = page.getByRole('switch', { name: 'Auto-scroll' });
+      await expect(control).toBeChecked();
+      const [text, highlight, highlightText] = [
+        rgbOf(await systemColor(page, 'CanvasText')),
+        await highlightOver(page, 'Canvas'),
+        rgbOf(await systemColor(page, 'HighlightText')),
+      ];
+      const pixels = async (colours: string[]) =>
+        sliderPixels(page, (await control.boundingBox())!, colours);
+
+      const [onTrack, onThumb] = await pixels([highlight, highlightText]);
+      expect(onTrack, 'track, on').toBeGreaterThan(MIN_SLIDER_PIXELS);
+      expect(onThumb, 'thumb, on').toBeGreaterThan(MIN_SLIDER_PIXELS);
+
+      await control.click();
+      await expect(control).not.toBeChecked();
+      // Polled: the thumb slides to its other end.
+      await expect.poll(async () => (await pixels([text]))[0]).toBeGreaterThan(MIN_SLIDER_PIXELS);
+      expect((await pixels([highlight]))[0], 'track, off').toBe(0);
+    });
+
+    test(`the effects dialog has an edge, and its sliders a track and thumb, ${scheme} palette`, async ({
+      page,
+      baseURL,
+    }) => {
+      await forcedPage(page, scheme);
+      await page.goto(`${baseURL}/examples/effects`);
+      await expect(page.locator('[data-waveform-state="ready"]')).toBeVisible({ timeout: 60_000 });
+      const colours = [
+        rgbOf(await systemColor(page, 'GrayText')),
+        rgbOf(await systemColor(page, 'CanvasText')),
+      ];
+      const expectDrawn = async (slider: Locator) => {
+        await slider.scrollIntoViewIfNeeded();
+        const [track, thumb] = await sliderPixels(page, (await slider.boundingBox())!, colours);
+        expect(track, 'track').toBeGreaterThan(MIN_SLIDER_PIXELS);
+        expect(thumb, 'thumb').toBeGreaterThan(MIN_SLIDER_PIXELS);
+      };
+      await expectDrawn(page.getByRole('slider', { name: 'Reverb Mix' }));
+
+      await page.getByRole('button', { name: 'FX 1' }).first().click();
+      const dialog = page.getByRole('dialog');
+      await expectDrawn(dialog.getByRole('slider').first());
+      const box = (await dialog.boundingBox())!;
+      const edge = { x: box.x + 20, y: box.y - 4, width: 100, height: 4 };
+      const [, line] = await sliderPixels(page, edge, colours);
+      expect(line, 'edge').toBeGreaterThanOrEqual(100);
     });
   }
 });
@@ -455,25 +556,24 @@ test.describe('Forced colours: dawcore sliders', WEBCOMPONENTS_TAGS, () => {
 });
 
 /**
- * The focused thumb's ring is Highlight in forced colours, in both editors
- * (#1109 review). Chromium paints Highlight at an alpha below 1 in its
- * emulation, so the ring's colour depends on what is under it: the thumb's
- * CanvasText. The colour to count is read from a reference element painted
- * the same way (a Highlight border over a CanvasText background); the
- * unfocused slider has none of it.
+ * What Highlight looks like over another system colour. Chromium paints it at
+ * an alpha below 1 in its emulation, so the colour to count is read from a
+ * reference element painted the same way (a Highlight border over that
+ * background). The focused thumb's ring (both editors, #1109 review) is over
+ * the thumb's CanvasText, and the unfocused slider has none of it.
  */
-async function ringColour(page: Page): Promise<string> {
-  await page.evaluate(() => {
+async function highlightOver(page: Page, under: 'Canvas' | 'CanvasText'): Promise<string> {
+  await page.evaluate((under) => {
     const el = document.createElement('div');
-    el.id = 'ring-colour-reference';
+    el.id = 'highlight-reference';
     el.style.cssText =
       'position:fixed;left:0;top:0;width:20px;height:20px;box-sizing:border-box;' +
-      'forced-color-adjust:none;background:CanvasText;border:8px solid Highlight;' +
+      `forced-color-adjust:none;background:${under};border:8px solid Highlight;` +
       'z-index:2147483647';
     document.body.append(el);
-  });
+  }, under);
   const png = await page.screenshot({ clip: { x: 2, y: 2, width: 1, height: 1 } });
-  await page.evaluate(() => document.getElementById('ring-colour-reference')?.remove());
+  await page.evaluate(() => document.getElementById('highlight-reference')?.remove());
   return page.evaluate(
     async (src) => {
       const img = new Image();
@@ -495,7 +595,7 @@ async function ringColour(page: Page): Promise<string> {
 const MIN_RING_PIXELS = 20;
 
 async function expectFocusRing(page: Page, slider: Locator, what: string) {
-  const highlight = await ringColour(page);
+  const highlight = await highlightOver(page, 'CanvasText');
   const box = (await slider.boundingBox())!;
   const [before] = await sliderPixels(page, box, [highlight]);
   await slider.focus();
@@ -542,4 +642,175 @@ test.describe('Forced colours: focused slider thumbs', () => {
       }
     );
   }
+});
+
+/**
+ * #481: a take was shown by the button's colour alone, and forced colours
+ * replaced that colour. Record is pressed and filled during a take.
+ */
+test.describe('Forced colours: Record during a take', WEBCOMPONENTS_TAGS, () => {
+  for (const scheme of SCHEMES) {
+    test(`<daw-record-button> is filled, ${scheme} palette`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+      await page.goto(`${DAWCORE_BASE}/record.html`);
+      const button = page.locator('daw-record-button').first().locator('button');
+      await expect(button).toHaveAttribute('aria-pressed', 'false', { timeout: 30000 });
+      const look = () =>
+        button.evaluate((el) => {
+          const { backgroundColor, color } = getComputedStyle(el);
+          return { backgroundColor, color };
+        });
+      const rest = await look();
+      // A take the page adds itself: the button reads the arrangement's.
+      await page
+        .locator('daw-transport')
+        .first()
+        .evaluate((transport) => {
+          const editor = document.getElementById(
+            transport.getAttribute('for')!
+          ) as unknown as HTMLElement & {
+            arrangement: { addTake(take: object): () => void };
+          };
+          const phase = { getSnapshot: () => 'recording', subscribe: () => () => {} };
+          const release = editor.arrangement.addTake({
+            trackId: 'take',
+            phase,
+            captureStart: () => null,
+            stop: async () => {},
+          });
+          window.addEventListener('end-take', release, { once: true });
+        });
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      const take = await look();
+      expect(rgbOf(take.backgroundColor)).toBe(rgbOf(await systemColor(page, 'Highlight')));
+      expect(rgbOf(take.color)).toBe(rgbOf(await systemColor(page, 'HighlightText')));
+      expect(take.backgroundColor).not.toBe(rest.backgroundColor);
+      // A page's own colours do not hide it.
+      const style = await page.addStyleTag({
+        content:
+          'daw-record-button::part(button) { background: rgb(7, 8, 9); color: rgb(4, 5, 6); }',
+      });
+      expect(await look()).toEqual(take);
+      await style.evaluate((el) => (el as HTMLStyleElement).remove());
+      await page.evaluate(() => window.dispatchEvent(new Event('end-take')));
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(await look()).toEqual(rest);
+    });
+  }
+});
+
+/**
+ * An app's own colours (a class, a page's `::part()` rule) do not replace the
+ * system's: after an opt-out they would show, and on an unavailable button
+ * the browser would force them to the colours of an available one.
+ */
+test.describe('Forced colours: an app that colours the controls itself', () => {
+  /** The colours of the control at rest, then its ring while it has the focus. */
+  const lookOf = async (page: Page, control: Locator) => {
+    const read = () =>
+      control.evaluate((el) => {
+        (el as HTMLElement).style.transition = 'none';
+        const style = getComputedStyle(el);
+        const fill = [style.backgroundColor, style.backgroundImage];
+        // A slider has no text, and its border tells no state.
+        return el.matches('[type="range"]') ? fill : [...fill, style.borderTopColor, style.color];
+      });
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Shift');
+    const rest = await read();
+    await control.focus();
+    const ring = await control.evaluate((el) => {
+      const { outlineColor, outlineStyle, outlineWidth, forcedColorAdjust } = getComputedStyle(
+        el
+      ) as CSSStyleDeclaration & { forcedColorAdjust: string };
+      // The ring of a control that does not opt out is the app's to draw.
+      return forcedColorAdjust === 'none' ? [outlineColor, outlineStyle, outlineWidth] : [];
+    });
+    await control.evaluate((el) => (el as HTMLElement).blur());
+    return { rest, ring };
+  };
+  /** The app's background: a gradient lies over a background colour that holds. */
+  const BACKGROUNDS = {
+    'a colour': 'rgb(200, 30, 30)',
+    'a gradient': 'linear-gradient(rgb(200, 30, 30), rgb(120, 10, 10))',
+  };
+  const coloursWith = (background: string) =>
+    `background: ${background}; color: rgb(250, 240, 20); border-color: rgb(200, 30, 30);`;
+  const RING = 'outline: 1px dotted rgb(200, 30, 30);';
+
+  test(
+    'React: Mute, an unavailable button, a select and the sliders',
+    REACT_TAGS,
+    async ({ page, baseURL }) => {
+      await forcedPage(page, 'light');
+      await page.goto(`${baseURL}/examples/beats-and-bars`);
+      const mute = page.getByRole('button', { name: 'Mute, Kick', exact: true });
+      await expect(mute).toBeVisible({ timeout: 60_000 });
+      await mute.click();
+      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      const stop = page.getByRole('button', { name: 'Stop', exact: true });
+      await expect(stop).toHaveAttribute('aria-disabled', 'true');
+      const controls = {
+        Mute: mute,
+        Stop: stop,
+        select: page.getByRole('combobox', { name: 'Scale', exact: true }),
+        'track slider': page.getByRole('slider', { name: 'Volume, Kick', exact: true }),
+        'master slider': page.getByRole('slider', { name: 'Master Volume' }),
+      };
+      const before: Record<string, unknown> = {};
+      for (const [name, control] of Object.entries(controls)) {
+        before[name] = await lookOf(page, control);
+        await control.evaluate((el) => el.classList.add('app-look'));
+      }
+      for (const [what, background] of Object.entries(BACKGROUNDS)) {
+        await page.addStyleTag({
+          content: `body .app-look.app-look.app-look { ${coloursWith(background)} }
+          body .app-look.app-look.app-look:focus-visible { ${RING} }`,
+        });
+        for (const [name, control] of Object.entries(controls)) {
+          const after = await lookOf(page, control);
+          if (name === 'Stop') {
+            // Its word: a button that does not opt out keeps the app's gradient.
+            expect(rgbOf(after.rest.at(-1)!), `${name}, ${what}`).toBe(
+              rgbOf(await systemColor(page, 'GrayText'))
+            );
+          } else expect(after, `${name}, ${what}`).toEqual(before[name]);
+        }
+      }
+    }
+  );
+
+  test(
+    'dawcore: Mute, an unavailable button and a slider',
+    WEBCOMPONENTS_TAGS,
+    async ({ page }) => {
+      await forcedPage(page, 'light');
+      await page.goto(`${DAWCORE_BASE}/basic.html`);
+      const mute = page.locator('daw-editor daw-track-controls daw-mute-button button').first();
+      await expect(mute).toBeVisible({ timeout: 30_000 });
+      await expect(mute).not.toHaveAttribute('aria-disabled');
+      await mute.click();
+      await expect(mute).toHaveAttribute('aria-pressed', 'true');
+      const stop = page.locator('daw-stop-button button').first();
+      await expect(stop).toHaveAttribute('aria-disabled', 'true');
+      const slider = page.locator('daw-editor daw-volume-slider input').first();
+      const before = [await lookOf(page, mute), await lookOf(page, slider)];
+      const part = (states = '') =>
+        [
+          'daw-editor::part(track-controls-mute-control)',
+          'daw-editor::part(track-controls-volume-control)',
+          'daw-stop-button::part(button)',
+        ]
+          .map((selector) => selector + states)
+          .join(', ');
+      for (const [what, background] of Object.entries(BACKGROUNDS)) {
+        await page.addStyleTag({
+          content: `${part()} { ${coloursWith(background)} } ${part(':focus-visible')} { ${RING} }`,
+        });
+        expect([await lookOf(page, mute), await lookOf(page, slider)], what).toEqual(before);
+        const { rest } = await lookOf(page, stop);
+        expect(rgbOf(rest.at(-1)!), what).toBe(rgbOf(await systemColor(page, 'GrayText')));
+      }
+    }
+  );
 });

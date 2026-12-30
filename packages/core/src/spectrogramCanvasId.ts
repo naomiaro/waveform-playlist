@@ -1,3 +1,5 @@
+import type { ClipSegment } from './clipSegments';
+import type { ClipId } from './ids';
 import { shownValue } from './shownValue';
 /**
  * Canonical spectrogram canvas-ID contract.
@@ -49,7 +51,7 @@ import { shownValue } from './shownValue';
 export interface SpectrogramCanvasRegistration {
   canvasId: string;
   canvas: OffscreenCanvas;
-  clipId: string;
+  clipId: ClipId;
   channelIndex: number;
   chunkIndex: number;
   widthPx: number;
@@ -58,14 +60,25 @@ export interface SpectrogramCanvasRegistration {
   offsetSamples?: number;
   /** How much of the audio the drawn clip covers, in samples. Omitted: the clip's own. */
   durationSamples?: number;
+  /**
+   * The stretches of a clip whose pixels are of different lengths, in samples from
+   * `offsetSamples`. Omitted: pixels of one length, that of the zoom.
+   */
+  segments?: readonly ClipSegment[];
   /** The provider's number for the view the canvas is drawn in. Omitted: the one view. */
   viewNumber?: number;
   /** The scrolling element of that view, read when the receiver draws. */
   getScrollContainer?: () => HTMLElement | null;
+  /**
+   * Called once, when the canvas has first been drawn. Until then the view keeps
+   * the picture the clip had, while its edge is trimmed for example; a receiver
+   * that never calls it holds that picture for 1.5 seconds at each change.
+   */
+  onDrawn?: () => void;
 }
 
 export interface SpectrogramCanvasIdParts {
-  clipId: string;
+  clipId: ClipId;
   channelIndex: number;
   chunkIndex: number;
   /** A safe integer of 1 or more; omitted, the id has no view part. */

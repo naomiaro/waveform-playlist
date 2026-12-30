@@ -28,7 +28,7 @@ beforeAll(async () => {
   customStates = installCustomStates();
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
   await import('../elements/daw-transport');
   await import('../elements/daw-play-pause-button');
   await import('../elements/daw-record-button');
@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const TRACK = '<daw-track name="A"><daw-clip src="/a.wav"></daw-clip></daw-track>';
+const TRACK = '<daw-track name="A"><daw-audio-clip src="/a.wav"></daw-audio-clip></daw-track>';
 
 /** An editor whose one clip decodes only when the test resolves it. */
 async function loadingEditor() {
@@ -147,7 +147,7 @@ describe('<daw-editor> canPlay and daw-ready (#1203)', () => {
     fake.holdDecode('/b.wav');
     editor.insertAdjacentHTML(
       'beforeend',
-      '<daw-track name="B"><daw-clip src="/b.wav"></daw-clip></daw-track>'
+      '<daw-track name="B"><daw-audio-clip src="/b.wav"></daw-audio-clip></daw-track>'
     );
     await tick(4);
     expect(editor.canPlay).toBe(true);
@@ -557,7 +557,7 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { editor, handed } = await queuedOnHanded();
     const { adapter } = makeFakeAdapter();
-    (adapter as unknown as { setTempo: () => void }).setTempo = () => {
+    adapter.setMusicalTime = () => {
       throw new Error('build fails');
     };
     editor.adapter = adapter as never;
@@ -655,7 +655,7 @@ describe('a hold on the first ready does not outlive the editor playing it (#120
 });
 
 describe('recording waits for the first ready (#1203)', () => {
-  it('the record button stays available during a take, also on a target not ready', async () => {
+  it('the record button of a target not ready is unavailable, and shows a take', async () => {
     const target = document.createElement('div') as HTMLDivElement & Record<string, unknown>;
     target.id = 'duck';
     Object.assign(target, { startRecording: vi.fn(), stopRecording: vi.fn(), canPlay: false });
@@ -672,7 +672,8 @@ describe('recording waits for the first ready (#1203)', () => {
     expect(inner(button).getAttribute('aria-disabled')).toBe('true');
     target.dispatchEvent(new CustomEvent('daw-recording-start', { detail: {} }));
     await button.updateComplete;
-    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
+    expect(inner(button).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('startRecording() before it is refused with daw-recording-error, and the record button is unavailable', async () => {
@@ -739,7 +740,7 @@ describe('daw-arrangement-change (#1203)', () => {
     stubFetch({ '/b.wav': 'ok' });
     editor.insertAdjacentHTML(
       'beforeend',
-      '<daw-track name="B"><daw-clip src="/b.wav"></daw-clip></daw-track>'
+      '<daw-track name="B"><daw-audio-clip src="/b.wav"></daw-audio-clip></daw-track>'
     );
     await settle(editor as never);
     expect(readyEvents).toHaveLength(2);
@@ -876,17 +877,12 @@ describe('<daw-play-pause-button> before the first ready (#1203)', () => {
     return { el, button, transport };
   }
 
-  it('a paused take before the first ready can be resumed: the button stays available', async () => {
-    const togglePauseRecording = vi.fn();
-    const { button } = await duckWithButton({
-      canPlay: false,
-      isRecording: true,
-      isRecordingPaused: true,
-      togglePauseRecording,
-    });
-    expect(inner(button).hasAttribute('aria-disabled')).toBe(false);
+  it('during a take it is unavailable whatever the target says of playing', async () => {
+    const stop = vi.fn();
+    const { button } = await duckWithButton({ canPlay: true, isRecording: true, stop });
+    expect(inner(button).getAttribute('aria-disabled')).toBe('true');
     inner(button).click();
-    expect(togglePauseRecording).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
   });
 
   it('a canPlay that changes with no event is read again at the press', async () => {

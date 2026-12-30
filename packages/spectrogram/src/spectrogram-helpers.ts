@@ -7,6 +7,7 @@ import {
   type SpectrogramConfig,
   type ColorMapValue,
   type RenderMode,
+  type ClipSegment,
 } from '@waveform-playlist/core';
 import { computePaddedFftRange } from '@dawcore/spectrogram';
 
@@ -158,6 +159,12 @@ export interface ChunkSampleRangeParams {
   offsetSamples: number;
   durationSamples: number;
   samplesPerPixel: number;
+  /** Rate of the clip's audio buffer, when it differs from the context rate. */
+  bufferSampleRate?: number;
+  /** Rate samplesPerPixel is expressed in (the provider's rate). */
+  contextSampleRate?: number;
+  /** The clip's stretches where its pixels differ in length, in samples of the buffer. */
+  segments?: readonly ClipSegment[];
 }
 
 /**
@@ -172,6 +179,9 @@ export function computeChunkSampleRange({
   offsetSamples,
   durationSamples,
   samplesPerPixel,
+  bufferSampleRate,
+  contextSampleRate,
+  segments,
 }: ChunkSampleRangeParams): { paddedStart: number; paddedEnd: number } {
   return computePaddedFftRange({
     chunks: indices.map((i) => ({
@@ -182,6 +192,10 @@ export function computeChunkSampleRange({
     offsetSamples,
     durationSamples,
     samplesPerPixel,
+    // `segments` count samples here, where `computePaddedFftRange` takes seconds.
+    bufferSampleRate: segments ? 1 : bufferSampleRate,
+    contextSampleRate,
+    segments,
   });
 }
 
@@ -221,6 +235,7 @@ export function mapsDiffer(prev: Map<string, string>, current: Map<string, strin
 export interface RegisteredAudioRange {
   offsetSamples?: number;
   durationSamples?: number;
+  segments?: readonly ClipSegment[];
 }
 
 /**
@@ -250,9 +265,10 @@ export function registeredClipRange(
 export function resolveClipRange(
   clip: { offsetSamples: number; durationSamples: number },
   registered: RegisteredAudioRange | undefined
-): { offsetSamples: number; durationSamples: number } {
+): { offsetSamples: number; durationSamples: number; segments?: readonly ClipSegment[] } {
   return {
     offsetSamples: registered?.offsetSamples ?? clip.offsetSamples,
     durationSamples: registered?.durationSamples ?? clip.durationSamples,
+    segments: registered?.segments,
   };
 }

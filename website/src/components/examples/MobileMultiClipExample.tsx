@@ -93,7 +93,7 @@ const Instructions = styled.div`
   strong {
     display: block;
     margin-bottom: 4px;
-    color: var(--ifm-color-primary);
+    color: var(--wfpl-primary-text);
   }
 
   ul {

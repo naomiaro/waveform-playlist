@@ -60,7 +60,9 @@ describe('AudioResumeController', () => {
     expect(addSpy).not.toHaveBeenCalled();
   });
 
-  it('resumes suspended AudioContext on first pointerdown', () => {
+  // WebKit's is `interrupted` before a click.
+  it.each(['suspended', 'interrupted'])('resumes a context that is %s on pointerdown', (state) => {
+    host.audioContext.state = state;
     const controller = new AudioResumeController(host);
     controller.target = '';
     controller.hostConnected();

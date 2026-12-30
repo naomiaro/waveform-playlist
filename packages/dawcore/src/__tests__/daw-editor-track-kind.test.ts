@@ -2,15 +2,7 @@
 // it; a clip of the other kind is not added and is reported.
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
 import { appendTrackElement } from './helpers/editor-harness';
-import {
-  makeAudioBuffer,
-  makeFakeAdapter,
-  mountEditor,
-  restoreFetch,
-  settle,
-  stubFetch,
-  stubPeakPipeline,
-} from './helpers/editor-harness';
+import { restoreFetch } from './helpers/editor-harness';
 
 /** A track as it is played (loaded clips, current mix), read from the arrangement (#848). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,7 +11,8 @@ const played = (editor: any, id: string) => editor._loadedTracks().find((t: any)
 beforeAll(async () => {
   await import('../elements/daw-editor');
   await import('../elements/daw-track');
-  await import('../elements/daw-clip');
+  await import('../elements/daw-audio-clip');
+  await import('../elements/daw-midi-clip');
   await import('../elements/daw-piano-roll');
 });
 
@@ -52,10 +45,9 @@ function makeMockAdapter() {
   };
   return {
     audioContext: ctx as unknown as AudioContext,
-    ppqn: 960,
     setTracks: vi.fn(),
     updateTrack: vi.fn(),
-    setTempo: vi.fn(),
+    setMusicalTime: vi.fn(),
     setTrackVolume: vi.fn(),
     setTrackPan: vi.fn(),
     setTrackMute: vi.fn(),
@@ -70,7 +62,7 @@ function makeMockAdapter() {
   };
 }
 
-const NOTES = [{ midi: 60, name: 'C4', time: 0, duration: 0.5, velocity: 0.8 }];
+const NOTES = [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 0.8 }];
 
 function makeEditor() {
   const editor = document.createElement('daw-editor') as any;
@@ -127,7 +119,7 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     const { editor, adapter } = makeEditor();
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     track.appendChild(clip);
     editor.appendChild(track);
@@ -153,7 +145,7 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('render-mode', 'piano-roll');
     track.setAttribute('name', 'Lead');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     track.appendChild(clip);
     editor.appendChild(track);
@@ -173,7 +165,7 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     track.setAttribute('render-mode', 'spectrogram');
-    const clip = document.createElement('daw-clip') as any;
+    const clip = document.createElement('daw-midi-clip') as any;
     clip.midiNotes = NOTES;
     track.appendChild(clip);
     editor.appendChild(track);
@@ -192,9 +184,9 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     const track = document.createElement('daw-track') as any;
     track.setAttribute('kind', 'midi');
     track.setAttribute('name', 'Keys');
-    const midiClip = document.createElement('daw-clip') as any;
+    const midiClip = document.createElement('daw-midi-clip') as any;
     midiClip.midiNotes = NOTES;
-    const audioClip = document.createElement('daw-clip') as any;
+    const audioClip = document.createElement('daw-audio-clip') as any;
     audioClip.setAttribute('src', '/audio/take.mp3');
     track.append(midiClip, audioClip);
     editor.appendChild(track);
@@ -210,13 +202,13 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     expect(sent.clips[0].midiNotes).toEqual(NOTES);
   });
 
-  it('addClip with a src onto a loaded MIDI track rejects and fetches nothing', async () => {
+  it('addClip with an audio clip onto a loaded MIDI track rejects and fetches nothing', async () => {
     const { editor, adapter } = makeEditor();
     const trackId = await editor.addTrack({ name: 'Keys', midi: { notes: NOTES } });
     adapter.updateTrack.mockClear();
 
-    await expect(editor.addClip(trackId, { src: '/audio/take.mp3' })).rejects.toThrow(
-      /audio clip on MIDI track "Keys"/
+    await expect(editor.addClip(trackId, { src: '/audio/take.mp3', gain: 1 })).rejects.toThrow(
+      'addClip: gain is a field of an audio clip, and the clip is on a MIDI track'
     );
 
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -249,40 +241,27 @@ describe('<daw-editor> one kind of clip per track (#756)', () => {
     expect(kindWarnings()).toBe(1);
   });
 
-  it('a clip with both src and midiNotes on an audio track is an audio clip and can still be updated', async () => {
-    const fake = makeFakeAdapter();
-    const buffer = makeAudioBuffer(1);
-    fake.setDecoded('/audio/gtr.mp3', buffer);
-    stubFetch({ '/audio/gtr.mp3': 'ok' });
-    const editor = (await mountEditor({
-      adapter: fake.adapter,
-      html: '<daw-track name="Gtr"><daw-clip src="/audio/gtr.mp3" duration="1"></daw-clip></daw-track>',
-      before: (e) => stubPeakPipeline(e),
-    })) as any;
-    editors.push(editor);
-    const clipErrors: any[] = [];
-    editor.addEventListener('daw-clip-error', (e: CustomEvent) => clipErrors.push(e.detail));
-    await settle(editor);
-    const trackId = editor._arrangement.getTracks()[0].id;
-    const clipId = editor.querySelector('daw-clip').clipId;
+  it('updateClip with an audio field on a MIDI clip changes nothing and warns, naming the fields', async () => {
+    const { editor, clipErrors } = makeEditor();
+    const trackId = await editor.addTrack({ name: 'Keys', midi: { notes: NOTES } });
+    const before = played(editor, trackId);
+    vi.mocked(console.warn).mockClear();
 
-    editor._applyClipUpdate(trackId, clipId, {
-      src: '/audio/gtr.mp3',
-      midiNotes: NOTES, // ignored at load ("treating as audio"), so ignored here too
-      midiChannel: null,
-      midiProgram: null,
-      start: 1,
-      duration: 1,
-      offset: 0,
-      gain: 1,
-      name: 'Gtr',
-    });
+    editor.updateClip(before.clips[0].id, { start: 1, gain: 0.5, fadeIn: 0.1 });
 
+    expect(played(editor, trackId)).toBe(before);
     expect(clipErrors).toEqual([]);
-    const after = played(editor, trackId).clips[0];
-    expect(after.start).toBe(1);
-    expect(after.audioBuffer).toBe(buffer);
-    expect(after.midiNotes).toBeUndefined();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          /updateClip: .*gain, fadeIn are fields of an audio clip.*nothing changed/
+        ),
+      ],
+    ]);
+
+    // null is a field that is not given.
+    editor.updateClip(before.clips[0].id, { start: 1, gain: null });
+    expect(played(editor, trackId).clips[0].start).toBe(1);
   });
 
   it('startRecording onto a MIDI track dispatches daw-recording-error and starts nothing', async () => {

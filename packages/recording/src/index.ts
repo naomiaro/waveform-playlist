@@ -18,6 +18,7 @@ export type {
   UseIntegratedRecordingReturn,
   IntegratedRecordingOptions,
   StartRecordingOptions,
+  LostTake,
 } from './hooks';
 
 // Types
