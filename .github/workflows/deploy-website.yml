@@ -76,11 +76,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          # The Storybook is in `@dawcore/react`, and in
-          # `@waveform-playlist/ui-components` in a checkout from before that
-          # package (`main`, until a release moves it). A filter that matches
-          # no package exits 0, so the file is checked.
-          pnpm --filter @dawcore/react --filter @waveform-playlist/ui-components build-storybook
+          # A filter that matches no package exits 0, so the file is checked.
+          pnpm --filter @dawcore/react build-storybook
           test -f website/static/storybook/index.html
           pnpm --filter website build
 
@@ -92,11 +89,8 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          # The Storybook is in `@dawcore/react`, and in
-          # `@waveform-playlist/ui-components` in a checkout from before that
-          # package (`main`, until a release moves it). A filter that matches
-          # no package exits 0, so the file is checked.
-          pnpm --filter @dawcore/react --filter @waveform-playlist/ui-components build-storybook
+          # A filter that matches no package exits 0, so the file is checked.
+          pnpm --filter @dawcore/react build-storybook
           test -f website/static/storybook/index.html
           pnpm --filter website build
 
