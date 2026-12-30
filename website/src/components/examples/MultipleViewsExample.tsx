@@ -148,9 +148,10 @@ function HandBuiltView() {
   // A click puts the cursor where it lands.
   const handleMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const element = scrollElementRef.current;
-      if (!element) return;
-      const x = event.clientX - element.getBoundingClientRect().left + element.scrollLeft;
+      // The timeline itself: automatic scroll can shift it by part of a pixel.
+      const timeline = scrollElementRef.current?.firstElementChild;
+      if (!timeline) return;
+      const x = event.clientX - timeline.getBoundingClientRect().left;
       seekTo(axis.secondsAtPixel(x));
     },
     [axis, seekTo]

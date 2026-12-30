@@ -9,8 +9,24 @@ import {
   snapToDevicePixel,
 } from '../index';
 
-/** A scroll container that keeps whole pixels up to `max`, as Chromium and WebKit do. */
-function makeView({ width = 300, max = 10_000, ratio = 2, isMarked = true } = {}) {
+/** What a browser keeps of a scroll position. */
+const KEEPS = {
+  /** WebKit. */
+  'whole pixels': (x: number) => Math.floor(x),
+  /** Chromium with an emulated ratio. */
+  'the nearest whole pixel': (x: number) => Math.round(x),
+  /** Chromium and Firefox, in floats. */
+  'device pixels': (x: number, ratio: number) => Math.fround(Math.round(x * ratio) / ratio),
+};
+
+/** A scroll container that can go to `max`. */
+function makeView({
+  width = 300,
+  max = 10_000,
+  ratio = 2,
+  isMarked = true,
+  keeps = 'whole pixels' as keyof typeof KEEPS,
+} = {}) {
   vi.stubGlobal('devicePixelRatio', ratio);
   const container = document.createElement('div');
   const content = document.createElement('div');
@@ -23,10 +39,11 @@ function makeView({ width = 300, max = 10_000, ratio = 2, isMarked = true } = {}
   let scrollLeft = 0;
   Object.defineProperties(container, {
     clientWidth: { value: width },
+    scrollWidth: { value: width + max },
     scrollLeft: {
       get: () => scrollLeft,
       set: (x: number) => {
-        scrollLeft = Math.min(max, x);
+        scrollLeft = Math.min(max, KEEPS[keeps](x, ratio));
       },
     },
   });
@@ -43,14 +60,31 @@ afterEach(() => {
 });
 
 describe('centrePlayhead', () => {
-  it.each([1, 1.25, 2, 3])('the line stands still at %d device pixels to a pixel', (ratio) => {
-    const { container, seenAt, shiftOf, content } = makeView({ width: 301, ratio });
+  describe.each(Object.keys(KEEPS) as (keyof typeof KEEPS)[])(
+    'a browser that keeps %s',
+    (keeps) => {
+      it.each([1, 1.1, 1.25, 1.5, 1.75, 2, 3])(
+        'the line stands still, on a device pixel, at a ratio of %d',
+        (ratio) => {
+          for (const width of [700, 701, 702]) {
+            const { container, seenAt, shiftOf, content } = makeView({ width, ratio, keeps });
+            const middle = Math.floor((width / 2) * ratio) / ratio;
+            for (let px = 1000; px < 1010; px += 0.0977) {
+              centrePlayhead(container, px);
+              expect(Math.abs(shiftOf(content))).toBeLessThanOrEqual(1);
+              expect(seenAt(px)).toBeCloseTo(middle, 2);
+            }
+          }
+        }
+      );
+    }
+  );
+
+  it('shifts nothing in a browser that keeps device pixels', () => {
+    const { container, content } = makeView({ ratio: 1.25, keeps: 'device pixels' });
     for (let px = 1000; px < 1010; px += 0.0977) {
       centrePlayhead(container, px);
-      expect(Number.isInteger(container.scrollLeft)).toBe(true);
-      expect(shiftOf(content)).toBeLessThanOrEqual(0);
-      expect(shiftOf(content)).toBeGreaterThan(-1);
-      expect(seenAt(px)).toBeCloseTo(150, 5);
+      expect(content.style.translate).toBe('0px');
     }
   });
 
@@ -72,9 +106,18 @@ describe('centrePlayhead', () => {
 
   it('shifts nothing at the end of the timeline', () => {
     const { container, content } = makeView({ max: 800 });
-    centrePlayhead(container, 1000.5);
-    expect(container.scrollLeft).toBe(800);
-    expect(content.style.translate).toBe('0px');
+    // 799.5 is shifted; from 800 on the timeline stays where it ends.
+    const places = [949.5, 950, 950.5, 951, 1000.5].map((px) => {
+      centrePlayhead(container, px);
+      return [container.scrollLeft, content.style.translate];
+    });
+    expect(places).toEqual([
+      [799, '-0.5px'],
+      [800, '0px'],
+      [800, '0px'],
+      [800, '0px'],
+      [800, '0px'],
+    ]);
   });
 
   it('keeps a translate on whole pixels too: without one the stacking would change', () => {
@@ -98,10 +141,10 @@ describe('centrePlayhead', () => {
     expect(find).not.toHaveBeenCalled();
   });
 
-  it('scrolls a container of the app in whole pixels and leaves its child alone', () => {
+  it('only scrolls a container of the app, and leaves its child alone', () => {
     const { container, content } = makeView({ isMarked: false });
     centrePlayhead(container, 1000.5);
-    expect(container.scrollLeft).toBe(851);
+    expect(container.scrollLeft).toBe(850);
     expect(content.style.translate ?? '').toBe('');
   });
 });

@@ -3,7 +3,7 @@ import { snapToDevicePixel } from './playheadLook';
 /**
  * On the one child of a scroll container that holds the whole timeline:
  * `centrePlayhead` may shift it. A container whose first child does not have
- * it is scrolled in whole pixels.
+ * it is only scrolled, to the nearest position the browser keeps.
  */
 export const SCROLL_CONTENT_ATTRIBUTE = 'data-scroll-content';
 
@@ -36,25 +36,31 @@ function setShift(content: HTMLElement, rest: number | undefined): void {
  * still in the middle of the container: call it in every frame that follows
  * playback, and `endCentring` when nothing follows it any more.
  *
- * Browsers keep a scroll position in whole CSS pixels, two device pixels or
- * more on a dense screen, and the line is drawn on whole device pixels. Zoomed
- * far out a song moves a few pixels a second: scrolled in whole pixels, the
- * line moves away from the middle and back at each of them, and the timeline
- * visibly jumps. So the rest, less than a pixel, is a `translate` of the
- * content. It stays set while it is 0, since an element with one is a stacking
- * context and one without is not.
+ * The line is drawn on whole device pixels, so the timeline has to move by
+ * whole device pixels too, or the line leaves the middle and comes back at
+ * each step. Which scroll positions there are is the browser's: Chromium and
+ * Firefox keep one of a device pixel, WebKit only whole CSS pixels, two device
+ * pixels or more on a dense screen. So the position is read back, and what it
+ * lacks, a pixel at most, is a `translate` of the content. That stays set
+ * while it is 0, since an element with one is a stacking context and one
+ * without is not. A pinned element that mounts while the view follows is
+ * shifted back from the next change of the shift on.
  */
 export function centrePlayhead(container: HTMLElement, pixelPosition: number): void {
-  const ratio = container.ownerDocument.defaultView?.devicePixelRatio ?? 1;
+  // The page's ratio, by which the line is drawn, also for a view in another window.
+  const ratio = globalThis.devicePixelRatio || 1;
+  const { clientWidth } = container;
+  const middle = Math.floor((clientWidth / 2) * ratio) / ratio;
+  const target = Math.max(0, snapToDevicePixel(pixelPosition, ratio) - middle);
+  container.scrollLeft = target;
   const content = contentOf(container);
-  // Where the line is drawn, so that both move in the same frame.
-  const line = snapToDevicePixel(pixelPosition, content ? ratio : 1);
-  const target = Math.max(0, line - Math.floor(container.clientWidth / 2));
-  const whole = Math.floor(target);
-  container.scrollLeft = whole;
   if (!content) return;
+  const kept = container.scrollLeft;
+  // A thousandth: a browser gives the position back in floats of its own.
+  const rest = Math.round((target - kept) * 1000) / 1000;
   // The end of the timeline holds the scroll back: nothing to add there.
-  setShift(content, container.scrollLeft < whole ? 0 : target - whole);
+  const isAtEnd = rest > 1 || (rest > 0 && kept + clientWidth > container.scrollWidth - 1);
+  setShift(content, isAtEnd ? 0 : rest);
 }
 
 /** Takes back what `centrePlayhead` added to the scroll position. */

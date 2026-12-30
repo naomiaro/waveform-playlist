@@ -324,7 +324,18 @@ describe('WebAudioProvider loop, shared steps', () => {
       const container = document.createElement('div');
       const content = container.appendChild(document.createElement('div'));
       content.setAttribute(SCROLL_CONTENT_ATTRIBUTE, '');
-      Object.defineProperty(container, 'clientWidth', { value: 200 });
+      // As WebKit: a scroll position is a whole CSS pixel.
+      let scrollLeft = 0;
+      Object.defineProperties(container, {
+        clientWidth: { value: 200 },
+        scrollWidth: { value: 2000 },
+        scrollLeft: {
+          get: () => scrollLeft,
+          set: (x: number) => {
+            scrollLeft = Math.floor(x);
+          },
+        },
+      });
       const remove = probe.controls.registerScrollContainer(container);
       await act(async () => {
         await probe.controls.play(0);

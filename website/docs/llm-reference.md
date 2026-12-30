@@ -6026,7 +6026,7 @@ function snapWidthToDevicePixel(width: number, devicePixelRatio: number): number
 function centrePlayhead(container: HTMLElement, pixelPosition: number): void;
 /** Call when nothing follows any more: takes back the part of a pixel `centrePlayhead` added. */
 function endCentring(container: HTMLElement): void;
-/** On the container's first child, which holds the timeline (WaveformFrame's has it). Without it: whole pixels. */
+/** On the container's first child, which holds the timeline (WaveformFrame's has it). Without it: scrolled only. */
 const SCROLL_CONTENT_ATTRIBUTE = 'data-scroll-content';
 /** On a `position: sticky` element inside that child: it stays in place. */
 const SCROLL_PINNED_ATTRIBUTE = 'data-scroll-pinned';
