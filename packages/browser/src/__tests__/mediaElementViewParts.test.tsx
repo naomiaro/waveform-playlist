@@ -277,7 +277,7 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
   it('no controls column: the scroll area is the only child', async () => {
     await mount();
     expect(root()!.children.length).toBe(1);
-    expect(root()!.firstElementChild).toBe(scrollArea());
+    expect(root()!.firstElementChild!.contains(scrollArea())).toBe(true);
   });
 
   it('the timeline is as long as the audio, with a timescale when its part is rendered', async () => {

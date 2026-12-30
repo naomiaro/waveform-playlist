@@ -30,8 +30,12 @@ const CONTROLS: [string, React.ReactElement][] = [
 
 /** The rules of each control in forced colours, with the names of their declarations. */
 const EXPECTED: Record<string, string[]> = {
-  BaseButton: ["&:disabled,&[aria-disabled='true']: color border-color"],
+  BaseButton: [
+    '&:focus-visible: outline-color',
+    "&:disabled,&[aria-disabled='true']: color border-color",
+  ],
   BaseControlButton: [
+    '&:focus-visible: outline-color',
     '&: border padding',
     "&[aria-pressed='true']: forced-color-adjust color background border-color",
     "&[aria-pressed='true']:focus-visible: outline outline-offset",
@@ -39,12 +43,14 @@ const EXPECTED: Record<string, string[]> = {
     "&[aria-pressed='true']:disabled,&[aria-pressed='true'][aria-disabled='true']: color background border-color",
   ],
   BaseSelect: [
+    '&:focus-visible: outline-color',
     '&: forced-color-adjust color background-color border-color background-image background-repeat background-size background-position',
     '&:focus-visible: outline outline-offset',
     '&:disabled: color border-color background-image',
     '& option: color background',
   ],
   BaseSlider: [
+    '&:focus-visible: outline-color',
     '&: forced-color-adjust background',
     '&:focus-visible: outline',
     '&::-webkit-slider-thumb: background border box-shadow',
@@ -55,12 +61,14 @@ const EXPECTED: Record<string, string[]> = {
     '&:focus::-moz-range-thumb: border-color',
   ],
   'TrackControls Button': [
+    '&:focus-visible: outline-color',
     "&[aria-pressed='true']: forced-color-adjust color background border-color",
     "&[aria-pressed='true']:focus-visible: outline outline-offset",
     "&:disabled,&[aria-disabled='true']: color border-color",
     "&[aria-pressed='true']:disabled,&[aria-pressed='true'][aria-disabled='true']: color background border-color",
   ],
   'TrackControls Slider': [
+    '&:focus-visible: outline-color',
     '&: forced-color-adjust background',
     '&:focus-visible: outline',
     '&::-webkit-slider-thumb: background border box-shadow',

@@ -8,7 +8,11 @@ import React from 'react';
 import { render, cleanup } from '@testing-library/react';
 import { ThemeProvider } from 'styled-components';
 import { describe, it, expect, afterEach } from 'vitest';
-import { FORCED_SYSTEM_COLORS, TOGGLE_FOCUS_RING_OFFSET } from '@waveform-playlist/core';
+import {
+  FOCUS_RING_WIDTH,
+  FORCED_SYSTEM_COLORS,
+  TOGGLE_FOCUS_RING_OFFSET,
+} from '@waveform-playlist/core';
 import { BaseControlButton } from '../styled/BaseControlButton';
 import { darkTheme, defaultTheme } from '../wfpl-theme';
 
@@ -62,7 +66,9 @@ describe('BaseControlButton as a toggle', () => {
     );
     // On keeps the button's own fill. The ring is outside the fill of every button.
     expect([...all.keys()].filter((s) => /^&.*aria-pressed='true'/.test(s))).toEqual([]);
-    expect(all.get('&:focus-visible')).toBe(`outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`);
+    expect(all.get('&:focus-visible')).toBe(
+      `outline:${FOCUS_RING_WIDTH}px solid ${theme.textColor};outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;`
+    );
   });
 
   it('on differs from off in forced colours, and rings a focus outside its fill', () => {

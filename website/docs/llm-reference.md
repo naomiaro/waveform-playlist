@@ -5031,7 +5031,7 @@ interface WaveformAnnotationBoxesProps {
 // Its keys act only while a box has focus (see useAnnotationKeyboardControls): arrows/Home/End
 // move the selection and focus, Enter plays the focused annotation (playAnnotation), Escape
 // deselects, [ ] { } move the selected annotation's edges while `editable` is on. The remap is
-// the provider's annotationList.shortcuts. A focused box shows the browser's focus ring,
+// the provider's annotationList.shortcuts. A focused box has a ring in the theme's textColor,
 // inside the box. The edge handles are out of the Tab order and the
 // accessibility tree.
 type GetAnnotationBoxLabelFn = (annotation: AnnotationData, index: number) => string;
@@ -6002,7 +6002,7 @@ const FORCED_SYSTEM_COLORS: {
   readonly loopRegion: 'Highlight'; // React's loop region: the same fill, dashed edges, solid triangles
   readonly sliderTrack: 'GrayText'; // a range input's track (the track controls' volume and pan, React's master volume)
   readonly sliderThumb: 'CanvasText'; // its thumb, ringed 2 px with Canvas (CanvasText against GrayText can be under 3:1)
-  readonly focusRing: 'Highlight'; // the outline of a focused annotation list row (#723) and <daw-annotation-list> cell, of a focused slider or select (React's BaseSlider and BaseSelect, dawcore's volume and pan sliders), and of a pressed toggle with a keyboard focus, 1 px outside it (#493)
+  readonly focusRing: 'Highlight'; // the focus ring of both editors; 1 px outside a pressed toggle's fill (#493). CanvasText instead on a button at the edge of a track's controls
   readonly pressedFill: 'Highlight'; // a pressed Mute / Solo's fill and border (the button opts out of forcing)
   readonly pressedText: 'HighlightText'; // its word
   readonly clipBoundary: 'Highlight'; // a clip's trim handle under the pointer or dragged: its line (the handle opts out of forcing)
@@ -6525,9 +6525,16 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 // Track buttons (trackButtonLook.ts), the same in both editors:
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
-const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute, Solo and React's BaseControlButton draw the browser's focus ring this far outside the button
+const TOGGLE_FOCUS_RING_OFFSET = 2; // px: how far outside a control the focus ring is, except inside at the panel's edge and on dawcore's filled buttons, and 6 px off React's BaseSlider
 const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
-const INSET_FOCUS_RING_OFFSET = -2; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the browser's focus ring inside its box
+const INSET_FOCUS_RING_OFFSET = -3; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the focus ring inside its box
+// The focus ring (focusRing.ts), the same in both editors, in React's textColor and dawcore's --daw-controls-text
+// (--daw-annotation-text-color on the annotations; the colour of its text on a transport button, the time format and the clip panel):
+const FOCUS_RING_WIDTH = 3; // px
+// CSS declarations for an element or pseudo-element over what has the focus: the ring in `color`, inside the box, with a
+// 1 px black or white edge on each side (playheadEdgeColor). A clip, an annotation box and the scroll area use it.
+function edgedFocusRingCss(color: string, inset?: number, forcedInset?: number): string; // px inside its parent: 0, and inset in forced colours
+const FOCUSED_CLIP_NAME_SHIFT = 4; // px: a focused clip's name moves down this far, off the ring
 interface TrackSliderMinHeights {
   readonly volume: number;
   readonly pan: number;

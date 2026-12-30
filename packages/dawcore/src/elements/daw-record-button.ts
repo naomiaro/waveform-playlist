@@ -7,7 +7,6 @@ import {
 import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
-import { TOGGLE_RING_OFFSET } from '../styles/track-button-look';
 import { TransportStateController } from '../controllers/transport-state-controller';
 import { warnNoTargetOnce } from '../utils/transport-capability';
 
@@ -42,10 +41,6 @@ export class DawRecordButtonElement extends DawTransportButton {
         color: inherit;
         opacity: 1;
       }
-      /* A toggle's ring outside its fill, as Mute's and Solo's. */
-      button[aria-pressed]:focus-visible {
-        outline-offset: ${TOGGLE_RING_OFFSET};
-      }
       @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
         /* The opt-out would let a page's ::part(button) colours through:
            hence the !important, as in React's BaseControlButton. */
@@ -58,7 +53,7 @@ export class DawRecordButtonElement extends DawTransportButton {
         button[aria-pressed='true'] ::slotted(*) {
           color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
         }
-        /* The opt-out keeps the browser's ring in its normal colour. */
+        /* Outside the fill, which is the ring's colour here. */
         button[aria-pressed='true']:focus-visible {
           outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
           outline-offset: 1px !important;

@@ -2074,14 +2074,14 @@ splitClipAt(clip.id, 2);
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. The browser draws its own focus ring on it.
+Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A focused area has a ring in the theme's `textColor`. The area is one level deeper: a parent of its own holds it and its ring, so find it by `[data-scroll-container]`, not as a child of `[data-waveform-state]` or beside the controls.
 
 A region is a landmark: on a page with several views, each needs its own name, or a screen reader's list of landmarks shows several `Timeline` regions (axe reports `landmark-unique`).
 
-**Find:** pages with more than one view, and tests that count Tab stops or read the landmarks:
+**Find:** pages with more than one view, tests that count Tab stops or read the landmarks, and selectors of the scroll area:
 
 ```bash
-grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|WaveformRoot|MediaElementWaveformRoot)([ />]|$)|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|WaveformRoot|MediaElementWaveformRoot)([ />]|$)|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)|data-scroll-container" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
 ```
 
 **Replace with:** a `<WaveformViewOptions timelineLabel>` around each view of such a page, and, in tests that run in Chromium (on a view whose timeline holds focusable content) or in WebKit, one more Tab stop in the counts.
@@ -2221,11 +2221,11 @@ await page.getByRole('button', { name: 'Loop', exact: true, pressed: false }).cl
 </button>;
 ```
 
-## Controls show the browser's focus ring, and an unavailable button is dimmed through its colours
+## Controls have a focus ring in the text colour, and an unavailable button is dimmed through its colours
 
 **Packages:** `@waveform-playlist/ui-components`, `annotations`, `browser`, `spectrogram`.
 
-Buttons, sliders, selects, text inputs and annotation boxes show the browser's own ring on keyboard focus. In v18 most of them drew a faint shadow, and an annotation box a ring in `annotationLabelColor`; that key colours the label only.
+Buttons, sliders, selects, checkboxes, text inputs, clips, annotation boxes and the timeline have a ring 3 px wide in the theme's `textColor` on keyboard focus. In v18 most of the controls drew a faint shadow, and an annotation box a ring in `annotationLabelColor`; that key colours the label only. The id and text fields of the annotation list had a 2 px ring in `annotationTextItemActiveColor`; that key now colours the active row only. Check that your `textColor` is at least 3:1 against what is around the controls.
 
 A button with `aria-disabled="true"` keeps an `opacity` of 1 and is dimmed through its colours, a track button to 30 % and a transport button to 40 %. What you pass into one as children (an icon, an image) and the icon of a reorder button are dimmed by an opacity of their own.
 
@@ -2234,7 +2234,7 @@ A theme key given as `undefined` or `null` keeps the default theme's value.
 **Find:** themes that set the ring, and tests that read the opacity:
 
 ```bash
-grep -rnE "aria-disabled|annotationLabelColor|toHaveCSS\(['\"]opacity" src
+grep -rnE "aria-disabled|annotationLabelColor|annotationTextItemActiveColor|toHaveCSS\(['\"]opacity" src
 ```
 
 **Replace with:** a `:focus-visible` rule of your own for a ring in another colour. In tests, read the button's `color`, not its `opacity`.
@@ -2243,7 +2243,7 @@ grep -rnE "aria-disabled|annotationLabelColor|toHaveCSS\(['\"]opacity" src
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`.
 
-In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. In v18 only the select and the sliders did, and a class of yours won over their colours. The library's forced colours for these states are now `!important`, the 2 px focus ring of those that draw one included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
+In forced colours (a high-contrast theme, `forced-colors: active`) some controls now draw their state in system colours: a pressed Mute, Solo or Loop is a `Highlight` fill, an unavailable button has `GrayText` text, and a select and the sliders draw themselves. In v18 only the select and the sliders did, and a class of yours won over their colours. The library's forced colours for these states are now `!important`, the focus ring included. What tells no state stays yours: a border on a slider, a `background-image` on a button that is not pressed, your own content in an unavailable button (an icon). Outside forced colours nothing changes: your class wins as before.
 
 **Find:** CSS and styled components of yours that colour these controls:
 
@@ -2566,7 +2566,7 @@ Each control of a track is a pointer target of at least 24 × 24 CSS px (WCAG 2.
 | `ReorderRail` (`<TrackReorderGrip />`)                   | 16 × 52 px, three buttons | 24 × 72 px, 24 each |
 | `Slider` (`<TrackVolumeSlider />`, `<TrackPanSlider />`) | an input 5 px high        | an input 24 px high |
 
-The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges: the sliders are 124 px wide in a 200 px panel, where they were 148 px and their row stuck out of the panel by about 15 px on each side. The browser's focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
+The slider still draws a 5 px line; its thumb is 14 px with its ring (12 px with no ring in v18). The line is the input's track pseudo-element, and the input itself is transparent. `ButtonGroup` and `SliderWrapper` have no bottom margin (they had 0.3rem and 0.2rem) and take no height from the page's `line-height`. `SliderWrapper` and `Header` set `box-sizing: border-box`, so on a page without that rule the slider icons and the L and R no longer touch the panel's edges: the sliders are 124 px wide in a 200 px panel, where they were 148 px and their row stuck out of the panel by about 15 px on each side. The focus ring of the sliders, the remove button, the track menu's button and the reorder buttons is drawn inside the control (core's `INSET_FOCUS_RING_OFFSET`), and a move button under the pointer changes the colour of its arrow, not its fill. Beside a `<TrackReorderGrip />` the panel keeps 24 px free on both sides (it was 18), so its sliders are 9 px shorter in a 200 px column; in a column under 148 px the left side gives way. The reorder buttons need a track 72 px high to be drawn whole (52 px before).
 
 **Find:** a panel of your own built from these parts, CSS for them, and screenshots or tests that read their sizes:
 

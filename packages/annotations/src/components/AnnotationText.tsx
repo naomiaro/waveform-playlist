@@ -9,8 +9,11 @@ import React, {
 import { runAnnotationAction } from '../utils/runAnnotationAction';
 import { useRowKeys } from '../utils/useRowKeys';
 import {
+  FOCUS_RING_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  INSET_FOCUS_RING_OFFSET,
+  TOGGLE_FOCUS_RING_OFFSET,
   annotationProblemMessage,
   annotationRowKey,
   changedDerivedSeconds,
@@ -37,7 +40,7 @@ interface ContainerProps {
   $height?: number;
 }
 
-/** The colour of the active row and of the focus rings (theme: `annotationTextItemActiveColor`). */
+/** The colour of the active row (theme: `annotationTextItemActiveColor`). */
 const activeColor = (props: { theme?: { annotationTextItemActiveColor?: string } }) =>
   props.theme?.annotationTextItemActiveColor || defaultTheme.annotationTextItemActiveColor;
 /** That colour at an opacity, as the tints and glows of the active row use it. */
@@ -94,9 +97,10 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
 
   /* The list's focused row (#723): an outline, which forced colours keep. */
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
-    outline-offset: -2px;
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 
   @media ${FORCED_COLORS_QUERY} {
@@ -109,9 +113,10 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
 /** A custom row's cell: the focusable part of the row. */
 const CustomCell = styled.div`
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
-    outline-offset: -2px;
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 
   @media ${FORCED_COLORS_QUERY} {
@@ -148,8 +153,16 @@ const AnnotationIdLabel = styled.span<{ $isEditable?: boolean }>`
       : 'none'};
 
   &[contenteditable='true']:focus {
-    outline: 2px solid ${activeColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
     background: ${activeTint(10)};
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[contenteditable='true']:focus {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -185,6 +198,18 @@ const ControlButton = styled.button`
   &:active {
     transform: scale(0.95);
   }
+
+  &:focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
+  }
 `;
 
 const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
@@ -202,8 +227,16 @@ const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   min-height: 20px;
 
   &[contenteditable='true']:focus {
-    outline: 2px solid ${activeColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
     background: ${activeTint(10)};
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[contenteditable='true']:focus {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 

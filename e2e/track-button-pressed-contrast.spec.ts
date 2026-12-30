@@ -18,10 +18,8 @@
  * an unpressed button's, the word's colour on it, and the word's pixels
  * (the opt-out is what keeps Chromium's text backplate off the word).
  *
- * A pressed button that opts out of forced colours also keeps the browser's
- * focus ring in its normal colour, drawn on the button's edge, over the fill
- * (run before the fix: dawcore's ring was the browser's blue on the
- * `Highlight` fill, React's the variant's faint shadow). In forced colours a
+ * A pressed button that opts out of forced colours also keeps its
+ * focus ring in the theme's colour. In forced colours a
  * keyboard focus on a pressed button rings it in core's
  * `FORCED_SYSTEM_COLORS.focusRing`, 1 px outside the button: the test checks
  * the ring against the ground past it and against the 1 px gap that keeps it

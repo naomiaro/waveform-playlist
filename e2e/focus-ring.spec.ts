@@ -2,20 +2,22 @@
  * #1108: React's controls turned the browser's focus ring off (`outline:
  * none`) and drew a faint box-shadow in its place: 1.3 to 2.4:1 against what
  * is next to it, and nothing at all in forced colours, which drop
- * box-shadows. They now keep the browser's own ring, as `<daw-editor>`'s
- * controls do; `BaseSlider` and `BaseSelect`, which opt out of forced
- * colours, draw it in Highlight there.
+ * box-shadows. The controls of both editors draw a ring of their own: 3 px in
+ * the theme's text colour. The browser's own ring is under 3:1 in WebKit's
+ * engine, which this suite does not run, so the test also checks that the ring
+ * of a button, an input or a select is not the browser's. A clip, an annotation
+ * box and the scroll area draw the same ring in a box over what they contain,
+ * with a black or white edge on each side: they lie on the waveform, whose
+ * colours a theme does not tie to its text's.
  *
  * Each control is focused after a key press (so `:focus-visible` matches) and
- * screenshotted with 8 px around it twice: with its ring, and with every
+ * screenshotted with 10 px around it twice: with its ring, and with every
  * outline on `:focus-visible` hidden by an injected rule. A pixel belongs to
  * the ring when its colour is at least 3:1 (WCAG 1.4.11) against the same
  * pixel without the ring: what is next to the ring. A focus style that is not
  * a ring (an input's border colour) is in both shots and counts for nothing.
- * The test asks for at least three quarters of the control's perimeter in
- * such pixels: Chromium draws its ring partly over the control's own edge,
- * where a filled button's fill (Play's blue) is what the ring is compared
- * with, and the corners are rounded. The old faint rings give none.
+ * The test asks for one and a half such pixels for each pixel of the control's
+ * perimeter (the ring is 3 px wide). The old faint rings give none.
  *
  * An unavailable button (`aria-disabled`) keeps focus, so its ring is
  * measured too: the button dims its content, not itself, since an opacity
@@ -30,50 +32,54 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 const SCHEMES = ['light', 'dark'] as const;
 const FORCED = [false, true] as const;
 
-/** Space around the control in the screenshots: the ring is drawn outside it. */
-const PAD = 8;
+/** Space around the control in the screenshots: a slider's ring reaches 9 px out. */
+const PAD = 10;
 
-/** Share of the control's perimeter that the ring's pixels must reach. */
-const MIN_RING_SHARE = 0.75;
+/** A window that shows a whole timeline: what is off the screen is in no screenshot. */
+const TALL = { width: 1280, height: 1600 };
 
-type Rgb = [number, number, number];
+/** Ring pixels asked for each pixel of the control's perimeter. The ring is 3 px wide. */
+const MIN_RING_SHARE = 1.5;
+/** The same for a clip or a box narrower than its ring, which has room for part of it. */
+const MIN_NARROW_RING_SHARE = 0.75;
 
-function luminance([r, g, b]: Rgb): number {
-  const channel = (c: number) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-function contrast(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-/** The RGB pixels of a screenshot of `clip`, decoded in the page. */
-async function pixels(
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number }
-): Promise<Rgb[]> {
-  const png = await page.screenshot({ clip });
-  const flat = await page.evaluate(
-    async (src) => {
-      const img = new Image();
-      img.src = src;
-      await img.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(img, 0, 0);
-      return Array.from(ctx.getImageData(0, 0, img.width, img.height).data);
+/**
+ * How many pixels of `ringed` are at least 3:1 against the same pixel of
+ * `bare`, two screenshots of one place. Counted in the page, which decodes
+ * them: a whole timeline is millions of pixels.
+ */
+async function ringPixelsOf(page: Page, ringed: Buffer, bare: Buffer): Promise<number> {
+  return page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (src) => {
+          const img = new Image();
+          img.src = src;
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(img, 0, 0);
+          return ctx.getImageData(0, 0, img.width, img.height).data;
+        })
+      );
+      const channel = (c: number) => {
+        const v = c / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      const luminance = (px: Uint8ClampedArray, i: number) =>
+        0.2126 * channel(px[i]) + 0.7152 * channel(px[i + 1]) + 0.0722 * channel(px[i + 2]);
+      let count = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i] === b[i] && a[i + 1] === b[i + 1] && a[i + 2] === b[i + 2]) continue;
+        const [x, y] = [luminance(a, i), luminance(b, i)];
+        if ((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) >= 3) count++;
+      }
+      return count;
     },
-    `data:image/png;base64,${png.toString('base64')}`
+    [ringed, bare].map((png) => `data:image/png;base64,${png.toString('base64')}`)
   );
-  const out: Rgb[] = [];
-  for (let i = 0; i < flat.length; i += 4) out.push([flat[i], flat[i + 1], flat[i + 2]]);
-  return out;
 }
 
 /** The focused element, inside shadow roots too (a dawcore control's inner button). */
@@ -86,8 +92,10 @@ async function deepFocus(page: Page) {
 }
 
 /**
- * Hides (or shows again) every outline drawn on `:focus-visible` in the
- * focused element's own tree: the document, or the shadow root it is in.
+ * Hides (or shows again) the ring of what matches `:focus-visible` in the
+ * focused element's own tree: the document, or the shadow root it is in. It is
+ * an outline, a `::after` (a clip, dawcore's annotation box) or an element of
+ * its own (`data-focus-ring`: the scroll area, React's annotation box).
  */
 async function hideRings(page: Page, hide: boolean) {
   const focused = await deepFocus(page);
@@ -100,7 +108,10 @@ async function hideRings(page: Page, hide: boolean) {
       style.id = 'focus-ring-probe';
       // In a layer an !important declaration wins over every one outside it: a
       // toggle's ring in forced colours is !important itself.
-      style.textContent = '@layer probe { :focus-visible { outline: none !important; } }';
+      style.textContent = `@layer probe {
+        :focus-visible { outline: none !important; }
+        :focus-visible::after, [data-focus-ring] { display: none !important; }
+      }`;
       parent.appendChild(style);
     }
     if (!on) existing?.remove();
@@ -133,7 +144,11 @@ async function settled(page: Page) {
  * `hovered`: the pointer rests on the control while both shots are taken
  * (a solid hover fill under a ring at offset 0 hides it).
  */
-async function ringPixels(page: Page, control: Locator, { hovered = false } = {}) {
+async function ringPixels(
+  page: Page,
+  control: Locator,
+  { hovered = false, share = MIN_RING_SHARE } = {}
+) {
   await control.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
   await control.evaluate((el) => (el as HTMLElement).blur());
@@ -141,6 +156,12 @@ async function ringPixels(page: Page, control: Locator, { hovered = false } = {}
   await control.focus();
   const focused = await deepFocus(page);
   expect(await focused.evaluate((el) => (el as Element).matches(':focus-visible'))).toBe(true);
+  const browsersRing = await focused.evaluate((el) => {
+    const { outlineStyle, outlineWidth } = getComputedStyle(el as Element);
+    const own = matchMedia('(forced-colors: active)').matches || outlineWidth === '3px';
+    return (el as Element).matches('button, input, select') && !(own && outlineStyle === 'solid');
+  });
+  expect(browsersRing, "a ring of the editor's own").toBe(false);
   if (hovered) {
     await control.hover();
     expect(await focused.evaluate((el) => (el as Element).matches(':hover'))).toBe(true);
@@ -161,17 +182,17 @@ async function ringPixels(page: Page, control: Locator, { hovered = false } = {}
           width: box.width + 2 * PAD,
           height: box.height + 2 * PAD,
         };
-        const ringed = await pixels(page, clip);
+        const ringed = await page.screenshot({ clip });
         await hideRings(page, true);
         await settled(page);
-        const bare = await pixels(page, clip);
+        const bare = await page.screenshot({ clip });
         await hideRings(page, false);
-        count = ringed.filter((px, i) => contrast(px, bare[i]) >= 3).length;
+        count = await ringPixelsOf(page, ringed, bare);
         return count / (2 * (box.width + box.height));
       },
       { timeout: 5_000 }
     )
-    .toBeGreaterThanOrEqual(MIN_RING_SHARE);
+    .toBeGreaterThanOrEqual(share);
   await control.evaluate((el) => (el as HTMLElement).blur());
   await page.mouse.move(0, 0);
   return count;
@@ -206,8 +227,7 @@ async function appIconOpacity(holder: Locator, control: Locator, label?: string)
 
 /**
  * `ringPixels` for a toggle pressed by a click first: its ring must border
- * what is outside the pressed fill (core's offset), which the browser's ring
- * does not reach 3:1 against.
+ * what is outside the pressed fill (core's offset).
  */
 async function pressedRingPixels(page: Page, control: Locator) {
   await control.click();
@@ -223,6 +243,16 @@ async function pressedRingPixels(page: Page, control: Locator) {
 async function hoveredToggleRingPixels(page: Page, control: Locator) {
   await expect(control).toHaveAttribute('aria-pressed', 'false');
   return ringPixels(page, control, { hovered: true });
+}
+
+/**
+ * `ringPixels` for a clip or an annotation box made 4 px wide (`sized`: the
+ * element with its width). Not in forced colours: there the mark of a selected
+ * clip, and a box's border, fill such a width in a system colour already.
+ */
+async function narrowRingPixels(page: Page, option: Locator, sized = option) {
+  await sized.evaluate((el) => (el as HTMLElement).style.setProperty('width', '4px', 'important'));
+  return ringPixels(page, option, { share: MIN_NARROW_RING_SHARE });
 }
 
 /** `ringPixels` for a control that must be unavailable (`aria-disabled`) and keep focus. */
@@ -291,7 +321,25 @@ test.describe('Focus ring of the React controls', TAGS, () => {
 
       test(`a clip, over what is drawn in it, ${where}`, async ({ page, baseURL }) => {
         await openPage(page, baseURL, 'multi-clip', scheme, forced);
-        await ringPixels(page, page.getByRole('option', { name: /^HiHat/ }).first());
+        const clip = page.getByRole('option', { name: /^HiHat/ }).first();
+        await ringPixels(page, clip);
+        if (!forced)
+          await test.step('one that is narrower than its ring', () => narrowRingPixels(page, clip));
+      });
+
+      test(`an annotation box, ${where}`, async ({ page, baseURL }) => {
+        await openPage(page, baseURL, 'annotations', scheme, forced);
+        const box = page.locator('[role="option"][data-annotation-id]').nth(1);
+        await ringPixels(page, box);
+        if (!forced)
+          await test.step('one that is narrower than its ring', () =>
+            narrowRingPixels(page, box, box.locator('..')));
+      });
+
+      test(`the timeline's scroll area, over its tracks, ${where}`, async ({ page, baseURL }) => {
+        await page.setViewportSize(TALL);
+        await openPage(page, baseURL, 'multi-clip', scheme, forced);
+        await ringPixels(page, page.locator('[data-scroll-container]').first());
       });
 
       test(`the Loop toggle, off and on, ${where}`, async ({ page, baseURL }) => {
@@ -320,10 +368,12 @@ test.describe('Focus ring of the React controls', TAGS, () => {
       test(`the spectrogram settings dialog's buttons, ${where}`, async ({ page, baseURL }) => {
         await openPage(page, baseURL, 'mir-spectrogram', scheme, forced);
         await page.getByRole('button', { name: 'Track menu' }).first().click();
-        await page
-          .getByRole('button', { name: /Settings/i })
-          .first()
-          .click();
+        const settings = page.getByRole('button', { name: /Settings/i }).first();
+        await test.step('the menu: a radio and its button', async () => {
+          await ringPixels(page, page.getByRole('radio', { name: 'Spectrogram' }));
+          await ringPixels(page, settings);
+        });
+        await settings.click();
         const dialog = page.getByRole('dialog');
         await expect(dialog).toBeVisible();
         for (const name of ['Cancel', 'Apply']) {
@@ -371,6 +421,24 @@ async function openDawcore(
   await expect(page.locator('daw-stop-button').first()).toBeVisible({ timeout: 60_000 });
 }
 
+test(
+  "the custom controls page's Radix controls ring in the text colour",
+  TAGS,
+  async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await openPage(page, baseURL, 'flexible-api', 'light', false);
+    const [ring, text] = await page
+      .locator('.radix-themes')
+      .first()
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return ['--focus-8', '--ifm-color-content'].map((name) => style.getPropertyValue(name));
+      });
+    expect(text).not.toBe('');
+    expect(ring).toBe(text);
+  }
+);
+
 test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
   for (const scheme of SCHEMES) {
     for (const forced of FORCED) {
@@ -393,6 +461,10 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
         });
         await test.step('move down, unavailable on the last track', () =>
           unavailableRingPixels(page, moveDown));
+        await test.step('Play, on a white page around the dark controls', async () => {
+          await page.addStyleTag({ content: 'body { background: #fff !important; }' });
+          await ringPixels(page, page.getByRole('button', { name: 'Play', exact: true }));
+        });
         await test.step('mute, under the pointer', () =>
           hoveredToggleRingPixels(page, page.getByRole('button', { name: /^Mute/ }).first()));
         await test.step('mute, pressed (and under the pointer)', () =>
@@ -412,6 +484,19 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
           return editor.canPlay && !editor.arrangement.sources.getSnapshot().isLoading;
         });
         await ringPixels(page, clip);
+        if (!forced)
+          await test.step('one that is narrower than its ring', () => narrowRingPixels(page, clip));
+        await page.setViewportSize(TALL);
+        await test.step("the timeline's scroll area", () =>
+          ringPixels(page, page.getByRole('region', { name: 'Timeline' }).first()));
+      });
+
+      test(`an annotation box, ${where}`, async ({ page }) => {
+        await openDawcore(page, 'annotations.html', scheme, forced);
+        const box = page.locator('daw-editor .annotation-box').nth(1);
+        await ringPixels(page, box);
+        if (!forced)
+          await test.step('one that is narrower than its ring', () => narrowRingPixels(page, box));
       });
 
       test(`a volume slider, ${where}`, async ({ page }) => {
@@ -420,7 +505,7 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
         await ringPixels(page, input);
         if (forced) {
           // The slider opts out of forced colours, which would keep the
-          // browser's ring in its own colour: the ring is Highlight instead.
+          // theme's ring: the ring is Highlight instead.
           const highlight = await page.evaluate(() => {
             const probe = document.createElement('div');
             probe.style.color = 'Highlight';

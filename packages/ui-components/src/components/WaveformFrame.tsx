@@ -10,11 +10,13 @@ import React, {
 } from 'react';
 import {
   SCROLL_CONTENT_ATTRIBUTE,
+  edgedFocusRingCss,
   timelineLabel as shownTimelineLabel,
   timelineTabIndex,
 } from '@waveform-playlist/core';
 import { ScrollViewportProvider } from '../contexts/ScrollViewport';
 import { startsOnTimelinePart } from '../utils/timelinePart';
+import { defaultTheme } from '../wfpl-theme';
 
 /**
  * Outer wrapper: flex layout separating controls column from scroll area.
@@ -45,12 +47,36 @@ const TimescaleGap = styled.div.attrs<TimescaleGapProps>((props) => ({
   style: { height: `${props.$height}px` },
 }))<TimescaleGapProps>``;
 
+/** Holds the scroll area and, over it, its focus ring, which does not scroll. */
+const ScrollFrame = styled.div`
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+`;
+
 const ScrollArea = styled.div`
   overflow-x: auto;
   overflow-y: hidden;
   overflow-anchor: none;
   flex: 1;
+  min-width: 0;
   position: relative;
+
+  /* FocusRing, below: the tracks cover an outline of this element. */
+  &:focus-visible {
+    outline: none;
+  }
+`;
+
+const FocusRing = styled.div`
+  display: none;
+  z-index: 113;
+  ${(props) => edgedFocusRingCss(props.theme.textColor || defaultTheme.textColor)}
+
+  ${ScrollArea}:focus-visible + & {
+    display: block;
+  }
 `;
 
 interface ScrollContainerInnerProps {
@@ -276,45 +302,51 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
           the area's ref in a layout effect, and React attaches a child's ref
           before its parent's layout effects run. */}
       <ScrollViewportProvider containerRef={scrollAreaRef}>
-        <ScrollArea
-          data-scroll-container="true"
-          ref={handleRef}
-          role="region"
-          aria-label={shownTimelineLabel(timelineLabel)}
-          tabIndex={tabIndex}
-        >
-          <ScrollContainerInner
-            {...SCROLL_CONTENT}
-            $backgroundColor={backgroundColor}
-            $width={tracksWidth}
+        <ScrollFrame>
+          <ScrollArea
+            data-scroll-container="true"
+            ref={handleRef}
+            role="region"
+            aria-label={shownTimelineLabel(timelineLabel)}
+            tabIndex={tabIndex}
           >
-            {timescale && (
-              <TimescaleWrapper $width={timescaleWidth} $backgroundColor={timescaleBackgroundColor}>
-                {timescale}
-              </TimescaleWrapper>
-            )}
-            <TracksContainer
-              $width={tracksWidth}
+            <ScrollContainerInner
+              {...SCROLL_CONTENT}
               $backgroundColor={backgroundColor}
-              // A press on a part of the timeline drawn over the overlay (a
-              // clip header that does not drag) is the overlay's press; the
-              // container has the overlay's box, so the position reads the same.
-              onMouseDown={onTracksMouseDown && forTimelineParts(onTracksMouseDown)}
-              onClick={onTracksClick && forTimelineParts(onTracksClick)}
+              $width={tracksWidth}
             >
-              {children}
-              {(onTracksClick || onTracksMouseDown) && (
-                <ClickOverlay
-                  $isSelecting={isSelecting}
-                  onClick={onTracksClick}
-                  onMouseDown={onTracksMouseDown}
-                  onMouseMove={onTracksMouseMove}
-                  onMouseUp={onTracksMouseUp}
-                />
+              {timescale && (
+                <TimescaleWrapper
+                  $width={timescaleWidth}
+                  $backgroundColor={timescaleBackgroundColor}
+                >
+                  {timescale}
+                </TimescaleWrapper>
               )}
-            </TracksContainer>
-          </ScrollContainerInner>
-        </ScrollArea>
+              <TracksContainer
+                $width={tracksWidth}
+                $backgroundColor={backgroundColor}
+                // A press on a part of the timeline drawn over the overlay (a
+                // clip header that does not drag) is the overlay's press; the
+                // container has the overlay's box, so the position reads the same.
+                onMouseDown={onTracksMouseDown && forTimelineParts(onTracksMouseDown)}
+                onClick={onTracksClick && forTimelineParts(onTracksClick)}
+              >
+                {children}
+                {(onTracksClick || onTracksMouseDown) && (
+                  <ClickOverlay
+                    $isSelecting={isSelecting}
+                    onClick={onTracksClick}
+                    onMouseDown={onTracksMouseDown}
+                    onMouseMove={onTracksMouseMove}
+                    onMouseUp={onTracksMouseUp}
+                  />
+                )}
+              </TracksContainer>
+            </ScrollContainerInner>
+          </ScrollArea>
+          <FocusRing data-focus-ring="" />
+        </ScrollFrame>
       </ScrollViewportProvider>
     </Wrapper>
   );

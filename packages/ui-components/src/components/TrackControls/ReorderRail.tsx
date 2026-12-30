@@ -1,7 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
 import {
-  INSET_FOCUS_RING_OFFSET,
   MIN_TARGET_SIZE,
   TOUCH_HOLD_ACTION,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
@@ -9,6 +8,7 @@ import {
 import { MoveUpIcon } from './MoveUpIcon';
 import { GripIcon } from './GripIcon';
 import { MoveDownIcon } from './MoveDownIcon';
+import { insetFocusRing } from '../../styled/focusRing';
 import { stopUnavailableClicks } from '../../utils/stopUnavailableClicks';
 
 /**
@@ -48,9 +48,7 @@ const RailButton = styled.button.attrs({ type: 'button' })`
 
   /* Inside: the rail sits at the panel's edge, which clips, and the three
      buttons touch. */
-  &:focus-visible {
-    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
-  }
+  ${insetFocusRing}
 `;
 
 const ChevronButton = styled(RailButton)`

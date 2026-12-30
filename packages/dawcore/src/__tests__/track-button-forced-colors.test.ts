@@ -2,8 +2,7 @@
  * #493: in forced colours the browser paints a pressed and an unpressed
  * toggle (Mute, Solo) in the same button colours. A pressed button opts out
  * (`forced-color-adjust: none`) and takes core's pressed colours, also under
- * the pointer. The opt-out also keeps the browser's focus ring in its normal
- * colour, on the button's edge over the fill: a keyboard focus on a pressed
+ * the pointer. The opt-out also keeps the ring in the theme's colour: a keyboard focus on a pressed
  * button rings it in core's `focusRing` colour, outside the button. The same
  * rules as React's `TrackControls/Button` (ui-components).
  */
@@ -54,8 +53,12 @@ describe.each(['daw-mute-button', 'daw-solo-button'])('forced colours: %s', (tag
     });
   });
 
-  it('a keyboard focus rings a pressed button outside its fill', () => {
+  it('a keyboard focus rings a pressed button outside its fill, any in the ring colour', () => {
     expect(forcedRules(cssText).slice(1)).toEqual([
+      {
+        selector: "button[aria-pressed='false']:focus-visible",
+        declarations: `outline-color: ${FORCED_SYSTEM_COLORS.focusRing} !important`,
+      },
       { selector: "button[aria-pressed='true']:focus-visible", declarations: FOCUSED },
     ]);
   });

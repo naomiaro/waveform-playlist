@@ -8,11 +8,12 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 
 const COLOUR =
-  /^(forced-color-adjust|color|background|border|border-color|outline|outline-offset|box-shadow):/;
+  /^(forced-color-adjust|color|background|border|border-color|outline|outline-color|outline-offset|box-shadow):/;
 
 /** The rules of each control in forced colours, with the names of their declarations. */
 const TRACK_TOGGLE = [
   "button[aria-pressed='true']: forced-color-adjust background border-color color",
+  "button[aria-pressed='false']:focus-visible: outline-color",
   "button[aria-pressed='true']:focus-visible: outline outline-offset",
   "button[aria-disabled='true']: color border-color",
   "button[aria-pressed='true'][aria-disabled='true']: background border-color color",
@@ -28,13 +29,15 @@ const TRACK_SLIDER = [
   "input[type='range']:focus::-moz-range-thumb: border-color",
 ];
 const TRACK_ACTION = [":host button[aria-disabled='true']: color border-color"];
-const TRANSPORT_BUTTON = ["button:disabled, button[aria-disabled='true']: color"];
+const FILLED_RING = ':is(button, input, select):focus-visible: outline-color';
+const TRANSPORT_BUTTON = [FILLED_RING, "button:disabled, button[aria-disabled='true']: color"];
 const RECORD_BUTTON = [
+  FILLED_RING,
   "button:disabled, button[aria-disabled='true']: color",
   "button[aria-pressed='true']: forced-color-adjust background border-color color",
   "button[aria-pressed='true']:focus-visible: outline outline-offset",
 ];
-const CLIP_PANEL = ["button[aria-disabled='true']: color"];
+const CLIP_PANEL = [FILLED_RING, "button[aria-disabled='true']: color"];
 const EXPECTED: Record<string, string[]> = {
   'daw-mute-button': TRACK_TOGGLE,
   'daw-solo-button': TRACK_TOGGLE,

@@ -12,6 +12,7 @@ import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
 import {
+  FILLED_CONTROL_RING,
   UNAVAILABLE_TRANSPORT_OPACITY,
   UNAVAILABLE_TRANSPORT_PERCENT,
 } from '../styles/track-button-look';
@@ -138,6 +139,7 @@ export class DawTransportButton extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
+    ${FILLED_CONTROL_RING}
     /* The hover dims the colour (the border is currentColor), not the
        opacity, which would fade the focus ring of a focused button under the
        pointer. */

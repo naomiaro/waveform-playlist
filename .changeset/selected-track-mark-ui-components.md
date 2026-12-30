@@ -11,4 +11,4 @@ New optional theme key `selectedTrackIndicatorColor` (light `#00357a`, dark `#c4
 
 A theme without one of the two new keys gets `defaultTheme`'s value, so a custom dark theme sets both.
 
-In forced colours the focus ring of `CloseButton` and of `TrackMenu`'s button is `CanvasText` and drawn inside the button: the browser's ring has the colour of the selected track's mark beside it, and ran into it.
+In forced colours the focus ring of `CloseButton` and of `TrackMenu`'s button is `CanvasText` and drawn inside the button: `Highlight` is the colour of the selected track's mark beside it.

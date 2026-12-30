@@ -157,6 +157,7 @@ export interface WaveformTheme {
   backgroundColor: string;
   surfaceColor: string;
   borderColor: string;
+  /** Text, and the focus ring of a control: at least 4.5:1 against the page, the track controls and the other backgrounds here. */
   textColor: string;
   textColorMuted: string;
 
@@ -167,7 +168,7 @@ export interface WaveformTheme {
   inputPlaceholder: string;
   /**
    * The border of a focused text input or select, and the checkboxes' `accent-color`.
-   * The focus ring of every control is the browser's own.
+   * The focus ring of a control is in `textColor`.
    */
   inputFocusBorder: string;
 
@@ -207,8 +208,8 @@ export interface WaveformTheme {
   annotationResizeHandleActiveColor: string;
   annotationTextItemHoverBackground: string;
   /**
-   * The active row of the annotation list (its edge, tint and glow) and the
-   * list's focus rings. Optional, so a complete theme object written before
+   * The active row of the annotation list (its edge, tint and glow).
+   * Optional, so a complete theme object written before
    * the key existed still type-checks; without it the colour is `#ff9800`.
    */
   annotationTextItemActiveColor?: string;

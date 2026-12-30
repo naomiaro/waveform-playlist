@@ -1,14 +1,16 @@
 // #1108: an unavailable control (`aria-disabled`) keeps focus, so it dims its
-// content, never itself: an opacity on the button would fade the browser's
-// focus ring with it. And a slider that opts out of forced colours rings a
+// content, never itself: an opacity on the button would fade its focus
+// ring with it. And a slider that opts out of forced colours rings a
 // keyboard focus in core's focus-ring colour, as React's sliders do.
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
+  FOCUS_RING_WIDTH,
   FORCED_SYSTEM_COLORS,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { definedTags } from './helpers/defined-tags';
 
 const TAGS = [
   'daw-mute-button',
@@ -40,6 +42,64 @@ function styleText(tag: string): string {
 }
 
 describe('focus rings of the dawcore controls', () => {
+  // The browser's own ring is under 3:1 in WebKit, in our runs. Every element of the package
+  // whose shadow tree has a native control draws its own.
+  it('no native control is left with the ring of the browser', async () => {
+    await import('../index');
+    const checked: string[] = [];
+    for (const tag of definedTags().tags) {
+      const el = document.createElement(tag) as HTMLElement & { updateComplete?: Promise<unknown> };
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const native = [
+        ...(el.shadowRoot?.querySelectorAll('button, input, select, textarea') ?? []),
+      ];
+      const colour = String.raw`(?:var\(--daw-controls-text, #e0d4c8\)|currentColor)`;
+      const rings = [
+        ...styleText(tag).matchAll(
+          new RegExp(
+            String.raw`([^{}]*):focus-visible\s*\{\s*outline:\s*${FOCUS_RING_WIDTH}px solid ${colour};`,
+            'g'
+          )
+        ),
+      ].map(([, selector]) => selector.trim());
+      for (const control of native) {
+        // A toggle's rule is for one with its state, which a linked one has.
+        if (control.matches('button') && rings.includes('button[aria-pressed]')) continue;
+        expect(
+          rings.some((selector) => control.matches(selector)),
+          `${tag}: ${control.outerHTML}`
+        ).toBe(true);
+      }
+      el.remove();
+      if (native.length > 0) checked.push(tag);
+    }
+    expect(checked).toEqual(expect.arrayContaining([...TAGS, 'daw-time-format']));
+  });
+
+  it('the text of an annotation list row that is being edited has the same ring', async () => {
+    await import('../index');
+    const css = styleText('daw-annotation-list').replace(/\s+/g, ' ');
+    const field = ".annotation-row-text[contenteditable='true']:focus-visible";
+    const ring = `${field} { outline: ${FOCUS_RING_WIDTH}px solid var(--daw-annotation-text-color, #e0d4c8);`;
+    const forced = `${field} { outline-color: ${FORCED_SYSTEM_COLORS.focusRing};`;
+    expect(css).toContain(ring);
+    // After it, or it would lose: a media query adds no weight.
+    expect(css.indexOf(forced)).toBeGreaterThan(css.indexOf(ring));
+  });
+
+  // Its word is dimmed through the alpha, also under the pointer: the ring
+  // takes the colour without it.
+  it.each(['daw-play-pause-button', 'daw-stop-button', 'daw-time-format', 'daw-clip-controls'])(
+    '%s: the ring is in the colour of the word, undimmed',
+    async (tag) => {
+      await import('../index');
+      expect(styleText(tag).replace(/\s+/g, ' ')).toContain(
+        ':is(button, input, select):focus-visible { outline: 3px solid currentColor; outline-color: rgb(from currentColor r g b / 1); outline-offset: -4px; }'
+      );
+    }
+  );
+
   it.each(TAGS)('%s: an unavailable control is dimmed without an opacity on it', (tag) => {
     const rules = Array.from(styleText(tag).matchAll(/([^{}]*aria-disabled[^{}]*)\{([^{}]*)\}/g));
     expect(rules.length, tag).toBeGreaterThan(0);
@@ -150,7 +210,7 @@ describe('focus rings of the dawcore controls', () => {
       const outside = text.split('@media (forced-colors: active)')[0];
       expect(outside).toMatch(
         new RegExp(
-          `button\\[aria-pressed\\]:focus-visible \\{ outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; \\}`
+          `button\\[aria-pressed\\]:focus-visible \\{ outline: ${FOCUS_RING_WIDTH}px solid var\\(--daw-controls-text, #e0d4c8\\); outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; \\}`
         )
       );
       const share = `${UNAVAILABLE_TRACK_BUTTON_SHARE}%`;

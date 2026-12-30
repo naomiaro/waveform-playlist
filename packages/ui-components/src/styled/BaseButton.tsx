@@ -1,5 +1,6 @@
 import styled from 'styled-components';
 import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
+import { focusRing } from './focusRing';
 
 /**
  * A colour at `share` per cent: how an unavailable button dims its text, fill
@@ -35,6 +36,8 @@ export const BaseButton = styled.button`
   &:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: ${(props) => props.theme.buttonHoverBackground};
   }
+
+  ${focusRing()}
 
   &:disabled,
   &[aria-disabled='true'] {

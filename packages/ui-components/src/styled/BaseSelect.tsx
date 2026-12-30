@@ -1,5 +1,6 @@
 import styled from 'styled-components';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { focusRing } from './focusRing';
 
 /**
  * The select's arrow: a downward triangle 10 px wide and 5 px high, its right
@@ -43,6 +44,8 @@ export const BaseSelect = styled.select`
     border-color: ${(props) => props.theme.inputFocusBorder};
   }
 
+  ${focusRing()}
+
   &:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -57,10 +60,10 @@ export const BaseSelect = styled.select`
   /* Forced colours drop a background image that is not a url(), so the arrow
      would be gone: the select opts out and draws itself, its arrow and its
      options in system colours, an outline in core's focus-ring colour on
-     keyboard focus (the opt-out would keep the browser's ring in its own
-     colour), and GrayText when disabled, as a native control does. All
-     !important: after the opt-out an app's own rule would show, and its
-     'background' would take the arrow away. */
+     keyboard focus (the opt-out would keep the theme's ring), and GrayText
+     when disabled, as a native control does. All !important: after the
+     opt-out an app's own rule would show, and its 'background' would take the
+     arrow away. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none !important;
     color: CanvasText !important;

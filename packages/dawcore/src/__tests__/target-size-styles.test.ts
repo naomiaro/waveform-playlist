@@ -62,7 +62,7 @@ describe('pointer target sizes of the track controls', () => {
     }
   });
 
-  it.each([...SLIDERS, 'daw-remove-track-button', 'daw-track-grip'])(
+  it.each([...SLIDERS, 'daw-remove-track-button', 'daw-move-track-button', 'daw-track-grip'])(
     "%s draws its focus ring inside, where the strip's edge does not clip it",
     (tag) => {
       const selector = SLIDERS.includes(tag)
@@ -74,11 +74,11 @@ describe('pointer target sizes of the track controls', () => {
     }
   );
 
-  it.each(['daw-remove-track-button', 'daw-track-grip'])(
+  it.each(['daw-remove-track-button', 'daw-move-track-button', 'daw-track-grip'])(
     "%s: the ring is not the colour of the selected track's mark in forced colours",
     (tag) => {
       expect(cssOf(tag)).toContain(
-        `@media ${FORCED_COLORS_QUERY} { button:focus-visible { outline: 2px solid CanvasText; }`
+        `@media ${FORCED_COLORS_QUERY} { button:focus-visible { outline-color: CanvasText !important; }`
       );
     }
   );

@@ -23,7 +23,12 @@ import { TrackControlElement } from './track-control-element';
 import { DEFAULT_TRACK_CONTROL_STRINGS } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 import { themeVar } from '../styles/theme';
-import { INSET_RING_OFFSET, TARGET_SIZE, UNAVAILABLE_OPACITY } from '../styles/track-button-look';
+import {
+  CONTROL_RING,
+  INSET_RING_OFFSET,
+  TARGET_SIZE,
+  UNAVAILABLE_OPACITY,
+} from '../styles/track-button-look';
 
 type Formatter = (value: number) => string;
 
@@ -98,6 +103,7 @@ export abstract class TrackSliderElement extends TrackControlElement {
     }
     /* Inside: two sliders touch, and the strip clips at its edge. */
     input[type='range']:focus-visible {
+      outline: ${CONTROL_RING};
       outline-offset: ${INSET_RING_OFFSET};
     }
     /* The track and the thumb are dimmed, not the input: an opacity on it
@@ -169,8 +175,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
         border: 2px solid Canvas !important;
         box-shadow: none !important;
       }
-      /* The opt-out keeps the browser's focus ring in its own colour:
-         core's focus-ring colour instead, as React's sliders. */
+      /* The opt-out keeps the theme's ring: core's focus-ring colour
+         instead, as React's sliders. */
       input[type='range']:focus-visible {
         outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
       }

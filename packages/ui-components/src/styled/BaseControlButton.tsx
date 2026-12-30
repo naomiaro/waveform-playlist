@@ -2,10 +2,10 @@ import styled, { type DefaultTheme } from 'styled-components';
 import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
-  TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
+import { focusRing } from './focusRing';
 import { toggleKeyDown } from './toggleKeyDown';
 
 /**
@@ -68,10 +68,7 @@ export const BaseControlButton = styled.button.attrs(toggleKeyDown)`
     color: ${hoverFill};
   }
 
-  /* Outside the fill, on which the ring hardly shows, as Mute's and Solo's. */
-  &:focus-visible {
-    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
-  }
+  ${focusRing()}
 
   &:disabled,
   &[aria-disabled='true'] {

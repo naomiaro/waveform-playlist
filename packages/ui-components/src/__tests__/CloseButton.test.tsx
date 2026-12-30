@@ -80,7 +80,7 @@ describe('an unavailable CloseButton', () => {
 });
 
 // #1116: the selected track's mark is the highlight colour there, as the
-// browser's ring is, and both buttons sit at the edge the mark is drawn on.
+// other controls' ring is, and both buttons sit at the edge the mark is drawn on.
 describe('the focus ring in forced colours', () => {
   it.each([
     ['the remove button', () => mount({})],
@@ -91,7 +91,7 @@ describe('the focus ring in forced colours', () => {
         return screen.getByRole('button');
       },
     ],
-  ])('of %s is CanvasText, inside the button', (_name, button) => {
+  ])('of %s is CanvasText', (_name, button) => {
     const classes = [...button().classList];
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent ?? '').join('');
     const block = classes.map((name) =>
@@ -101,6 +101,6 @@ describe('the focus ring in forced colours', () => {
         )
       )
     );
-    expect(block.find(Boolean)?.[1]).toBe('outline:2px solid CanvasText;outline-offset:-2px;');
+    expect(block.find(Boolean)?.[1]).toBe('outline-color:CanvasText!important;');
   });
 });

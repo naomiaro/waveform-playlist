@@ -51,10 +51,12 @@ async function tabTo(page: Page, area: Locator, limit = 80): Promise<boolean> {
   return false;
 }
 
-/** The browser's own focus ring is drawn on the focused area (no project ring, #1108). */
-async function expectBrowserRing(area: Locator) {
+/** The focused area's ring is shown, in the box beside it (its pixels: focus-ring.spec.ts). */
+async function expectRing(area: Locator) {
   await expect(area).toBeFocused();
-  await expect(area).toHaveCSS('outline-style', /^(auto|solid)$/);
+  const ring = area.locator('xpath=following-sibling::*[1]');
+  await expect(ring).toBeVisible();
+  await expect(ring).toHaveCSS('outline-style', 'solid');
 }
 
 test.describe('React: the timeline scroll area is a region and a Tab stop', REACT_TAGS, () => {
@@ -69,7 +71,7 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
     // The endless timeline runs past the container: a Tab stop.
     await expect(area).toHaveAttribute('tabindex', '0');
     expect(await tabTo(page, area)).toBe(true);
-    await expectBrowserRing(area);
+    await expectRing(area);
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => area.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   });
@@ -80,7 +82,7 @@ test.describe('React: the timeline scroll area is a region and a Tab stop', REAC
     await startInMain(page);
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     expect(await tabTo(page, area)).toBe(true);
-    await expectBrowserRing(area);
+    await expectRing(area);
   });
 
   test('two views on a page have their own names', async ({ page, baseURL }) => {
@@ -126,7 +128,7 @@ test.describe('dawcore: the timeline scroll area is a region and a Tab stop', DA
     await expect(area).toHaveClass(/scroll-area/);
     await expect(area).toHaveAttribute('tabindex', '0');
     expect(await tabTo(page, area)).toBe(true);
-    await expectBrowserRing(area);
+    await expectRing(area);
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => area.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   });
@@ -135,7 +137,7 @@ test.describe('dawcore: the timeline scroll area is a region and a Tab stop', DA
     await page.emulateMedia({ forcedColors: 'active' });
     const area = page.getByRole('region', { name: 'Timeline', exact: true });
     expect(await tabTo(page, area)).toBe(true);
-    await expectBrowserRing(area);
+    await expectRing(area);
   });
 
   test('timeline-label names it', async ({ page }) => {

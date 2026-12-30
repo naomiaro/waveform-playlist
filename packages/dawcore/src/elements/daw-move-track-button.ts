@@ -5,7 +5,7 @@ import { TrackActionButtonElement, TRACK_ACTION_HOST_STYLES } from './track-acti
 import type { ResolvedTrackControlStrings } from './track-control-strings';
 import { warnOnce } from '../utils/transport-capability';
 import { themeVar } from '../styles/theme';
-import { UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import { INSET_BUTTON_RING, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
 
 /**
  * A track's move-up or move-down button, usable anywhere on the page: `for`
@@ -44,6 +44,7 @@ export class DawMoveTrackButtonElement extends TrackActionButtonElement {
       button:hover:not([aria-disabled='true']) {
         background: ${themeVar('--daw-controls-button-hover-background')};
       }
+      ${INSET_BUTTON_RING}
       /* Dimmed through the colours, not the opacity, which would fade the
          focus ring of an unavailable button (it keeps focus). */
       button[aria-disabled='true'] {

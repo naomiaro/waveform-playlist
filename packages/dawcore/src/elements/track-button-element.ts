@@ -14,7 +14,12 @@ import {
 import { TrackControlElement } from './track-control-element';
 import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { themeVar } from '../styles/theme';
-import { TARGET_SIZE, TOGGLE_RING_OFFSET, UNAVAILABLE_PERCENT } from '../styles/track-button-look';
+import {
+  CONTROL_RING,
+  TARGET_SIZE,
+  TOGGLE_RING_OFFSET,
+  UNAVAILABLE_PERCENT,
+} from '../styles/track-button-look';
 import type { TrackControlState } from '../interactions/track-control-host';
 
 export abstract class TrackButtonElement extends TrackControlElement {
@@ -62,10 +67,10 @@ export abstract class TrackButtonElement extends TrackControlElement {
       border-color: var(--_pressed-color);
       color: ${themeVar('--daw-controls-pressed-text')};
     }
-    /* A toggle's ring outside its fill, which the browser's ring does not
-       reach 3:1 against when pressed; unpressed too, as in the React editor,
-       whose hover fill is solid (core's offset). */
+    /* A toggle's ring is outside its fill, as in the React editor (core's
+       offset). */
     button[aria-pressed]:focus-visible {
+      outline: ${CONTROL_RING};
       outline-offset: ${TOGGLE_RING_OFFSET};
     }
     /* Forced colours would paint both states in the button colours: a
@@ -80,8 +85,11 @@ export abstract class TrackButtonElement extends TrackControlElement {
         border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
         color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)} !important;
       }
-      /* The opt-out keeps the browser's focus ring in its normal colour, on
-         the button's edge over the fill: ring a keyboard focus outside it. */
+      button[aria-pressed='false']:focus-visible {
+        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
+      }
+      /* The ring is the fill's colour here: only the gap between tells them
+         apart. */
       button[aria-pressed='true']:focus-visible {
         outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
         outline-offset: 1px !important;

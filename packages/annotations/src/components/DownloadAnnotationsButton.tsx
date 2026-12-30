@@ -1,6 +1,12 @@
 import React from 'react';
 import styled from 'styled-components';
-import { FORCED_COLORS_QUERY, ignoreHeldEnter } from '@waveform-playlist/core';
+import {
+  FOCUS_RING_WIDTH,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
+  TOGGLE_FOCUS_RING_OFFSET,
+  ignoreHeldEnter,
+} from '@waveform-playlist/core';
 import { useAnnotations } from '@waveform-playlist/browser';
 import { defaultTheme, stopUnavailableClicks } from '@waveform-playlist/ui-components';
 import { serializeAeneas } from '../parsers/aeneas';
@@ -29,6 +35,18 @@ const StyledButton = styled.button`
   &:hover:not(:disabled):not([aria-disabled='true']) {
     background: ${(props) => props.theme?.inputBackground || defaultTheme.inputBackground};
     border-color: ${(props) => props.theme?.textColorMuted || defaultTheme.textColorMuted};
+  }
+
+  &:focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 
   &:disabled,

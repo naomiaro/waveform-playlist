@@ -2098,11 +2098,11 @@ Arrow keys navigate between tracks when the editor has focus. Standard Tab order
 
 **Transport focus:** `<daw-transport>` children are standard buttons and inputs — native Tab order applies.
 
-**Focus visibility:** All focusable elements render a visible focus indicator via `:focus-visible` in Shadow DOM, customizable via `::part(focus-ring)`:
+**Focus visibility:** All focusable elements render a focus ring 3 px wide in the text colour via `:focus-visible` in Shadow DOM, customizable through the control's own part:
 
 ```css
-daw-track::part(focus-ring) {
-  outline: 2px solid #63c75f;
+daw-play-pause-button::part(button):focus-visible {
+  outline: 3px solid #63c75f;
   outline-offset: 2px;
 }
 ```

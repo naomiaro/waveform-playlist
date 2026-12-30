@@ -7,6 +7,7 @@ import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
+import { FOCUSED_CLIP_NAME_SHIFT } from '@waveform-playlist/core';
 import { DragDropProvider } from '@dnd-kit/react';
 import { ThemeProvider } from 'styled-components';
 import { Clip, type ClipProps } from '../components/Clip';
@@ -119,5 +120,35 @@ describe('the mark of the selected clip', () => {
     expect(colourOf({ selectedTrackIndicatorColor: '#654321' })).toBe('rgb(101, 67, 33)');
     cleanup();
     expect(colourOf({ selectedTrackIndicatorColor: undefined })).toBe('rgb(0, 53, 122)');
+  });
+});
+
+describe('the focus ring of a clip', () => {
+  it("is inside the selected clip's mark, and is wider than a clip too narrow for it", () => {
+    mount({ ...OPTION, isSelected: true });
+    const css = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    const insets = [...css.matchAll(/inset:\s*(\d+)px min\(\1px,\s*50% - ([34])px\)/g)];
+    // The track's line and the mark: 2 + 2, and 2 + 5 in forced colours.
+    expect(insets.map((each) => [each[1], each[2]])).toEqual([
+      ['4', '4'],
+      ['7', '3'],
+    ]);
+  });
+
+  it("moves the clip's name off the ring", () => {
+    const { box } = mount({ ...OPTION, isSelected: true, tabIndex: 0 });
+    const name = box.querySelector('[data-clip-name]') as HTMLElement;
+    expect(name.textContent).toBe('Kick');
+    // Read from the rules: jsdom does not apply this one.
+    const css = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(
+      new RegExp(
+        String.raw`:focus-visible \[data-clip-name\]\s*\{\s*transform:\s*translateY\(${FOCUSED_CLIP_NAME_SHIFT}px\)`
+      )
+    );
   });
 });

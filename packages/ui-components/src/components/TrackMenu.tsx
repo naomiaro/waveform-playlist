@@ -1,14 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
-import {
-  ignoreHeldEnter,
-  INSET_FOCUS_RING_OFFSET,
-  MIN_TARGET_SIZE,
-  isComposingKey,
-} from '@waveform-playlist/core';
+import { ignoreHeldEnter, MIN_TARGET_SIZE, isComposingKey } from '@waveform-playlist/core';
 import { defaultTheme } from '../wfpl-theme';
-import { forcedInsetFocusRing } from '../styled/forcedInsetFocusRing';
+import { insetFocusRing } from '../styled/focusRing';
 import { DotsIcon } from './TrackControls/DotsIcon';
 
 export interface TrackMenuItem {
@@ -46,11 +41,7 @@ const MenuButton = styled.button`
   }
 
   /* Inside: the button meets the panel's edge, which clips. */
-  &:focus-visible {
-    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
-  }
-
-  ${forcedInsetFocusRing}
+  ${insetFocusRing}
 `;
 
 const DROPDOWN_MIN_WIDTH = 180;
