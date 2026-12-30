@@ -26,6 +26,8 @@
     "@dawcore/react": "0.0.0"
   },
   "changesets": [
+    "annotation-hint-names-react-entry",
+    "engine-prerelease-core-range",
     "one-react-package",
     "punch-split-fades"
   ]
