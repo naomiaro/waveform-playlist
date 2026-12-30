@@ -1384,6 +1384,7 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 // A tail id is `<id>-carve-<range end in grid units>`, then `-2`, `-3`, … while a clip given or
 // options.takenIds holds it. Clip ids are unique in the arrangement: pass every clip id it holds,
 // and the id of the clip about to be added (#1119).
+// Of a clip split in two, the head keeps the fadeIn and the tail the fadeOut; a trimmed clip keeps both.
 interface CarveOptions { takenIds?: Iterable<ClipId> }   // null: none; a string alone or anything else
                                                          // that is not an iterable of strings: TypeError
 interface CarvedTrackClips { clips: (TrackClip | LoadingClip)[]; dropped: LoadingClip[] }

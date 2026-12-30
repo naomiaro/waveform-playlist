@@ -28,13 +28,13 @@ const carveList = (...args: Parameters<typeof carveTrackClipRange>) =>
 const carve = (clips: (AudioClip | LoadingClip)[]) => carveList(clips, 2, 4);
 
 describe('carveTrackClipRange: loading clips are carved beside loaded ones (#859)', () => {
-  // Dad tested the bass. Replace the cupboard door's solo from 2 s to 4 s.
-  it.each([loaded('bass-test', 0, 6), loading({ id: 'bass-test-loading', start: 0, duration: 6 })])(
+  // As the engine's splitClip: no fade at the two edges beside the take.
+  it.each([loaded('loaded', 0, 6), loading({ id: 'loading', start: 0, duration: 6 })])(
     'keeps fades only on the outer edges of a split, and both on a trim ($id)',
     (clip) => {
       const fadeIn = { duration: 0.5 };
       const fadeOut = { duration: 1 };
-      const original = { ...clip, fadeIn, fadeOut };
+      const original = { ...clip, fadeIn, fadeOut } as AudioClip | LoadingAudioClip;
       const [head, tail] = carve([original]);
       expect(head.fadeIn).toEqual(fadeIn);
       expect(head.fadeOut).toBeUndefined();

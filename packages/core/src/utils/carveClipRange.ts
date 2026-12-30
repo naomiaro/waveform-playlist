@@ -112,7 +112,9 @@ function takenIdsOf(options: CarveOptions | undefined): string[] {
  * - A clip containing the whole range splits into head + tail; the tail is a
  *   new clip sharing the same audioBuffer, with the id
  *   `<original>-carve-<rangeEnd in grid units>`, or that id followed by `-2`,
- *   `-3`, … while a clip given or `options.takenIds` holds it (#1119).
+ *   `-3`, … while a clip given or `options.takenIds` holds it (#1119). The
+ *   head keeps the clip's `fadeIn` and the tail its `fadeOut`; a clip that
+ *   is only trimmed keeps both.
  *
  * A piece loses the beats of what changed (`startBeat`, and a MIDI clip's
  * `durationBeats` and `offsetBeats`): a carve in seconds knows no tempo, and
