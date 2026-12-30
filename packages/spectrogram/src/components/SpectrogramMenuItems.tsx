@@ -6,6 +6,7 @@ import {
   TOGGLE_FOCUS_RING_OFFSET,
   type RenderMode,
 } from '@waveform-playlist/core';
+import { defaultTheme } from '@waveform-playlist/ui-components';
 import type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audio';
 
 /** The items browser's track menu asks the spectrogram integration for:
@@ -35,7 +36,7 @@ const RadioLabel = styled.label`
   }
 
   & > input:focus-visible {
-    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? 'currentColor'};
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
     outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
   }
 `;
@@ -56,7 +57,7 @@ const SettingsButton = styled.button`
 
   /* Inside: the button is as wide as the menu. */
   &:focus-visible {
-    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? 'currentColor'};
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
     outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 `;

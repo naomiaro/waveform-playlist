@@ -9,6 +9,7 @@ import { FadeOverlay } from './FadeOverlay';
 import {
   FORCED_COLORS_QUERY,
   edgedFocusRingCss,
+  FOCUSED_CLIP_NAME_SHIFT,
   FORCED_SYSTEM_COLORS,
   SELECTED_TRACK_LINE_WIDTH,
   drawnClipFades,
@@ -19,6 +20,7 @@ import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
 import { ClipViewportOriginProvider } from '../contexts/ClipViewportOrigin';
 import { useProviderGatedDragRefs } from '../hooks/useProviderGatedDragRefs';
 import { useFocusKeptThroughDrag } from '../hooks/useFocusKeptThroughDrag';
+import { CLIP_NAME_ATTRIBUTE } from '../utils/clipName';
 import { defaultTheme, type WaveformTheme } from '../wfpl-theme';
 
 /** The opacity of a placeholder clip when the theme sets no `placeholderClipOpacity`. */
@@ -124,16 +126,18 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
 
     &::after {
       content: '';
-      position: absolute;
-      inset: ${ringInset(SELECTED_TRACK_LINE_WIDTH)}px;
       z-index: 113;
-      ${(props) => edgedFocusRingCss(props.theme.textColor || defaultTheme.textColor)}
+      ${(props) =>
+        edgedFocusRingCss(
+          props.theme.textColor || defaultTheme.textColor,
+          ringInset(SELECTED_TRACK_LINE_WIDTH),
+          ringInset(FORCED_MARK_WIDTH + 1)
+        )}
     }
 
-    @media ${FORCED_COLORS_QUERY} {
-      &::after {
-        inset: ${ringInset(FORCED_MARK_WIDTH + 1)}px;
-      }
+    /* Off the ring, which would cover the top of its letters. */
+    & [${CLIP_NAME_ATTRIBUTE}] {
+      transform: translateY(${FOCUSED_CLIP_NAME_SHIFT}px);
     }
   }
 `;

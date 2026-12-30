@@ -992,7 +992,7 @@ describe('the timescale strip has a height option (#689)', () => {
   const stripHeight = () => seen.view.timeScaleHeight;
   const spacerHeight = () =>
     (
-      document.querySelector('[data-scroll-container]')?.previousElementSibling
+      document.querySelector('[data-scroll-container]')?.parentElement?.previousElementSibling
         ?.firstElementChild as HTMLElement | null
     )?.style.height;
 

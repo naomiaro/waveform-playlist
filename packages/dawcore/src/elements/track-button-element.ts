@@ -85,6 +85,9 @@ export abstract class TrackButtonElement extends TrackControlElement {
         border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
         color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)} !important;
       }
+      button[aria-pressed='false']:focus-visible {
+        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
+      }
       /* The ring is the fill's colour here: only the gap between tells them
          apart. */
       button[aria-pressed='true']:focus-visible {

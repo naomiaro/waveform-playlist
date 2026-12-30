@@ -42,7 +42,7 @@ function styleText(tag: string): string {
 }
 
 describe('focus rings of the dawcore controls', () => {
-  // The browser's own ring is under 3:1 in Safari. Every element of the package
+  // The browser's own ring is under 3:1 in WebKit, in our runs. Every element of the package
   // whose shadow tree has a native control draws its own.
   it('no native control is left with the ring of the browser', async () => {
     await import('../index');
@@ -51,15 +51,28 @@ describe('focus rings of the dawcore controls', () => {
       const el = document.createElement(tag) as HTMLElement & { updateComplete?: Promise<unknown> };
       document.body.appendChild(el);
       await el.updateComplete;
-      const native = el.shadowRoot?.querySelector('button, input, select, textarea');
+      const native = [
+        ...(el.shadowRoot?.querySelectorAll('button, input, select, textarea') ?? []),
+      ];
+      const colour = String.raw`(?:var\(--daw-controls-text, #e0d4c8\)|currentColor)`;
+      const rings = [
+        ...styleText(tag).matchAll(
+          new RegExp(
+            String.raw`([^{}]*):focus-visible\s*\{\s*outline:\s*${FOCUS_RING_WIDTH}px solid ${colour};`,
+            'g'
+          )
+        ),
+      ].map(([, selector]) => selector.trim());
+      for (const control of native) {
+        // A toggle's rule is for one with its state, which a linked one has.
+        if (control.matches('button') && rings.includes('button[aria-pressed]')) continue;
+        expect(
+          rings.some((selector) => control.matches(selector)),
+          `${tag}: ${control.outerHTML}`
+        ).toBe(true);
+      }
       el.remove();
-      if (!native) continue;
-      checked.push(tag);
-      expect(styleText(tag).replace(/\s+/g, ' '), tag).toMatch(
-        new RegExp(
-          `:focus-visible \\{ outline: ${FOCUS_RING_WIDTH}px solid (var\\(--daw-controls-text, #e0d4c8\\)|currentColor);`
-        )
-      );
+      if (native.length > 0) checked.push(tag);
     }
     expect(checked).toEqual(expect.arrayContaining([...TAGS, 'daw-time-format']));
   });
@@ -75,13 +88,14 @@ describe('focus rings of the dawcore controls', () => {
     expect(css.indexOf(forced)).toBeGreaterThan(css.indexOf(ring));
   });
 
-  // Its word is dimmed, and a ring in the same colour would be with it.
-  it.each(['daw-play-pause-button', 'daw-stop-button', 'daw-clip-controls'])(
-    '%s: an unavailable button has its ring in the undimmed colour',
+  // Its word is dimmed through the alpha, also under the pointer: the ring
+  // takes the colour without it.
+  it.each(['daw-play-pause-button', 'daw-stop-button', 'daw-time-format', 'daw-clip-controls'])(
+    '%s: the ring is in the colour of the word, undimmed',
     async (tag) => {
       await import('../index');
       expect(styleText(tag).replace(/\s+/g, ' ')).toContain(
-        "button[aria-disabled='true']:not([aria-pressed='true']):focus-visible { outline-color: var(--daw-controls-text, #e0d4c8); }"
+        ':is(button, input, select):focus-visible { outline: 3px solid currentColor; outline-color: rgb(from currentColor r g b / 1); outline-offset: -4px; }'
       );
     }
   );

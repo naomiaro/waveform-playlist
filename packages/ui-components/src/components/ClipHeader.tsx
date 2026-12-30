@@ -3,6 +3,7 @@ import React, { FunctionComponent, use } from 'react';
 import styled from 'styled-components';
 import { DEFAULT_CLIP_HEADER_HEIGHT, TOUCH_HOLD_ACTION } from '@waveform-playlist/core';
 import { ClipIsOptionContext } from '../contexts/ClipIsOptionContext';
+import { CLIP_NAME_ATTRIBUTE } from '../utils/clipName';
 import { TIMELINE_PART_ATTRIBUTE } from '../utils/timelinePart';
 import { POINTER_ONLY, focusClipBox } from './pointerOnlyPart';
 
@@ -26,7 +27,7 @@ const HeaderContainer = styled.div<HeaderContainerProps>`
   border-bottom: 1px solid ${(props) => props.theme.clipHeaderBorderColor};
   display: flex;
   align-items: center;
-  /* The clip's focus ring reaches 9 px into it in forced colours. */
+  /* The clip's focus ring reaches 9 px into it, 10 in forced colours. */
   padding: 0 10px;
   cursor: ${(props) => (props.$interactive ? 'grab' : 'default')};
   user-select: none;
@@ -61,6 +62,7 @@ const HeaderName = styled.span`
   text-overflow: ellipsis;
 `;
 
+const CLIP_NAME = { [CLIP_NAME_ATTRIBUTE]: '' };
 const TIMELINE_PART = { [TIMELINE_PART_ATTRIBUTE]: '' };
 
 // Presentational-only header (no drag behavior)
@@ -85,7 +87,9 @@ export const ClipHeaderPresentational: FunctionComponent<ClipHeaderPresentationa
 }) => {
   return (
     <HeaderContainer $interactive={false} $isSelected={isSelected} {...TIMELINE_PART}>
-      <HeaderName title={name}>{name}</HeaderName>
+      <HeaderName {...CLIP_NAME} title={name}>
+        {name}
+      </HeaderName>
     </HeaderContainer>
   );
 };
@@ -150,7 +154,9 @@ export const ClipHeader: FunctionComponent<ClipHeaderProps> = ({
       $touchOptimized={touchOptimized}
       $isSelected={isSelected}
     >
-      <HeaderName title={name}>{name}</HeaderName>
+      <HeaderName {...CLIP_NAME} title={name}>
+        {name}
+      </HeaderName>
     </HeaderContainer>
   );
 };

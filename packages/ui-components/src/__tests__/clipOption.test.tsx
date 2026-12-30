@@ -121,3 +121,18 @@ describe('the mark of the selected clip', () => {
     expect(colourOf({ selectedTrackIndicatorColor: undefined })).toBe('rgb(0, 53, 122)');
   });
 });
+
+describe('the focus ring of a clip', () => {
+  it("is inside the selected clip's mark, and is wider than a clip too narrow for it", () => {
+    mount({ ...OPTION, isSelected: true });
+    const css = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    const insets = [...css.matchAll(/inset:\s*(\d+)px min\(\1px,\s*50% - ([34])px\)/g)];
+    // The track's line and the mark: 2 + 2, and 2 + 5 in forced colours.
+    expect(insets.map((each) => [each[1], each[2]])).toEqual([
+      ['4', '4'],
+      ['7', '3'],
+    ]);
+  });
+});

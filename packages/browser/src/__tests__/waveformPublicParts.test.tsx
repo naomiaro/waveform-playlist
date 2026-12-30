@@ -349,7 +349,7 @@ const root = () => document.querySelector('[data-waveform-state]') as HTMLElemen
 const scrollArea = () => document.querySelector('[data-scroll-container]') as HTMLElement;
 /** The controls column: the root's first child when there is one beside the scroll area. */
 const controlsColumn = () =>
-  root().firstElementChild === scrollArea() ? null : (root().firstElementChild as HTMLElement);
+  root().children.length === 2 ? (root().firstElementChild as HTMLElement) : null;
 /** The ruler draws its first tick label as text. */
 const hasRuler = () => (scrollArea().textContent ?? '').includes('0:00');
 const hasHeaders = () => (scrollArea().textContent ?? '').includes('name-t1');

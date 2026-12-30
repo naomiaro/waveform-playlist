@@ -6525,14 +6525,16 @@ const DEFAULT_PLAYHEAD_WIDTH = 1; // the playhead line (<WaveformViewOptions pro
 // Track buttons (trackButtonLook.ts), the same in both editors:
 const UNAVAILABLE_TRACK_BUTTON_SHARE = 30; // per cent of its colours an aria-disabled track button (or a track slider) keeps; content in it takes this / 100 as its opacity
 const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40; // the same for a transport button (BaseControlButton, dawcore's transport buttons)
-const TOGGLE_FOCUS_RING_OFFSET = 2; // px: Mute, Solo and React's buttons, selects and inputs draw the focus ring this far outside
+const TOGGLE_FOCUS_RING_OFFSET = 2; // px: how far outside a control the focus ring is, except on those at the panel's edge
 const MIN_TARGET_SIZE = 24; // px: the smallest side of a track control's pointer target (WCAG 2.5.8)
 const INSET_FOCUS_RING_OFFSET = -3; // px: a track control at the panel's edge (a slider, remove, the grip, React's move buttons and track menu button) draws the focus ring inside its box
-// The focus ring (focusRing.ts), the same in both editors, in React's textColor and dawcore's --daw-controls-text:
+// The focus ring (focusRing.ts), the same in both editors, in React's textColor and dawcore's --daw-controls-text
+// (--daw-annotation-text-color on the annotations; the colour of its text on a transport button, the time format and the clip panel):
 const FOCUS_RING_WIDTH = 3; // px
-// CSS declarations for a positioned box over what has the focus: the ring in `color`, inside the box, with a
+// CSS declarations for an element or pseudo-element over what has the focus: the ring in `color`, inside the box, with a
 // 1 px black or white edge on each side (playheadEdgeColor). A clip, an annotation box and the scroll area use it.
-function edgedFocusRingCss(color: string): string;
+function edgedFocusRingCss(color: string, inset?: number, forcedInset?: number): string; // px inside its parent: 0, and inset in forced colours
+const FOCUSED_CLIP_NAME_SHIFT = 3; // px: a focused clip's name moves down this far, off the ring
 interface TrackSliderMinHeights {
   readonly volume: number;
   readonly pan: number;

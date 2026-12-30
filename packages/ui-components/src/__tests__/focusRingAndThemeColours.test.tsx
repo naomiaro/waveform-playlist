@@ -2,7 +2,7 @@
 // and drew a faint box-shadow in its place (1.3 to 2.4:1 on the stem-tracks
 // buttons, and gone in forced colours, which drop box-shadows). They draw an
 // outline in the theme's text colour instead, not the browser's ring, which
-// Safari paints under 3:1; and an unavailable control (`aria-disabled`, which
+// WebKit paints under 3:1 in our runs; and an unavailable control (`aria-disabled`, which
 // keeps focus) dims its content, not itself: an opacity fades the ring too.
 //
 // #818: a two-digit hex alpha was appended to theme colours, which gives

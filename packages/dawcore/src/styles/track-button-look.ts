@@ -62,20 +62,17 @@ const FILLED_RING_OFFSET = unsafeCSS(`${-(1 + FOCUS_RING_WIDTH)}px`);
  * (the transport buttons, `<daw-time-format>`, `<daw-clip-controls>`): inside
  * the control, in the colour of its word, which stands out from the fill. Not
  * outside: nothing ties `--daw-controls-text` to the page's background, and the
- * default would be 1.5:1 on a white page. An unavailable button's word is dimmed,
- * so its ring takes the undimmed colour.
+ * default would be 1.5:1 on a white page. An unavailable button's word, and one
+ * under the pointer, is dimmed by its alpha: the ring takes the colour without it.
  */
 export const FILLED_CONTROL_RING = css`
   :is(button, input, select):focus-visible {
     outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid currentColor;
+    outline-color: rgb(from currentColor r g b / 1);
     outline-offset: ${FILLED_RING_OFFSET};
   }
-  button[aria-disabled='true']:not([aria-pressed='true']):focus-visible {
-    outline-color: ${themeVar('--daw-controls-text')};
-  }
   @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
-    :is(button, input, select):focus-visible,
-    button[aria-disabled='true']:not([aria-pressed='true']):focus-visible {
+    :is(button, input, select):focus-visible {
       outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
     }
   }

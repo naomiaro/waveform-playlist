@@ -2,8 +2,7 @@
 // toggle (Mute, Solo) in the same button colours, so the state was lost. A
 // pressed button opts out and takes core's pressed colours, also under the
 // pointer; an unpressed one keeps the browser's. The opt-out also keeps the
-// browser's focus ring in its normal colour, on the button's edge over the
-// fill: a keyboard focus on a pressed button rings it in core's focusRing
+// ring in the theme's colour: a keyboard focus on a pressed button rings it in core's focusRing
 // colour, outside the button.
 import React from 'react';
 import { render, cleanup } from '@testing-library/react';

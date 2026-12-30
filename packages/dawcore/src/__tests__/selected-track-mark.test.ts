@@ -148,7 +148,7 @@ describe('the mark of the selected track', () => {
     const start = Number(
       rule(cssOf('daw-track-controls'), ':host').match(/padding: \S+ \S+ \S+ (\d+)px;/)?.[1]
     );
-    // A browser's ring reaches up to 5px out of a button (WebKit, Firefox).
+    // The ring reaches 5px out of a button: 2px off it, 3px wide.
     expect(start).toBeGreaterThanOrEqual(FORCED_SELECTED_TRACK_BAR_WIDTH + 5);
   });
 

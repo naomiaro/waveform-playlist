@@ -155,6 +155,7 @@ const AnnotationIdLabel = styled.span<{ $isEditable?: boolean }>`
   &[contenteditable='true']:focus {
     outline: ${FOCUS_RING_WIDTH}px solid
       ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
     background: ${activeTint(10)};
   }
 
@@ -228,6 +229,7 @@ const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   &[contenteditable='true']:focus {
     outline: ${FOCUS_RING_WIDTH}px solid
       ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
     background: ${activeTint(10)};
   }
 

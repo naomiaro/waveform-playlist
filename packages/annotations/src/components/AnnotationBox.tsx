@@ -91,18 +91,25 @@ const Box = styled.div<BoxProps>`
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   }
 
-  /* The lane's focused option (#723): inside the border, since the box fills
-     the lane's height, which clips, and over the label and the edge handles. */
+  /* FocusRing, below. */
   &:focus-visible {
     outline: none;
+  }
+`;
 
-    &::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      z-index: 121;
-      ${(props) => edgedFocusRingCss(props.theme?.textColor || defaultTheme.textColor)}
-    }
+/**
+ * The ring of the lane's focused option (#723): inside the box's border (3 px
+ * when selected), since the box fills the lane's height, which clips, and over
+ * the label and the edge handles. Beside the box, which would clip the ring of
+ * a box too narrow for it.
+ */
+const FocusRing = styled.div`
+  display: none;
+  z-index: 121;
+  ${(props) => edgedFocusRingCss(props.theme?.textColor || defaultTheme.textColor, 3)}
+
+  ${Box}:focus-visible + & {
+    display: block;
   }
 `;
 
@@ -312,6 +319,7 @@ export const AnnotationBox: FunctionComponent<AnnotationBoxComponentProps> = ({
       >
         {label && <Label>{label}</Label>}
       </Box>
+      <FocusRing data-focus-ring="" />
       {editable && (
         <ResizeHandle
           ref={leftRef}

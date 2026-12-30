@@ -21,7 +21,14 @@ describe('edgedFocusRingCss', () => {
 
   it('is one system colour in forced colours, with no edge', () => {
     expect(css).toContain(
-      '@media (forced-colors: active) { border-width: 0; outline-color: Highlight; }'
+      '@media (forced-colors: active) { inset: 0px min(0px, 50% - 3px); border-width: 0; outline-color: Highlight; outline-offset: -3px; }'
     );
+  });
+
+  it('is as far inside its parent as asked, and never narrower than the ring', () => {
+    const inner = edgedFocusRingCss('red', 4, 7).replace(/\s+/g, ' ');
+    const [plain, forced] = inner.split('@media');
+    expect(plain).toContain('position: absolute; inset: 4px min(4px, 50% - 4px);');
+    expect(forced).toContain('inset: 7px min(7px, 50% - 3px);');
   });
 });

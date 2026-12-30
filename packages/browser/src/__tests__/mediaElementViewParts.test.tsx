@@ -274,10 +274,10 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(clip.getAttribute('data-track-id')).toBe('media-element-track-0');
   });
 
-  it('no controls column: the scroll area is first, with only its focus ring beside it', async () => {
+  it('no controls column: the scroll area is the only child', async () => {
     await mount();
-    expect(root()!.children.length).toBe(2);
-    expect(root()!.firstElementChild).toBe(scrollArea());
+    expect(root()!.children.length).toBe(1);
+    expect(root()!.firstElementChild!.contains(scrollArea())).toBe(true);
   });
 
   it('the timeline is as long as the audio, with a timescale when its part is rendered', async () => {
