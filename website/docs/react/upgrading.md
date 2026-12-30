@@ -15,7 +15,7 @@ v20 moves the five React packages into one, `@dawcore/react`, which is not relea
 
 ## Rename first: the five React packages are `@dawcore/react`
 
-**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last stable versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 20.0.0. `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last stable versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 1.0.0 (v20 is the number of the release, not of the package). `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
 
 | In v19                                     | Now                            |
 | ------------------------------------------ | ------------------------------ |
@@ -31,7 +31,7 @@ v20 moves the five React packages into one, `@dawcore/react`, which is not relea
 
 Every name is exported by the entry that stands for its old package: `SegmentedVUMeter` was an export of `@waveform-playlist/ui-components` and is one of `@dawcore/react/ui`. The nine are entries of one package: an entry is imported, never installed, and a bundler loads only the entries an app imports.
 
-TypeScript finds the types of an entry with `moduleResolution` set to `bundler`, `node16` or `nodenext`, as it did for the entries of `@waveform-playlist/browser`. With `node10` (also written `node`) it does not: a project that imported only from one of the four other packages and has that setting changes it.
+TypeScript finds the types of an entry with a path (`@dawcore/react/ui`) with `moduleResolution` set to `bundler`, `node16` or `nodenext`, as it did for the entries of `@waveform-playlist/browser`. With `node10` (also written `node`, and what `module: commonjs` gives when `moduleResolution` is not set) it finds only the main entry, `@dawcore/react`: a project with that resolution that imported from `ui-components`, `annotations`, `recording` or `spectrogram` changes the setting.
 
 **Find**, from the root of the project, so that `package.json`, the bundler's and the test runner's configuration (an alias, `optimizeDeps`, `transpilePackages`, `moduleNameMapper`) and mocks (`vi.mock('@waveform-playlist/browser')`) are found as well as imports:
 
@@ -46,7 +46,7 @@ grep -rlE --null "@waveform-playlist/(browser|ui-components|annotations|recordin
   | xargs -0 perl -pi -e 's#\@waveform-playlist/browser(?![\w-])#\@dawcore/react#g; s#\@waveform-playlist/ui-components(?![\w-])#\@dawcore/react/ui#g; s#\@waveform-playlist/(annotations|recording|spectrogram)(?![\w-])#\@dawcore/react/$1#g'
 ```
 
-The Find also prints files outside `src`: tests in a folder of their own, and the configuration of the bundler and the test runner. Run the same command with their paths in place of `src`, or change them by hand. Leave `package.json` and the lockfile to the install below. A name written inside a regular expression (`/@waveform-playlist\/browser/`) has a backslash in it, which neither command matches: `grep -rnF 'waveform-playlist\/' .` finds those.
+The Find also prints files outside `src`: tests in a folder of their own, and the configuration of the bundler and the test runner. Run the same command with their paths in place of `src`, or change them by hand. A setting that takes the name of a package, not of a module (`transpilePackages`), gets `@dawcore/react` without an entry: correct what the command wrote there. Leave the dependency lists of `package.json` and the lockfile to the install below, and change a name anywhere else in `package.json` (a `jest` block, `overrides`) by hand. A name written inside a regular expression (`/@waveform-playlist\/browser/`) has a backslash in it, which neither command matches: `grep -rnF --exclude-dir=node_modules 'waveform-playlist\/' .` finds those.
 
 In `package.json`, one package in place of the five:
 

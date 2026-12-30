@@ -255,7 +255,7 @@ Removed: `usePlaylistData()`, `usePlaylistState()`, `usePlaybackAnimation()`, `u
 ## Documentation
 
 - Full docs: https://naomiaro.github.io/waveform-playlist/
-- LLM API reference: https://naomiaro.github.io/waveform-playlist/docs/llm-reference
+- LLM API reference: https://naomiaro.github.io/waveform-playlist/next/docs/llm-reference
 - Upgrade guide (breaking changes, before/after): https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading
 - Web Components getting started: https://naomiaro.github.io/waveform-playlist/docs/web-components/getting-started
 - Engine guide (framework-agnostic): https://naomiaro.github.io/waveform-playlist/docs/framework-agnostic/engine

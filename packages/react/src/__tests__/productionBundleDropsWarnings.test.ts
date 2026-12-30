@@ -105,7 +105,7 @@ const UI_ENTRIES = [join(pkgRoot, 'src/ui/index.tsx')];
 const OTHER_ENTRIES = ['src/annotations/index.ts', 'src/recording/index.ts'].map((entry) =>
   join(pkgRoot, entry)
 );
-/** Every entry of the package: any of them can call `warnOnce` by a relative path. */
+/** Every entry of the package, whichever of them can reach `warnOnce` today. */
 const ALL_ENTRIES = [...PROVIDER_ENTRIES, ...SPECTROGRAM_ENTRIES, ...UI_ENTRIES, ...OTHER_ENTRIES];
 
 /** The dawcore package's warnings, from its own entry. */

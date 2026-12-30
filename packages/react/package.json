@@ -1,6 +1,6 @@
 {
   "name": "@dawcore/react",
-  "version": "19.0.0",
+  "version": "1.0.0-next.0",
   "description": "React providers, components and hooks for multitrack audio editing with waveform-playlist: waveform views, annotations, recording and spectrograms",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

@@ -13,10 +13,6 @@
       "@waveform-playlist/playout/*": ["../packages/playout/src/*"]
     }
   },
-  "include": [
-    "src/**/*",
-    "src/types/**/*",
-    "../packages/react/src/ui/styled.d.ts"
-  ],
+  "include": ["src/**/*", "src/types/**/*", "../packages/react/src/ui/styled.d.ts"],
   "exclude": [".docusaurus", "build"]
 }

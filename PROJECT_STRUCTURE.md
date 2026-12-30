@@ -412,7 +412,7 @@ interface AudioClip {
 - **Purpose:** The React package — provider, hooks, components, effects. One package with nine entries: `.`, `/web-audio`, `/media-element`, `/tone-adapter`, `/tone`, and the four folders of `src` described under their own headings, `/ui`, `/annotations`, `/recording`, `/spectrogram`
 - **Dependencies:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`, `@dawcore/spectrogram`, `waveform-data`, `@phosphor-icons/react`
 - **Peer Dependencies:** React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0; optional: `tone` ^15.0.0, `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, `@dawcore/wam`
-- **Version:** follows semver, from 20.0.0 (the other `@dawcore/*` packages stay at 0.0.x)
+- **Version:** follows semver, from 1.0.0 (the other `@dawcore/*` packages stay at 0.0.x)
 - **Structure:**
   ```
   src/
@@ -542,7 +542,7 @@ interface AudioClip {
   └── tone.ts                          # `/tone` subpath entry (Tone-coupled exports)
   ```
 - **Build:** tsup, nine entry points (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`, `ui/index.tsx`, `annotations/index.ts`, `recording/index.ts`, `spectrogram/index.ts`) with `splitting: true`, so the entries share chunks and each context object exists once; then `scripts/build/entry-engines-check.mjs` checks which engine each built entry reaches. `entryLayers.test.ts` checks which folders of `src` each entry reaches. (tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
-- **Optional playout engines (#510, #892):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports, and each entry names only its own engine. `WebAudioProvider` loads no engine: its required `createAdapter` makes each adapter, and `useToneAdapter` (`/tone-adapter`) is the Tone.js one, importing `playout` when an engine is built. `MediaElementProvider` imports its default player (`resolveMediaElementPlayout.ts`) unless given `createPlayout`. Every such `import()` has a `.catch()` with the install hint.
+- **Optional playout engines (#510, #892):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, and each entry names only its own engine. `WebAudioProvider` loads no engine: its required `createAdapter` makes each adapter, and `useToneAdapter` (`/tone-adapter`) is the Tone.js one, importing `playout` when an engine is built. `MediaElementProvider` imports its default player (`resolveMediaElementPlayout.ts`) unless given `createPlayout`. Every such `import()` has a `.catch()` with the install hint.
 - **`/tone` subpath is the Tone-coupled surface:** it and `/recording`, which records on playout's audio context, import an engine statically; every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@dawcore/react/tone` only. A MediaElement-only or custom-adapter consumer that imports neither entry never resolves `tone`/`playout` under any bundler.
 
 ### 🔊 Audio Layer

@@ -21,8 +21,15 @@ export default defineConfig({
   // is tsup's own splitting (esbuild splits ESM only).
   splitting: true,
   // `import.meta.url` (the spectrogram worker's URL) is a syntax error in a
-  // CommonJS file: the shim gives the `cjs` files a value in its place.
-  shims: true,
+  // CommonJS file, so the `cjs` files get `undefined` in its place: the
+  // provider's `new URL(…)` throws inside its `try` and it warns that the
+  // worker is unavailable. Not tsup's `shims`: its replacement runs when any
+  // entry is required and throws under a document whose URL is `about:blank`.
+  esbuildOptions(options, context) {
+    if (context.format === 'cjs') {
+      options.define = { ...options.define, 'import.meta.url': 'undefined' };
+    }
+  },
   sourcemap: true,
   clean: true,
   // What the install hints name (src/utils/installCommand.ts, scripts/build/install-specs.mjs)

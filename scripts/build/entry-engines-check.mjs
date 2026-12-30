@@ -162,10 +162,9 @@ export function sharedModuleProblems(distDir, marker) {
 }
 
 /**
- * The CommonJS files of `dist` that hold `import.meta`: `require()` cannot
- * parse such a file ("Cannot use 'import.meta' outside a module"). tsup's
- * `cjs` output with `splitting: true` leaves `import.meta` as written unless
- * the config sets `shims: true`.
+ * The CommonJS files of `dist` that hold `import.meta`: Node cannot
+ * `require()` such a file. tsup's `cjs` output with `splitting: true` leaves
+ * `import.meta` as written unless the config replaces it.
  */
 export function commonJsSyntaxProblems(distDir) {
   return readdirSync(distDir)

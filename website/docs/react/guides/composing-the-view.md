@@ -306,7 +306,7 @@ Each view registers its scrolling element with the provider; the library's roots
 
 Removing one view leaves the others following. A view hidden in an `<Activity>` stops following while it is hidden. `usePlaybackControls().getScrollContainers()` returns the registered views' scrolling elements in the order they registered (one view: `getScrollContainers()[0]`); a view shown again after an `<Activity>` hid it goes last.
 
-<span id="a-view-built-from-ui-components" />
+<span id="a-view-built-from-ui-components" style={{ scrollMarginTop: 'calc(var(--ifm-navbar-height) + 0.5rem)' }} />
 
 ### A View Built From the ui Entry
 

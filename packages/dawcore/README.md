@@ -881,7 +881,27 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in three parts: [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.41 to 0.0.42
+
+The changes since 0.0.41.
+
+### The error for an annotation time that is not a number names `@dawcore/react/annotations`
+
+The message comes from `@waveform-playlist/core`, and from core 15.0.1 on its last sentence names the entry of the React package that has the parsers, where it named `@waveform-playlist/annotations`. A page gets it as a `TypeError` from `moveStartBoundary()` or `moveEndBoundary()` of a `<daw-annotation-track>` called with an amount that is not a number.
+
+| With core 15.0.0                                                                    | With core 15.0.1                                                                |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.` | `Parse text formats first, e.g. parseAeneas() from @dawcore/react/annotations.` |
+
+**Find**, in tests that quote the message:
+
+```bash
+grep -rnF --exclude-dir=node_modules "parseAeneas() from @waveform-playlist/annotations" .
+```
+
+**Replace with** `parseAeneas() from @dawcore/react/annotations`.
 
 ### From 0.0.40 to 0.0.41
 
