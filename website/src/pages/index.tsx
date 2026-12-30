@@ -304,10 +304,10 @@ function CodeExample() {
           </div>
           <div className="col col--6">
             <pre className={styles.codeBlock} tabIndex={0}>
-              <code>{`import { PlayPauseButton } from '@waveform-playlist/browser';
+              <code>{`import { PlayPauseButton } from '@dawcore/react';
 import { WebAudioProvider, Waveform, useCreateArrangement }
-  from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+  from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {

@@ -14,18 +14,18 @@ import {
   loadWaveformData,
   WaveformViewOptions,
   useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   MediaElementProvider,
   MediaElementWaveformRoot,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/media-element';
 import {
   AnnotationProvider,
   parseAeneas,
   ContinuousPlayCheckbox,
   EditableCheckbox,
   LinkEndpointsCheckbox,
-} from '@waveform-playlist/annotations';
+} from '@dawcore/react/annotations';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { sonnetNotes } from './sonnetAnnotations';
 

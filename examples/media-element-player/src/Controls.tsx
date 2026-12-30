@@ -1,6 +1,6 @@
 import styled from 'styled-components';
-import { PlayPauseButton, StopButton, AudioPosition } from '@waveform-playlist/browser';
-import { PlaybackRateSelect } from '@waveform-playlist/browser/media-element';
+import { PlayPauseButton, StopButton, AudioPosition } from '@dawcore/react';
+import { PlaybackRateSelect } from '@dawcore/react/media-element';
 
 const Bar = styled.div`
   display: flex;

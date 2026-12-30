@@ -4,7 +4,7 @@ import {
   StopButton,
   AudioPosition,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
@@ -13,10 +13,10 @@ import {
   MasterVolumeControl,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
-import type { WaveformTheme } from '@waveform-playlist/ui-components';
+import type { WaveformTheme } from '@dawcore/react/ui';
 
 // Audio stems served from website/static (Vite publicDir).
 const audioConfigs = [

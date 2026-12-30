@@ -5,7 +5,7 @@ waveform, transport, and **pitch-preserving playback speed** (0.5×–2×).
 
 The point of this example is the dependency list. It uses **only**:
 
-- `@waveform-playlist/browser`
+- `@dawcore/react`
 - `@waveform-playlist/media-element-playout`
 - `react`, `react-dom`, `styled-components`
 
@@ -40,7 +40,7 @@ so edits to the library are picked up without a rebuild. Audio + pre-computed
 Install only what the MediaElement path needs:
 
 ```bash
-npm install @waveform-playlist/browser @waveform-playlist/media-element-playout \
+npm install @dawcore/react @waveform-playlist/media-element-playout \
   @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react react react-dom styled-components
 ```
 

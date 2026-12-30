@@ -29,7 +29,7 @@ import {
   AnnotationList,
   WaveformViewOptions,
   useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ZoomInButton,
@@ -39,14 +39,14 @@ import {
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import {
   AnnotationProvider,
   parseAeneas,
   ContinuousPlayCheckbox,
   LinkEndpointsCheckbox,
-} from '@waveform-playlist/annotations';
+} from '@dawcore/react/annotations';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';

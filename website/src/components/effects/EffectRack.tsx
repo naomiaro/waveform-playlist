@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { ignoreHeldEnter } from '@waveform-playlist/core';
-import { useActiveEffects, type UseDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
+import { useActiveEffects, type UseDynamicEffectsReturn } from '@dawcore/react/tone';
 import { EffectSelector } from './EffectSelector';
 import { EffectPanel } from './EffectPanel';
 import { useRemovalFocus } from './useRemovalFocus';

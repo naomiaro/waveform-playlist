@@ -55,11 +55,11 @@ test(
   { tag: ['@react', '@effects', '@export'] },
   async ({ page, baseURL }) => {
     // The hooks run on an empty page, bundled from the packages' source.
-    const browserDir = process.cwd() + '/packages/browser';
-    const { build } = createRequire(browserDir + '/package.json')('esbuild');
+    const reactDir = process.cwd() + '/packages/react';
+    const { build } = createRequire(reactDir + '/package.json')('esbuild');
     const bundle = await build({
       stdin: {
-        resolveDir: browserDir,
+        resolveDir: reactDir,
         loader: 'tsx',
         contents: `
           import React from 'react';
@@ -130,7 +130,7 @@ test(
           };
         `,
       },
-      alias: { '@waveform-playlist/playout': browserDir + '/../playout/src/index.ts' },
+      alias: { '@waveform-playlist/playout': reactDir + '/../playout/src/index.ts' },
       define: { 'process.env.NODE_ENV': '"development"' },
       bundle: true,
       format: 'esm',

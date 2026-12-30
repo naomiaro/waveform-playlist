@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import styled from 'styled-components';
-import { loadWaveformData, WaveformViewOptions } from '@waveform-playlist/browser';
+import { loadWaveformData, WaveformViewOptions } from '@dawcore/react';
 import {
   MediaElementProvider,
   MediaElementWaveform,
   type MediaElementTrackConfig,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/media-element';
 import { Controls } from './Controls';
 
 // Audio + pre-computed `.dat` peaks, served from website/static (Vite publicDir).

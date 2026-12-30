@@ -7,9 +7,9 @@ import remarkNextInstallTag, { tagInstallCommands } from './nextInstallTag.ts';
 test('tags each of our packages on an npm install line', () => {
   assert.equal(
     tagInstallCommands(
-      'npm install @waveform-playlist/browser @waveform-playlist/core tone @dnd-kit/react'
+      'npm install @dawcore/react @waveform-playlist/core tone @dnd-kit/react'
     ),
-    'npm install @waveform-playlist/browser@next @waveform-playlist/core@next tone @dnd-kit/react'
+    'npm install @dawcore/react@next @waveform-playlist/core@next tone @dnd-kit/react'
   );
 });
 
@@ -32,22 +32,22 @@ test('leaves a comment after the command alone', () => {
 
 test('leaves a package that already names a version or tag', () => {
   assert.equal(
-    tagInstallCommands('npm install @waveform-playlist/browser@16 @dawcore/components@next'),
-    'npm install @waveform-playlist/browser@16 @dawcore/components@next'
+    tagInstallCommands('npm install @dawcore/react@16 @dawcore/components@next'),
+    'npm install @dawcore/react@16 @dawcore/components@next'
   );
 });
 
 test('leaves a subpath on an install line: a tag does not go inside a path', () => {
   assert.equal(
-    tagInstallCommands('npm install @waveform-playlist/browser/tone @dawcore/transport'),
-    'npm install @waveform-playlist/browser/tone @dawcore/transport@next'
+    tagInstallCommands('npm install @dawcore/react/tone @dawcore/transport'),
+    'npm install @dawcore/react/tone @dawcore/transport@next'
   );
 });
 
 test('leaves lines that are not install commands', () => {
   const lines = [
-    "import { Waveform } from '@waveform-playlist/browser';",
-    "import { effects } from '@waveform-playlist/browser/tone';",
+    "import { Waveform } from '@dawcore/react';",
+    "import { effects } from '@dawcore/react/tone';",
     'npm install tone@next',
     'pnpm build',
   ].join('\n');
@@ -66,16 +66,16 @@ test('changes only the install lines of a multi-line block', () => {
 test('tags the lines an install command is continued on with a backslash', () => {
   assert.equal(
     tagInstallCommands(
-      'npm install @waveform-playlist/browser \\\n  @waveform-playlist/core \\\n  tone @dawcore/midi\nnpx @dawcore/components'
+      'npm install @dawcore/react \\\n  @waveform-playlist/core \\\n  tone @dawcore/midi\nnpx @dawcore/components'
     ),
-    'npm install @waveform-playlist/browser@next \\\n  @waveform-playlist/core@next \\\n  tone @dawcore/midi@next\nnpx @dawcore/components'
+    'npm install @dawcore/react@next \\\n  @waveform-playlist/core@next \\\n  tone @dawcore/midi@next\nnpx @dawcore/components'
   );
 });
 
 test('tags a continued line of a block with Windows line endings', () => {
   assert.equal(
-    tagInstallCommands('npm install @waveform-playlist/browser \\\r\n  @dawcore/midi\r\nnpm test'),
-    'npm install @waveform-playlist/browser@next \\\r\n  @dawcore/midi@next\r\nnpm test'
+    tagInstallCommands('npm install @dawcore/react \\\r\n  @dawcore/midi\r\nnpm test'),
+    'npm install @dawcore/react@next \\\r\n  @dawcore/midi@next\r\nnpm test'
   );
 });
 
@@ -86,16 +86,16 @@ test('leaves the continuation of a line that is not an install command', () => {
 
 test('leaves the value of a --filter option', () => {
   assert.equal(
-    tagInstallCommands('pnpm add --filter @waveform-playlist/browser @dawcore/midi'),
-    'pnpm add --filter @waveform-playlist/browser @dawcore/midi@next'
+    tagInstallCommands('pnpm add --filter @dawcore/react @dawcore/midi'),
+    'pnpm add --filter @dawcore/react @dawcore/midi@next'
   );
   assert.equal(
-    tagInstallCommands('pnpm add --filter=@waveform-playlist/browser @dawcore/midi'),
-    'pnpm add --filter=@waveform-playlist/browser @dawcore/midi@next'
+    tagInstallCommands('pnpm add --filter=@dawcore/react @dawcore/midi'),
+    'pnpm add --filter=@dawcore/react @dawcore/midi@next'
   );
   assert.equal(
-    tagInstallCommands('pnpm add -F @waveform-playlist/browser @dawcore/midi'),
-    'pnpm add -F @waveform-playlist/browser @dawcore/midi@next'
+    tagInstallCommands('pnpm add -F @dawcore/react @dawcore/midi'),
+    'pnpm add -F @dawcore/react @dawcore/midi@next'
   );
 });
 
@@ -121,13 +121,13 @@ const VALUE_OPTIONS = [
 for (const [command, option] of VALUE_OPTIONS) {
   test(`leaves the value of ${command} ${option}, in each way of writing it`, () => {
     const forms = [
-      `${option} @waveform-playlist/browser`,
-      `${option} "@waveform-playlist/browser"`,
-      `${option} '@waveform-playlist/browser'`,
-      `${option}=@waveform-playlist/browser`,
-      `${option}="@waveform-playlist/browser"`,
-      `${option} \\\n  @waveform-playlist/browser`,
-      `${option}\\\n  @waveform-playlist/browser`,
+      `${option} @dawcore/react`,
+      `${option} "@dawcore/react"`,
+      `${option} '@dawcore/react'`,
+      `${option}=@dawcore/react`,
+      `${option}="@dawcore/react"`,
+      `${option} \\\n  @dawcore/react`,
+      `${option}\\\n  @dawcore/react`,
     ];
     for (const form of forms) {
       assert.equal(
@@ -159,9 +159,9 @@ test('an option takes a value only in the package manager that defines it', () =
 test('a line with two package managers reads each command with its own options', () => {
   assert.equal(
     tagInstallCommands(
-      'npm install @dawcore/midi && pnpm add --filter @waveform-playlist/browser @dawcore/transport'
+      'npm install @dawcore/midi && pnpm add --filter @dawcore/react @dawcore/transport'
     ),
-    'npm install @dawcore/midi@next && pnpm add --filter @waveform-playlist/browser @dawcore/transport@next'
+    'npm install @dawcore/midi@next && pnpm add --filter @dawcore/react @dawcore/transport@next'
   );
   assert.equal(
     tagInstallCommands(
@@ -186,8 +186,8 @@ test('a package manager installed as a package does not start a command', () => 
 });
 
 test('a second command starts where its manager is glued to what separates the two', () => {
-  const second = 'pnpm add --filter @waveform-playlist/browser @dawcore/y';
-  const tagged = 'pnpm add --filter @waveform-playlist/browser @dawcore/y@next';
+  const second = 'pnpm add --filter @dawcore/react @dawcore/y';
+  const tagged = 'pnpm add --filter @dawcore/react @dawcore/y@next';
   assert.equal(
     tagInstallCommands(`npm install @dawcore/x;${second}`),
     `npm install @dawcore/x@next;${tagged}`
@@ -215,9 +215,9 @@ test('a second command starts at each verb of its manager', () => {
   for (const verb of ['add', 'install', 'i']) {
     assert.equal(
       tagInstallCommands(
-        `npm install @dawcore/a && pnpm ${verb} --filter @waveform-playlist/browser @dawcore/b`
+        `npm install @dawcore/a && pnpm ${verb} --filter @dawcore/react @dawcore/b`
       ),
-      `npm install @dawcore/a@next && pnpm ${verb} --filter @waveform-playlist/browser @dawcore/b@next`
+      `npm install @dawcore/a@next && pnpm ${verb} --filter @dawcore/react @dawcore/b@next`
     );
     assert.equal(
       tagInstallCommands(
@@ -248,16 +248,16 @@ test('a value named like a package manager is a value', () => {
 test('a continuation line that holds another manager command starts with the manager it continues', () => {
   assert.equal(
     tagInstallCommands(
-      'pnpm add @dawcore/midi \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport'
+      'pnpm add @dawcore/midi \\\n  --filter @dawcore/react && npm install -w @waveform-playlist/core @dawcore/transport'
     ),
-    'pnpm add @dawcore/midi@next \\\n  --filter @waveform-playlist/browser && npm install -w @waveform-playlist/core @dawcore/transport@next'
+    'pnpm add @dawcore/midi@next \\\n  --filter @dawcore/react && npm install -w @waveform-playlist/core @dawcore/transport@next'
   );
   // A package that stands before the second command on the continued line is still tagged.
   assert.equal(
     tagInstallCommands(
-      'npm install @dawcore/a \\\n  @dawcore/b && pnpm add --filter @waveform-playlist/browser @dawcore/c'
+      'npm install @dawcore/a \\\n  @dawcore/b && pnpm add --filter @dawcore/react @dawcore/c'
     ),
-    'npm install @dawcore/a@next \\\n  @dawcore/b@next && pnpm add --filter @waveform-playlist/browser @dawcore/c@next'
+    'npm install @dawcore/a@next \\\n  @dawcore/b@next && pnpm add --filter @dawcore/react @dawcore/c@next'
   );
   // The manager the line ends with is the one the next line continues.
   assert.equal(
@@ -318,7 +318,7 @@ test('a quoted package is tagged inside its quotes', () => {
 
 test('leaves a name inside a URL or after a #', () => {
   const lines = [
-    'npm install https://www.npmjs.com/package/@waveform-playlist/browser',
+    'npm install https://www.npmjs.com/package/@dawcore/react',
     'npm install naomiaro/waveform-playlist#@dawcore/components',
   ].join('\n');
   assert.equal(tagInstallCommands(lines), lines);
@@ -326,8 +326,8 @@ test('leaves a name inside a URL or after a #', () => {
 
 test('tags the target of an npm alias', () => {
   assert.equal(
-    tagInstallCommands('npm install wp@npm:@waveform-playlist/browser'),
-    'npm install wp@npm:@waveform-playlist/browser@next'
+    tagInstallCommands('npm install wp@npm:@dawcore/react'),
+    'npm install wp@npm:@dawcore/react@next'
   );
 });
 
@@ -335,7 +335,7 @@ test('the plugin rewrites code and inline code, not prose', () => {
   const tree = {
     type: 'root',
     children: [
-      { type: 'code', lang: 'bash', value: 'npm install @waveform-playlist/annotations' },
+      { type: 'code', lang: 'bash', value: 'npm install @waveform-playlist/playout' },
       {
         type: 'paragraph',
         children: [
@@ -346,7 +346,7 @@ test('the plugin rewrites code and inline code, not prose', () => {
     ],
   };
   remarkNextInstallTag()(tree);
-  assert.equal(tree.children[0].value, 'npm install @waveform-playlist/annotations@next');
+  assert.equal(tree.children[0].value, 'npm install @waveform-playlist/playout@next');
   const paragraph = tree.children[1].children ?? [];
   assert.equal(paragraph[0].value, 'Run npm install @waveform-playlist/midi, or ');
   assert.equal(paragraph[1].value, 'npm install @waveform-playlist/midi@next');

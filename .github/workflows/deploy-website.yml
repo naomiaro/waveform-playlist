@@ -76,7 +76,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm --filter @waveform-playlist/ui-components build-storybook
+          pnpm --filter @dawcore/react build-storybook
           pnpm --filter website build
 
       - name: Build next site
@@ -87,7 +87,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm --filter @waveform-playlist/ui-components build-storybook
+          pnpm --filter @dawcore/react build-storybook
           pnpm --filter website build
 
       - name: Put the next site inside the stable one

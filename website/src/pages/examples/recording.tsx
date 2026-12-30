@@ -38,7 +38,7 @@ export default function RecordingExamplePage(): React.ReactElement {
         <div style={{ marginTop: '1.5rem' }}>
           <h2>About This Example</h2>
           <p>
-            This example uses the <code>useIntegratedRecording</code> hook from <code>@waveform-playlist/recording</code> to
+            This example uses the <code>useIntegratedRecording</code> hook from <code>@dawcore/react/recording</code> to
             capture microphone audio via an <a href="https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet">AudioWorklet</a>.
             Audio is processed in a dedicated thread to avoid blocking the main thread, and peaks are
             generated in real time for a live waveform preview as you record.
