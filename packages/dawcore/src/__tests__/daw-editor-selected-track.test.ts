@@ -274,7 +274,7 @@ describe('the editor owns the selection across engines', () => {
 });
 
 // Out of the page the editor hears nothing of its arrangement, as the React
-// provider in a hidden <Activity>: the same cases are in browser's
+// provider in a hidden <Activity>: the same cases are in React's
 // callsWhileEngineIsBuilt.test.tsx.
 describe('a selected track that goes while the editor is out of the page (#1039)', () => {
   const plain = (id: string) => ({

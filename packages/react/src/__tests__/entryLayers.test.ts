@@ -1,9 +1,9 @@
-// What each entry of the package may reach in its own source (#670). The
-// entries were five packages, and an app that imports one of them still loads
-// only what that package held: the providers load no annotation, recording or
-// spectrogram code, `/ui` is a kit that stands alone, and `/recording` needs no
-// provider. A bundler follows every import an entry reaches, so one import in
-// the wrong direction puts a folder in every app's bundle.
+// What each entry of the package may reach in its own source (#670). An app
+// that imports an entry loads only that entry's layer: the providers load no
+// annotation, recording or spectrogram code, `/ui` is a kit that stands alone,
+// and `/recording` needs no provider. A bundler follows every import an entry
+// reaches, so one import in the wrong direction puts a folder in every app's
+// bundle.
 import { describe, it, expect } from 'vitest';
 import { build } from 'esbuild';
 import { join, dirname, relative, sep } from 'node:path';

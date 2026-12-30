@@ -1,7 +1,7 @@
 // The track of a take stays (maintainer, 2026-12-24): every way <daw-editor>
 // has to remove a track. What an Undo does to a take is in
 // daw-editor-take-transport.test.ts; the rule itself in engine's
-// trackOfATake.test.ts, React's in browser's.
+// trackOfATake.test.ts, React's in the React package's.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrack } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';

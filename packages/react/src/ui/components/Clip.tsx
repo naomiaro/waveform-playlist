@@ -193,7 +193,7 @@ export interface ClipProps {
   trackIndex: number; // Track index (for drag operations)
   clipIndex: number; // Clip index within track (for drag operations)
   /**
-   * The name shown in the header. The browser package passes the clip's
+   * The name shown in the header. The view parts pass the clip's
    * name, else its track's, else the untitled word (core's `shownClipName`).
    */
   name: string;
@@ -201,7 +201,7 @@ export interface ClipProps {
   startSample: number;
   /** Length on the timeline, in samples of the view. */
   durationSamples: number;
-  /** Where times are drawn: what `useTimelineAxis()` of the browser package returns, or core's `timeAxis.create(…)`. */
+  /** Where times are drawn: what `useTimelineAxis()` returns, or core's `timeAxis.create(…)`. */
   axis: TimelineAxis;
   // Optional header (for multi-clip editing with drag-to-move)
   showHeader?: boolean;
@@ -220,7 +220,7 @@ export interface ClipProps {
    *  `clip-boundary-left/…`, `clip-boundary-right/…`, each id URI-encoded)
    *  and stay with the clip when its row position changes; without it they
    *  are built from `trackIndex` and `clipIndex`. The id is also in the drag
-   *  data of the three draggables (`trackId`), where browser's drag handlers
+   *  data of the three draggables (`trackId`), where the drag handlers
    *  find the track by it; without it they go by `trackIndex`. */
   trackId?: TrackId;
   // Fade configuration
@@ -260,8 +260,8 @@ export interface ClipProps {
   };
   /**
    * Background of the whole clip box, header and body. Without it the clip
-   * has none and shows what is behind it (the track). The browser package
-   * sets it while the timeline grid is drawn, so a clip stays solid over the
+   * has none and shows what is behind it (the track). The view parts
+   * set it while the timeline grid is drawn, so a clip stays solid over the
    * grid's lines. A theme colour, not a per-render value.
    */
   backgroundColor?: string;

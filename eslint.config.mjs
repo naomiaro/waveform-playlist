@@ -7,7 +7,7 @@ import globals from 'globals';
 
 // React lets `use()` be called in a condition or a loop, so
 // `react-hooks/rules-of-hooks` does not report it there. Every context read in
-// the React packages stays at the top level of its component or hook (#771): a
+// the React package stays at the top level of its component or hook (#771): a
 // component that reads a context only sometimes subscribes only sometimes.
 // The first selector finds a `use()` somewhere inside a branch, a loop, a
 // `switch`, a `try`, or a statement that follows, in the same block, a `return`

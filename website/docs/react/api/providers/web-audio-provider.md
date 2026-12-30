@@ -14,19 +14,15 @@ Only one `WebAudioProvider` should be mounted at a time. It uses a shared Tone.j
 ## Import
 
 ```tsx
-import { WebAudioProvider } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 ```
 
 ## Basic Usage
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function Editor() {
@@ -51,8 +47,8 @@ function Editor() {
 The options that only affect how a view draws (row height, bar style, playhead width, the filled layout) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), above or below the provider:
 
 ```tsx
-import { WaveformViewOptions } from '@waveform-playlist/browser';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { WaveformViewOptions } from '@dawcore/react';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
 
 <WaveformViewOptions waveHeight={128} barWidth={2} barGap={1}>
   <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} samplesPerPixel={1024}>
@@ -281,7 +277,7 @@ This prop does not ask the `AudioContext` for a rate. To request one from the To
 
 Makes the playout adapter of each engine. The provider loads no engine of its own, so an app needs neither `@waveform-playlist/playout` nor `tone` unless it passes the Tone.js adapter. It is called once per engine build, and the provider disposes the adapter with its engine. A new function identity builds a new engine, so the function must be stable: written at module level, or in `useCallback`.
 
-For the Tone.js engine pass `useToneAdapter()` from `@waveform-playlist/browser/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
+For the Tone.js engine pass `useToneAdapter()` from `@dawcore/react/tone-adapter`. Nothing of `tone` or `playout` loads until the provider builds an engine. Its options are what the Tone.js adapter is made with:
 
 | Option             | Type                                                      | Notes                                                                                                                                                                                                                                   |
 | ------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -563,7 +559,7 @@ interface AudioSettingsContextValue {
 }
 ```
 
-The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`.
+The view options (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value. They are set with `<WaveformViewOptions>`; a component drawn inside a root reads the resolved values with `useWaveformViewInfo()` from `@dawcore/react/ui`.
 
 ### Display settings (useDisplaySettings)
 
@@ -637,8 +633,8 @@ Create a custom wrapper with your application's defaults:
 
 ```tsx
 import type { ComponentProps, ReactNode } from 'react';
-import { WaveformViewOptions } from '@waveform-playlist/browser';
-import { WebAudioProvider } from '@waveform-playlist/browser/web-audio';
+import { WaveformViewOptions } from '@dawcore/react';
+import { WebAudioProvider } from '@dawcore/react/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 
 // The props type is not exported; take it from the component.

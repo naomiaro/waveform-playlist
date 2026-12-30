@@ -1,5 +1,5 @@
 /**
- * Types for the recording package
+ * Types for the recording entry
  */
 
 import type { RecordingProgressSource } from '@waveform-playlist/core';

@@ -1,5 +1,5 @@
 /**
- * A primitive drawn without a root of the browser package above it reads the
+ * A primitive drawn without a view root above it reads the
  * context's fallback: the view both editors start with (core's defaults), not
  * a zoom of its own (#1181).
  */

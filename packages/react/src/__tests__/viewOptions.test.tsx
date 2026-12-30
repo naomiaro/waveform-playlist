@@ -3,7 +3,7 @@
 // #689: the options that only affect how a view draws (`waveHeight`,
 // `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`)
 // have one home, `<WaveformViewOptions>`, under both providers. The roots
-// resolve them and publish them once, in ui-components' `WaveformViewInfoContext`.
+// resolve them and publish them once, in the `ui` entry's `WaveformViewInfoContext`.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TestProvider } from './helpers/arrangementProvider';

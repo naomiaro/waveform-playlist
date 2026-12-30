@@ -52,8 +52,8 @@ function heldByAProvider(manager: Manager | null): boolean {
  * microtask after this component's effects, by which time a provider mounted
  * in the same commit (a parent, whose effects run after its children's) has
  * set it. An upgrade of @dnd-kit must keep that sign, or this hook keeps
- * every element from dnd-kit (or hands them all over); its tests in
- * ui-components (`clipDragAccessibility.test.tsx`) and browser fail then.
+ * every element from dnd-kit (or hands them all over); its tests
+ * (`ui/__tests__/clipDragAccessibility.test.tsx` and the providers') fail then.
  *
  * @example
  * const { ref, handleRef } = useDraggable({ id });

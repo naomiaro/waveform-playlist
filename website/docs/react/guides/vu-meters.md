@@ -50,7 +50,7 @@ There are four ways to read a meter:
 | `useSyncExternalStore(meter.subscribe, meter.getSnapshot)` | Every reading (~60 a second)               | Full-rate state, when a small component really needs it                           |
 | `meter.subscribe(callback)` in an effect                   | None                                       | Drawing to the DOM or a canvas yourself                                           |
 
-`useMeterLevels` is exported from `@waveform-playlist/ui-components`. `useSyncExternalStore` is React's own hook.
+`useMeterLevels` is exported from `@dawcore/react/ui`. `useSyncExternalStore` is React's own hook.
 
 ## Built-In Components
 
@@ -59,7 +59,7 @@ There are four ways to read a meter:
 A professional LED-segment style meter with multi-channel support:
 
 ```tsx
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { SegmentedVUMeter } from '@dawcore/react/ui';
 
 // Live: pass the meter from a hook. The component does not re-render per reading.
 <SegmentedVUMeter meter={meter} />
@@ -90,8 +90,8 @@ import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
 The `useMicrophoneLevel` hook meters a microphone stream. Set `channelCount: 2` to get per-channel stereo data:
 
 ```tsx
-import { useMicrophoneAccess, useMicrophoneLevel } from '@waveform-playlist/recording';
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { useMicrophoneAccess, useMicrophoneLevel } from '@dawcore/react/recording';
+import { SegmentedVUMeter } from '@dawcore/react/ui';
 
 function InputMeter() {
   const { stream, requestAccess } = useMicrophoneAccess();
@@ -133,8 +133,8 @@ Each reading from `meter` holds:
 The `useOutputMeter` hook monitors playback output levels. It must be used inside a `WebAudioProvider`:
 
 ```tsx
-import { useOutputMeter } from '@waveform-playlist/browser/tone';
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { useOutputMeter } from '@dawcore/react/tone';
+import { SegmentedVUMeter } from '@dawcore/react/ui';
 
 function OutputMeter() {
   const { meter } = useOutputMeter({ channelCount: 2 });
@@ -157,7 +157,7 @@ The hook returns `meter`, `resetPeak` and `error`, with the same shapes as `useM
 Every reading holds both peak and RMS — choose based on your use case. `<SegmentedVUMeter meter={meter} />` draws peak with the held-peak marker. For an RMS meter, read the values with `useMeterLevels` and pass `rmsLevels` as `levels`:
 
 ```tsx
-import { SegmentedVUMeter, useMeterLevels } from '@waveform-playlist/ui-components';
+import { SegmentedVUMeter, useMeterLevels } from '@dawcore/react/ui';
 
 // Peak meter (default) — best for recording and clipping detection
 <SegmentedVUMeter meter={meter} />;
@@ -182,8 +182,8 @@ Keep `useMeterLevels` in a small component of its own, as `RmsMeter` does, so on
 Each reading's `levels` is an array of normalized 0–1 values per channel. You can convert these to dB using `normalizedToDb` from `@waveform-playlist/core`. This meter reads the values in render through `useMeterLevels`:
 
 ```tsx
-import { useMicrophoneLevel, useMicrophoneAccess } from '@waveform-playlist/recording';
-import { useMeterLevels } from '@waveform-playlist/ui-components';
+import { useMicrophoneLevel, useMicrophoneAccess } from '@dawcore/react/recording';
+import { useMeterLevels } from '@dawcore/react/ui';
 import { normalizedToDb } from '@waveform-playlist/core';
 
 function CustomMeter() {

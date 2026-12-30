@@ -1,6 +1,6 @@
 # The MediaElement provider
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before changing playback, progress or time under `MediaElementProvider`.
+Notes of React Package (`@dawcore/react`). Read before changing playback, progress or time under `MediaElementProvider`.
 
 ## MediaElement Playback Follows the WebAudio Rules
 

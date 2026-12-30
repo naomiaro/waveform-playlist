@@ -4,10 +4,11 @@ import { docsBaseDefine } from '../../scripts/build/docs-base.mjs';
 
 const repoRoot = path.resolve(import.meta.dirname, '../..');
 
-// Full multitrack starter: WebAudioProvider on the default Tone.js
-// engine. Unlike the media-element-player example, this path DOES resolve
-// `@waveform-playlist/playout` and `tone` — the provider dynamically imports
-// them when no `createAdapter` prop is given. Workspace packages resolve from
+// Full multitrack starter: WebAudioProvider on the Tone.js engine. Unlike the
+// media-element-player example, this path DOES resolve
+// `@waveform-playlist/playout` and `tone`: the app imports `useToneAdapter`
+// from `@dawcore/react/tone-adapter`, which loads playout (and with it tone)
+// with a dynamic import. Workspace packages resolve from
 // source so the dev page reflects edits without a rebuild. (In a standalone
 // app you would instead `npm install` the published packages — see README.md.)
 export default defineConfig({

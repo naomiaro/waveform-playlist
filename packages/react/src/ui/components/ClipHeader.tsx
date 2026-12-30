@@ -106,8 +106,8 @@ export interface ClipHeaderProps {
   disableDrag?: boolean; // Disable drag behavior (for presentation-only rendering in overlays)
   dragHandleProps?: DragHandleProps; // Props for drag handle functionality
   /**
-   * A finger drags the header only after a hold (`useDragSensors({ touchOptimized: true })`
-   * in the browser package), so a swipe that starts on it scrolls. Default false.
+   * A finger drags the header only after a hold (`useDragSensors({ touchOptimized: true })`),
+   * so a swipe that starts on it scrolls. Default false.
    */
   touchOptimized?: boolean;
 }
@@ -119,7 +119,7 @@ export interface ClipHeaderProps {
  * Drag the header to move the clip along the timeline. It is for the pointer
  * only: no role and no Tab stop of its own; a press focuses the clip's box when
  * that is an option.
- * Shows the name it is given (the browser package passes the clip's name,
+ * Shows the name it is given (the view parts pass the clip's name,
  * else its track's, else the untitled word).
  *
  * Theme colors (from useTheme):

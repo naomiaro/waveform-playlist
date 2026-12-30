@@ -8,7 +8,7 @@ import { TimescaleLoopRegion } from '../components/LoopRegion';
 
 afterEach(cleanup);
 
-/** The regions the app was told of, which it draws, as the browser package does. */
+/** The regions the app was told of, which it draws, as the providers do. */
 function mount(
   told: [number, number][],
   props: Partial<React.ComponentProps<typeof TimescaleLoopRegion>> = {}

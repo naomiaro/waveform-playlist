@@ -101,7 +101,7 @@ export type RenderPlayheadFunction = (props: PlayheadProps) => React.ReactNode;
 
 /**
  * A 2 px vertical line at `position`, for `renderPlayhead`. Not the playhead
- * `<WaveformPlayhead>` draws without `renderPlayhead`: that is browser's own
+ * `<WaveformPlayhead>` draws without `renderPlayhead`: that is the view's own
  * line, `progressBarWidth` wide and moved by the provider's animation loop.
  * Uses a transform for the position, on the nearest whole device pixel.
  */

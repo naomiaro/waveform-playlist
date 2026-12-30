@@ -1,6 +1,6 @@
 # Peaks and sample rate
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before touching peak generation, the peak worker, `waveformDataLoader.ts`, pre-computed peaks or anything that reads the sample rate.
+Notes of React Package (`@dawcore/react`). Read before touching peak generation, the peak worker, `waveformDataLoader.ts`, pre-computed peaks or anything that reads the sample rate.
 
 ## Web Worker Peak Generation
 

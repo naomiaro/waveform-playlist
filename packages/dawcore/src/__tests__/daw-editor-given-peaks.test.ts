@@ -1,6 +1,6 @@
 // Given peaks: a clip's own `waveformData` and a `peaks-src` file. <daw-editor>
 // draws them at any sample rate, also with no audio, as the React editor does
-// (#1262). The widths and peaks at equal rates are the ones browser's
+// (#1262). The widths and peaks at equal rates are the ones React's
 // `derivePeaks` gives for the same clips.
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import WaveformData from 'waveform-data';

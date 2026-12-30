@@ -87,7 +87,7 @@ The texts are read when a message is said, so a change of language needs nothing
 `useAnnounce()` returns a function that says a message through the same live regions. It works under either provider and never re-renders the component:
 
 ```tsx
-import { useAnnounce } from '@waveform-playlist/browser';
+import { useAnnounce } from '@dawcore/react';
 
 function SaveButton() {
   const announce = useAnnounce();

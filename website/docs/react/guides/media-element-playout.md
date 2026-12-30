@@ -28,13 +28,13 @@ import {
   StopButton,
   AudioPosition,
   loadWaveformData,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   MediaElementProvider,
   MediaElementWaveform,
   PlaybackRateSelect,
   type MediaElementTrackConfig,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/media-element';
 
 function MyPlayer() {
   const [waveformData, setWaveformData] = useState<MediaElementTrackConfig['waveformData'] | null>(
@@ -93,8 +93,8 @@ The transport buttons, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs
 For custom controls, use the hooks:
 
 ```tsx
-import { useIsPlaying, usePlaybackControls } from '@waveform-playlist/browser';
-import { usePlaybackRate } from '@waveform-playlist/browser/media-element';
+import { useIsPlaying, usePlaybackControls } from '@dawcore/react';
+import { usePlaybackRate } from '@dawcore/react/media-element';
 
 function CustomControls() {
   const { isPlaying, isStarting } = useIsPlaying();
@@ -130,9 +130,9 @@ import {
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
-import { MediaElementWaveformRoot } from '@waveform-playlist/browser/media-element';
-import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
+} from '@dawcore/react';
+import { MediaElementWaveformRoot } from '@dawcore/react/media-element';
+import { PlayheadWithMarker } from '@dawcore/react/ui';
 
 <MediaElementWaveformRoot>
   <WaveformTimescale />
@@ -142,7 +142,7 @@ import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
 </MediaElementWaveformRoot>;
 ```
 
-Leave `<WaveformTimescale />` out for a player without a time ruler. With annotations, add `<WaveformAnnotationBoxes />` after the tracks and `<AnnotationList />` below the root: the same two components as under `WebAudioProvider`. The annotations are an annotation store's, passed as the provider's `annotationStore` (make it with `useCreateAnnotationStore`); whether they can be edited is the provider's option (`annotationList={{ editable: true }}`, or `<EditableCheckbox />` from `@waveform-playlist/annotations`); see the [Annotations guide](/docs/react/guides/annotations). See [Composing the View](/docs/react/guides/composing-the-view).
+Leave `<WaveformTimescale />` out for a player without a time ruler. With annotations, add `<WaveformAnnotationBoxes />` after the tracks and `<AnnotationList />` below the root: the same two components as under `WebAudioProvider`. The annotations are an annotation store's, passed as the provider's `annotationStore` (make it with `useCreateAnnotationStore`); whether they can be edited is the provider's option (`annotationList={{ editable: true }}`, or `<EditableCheckbox />` from `@dawcore/react/annotations`); see the [Annotations guide](/docs/react/guides/annotations). See [Composing the View](/docs/react/guides/composing-the-view).
 
 `PlayheadWithMarker` adds a triangle marker above the playhead line. You can also write your own — the render function receives `PlayheadProps` (see [API reference](/docs/llm-reference)). The props are the same as under `WebAudioProvider`; read `visualTimeRef.current` to animate (here it is the same ref as `usePlaybackRefs().currentTimeRef`). The playhead is drawn also while a range is highlighted, playing or not.
 

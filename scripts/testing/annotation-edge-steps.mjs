@@ -1,6 +1,6 @@
 /**
  * Random drags of an annotation edge with the changes an app makes during them
- * (#1099). The tests of browser and dawcore run the same steps on their
+ * (#1099). The tests of React and dawcore run the same steps on their
  * editor and on a small one made of core's functions, and compare the lists
  * after every step: `runEdgeDrag`.
  *

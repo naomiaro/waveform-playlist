@@ -38,7 +38,7 @@ export interface SpectrogramIntegration {
     onOpenSettings: () => void;
     onClose?: () => void;
   }) => TrackMenuItem[];
-  /** Settings modal component provided by the spectrogram package */
+  /** Settings modal component provided by the spectrogram entry */
   SettingsModal?: React.ComponentType<{
     open: boolean;
     onClose: () => void;

@@ -20,8 +20,8 @@ Three compositions are ready-made. Use one when it fits, and write your own when
 They take `className` only: nothing about what is drawn, no option of a part, and no row height or bar style (those are [view options](#view-options)). See the [Components reference](/docs/react/api/components#the-view-roots-parts-and-ready-made-compositions) for the props.
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -47,7 +47,7 @@ const createAdapter = useToneAdapter();
 | `WaveformSelection`        | the highlighted selection                                    | none                                                                                                                                      | either                 |
 | `WaveformPlayhead`         | the playhead                                                 | `renderPlayhead`                                                                                                                          | either                 |
 
-`WaveformTimescale`, `WaveformTracks`, `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformAnnotationBoxes`, `WaveformSelection` and `WaveformPlayhead` are exported from `@waveform-playlist/browser`. `WaveformRoot`, `WaveformLoopRegion`, `WaveformTrackControls` and `WaveformRecordingPreview` are exported from `@waveform-playlist/browser/web-audio`, and `MediaElementWaveformRoot` from `@waveform-playlist/browser/media-element`.
+`WaveformTimescale`, `WaveformTracks`, `WaveformClipHeaders`, `WaveformFades`, `WaveformGrid`, `WaveformAnnotationBoxes`, `WaveformSelection` and `WaveformPlayhead` are exported from `@dawcore/react`. `WaveformRoot`, `WaveformLoopRegion`, `WaveformTrackControls` and `WaveformRecordingPreview` are exported from `@dawcore/react/web-audio`, and `MediaElementWaveformRoot` from `@dawcore/react/media-element`.
 
 `<ClipControls>` is not a part: it is the [panel of the selected clip](./editing-clips.md#the-clip-panel), placed anywhere under the `ClipInteractionProvider`, usually below the root.
 
@@ -65,12 +65,12 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -84,7 +84,7 @@ import {
 <AnnotationList />
 ```
 
-The two annotation elements draw nothing while the playlist has no annotations, so they can stay in a composition that may get some. Both need the `AnnotationProvider` of `@waveform-playlist/annotations` above them: without it the boxes draw nothing, and the list draws nothing and warns once in a development build.
+The two annotation elements draw nothing while the playlist has no annotations, so they can stay in a composition that may get some. Both need the `AnnotationProvider` of `@dawcore/react/annotations` above them: without it the boxes draw nothing, and the list draws nothing and warns once in a development build.
 
 An editor with a narrower controls column, a close button on each track, clip headers, fade curves and a playhead with a marker:
 
@@ -96,7 +96,7 @@ import {
   WaveformFades,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   ClipInteractionProvider,
   WaveformRoot,
@@ -104,8 +104,8 @@ import {
   WaveformTrackControls,
   DefaultTrackControls,
   TrackRemoveButton,
-} from '@waveform-playlist/browser/web-audio';
-import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { PlayheadWithMarker } from '@dawcore/react/ui';
 
 <ClipInteractionProvider>
   <WaveformRoot className="my-editor">
@@ -138,12 +138,12 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -206,8 +206,8 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
-} from '@waveform-playlist/browser';
-import { MediaElementWaveformRoot } from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react';
+import { MediaElementWaveformRoot } from '@dawcore/react/media-element';
 
 <MediaElementWaveformRoot>
   <WaveformTimescale />
@@ -238,9 +238,9 @@ There are no track controls, no loop region and no recording for this player.
 The row height, the bar style, the playhead width and the filled layout are not props of a root, a part or a provider. They are props of `<WaveformViewOptions>`, which sets them for every root below it:
 
 ```tsx
-import { WaveformViewOptions } from '@waveform-playlist/browser';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WaveformViewOptions } from '@dawcore/react';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -306,14 +306,14 @@ Each view registers its scrolling element with the provider; the library's roots
 
 Removing one view leaves the others following. A view hidden in an `<Activity>` stops following while it is hidden. `usePlaybackControls().getScrollContainers()` returns the registered views' scrolling elements in the order they registered (one view: `getScrollContainers()[0]`); a view shown again after an `<Activity>` hid it goes last.
 
-### A View Built From ui-components
+### A View Built From the ui Entry
 
-A view drawn with the low-level components of `@waveform-playlist/ui-components` (`WaveformFrame` and the channels) registers its scrolling element itself. Pass `WaveformFrame` a `scrollContainerRef` callback that returns `registerScrollContainer(element)`: the returned function removes the view, and the frame hands it to React, which calls it when the element goes.
+A view drawn with the low-level components of `@dawcore/react/ui` (`WaveformFrame` and the channels) registers its scrolling element itself. Pass `WaveformFrame` a `scrollContainerRef` callback that returns `registerScrollContainer(element)`: the returned function removes the view, and the frame hands it to React, which calls it when the element goes.
 
 ```tsx
 import { useCallback, useMemo, useRef } from 'react';
-import { usePlaybackControls } from '@waveform-playlist/browser';
-import { WaveformFrame } from '@waveform-playlist/ui-components';
+import { usePlaybackControls } from '@dawcore/react';
+import { WaveformFrame } from '@dawcore/react/ui';
 
 function MyView({ width, children }: { width: number; children: React.ReactNode }) {
   const { registerScrollContainer, getViewNumber } = usePlaybackControls();
@@ -370,7 +370,7 @@ Two views that draw the same clip without view numbers give its canvases the sam
 
 **Theme colours.** `WaveformRoot` gives its frame the theme's colours; a hand-built `WaveformFrame` takes them as props. Read the provider's theme with styled-components' `useTheme()` and pass `timescaleBackgroundColor={theme.timescaleBackgroundColor}` and `backgroundColor={theme.tracksBackgroundColor}`, or the timescale is drawn on white (in a dark theme too).
 
-The [Multiple Views example](/examples/multiple-views) has a view built this way, with a timescale, spectrogram rows and a playhead, beside a view composed from the browser package's parts.
+The [Multiple Views example](/examples/multiple-views) has a view built this way, with a timescale, spectrogram rows and a playhead, beside a view composed from the library's view parts.
 
 ## Switching a Part On and Off
 
@@ -395,7 +395,7 @@ A child of a root that is not a part is drawn in the scrolling tracks area, in t
 To place something at a time, ask `useTimelineAxis()` for its pixel (`pixelAtBeat(beat)` is the same for a beat of the song):
 
 ```tsx
-import { useTimelineAxis } from '@waveform-playlist/browser';
+import { useTimelineAxis } from '@dawcore/react';
 
 function Marker({ time }: { time: number }) {
   const left = useTimelineAxis().pixelAtSeconds(time);
@@ -453,7 +453,7 @@ In development a part that is not where it can work says so once in the console,
 - More than one `<WaveformTracks>` in a root, or a `<WaveformTracks>` that the root cannot see (wrapped in another component) while it holds `<WaveformClipHeaders>` or `<WaveformRecordingPreview>`.
 - More than one `<WaveformTrackControls>` in a root (each draws a panel per track in the one column), or one whose `width` is not a positive number (no column is drawn).
 - `<WaveformTrackControls>` inside `<MediaElementWaveformRoot>`.
-- Two views that give a spectrogram clip's canvases the same ids (a [view built from ui-components](#a-view-built-from-ui-components) whose channels have no view number): `SpectrogramProvider` says that a second canvas registered an id, and one view stays blank.
+- Two views that give a spectrogram clip's canvases the same ids (a [view built from the ui entry](#a-view-built-from-the-ui-entry) whose channels have no view number): `SpectrogramProvider` says that a second canvas registered an id, and one view stays blank.
 
 ## Recording
 

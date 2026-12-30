@@ -89,7 +89,7 @@ const VIEW_2_ROW_HEIGHT = 50;
 const TIMESCALE_HEIGHT = 20;
 
 /**
- * View 2: built from ui-components' drawing parts, with no browser view part.
+ * View 2: built from the ui entry's drawing parts, with no view part of the main entries.
  * It registers its scrolling element with the provider, so it follows playback
  * and keeps its zoom anchor like a library view, and its spectrogram rows tell
  * their canvases which view they are in.
@@ -301,7 +301,7 @@ export function MultipleViewsExample() {
             <SpectrogramProvider colorMap="viridis">
               {showView1 && (
                 <section data-view="composed">
-                  <ViewLabel>View 1: composed from browser parts</ViewLabel>
+                  <ViewLabel>View 1: composed from the view parts</ViewLabel>
                   <WaveformViewOptions waveHeight={100} timelineLabel="View 1 timeline">
                     <WaveformRoot aria-label="View 1">
                       <WaveformTimescale />
@@ -314,7 +314,7 @@ export function MultipleViewsExample() {
               )}
               {/* Narrower than view 1: each view follows the playhead in its own width. */}
               <section data-view="hand-built" style={{ maxWidth: 720 }}>
-                <ViewLabel>View 2: built from ui-components parts</ViewLabel>
+                <ViewLabel>View 2: built from @dawcore/react/ui parts</ViewLabel>
                 <HandBuiltView />
               </section>
             </SpectrogramProvider>

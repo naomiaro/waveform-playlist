@@ -2,7 +2,7 @@
  * `<daw-editor touch-optimized>` (#1264): a finger holds for core's
  * TOUCH_HOLD_DELAY, within TOUCH_HOLD_TOLERANCE, before it drags a clip, a
  * trim handle, an annotation's edge or a grip; a mouse does not wait. The
- * browser's part (what scrolls before the hold is over) is in
+ * React's part (what scrolls before the hold is over) is in
  * `e2e/timeline-press-and-drag.spec.ts`.
  */
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';

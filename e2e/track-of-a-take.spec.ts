@@ -15,7 +15,7 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 /**
  * The track of a take stays until the take is saved (maintainer, 2026-12-24),
  * in both editors, with a real capture. The cases are in the unit tests:
- * engine's and browser's `trackOfATake` / `removeDuringTake`, dawcore's
+ * engine's and React's `trackOfATake` / `removeDuringTake`, dawcore's
  * `daw-editor-track-of-a-take`.
  */
 

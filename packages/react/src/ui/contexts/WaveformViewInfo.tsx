@@ -13,8 +13,8 @@ import {
 
 /**
  * What the drawing primitives (`Track`, `SmartChannel`, `SmartScale`,
- * `TimeScale`) need from the view they are drawn in. The browser package's
- * roots publish it once per view; without one above, the defaults apply.
+ * `TimeScale`) need from the view they are drawn in. The view roots
+ * publish it once per view; without one above, the defaults apply.
  */
 export type WaveformViewInfo = {
   /**

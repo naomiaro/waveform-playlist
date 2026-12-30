@@ -270,7 +270,7 @@ export interface PlaybackControlsContextValue {
    * Adds a view's scrolling element and returns the function that removes it;
    * `null` returns `undefined`. It is a React 19 ref callback, so a view built
    * from parts passes it, or a callback that returns its result, as the scroll
-   * element's ref (ui-components' `WaveformFrame` takes one as
+   * element's ref (`WaveformFrame` of `@dawcore/react/ui` takes one as
    * `scrollContainerRef`). Every registered view follows playback and keeps
    * its zoom anchor on its own. A removal takes the element out of the list at
    * once and is settled a microtask later: an element registered again before
@@ -335,7 +335,7 @@ export interface PlaybackControlsContextValue {
  *
  * The options that only affect how a view draws (row height, bar style,
  * playhead width) are not here: they are
- * `<WaveformViewOptions>`, and what is drawn reads them from ui-components'
+ * `<WaveformViewOptions>`, and what is drawn reads them from `@dawcore/react/ui`'s
  * `useWaveformViewInfo()` inside a root.
  */
 export interface AudioSettingsContextValue {

@@ -1,6 +1,6 @@
 # MIDI clip rendering
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before changing how a MIDI clip is drawn.
+Notes of React Package (`@dawcore/react`). Read before changing how a MIDI clip is drawn.
 
 ## MIDI Clip Rendering Pipeline
 

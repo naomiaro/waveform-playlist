@@ -8,7 +8,7 @@ description: Use when adding or changing a React component in packages/ that dra
 The library owns no translation framework. Every string a component draws or
 announces can be supplied by the app; the default is the English text.
 
-Scope: the React packages. The web components in `packages/dawcore` have no
+Scope: the React package. The web components in `packages/dawcore` have no
 decided mechanism yet (#808).
 
 What an editor announces to a screen reader has one mechanism in both: core's
@@ -37,11 +37,11 @@ A symbol or a number format is a string too (`×`, the decimal point in `0.5`):
 it goes through the same format function. State the English default in the
 prop's JSDoc.
 
-A control in `ui-components` often has a bound wrapper of the same name in
-`browser` or `annotations`. The wrapper takes the same string props and passes
+A control of the `ui` entry often has a bound wrapper of the same name in a
+provider entry or the `annotations` entry. The wrapper takes the same string props and passes
 them on; without that the app cannot reach them.
 
-Template: `packages/annotations/src/components/DownloadAnnotationsButton.tsx`
+Template: `packages/react/src/annotations/components/DownloadAnnotationsButton.tsx`
 (`children` and `title`, English defaults in the destructuring).
 
 Never build a sentence by joining translated pieces: word order differs
@@ -50,7 +50,7 @@ function.
 
 ## The catalogue
 
-Before using it, find it: `git grep -n 'Messages' -- 'packages/*/src/index.ts*'`.
+Before using it, find it: `git grep -n 'Messages' -- 'packages/*/src/index.ts*' 'packages/react/src/*/index.ts*'`.
 
 - **If it exists:** read the default through it, add the new key to the
   default English table, and keep the prop as the override.
@@ -99,4 +99,4 @@ expression (`title={'…'}`, a ternary), strings held in arrays or objects
 (select options, menu items, shortcut descriptions), template literals,
 strings without letters, and `.ts` files. Read those by hand: selects, menus,
 dialogs, and any `description:` or `label:` field. Example the greps miss:
-`TIME_FORMAT_OPTIONS` in `packages/ui-components/src/components/TimeFormatSelect.tsx`.
+`TIME_FORMAT_OPTIONS` in `packages/react/src/ui/components/TimeFormatSelect.tsx`.

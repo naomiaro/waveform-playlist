@@ -40,7 +40,7 @@ interface UseClipDragHandlersOptions {
 
 type Boundary = 'left' | 'right';
 
-/** The fields of a clip's dnd-kit source data that these handlers read (see `Clip` in ui-components). */
+/** The fields of a clip's dnd-kit source data that these handlers read (see `Clip` in `@dawcore/react/ui`). */
 interface ClipDragData {
   kind?: string;
   clipId: ClipId;

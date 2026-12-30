@@ -1,13 +1,142 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React packages: every breaking change, and the changes a page or a test can observe, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React package: every breaking change, and the changes a page or a test can observe, from v19 to v20, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React packages, and the changes a page or a test can observe, in three parts: [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React package, and the changes a page or a test can observe, in four parts: [from v19 to v20](#from-v19-to-v20), [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). The parts before v20 use the package names of their releases: `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`, which v20 makes one package. Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
+
+## From v19 to v20
+
+v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and nothing they do changed: what changes is the package an app installs, the module each name is imported from, and the four things listed after the rename.
+
+## Rename first: the five React packages are `@dawcore/react`
+
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 20.0.0. `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
+
+| In v19                                     | Now                            |
+| ------------------------------------------ | ------------------------------ |
+| `@waveform-playlist/browser`               | `@dawcore/react`               |
+| `@waveform-playlist/browser/web-audio`     | `@dawcore/react/web-audio`     |
+| `@waveform-playlist/browser/media-element` | `@dawcore/react/media-element` |
+| `@waveform-playlist/browser/tone-adapter`  | `@dawcore/react/tone-adapter`  |
+| `@waveform-playlist/browser/tone`          | `@dawcore/react/tone`          |
+| `@waveform-playlist/ui-components`         | `@dawcore/react/ui`            |
+| `@waveform-playlist/annotations`           | `@dawcore/react/annotations`   |
+| `@waveform-playlist/recording`             | `@dawcore/react/recording`     |
+| `@waveform-playlist/spectrogram`           | `@dawcore/react/spectrogram`   |
+
+Every name is exported by the entry that stands for its old package: `SegmentedVUMeter` was an export of `@waveform-playlist/ui-components` and is one of `@dawcore/react/ui`. The nine are entries of one package: an entry is imported, never installed, and a bundler loads only the entries an app imports.
+
+**Find**, from the root of the project, so that `package.json`, the bundler's and the test runner's configuration (an alias, `optimizeDeps`, `transpilePackages`, `moduleNameMapper`) and mocks (`vi.mock('@waveform-playlist/browser')`) are found as well as imports:
+
+```bash
+grep -rnE "@waveform-playlist/(browser|ui-components|annotations|recording|spectrogram)" --exclude-dir=node_modules .
+```
+
+**Replace with**, in the source files:
+
+```bash
+grep -rlE "@waveform-playlist/(browser|ui-components|annotations|recording|spectrogram)" src \
+  | xargs perl -pi -e 's#\@waveform-playlist/browser#\@dawcore/react#g; s#\@waveform-playlist/ui-components#\@dawcore/react/ui#g; s#\@waveform-playlist/(annotations|recording|spectrogram)#\@dawcore/react/$1#g'
+```
+
+and in `package.json`, one package in place of the five:
+
+```bash npm2yarn
+npm uninstall @waveform-playlist/browser @waveform-playlist/ui-components @waveform-playlist/annotations @waveform-playlist/recording @waveform-playlist/spectrogram
+npm install @dawcore/react
+```
+
+```tsx
+// Before
+import { PlayPauseButton } from '@waveform-playlist/browser';
+import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { AnnotationProvider } from '@waveform-playlist/annotations';
+import { useIntegratedRecording } from '@waveform-playlist/recording';
+import { SpectrogramProvider } from '@waveform-playlist/spectrogram';
+
+// After
+import { PlayPauseButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { SegmentedVUMeter } from '@dawcore/react/ui';
+import { AnnotationProvider } from '@dawcore/react/annotations';
+import { useIntegratedRecording } from '@dawcore/react/recording';
+import { SpectrogramProvider } from '@dawcore/react/spectrogram';
+```
+
+Change every import in one step. An app that imports some names from `@dawcore/react` and others from one of the five old packages has two copies of each context object (the theme's, the view's, the providers'), and a component from one copy does not find a provider from the other.
+
+## An app that records installs `@waveform-playlist/playout`
+
+**Packages:** `@dawcore/react` (the `/recording` entry).
+
+`@waveform-playlist/recording` had `@waveform-playlist/playout` as a dependency of its own, so installing the recording package brought the Tone.js engine with it. In `@dawcore/react` the engine is an optional peer, as it was in `@waveform-playlist/browser`: an app that plays through `MediaElementProvider` or an adapter of its own installs no Tone.js. The `/recording` entry still imports the engine (the hooks record on its audio context), so an app that imports from `@dawcore/react/recording` lists both packages itself. `tone` was a peer of the recording package already.
+
+**Find** the imports of the entry, then check the dependencies:
+
+```bash
+grep -rn "@dawcore/react/recording" src
+grep -nE '"(@waveform-playlist/playout|tone)"' package.json
+```
+
+**Replace with:** when the first prints a line and the second does not show both names:
+
+```bash npm2yarn
+npm install @waveform-playlist/playout tone
+```
+
+An app that also uses `useToneAdapter` has both already.
+
+## An app that used only `ui-components` installs the `@dnd-kit` packages
+
+**Packages:** `@dawcore/react` (the `/ui` entry).
+
+`@dnd-kit/dom` and `@dnd-kit/react` were optional peers of `@waveform-playlist/ui-components`: an app that drew a meter or a themed control and no draggable clip left them out. `@dawcore/react` requires `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` `^0.5.0`, as `@waveform-playlist/browser` did, whichever entry an app imports. A bundler still leaves them out of an app that draws no draggable part.
+
+**Find:**
+
+```bash
+grep -nE '"@dnd-kit/(abstract|dom|react)"' package.json
+```
+
+**Replace with:** when it does not show all three names and your package manager does not install peers by itself:
+
+```bash npm2yarn
+npm install @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react
+```
+
+## The provider entries are built as ES2020
+
+**Packages:** `@dawcore/react` (`.`, `/web-audio`, `/media-element`, `/tone-adapter`, `/tone`).
+
+`@waveform-playlist/browser` was compiled to ES2015: optional chaining, `??`, object spread and `async` functions were rewritten into older syntax. The four other packages were compiled to ES2020, and the one package is too, so the code of the provider entries now holds that syntax as written. Every browser the library runs in reads it. A build that does not compile its dependencies and has a target older than ES2020 of its own (a `browserslist` with browsers from before 2020, for example) now has to include `@dawcore/react` in what it compiles, as it had to for `@waveform-playlist/ui-components`.
+
+**Find:** nothing in the source. Check the build's target, and whether it compiles `node_modules`.
+
+## Four messages name the entry to import
+
+**Packages:** `@dawcore/react`.
+
+Three messages told the reader to install a package. The components they are about are now in the package that prints them, so they name the entry to import, and a fourth names the entry where it named a package. A test that matches their text changes with them.
+
+| Where                                                                         | In v19                                                                                                                               | Now                                                                                                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| the error of `useAnnotationIntegration()` without an `AnnotationProvider`     | `… Install @waveform-playlist/annotations (npm install …) and wrap your app with <AnnotationProvider>. See: …`                       | `… Import <AnnotationProvider> from "@dawcore/react/annotations" and wrap your app with it. See: …`                       |
+| the error of `useSpectrogramIntegration()` without a `SpectrogramProvider`    | `… Install @waveform-playlist/spectrogram (npm install …) and put <SpectrogramProvider> inside <WebAudioProvider>, around the view.` | `… Import <SpectrogramProvider> from "@dawcore/react/spectrogram" and put it inside <WebAudioProvider>, around the view.` |
+| the development warning of `<AnnotationList>` without an `AnnotationProvider` | `… install @waveform-playlist/annotations (npm install …) and render <AnnotationProvider> above it. See: …`                          | `… render <AnnotationProvider> from "@dawcore/react/annotations" above it. See: …`                                        |
+
+The first sentence of each is unchanged. The development warning of two views that give a spectrogram canvas the same id says "A view built from the components of @dawcore/react/ui" where it said "A view built from ui-components", and links the same section of the guide under its new address, `…/composing-the-view#a-view-built-from-the-ui-entry`.
+
+**Find:**
+
+```bash
+grep -rnE "Install @waveform-playlist/(annotations|spectrogram)|install @waveform-playlist/annotations|built from ui-components|a-view-built-from-ui-components" src
+```
 
 ## From v18 to v19
 
@@ -11291,7 +11420,7 @@ const { registerScrollContainer } = usePlaybackControls();
 </WaveformFrame>;
 ```
 
-A view that also needs its element (for its spectrogram rows, for example) passes a stable callback that keeps the element and returns `registerScrollContainer(element)`: see [A View Built From ui-components](/docs/react/guides/composing-the-view#a-view-built-from-ui-components). `WaveformFrame`'s `scrollContainerRef` may now return a cleanup, which the frame passes to React; a callback that returns nothing is called with `null` on detach, as before.
+A view that also needs its element (for its spectrogram rows, for example) passes a stable callback that keeps the element and returns `registerScrollContainer(element)`: see [A View Built From the ui Entry](/docs/react/guides/composing-the-view#a-view-built-from-the-ui-entry). `WaveformFrame`'s `scrollContainerRef` may now return a cleanup, which the frame passes to React; a callback that returns nothing is called with `null` on detach, as before.
 
 Code that called `setScrollContainer(null)` to stop the following of a view calls the function `registerScrollContainer` returned for that element.
 

@@ -109,7 +109,7 @@ Revenue scales with usage. R2 has no egress so margins stay healthy as CDN traff
 
 ### Phase 2 — Client integration
 
-- Add `peaksUrl` support to `@waveform-playlist/browser`
+- Add `peaksUrl` support to `@dawcore/react`
 - Fallback: if peaks URL fails, decode client-side as before
 - CLI tool: `npx waveform-peaks upload track.mp3` → returns URL
 

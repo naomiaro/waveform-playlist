@@ -1,6 +1,6 @@
 # Provider internals and the shared context objects
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before changing `WebAudioProvider.tsx`, `MediaElementProvider.tsx` or `providerInternals/`, or moving a hook between the two providers.
+Notes of React Package (`@dawcore/react`). Read before changing `WebAudioProvider.tsx`, `MediaElementProvider.tsx` or `providerInternals/`, or moving a hook between the two providers.
 
 ## Provider Internals Exist Once
 
@@ -86,7 +86,7 @@ A callback may pause, stop, start or move playback (an app that stops at a marke
   - Tests: the "review fixes" block of `sharedPlaybackInterface.test.tsx` (custom playout) and `mediaElementBundledRate.test.tsx` (the bundled path, with `resolveMediaElementPlayout` mocked).
 - **Reading only shared hooks means not throwing under the other provider.** A hook that must not run under the other provider and reads only shared hooks needs an explicit guard (a `useSlot` read of a WebAudio-only context in its name). `useClipDragHandlers` and `useClipSplitting` read `useArrangement()` and throw under MediaElement without one; the annotation parts serve both providers on purpose.
 - **The MediaElement provider has a time format** (`useTimeFormat()` state, published in the settings value with `isAutomaticScroll`; `setTimeFormat` in the controls value), because `AudioPosition` and `TimeFormatSelect` read it.
-- **`PlaybackRateSelect`** (`ContextualControls.tsx`) reads `usePlaybackRate()` and renders the base component of the same name from ui-components. MediaElement only.
+- **`PlaybackRateSelect`** (`ContextualControls.tsx`) reads `usePlaybackRate()` and renders the base component of the same name from the `ui` entry. MediaElement only.
 - **WebAudio only, by what they read:** `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl` and `ExportWavButton` (timeline, mixer). `KeyboardShortcuts` serves both: its splitting and undo keys need the editor controls, read optionally.
 - **One of each for both views:** the playhead, the progress overlay, the custom-playhead wrapper, the selection highlight ("One Playhead, One Progress Overlay, One Selection Highlight"), the annotation list and the annotation boxes. Two of each: `MediaElementWaveform` / `Waveform` (two compositions of the same parts) and `MediaElementWaveformRoot` / `WaveformRoot`.
 

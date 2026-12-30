@@ -7,7 +7,7 @@
  * so an export with a 60 s tail took over a minute there. This clock yields as
  * often, by a message, which is not throttled.
  *
- * browser's WAV export and the render of a MIDI track (`midiRender.ts`) use it.
+ * React's WAV export and the render of a MIDI track (`midiRender.ts`) use it.
  */
 import { OfflineContext, getContext, setContext } from 'tone';
 import { isNativeGlobalContext } from './audioContext';

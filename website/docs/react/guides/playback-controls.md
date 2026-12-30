@@ -12,12 +12,7 @@ Waveform Playlist provides both pre-built UI components and hooks for controllin
 Import and use the built-in button components:
 
 ```tsx
-import {
-  PlayPauseButton,
-  StopButton,
-  RewindButton,
-  FastForwardButton,
-} from '@waveform-playlist/browser';
+import { PlayPauseButton, StopButton, RewindButton, FastForwardButton } from '@dawcore/react';
 
 function Controls() {
   return (
@@ -35,13 +30,13 @@ These buttons automatically connect to the playlist context and update their sta
 
 ### Which controls work under which provider
 
-The controls read the nearest playlist provider. The controls that work under either provider are exports of `@waveform-playlist/browser`; the others come from the entry of their provider (`@waveform-playlist/browser/web-audio`, `@waveform-playlist/browser/media-element`), except where the table names another package.
+The controls read the nearest playlist provider. The controls that work under either provider are exports of `@dawcore/react`; the others come from the entry of their provider (`@dawcore/react/web-audio`, `@dawcore/react/media-element`), except where the table names another entry.
 
-| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@waveform-playlist/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
-| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton` (from `@waveform-playlist/browser/tone`; the others from `@waveform-playlist/browser/web-audio`)                                                                                                                                                                                                                                                     |
+| Works under                 | Components                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either provider             | `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `KeyboardShortcuts` (its `clipSplitting` and `undo` act under `WebAudioProvider` only), and, from `@dawcore/react/annotations`, `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` |
+| `MediaElementProvider` only | `PlaybackRateSelect`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `WebAudioProvider` only     | `LoopButton`, `SetLoopRegionButton`, `ZoomInButton`, `ZoomOutButton`, `MasterVolumeControl`, `ExportWavButton` (from `@dawcore/react/tone`; the others from `@dawcore/react/web-audio`)                                                                                                                                                                                                                                                                         |
 
 A control used under a provider that does not serve it throws, for example "useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it".
 
@@ -50,7 +45,7 @@ A control used under a provider that does not serve it throws, for example "useL
 For custom UI, use `usePlaybackControls()` and `useIsPlaying()`. Both work under either provider:
 
 ```tsx
-import { usePlaybackControls, useIsPlaying } from '@waveform-playlist/browser';
+import { usePlaybackControls, useIsPlaying } from '@dawcore/react';
 
 function CustomControls() {
   const { play, pause, stop } = usePlaybackControls();
@@ -83,7 +78,7 @@ During playback nothing happens until the mouse button is released:
 ### Programmatic Seeking
 
 ```tsx
-import { usePlaybackControls } from '@waveform-playlist/browser';
+import { usePlaybackControls } from '@dawcore/react';
 
 function SeekControls() {
   const { seekTo } = usePlaybackControls();
@@ -105,7 +100,7 @@ function SeekControls() {
 Display the current playback position:
 
 ```tsx
-import { AudioPosition } from '@waveform-playlist/browser';
+import { AudioPosition } from '@dawcore/react';
 
 function PositionDisplay() {
   return <AudioPosition />;
@@ -119,8 +114,8 @@ function PositionDisplay() {
 Access the resting cursor position from `useCurrentTime()` and duration from `useTimeline()` (under `MediaElementProvider`, from `useMediaElementTrack()`). `currentTime` changes on a play (to where it starts), a seek, a pause and a stop; it does not advance during playback. For a display that runs during playback, use `<AudioPosition />` or register a frame callback with `usePlaybackRefs()`.
 
 ```tsx
-import { useCurrentTime } from '@waveform-playlist/browser';
-import { useTimeline } from '@waveform-playlist/browser/web-audio';
+import { useCurrentTime } from '@dawcore/react';
+import { useTimeline } from '@dawcore/react/web-audio';
 
 function CustomPosition() {
   const { currentTime } = useCurrentTime();
@@ -145,7 +140,7 @@ function CustomPosition() {
 Allow users to choose their preferred time format:
 
 ```tsx
-import { TimeFormatSelect } from '@waveform-playlist/browser';
+import { TimeFormatSelect } from '@dawcore/react';
 
 function FormatSelector() {
   return <TimeFormatSelect />;
@@ -165,10 +160,10 @@ Available formats:
 
 Continuous play is an annotation option, not a loop. Off: playing an annotation stops at that annotation's end. On: playback runs on through the following annotations. For looping see `LoopButton`.
 
-The checkbox is an export of `@waveform-playlist/annotations`. It needs a playlist provider above it (either one) and does not need `<AnnotationProvider>`:
+The checkbox is an export of `@dawcore/react/annotations`. It needs a playlist provider above it (either one) and does not need `<AnnotationProvider>`:
 
 ```tsx
-import { ContinuousPlayCheckbox } from '@waveform-playlist/annotations';
+import { ContinuousPlayCheckbox } from '@dawcore/react/annotations';
 
 function ContinuousPlayControl() {
   return <ContinuousPlayCheckbox />;
@@ -178,7 +173,7 @@ function ContinuousPlayControl() {
 Or control it programmatically:
 
 ```tsx
-import { useAnnotationOptions, usePlaybackControls } from '@waveform-playlist/browser';
+import { useAnnotationOptions, usePlaybackControls } from '@dawcore/react';
 
 function ContinuousPlayToggle() {
   const { continuousPlay } = useAnnotationOptions();
@@ -202,7 +197,7 @@ function ContinuousPlayToggle() {
 Keep the playhead visible during playback. While it is on, a drag on the waveform during playback does not select a range (see [Click-to-Seek](#click-to-seek)). The view stops following playback while you hold a clip's trim handle or an annotation's edge, or edit a clip with a held key, and follows it again when you let go:
 
 ```tsx
-import { AutomaticScrollCheckbox } from '@waveform-playlist/browser';
+import { AutomaticScrollCheckbox } from '@dawcore/react';
 
 function ScrollControl() {
   return <AutomaticScrollCheckbox />;
@@ -214,7 +209,7 @@ function ScrollControl() {
 `MediaElementProvider` only. `PlaybackRateSelect` is a dropdown of speeds that reads and sets the provider's playback rate:
 
 ```tsx
-import { PlaybackRateSelect } from '@waveform-playlist/browser/media-element';
+import { PlaybackRateSelect } from '@dawcore/react/media-element';
 
 function SpeedControl() {
   return <PlaybackRateSelect />;
@@ -227,7 +222,7 @@ function SpeedControl() {
 Without `rates` it offers 0.5, 0.75, 1, 1.25, 1.5 and 2. For a custom control, read `usePlaybackRate()`:
 
 ```tsx
-import { usePlaybackRate } from '@waveform-playlist/browser/media-element';
+import { usePlaybackRate } from '@dawcore/react/media-element';
 
 function SpeedButtons() {
   const { playbackRate, setPlaybackRate } = usePlaybackRate();
@@ -255,7 +250,7 @@ The loop region is displayed only in the timescale (ruler) area, keeping the tra
 2. **LoopButton** - Enables/disables the looping behavior
 
 ```tsx
-import { SetLoopRegionButton, LoopButton } from '@waveform-playlist/browser/web-audio';
+import { SetLoopRegionButton, LoopButton } from '@dawcore/react/web-audio';
 
 function LoopControls() {
   return (
@@ -299,8 +294,8 @@ Toggles the looping behavior.
 ### Programmatic Control
 
 ```tsx
-import { useSelection } from '@waveform-playlist/browser';
-import { useLoop, useEditorControls } from '@waveform-playlist/browser/web-audio';
+import { useSelection } from '@dawcore/react';
+import { useLoop, useEditorControls } from '@dawcore/react/web-audio';
 
 function CustomLoopControls() {
   const { isLoopEnabled, loopStart, loopEnd } = useLoop();
@@ -334,15 +329,15 @@ function CustomLoopControls() {
 ### Complete Loop Example
 
 ```tsx
-import { PlayPauseButton, StopButton, SelectionTimeInputs } from '@waveform-playlist/browser';
+import { PlayPauseButton, StopButton, SelectionTimeInputs } from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
   SetLoopRegionButton,
   LoopButton,
   useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function LoopExample() {
@@ -383,7 +378,7 @@ function LoopExample() {
 Play only the selected region:
 
 ```tsx
-import { useSelection, usePlaybackControls } from '@waveform-playlist/browser';
+import { useSelection, usePlaybackControls } from '@dawcore/react';
 
 function PlaySelection() {
   const { selectionStart, selectionEnd } = useSelection();
@@ -408,7 +403,7 @@ function PlaySelection() {
 Control the overall output volume:
 
 ```tsx
-import { MasterVolumeControl } from '@waveform-playlist/browser/web-audio';
+import { MasterVolumeControl } from '@dawcore/react/web-audio';
 
 function VolumeControl() {
   return <MasterVolumeControl />;
@@ -418,7 +413,7 @@ function VolumeControl() {
 Or with a custom UI:
 
 ```tsx
-import { useMixer, useEditorControls } from '@waveform-playlist/browser/web-audio';
+import { useMixer, useEditorControls } from '@dawcore/react/web-audio';
 
 function CustomVolumeSlider() {
   const { masterVolume } = useMixer();
@@ -501,7 +496,7 @@ import {
   AudioPosition,
   TimeFormatSelect,
   AutomaticScrollCheckbox,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
@@ -509,8 +504,8 @@ import {
   LoopButton,
   MasterVolumeControl,
   useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function FullPlaybackExample() {

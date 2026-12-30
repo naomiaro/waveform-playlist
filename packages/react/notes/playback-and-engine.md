@@ -1,6 +1,6 @@
 # Playback, the engine's lifetime and loading
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before changing how the provider builds, rebuilds or disposes the engine, how the arrangement's tracks reach it, play / pause / stop / seek, the animation loop, or the timeline's lack of an end.
+Notes of React Package (`@dawcore/react`). Read before changing how the provider builds, rebuilds or disposes the engine, how the arrangement's tracks reach it, play / pause / stop / seek, the animation loop, or the timeline's lack of an end.
 
 ## Shared Animation Frame Loop Hook
 
@@ -23,7 +23,7 @@ Three ways to see that the playlist is ready (`WebAudioProvider`; under `MediaEl
 
 Tests: `readyOnce.test.tsx`, `playBeforeFirstReady.test.tsx`.
 
-**Applied in:** `providerInternals/useReadyOnce.ts`, `WebAudioProvider.tsx`, `waveformFrame.tsx`, `WaveformRoot.tsx`, ui-components' `WaveformFrame.tsx`, all E2E tests
+**Applied in:** `providerInternals/useReadyOnce.ts`, `WebAudioProvider.tsx`, `waveformFrame.tsx`, `WaveformRoot.tsx`, the `ui` entry's `WaveformFrame.tsx`, all E2E tests
 
 ## Refs for Dynamic Audio Callbacks
 
@@ -206,7 +206,7 @@ The provider does not compare `tracks` arrays and has no incremental or full-reb
 
 ## Stop Before Clear
 
-Call `stop()` before removing every track. Removing a track builds no engine and makes no stop call of its own: the adapter disposes the removed track (its sources are stopped) and the transport keeps running. `isPlaying` stays true and the transport rolls on in silence, also when every track is removed: the timeline has no end (`providerOnArrangement.test.tsx`, "removing a track during playback makes one `adapter.removeTrack`, builds no engine and keeps `isPlaying` (#798)", which removes one of two tracks). `<daw-editor>` does the same: removing its last track during playback sends no `daw-stop` and does not rewind; removing it while stopped or paused rewinds to 0. Use `ClearAllButton` (exported from `@waveform-playlist/browser`), which calls `usePlaybackControls().stop()` and then its `onClearAll` prop; the app's `onClearAll` empties the arrangement (for example `arrangement.setTracks([])`).
+Call `stop()` before removing every track. Removing a track builds no engine and makes no stop call of its own: the adapter disposes the removed track (its sources are stopped) and the transport keeps running. `isPlaying` stays true and the transport rolls on in silence, also when every track is removed: the timeline has no end (`providerOnArrangement.test.tsx`, "removing a track during playback makes one `adapter.removeTrack`, builds no engine and keeps `isPlaying` (#798)", which removes one of two tracks). `<daw-editor>` does the same: removing its last track during playback sends no `daw-stop` and does not rewind; removing it while stopped or paused rewinds to 0. Use `ClearAllButton` (exported from `@dawcore/react`), which calls `usePlaybackControls().stop()` and then its `onClearAll` prop; the app's `onClearAll` empties the arrangement (for example `arrangement.setTracks([])`).
 
 ## Stop Ends a Take
 

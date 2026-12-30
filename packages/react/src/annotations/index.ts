@@ -23,5 +23,5 @@ export type { AnnotationCheckboxProps } from './components/AnnotationCheckboxes'
 export { DownloadAnnotationsButton } from './components/DownloadAnnotationsButton';
 export type { DownloadAnnotationsButtonProps } from './components/DownloadAnnotationsButton';
 
-// Provider (hands the box and list components to the browser package's views)
+// Provider (hands the box and list components to the views)
 export { AnnotationProvider } from './AnnotationProvider';

@@ -9,25 +9,17 @@ Annotations are time ranges with text: a transcript, chapters, markers. An annot
 
 ## Installation
 
-The components that draw annotations are in a package of their own:
-
-```bash npm2yarn
-npm install @waveform-playlist/annotations
-```
+The components that draw annotations are an entry of `@dawcore/react`, `@dawcore/react/annotations`. There is nothing more to install, and an app that does not import the entry does not load it.
 
 ## Quick Start
 
 Make an annotation store with `useCreateAnnotationStore`, pass it to the provider's `annotationStore` prop, and render `AnnotationProvider` above the view. `<Waveform />` then draws the row of annotation boxes and, below the view, the annotation text list.
 
 ```tsx
-import { useCreateAnnotationStore } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { AnnotationProvider } from '@waveform-playlist/annotations';
+import { useCreateAnnotationStore } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { AnnotationProvider } from '@dawcore/react/annotations';
 import { audioTrack } from '@waveform-playlist/core';
 
 function AnnotatedPlaylist() {
@@ -57,7 +49,7 @@ function AnnotatedPlaylist() {
 }
 ```
 
-`AnnotationProvider` hands the components of `@waveform-playlist/annotations` to the browser package. It can be above or below the playlist provider. Without it:
+`AnnotationProvider` hands the components of `@dawcore/react/annotations` to `WaveformAnnotationBoxes` and `AnnotationList`. It can be above or below the playlist provider. Without it:
 
 - the row of boxes draws nothing, without a warning;
 - the text list draws nothing and, in a development build, writes one warning to the console;
@@ -195,7 +187,7 @@ The type is exported by `@waveform-playlist/core`.
 
 ### Making One
 
-In a React component, `useCreateAnnotationStore(init?, options?)` from `@waveform-playlist/browser` makes one store per component instance and returns the same store on every render. `init` is read once, on the first render; a list it returns that the store refuses throws out of the render, to the nearest error boundary above the component. The store holds what `init` returns, or nothing when there is no `init`.
+In a React component, `useCreateAnnotationStore(init?, options?)` from `@dawcore/react` makes one store per component instance and returns the same store on every render. `init` is read once, on the first render; a list it returns that the store refuses throws out of the render, to the nearest error boundary above the component. The store holds what `init` returns, or nothing when there is no `init`.
 
 Outside React, or for a store that lives in a module of your own, `createAnnotationStore(initial?, options?)` from `@waveform-playlist/core` does the same; it throws a `TypeError` for an initial list it refuses.
 
@@ -204,7 +196,7 @@ Outside React, or for a store that lives in a module of your own, `createAnnotat
 `useStoredAnnotations(store)` returns the store's list and re-renders the component when it changes. It takes the store as its argument, so it works above the provider as well as below it. Below the provider, `useAnnotations().annotations` is the same list.
 
 ```tsx
-import { useStoredAnnotations } from '@waveform-playlist/browser';
+import { useStoredAnnotations } from '@dawcore/react';
 import type { AnnotationStore } from '@waveform-playlist/core';
 
 function AnnotationCount({ store }: { store: AnnotationStore }) {
@@ -238,7 +230,7 @@ annotationStore.update((current) => current.filter((a) => a.id !== id));
 Below the provider, `usePlaybackControls().annotationStore` is the store passed to the provider (`undefined` without one), for a component deep in the tree:
 
 ```tsx
-import { usePlaybackControls, usePlaybackRefs } from '@waveform-playlist/browser';
+import { usePlaybackControls, usePlaybackRefs } from '@dawcore/react';
 import { createAnnotationId } from '@waveform-playlist/core';
 
 function AddAtCursorButton() {
@@ -326,7 +318,7 @@ Return `current` to refuse; do not throw. A throw from `beforeChange` reaches th
 Every list the store is given (the initial list, `set`, what `update`'s function returns, what `beforeChange` returns) is put in time order and checked against the rules in [What a List Must Be](#what-a-list-must-be). A list that breaks one throws a `TypeError` from the call, and the store keeps its value. `beforeChange` gets the proposed list already in time order and checked:
 
 ```text
-[waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.
+[waveform-playlist] Invalid annotations: annotation "f001" needs numeric start and end (got string and string). Parse text formats first, e.g. parseAeneas() from @dawcore/react/annotations.
 [waveform-playlist] Invalid annotations: annotation "f001" has a startBeat or endBeat that is not a number.
 [waveform-playlist] Invalid annotations: two annotations have the id "3".
 [waveform-playlist] Invalid annotations: annotation "a" has a start of -1; an annotation's times must be from 0 to less than 4194304 seconds (2^22, about 48 days).
@@ -382,7 +374,7 @@ The three options are provider state that follows the prop. Each starts from its
 ### Reading and Setting the Options
 
 ```tsx
-import { useAnnotationOptions, usePlaybackControls } from '@waveform-playlist/browser';
+import { useAnnotationOptions, usePlaybackControls } from '@dawcore/react';
 
 const { editable, linkEndpoints, continuousPlay, shortcuts } = useAnnotationOptions();
 const { setAnnotationsEditable, setLinkEndpoints, setContinuousPlay } = usePlaybackControls();
@@ -403,7 +395,7 @@ What each option does:
 These are two values, read with `useActiveAnnotation()` under either provider:
 
 ```tsx
-import { useActiveAnnotation } from '@waveform-playlist/browser';
+import { useActiveAnnotation } from '@dawcore/react';
 
 const { activeAnnotationId, playingAnnotationId } = useActiveAnnotation();
 ```
@@ -429,12 +421,12 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   AnnotationList,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 import type { AnnotationData } from '@waveform-playlist/core';
 
 // Defined outside the component: a new function renders every box.
@@ -473,7 +465,7 @@ The part wires the drag of the edges itself: it has its own `DragDropProvider` a
 By default the drag starts once the pointer has moved more than 3 px along the timeline. The edge snaps with the `snap` of a `ClipInteractionOptions` or `ClipInteractionProvider` above the view ([Beats & Bars](/docs/react/guides/beats-and-bars#snap-to-grid)). With `<ClipInteractionOptions touchOptimized>` (or `<ClipInteractionProvider touchOptimized>`) above the view, a touch must be held 250 ms first (the edge then moves past 3 px too), so a swipe can scroll the page:
 
 ```tsx
-import { ClipInteractionOptions } from '@waveform-playlist/browser';
+import { ClipInteractionOptions } from '@dawcore/react';
 
 <ClipInteractionOptions touchOptimized>
   <Waveform />
@@ -567,7 +559,7 @@ const longer: AnnotationAction = {
 
 An Enter held on a button runs its action once, however long the key is held. Set `repeats: true` on an action that is a step, as `+` above: a held Enter then runs it again and again. Leave it out where a repeat would do harm (split, delete).
 
-An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which the browser package depends on.
+An action has a `title` and either a `text` or a `class` (the class names of an icon, written with dots: `'fas.fa-trash'`). The types `AnnotationAction` and `RenderAnnotationItemProps` are exported by `@waveform-playlist/core`, which `@dawcore/react` depends on.
 
 #### Custom Rows
 
@@ -601,7 +593,7 @@ A custom row has no editable fields and no action buttons of the library's: thos
 
 ### Option Checkboxes
 
-Three checkboxes show and set the provider's options, and a button downloads the annotations. Import them from `@waveform-playlist/annotations`. They work under both providers and need only the playlist provider above them, not `AnnotationProvider`; without a playlist provider they throw.
+Three checkboxes show and set the provider's options, and a button downloads the annotations. Import them from `@dawcore/react/annotations`. They work under both providers and need only the playlist provider above them, not `AnnotationProvider`; without a playlist provider they throw.
 
 ```tsx
 import {
@@ -609,7 +601,7 @@ import {
   LinkEndpointsCheckbox,
   EditableCheckbox,
   DownloadAnnotationsButton,
-} from '@waveform-playlist/annotations';
+} from '@dawcore/react/annotations';
 
 <ContinuousPlayCheckbox />
 <LinkEndpointsCheckbox />
@@ -681,7 +673,7 @@ The actions are `selectPrevious`, `selectNext`, `selectFirst`, `selectLast`, `cl
 The hook the box row and the list use, for a widget of your own. It installs no listener: give the returned `onKeyDown` to the widget's element, and `tabIndex={0}` to the item whose annotation id is the returned `tabStopId` (`-1` to the others), with the id in the item's `data-annotation-id` attribute. A key moves the selection, and focus moves to the item it selects.
 
 ```typescript
-import { useAnnotationKeyboardControls } from '@waveform-playlist/browser';
+import { useAnnotationKeyboardControls } from '@dawcore/react';
 
 const {
   onKeyDown, // (event) => void: the widget's key handler; keeps its identity
@@ -751,7 +743,7 @@ import {
   useTimelineAxis,
   useAnnotationDragHandlers,
   useAnnotationsWithPreview,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 
 const HORIZONTAL_ONLY = [RestrictToHorizontalAxis];
 // dnd-kit's plugins without Accessibility, as the built-in row has them: the
@@ -793,23 +785,23 @@ function MyAnnotationBoxes({ duration }: { duration: number }) {
 
 With `preview`, the release writes the bounds of every annotation the drag touched, by id (see [Changes During an Edge Drag](#changes-during-an-edge-drag)). Without `preview`, every pointer move writes all the touched bounds to the store. Escape cancels the drag and restores every annotation it touched: with `preview` nothing was written; without it each touched annotation's bounds from the start of the drag are written back. A drag that ends for another reason (its annotation was removed or given other times, the store changed, the component unmounted) puts back what it moved in the same way, and leaves what your app wrote. Without `preview` the moves are in the store: a `set` or `update` of your app that overlaps them throws the store's `TypeError` in your call, for example when it adds back a neighbour that the dragged edge now covers. With `preview` that call does not throw. Without a store the handlers do nothing.
 
-The handlers act on a draggable whose data is `{ annotationId, edge: 'start' | 'end' }`; a drag with other data, or of an annotation that the store does not hold, is ignored. `onDragStart` takes the manager that @dnd-kit passes as its second argument, and ends its drag when something other than the release ends the edge's: in a handler of your own that calls it, pass on both arguments. The `AnnotationBox` of the annotations package registers its two edge handles that way.
+The handlers act on a draggable whose data is `{ annotationId, edge: 'start' | 'end' }`; a drag with other data, or of an annotation that the store does not hold, is ignored. `onDragStart` takes the manager that @dnd-kit passes as its second argument, and ends its drag when something other than the release ends the edge's: in a handler of your own that calls it, pass on both arguments. The `AnnotationBox` of `@dawcore/react/annotations` registers its two edge handles that way.
 
 For the click on one of your boxes, call `playAnnotation(annotation)` from `usePlaybackControls()`. It is what the built-in boxes and list rows call: the annotation becomes the selected one and plays from its start, and with continuous play off playback ends where the annotation ends (a play started with `play()` does not end there). The function never changes, under either provider. So it can be a prop of memoized boxes.
 
 For the keys of the built-in row, add [`useAnnotationKeyboardControls`](#useannotationkeyboardcontrols) with `editable`, `shortcuts` from `useAnnotationOptions()` and `onPlay: playAnnotation`, and give its `onKeyDown`, `onFocus` and `tabStopId` to your row and boxes.
 
-## Annotation Package Components
+## Annotation Entry Components
 
-`@waveform-playlist/annotations` exports the components the two browser components are built from. Use them for an annotation UI that does not go through the provider. They take everything as props and read no playlist context (the checkboxes and the download button, below, are the exception).
+`@dawcore/react/annotations` exports the components that `WaveformAnnotationBoxes` and `AnnotationList` are built from. Use them for an annotation UI that does not go through the provider. They take everything as props and read no playlist context (the checkboxes and the download button, below, are the exception).
 
 ### AnnotationText
 
 The scrollable list that `<AnnotationList>` renders.
 
 ```tsx
-import { useCreateAnnotationStore, useStoredAnnotations } from '@waveform-playlist/browser';
-import { AnnotationText } from '@waveform-playlist/annotations';
+import { useCreateAnnotationStore, useStoredAnnotations } from '@dawcore/react';
+import { AnnotationText } from '@dawcore/react/annotations';
 import type { AnnotationData } from '@waveform-playlist/core';
 
 function Transcript({
@@ -850,7 +842,7 @@ function Transcript({
 One annotation box; with `editable`, a handle on each edge.
 
 ```tsx
-import { AnnotationBox } from '@waveform-playlist/annotations';
+import { AnnotationBox } from '@dawcore/react/annotations';
 
 <AnnotationBox
   annotationId={annotation.id}
@@ -873,7 +865,7 @@ import { AnnotationBox } from '@waveform-playlist/annotations';
 The positioned container for a row of boxes. Props: `height` (default 32, core's `DEFAULT_ANNOTATION_LANE_HEIGHT`), `width`, `className`, and `widgetProps`, spread onto the element that holds the boxes: the row's `role="listbox"`, `aria-orientation`, `aria-label`, `onKeyDown` and `onFocus`.
 
 ```tsx
-import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annotations';
+import { AnnotationBoxesWrapper, AnnotationBox } from '@dawcore/react/annotations';
 
 <AnnotationBoxesWrapper height={30} width={timelineWidth}>
   {annotations.map((annotation, index) => (
@@ -891,7 +883,7 @@ import { AnnotationBoxesWrapper, AnnotationBox } from '@waveform-playlist/annota
 
 ### Checkboxes and Download Button
 
-`ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` are described under [Option Checkboxes](#option-checkboxes). They read the playlist provider and have no controlled form (no `checked`, `onChange` or `annotations` props). For a checkbox with a state of your own, build one from `BaseCheckboxWrapper`, `BaseCheckbox` and `BaseCheckboxLabel` of `@waveform-playlist/ui-components`. To save annotations without a provider, serialize them yourself: `annotations.map(serializeAeneas)` ([Aeneas Format](#aeneas-format)).
+`ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` are described under [Option Checkboxes](#option-checkboxes). They read the playlist provider and have no controlled form (no `checked`, `onChange` or `annotations` props). For a checkbox with a state of your own, build one from `BaseCheckboxWrapper`, `BaseCheckbox` and `BaseCheckboxLabel` of `@dawcore/react/ui`. To save annotations without a provider, serialize them yourself: `annotations.map(serializeAeneas)` ([Aeneas Format](#aeneas-format)).
 
 ## Styling Annotations
 
@@ -946,7 +938,7 @@ A playing box keeps its border; a playing row also gets a lighter left edge (`an
 `parseAeneas` converts one Aeneas fragment (`begin` and `end` are strings) to one annotation; `serializeAeneas` converts one annotation back. Map over an array:
 
 ```tsx
-import { parseAeneas, serializeAeneas } from '@waveform-playlist/annotations';
+import { parseAeneas, serializeAeneas } from '@dawcore/react/annotations';
 
 const fragments = [
   { id: 'f000001', begin: '0.000', end: '2.680', lines: ['First line'], language: 'en' },
@@ -962,7 +954,7 @@ const exported = annotations.map(serializeAeneas);
 
 ### Download Button
 
-`<DownloadAnnotationsButton filename="annotations.json" />` from `@waveform-playlist/annotations` downloads the provider's annotations as an array of Aeneas fragments.
+`<DownloadAnnotationsButton filename="annotations.json" />` from `@dawcore/react/annotations` downloads the provider's annotations as an array of Aeneas fragments.
 
 ### Custom Export
 
@@ -1025,22 +1017,22 @@ import {
   StopButton,
   KeyboardShortcuts,
   useCreateAnnotationStore,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
   WaveformLoopRegion,
   WaveformTrackControls,
   useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import {
   AnnotationProvider,
   ContinuousPlayCheckbox,
   LinkEndpointsCheckbox,
   EditableCheckbox,
   DownloadAnnotationsButton,
-} from '@waveform-playlist/annotations';
+} from '@dawcore/react/annotations';
 import { audioTrack, type AnnotationData, type AnnotationAction } from '@waveform-playlist/core';
 
 const annotationActions: AnnotationAction[] = [

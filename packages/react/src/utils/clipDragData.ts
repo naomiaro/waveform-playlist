@@ -9,7 +9,7 @@ import type { TrackId } from '@waveform-playlist/core';
  * By id when the data has one: `trackIndex` is the row the clip was drawn
  * in, which the arrangement may have reordered since. An id that names no
  * track finds none. The row is read only for data without an id
- * (ui-components' `Clip` drawn without a `trackId`, or an app's own drag
+ * (a `Clip` drawn without a `trackId`, or an app's own drag
  * source).
  */
 export function trackOfDragData<T extends { id: string }>(

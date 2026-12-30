@@ -1,4 +1,4 @@
-// #892: the check browser's build runs over `dist`
+// #892: the check the build runs over `dist`
 // (scripts/build/entry-engines-check.mjs). Each case is a small dist folder.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';

@@ -1,5 +1,5 @@
 // What `<daw-player>` tells a screen reader: what React's
-// `MediaElementProvider` says of the same steps (browser's
+// `MediaElementProvider` says of the same steps (React's
 // `announcements.test.tsx`), in the same regions as `<daw-editor>`. The words
 // and the timing are core's (`announcer.test.ts`).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

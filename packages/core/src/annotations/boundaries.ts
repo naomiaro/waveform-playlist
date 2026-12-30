@@ -47,7 +47,7 @@ interface BoundaryUnits {
 
 /**
  * Pure boundary-update logic of an annotation edge drag and of the boundary
- * keys, used by `@waveform-playlist/browser` and by the dawcore annotation
+ * keys, used by `@dawcore/react` and by the dawcore annotation
  * elements, and exported for a custom annotation UI. Returns a NEW array;
  * never mutates inputs. Expects annotations in time order that do not
  * overlap; an overlapping list is invalid data (maintainer, #748), and an

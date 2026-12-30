@@ -76,12 +76,8 @@ Volume
 The simplest way to add fades is through the options of `audioTrack()`:
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {
@@ -116,8 +112,8 @@ import {
   WaveformFades,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
-import { WaveformRoot, WaveformTrackControls } from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react';
+import { WaveformRoot, WaveformTrackControls } from '@dawcore/react/web-audio';
 
 <WaveformRoot>
   <WaveformTimescale />
@@ -278,13 +274,9 @@ Clips on one track cannot overlap (the arrangement refuses a track whose clips d
 
 ```tsx
 import React from 'react';
-import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function FadesDemo() {

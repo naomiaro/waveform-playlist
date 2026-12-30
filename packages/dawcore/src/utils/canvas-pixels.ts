@@ -4,8 +4,8 @@
  * whole numbers and the browser truncates a fraction (the last 1 px chunk of a
  * clip at 1.25 is 1.25 device pixels; a 101 px height is 126.25), so the
  * product is rounded here. A drawing takes its CSS size from the layout, not
- * from `canvas.width / ratio`, and scales with `scaleToCanvas`. ui-components
- * keeps its own copy (`utils/canvasPixels.ts`): no cross-package re-exports.
+ * from `canvas.width / ratio`, and scales with `scaleToCanvas`. React
+ * keeps its own copy (`src/ui/utils/canvasPixels.ts`): no cross-package re-exports.
  */
 export function canvasPixels(cssSize: number, ratio: number): number {
   return Math.round(cssSize * ratio);

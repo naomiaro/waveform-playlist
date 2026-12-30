@@ -94,7 +94,7 @@ export interface ReorderRailProps {
   touchOptimized?: boolean;
   /** Positioning within the parent panel is the consumer's responsibility. */
   style?: React.CSSProperties;
-  /** The move-up button's name. Default `Move track up`; browser's `TrackReorderGrip` adds the track. */
+  /** The move-up button's name. Default `Move track up`; `TrackReorderGrip` adds the track. */
   moveUpLabel?: string;
   /** The move-down button's name. Default `Move track down`. */
   moveDownLabel?: string;

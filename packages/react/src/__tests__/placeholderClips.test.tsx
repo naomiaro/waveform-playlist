@@ -196,7 +196,7 @@ describe('a placeholder without peaks draws its body', () => {
     expect(loadingEmpty.getAttribute('data-clip-placeholder')).toBe('true');
     expect(bodiesOf(loadingEmpty)).toHaveLength(1);
     // In the channels' wrapper (the clip's second child, below its header),
-    // which the body fills (ui-components' clipPlaceholderBody.test.tsx).
+    // which the body fills (`ui/__tests__/clipPlaceholderBody.test.tsx`).
     const body = bodiesOf(loadingEmpty)[0];
     expect(body.parentElement).toBe(loadingEmpty.children[1]);
     expect(loadingEmpty.style.width).toBe(`${48000 / 500}px`);

@@ -1,7 +1,7 @@
 import type { Preview } from '@storybook/react-webpack5';
 import React from 'react';
 import { ThemeProvider } from 'styled-components';
-import { defaultTheme, darkTheme } from '../src/wfpl-theme';
+import { defaultTheme, darkTheme } from '../src/ui/wfpl-theme';
 
 const preview: Preview = {
   parameters: {

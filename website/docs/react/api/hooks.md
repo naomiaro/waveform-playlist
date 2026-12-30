@@ -34,7 +34,7 @@ import {
   // Keyboard shortcuts
   useKeyboardShortcuts,
   usePlaybackShortcuts,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 
 // WebAudioProvider only
 import {
@@ -59,13 +59,13 @@ import {
   useClipDragHandlers,
   // Clip editing
   useClipSplitting,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 
 // MediaElementProvider only
-import { usePlaybackRate, useMediaElementTrack } from '@waveform-playlist/browser/media-element';
+import { usePlaybackRate, useMediaElementTrack } from '@dawcore/react/media-element';
 
 // The createAdapter of WebAudioProvider for the Tone.js engine
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // Tone.js batteries-included hooks (import from /tone to keep core bundle engine-free)
 import {
@@ -73,7 +73,7 @@ import {
   useTrackDynamicEffects,
   useExportWav,
   useOutputMeter,
-} from '@waveform-playlist/browser/tone';
+} from '@dawcore/react/tone';
 
 // Recording primitives (lower-level hooks)
 import {
@@ -81,10 +81,10 @@ import {
   useRecording,
   useMicrophoneLevel,
   useRecordingProgress,
-} from '@waveform-playlist/recording';
+} from '@dawcore/react/recording';
 
 // Throttled React state from a meter or any other value source
-import { useMeterLevels, useThrottledValue } from '@waveform-playlist/ui-components';
+import { useMeterLevels, useThrottledValue } from '@dawcore/react/ui';
 ```
 
 ---
@@ -138,7 +138,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 
 A hook of the first group throws outside both providers: `useIsPlaying must be used within WebAudioProvider or MediaElementProvider`. A hook of the other two groups throws outside its provider, and also when the nearest playlist provider is of the other kind, even if a provider of the right kind is further out: `useLoop needs WebAudioProvider, and the nearest playlist provider here is MediaElementProvider, which does not provide it`. When providers are nested, every hook reads the nearest one.
 
-The value types (`AudioSettingsContextValue` and the others named below) are exported from the entry of their hook: `@waveform-playlist/browser` for the hooks of either provider, `@waveform-playlist/browser/web-audio` for those of `WebAudioProvider` only (`TrackDragPreview` too), `@waveform-playlist/browser/media-element` for those of `MediaElementProvider` only. `ClipPeaks`, `TrackClipPeaks` and `FrameData` come from `@waveform-playlist/browser`, so every field can be named.
+The value types (`AudioSettingsContextValue` and the others named below) are exported from the entry of their hook: `@dawcore/react` for the hooks of either provider, `@dawcore/react/web-audio` for those of `WebAudioProvider` only (`TrackDragPreview` too), `@dawcore/react/media-element` for those of `MediaElementProvider` only. `ClipPeaks`, `TrackClipPeaks` and `FrameData` come from `@dawcore/react`, so every field can be named.
 
 Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for-both-providers) lists where each field of `usePlaylistControls()` and the `useMediaElement*` hooks went, and [an earlier entry](../upgrading.md#useplaylistdata-useplayliststate-and-useplaybackanimation-are-replaced-by-one-hook-per-group-of-fields) does the same for the combined data, state and animation hooks.
 
@@ -160,10 +160,10 @@ interface AudioSettingsContextValue {
 }
 ```
 
-The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value: a leftover read of one is `undefined`. They are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions). A component drawn inside a root reads the values the root resolved with `useWaveformViewInfo()` from `@waveform-playlist/ui-components`:
+The options that only affect how a view draws (`waveHeight`, `barWidth`, `barGap`, `roundedBars`, `progressBarWidth`) are not in this value: a leftover read of one is `undefined`. They are props of [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions). A component drawn inside a root reads the values the root resolved with `useWaveformViewInfo()` from `@dawcore/react/ui`:
 
 ```typescript
-import { useWaveformViewInfo } from '@waveform-playlist/ui-components';
+import { useWaveformViewInfo } from '@dawcore/react/ui';
 
 const { waveHeight, barWidth, barGap, roundedBars, progressBarWidth } = useWaveformViewInfo();
 // also: axis (useTimelineAxis() of the provider), timeScaleHeight
@@ -276,7 +276,7 @@ interface TimelineContextValue {
 
 - **One entry per track.** `tracks[i]`, `peaksDataArray[i]` and `useMixer().trackStates[i]` are the same track of the arrangement, also while its audio loads.
 - **Clips: by id, not by position.** A clip still loading is not in `tracks[i].clips`; when it has a `duration` or `waveformData` its placeholder record is in `peaksDataArray[i]`, so the two arrays of a row do not line up. Look a record up by `clipId`.
-- **A MIDI clip's record** has `midiNotes` and `pixelAtBeat(beat)`: the pixel of the clip, from its left edge, for a beat of its notes, at the song's tempos and the current zoom. A piano roll of your own passes both to `SmartChannel` or `PianoRollChannel` (`@waveform-playlist/ui-components`), or places the notes with core's `placeNotes(midiNotes, { pixelAtBeat, clipWidth })`. It is the same function until the clip, the tempo or the zoom changes.
+- **A MIDI clip's record** has `midiNotes` and `pixelAtBeat(beat)`: the pixel of the clip, from its left edge, for a beat of its notes, at the song's tempos and the current zoom. A piano roll of your own passes both to `SmartChannel` or `PianoRollChannel` (`@dawcore/react/ui`), or places the notes with core's `placeNotes(midiNotes, { pixelAtBeat, clipWidth })`. It is the same function until the clip, the tempo or the zoom changes.
 - **Do not write to them.** A track whose clips are all loaded is the arrangement's own object (frozen outside production builds); a track that holds a clip still loading is a copy without it. Change tracks through the arrangement.
 - **`duration`** counts loaded audio only. The view is drawn wide enough for a placeholder that ends later.
 - **`isReady`** is false until the first time an engine is attached and no source of the arrangement is pending (a failed source counts as settled); from then on it is false only while a later engine is being built (a new `createAdapter` function, which `useToneAdapter` makes when its `effects` change, or a `zoomLevels` change), whatever is still loading then. `play()` does nothing until the first `true`. See [Loading Audio](/docs/react/guides/loading-audio#ready).
@@ -364,7 +364,7 @@ interface AnnotationOptionsContextValue {
 
 `shortcuts` is read from the provider's `annotationList` prop on every render, compared by its content (an object written inline changes nothing); it has no setter. `<WaveformAnnotationBoxes />` and `<AnnotationList />` read it (see [Keyboard](/docs/react/guides/annotations#keyboard) in the annotations guide).
 
-The options are provider state. Each starts from its field of the provider's `annotationList` prop (`editable`, `linkEndpoints`, `isContinuousPlay`; a field left out is `false`) and takes the field's new value when that value changes. Set them with `setAnnotationsEditable`, `setLinkEndpoints` and `setContinuousPlay` from [`usePlaybackControls()`](#useplaybackcontrols), or render `<EditableCheckbox />`, `<LinkEndpointsCheckbox />` and `<ContinuousPlayCheckbox />` from `@waveform-playlist/annotations`. A setter does not change the prop; the prop's next change wins for the field that changed.
+The options are provider state. Each starts from its field of the provider's `annotationList` prop (`editable`, `linkEndpoints`, `isContinuousPlay`; a field left out is `false`) and takes the field's new value when that value changes. Set them with `setAnnotationsEditable`, `setLinkEndpoints` and `setContinuousPlay` from [`usePlaybackControls()`](#useplaybackcontrols), or render `<EditableCheckbox />`, `<LinkEndpointsCheckbox />` and `<ContinuousPlayCheckbox />` from `@dawcore/react/annotations`. A setter does not change the prop; the prop's next change wins for the field that changed.
 
 ### useLoop
 
@@ -595,7 +595,7 @@ interface MediaElementTrackContextValue {
 
 ## Arrangement Hooks
 
-An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack editor's tracks, their mix, the undo history and the loading of the audio the clips name. `WebAudioProvider` takes one as its `arrangement` prop and derives everything it publishes from it. These hooks are in the core entry of `@waveform-playlist/browser`, not in `/tone`. The arrangement's own methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `retry`, …) are listed in [Using the Engine Directly](/docs/framework-agnostic/engine#the-arrangement).
+An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack editor's tracks, their mix, the undo history and the loading of the audio the clips name. `WebAudioProvider` takes one as its `arrangement` prop and derives everything it publishes from it. These hooks are in the core entry of `@dawcore/react`, not in `/tone`. The arrangement's own methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `retry`, …) are listed in [Using the Engine Directly](/docs/framework-agnostic/engine#the-arrangement).
 
 ### useCreateArrangement
 
@@ -618,12 +618,8 @@ interface UseCreateArrangementOptions {
 Makes one `Arrangement` per component instance and returns the same one on every render. `init` and `options` are read on the first render only; a later render with other values changes nothing. Only `musicalTime`, `loadSource`, `loadMidiSource`, `undoLimit`, `sourceTimeout` and `sourceStallTimeout` are read from the options. A `musicalTime` that cannot be played throws out of the render. The two limits are described in [Loading Audio](/docs/react/guides/loading-audio#a-load-that-takes-too-long); one that is neither `undefined` nor `null` and is not a number above 0 throws out of the render. The tracks the initializer returns are not an undo step.
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function Editor() {
@@ -656,7 +652,7 @@ function useArrangement(): Arrangement;
 The arrangement of the nearest `WebAudioProvider`, for a component below it that changes the tracks. The value never changes for a mount of the provider, so calling this hook never re-renders the component. It throws outside a provider and when the nearest playlist provider is a `MediaElementProvider`.
 
 ```tsx
-import { useArrangement } from '@waveform-playlist/browser/web-audio';
+import { useArrangement } from '@dawcore/react/web-audio';
 import { audioTrack } from '@waveform-playlist/core';
 
 function AddFileButton() {
@@ -692,7 +688,7 @@ function useMusicalTime(arrangement: Arrangement): MusicalTime;
 Returns `arrangement.musicalTime`: every tempo and time signature of the song, with or without tracks in it. It is the same object until one of them changes (`arrangement.setMusicalTime()`, a MIDI file that brings its own, an undo of either), so an edit of the tracks does not re-render the component. An empty list is 120 bpm or 4/4. Do not write to what it returns. The argument is required, so the hook also works above the provider.
 
 ```tsx
-import { useArrangement, useMusicalTime } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useMusicalTime } from '@dawcore/react/web-audio';
 
 function TempoReadout() {
   const { tempos } = useMusicalTime(useArrangement());
@@ -722,7 +718,7 @@ interface ArrangementSourceState {
 Where each source the arrangement's clips name is. It is the same object until a status changes, a source is added or dropped, or `canPlay` turns true (the first ready). The argument is required. A failed source is reported here and nowhere else: it does not call the provider's `onError`. `arrangement.retry(src)` starts a failed source again.
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useArrangementSources } from '@dawcore/react/web-audio';
 
 function LoadingStatus() {
   const arrangement = useArrangement();
@@ -751,7 +747,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@waveform-playlist/browser`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@dawcore/react`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 
@@ -776,10 +772,10 @@ Makes one store per component instance and returns the same one on every render.
 `options.beforeChange` is followed: the store calls the function passed on the most recent committed render, so a rule that reads your component's state sees its current value. It is not called for the initial list.
 
 ```tsx
-import { useCreateAnnotationStore } from '@waveform-playlist/browser';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { AnnotationProvider } from '@waveform-playlist/annotations';
+import { useCreateAnnotationStore } from '@dawcore/react';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { AnnotationProvider } from '@dawcore/react/annotations';
 
 function Editor({ arrangement, initialAnnotations }) {
   const createAdapter = useToneAdapter();
@@ -812,7 +808,7 @@ The store's list, for your own components; the component re-renders when it chan
 
 ```tsx
 import { useEffect } from 'react';
-import { useStoredAnnotations } from '@waveform-playlist/browser';
+import { useStoredAnnotations } from '@dawcore/react';
 
 function SaveAnnotations({ store }) {
   const annotations = useStoredAnnotations(store);
@@ -1295,9 +1291,9 @@ No reorder remounts a slot, whether by drag or by the move buttons: React state 
 
 ```tsx
 import { useEffect, useRef, useState } from 'react';
-import { WaveformTrackControls, useTrack } from '@waveform-playlist/browser/web-audio';
+import { WaveformTrackControls, useTrack } from '@dawcore/react/web-audio';
 import { createMixerGesture, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 
 function TrackStrip() {
   const { name, muted, volume, isRecording, setMuted, setVolume } = useTrack();
@@ -1372,7 +1368,7 @@ interface TrackReorderHandle {
 ### Example
 
 ```tsx
-import { useTrack, useTrackReorderHandle } from '@waveform-playlist/browser/web-audio';
+import { useTrack, useTrackReorderHandle } from '@dawcore/react/web-audio';
 
 function MyGrip() {
   const { name } = useTrack();
@@ -1409,7 +1405,7 @@ Control time format display.
 ### Signature
 
 ```typescript
-import type { TimeFormat } from '@waveform-playlist/ui-components';
+import type { TimeFormat } from '@dawcore/react/ui';
 
 function useTimeFormat(): {
   timeFormat: TimeFormat; // starts as 'hh:mm:ss.uuu'
@@ -1440,7 +1436,7 @@ What `formatTime(123.456)` returns in each format. A negative, `NaN` or infinite
 ### Example
 
 ```tsx
-import type { TimeFormat } from '@waveform-playlist/ui-components';
+import type { TimeFormat } from '@dawcore/react/ui';
 
 function TimeDisplay() {
   // The resting cursor position; it does not advance during playback
@@ -1466,7 +1462,7 @@ function TimeDisplay() {
 
 ### useIntegratedRecording
 
-_From `@waveform-playlist/recording`_
+_From `@dawcore/react/recording`_
 
 Full-featured recording hook that integrates with the playlist: microphone access, recording, live peaks, and the take added to the arrangement.
 
@@ -1558,10 +1554,10 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
-import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import { SegmentedVUMeter } from '@waveform-playlist/ui-components';
+import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { useIntegratedRecording, useRecordingProgress } from '@dawcore/react/recording';
+import { SegmentedVUMeter } from '@dawcore/react/ui';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
 
 // Rendered inside <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -1661,12 +1657,8 @@ import {
   ClipInteractionOptions,
   useDragSensors,
   useTimelineAxis,
-} from '@waveform-playlist/browser';
-import {
-  WaveformEditor,
-  useArrangement,
-  useClipDragHandlers,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react';
+import { WaveformEditor, useArrangement, useClipDragHandlers } from '@dawcore/react/web-audio';
 
 function EditablePlaylist() {
   const arrangement = useArrangement();
@@ -1986,11 +1978,7 @@ function useActiveEffects(effects: ValueSource<ActiveEffect[]>): ActiveEffect[];
 ```
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useArrangementTracks,
-} from '@waveform-playlist/browser/web-audio';
+import { WebAudioProvider, Waveform, useArrangementTracks } from '@dawcore/react/web-audio';
 import type { TrackId } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
@@ -1999,8 +1987,8 @@ import {
   useActiveEffects,
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function App({ arrangement }: { arrangement: Arrangement }) {
   // Call each hook once and pass the result down. A second call creates a
@@ -2201,7 +2189,7 @@ interface NativeEffectInstance {
 
 ## Recording Hooks
 
-From `@waveform-playlist/recording`:
+From `@dawcore/react/recording`:
 
 ### useMicrophoneAccess
 
@@ -2308,11 +2296,11 @@ const { levels } = useSyncExternalStore(meter.subscribe, meter.getSnapshot);
 useEffect(() => meter.subscribe(({ levels }) => drawBars(levels)), [meter]);
 ```
 
-`useMeterLevels` and `useThrottledValue` come from `@waveform-playlist/ui-components`; `useRecordingProgress` from `@waveform-playlist/recording`.
+`useMeterLevels` and `useThrottledValue` come from `@dawcore/react/ui`; `useRecordingProgress` from `@dawcore/react/recording`.
 
 ### useOutputMeter
 
-_From `@waveform-playlist/browser/tone`_
+_From `@dawcore/react/tone`_
 
 Monitor the master output level of the playlist. Must be used inside `WebAudioProvider`.
 
@@ -2343,8 +2331,8 @@ interface UseOutputMeterReturn {
 #### Example
 
 ```tsx
-import { useOutputMeter } from '@waveform-playlist/browser/tone';
-import { useMeterLevels } from '@waveform-playlist/ui-components';
+import { useOutputMeter } from '@dawcore/react/tone';
+import { useMeterLevels } from '@dawcore/react/ui';
 
 function OutputMeter() {
   const { meter, resetPeak } = useOutputMeter({ channelCount: 2 });

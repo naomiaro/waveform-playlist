@@ -6,7 +6,7 @@ import { shownValue } from './shownValue';
  *
  * Spectrogram canvases are identified by `${clipId}-ch${channelIndex}-chunk${chunkIndex}`,
  * followed by `@${viewNumber}` when the canvas belongs to a numbered view
- * (#803; browser's views number every canvas, so a page with one view has ids
+ * (#803; React's views number every canvas, so a page with one view has ids
  * ending `@1`).
  * This format is produced (builders) and consumed (parsers) by several packages
  * — the React `SpectrogramProvider`/`SpectrogramChannel`, the `<daw-spectrogram>`
@@ -17,14 +17,14 @@ import { shownValue } from './shownValue';
  *
  * `@waveform-playlist/core` is the home because it is zero-dependency and already
  * a dependency of every producer and consumer (unlike `@dawcore/spectrogram`,
- * which `@waveform-playlist/ui-components` does not depend on). The format is a
+ * which `@dawcore/react/ui` does not depend on). The format is a
  * pure string contract with no FFT/compute dependency.
  */
 
 /**
  * What a spectrogram canvas registers with: the canvas handed over to the
  * worker and where it sits. Declared here, once, because the component that
- * registers (`SpectrogramChannel` in ui-components), the context that carries
+ * registers (React's `SpectrogramChannel`), the context that carries
  * the call (browser) and the provider that receives it (spectrogram) are three
  * packages that all depend on core.
  *

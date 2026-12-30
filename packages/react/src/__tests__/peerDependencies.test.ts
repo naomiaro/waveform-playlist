@@ -13,7 +13,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// packages/browser/src/__tests__ -> packages/
+// packages/react/src/__tests__ -> packages/
 const packagesDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 function findExactWorkspacePeerPins(): string[] {

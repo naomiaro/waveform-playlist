@@ -9,7 +9,7 @@ export interface TimeFormatControls {
   timeFormat: TimeFormat;
   setTimeFormat: (format: TimeFormat) => void;
   formatTime: (seconds: number) => string;
-  /** Seconds, or `null` when the text is not a time in the current format (see ui-components' `parseTime`). */
+  /** Seconds, or `null` when the text is not a time in the current format (see `parseTime` of `@dawcore/react/ui`). */
   parseTime: (timeString: string) => number | null;
 }
 

@@ -122,7 +122,7 @@ const CHILDREN = (
   </>
 );
 
-/** dnd-kit's source data for a clip move or a trim (see `Clip` in ui-components). */
+/** dnd-kit's source data for a clip move or a trim (see `Clip` in `src/ui`). */
 function dragEvent(data: Record<string, unknown>, x = 0, canceled = false) {
   return {
     canceled,

@@ -10,7 +10,7 @@ import type {
 } from '@waveform-playlist/core';
 
 /**
- * Props the browser package passes to the AnnotationText component.
+ * Props the views pass to the AnnotationText component.
  * Mirrors what `AnnotationList` actually uses.
  */
 export interface AnnotationTextIntegrationProps {
@@ -64,7 +64,7 @@ export interface AnnotationTextIntegrationProps {
 }
 
 /**
- * Props the browser package passes to the AnnotationBox component.
+ * Props the views pass to the AnnotationBox component.
  * Mirrors what `WaveformAnnotationBoxes` actually uses.
  */
 export interface AnnotationBoxIntegrationProps {
@@ -112,7 +112,7 @@ export interface AnnotationLaneWidgetProps {
 }
 
 /**
- * Props the browser package passes to the AnnotationBoxesWrapper component.
+ * Props the views pass to the AnnotationBoxesWrapper component.
  * Mirrors what `WaveformAnnotationBoxes` actually uses.
  */
 export interface AnnotationBoxesWrapperIntegrationProps {
@@ -126,15 +126,15 @@ export interface AnnotationBoxesWrapperIntegrationProps {
 /**
  * Interface for annotation integration provided by `@dawcore/react/annotations`.
  *
- * The browser package defines what its views need, and the optional annotations
- * package provides it via <AnnotationProvider>.
+ * The main entry defines what its views need, and the annotations entry
+ * provides it via <AnnotationProvider>.
  */
 export interface AnnotationIntegration {
   // Parser functions
   parseAeneas: (data: unknown) => AnnotationData;
   serializeAeneas: (annotation: AnnotationData) => unknown;
 
-  // The components browser's own views draw (typed with the props it passes).
+  // The components the views draw (typed with the props it passes).
   // The checkboxes and the download button are not here: the app renders
   // those itself, from `@dawcore/react/annotations`.
   AnnotationText: React.ComponentType<AnnotationTextIntegrationProps>;

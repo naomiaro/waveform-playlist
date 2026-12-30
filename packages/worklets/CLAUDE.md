@@ -22,7 +22,7 @@
 
 ## The Peaks Worker Stays Out of the Worklet Loaders' Bundle
 
-**Rule:** the peaks worker lives in `src/peaks/`, re-exported from `index.ts`, and nothing the worklet loaders use imports it. With `sideEffects: false` a bundle that imports only `addRecordingWorkletModule` / `addMeterWorkletModule` / the URLs leaves its script out. `packages/browser/src/__tests__/workersTreeShake.test.ts` bundles this entry with esbuild and checks it, with core's entry and a control that does carry the script. It is in this package, not core, so that a bundle of core (the transport's) carries no worker script either.
+**Rule:** the peaks worker lives in `src/peaks/`, re-exported from `index.ts`, and nothing the worklet loaders use imports it. With `sideEffects: false` a bundle that imports only `addRecordingWorkletModule` / `addMeterWorkletModule` / the URLs leaves its script out. `packages/react/src/__tests__/workersTreeShake.test.ts` bundles this entry with esbuild and checks it, with core's entry and a control that does carry the script. It is in this package, not core, so that a bundle of core (the transport's) carries no worker script either.
 
 ## Cross-Context Worklet Loading (limiter-audio-worklet Pattern)
 

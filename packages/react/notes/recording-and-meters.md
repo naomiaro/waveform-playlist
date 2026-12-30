@@ -1,6 +1,6 @@
 # Recording preview and meters
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before changing the recording preview, a meter or any value that changes every frame.
+Notes of React Package (`@dawcore/react`). Read before changing the recording preview, a meter or any value that changes every frame.
 
 ## Recording Preview Rendering Path
 
@@ -19,7 +19,7 @@ Both paths must respect `mono` flag consistently. Under `mono` the live preview 
 
 Meter levels and recording progress change about 60 times a second. They are published through core's `ValueSource` (`subscribe` + `getSnapshot`) and never put in React state by the library:
 
-- `useOutputMeter()` returns `{ meter, resetPeak, error }`. `meter` keeps its identity for the life of the hook, and the hook does not re-render when levels change. `<SegmentedVUMeter meter={meter} />` draws from it; `useMeterLevels(meter)` (ui-components) is the opt-in, throttled state.
+- `useOutputMeter()` returns `{ meter, resetPeak, error }`. `meter` keeps its identity for the life of the hook, and the hook does not re-render when levels change. `<SegmentedVUMeter meter={meter} />` draws from it; `useMeterLevels(meter)` (the `ui` entry) is the opt-in, throttled state.
 - `<WaveformRecordingPreview recordingState>` takes `progress` (from `useRecording` / `useIntegratedRecording`), not `durationSamples` and `peaks`. `RecordingPreviewClip` is the ONLY component that follows it frame by frame (`useSyncExternalStore`). The shell reads two numbers through `useRecordingLayout` (`hooks/useRecordingLayout.ts`): the take's channel count and `recordingDisplayEnd()`, the timeline end the take needs, which moves in 10-second steps (10 to 20 s ahead of the take). Selectors that return numbers are what keep the shell from rendering per frame; do not read `progress.getSnapshot()` in the shell's render for anything else.
 - Rule for new per-frame data: add a source (or a frame callback while playing), let the one component that draws it subscribe, and give everything else a coarse selector. Never thread the value through the host component as a prop.
 

@@ -4,15 +4,13 @@
 
 Waveform-playlist is a **monorepo** organized with pnpm workspaces. It's a multitrack Web Audio editor and player with canvas-based waveform visualizations.
 
-**Stack:** React + Tone.js + styled-components (`@waveform-playlist/*` packages); Lit Web Components + native Web Audio (`@dawcore/*` packages)
+**Stack:** React + Tone.js + styled-components (`@dawcore/react`); Lit Web Components + native Web Audio (`@dawcore/components`); the framework-agnostic core, engine and audio backends under both (`@waveform-playlist/*` and the other `@dawcore/*` packages)
 
 ## Monorepo Structure
 
 ```
 waveform-playlist/
 ├── packages/              # Workspace packages (modular architecture)
-│   ├── annotations/       # 📦 OPTIONAL: Annotation components
-│   ├── browser/           # Main React package (provider, hooks, components)
 │   ├── core/              # Core types and interfaces
 │   ├── dawcore/           # Web Components (Lit) — framework-agnostic DAW UI (@dawcore/components)
 │   ├── dawcore-faust/     # @dawcore/faust — in-browser Faust DSP → WAM compilation
@@ -22,10 +20,13 @@ waveform-playlist/
 │   ├── engine/            # Framework-agnostic timeline engine
 │   ├── media-element-playout/  # Audio playback (HTMLAudioElement, no Tone.js)
 │   ├── playout/           # Audio playback (Tone.js wrapper)
-│   ├── recording/         # 📦 OPTIONAL: Audio recording hooks (no UI components)
-│   ├── spectrogram/       # 📦 OPTIONAL: React Provider + UI for spectrograms (computation/worker in @dawcore/spectrogram)
+│   ├── react/             # @dawcore/react — the React package: providers, hooks, components (nine entries)
+│   │   └── src/
+│   │       ├── ui/           # entry /ui: reusable React UI components and the theme (incl. SegmentedVUMeter)
+│   │       ├── annotations/  # entry /annotations: annotation components
+│   │       ├── recording/    # entry /recording: audio recording hooks (no UI components)
+│   │       └── spectrogram/  # entry /spectrogram: React Provider + UI for spectrograms (computation/worker in @dawcore/spectrogram)
 │   ├── transport/         # @dawcore/transport — native Web Audio transport (clock, scheduler, clip player)
-│   ├── ui-components/     # Reusable React UI components (incl. SegmentedVUMeter)
 │   ├── webaudio-peaks/    # Waveform peak generation
 │   └── worklets/          # Shared AudioWorklet processors (metering, recording) and the peaks worker
 │
@@ -46,7 +47,7 @@ waveform-playlist/
 ├── e2e/                   # Playwright end-to-end tests
 ├── scripts/e2e/           # check-areas.mjs (`pnpm test:areas`): the area tags of the Playwright suite and the pages its specs open, against e2e/areas.ts; unit tests run with `node --test`
 ├── scripts/release/       # Used by .github/workflows/publish-next.yml: check-version-run.mjs (also `--stable`, by hand at a stable release), apply-version-bump.mjs, publish-next.mjs, workspace.mjs (shared), ranges.mjs (reads the hand-written peer ranges, sets `>=floor <ceiling-0`; shared with scripts/build/)
-├── scripts/build/         # install-specs.mjs: what the install hints of browser and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`); docs-base.mjs: which docs site (stable or next) the messages of browser and spectrogram link, from the package's version (`__DOCS_BASE__`; the website defines it from `DOCS_CHANNEL`); docs-links-check.mjs: the checks of those packages' docsUrl tests (no written-out URL, every linked page and heading exists)
+├── scripts/build/         # install-specs.mjs: what the install hints of `@dawcore/react` and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`); docs-base.mjs: which docs site (stable or next) the messages of `@dawcore/react` link, from the package's version (`__DOCS_BASE__`; the website defines it from `DOCS_CHANNEL`); docs-links-check.mjs: the checks of those packages' docsUrl tests (no written-out URL, every linked page and heading exists)
 │
 └── website/               # Docusaurus documentation site
     ├── src/
@@ -107,7 +108,7 @@ waveform-playlist/
   - `holdFocus.ts` — `holdFocus(doc, isMoved)`: gives the focus back to an element that lost it by being moved in the DOM (a dragged clip or track in React, a track reorder in dawcore)
   - `focusAfterRemoval.ts` — where the focus goes when its item is removed: `focusAfterRemoval(focusedId, before, after)`, `createRowFocus(isDragged?)` (the rows of track controls of both editors), `ignoreHeldEnter(event)`
   - `annotations/bounds.ts` — `applyAnnotationBounds(current, changes)`, `AnnotationBoundsChange`: writes `start`/`end` by id, keeps everything else, returns `current` when nothing changes (what the tempo sweep writes)
-  - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or beats; browser's hooks and dawcore's track and drag handler run them
+  - `annotations/edgeMove.ts`, `edgeDrag.ts`, `edgeTypes.ts`, `edgeMerge.ts` (internal) — how a boundary key (`moveAnnotationEdge`) and an edge drag (`moveAnnotationEdgeDrag` and the functions of its record, `AnnotationEdgeDrag`) move an annotation's edge, in seconds or beats; React's hooks and dawcore's track and drag handler run them
   - `annotations/sameList.ts` (not exported) — whether two lists hold the same content; when a rule adjusted a change back to that, the store tells nobody
   - `annotations/secondsSweep.ts` — `createAnnotationSecondsSweep(options)`: the seconds of beat-based annotations at the tempos of the song; both React providers and `<daw-editor>` run it
   - `annotations/lookup.ts` — `createAnnotationLookup()`, `AnnotationLookup`: per-frame lookups for a playback loop, `atTime` (the annotation the playhead is in: `start <= time < end`, the first in list order) and `byId`, cached against the array's identity. Both React providers and dawcore's annotation lane and list find the playing annotation with it
@@ -119,9 +120,9 @@ waveform-playlist/
   - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenByShortcutsFirst` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing or recording); React's `<KeyboardShortcuts>` and `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register one for their own editor while mounted, and a widget asks its own editor's; a `WeakMap` by editor (the `<daw-editor>`, or the React provider's `currentTimeRef`) on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
   - `beatsAndBars.ts` — `PPQN` (192), `ticksPerBeat`, `ticksPerBar`, `ticksToSamples`, `samplesToTicks`, `snapToGrid`
-  - `viewport.ts` — the viewport arithmetic of virtual scrolling, shared by both editors and the spectrogram: `calculateViewportBounds`, `shouldUpdateViewport`, `initialViewportWidth` (the container width before the first measurement; `SERVER_WINDOW_WIDTH` where there is no window, which ui-components' server render uses too), `initialVisibleRange` (the range before the first scroll measurement: 2.5 window widths from 0), `visibleChunkRange` (the first and last chunk in a range, with floor and ceil, no loop), `getVisibleChunkIndices`, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100 px). Each function's work is bounded by the visible range, never by the total width
-  - `rootFontSize.ts` — `rootFontSizePx()` and `observeRootFontSize(callback)`: the root font size the rulers of both editors space their labels by, and one page-wide observation of its changes (a hidden 1rem element under a `ResizeObserver`); dawcore's `RootFontSizeController` and ui-components' `useRootFontSize` call it
-  - `peakBars.ts` — the waveform bar drawing of both editors (ui-components' `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
+  - `viewport.ts` — the viewport arithmetic of virtual scrolling, shared by both editors and the spectrogram: `calculateViewportBounds`, `shouldUpdateViewport`, `initialViewportWidth` (the container width before the first measurement; `SERVER_WINDOW_WIDTH` where there is no window, which the `ui` entry's server render uses too), `initialVisibleRange` (the range before the first scroll measurement: 2.5 window widths from 0), `visibleChunkRange` (the first and last chunk in a range, with floor and ceil, no loop), `getVisibleChunkIndices`, `VIEWPORT_OVERSCAN` (1.5), `VIEWPORT_SCROLL_THRESHOLD` (100 px). Each function's work is bounded by the visible range, never by the total width
+  - `rootFontSize.ts` — `rootFontSizePx()` and `observeRootFontSize(callback)`: the root font size the rulers of both editors space their labels by, and one page-wide observation of its changes (a hidden 1rem element under a `ResizeObserver`); dawcore's `RootFontSizeController` and the `ui` entry's `useRootFontSize` call it
+  - `peakBars.ts` — the waveform bar drawing of both editors (the `ui` entry's `Channel`, dawcore's `<daw-waveform>`; both piano rolls draw their notes through `addBarToPath`): `barStep` (the step from bar to bar: `barWidth + barGap` rounded up, at least 1), `aggregatePeaks`, `scalePeakByGain`, `calculateBarRects` (a bar over its peaks' real range), `addBarToPath` (a rounded rectangle, square without `ctx.roundRect`), `calculateFirstBarPosition`, `WaveformDrawMode`
   - `selectionPlay.ts` — `isSelectionPlay`, whether a play is the highlighted selection being played, and `storedSelection` / `newSelectionPlayEnd`, what a new selection stores and where a running play then ends, `selectionOrCursorPlay`, what the Play button and Space play, and `isClickRange`, whether a drag is too short to be a selection (both React providers and `<daw-editor>`)
   - `playback/` — the play state of a player (stopped, starting, playing, paused): `playTransition` (pure: what each event does) and `createPlayback` (its owner, over a `PlaybackPort`); both React providers, `<daw-editor>` and `<daw-player>` run on it
   - `announcements/` — what both editors say to a screen reader: the table of messages with the English texts (`text.ts`), when each is said and what takes its place (`announcer.ts`: `createAnnouncer`), times as words (`spokenTime.ts`)
@@ -152,10 +153,10 @@ waveform-playlist/
   - `positiveFinite.ts` — `isPositiveFinite`, the finite-and-above-0 check every package that depends on core calls (the worklets and the spectrogram worker keep their own: no core at run time there; transport's tempo-ramp curve checks a different rule, above 0 and below 1)
   - `viewDefaults.ts` — the view both editors start with: `DEFAULT_SAMPLES_PER_PIXEL`, `DEFAULT_ZOOM_LEVELS`, `DEFAULT_SAMPLE_RATE`
   - `shownValue.ts` — `shownValue(value)`: how every package's error messages and warnings name a refused value (a number as itself, a string as a string, an array by its first 10 parts then `… N more` (a nested array, or one that cannot be read, by its type), anything else by its type; never throws)
-  - `selectedTrackLook.ts` — the widths of the mark both editors draw on the selected track (browser's `SelectedTrackMark`, dawcore's `.selected-mark`).
-  - `selectedTrackAbsence.ts` — the selected track id when an editor is shown again after it could not hear its arrangement; browser's `useSelectedTrack` and `<daw-editor>`.
+  - `selectedTrackLook.ts` — the widths of the mark both editors draw on the selected track (React's `SelectedTrackMark`, dawcore's `.selected-mark`).
+  - `selectedTrackAbsence.ts` — the selected track id when an editor is shown again after it could not hear its arrangement; React's `useSelectedTrack` and `<daw-editor>`.
   - `toggleInput.ts` — whether an event's target is a checkbox or a radio button; both editors select a track after such a click, not during it.
-  - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: ui-components' `useForcedColors`, dawcore's `ForcedColorsController`.
+  - `forcedColors.ts` — `FORCED_COLORS_QUERY` and `FORCED_SYSTEM_COLORS`: the system colour each part of both editors takes in forced colours (the canvases draw in it; the playhead, selection, loop region and grid line elements opt out of forcing and use it; React's SVG fades take it from a stylesheet rule). Each editor keeps its own subscription: the `ui` entry's `useForcedColors`, dawcore's `ForcedColorsController`.
   - `gridStripes.ts` — the timeline grid of both editors: `beatStripeRanges` (every other beat of each meter segment in a pixel range, through the caller's `pixelOf`)
   - `songGrid.ts` — `songGrid` (a song's tempos and time signatures as what the beats ruler, the stripes and a musical snap take, on an axis: both editors' one source for all three), `timeGrid` (the same for minutes and seconds) and `meterUnits` (time signatures in units of the beat grid, both editors). `utils/beatLines.ts`, internal: which lines are drawn where a song of several tempos has its beats too close
   - `timelineAxis.ts` — `TimelineAxis`: where the times and beats of a song are drawn at one zoom, for both editors; `timeAxis`, the kind that spaces time evenly
@@ -183,12 +184,12 @@ waveform-playlist/
   - `probeRangeSupport.ts` — `probeRangeSupport(url, fetchImpl?, { stallTimeout })`: whether a server answers range requests, `'unknown'` when no response starts in time
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
-  - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end, a clip played at a `rate`); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, browser's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
+  - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end, a clip played at a `rate`); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, React's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
   - `fadeTypes.ts` — `FADE_TYPES`, `isFadeType`: the four fade curve types; `DEFAULT_FADE_TYPE`: the curve of a fade with no type (logarithmic), read by every player, the export and the fade drawing; `fadeProblem`: the one rule of a playable clip fade, which the arrangement (so both editors) and the media element player apply (#489)
   - `spectrogramSettings.ts` — `trackSpectrogramConfig`: a track's own spectrogram config over the shared one, for both editors
   - `trackView.ts` — `changeTrackView`: a change of how a track is drawn, for both editors; `isSameTrackView`, for the engine's history
   - `spectrogramLayers.ts` — `SpectrogramLayers`: which pictures of a trimmed spectrogram clip are shown, and where, until the new one is drawn; for `SpectrogramChannel` and `<daw-spectrogram>`
-  - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for ui-components, browser and spectrogram) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract (with `@${viewNumber}` after it for a canvas of a numbered view; browser's views number every canvas, so ids end `@1` even with one view), single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@waveform-playlist/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
+  - `spectrogramCanvasId.ts` — the `SpectrogramCanvasRegistration` type (what a spectrogram canvas registers with; declared here once, for the `ui` and `spectrogram` entries and the providers) and `buildSpectrogramCanvasId()`/`parseSpectrogramCanvasId()`: the canonical `${clipId}-ch${channelIndex}-chunk${chunkIndex}` canvas-ID contract (with `@${viewNumber}` after it for a canvas of a numbered view; React's views number every canvas, so ids end `@1` even with one view), single-sourced here (zero-dependency, already a dependency of every producer/consumer) so `@dawcore/react/spectrogram`, `@dawcore/spectrogram`, and the `<daw-spectrogram>` element can't drift on the format (#560)
 
 **Important Architectural Decision: Clip Times Are Seconds, Compared on One Grid**
 
@@ -261,7 +262,7 @@ interface AudioClip {
 - **Testing:** vitest unit tests in `src/__tests__/`. Run with `npx vitest run` from `packages/engine/`.
 - **Key Types:** `PlayoutAdapter` (pluggable audio backend, optional `addTrack()` for incremental additions), `Arrangement` (from `createArrangement()`), `EngineState` (state incl. `tracksVersion`/`mixerVersion`; `tracks` is `readonly ClipTrack[]`, shared and not a copy), `EngineEvents` (statechange, play/pause/stop, adaptererror)
 - **State Ownership:** The arrangement owns the tracks, the per-track mix, the undo history (of the tracks and the mix), which tracks a take is recording onto and the audio sources its clips name (one loader; a loading clip becomes a loaded clip when its source arrives). The engine owns transport, and selection, loop, selectedTrackId, zoom and masterVolume for a host that uses it by itself and for dawcore (except the selected track); `WebAudioProvider` owns those five and gives them to its engine (#826), subscribing only to the engine's `stop`. `<daw-editor>` owns its selected track (`editor.selectedTrackId`, writable) and gives it to each engine it builds.
-- **Clip Mutations:** `moveClip()`, `trimClip()`, `splitClip()` change the arrangement (new array, new track and clip objects for what changed); the engine, told by the arrangement, syncs the adapter via `adapter.updateTrack()` (or `adapter.setTracks()` when the adapter has no `updateTrack`) and emits `statechange`. The browser package's provider is given the arrangement (`arrangement` prop) and derives what it publishes from it; nothing is mirrored back.
+- **Clip Mutations:** `moveClip()`, `trimClip()`, `splitClip()` change the arrangement (new array, new track and clip objects for what changed); the engine, told by the arrangement, syncs the adapter via `adapter.updateTrack()` (or `adapter.setTracks()` when the adapter has no `updateTrack`) and emits `statechange`. The React provider is given the arrangement (`arrangement` prop) and derives what it publishes from it; nothing is mirrored back.
   - `moveClip()` returns constrained delta (number). Accepts optional `skipAdapter` parameter to skip adapter sync during high-frequency drags.
   - `trimClip()` accepts optional `skipAdapter` parameter.
   - `getClipBounds()` — returns clip boundary info for constraint calculations.
@@ -272,8 +273,9 @@ interface AudioClip {
 
 ### 🎨 UI Layer
 
-#### `@waveform-playlist/ui-components`
+#### `@dawcore/react/ui`
 
+- **Type:** An entry of `@dawcore/react` (`packages/react/src/ui`). It reaches no file of the package outside its folder, so a view can be built from it alone (`entryLayers.test.ts`)
 - **Purpose:** Reusable React components for waveform UI
 - **Tech:** React, styled-components
 - **Structure:**
@@ -368,7 +370,7 @@ interface AudioClip {
     - ✅ TypeScript autocomplete for theme properties
     - ✅ No prop drilling (colors from context, not props)
     - ✅ Consistent theming across all components
-  - **Location:** `packages/ui-components/src/wfpl-theme.ts`, `packages/ui-components/src/styled.d.ts`
+  - **Location:** `packages/react/src/ui/wfpl-theme.ts`, `packages/react/src/ui/styled.d.ts`
 - **Key components:**
   - `WaveformFrame` - Main container component
   - `Track` - Individual waveform track
@@ -383,20 +385,20 @@ interface AudioClip {
   - `TimescaleLoopRegion` - The loop region in the timescale (draggable markers)
   - `SegmentedVUMeter` - LED-style VU meter (horizontal/vertical, multi-channel, configurable dB range/color stops/peak hold). Takes a `MeterSource` (`meter` prop, drawn directly to the DOM) or `levels`/`peakLevels` props
   - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
-  - `useProviderGatedDragRefs` (`src/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and browser's track reorder grip
+  - `useProviderGatedDragRefs` (`src/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and the track reorder grip
   - `useFocusKeptThroughDrag` (`src/hooks/useFocusKeptThroughDrag.ts`, internal) - keeps the focus in a clip that dnd-kit moves in the DOM; used by `Clip`
   - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
   - `TimeScale` / `SmartScale` - Timeline ruler: `SmartScale` computes core's time or beats ruler for the visible chunks (`computeTimeTicks`, `computeMusicalTicks`) and `TimeScale` draws them (`chunkTicks(chunkIndex)`, `renderChunkLabels(chunkIndex)`). `SmartGrid` (`durationMs`, `width`, `height`) draws the timeline grid from the same ticks (`hooks/useRulerChunkTicks.ts`, shared with `SmartScale`): a line at every tick, and in beats mode every other beat striped (core's `beatStripeRanges`)
   - `TimeFormatSelect` - Time format dropdown
-  - `PlaybackRateSelect` - Playback speed dropdown (base component; the browser package's wrapper reads `usePlaybackRate()`)
+  - `PlaybackRateSelect` - Playback speed dropdown (base component; the `/media-element` entry's wrapper reads `usePlaybackRate()`)
   - `Playhead` - Playback position indicator
   - `Selection` - Selection overlay
   - `MasterVolumeControl` - Volume slider
   - `AutomaticScrollCheckbox` - Auto-scroll toggle
   - `TrackMenu` - Per-track dropdown menu
   - `TrackControls/` - Mute, solo, volume, pan controls
-  - `BeatsAndBarsProvider` - Which ruler is drawn (`scaleMode`), and nothing else. `MusicalTimeContext` - the song's tempos and time signatures, which browser's two providers fill. `useBeatsAndBars()` gives both, for `SmartScale`, `SmartGrid` and browser's `useSnapFunction`.
+  - `BeatsAndBarsProvider` - Which ruler is drawn (`scaleMode`), and nothing else. `MusicalTimeContext` - the song's tempos and time signatures, which the two providers fill. `useBeatsAndBars()` gives both, for `SmartScale`, `SmartGrid` and `useSnapFunction`.
 - **Virtual Scrolling:**
   - `ScrollViewportProvider` wraps the scrollable container (as its parent: it measures the container on mount), tracks scroll position via `useSyncExternalStore` with RAF-throttled listener + ResizeObserver
   - `useScrollViewport()` returns full viewport state; `useScrollViewportSelector()` for fine-grained subscriptions
@@ -405,9 +407,12 @@ interface AudioClip {
   - 1.5x viewport overscan buffer on each side; 100px scroll threshold skips updates that won't affect chunk visibility (core's `VIEWPORT_OVERSCAN`, `VIEWPORT_SCROLL_THRESHOLD`)
   - Components affected: `TimeScale`, `Channel`, `SpectrogramChannel`, `PianoRollChannel` — all use absolute positioning (`left: chunkIndex * 1000px`)
 
-#### `@waveform-playlist/browser`
+#### `@dawcore/react`
 
-- **Purpose:** Main React package — provider, hooks, components, effects
+- **Purpose:** The React package — provider, hooks, components, effects. One package with nine entries: `.`, `/web-audio`, `/media-element`, `/tone-adapter`, `/tone`, and the four folders of `src` described under their own headings, `/ui`, `/annotations`, `/recording`, `/spectrogram`
+- **Dependencies:** `@waveform-playlist/core`, `@waveform-playlist/engine`, `@waveform-playlist/worklets`, `@dawcore/spectrogram`, `waveform-data`, `@phosphor-icons/react`
+- **Peer Dependencies:** React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0; optional: `tone` ^15.0.0, `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, `@dawcore/wam`
+- **Version:** follows semver, from 20.0.0 (the other `@dawcore/*` packages stay at 0.0.x)
 - **Structure:**
   ```
   src/
@@ -485,7 +490,7 @@ interface AudioClip {
   │   ├── waveformParts.tsx             # The parts by name (exported), the timescale part, sortWaveformParts
   │   ├── partWarnings.ts               # Development-only warnings, once per message: a part rendered where it cannot work, a call with an argument of an older signature
   │   ├── waveformLayoutContext.ts      # A root's two layout values (extent, rows) read by the parts; the view's identity (number and scrolling element, as getters)
-  │   ├── TrackRows.tsx                 # Tracks part: memoized rows, clips, recording preview; per-clip markers; the grid marker (`WaveformGrid`, drawn with ui-components' `SmartGrid`)
+  │   ├── TrackRows.tsx                 # Tracks part: memoized rows, clips, recording preview; per-clip markers; the grid marker (`WaveformGrid`, drawn with the `ui` entry's `SmartGrid`)
   │   ├── TrackControlsColumn.tsx       # Track-controls part: memoized column; renders its children once per track, in a memoized slot with that track's context
   │   ├── trackContext.ts               # The per-track context of the controls part: useTrack(), TrackContextValue; internal shared and slot-wiring contexts
   │   ├── TrackControlPieces.tsx        # The pieces of a panel: TrackName, TrackMuteButton, TrackSoloButton, TrackVolumeSlider, TrackPanSlider, TrackMenuButton, TrackRemoveButton, TrackReorderGrip
@@ -536,9 +541,9 @@ interface AudioClip {
   ├── tone-adapter.ts                  # `/tone-adapter` entry: useToneAdapter
   └── tone.ts                          # `/tone` subpath entry (Tone-coupled exports)
   ```
-- **Build:** tsup, five entry points (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`) with `splitting: true`, so the entries share chunks and each context object exists once; then `scripts/build/entry-engines-check.mjs` checks which engine each built entry reaches. (tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
+- **Build:** tsup, nine entry points (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`, `ui/index.tsx`, `annotations/index.ts`, `recording/index.ts`, `spectrogram/index.ts`) with `splitting: true`, so the entries share chunks and each context object exists once; then `scripts/build/entry-engines-check.mjs` checks which engine each built entry reaches. `entryLayers.test.ts` checks which folders of `src` each entry reaches. (tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
 - **Optional playout engines (#510, #892):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports, and each entry names only its own engine. `WebAudioProvider` loads no engine: its required `createAdapter` makes each adapter, and `useToneAdapter` (`/tone-adapter`) is the Tone.js one, importing `playout` when an engine is built. `MediaElementProvider` imports its default player (`resolveMediaElementPlayout.ts`) unless given `createPlayout`. Every such `import()` has a `.catch()` with the install hint.
-- **`/tone` subpath is the Tone-coupled surface:** every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@waveform-playlist/browser/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
+- **`/tone` subpath is the Tone-coupled surface:** every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@dawcore/react/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
 
 ### 🔊 Audio Layer
 
@@ -559,7 +564,7 @@ interface AudioClip {
   - Timed segment playback
   - Track mixing
 - **Dependencies:** Tone.js, Core
-- **Optional peer of `@waveform-playlist/browser`:** resolved via dynamic `import()` (not a static dependency of the core browser bundle) — see the browser package's "Optional playout engines" note above.
+- **Optional peer of `@dawcore/react`:** resolved via dynamic `import()` (not a static dependency of the main entry) — see the React package's "Optional playout engines" note above.
 - **Location:** `packages/playout/src/audioContext.ts`
 
 #### `@waveform-playlist/media-element-playout`
@@ -583,7 +588,7 @@ interface AudioClip {
   - Choose `MediaElementProvider` for streaming large files with pre-computed peaks
   - Choose `WebAudioProvider` (Tone.js) for multi-track mixing, effects, recording
 - **Dependencies:** `@waveform-playlist/core` only (pure HTMLAudioElement, no Tone.js)
-- **Optional peer of `@waveform-playlist/browser`:** resolved via dynamic `import()`, same pattern as `playout`.
+- **Optional peer of `@dawcore/react`:** resolved via dynamic `import()`, same pattern as `playout`.
 - **Location:** `packages/media-element-playout/src/`
 - **Browser Integration:**
   - `MediaElementProvider` - Context provider for media element playback
@@ -594,9 +599,9 @@ interface AudioClip {
 
 ### 📊 BBC Waveform Data Support
 
-The browser package includes utilities for loading pre-computed waveform data in BBC's `waveform-data.js` format:
+The React package includes utilities for loading pre-computed waveform data in BBC's `waveform-data.js` format:
 
-**Location:** `packages/browser/src/waveformDataLoader.ts`
+**Location:** `packages/react/src/waveformDataLoader.ts`
 
 **Functions:**
 
@@ -625,14 +630,13 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 **Example:** `website/src/components/examples/WaveformDataExample.tsx`
 
-### 📦 Optional Packages
+### 📦 Optional Entries and Packages
 
-#### `@waveform-playlist/annotations`
+#### `@dawcore/react/annotations`
 
-- **Type:** Optional package (install separately)
+- **Type:** An entry of `@dawcore/react` (`packages/react/src/annotations`); an app that does not import it does not load it
 - **Purpose:** Complete annotation support for time-synchronized text segments
 - **Tech:** React, styled-components
-- **Install:** `npm install @waveform-playlist/annotations`
 - **Structure:**
   ```
   src/
@@ -650,23 +654,22 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   ├── AnnotationProvider.tsx
   └── index.ts           # Public exports
   ```
-- **Entry point:** `AnnotationProvider` (`AnnotationProvider.tsx`) puts the package's components into the browser package's `AnnotationIntegrationContext`; `WaveformAnnotationBoxes` and `AnnotationList` read them from there. The integration holds the parser functions, `AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper`
-- **Controls:** the three checkboxes and the download button are owned by this package and bound to the playlist provider: they read the browser package's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The package exports no hooks; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
+- **Entry point:** `AnnotationProvider` (`AnnotationProvider.tsx`) puts the entry's components into the main entry's `AnnotationIntegrationContext`; `WaveformAnnotationBoxes` and `AnnotationList` read them from there. The integration holds the parser functions, `AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper`
+- **Controls:** the three checkboxes and the download button are owned by this entry and bound to the playlist provider: they read the main entry's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The package exports no hooks; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
 - **Components:**
   - Visual: AnnotationBox, AnnotationBoxesWrapper
   - Text: AnnotationText
   - Controls: ContinuousPlayCheckbox, LinkEndpointsCheckbox, EditableCheckbox, DownloadAnnotationsButton
-- **Peer Dependencies:** React and react-dom ^19.0.0, styled-components ^6.0.0, `@waveform-playlist/browser` (the controls read its hooks; the provider fills its integration context), `@dnd-kit/react` and `@dnd-kit/dom` (the edge handles of `AnnotationBox`)
+- **Reaches:** the main entries (the controls read their hooks; the provider fills the integration context) and `/ui`; `@dnd-kit/react` and `@dnd-kit/dom` (the edge handles of `AnnotationBox`)
 - **Bundle Size Impact:** ~50KB (only included if installed)
 - **Use Cases:** Subtitle/caption editing, transcripts, audio labeling
 - **Documentation:** See `website/docs/react/getting-started/installation.md`
 
-#### `@waveform-playlist/recording`
+#### `@dawcore/react/recording`
 
-- **Type:** Optional package (install separately)
+- **Type:** An entry of `@dawcore/react` (`packages/react/src/recording`). It reaches `/ui` and no provider; it imports `@waveform-playlist/playout`, an optional peer of the package, so an app that records installs `@waveform-playlist/playout` and `tone`
 - **Purpose:** Recording hooks — no UI components (v10 removed RecordButton, VUMeter, etc.)
 - **Tech:** React, AudioWorklet (via `@waveform-playlist/worklets`)
-- **Install:** `npm install @waveform-playlist/recording` (auto-installs `@waveform-playlist/worklets`)
 - **Structure:**
 
   ```
@@ -724,14 +727,14 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
      - Docusaurus webpack aliases handle module resolution
   3. **Try-Catch for Cleanup** - Wrap disconnect calls in try-catch for microphone switching
 
-- **Peer Dependencies:** React and react-dom ^19.0.0, styled-components ^6.0.0 (forwarded from `@waveform-playlist/ui-components`), Tone.js ^15.0.0 (forwarded from `@waveform-playlist/playout`, whose global AudioContext recording shares)
+- **Needs installed:** `@waveform-playlist/playout` and Tone.js ^15.0.0 (recording shares playout's global AudioContext)
 - **Use Cases:** Voice recording, podcast editing, audio capture, overdub recording
 - **Example:** `website/src/components/examples/RecordingExample.tsx` + `RecordingControls.tsx`
-- **Debugging:** See `packages/recording/CLAUDE.md`
+- **Debugging:** See `packages/react/notes/recording-entry.md`
 
 #### `@waveform-playlist/worklets`
 
-- **Type:** Internal dependency (auto-installed with `recording`, `browser` and `@dawcore/components`)
+- **Type:** Internal dependency (auto-installed with `@dawcore/react` and `@dawcore/components`)
 - **Purpose:** Shared AudioWorklet processors for metering and recording, and the peaks worker both editors use
 - **Structure:**
   ```
@@ -750,12 +753,11 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `recording-processor` handles buffer boundary crossing at non-48kHz sample rates
 - **Build:** `tsup` (ESM + CJS + worklet IIFE)
 
-#### `@waveform-playlist/spectrogram`
+#### `@dawcore/react/spectrogram`
 
-- **Type:** Optional package (install separately)
-- **Purpose (v13+):** React Provider + UI for spectrograms. Computation, worker, and the framework-agnostic orchestrator now live in `@dawcore/spectrogram`. This package is React glue.
-- **Install:** `npm install @waveform-playlist/spectrogram @dawcore/spectrogram`
-- **Dependencies:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/engine` (`callPastAdapter`), `@waveform-playlist/ui-components` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's); peers: `@waveform-playlist/browser`, React and react-dom ^19.0.0, styled-components ^6.0.0, `@dnd-kit/dom` and `@dnd-kit/react` ^0.5.0 (optional peers, forwarded from ui-components, where they are optional too)
+- **Type:** An entry of `@dawcore/react` (`packages/react/src/spectrogram`); an app that does not import it does not load it
+- **Purpose:** React Provider + UI for spectrograms. Computation, worker, and the framework-agnostic orchestrator live in `@dawcore/spectrogram`. This entry is React glue.
+- **Reaches:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/engine` (`callPastAdapter`), the main entries, and `/ui` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's)
 - **Structure:**
   ```
   src/
@@ -768,10 +770,10 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   └── index.ts
   ```
 - **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this package's Provider AND by the dawcore Lit element layer.
-- **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556) — this package's `extractChunkNumber`/`parseCanvasId`/`computeChunkSampleRange` are thin adapters over core's parser + `@dawcore/spectrogram`'s `computePaddedFftRange`, not independent implementations.
+- **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556) — this entry's `extractChunkNumber`/`parseCanvasId`/`computeChunkSampleRange` are thin adapters over core's parser + `@dawcore/spectrogram`'s `computePaddedFftRange`, not independent implementations.
 - **Integration Pattern:**
-  - Browser package defines `SpectrogramIntegrationContext` (nullable)
-  - Spectrogram package provides `SpectrogramProvider` that fills this context
+  - The main entry defines `SpectrogramIntegrationContext` (nullable)
+  - The spectrogram entry provides `SpectrogramProvider` that fills this context
   - When no provider present, all spectrogram features are skipped (zero runtime cost)
 
   ```typescript
@@ -788,7 +790,6 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   </WebAudioProvider>
   ```
 
-- **Peer Dependencies:** React ^19.0.0, styled-components ^6.0.0, `@waveform-playlist/browser`
 - **Example:** `website/src/components/examples/MirSpectrogramExample.tsx`
 
 ### 🧱 Web Components
@@ -866,7 +867,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 
 #### `@dawcore/spectrogram`
 
-- **Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. A **regular dependency** of `@dawcore/components` (always loaded, unlike the optional `@dawcore/wam`/`@dawcore/faust` peers) and also consumed by `@waveform-playlist/spectrogram`'s React Provider for the FFT/worker primitives.
+- **Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. A **regular dependency** of `@dawcore/components` (always loaded, unlike the optional `@dawcore/wam`/`@dawcore/faust` peers) and also consumed by `@dawcore/react/spectrogram`'s React Provider for the FFT/worker primitives.
 - **Subpath exports:** root (computation + worker + orchestrator class), `./worker/spectrogram.worker` (Worker URL target), `./orchestrator` (ESM-only — orchestrator + pure helpers without the computation/worker graph)
 - **`SpectrogramOrchestrator`:** Owns the worker pool, per-clip/per-canvas registries, the settings per track, viewport state, and a three-tier render dispatch (viewport → buffer/overscan → remaining via `requestIdleCallback`). Extends `EventTarget`, dispatches `viewport-ready` once per `(generation, trackId)`. Used by `<daw-spectrogram>` + `SpectrogramController` in `@dawcore/components`; the React `SpectrogramProvider` uses the lower-level worker pool directly and keeps its own tier pipeline (candidate for future consolidation).
 - **Worker pool (`createSpectrogramWorkerPool`):** one-channel-per-worker invariant (the FFT cache key is channel-agnostic per worker); grows lazily when audio has more channels than pre-spawned workers. Canvases are routed by channel parsed from the canvas ID (`clipId-ch{N}-chunk{M}`) via `@waveform-playlist/core`'s `parseSpectrogramCanvasId`.
@@ -999,7 +1000,7 @@ The owning hook writes its state and ref, then calls the engine if there is one 
 
 **Context Splitting Architecture:**
 
-`packages/browser/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`) and `SongTempoContext` (the tempos an edit of a beat-based annotation counts with), which are not among the 35.
+`packages/react/src/contexts/providerContexts.ts` defines **35 contexts** (23 public and the twelve internal `AnnouncerContext` (read through `useAnnounce()`), `SelectedRowContext`, `PlaybackPhaseContext`, `AnnotationTabStopContext`, `TrimPreviewContext`, `TrimPreviewPeaksContext`, `PeaksOptionsContext`, `RecordingTrackContext`, `DragGuardContext`, `PlayoutAdapterContext`, `TrackUseContext` and `ClipListContext`), one per group of fields that change together, to optimize performance by isolating different update frequencies. Both providers render the same context objects for what they share; each provider puts a `BLOCKED` marker in the contexts it does not serve, so a hook reads the nearest provider or throws. Both also give the internal `SelectionDragContext` (`hooks/useSelectionDragTarget.ts`) and `SongTempoContext` (the tempos an edit of a beat-based annotation counts with), which are not among the 35.
 
 Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus the internal `AnnouncerContext`, `SelectedRowContext`, `PlaybackPhaseContext` and `AnnotationTabStopContext`):
 
@@ -1029,7 +1030,7 @@ Rendered by both `WebAudioProvider` and `MediaElementProvider` (11 public, plus 
    - The value never changes
 
 9. **AudioSettingsContext** (`useAudioSettings()`) - What the provider was configured with that a view also reads
-   - `sampleRate`, `mono` (always false under the MediaElement provider). Row height, bar style and playhead width are `<WaveformViewOptions>`; a root resolves them and publishes them in ui-components' `WaveformViewInfoContext`
+   - `sampleRate`, `mono` (always false under the MediaElement provider). Row height, bar style and playhead width are `<WaveformViewOptions>`; a root resolves them and publishes them in the `ui` entry's `WaveformViewInfoContext`
    - Changes on a prop change, not on a settings click
 
 10. **DisplaySettingsContext** (`useDisplaySettings()`) - The two settings a user toggles
@@ -1090,11 +1091,11 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 
 **Key Files:**
 
-- `packages/browser/src/WebAudioProvider.tsx` - Context provider (flexible API)
-- `packages/browser/src/contexts/providerContexts.ts` - Context objects, value types and hooks of both providers
-- `packages/browser/src/SpectrogramIntegrationContext.tsx` - Optional spectrogram integration
-- `packages/browser/src/hooks/` - Reusable business logic
-- `packages/browser/src/components/` - React components
+- `packages/react/src/WebAudioProvider.tsx` - Context provider (flexible API)
+- `packages/react/src/contexts/providerContexts.ts` - Context objects, value types and hooks of both providers
+- `packages/react/src/SpectrogramIntegrationContext.tsx` - Optional spectrogram integration
+- `packages/react/src/hooks/` - Reusable business logic
+- `packages/react/src/components/` - React components
 - `packages/engine/src/EditorEngine.ts` - Stateful timeline engine
 - `packages/engine/src/arrangement/` - The arrangement: tracks, mix, undo history
 - `packages/engine/src/adapterSync.ts` - Keeps the adapter in step with the arrangement
@@ -1103,7 +1104,7 @@ Rendered by `MediaElementProvider` only, blocked by `WebAudioProvider` (2):
 - `packages/engine/src/musicalTime.ts` - The tempos and time signatures of an arrangement (`arrangement.musicalTime`), with and without an engine
 - `packages/engine/src/latency.ts` - Which latency counts: the app's on the adapter, else the browser's; a take's round trip
 - `packages/engine/src/operations/` - Pure clip/timeline/viewport operations
-- `packages/ui-components/src/components/WaveformFrame.tsx` - UI container
+- `packages/react/src/ui/components/WaveformFrame.tsx` - UI container
 - `packages/playout/src/TonePlayout.ts` - Audio playback
 - `packages/playout/src/songTempo.ts` - Runs Tone's Transport at the song's tempos: where the song is, its events, loop and end
 
@@ -1306,7 +1307,7 @@ export const Playhead = () => {
 };
 
 // Control component subscribes to state and controls only
-// (`@waveform-playlist/annotations`, `components/AnnotationCheckboxes.tsx`)
+// (`@dawcore/react/annotations`, `components/AnnotationCheckboxes.tsx`)
 export const ContinuousPlayCheckbox = () => {
   const { continuousPlay } = useAnnotationOptions(); // User interactions
   const { setContinuousPlay } = usePlaybackControls(); // Stable functions
@@ -1321,13 +1322,13 @@ export const ContinuousPlayCheckbox = () => {
 - ✅ **Better performance:** Each component updates only when relevant data changes
 - ✅ **Type-safe:** Full TypeScript support with separate interfaces
 
-**Location:** `packages/browser/src/contexts/providerContexts.ts` (contexts, value types, hooks); `packages/browser/src/WebAudioProvider.tsx` and `packages/browser/src/MediaElementProvider.tsx` (the providers that render them)
+**Location:** `packages/react/src/contexts/providerContexts.ts` (contexts, value types, hooks); `packages/react/src/WebAudioProvider.tsx` and `packages/react/src/MediaElementProvider.tsx` (the providers that render them)
 
 ### Custom Hooks Architecture
 
 Business logic is extracted into reusable custom hooks that can be used by any component:
 
-**Hooks (in `packages/browser/src/hooks/`):**
+**Hooks (in `packages/react/src/hooks/`):**
 
 - `useAnimationFrameLoop` - Shared rAF lifecycle for both playlist providers
 - `useCreateArrangement` - Makes the Arrangement (tracks, mix, undo history, audio loading) once per component instance
@@ -1360,7 +1361,7 @@ Users can:
 3. Maintain full type safety with TypeScript
 4. Test hooks independently from UI
 
-See `packages/browser/src/hooks/` for hook implementations.
+See `packages/react/src/hooks/` for hook implementations.
 
 ### Component State (React useState)
 
@@ -1430,9 +1431,9 @@ Output per package:
 
 ### 2. Multi-Entry Packages
 
-All packages build with tsup — no Vite in the package build pipeline (the `browser` package migrated off Vite per #317; tsup auto-externalizes `dependencies`/`peerDependencies` so no manual `external` list drifts). Two packages emit more than a single `index` bundle:
+All packages build with tsup — no Vite in the package build pipeline (the React package migrated off Vite per #317; tsup auto-externalizes `dependencies`/`peerDependencies` so no manual `external` list drifts). Two packages emit more than a single `index` bundle:
 
-- **`@waveform-playlist/browser`** — `tsup.config.ts` lists five entries (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`) with `splitting: true`: the shared root, one entry per provider, the lazy Tone.js `createAdapter`, and the `/tone` subpath (Tone-coupled hooks/effects/export).
+- **`@dawcore/react`** — `tsup.config.ts` lists nine entries with `splitting: true`: the shared root (`src/index.tsx`), one entry per provider (`web-audio.ts`, `media-element.ts`), the lazy Tone.js `createAdapter` (`tone-adapter.ts`), the `/tone` subpath (Tone-coupled hooks/effects/export), and the folders `ui`, `annotations`, `recording` and `spectrogram`.
 - **`@dawcore/spectrogram`** — three tsup entry blocks: main (CJS+ESM+DTS), `worker/spectrogram.worker` (ESM-only, no DTS), and `orchestrator/index` (ESM+DTS) under the `./orchestrator` subpath.
 
 ### 3. Docusaurus Website
@@ -1467,7 +1468,7 @@ Animation loop (requestAnimationFrame): time refs, frame callbacks (playhead, pr
 The end of the play, Stop or Pause → playback.send(…) → the cursor rests, currentTime changes
 ```
 
-### Optional Engine Resolution (`@waveform-playlist/browser`)
+### Optional Engine Resolution (`@dawcore/react`)
 
 `WebAudioProvider`/`MediaElementProvider` never statically import an audio engine — `playout`, `media-element-playout`, and `tone` are optional peer dependencies resolved at runtime:
 
@@ -1487,7 +1488,7 @@ createPlayout prop supplied?
               (src/playout/resolveMediaElementPlayout.ts)
     ↓
 Tone-coupled hooks/effects/export (useDynamicEffects, useExportWav, …)
-    are only reachable via the `@waveform-playlist/browser/tone` subpath —
+    are only reachable via the `@dawcore/react/tone` subpath —
     the core entry's static import graph stays engine-free under every bundler
 ```
 
@@ -1658,20 +1659,19 @@ pnpm build
 - `package.json` - Root package, scripts
 - `tsconfig.json` - TypeScript base config
 - `packages/*/tsup.config.ts` - Build configs
-- `packages/browser/vite.config.ts` - Browser bundle config
 - `website/docusaurus.config.ts` - Docusaurus config with webpack aliases
 
 ### Entry Points
 
-- `packages/browser/src/index.tsx` - Main bundle entry
-- `packages/ui-components/src/index.tsx` - Component library exports
+- `packages/react/src/index.tsx` - Main bundle entry
+- `packages/react/src/ui/index.tsx` - Component library exports
 - `website/src/components/examples/` - Example components
 
 ### Documentation
 
 - `CLAUDE.md` - AI development notes and architectural decisions
 - `packages/*/CLAUDE.md` - notes of one package, loaded when a file of that package is read
-- `packages/browser/notes/`, `packages/dawcore/notes/` - the notes of those two packages, one file per topic; the package's `CLAUDE.md` is the index that says which file to read before changing which part
+- `packages/react/notes/`, `packages/dawcore/notes/` - the notes of those two packages, one file per topic; the package's `CLAUDE.md` is the index that says which file to read before changing which part
 - `.claude/skills/<name>/SKILL.md` - project skills: task-specific notes loaded when a task matches the skill's description (unit tests, e2e, browser probes, mutation checks, React patterns, dnd-kit, design proposals, review rounds, dependency updates, releasing, state ownership, translatable strings). The root `CLAUDE.md` has the table
 - `PROJECT_STRUCTURE.md` - This file
 
@@ -1708,15 +1708,15 @@ import {
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
   WaveformTrackControls,
   MasterVolumeControl,
   useTrack,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // Custom track controls: rendered once per track by WaveformTrackControls,
 // and useTrack() is the track this copy is drawn for
@@ -1759,7 +1759,7 @@ function MyEditor() {
 **Option 2: Individual Hooks (Advanced)**
 
 ```typescript
-import { useTimeFormat } from '@waveform-playlist/browser';
+import { useTimeFormat } from '@dawcore/react';
 
 const { formatTime } = useTimeFormat();
 ```

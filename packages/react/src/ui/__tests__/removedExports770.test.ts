@@ -5,7 +5,7 @@ import '../../__tests__/jsdom-polyfills'; // must be first
 import { describe, it, expect } from 'vitest';
 import * as uiComponents from '../index';
 
-describe('ui-components exports (#770)', () => {
+describe('the ui entry exports (#770)', () => {
   it("does not export the unused context, the copy of core's conversions or the unused position display", () => {
     const names = Object.keys(uiComponents);
     for (const gone of [
@@ -21,7 +21,7 @@ describe('ui-components exports (#770)', () => {
     ]) {
       expect(names).not.toContain(gone);
     }
-    // Still there: the kit the bound controls of browser are built from.
+    // Still there: the kit the bound controls are built from.
     expect(names).toEqual(
       expect.arrayContaining([
         'BaseCheckbox',

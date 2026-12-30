@@ -444,7 +444,7 @@ describe('views register under WebAudioProvider (#803)', () => {
   });
 });
 
-describe('a view built from ui-components WaveformFrame (#803)', () => {
+describe('a view built from WaveformFrame of the ui entry (#803)', () => {
   const StableView: React.FC = () => {
     const { registerScrollContainer } = usePlaybackControls();
     const ref = useCallback(

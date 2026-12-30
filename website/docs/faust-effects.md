@@ -170,9 +170,9 @@ From here it is an ordinary effect: reorder, bypass and remove work, `getEffects
 
 ```tsx
 import { configureGlobalContext } from '@waveform-playlist/playout';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useDynamicEffects } from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useDynamicEffects } from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { registerFaustTremolo } from './faust-tremolo-effect';
 
 // Module scope, before anything creates the audio context: a worklet effect
@@ -261,9 +261,9 @@ await track.openEffectGui(id, document.querySelector('#fx-panel'));
 ```tsx
 import { useState } from 'react';
 import { configureGlobalContext } from '@waveform-playlist/playout';
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useDynamicEffects, WamEffectGui } from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useDynamicEffects, WamEffectGui } from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // Module scope, before anything creates the audio context.
 configureGlobalContext({ nativeAudioContext: true });

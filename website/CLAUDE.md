@@ -47,7 +47,7 @@ When a hero section uses `min-height: 100vh` + `align-items: center` and an elem
 - CSS calc warnings during build are harmless
 - Dev server: `pnpm --filter website start`
 - Build: `pnpm --filter website build`
-- **Bundler is Rspack** (Docusaurus 3.10.2 + `@docusaurus/faster`; the `future: { v4: true }` flag selects it). The `configureWebpack` hook — `babel-loader` source-transpilation + `resolve.alias` (incl. `'@dawcore/faust': false`) — works verbatim under Rspack; no config changes. Storybook (`ui-components`, `@storybook/react-webpack5`) still uses webpack — two bundlers in the monorepo, so webpack can't be removed.
+- **Bundler is Rspack** (Docusaurus 3.10.2 + `@docusaurus/faster`; the `future: { v4: true }` flag selects it). The `configureWebpack` hook — `babel-loader` source-transpilation + `resolve.alias` (incl. `'@dawcore/faust': false`) — works verbatim under Rspack; no config changes. Storybook (`packages/react`, `@storybook/react-webpack5`) still uses webpack — two bundlers in the monorepo, so webpack can't be removed.
 - Explicit heading ids (`## Heading {#custom-id}`) do not compile here: the root `CLAUDE.md`, "Heading ids". Renamed headings change their auto-slugs: update in-file anchor links; the build's broken-anchor check catches misses.
 - Stopping a harness background task kills the pnpm wrapper but can orphan the docusaurus node child holding port 3000 — check `lsof -nP -iTCP:3000 -sTCP:LISTEN`, verify the PID's command path is this repo, kill it, then restart.
 
@@ -89,8 +89,7 @@ Each example page should have OG/Twitter meta tags with a social image. Pattern:
 - Custom Docusaurus module types live in `src/types/docusaurus.d.ts` (Head, Link, Layout, BrowserOnly, etc.)
 - Do NOT add `@docusaurus/module-type-aliases` to `tsconfig.json` `compilerOptions.types` — its `Layout` type only has `children` (no `title`/`description`), overriding our more complete local declarations
 - When adding new Docusaurus virtual module imports, add the type declaration to `docusaurus.d.ts`
-- 3 known `DefaultTheme` errors from browser package source (styled-components augmentation not picked up via webpack aliases) — these are expected
-- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and has known module-resolution errors (`@waveform-playlist/spectrogram`, Tone `BitCrusher`) — the website relies on bundler aliases, not tsconfig paths. Don't chase these.
+- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and does not pass: some 2,400 errors, nearly all `TS2339` on `JSX.IntrinsicElements` and `TS2741` for `children`, because the website relies on bundler aliases and its own module declarations, not tsconfig paths. Don't chase these. Nothing typechecks `website/src`: a removed or renamed field a page reads is found only by an e2e run.
 
 ## Static Media Assets
 
@@ -113,7 +112,7 @@ Each example page should have OG/Twitter meta tags with a social image. Pattern:
 
 ## Docusaurus Native Examples
 
-**Webpack aliases** in `website/docusaurus.config.ts` — packages transpiled from source (aliased to `packages/<name>/src`): `@waveform-playlist/browser`, `core`, `playout`, `engine`, `ui-components`, `annotations`, `spectrogram`, `recording`. A source change in one of these needs no rebuild for the website. `worklets`, `webaudio-peaks` and the `@dawcore/*` family (also `@dawcore/midi`, whose `loadMidiTracks` the MIDI example imports) are NOT aliased: the website uses their built `dist` through node_modules. **Rebuild those after pulling/merging source changes** (`pnpm --filter @waveform-playlist/worklets build`, `pnpm --filter @dawcore/components build`) — a stale `dist` runs old behaviour despite correct source.
+**Webpack aliases** in `website/docusaurus.config.ts` — packages transpiled from source (aliased to `packages/<name>/src`): `@dawcore/react` (`packages/react/src`, so each of its entries is a file or a folder there: `@dawcore/react/ui` is `src/ui`), `core`, `playout`, `engine`. A source change in one of these needs no rebuild for the website. `worklets`, `webaudio-peaks` and the other `@dawcore/*` packages (also `@dawcore/midi`, whose `loadMidiTracks` the MIDI example imports) are NOT aliased: the website uses their built `dist` through node_modules. **Rebuild those after pulling/merging source changes** (`pnpm --filter @waveform-playlist/worklets build`, `pnpm --filter @dawcore/components build`) — a stale `dist` runs old behaviour despite correct source.
 
 **SSR/SSG pattern:** Example components use browser APIs (AudioContext, Canvas, window) that aren't available during static site generation. Use `createLazyExample` from `BrowserOnlyWrapper`:
 

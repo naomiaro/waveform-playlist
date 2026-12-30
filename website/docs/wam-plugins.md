@@ -66,19 +66,19 @@ Side benefit of native mode: `sampleRate` is honored by the underlying `AudioCon
 
 ## React hooks
 
-WAM support is layered onto the existing effects hooks — `useDynamicEffects()` (master chain) and `useTrackDynamicEffects()` (per-track chains), both from `@waveform-playlist/browser/tone`. Each active effect entry (`ActiveEffect` / `TrackActiveEffect`) carries a `kind: 'tone' | 'wam' | 'custom'` discriminator (`'tone'` is a built-in Tone.js effect, `'custom'` a type registered with `registerEffect()`) and, for WAM entries, the plugin's module `url`.
+WAM support is layered onto the existing effects hooks — `useDynamicEffects()` (master chain) and `useTrackDynamicEffects()` (per-track chains), both from `@dawcore/react/tone`. Each active effect entry (`ActiveEffect` / `TrackActiveEffect`) carries a `kind: 'tone' | 'wam' | 'custom'` discriminator (`'tone'` is a built-in Tone.js effect, `'custom'` a type registered with `registerEffect()`) and, for WAM entries, the plugin's module `url`.
 
 ### Adding a WAM plugin
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
   useActiveEffects,
   type UseDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
 
@@ -134,7 +134,7 @@ Built-in Tone effects that have a `wet` parameter bypass by zeroing it — the n
 `getWamPlugin(instanceId)` (master) / `getTrackWamPlugin(trackId, instanceId)` (per-track) return the live `WamPluginInstance` handle for a hosted entry — pass it to `WamEffectGui`:
 
 ```tsx
-import { WamEffectGui, type UseDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
+import { WamEffectGui, type UseDynamicEffectsReturn } from '@dawcore/react/tone';
 
 // masterFx is the object returned by the app's single useDynamicEffects() call
 // (the one whose masterEffects is given to the provider). Calling the hook
@@ -155,7 +155,7 @@ function EffectPanel({
 
 ### Discovering plugins
 
-`fetchWamLibrary` / `fetchWamDescriptor` — imported directly from `@dawcore/wam`, not re-exported by `@waveform-playlist/browser` — fetch and validate community plugin manifests:
+`fetchWamLibrary` / `fetchWamDescriptor` — imported directly from `@dawcore/wam`, not re-exported by `@dawcore/react` — fetch and validate community plugin manifests:
 
 ```ts
 import { fetchWamLibrary, fetchWamDescriptor } from '@dawcore/wam';
@@ -183,7 +183,7 @@ const { entries } = await fetchWamLibrary(manifestUrl, {
 });
 ```
 
-Install note: `@dawcore/wam` is an **optional peer dependency** of `@waveform-playlist/browser` — install it explicitly:
+Install note: `@dawcore/wam` is an **optional peer dependency** of `@dawcore/react` — install it explicitly:
 
 ```bash
 npm install @dawcore/wam

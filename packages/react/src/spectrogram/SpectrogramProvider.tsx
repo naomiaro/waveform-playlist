@@ -812,7 +812,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
         try {
           if (process.env.NODE_ENV !== 'production') {
             console.warn(
-              `[waveform-playlist] Spectrogram canvas "${reg.canvasId}" was registered by a second canvas while the first is registered: two views draw this clip with the same canvas ids, and one of them stays blank. A view built from ui-components gives SpectrogramChannel getters that return its view number when a canvas registers: ${docsUrl('react/guides/composing-the-view#a-view-built-from-ui-components')}`
+              `[waveform-playlist] Spectrogram canvas "${reg.canvasId}" was registered by a second canvas while the first is registered: two views draw this clip with the same canvas ids, and one of them stays blank. A view built from the components of @dawcore/react/ui gives SpectrogramChannel getters that return its view number when a canvas registers: ${docsUrl('react/guides/composing-the-view#a-view-built-from-the-ui-entry')}`
             );
           }
         } catch {

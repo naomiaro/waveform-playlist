@@ -14,8 +14,8 @@ import {
   useCreateArrangement,
   WaveformEditor,
   WebAudioProvider,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function Editor() {
   const createAdapter = useToneAdapter();
@@ -39,7 +39,7 @@ function Editor() {
 A click on a clip selects it, and its track with it; a click beside the clips selects none. A press on the clip's header or on a trim handle selects it too, and puts the focus on it. The selected clip has a mark, a line around it in the theme's [`selectedClipIndicatorColor`](./theming.md#the-selected-clip).
 
 ```tsx
-import { useEditorControls, useSelectedClipId } from '@waveform-playlist/browser/web-audio';
+import { useEditorControls, useSelectedClipId } from '@dawcore/react/web-audio';
 
 function DeselectClip() {
   const { selectedClipId } = useSelectedClipId();

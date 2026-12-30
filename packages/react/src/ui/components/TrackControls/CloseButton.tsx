@@ -60,7 +60,7 @@ export interface CloseButtonProps {
   onClick: (e: React.MouseEvent) => void;
   /**
    * The button's name. Default: `title` when it is given, else
-   * `Remove track`; browser's `TrackRemoveButton` adds the track.
+   * `Remove track`; `TrackRemoveButton` adds the track.
    */
   'aria-label'?: string;
   /** The tooltip. Default: the name. */

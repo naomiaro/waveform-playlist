@@ -92,7 +92,7 @@ const SPECTROGRAM_WARNINGS = [
 const SPECTROGRAM_ENTRIES = [join(pkgRoot, 'src/spectrogram/index.ts')];
 
 /** The warnings of the `/ui` entry. */
-const UI_COMPONENTS_WARNINGS = [
+const UI_WARNINGS = [
   // MusicalTimeContext
   '120 bpm in 4/4 is drawn',
   // SegmentedVUMeter
@@ -100,7 +100,7 @@ const UI_COMPONENTS_WARNINGS = [
   // SmartChannel
   'midiNotes are drawn only with pixelAtBeat',
 ];
-const UI_COMPONENTS_ENTRIES = [join(pkgRoot, 'src/ui/index.tsx')];
+const UI_ENTRIES = [join(pkgRoot, 'src/ui/index.tsx')];
 /** The entries with no warning listed here: still read for a `typeof process` test. */
 const OTHER_ENTRIES = ['src/annotations/index.ts', 'src/recording/index.ts'].map((entry) =>
   join(pkgRoot, entry)
@@ -154,8 +154,8 @@ describe('development warnings (#1033)', () => {
     expect(WARNINGS.filter((text) => !code.includes(text))).toEqual([]);
     const spectrogram = await bundle(false, SPECTROGRAM_ENTRIES);
     expect(SPECTROGRAM_WARNINGS.filter((text) => !spectrogram.includes(text))).toEqual([]);
-    const uiComponents = await bundle(false, UI_COMPONENTS_ENTRIES);
-    expect(UI_COMPONENTS_WARNINGS.filter((text) => !uiComponents.includes(text))).toEqual([]);
+    const ui = await bundle(false, UI_ENTRIES);
+    expect(UI_WARNINGS.filter((text) => !ui.includes(text))).toEqual([]);
     const dawcore = await bundle(false, DAWCORE_ENTRIES);
     expect(DAWCORE_WARNINGS.filter((text) => !dawcore.includes(text))).toEqual([]);
   });
@@ -169,7 +169,7 @@ describe('development warnings (#1033)', () => {
       [join(pkgRoot, '../core/src/index.ts')],
       [join(pkgRoot, '../engine/src/index.ts')],
       SPECTROGRAM_ENTRIES,
-      UI_COMPONENTS_ENTRIES,
+      UI_ENTRIES,
       OTHER_ENTRIES,
       DAWCORE_ENTRIES,
     ];
@@ -202,8 +202,8 @@ describe('development warnings (#1033)', () => {
     expect(WARNINGS.filter((text) => code.includes(text))).toEqual([]);
     const spectrogram = await bundle(true, SPECTROGRAM_ENTRIES);
     expect(SPECTROGRAM_WARNINGS.filter((text) => spectrogram.includes(text))).toEqual([]);
-    const uiComponents = await bundle(true, UI_COMPONENTS_ENTRIES);
-    expect(UI_COMPONENTS_WARNINGS.filter((text) => uiComponents.includes(text))).toEqual([]);
+    const ui = await bundle(true, UI_ENTRIES);
+    expect(UI_WARNINGS.filter((text) => ui.includes(text))).toEqual([]);
     const dawcore = await bundle(true, DAWCORE_ENTRIES);
     expect(DAWCORE_WARNINGS.filter((text) => dawcore.includes(text))).toEqual([]);
   });

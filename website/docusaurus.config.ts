@@ -337,7 +337,6 @@ const config: Config = {
                     /packages[\\/]core[\\/]src/,
                     /packages[\\/]engine[\\/]src/,
                     /packages[\\/]playout[\\/]src/,
-                    /packages[\\/]midi[\\/]src/,
                   ],
                   use: [
                     {
@@ -369,7 +368,7 @@ const config: Config = {
                 '@waveform-playlist/core': path.resolve(__dirname, '../packages/core/src'),
                 '@waveform-playlist/playout': path.resolve(__dirname, '../packages/playout/src'),
                 '@waveform-playlist/engine': path.resolve(__dirname, '../packages/engine/src'),
-                // worklets, loaders, webaudio-peaks, and the @dawcore/* family use their built dist versions via node_modules
+                // worklets, webaudio-peaks, and the other @dawcore/* packages use their built dist versions via node_modules
                 // (@dawcore/components uses Lit decorators which babel-loader doesn't parse without extra config)
 
                 // Force single instance of styled-components to avoid "several instances" warning

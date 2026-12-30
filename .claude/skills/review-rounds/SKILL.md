@@ -70,7 +70,7 @@ The rule itself is in root `CLAUDE.md`: the independent review covers the FINAL 
 - **A late code change while a docs agent is writing:** send it the new facts with `SendMessage`; do not wait and patch its output.
 - **A plan file is not on a code branch cut from `dev` while the plan's own PR is open.** Keep a copy in the plan's workspace (`.superpowers/sdd/<plan>/<plan>.md`, git-ignored) and give the brief and review-package scripts that path; when a decision changes the plan, correct the copy too.
 - **Constraints every task of a PR shares go in one file in that workspace** (what the PR is, the binding rules, how to run things here), and each dispatch names its path. The dispatch then carries only what is particular to the task.
-- **Never two implementers at once when an e2e run serves the source** (the dawcore Vite examples alias `packages/dawcore/src`; the website aliases the React packages): a source fix under a running Playwright run invalidates its result. One implementer at a time; a reviewer that only reads may run beside one.
+- **Never two implementers at once when an e2e run serves the source** (the dawcore Vite examples alias `packages/dawcore/src`; the website aliases `packages/react/src`): a source fix under a running Playwright run invalidates its result. One implementer at a time; a reviewer that only reads may run beside one.
 - **IDE diagnostics that arrive while a subagent edits are snapshots of a half-done change** (missing exports, private fields). Check with `pnpm --filter <pkg> typecheck` on the committed tree before acting on them.
 
 ## Audits

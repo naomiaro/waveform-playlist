@@ -66,7 +66,7 @@ describe('headingIds (scripts/build/docs-links-check.mjs)', () => {
           '````',
           '## Example',
           '### `addTrack()` is not an undo step unless `{ undoable: true }`',
-          '## A View Built From ui-components',
+          '## A View Built From the ui Entry',
           '## Example',
         ].join('\n')
       );
@@ -75,7 +75,7 @@ describe('headingIds (scripts/build/docs-links-check.mjs)', () => {
         'example',
         'example-1',
         'addtrack-is-not-an-undo-step-unless--undoable-true-',
-        'a-view-built-from-ui-components',
+        'a-view-built-from-the-ui-entry',
         'example-2',
       ]);
     } finally {

@@ -10,10 +10,11 @@ The point of this example is the dependency list. It uses **only**:
 - `react`, `react-dom`, `styled-components`
 
 There is **no `@waveform-playlist/playout` and no `tone`** — the MediaElement
-playback path (`HTMLAudioElement`, no Web Audio graph) needs neither. As of
-v14 those engines are optional peer dependencies, so a MediaElement-only app
-never installs or bundles them. (`@dnd-kit/*` are required peers of `browser`
-for its editing path; they tree-shake out of a MediaElement-only bundle.)
+playback path (`HTMLAudioElement`, no Web Audio graph) needs neither. Those
+engines are optional peer dependencies of `@dawcore/react`, so a
+MediaElement-only app never installs or bundles them. (`@dnd-kit/*` are
+required peers of `@dawcore/react` for its editing path; they tree-shake out of
+a MediaElement-only bundle.)
 
 ## Run it (in this repo)
 

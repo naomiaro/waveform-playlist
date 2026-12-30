@@ -146,7 +146,7 @@ export interface ResolvedViewOptions {
 
 /**
  * INTERNAL: the options a root draws with. Called by the two roots only; what
- * is drawn below a root reads the resolved values from ui-components'
+ * is drawn below a root reads the resolved values from `@dawcore/react/ui`'s
  * `WaveformViewInfoContext`, where the root publishes them once (memoized there),
  * and the untitled word and the empty tracks height from the browser contexts
  * of waveformLayoutContext.ts.

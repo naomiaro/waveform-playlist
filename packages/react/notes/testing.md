@@ -1,12 +1,12 @@
 # Unit tests of this package
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before writing or changing a test in `src/__tests__` (after the skill `unit-testing`).
+Notes of React Package (`@dawcore/react`). Read before writing or changing a test in `src/__tests__` (after the skill `unit-testing`).
 
 ## Unit Tests
 
-**Setup:** `vitest` in devDependencies, `vitest.config.ts` (node environment).
+**Setup:** `vitest` in devDependencies; `vitest.config.ts` has two projects: `jsdom` for the tests under `src/ui`, `src/recording` and `src/spectrogram`, and `node` for every other test (`src/__tests__`, `src/annotations`), where a test that needs a DOM names jsdom itself (`// @vitest-environment jsdom`, first in the file).
 
-**Run:** `cd packages/browser && npx vitest run`
+**Run:** `cd packages/react && npx vitest run`
 
 **Test helper:** `WaveformData.create()` requires JSON with `{ version: 2, channels: 1, sample_rate, samples_per_pixel, bits, length, data }` — omitting `version`/`channels` causes a TypeScript error.
 
@@ -27,7 +27,7 @@ Notes of Browser Package (`@waveform-playlist/browser`). Read before writing or 
 
 - `new KeyboardEvent()` has `target: null` in jsdom — use `Object.defineProperty(event, 'target', { value: document.body })` when calling handlers directly (not via `dispatchEvent`)
 - jsdom doesn't implement `isContentEditable` (returns `undefined` as of jsdom 28). Polyfill with `Object.defineProperty(el, 'isContentEditable', { value: true })` in tests
-- `handleKeyboardEvent` is a pure function in `@waveform-playlist/core`, where the `KeyboardShortcut` type is too; browser re-exports neither. There is no `getShortcutLabel`: the library draws no text for a shortcut. Unit tests import from core directly.
+- `handleKeyboardEvent` is a pure function in `@waveform-playlist/core`, where the `KeyboardShortcut` type is too; this package re-exports neither. There is no `getShortcutLabel`: the library draws no text for a shortcut. Unit tests import from core directly.
 
 ## A Rule About a Playback Call Is Tested Through the Built-In Controls Too
 

@@ -248,8 +248,8 @@ import {
   useDynamicEffects,
   useActiveEffects,
   type UseDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function App() {
   const masterFx = useDynamicEffects();
@@ -349,18 +349,14 @@ If a change cannot be wired (for example an effect whose nodes belong to another
 `useTrackDynamicEffects()` keeps one chain per track id. Pass its `getTrackEffectsFunction` as the `trackEffects` option of `useToneAdapter()` (the `createAdapter` of `WebAudioProvider`), and read one track's chain with `useActiveEffects(getTrackEffects(trackId))`.
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useArrangementTracks,
-} from '@waveform-playlist/browser/web-audio';
+import { WebAudioProvider, Waveform, useArrangementTracks } from '@dawcore/react/web-audio';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useTrackDynamicEffects,
   useActiveEffects,
   type UseTrackDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function App({ arrangement }: { arrangement: Arrangement }) {
   const trackFx = useTrackDynamicEffects();
@@ -418,11 +414,7 @@ function TrackRack({
 To put a track's effects control into that track's panel in the controls column, render it among the children of `<WaveformTrackControls>` and take the track from `useTrack()`. The hook's return value is a stable object, so passing it as a prop does not make the panels render with your component:
 
 ```tsx
-import {
-  WaveformTrackControls,
-  DefaultTrackControls,
-  useTrack,
-} from '@waveform-playlist/browser/web-audio';
+import { WaveformTrackControls, DefaultTrackControls, useTrack } from '@dawcore/react/web-audio';
 
 function TrackEffectsButton({ trackFx }: { trackFx: UseTrackDynamicEffectsReturn }) {
   const { id } = useTrack();
@@ -457,12 +449,12 @@ Pass the offline effects functions to `useExportWav()` or `ExportWavButton`. Bot
 The file runs on after the last clip until the tail of the effects (a reverb, a delay) is quiet, at most 60 s. Pass `duration` to end it at a time of your own. To export every track to a file of its own, export the mix first and pass its `duration` for each track: [One File per Track](../api/hooks.md#one-file-per-track).
 
 ```tsx
-import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';
+import { useTimeline, useMixer } from '@dawcore/react/web-audio';
 import {
   useExportWav,
   type UseDynamicEffectsReturn,
   type UseTrackDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
+} from '@dawcore/react/tone';
 
 // Rendered inside WebAudioProvider. masterFx and trackFx are the
 // objects returned by the single useDynamicEffects() / useTrackDynamicEffects()
@@ -651,10 +643,7 @@ The host owns every connection out of the returned `output` node and disconnects
 ### Add it
 
 ```tsx
-import type {
-  UseDynamicEffectsReturn,
-  UseTrackDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
+import type { UseDynamicEffectsReturn, UseTrackDynamicEffectsReturn } from '@dawcore/react/tone';
 import { registerDemoTremolo, DEMO_TREMOLO } from './demoTremoloEffect';
 
 // Module scope: registered before any component that shows a picker renders.

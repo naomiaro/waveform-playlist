@@ -57,7 +57,7 @@ type Finger = 'pressed' | 'dragging' | 'scrolling';
  * slider.addEventListener('pointerdown', (event) => followSliderTouch(slider, event));
  * ```
  *
- * It listens for one touch only, so there is nothing to detach. ui-components'
+ * It listens for one touch only, so there is nothing to detach. React's
  * `BaseSlider`, and every slider made from it, calls it already.
  */
 export function followSliderTouch(input: HTMLInputElement, press: PointerEvent): void {

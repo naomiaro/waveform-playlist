@@ -1,6 +1,6 @@
 # Effects and WAV export
 
-Notes of Browser Package (`@waveform-playlist/browser`). Read before touching `effects/`, `useDynamicEffects`, `useTrackDynamicEffects`, the effects rack or `useExportWav`.
+Notes of React Package (`@dawcore/react`). Read before touching `effects/`, `useDynamicEffects`, `useTrackDynamicEffects`, the effects rack or `useExportWav`.
 
 ## Audio Effects Architecture
 

@@ -9,8 +9,8 @@ import {
 import { defaultTheme } from '../../ui/index';
 import type { SpectrogramIntegration } from '../../web-audio';
 
-/** The items browser's track menu asks the spectrogram integration for:
- *  ui-components' `TrackMenuItem[]`, named through the type that carries it. */
+/** The items the track menu asks the spectrogram integration for:
+ *  the `ui` entry's `TrackMenuItem[]`, named through the type that carries it. */
 type MenuItems = ReturnType<NonNullable<SpectrogramIntegration['renderMenuItems']>>;
 
 const SectionLabel = styled.div`
@@ -80,7 +80,7 @@ export interface SpectrogramMenuItemsOptions {
 }
 
 /**
- * Returns the track menu items (`TrackMenuItem[]` of ui-components) for the
+ * Returns the track menu items (`TrackMenuItem[]` of `@dawcore/react/ui`) for the
  * spectrogram display mode radios and settings button.
  */
 export function spectrogramMenuItems({

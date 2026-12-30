@@ -1,4 +1,21 @@
-# Browser Package (`@waveform-playlist/browser`)
+# React Package (`@dawcore/react`)
+
+## One package, nine entries
+
+Everything React is this package. An app installs `@dawcore/react` and imports from the entry that exports the name; the decision and its rules are in root `CLAUDE.md`, "One React Package with Entries".
+
+| Entry                                                         | Source                                                                                            | Notes                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `.`, `/web-audio`, `/media-element`, `/tone-adapter`, `/tone` | `src/index.tsx`, `src/web-audio.ts`, `src/media-element.ts`, `src/tone-adapter.ts`, `src/tone.ts` | the topic files below        |
+| `/ui`                                                         | `src/ui/`                                                                                         | `notes/ui-entry.md`          |
+| `/annotations`                                                | `src/annotations/`                                                                                | `notes/annotations-entry.md` |
+| `/recording`                                                  | `src/recording/`                                                                                  | `notes/recording-entry.md`   |
+| `/spectrogram`                                                | `src/spectrogram/`                                                                                | `notes/spectrogram-entry.md` |
+
+- **Build:** `pnpm --filter @dawcore/react build` (typecheck, tsup with `splitting: true` so the entries share chunks, then `scripts/build/entry-engines-check.mjs` over `dist`).
+- **Tests:** `npx vitest run` here runs every test of the package, in two projects (`vitest.config.ts`): `jsdom` for the tests under `src/ui`, `src/recording` and `src/spectrogram`, `node` for the rest (a test there that needs a DOM names its environment in its first line). `npx vitest run --project jsdom src/ui` runs one folder.
+- **Which folder an entry may reach** is `src/__tests__/entryLayers.test.ts`. Before importing across folders, read its table: `ui` imports nothing outside `src/ui`, and no provider file imports from `annotations`, `recording` or `spectrogram`.
+- **Storybook:** `pnpm storybook` from the repository root; the config is `.storybook/`, the stories are in `src/ui/stories/` (outside every typecheck).
 
 ## Notes by topic
 
@@ -134,6 +151,96 @@ Read before changing how a MIDI clip is drawn.
 
 - MIDI Clip Rendering Pipeline
 
+### The `ui` entry: `notes/ui-entry.md`
+
+Read before touching `src/ui`: the theme, the channels and their canvases, virtual scrolling, the track controls, the rulers and grid, the meters.
+
+- Theming System
+- Theme Provider Pattern
+- Track Selection Styling
+- SpectrogramChannel Hook Stability
+- Canvas Drawing Timing (All Channel Components)
+- Device Pixel Ratio and Canvas Sizes
+- Canvas Draw Version Stamping
+- Forced Colours
+- Horizontal Virtual Scrolling
+- Bar Width Peak Aggregation (Channel.tsx)
+- Line Through the Samples (Channel.tsx)
+- Rounded Bars (Channel.tsx)
+- PianoRollChannel (MIDI Visualization)
+- Controls Outside Scroll Container
+- Deferred Viewport Store Notifications (React 19 Compatibility)
+- will-change CSS Budget (Firefox)
+- TrackMenu Portal Positioning
+- FileDropZone Hidden Input Pattern
+- Important Patterns (UI-Specific)
+- Timescale and Grid (Time and Beats Rulers)
+- Clip Draggable Data Shape
+- SegmentedVUMeter Color Stops
+- SegmentedVUMeter Live Source
+- SegmentedVUMeter Theming
+- PlayheadProps
+- Error Boundary
+- Clip-Gain Waveform Scaling
+- Small Component Rules
+
+### The `annotations` entry: `notes/annotations-entry.md`
+
+Read before touching `src/annotations`, with `notes/annotations.md` for what the view does with it.
+
+- Integration Context Pattern
+- Annotation Provider Pattern
+
+### The `recording` entry: `notes/recording-entry.md`
+
+Read before touching `src/recording`: the hooks, the worklets they load, microphones and takes.
+
+- Architecture
+- Utility Functions Live in Core
+- MediaStreamSource Per Hook (Firefox Compatibility)
+- Debugging AudioWorklets
+- AudioWorklet Module Loading
+- Recording-Optimized Audio Constraints
+- VU Meter Level Monitoring
+- AudioWorklet Buffer Boundary Handling
+- Multi-Channel Recording Pipeline
+- Mic Channel Auto-Detection
+- MediaStreamAudioSourceNode.channelCount Is Misleading
+- Levels and Progress Are Sources, Not State
+- Shared Duration Loop (useRecording)
+- No UI Component Exports
+- Peak Value Clamping
+- Overdub Recording & Latency Compensation
+- A Take Belongs to the Track It Was Started On
+- Errors Are Announced by the Editor That Plays the Arrangement
+- Worklet Modules on a Shared Context
+- Peak Reset on Device Switch
+- Device Hot-Plug Detection
+- Stop Must Await Done Acknowledgment
+- Unmount Detaches the Worklet Handler
+- A Take That Ends Without `stopRecording()` Is Kept
+- An Open Microphone Is `stream !== null`
+- The Selected Microphone Is Read from the Stream
+- Hook Test Setup
+- Drain Event-Loop Queue After Stop Ack
+- Freeze Duration rAF at Top of `stopRecording`
+
+### The `spectrogram` entry: `notes/spectrogram-entry.md`
+
+Read before touching `src/spectrogram` or `ui`'s `SpectrogramChannel`.
+
+- Integration Context Pattern
+- Single-Call Canvas Registration
+- SpectrogramChannel Index vs ChannelIndex
+- Provider Owns the Worker Pool
+- Worker Pool Architecture (in `@dawcore/spectrogram`)
+- Overscan Buffer (1.5x Viewport)
+- Three-Tier Rendering Pipeline (React Provider)
+- A Replaced Pass Hands Its Unfinished Clips On
+- The Device Pixel Ratio Comes From the App Provider
+- Controls Outside Scroll Container
+- Settings Modal Form Is a Draft
+
 ### Unit tests of this package: `notes/testing.md`
 
 Read before writing or changing a test in `src/__tests__` (after the skill `unit-testing`).
@@ -240,7 +347,7 @@ Derived during render and never written back (`providerInternals/useArrangementV
 
 ### `/tone` subpath (Tone batteries-included surface)
 
-All Tone-coupled exports live at `@waveform-playlist/browser/tone` (`src/tone.ts`):
+All Tone-coupled exports live at `@dawcore/react/tone` (`src/tone.ts`):
 
 - the effects hooks (`useDynamicEffects`, `useTrackDynamicEffects`, `useActiveEffects`) and the factory/definitions;
 - the WAM pieces (`WamEffectGui`, `loadWamModule`, `createWamEffectInstance`);
@@ -274,12 +381,12 @@ Uses tsup (same as all other packages). tsup auto-externalizes `dependencies` an
 - `useZoomControls` - Owns the zoom (samplesPerPixel; steps through the zoom levels itself; canZoomIn/Out computed from its place in the levels) (internal, like the three above: consumers read `useZoom()`)
 - `useMasterVolume` - Owns the master volume and hands it to the engine there is (internal: consumers use `useMixer().masterVolume`, `useEditorControls().setMasterVolume`)
 - `useCreateArrangement`, `useArrangementTracks`, `useArrangementSources` - Over an engine `Arrangement` (`src/hooks/useCreate*.ts`, `useArrangement*.ts`; the `/web-audio` entry). `useCreateArrangement` reads `init` and `options` once and an initializer that throws goes to the render's error boundary; the other two are `useSyncExternalStore` over `arrangement.subscribe` and `arrangement.sources` (`arrangementHooks.test.tsx`). `WebAudioProvider` takes the arrangement as its `arrangement` prop, and `useArrangement()` returns it below the provider: see "The Provider Plays an Arrangement".
-- `ClipPeaks.isPlaceholder` (required) marks the record of a clip that is still loading, built by the internal `placeholderPeaks` (`src/utils/placeholderPeaks.ts`, not exported from the entry); `ui-components`' `Clip` draws it without drag and trim handles. `WebAudioProvider` puts such a record in a track's row of `peaksDataArray` for each clip still loading that has usable `waveformData` or a `duration` (`deriveRows` in `providerInternals/useArrangementView.ts`); records of loaded clips (`derivePeaks.ts`) and every record of `MediaElementProvider` have it `false`, and `sameClipPeaks` compares it.
+- `ClipPeaks.isPlaceholder` (required) marks the record of a clip that is still loading, built by the internal `placeholderPeaks` (`src/utils/placeholderPeaks.ts`, not exported from the entry); the `ui` entry's `Clip` draws it without drag and trim handles. `WebAudioProvider` puts such a record in a track's row of `peaksDataArray` for each clip still loading that has usable `waveformData` or a `duration` (`deriveRows` in `providerInternals/useArrangementView.ts`); records of loaded clips (`derivePeaks.ts`) and every record of `MediaElementProvider` have it `false`, and `sameClipPeaks` compares it.
 - `useTimeFormat`, etc.
 
 **Location:** `src/hooks/`
 
-## Important Patterns (Browser-Specific)
+## Important Patterns (Provider-Specific)
 
 - **Context Value Memoization** - All context value objects in providers must be wrapped with `useMemo`. Extract inline callbacks into `useCallback` first to avoid dependency churn. A `useMemo` holds only while EVERY dependency keeps its identity, and one unstable entry among ~40 fails silently (a non-memoized `formatTime` from a helper hook rebuilds `controlsValue` on every provider render). Three rules: (1) object props that consumers write inline (`controls`, `theme`) go through `useShallowStable` before being used as a dependency, and defaults are module constants, never inline literals in the destructuring; (2) callbacks in a context value must not depend on state they only read or update — use functional `setState((prev) => …)` and refs, which also avoids dropped updates when two setters run in one batch; (3) any new field in a context value needs a case in `__tests__/contextValueStability.test.tsx`, which asserts the identities directly. Nothing derived from state belongs in the controls value, only actions, refs and sources: not `duration`, and not a `formatTime` rebuilt per time format (the tests pin it per trigger, not as a whole).
 - **Fetch Cleanup with AbortController** - No hook of this package fetches audio: the arrangement loads the sources its clips name through core's `createSourceLoader`, which makes one `AbortController` per load and hands the load its signal, and the provider's part is the cleanup of its decode-context effect, which detaches the context and so aborts the loads in flight. For any other fetch in a `useEffect`, abort in the cleanup; for per-item abort use `Map<id, AbortController>` instead of `Set<AbortController>`.

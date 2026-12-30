@@ -484,7 +484,7 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     getScrollContainers,
   });
   // Live track-reorder drag preview (view-level only; see the "Track
-  // Reordering" section of packages/browser/notes/track-controls-and-reorder.md).
+  // Reordering" section of packages/react/notes/track-controls-and-reorder.md).
   // Set by ClipInteractionProvider's onDragOver, cleared on drag end/cancel.
   // The committed order is untouched until drop.
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);
