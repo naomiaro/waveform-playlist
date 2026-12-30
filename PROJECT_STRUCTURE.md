@@ -145,7 +145,7 @@ waveform-playlist/
   - `exportLength.ts` — how long both editors' exports are: the content, and with effects on until their tail is quiet (`exportEndFrame`, `cutExport`), or the caller's `duration` (`exportDuration`)
   - `drawnSizes.ts` — the sizes both editors draw with and their defaults (`DEFAULT_WAVE_HEIGHT` 100, `DEFAULT_CLIP_HEADER_HEIGHT` 24, `DEFAULT_BAR_WIDTH` 1, `DEFAULT_BAR_GAP` 0, `DEFAULT_ANNOTATION_LANE_HEIGHT` 32, `DEFAULT_TIMESCALE_HEIGHT` 30, `DEFAULT_EMPTY_TRACKS_HEIGHT` 200, `DEFAULT_PLAYHEAD_WIDTH` 1, `MAX_PIXELS`) and the rules for what can be drawn (`drawnPixels`, `isValidBarWidth`, `isValidBarGap`, and `WHOLE_PIXELS_RULE`, `WHOLE_PIXELS_OR_ZERO_RULE`, `POSITIVE_RULE`, `BAR_WIDTH_RULE`, `BAR_GAP_RULE`, `PLAYBACK_RATE_RULE` for `numberUnder`): React's `useResolvedViewOptions` and `<WaveformAnnotationBoxes>`, dawcore's waveform number specs and lane height; the timescale height is read by React's `<WaveformTimescale>` and `WaveformViewInfoContext`, dawcore's ruler band and `<daw-ruler>`; the empty tracks height by React's `<WaveformViewOptions emptyTracksHeight>` and dawcore's scroll-area `min-height` fallback
   - `playheadLook.ts` — how both editors draw the playhead line: its black or white edge (`playheadEdgeColor`, `playheadEdgeCss`, `PLAYHEAD_EDGE_WIDTH`) and its place and width in whole device pixels (`snapToDevicePixel`, `snapWidthToDevicePixel`)
-  - `focusRing.ts` — the focus ring of both editors: its width (`FOCUS_RING_WIDTH`) and the ring drawn over a clip, an annotation box and the scroll area (`edgedFocusRingCss`)
+  - `focusRing.ts` — the focus ring of both editors: its width (`FOCUS_RING_WIDTH`) and the ring drawn over a clip, an annotation box and the scroll area (`edgedFocusRingCss`), and how far a focused clip's name moves off it (`FOCUSED_CLIP_NAME_SHIFT`)
   - `trackButtonLook.ts` — how both editors dim an unavailable control, where its focus ring sits, and its smallest size
   - `followPlayhead.ts` — automatic scroll: `centrePlayhead` keeps the playhead still in the middle, and shifts the content by the part of a pixel the browser does not keep of the scroll position; `endCentring` takes the shift back
   - `htmlNumbers.ts` — how both editors read a number given as text: HTML's parsers (lenient and strict) and `numberUnder(given, rule)`; dawcore's number attributes and React's size options read through it
@@ -1786,12 +1786,14 @@ See `website/src/components/examples/` for complete examples covering minimal se
 
 ### Data Attributes
 
-| Attribute               | Purpose                   |
-| ----------------------- | ------------------------- |
-| `data-clip-id`          | Draggable clip headers    |
-| `data-boundary-edge`    | Trim handles (left/right) |
-| `data-clip-container`   | Clip wrapper              |
-| `data-scroll-container` | Playhead click target     |
+| Attribute               | Purpose                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `data-clip-id`          | Draggable clip headers                                                       |
+| `data-boundary-edge`    | Trim handles (left/right)                                                    |
+| `data-clip-container`   | Clip wrapper                                                                 |
+| `data-scroll-container` | Playhead click target                                                        |
+| `data-focus-ring`       | An element that is the focus ring of the scroll area or of an annotation box |
+| `data-clip-name`        | The name in a clip's header                                                  |
 
 ### pointer-events Architecture
 

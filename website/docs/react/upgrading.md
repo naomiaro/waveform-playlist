@@ -2074,14 +2074,14 @@ splitClipAt(clip.id, 2);
 
 **Packages:** `@waveform-playlist/browser`, `ui-components`.
 
-Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A focused area has a ring in the theme's `textColor`.
+Each view's scroll area (the element with `data-scroll-container`, in `<Waveform />`, `<WaveformEditor />`, `<MediaElementWaveform />` and a hand-built `WaveformFrame`) is now `role="region"`, named by the new `<WaveformViewOptions timelineLabel>` (`WaveformFrame`'s `timelineLabel` prop; `Timeline` when it is not given, empty or blank). It has `tabindex="0"` while its content is wider than it, and `tabindex="-1"` while everything fits. Tab reaches it in every browser; the arrow keys scroll it, checked in Chromium and Firefox. In Chromium (on a view whose timeline holds focusable content, such as clips or annotation boxes) and in WebKit (in our runs) it is one more Tab stop, before that content; Firefox already stopped on an overflowing area. A focused area has a ring in the theme's `textColor`. The area is one level deeper: a parent of its own holds it and its ring, so find it by `[data-scroll-container]`, not as a child of `[data-waveform-state]` or beside the controls.
 
 A region is a landmark: on a page with several views, each needs its own name, or a screen reader's list of landmarks shows several `Timeline` regions (axe reports `landmark-unique`).
 
-**Find:** pages with more than one view, and tests that count Tab stops or read the landmarks:
+**Find:** pages with more than one view, tests that count Tab stops or read the landmarks, and selectors of the scroll area:
 
 ```bash
-grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|WaveformRoot|MediaElementWaveformRoot)([ />]|$)|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
+grep -rnE "<(Waveform|WaveformEditor|MediaElementWaveform|WaveformFrame|WaveformRoot|MediaElementWaveformRoot)([ />]|$)|getByRole\(['\"]region|keyboard\.press\(['\"](Shift\+)?Tab|\.tab\(\)|data-scroll-container" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --exclude-dir=node_modules .
 ```
 
 **Replace with:** a `<WaveformViewOptions timelineLabel>` around each view of such a page, and, in tests that run in Chromium (on a view whose timeline holds focusable content) or in WebKit, one more Tab stop in the counts.

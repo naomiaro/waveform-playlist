@@ -686,8 +686,9 @@ div[class*='announcementBar'] code {
 }
 
 /* Radix Themes draws its controls' rings in this colour, a light blue that is
-   under 3:1 on the light page. */
-.radix-themes {
+   under 3:1 on the light page. The class is written twice since Radix's own
+   rule, of one class, comes later in the sheet. */
+.radix-themes.radix-themes {
   --focus-8: var(--ifm-color-content);
 }
 .radix-themes .rt-BaseButton:focus-visible {

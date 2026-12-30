@@ -1098,6 +1098,10 @@ describe('the mark of the selected clip', () => {
     const insets = [...ring.matchAll(/inset: (\d+)px min\(\1px, 50% - [34]px\);/g)];
     // The track's line and the mark: 2 + 2, and 2 + 5 in forced colours.
     expect(insets.slice(0, 2).map((each) => each[1])).toEqual(['4', '7']);
+    // The name moves off it.
+    expect(css).toMatch(
+      /\.clip-container:focus-visible \.clip-header span \{\s*transform: translateY\(4px\);/
+    );
   });
 
   it('leaves presses on the body of a clip to the timeline', () => {

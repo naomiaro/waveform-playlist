@@ -18,9 +18,9 @@ const RING_EDGE_WIDTH = 1;
  * How far, in CSS pixels, the name in a clip's header moves down while the
  * clip's focus ring is drawn, which would cover the top of its letters.
  */
-export const FOCUSED_CLIP_NAME_SHIFT = 3;
+export const FOCUSED_CLIP_NAME_SHIFT = 4;
 
-/** `ringWidth`: of one side of the ring, its edge included. */
+/** `ringWidth`: of one side of the ring with its outer edge, where it has one. */
 const insetOf = (px: number, ringWidth: number) =>
   `inset: ${px}px min(${px}px, 50% - ${ringWidth}px);`;
 

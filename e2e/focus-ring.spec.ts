@@ -16,8 +16,8 @@
  * the ring when its colour is at least 3:1 (WCAG 1.4.11) against the same
  * pixel without the ring: what is next to the ring. A focus style that is not
  * a ring (an input's border colour) is in both shots and counts for nothing.
- * The test asks for at least three quarters of the control's perimeter in
- * such pixels: the corners are rounded. The old faint rings give none.
+ * The test asks for one and a half such pixels for each pixel of the control's
+ * perimeter (the ring is 3 px wide). The old faint rings give none.
  *
  * An unavailable button (`aria-disabled`) keeps focus, so its ring is
  * measured too: the button dims its content, not itself, since an opacity
@@ -38,7 +38,7 @@ const PAD = 10;
 /** A window that shows a whole timeline: what is off the screen is in no screenshot. */
 const TALL = { width: 1280, height: 1600 };
 
-/** Share of the control's perimeter that the ring's pixels must reach. */
+/** Ring pixels asked for each pixel of the control's perimeter. The ring is 3 px wide. */
 const MIN_RING_SHARE = 1.5;
 /** The same for a clip or a box narrower than its ring, which has room for part of it. */
 const MIN_NARROW_RING_SHARE = 0.75;
@@ -420,6 +420,24 @@ async function openDawcore(
   await page.goto(`${DAWCORE_BASE}/${file}`);
   await expect(page.locator('daw-stop-button').first()).toBeVisible({ timeout: 60_000 });
 }
+
+test(
+  "the custom controls page's Radix controls ring in the text colour",
+  TAGS,
+  async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await openPage(page, baseURL, 'flexible-api', 'light', false);
+    const [ring, text] = await page
+      .locator('.radix-themes')
+      .first()
+      .evaluate((el) => {
+        const style = getComputedStyle(el);
+        return ['--focus-8', '--ifm-color-content'].map((name) => style.getPropertyValue(name));
+      });
+    expect(text).not.toBe('');
+    expect(ring).toBe(text);
+  }
+);
 
 test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
   for (const scheme of SCHEMES) {

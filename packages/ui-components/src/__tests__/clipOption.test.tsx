@@ -7,6 +7,7 @@ import './jsdom-polyfills'; // must be first
 import React from 'react';
 import { render, cleanup, fireEvent } from '@testing-library/react';
 import { describe, it, expect, afterEach } from 'vitest';
+import { FOCUSED_CLIP_NAME_SHIFT } from '@waveform-playlist/core';
 import { DragDropProvider } from '@dnd-kit/react';
 import { ThemeProvider } from 'styled-components';
 import { Clip, type ClipProps } from '../components/Clip';
@@ -134,5 +135,20 @@ describe('the focus ring of a clip', () => {
       ['4', '4'],
       ['7', '3'],
     ]);
+  });
+
+  it("moves the clip's name off the ring", () => {
+    const { box } = mount({ ...OPTION, isSelected: true, tabIndex: 0 });
+    const name = box.querySelector('[data-clip-name]') as HTMLElement;
+    expect(name.textContent).toBe('Kick');
+    // Read from the rules: jsdom does not apply this one.
+    const css = [...document.querySelectorAll('style')]
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    expect(css).toMatch(
+      new RegExp(
+        String.raw`:focus-visible \[data-clip-name\]\s*\{\s*transform:\s*translateY\(${FOCUSED_CLIP_NAME_SHIFT}px\)`
+      )
+    );
   });
 });

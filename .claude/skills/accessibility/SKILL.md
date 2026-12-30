@@ -189,6 +189,12 @@ The table has one row per line below. A line that does not apply says why.
   the engines paint different ones: a ring that passes in Chromium can be under
   2:1 in WebKit. `e2e/focus-ring.spec.ts` runs in Chromium, so it also refuses
   an `auto` outline on a control.
+- **"No ring in Safari or Firefox" can be the way the focus got there.** After a
+  click on a button and then any key, Chromium matches `:focus-visible` and
+  Firefox does not (run in Playwright's engines); WebKit gives a clicked button
+  no focus at all. Tab passes over buttons in Safari unless "Press Tab to
+  highlight each item on a webpage" is on: Option+Tab reaches them. Ask which
+  keys were pressed and which address was open, before reading the CSS.
 - **A hover never lowers the control's `opacity`.** An opacity on the
   element fades its outline too, so a focused control under the pointer (a
   hover at 0.8) loses its ring. Change the colour or the fill instead

@@ -61,8 +61,9 @@ export const BaseSelect = styled.select`
      would be gone: the select opts out and draws itself, its arrow and its
      options in system colours, an outline in core's focus-ring colour on
      keyboard focus (the opt-out would keep the theme's ring), and GrayText
-     when disabled, as a native control does. All !important: after the opt-out an app's own rule would show, and its
-     'background' would take the arrow away. */
+     when disabled, as a native control does. All !important: after the
+     opt-out an app's own rule would show, and its 'background' would take the
+     arrow away. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none !important;
     color: CanvasText !important;
