@@ -55,7 +55,7 @@ npm uninstall @waveform-playlist/browser @waveform-playlist/ui-components @wavef
 npm install @dawcore/react
 ```
 
-An app that lists `@dawcore/wam`, `@dawcore/midi`, `@dawcore/spectrogram`, `@dawcore/transport` or `@dawcore/components` names it in the same install, with `@latest`: `npm install @dawcore/react @dawcore/wam@latest`. `@dawcore/react` needs `@dawcore/wam` 0.0.8, so beside 0.0.7 its install fails (`ERESOLVE`), and the name without `@latest` keeps 0.0.7; the older version of one of the other four installs and keeps core 15.0.0 beside 15.0.1, in several copies. An exact version of `playout` or `media-element-playout` in `package.json` fails the install as `@dawcore/wam` 0.0.7 does: raise it to 15.0.1 first.
+An app that lists `@dawcore/wam`, `@dawcore/midi`, `@dawcore/spectrogram`, `@dawcore/transport` or `@dawcore/components` names it in the same install, with `@latest`: `npm install @dawcore/react @dawcore/wam@latest`. `@dawcore/react` needs `@dawcore/wam` 0.0.8, so beside 0.0.7 its install fails (`ERESOLVE`), and the name without `@latest` keeps 0.0.7; the older version of one of the other four installs and keeps core 15.0.0 beside 15.0.1, in several copies. An exact version of `playout` or `media-element-playout` in `package.json` fails the install as `@dawcore/wam` 0.0.7 does: raise it to 15.0.1 first. An exact version of another `@waveform-playlist/*` package installs and keeps its old version beside the new one: raise it too.
 
 ```tsx
 // Before
