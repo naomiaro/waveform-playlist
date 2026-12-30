@@ -914,7 +914,7 @@ A take recorded over the middle of a clip splits the clip in two. With core 15.0
 
 **Find:** tests that record over a clip with fades and read the pieces' `fadeIn` and `fadeOut` from `editor.tracks` or the arrangement.
 
-**Replace with:** nothing to change in a page.
+**Replace with:** nothing to change in a page; a test that expected a fade on an edge beside the take expects none.
 
 ### From 0.0.40 to 0.0.41
 

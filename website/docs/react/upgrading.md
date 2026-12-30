@@ -156,7 +156,7 @@ grep -rnE "[Ii]nstall @(waveform-playlist|dawcore/react)/(annotations|spectrogra
 
 ## A take that splits a clip leaves the clip's fades on its outer edges
 
-**Packages:** `@waveform-playlist/core` (15.0.1), whose `withTake` the recording hooks of `@dawcore/react/recording` place a take with.
+**Packages:** `@waveform-playlist/core` (15.0.1), whose `withTake` places a take for `useIntegratedRecording` of `@dawcore/react/recording`.
 
 A take recorded over the middle of a clip splits the clip in two. In v19 each piece carried both of the clip's fades, so the two edges beside the take faded too. Now the first piece keeps the fade-in and the second the fade-out, as a split in the editor leaves them. A clip that a take only shortens keeps both fades, as it did.
 
@@ -171,6 +171,7 @@ The same holds for core's `carveClipRange` and `carveTrackClipRange`, which do t
 
 ```bash
 grep -rnE "carve(Track)?ClipRange|withTake" src
+grep -rlE --null "useIntegratedRecording" src | xargs -0 -r grep -nHE "fade(In|Out)"
 ```
 
 **Replace with:** nothing to change in an app; a test that expected a fade on an edge beside the take expects none.
