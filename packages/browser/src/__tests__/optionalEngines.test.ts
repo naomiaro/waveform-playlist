@@ -33,9 +33,12 @@ describe('optional playout engines (#510)', () => {
     }
   });
 
-  it('uses workspace:^ ranges for the sibling engine peers', () => {
+  // The last version of this package keeps the floor its v19 version had on each
+  // peer: a `workspace:^` peer is published as a caret on the peer's new version,
+  // which an app that pins the peer at 15.0.0 does not meet.
+  it('admits the sibling engine peers from 15.0.0 on', () => {
     const peers = pkg.peerDependencies ?? {};
-    expect(peers['@waveform-playlist/playout']).toBe('workspace:^');
-    expect(peers['@waveform-playlist/media-element-playout']).toBe('workspace:^');
+    expect(peers['@waveform-playlist/playout']).toBe('>=15.0.0 <16.0.0-0');
+    expect(peers['@waveform-playlist/media-element-playout']).toBe('>=15.0.0 <16.0.0-0');
   });
 });

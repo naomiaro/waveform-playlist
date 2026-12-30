@@ -271,7 +271,7 @@ importers:
         specifier: ^0.5.0
         version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
       '@waveform-playlist/annotations':
-        specifier: workspace:^
+        specifier: '>=16.0.0 <17.0.0-0'
         version: link:../annotations
       '@waveform-playlist/core':
         specifier: workspace:*
@@ -280,7 +280,7 @@ importers:
         specifier: workspace:*
         version: link:../engine
       '@waveform-playlist/recording':
-        specifier: workspace:^
+        specifier: '>=16.0.0 <17.0.0-0'
         version: link:../recording
       '@waveform-playlist/ui-components':
         specifier: workspace:*

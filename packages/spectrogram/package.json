@@ -63,7 +63,7 @@
   "peerDependencies": {
     "@dnd-kit/dom": "^0.5.0",
     "@dnd-kit/react": "^0.5.0",
-    "@waveform-playlist/browser": "workspace:^",
+    "@waveform-playlist/browser": ">=19.0.0 <20.0.0-0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "styled-components": "^6.0.0"
