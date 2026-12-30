@@ -104,7 +104,7 @@ adapter.transport.setCountIn(true);
 
 ### Tone.js (effects, MIDI synths)
 
-Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter, and Tone's own Transport runs at them: [your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips). **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
+Uses Tone.js for audio processing. Plays several tempos and ramps, as the native adapter, and Tone's own Transport runs at them: [your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips). **Required for MIDI playback** — the native adapter has no MIDI synth, so MIDI clips render as piano-roll but play silently on it.
 
 ```bash
 npm install @waveform-playlist/playout tone
@@ -1191,7 +1191,7 @@ editor.arrangement.updateTrack(trackId, (t) => ({
 
 ### Install `@waveform-playlist/core` 15
 
-`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0-next.62 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
+`@dawcore/components` now needs `@waveform-playlist/core` 15 (its peer range is `>=15.0.0 <16.0.0-0`; it admitted core 14.0). Its modules import names that core 14 does not have, so the editor does not load with core 14.
 
 **Find:**
 
@@ -1231,7 +1231,7 @@ label.textContent = trackId.slice(-8);
 
 ### Install `@dawcore/transport` 0.0.18, or `@waveform-playlist/playout` 15 for the Tone.js adapter
 
-`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18-next.57 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. The range starts at the first transport that is told its tempos, time signatures and clips in beats; the first such playout is 15.0.0-next.59. The `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)) are in the transport from 0.0.18-next.27 and in playout from 15.0.0-next.26; an earlier one ignores them.
+`@dawcore/components` now needs `@dawcore/transport` 0.0.18 (its peer range is `>=0.0.18 <0.0.19-0`; it admitted 0.0.16 and 0.0.17). A transport pins the core it was built with, and the native adapter plays a clip's fades with that core: 0.0.17 and earlier pin core 14 or earlier and play a fade with no type linear, while the editor's `exportAudio()` (core 15) renders it logarithmic (the entry above). A page on the Tone.js adapter (`createToneAdapter()` from `@waveform-playlist/playout`) needs playout 15 for the same reason: playout 14 pins core 14. Transport 0.0.18 and playout 15 are also the first that are told their tempos, time signatures and clips in beats, and the first with the `outputLatency` and `roundTripLatency` options ([Recording latency](#recording-latency)); an earlier one ignores them.
 
 **Find:**
 
@@ -1263,7 +1263,7 @@ grep -rnE --exclude-dir=node_modules "removeTrack\(|daw-track-remove|\.focus\(" 
 
 ### Install `@waveform-playlist/engine` 16
 
-`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0-next.31 <17.0.0-0`, and engine 15 is outside it. The engines in it count the song in beats (`startBeat`, `setMusicalTime` with beats). The editor imports `songTempoOf`, `midiClipAt`, `timesAfterMove`, `timesAfterTrim` and `playStateChanged` from it. The engine also tells the editor how its cursor and its selection move with a tempo (`followTempo`). Its arrangement also owns the tempos and time signatures (`musicalTime`), which the editor draws and snaps with. That engine also has `isClipInPlace`, by which the editor decides whether a held clip is still where it was, edits a clip by a key or a button (`createClipEditing`, `clipRows`, `clipFacts`), says which tracks a change took away (`removedTrackIds`), by which the editor clears its selected track, and has `takeSkip`. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
+`@dawcore/components` calls the engine's clip methods by clip id (`removeClip(clipId, options)`, `moveClip(clipId, delta)`, `trimClip`, `splitClip`, `getClipBounds`, `constrainTrimDelta`), which engine 15 does not have: its peer range is `>=16.0.0 <17.0.0-0`, and engine 15 is outside it. The editor also imports names that engine 15 does not have, so it does not load with engine 15. A page that calls these methods on `editor.arrangement` or `editor.engine` drops the track id too (the engine's upgrade entry is in the [React upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#the-clip-methods-take-a-clip-id-and-no-track-id)).
 
 **Find:**
 
@@ -1461,7 +1461,7 @@ adapter.roundTripLatency = 0.023;
 await editor.startRecording(stream, { overdub: true });
 ```
 
-- Given as an option when the adapter is made, it needs `@dawcore/transport` 0.0.18-next.27 or `@waveform-playlist/playout` 15.0.0-next.26, or later: an earlier adapter ignores the option.
+- Given as an option when the adapter is made, it needs `@dawcore/transport` 0.0.18 or `@waveform-playlist/playout` 15, or later: an earlier adapter ignores the option.
 - On the Tone.js adapter, subtract 0.1 from a value that had its look-ahead counted in: a `latencyOffset` of 0.15 is a `roundTripLatency` of 0.05.
 - `latencyOffset: 0` (compensation off) is `roundTripLatency = 0` on a `NativePlayoutAdapter`. On the Tone.js adapter a take still skips the look-ahead. The skipped start stays in the clip's audio, before its `offset`, and in the `audioBuffer` of `daw-recording-complete`.
 - A take without playback skips nothing. A `latencyOffset` was cut from it too.
@@ -1498,7 +1498,7 @@ grep -rnE --exclude-dir=node_modules "setCountIn|setRecording\(|daw-recording-(c
 
 ### On the Tone.js adapter, the playhead and the takes allow for the latency of the audio output
 
-Tone.js's default audio context does not report how late the output is heard, so the playhead ran ahead of the sound by that much. The adapter reads the browser's value from `@waveform-playlist/playout` 15.0.0-next.26 on, as `NativePlayoutAdapter` always could.
+Tone.js's default audio context does not report how late the output is heard, so the playhead ran ahead of the sound by that much. The adapter reads the browser's value from `@waveform-playlist/playout` 15 on, as `NativePlayoutAdapter` always could.
 
 **Find:** corrections of your own, which are counted twice now:
 
@@ -2479,7 +2479,7 @@ grep -rnE "daw-annotation|playActive" src
 - **`adapter.transport.setTempo()`, `removeTempo()`, `clearTempos()`, `setMeter()`, `removeMeter()` and `clearMeters()` throw** while the editor plays the adapter. Before, the transport played the clips at their new places while the editor drew them at the old ones.
 - **What the page set on an adapter before the editor took it is replaced,** with a warning when it differs: `new NativePlayoutAdapter(audioContext, { tempo: 100 })` plays at the arrangement's tempo, 120 when it has none. Before, an editor without a `bpm` set 120 on the adapter, and one with it the `bpm`.
 - **The Tone.js adapter plays several tempos and ramps.** Before, a tempo at a tick threw.
-- **On the Tone.js adapter, `Tone.getTransport()` runs at the arrangement's tempos and first time signature,** so what the page schedules on it in beats is on the beats of the clips. Before, it stayed at 120 bpm. A `bpm` the page writes there is put back, with a warning, and so is a place it moves the Transport to, or a loop it turns on there, during a play; `createToneAdapter({ ppqn: 960 })` sets its `PPQ` too, when nothing is on it yet ([Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips)).
+- **On the Tone.js adapter, `Tone.getTransport()` runs at the arrangement's tempos and first time signature,** so what the page schedules on it in beats is on the beats of the clips. Before, it stayed at 120 bpm. A `bpm` the page writes there is put back, with a warning, and so is a place it moves the Transport to, or a loop it turns on there, during a play; `createToneAdapter({ ppqn: 960 })` sets its `PPQ` too, when nothing is on it yet ([Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips)).
 - **On the Tone.js adapter, a play with an end is heard to its end.** It stopped up to 0.1 s early.
 - **An editor that is inserted again, also with a new adapter, has every tempo and time signature it had.** Before, the new adapter had only the editor's `bpm`, and 4/4.
 - **`bpm` is the tempo of the arrangement the editor plays,** and the editor keeps none of its own. Setting it, with or without an adapter, sets the tempo of the arrangement there is, and moves the clips placed by beats to their beats at it, those whose audio is still loading too. An arrangement you hand in (`editor.arrangement = …`) keeps its own tempo, or plays at 120 when it has none, also with a `bpm` attribute on the editor: one made at 140 bpm in `<daw-editor bpm="100">` plays and is drawn at 140. Before, it was drawn at 140 and the native adapter played it at 100. To play it at another tempo, set `editor.bpm` after handing it in. Of values set before `<daw-editor>` is defined, the arrangement keeps its own whatever the order: set `editor.bpm` once the element is defined.
@@ -2695,7 +2695,7 @@ grep -rnw TempoInterpolation src
 
 ### An undo after a `bpm` change brings clips back to their beats
 
-An undo, a redo or an aborted transaction puts each clip that is placed by beats (`timebase`, above) on the beat it had, at the `bpm` there is: such a clip moved away from 2 s at 120 bpm and undone at 140 bpm is at about 1.71 s. Before, it was drawn at 2 s, and the native adapter played it at 1.71 s. The React editor does the same. It needs `@waveform-playlist/engine` 16.0.0-next.8 or later.
+An undo, a redo or an aborted transaction puts each clip that is placed by beats (`timebase`, above) on the beat it had, at the `bpm` there is: such a clip moved away from 2 s at 120 bpm and undone at 140 bpm is at about 1.71 s. Before, it was drawn at 2 s, and the native adapter played it at 1.71 s. The React editor does the same.
 
 **Find:**
 
@@ -2709,7 +2709,7 @@ grep -rnwE "undo|redo|abortTransaction" src
 
 A loop set on the engine (`editor.engine.setLoopRegion(2, 2.6)`) moves with its beats when `editor.bpm` or the `bpm` attribute changes: from 2 to 2.6 s at 120 bpm to about 1.71 to 2.23 s at 140 bpm. `editor.engine.getState()` reports the new times, and both adapters play them. Before, the engine kept 2 to 2.6 s; the Tone.js adapter played those, and the native one played the new times until the next Play, which went back to the old ones. The React editor does the same. A tempo cannot be set on the adapter's own `transport` while the editor plays it: `transport.setTempo()` throws.
 
-A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play. The next play that has no end and starts before the loop's end loops. Both need `@waveform-playlist/engine` 16.0.0-next.8 or later.
+A loop that is set or switched on while a play with an end runs (a selection, an annotation) no longer loops that play. The next play that has no end and starts before the loop's end loops.
 
 **Find:**
 
@@ -2744,7 +2744,7 @@ With `transport.setCountInMode('always')`, a `seekTo()`, a click on the timeline
 
 `splitAtPlayhead()` leaves playback alone: the split track goes on with its two clips, and the end of a bounded play stays. Before, a split took that end away.
 
-It needs `@waveform-playlist/engine` 16.0.0-next.6 or later and `@dawcore/transport` 0.0.18-next.25 or later. With the Tone.js adapter, install `@waveform-playlist/playout` 15.0.0-next.24 or later: an earlier one is stopped and started again, with a gap. **An adapter of your own** gets the optional `setPlayEnd(endTime?)`, which moves the end of the running play or takes it away. Without it the engine stops the adapter and plays it again from the position that is heard, after a seek, a new selection and a moved end: a gap, and for an adapter with a count-in, the count-in.
+With the Tone.js adapter, install `@waveform-playlist/playout` 15 or later: an earlier one is stopped and started again, with a gap. **An adapter of your own** gets the optional `setPlayEnd(endTime?)`, which moves the end of the running play or takes it away. Without it the engine stops the adapter and plays it again from the position that is heard, after a seek, a new selection and a moved end: a gap, and for an adapter with a count-in, the count-in.
 
 **Find:** a page that uses the count-in, or an adapter of its own:
 
@@ -3151,8 +3151,6 @@ While an input method (Japanese, Chinese, Korean and others) is composing text i
 After `editor.arrangement = other`, `editor.currentTime` was 0 and `editor.engine.getCurrentTime()` still gave the position in the last arrangement. With the Tone.js adapter, which has one transport for the page, an editor at rest gave the position of another editor that played. Both now give the cursor, and `editor.engine.pause()` while nothing plays leaves it where it is. During playback nothing changes.
 
 While a page plays the adapter's own transport (`adapter.transport.play()` of the native adapter, `getTransport().start()` of Tone.js), nothing plays for the editor: `editor.engine.getCurrentTime()` gives the cursor, not where that transport is.
-
-It needs `@waveform-playlist/engine` 16.0.0-next.15 or later.
 
 **Find:** reads of the engine's position, and a page that moves, plays or pauses the adapter's transport itself:
 

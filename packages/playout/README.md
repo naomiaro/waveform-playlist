@@ -51,7 +51,7 @@ engine.play(0);
 
 ### Your own Tone.js parts
 
-While an engine plays the adapter, `Tone.getTransport()` runs at the tempos of its arrangement: a `Tone.Loop` every `'4n'`, or an event at `'2:0:0'`, is on the beats of the clips. Create the adapter first, change the tempo with `arrangement.setMusicalTime()` and give the adapter the `ppqn` you count ticks in. The rules and their limits: [Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/next/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
+While an engine plays the adapter, `Tone.getTransport()` runs at the tempos of its arrangement: a `Tone.Loop` every `'4n'`, or an event at `'2:0:0'`, is on the beats of the clips. Create the adapter first, change the tempo with `arrangement.setMusicalTime()` and give the adapter the `ppqn` you count ticks in. The rules and their limits: [Your own Tone.js parts beside the clips](https://naomiaro.github.io/waveform-playlist/docs/framework-agnostic/engine#your-own-tonejs-parts-beside-the-clips).
 
 ## Audio context is a standardized-audio-context ponyfill
 
