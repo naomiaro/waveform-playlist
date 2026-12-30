@@ -101,7 +101,7 @@ export const BaseSlider = styled.input.attrs(
   /* Forced colours would paint the track and the thumb, both backgrounds, in
      the page colour (#1149): core's system colours instead, the thumb ringed
      with the page colour so it stays apart from the track. The opt-out would
-     keep the browser's focus ring in its own colour: core's focus-ring colour.
+     keep the theme's focus ring: core's focus-ring colour.
      All !important: after the opt-out an app's own rule would show. */
   @media ${FORCED_COLORS_QUERY} {
     forced-color-adjust: none !important;

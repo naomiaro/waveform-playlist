@@ -40,7 +40,7 @@ interface ContainerProps {
   $height?: number;
 }
 
-/** The colour of the active row and of the focus rings (theme: `annotationTextItemActiveColor`). */
+/** The colour of the active row (theme: `annotationTextItemActiveColor`). */
 const activeColor = (props: { theme?: { annotationTextItemActiveColor?: string } }) =>
   props.theme?.annotationTextItemActiveColor || defaultTheme.annotationTextItemActiveColor;
 /** That colour at an opacity, as the tints and glows of the active row use it. */
@@ -153,8 +153,15 @@ const AnnotationIdLabel = styled.span<{ $isEditable?: boolean }>`
       : 'none'};
 
   &[contenteditable='true']:focus {
-    outline: 2px solid ${activeColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     background: ${activeTint(10)};
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[contenteditable='true']:focus {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -219,8 +226,15 @@ const AnnotationTextContent = styled.div<{ $isEditable?: boolean }>`
   min-height: 20px;
 
   &[contenteditable='true']:focus {
-    outline: 2px solid ${activeColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     background: ${activeTint(10)};
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &[contenteditable='true']:focus {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 

@@ -53,7 +53,7 @@ export class DawRecordButtonElement extends DawTransportButton {
         button[aria-pressed='true'] ::slotted(*) {
           color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)};
         }
-        /* The opt-out keeps the browser's ring in its normal colour. */
+        /* Outside the fill, which is the ring's colour here. */
         button[aria-pressed='true']:focus-visible {
           outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
           outline-offset: 1px !important;

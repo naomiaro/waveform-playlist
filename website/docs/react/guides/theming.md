@@ -244,7 +244,7 @@ While clips can be edited, the [selected clip](./editing-clips.md#select-a-clip)
 
 ## Focus Ring
 
-The controls (buttons, sliders, selects, inputs) and the annotation boxes show the browser's own focus ring, as `<daw-editor>`'s do: no theme key colours it. A button that cannot act for now (`aria-disabled`, which keeps it in the Tab order) is dimmed through its colours, not an `opacity`, so its ring stays at full strength; an element you pass into it as children (an icon) is dimmed by an opacity of its own. Mute and Solo, pressed or not, and the filled buttons (Play, Export, the clip panel's) draw the ring 2 px outside the button (core's `TOGGLE_FOCUS_RING_OFFSET`), where it borders the page rather than the fill; the track's sliders, remove button, menu button and reorder buttons draw it inside the control, where the edge of the panel does not cut it. In forced colours the sliders and the select, which draw themselves in system colours, ring a focus in `Highlight`. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring, and the `accent-color` of the checkboxes. To restyle the ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
+A control with keyboard focus has a solid ring 3 px wide in `textColor` (core's `FOCUS_RING_WIDTH`), as in `<daw-editor>`; there is no key for the ring alone. Keep `textColor` at least 3:1 (WCAG 1.4.11) against what is around the controls: the page, `surfaceColor`, `selectedTrackControlsBackground` and `backgroundColor`. A clip, an annotation box and the timeline's scroll area have the same ring, drawn inside them, with a black or white edge 1 px wide on each side, whichever contrasts more with `textColor`, so it shows on any waveform colour. A button that cannot act for now (`aria-disabled`, which keeps it in the Tab order) is dimmed through its colours, not an `opacity`, so its ring stays at full strength; an element you pass into it as children (an icon) is dimmed by an opacity of its own. The ring is 2 px outside a button, a select or an input (core's `TOGGLE_FOCUS_RING_OFFSET`), where it borders the page rather than the fill; the track's sliders, remove button, menu button and reorder buttons draw it inside the control, where the edge of the panel does not cut it. In forced colours the ring is `Highlight`, or `CanvasText` on the buttons at the edge of a track's panel. `inputFocusBorder` is the border colour of a focused text input or select, drawn as well as the ring, and the `accent-color` of the checkboxes. To restyle a control's ring, write a `:focus-visible` rule of your own, with an `outline` (forced colours keep an outline and drop a `box-shadow`) at least 3:1 against what is next to it (WCAG 1.4.11).
 
 ## Docusaurus Integration
 
@@ -495,7 +495,7 @@ interface WaveformTheme {
   inputPlaceholder: string;
   /**
    * The border of a focused text input or select, and the checkboxes' `accent-color`.
-   * The focus ring of every control is the browser's own.
+   * The focus ring is drawn in `textColor`.
    */
   inputFocusBorder: string;
 
@@ -533,8 +533,8 @@ interface WaveformTheme {
   annotationResizeHandleActiveColor: string;
   annotationTextItemHoverBackground: string;
   /**
-   * The active row of the annotation list (its edge, tint and glow) and the
-   * list's focus rings. Optional, so a complete theme object written before
+   * The active row of the annotation list (its edge, tint and glow).
+   * Optional, so a complete theme object written before
    * the key existed still type-checks; without it the colour is `#ff9800`.
    */
   annotationTextItemActiveColor?: string;
@@ -712,7 +712,7 @@ When the user's system shows pages in forced colours (a high-contrast theme; the
 | Track buttons   | A pressed Mute or Solo is a `Highlight` fill under its word in `HighlightText`. An unavailable button (`aria-disabled`) has `GrayText` text and border; a pressed Mute that is unavailable (while a take records onto its track) is a `GrayText` fill and border under its word in `Canvas` | `muteButtonColor`, `soloButtonColor`, `pressedButtonTextColor`                                                                                    |
 | Selected track  | The bar at the start of its controls, 6 px wide, and the lines above and below the track, in `Highlight`. The tints disappear                                                                                                                                                               | `selectedTrackIndicatorColor`                                                                                                                     |
 | Selected clip   | A line around it, 4 px wide, in `Highlight`                                                                                                                                                                                                                                                 |
-| Focus ring      | The browser's ring in its forced colour; on the Volume, Pan and master volume sliders, on a select and on a pressed Mute or Solo (1 px outside its fill), a 2 px `Highlight` outline                                                                                                        | —                                                                                                                                                 |
+| Focus ring      | `Highlight`, 3 px wide, without the edges of a clip's; 2 px on a slider, a select and a pressed Mute or Solo (1 px outside its fill); `CanvasText` on the buttons at the edge of a track's panel                                                                                            | —                                                                                                                                                 |
 
 The colours that tell the state of a button, a slider or a select are `!important`, so a class of your own that colours a control does not hide its state there. What tells no state, such as a slider's border, stays yours.
 

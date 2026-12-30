@@ -175,8 +175,8 @@ export abstract class TrackSliderElement extends TrackControlElement {
         border: 2px solid Canvas !important;
         box-shadow: none !important;
       }
-      /* The opt-out keeps the browser's focus ring in its own colour:
-         core's focus-ring colour instead, as React's sliders. */
+      /* The opt-out keeps the theme's ring: core's focus-ring colour
+         instead, as React's sliders. */
       input[type='range']:focus-visible {
         outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
       }

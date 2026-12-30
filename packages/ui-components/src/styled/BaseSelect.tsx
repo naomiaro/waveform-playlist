@@ -60,8 +60,7 @@ export const BaseSelect = styled.select`
   /* Forced colours drop a background image that is not a url(), so the arrow
      would be gone: the select opts out and draws itself, its arrow and its
      options in system colours, an outline in core's focus-ring colour on
-     keyboard focus (the opt-out would keep the browser's ring in its own
-     colour), and GrayText when disabled, as a native control does. All
+     keyboard focus (the opt-out would keep the theme's ring), and GrayText when disabled, as a native control does. All
      !important: after the opt-out an app's own rule would show, and its
      'background' would take the arrow away. */
   @media ${FORCED_COLORS_QUERY} {

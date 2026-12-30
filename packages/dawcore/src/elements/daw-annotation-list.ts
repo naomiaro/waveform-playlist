@@ -136,11 +136,6 @@ export class DawAnnotationListElement extends LitElement {
       outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid var(--daw-annotation-text-color, #e0d4c8);
       outline-offset: ${INSET_RING_OFFSET};
     }
-    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
-      .annotation-cell:focus-visible {
-        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
-      }
-    }
     .annotation-row.playing {
       background: var(--daw-annotation-playing-background, rgba(196, 154, 108, 0.12));
       box-shadow: inset 2px 0 0 var(--daw-annotation-box-border, #c49a6c);
@@ -160,7 +155,16 @@ export class DawAnnotationListElement extends LitElement {
     }
     .annotation-row-text[contenteditable='true'] {
       cursor: text;
+    }
+    .annotation-row-text[contenteditable='true']:focus-visible {
+      outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid var(--daw-annotation-text-color, #e0d4c8);
       outline-offset: 2px;
+    }
+    @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
+      .annotation-cell:focus-visible,
+      .annotation-row-text[contenteditable='true']:focus-visible {
+        outline-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)};
+      }
     }
     .annotation-row-text:empty::before {
       content: '—';

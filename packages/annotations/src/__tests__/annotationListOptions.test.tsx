@@ -122,6 +122,28 @@ describe('the colour of the active row (#686)', () => {
   });
 });
 
+describe('the focus ring of a text field in a row', () => {
+  it("is 3 px in the theme's text colour, as every control's", () => {
+    const { container } = render(
+      <ThemeProvider theme={{ textColor: 'rgb(1, 2, 3)' } as DefaultTheme}>
+        <AnnotationText
+          annotations={ANNOTATIONS}
+          editable
+          store={createAnnotationStore(ANNOTATIONS)}
+        />
+      </ThemeProvider>
+    );
+    const fields = [...container.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    expect(fields.length).toBeGreaterThanOrEqual(2);
+    for (const field of fields) {
+      field.focus();
+      expect(document.activeElement).toBe(field);
+      const { outlineWidth, outlineStyle, outlineColor } = getComputedStyle(field);
+      expect([outlineWidth, outlineStyle, outlineColor]).toEqual(['3px', 'solid', 'rgb(1, 2, 3)']);
+    }
+  });
+});
+
 describe('the colours of a box come from its colour prop (#686)', () => {
   // jsdom does not compute `color-mix`, so the rule itself is read.
   const rules = () =>

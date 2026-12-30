@@ -133,8 +133,8 @@ export const Button = styled.button.attrs((props) => ({
       background: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
       border-color: ${FORCED_SYSTEM_COLORS.pressedFill} !important;
     }
-    /* The opt-out keeps the browser's focus ring in its normal colour, on the
-       button's edge over the fill: ring a keyboard focus outside it. */
+    /* The ring is the fill's colour here: only the gap between tells them
+       apart. */
     &[aria-pressed='true']:focus-visible {
       outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing} !important;
       outline-offset: 1px !important;

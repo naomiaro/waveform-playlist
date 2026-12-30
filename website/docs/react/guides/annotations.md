@@ -913,7 +913,7 @@ const theme = {
 
   // Text list
   annotationTextItemHoverBackground: 'rgba(0, 0, 0, 0.03)',
-  annotationTextItemActiveColor: '#ff9800', // the active row (edge, tint, glow) and the list's focus rings
+  annotationTextItemActiveColor: '#ff9800', // the active row (edge, tint, glow)
 };
 
 const createAdapter = useToneAdapter();

@@ -449,7 +449,7 @@ test.describe('Focus ring of the dawcore controls', WEBCOMPONENTS_TAGS, () => {
         await ringPixels(page, input);
         if (forced) {
           // The slider opts out of forced colours, which would keep the
-          // browser's ring in its own colour: the ring is Highlight instead.
+          // theme's ring: the ring is Highlight instead.
           const highlight = await page.evaluate(() => {
             const probe = document.createElement('div');
             probe.style.color = 'Highlight';

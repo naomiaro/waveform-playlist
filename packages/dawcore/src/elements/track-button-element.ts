@@ -85,8 +85,8 @@ export abstract class TrackButtonElement extends TrackControlElement {
         border-color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedFill)} !important;
         color: ${unsafeCSS(FORCED_SYSTEM_COLORS.pressedText)} !important;
       }
-      /* The opt-out keeps the browser's focus ring in its normal colour, on
-         the button's edge over the fill: ring a keyboard focus outside it. */
+      /* The ring is the fill's colour here: only the gap between tells them
+         apart. */
       button[aria-pressed='true']:focus-visible {
         outline: 2px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.focusRing)} !important;
         outline-offset: 1px !important;

@@ -208,8 +208,8 @@ export interface WaveformTheme {
   annotationResizeHandleActiveColor: string;
   annotationTextItemHoverBackground: string;
   /**
-   * The active row of the annotation list (its edge, tint and glow) and the
-   * list's focus rings. Optional, so a complete theme object written before
+   * The active row of the annotation list (its edge, tint and glow).
+   * Optional, so a complete theme object written before
    * the key existed still type-checks; without it the colour is `#ff9800`.
    */
   annotationTextItemActiveColor?: string;

@@ -64,6 +64,17 @@ describe('focus rings of the dawcore controls', () => {
     expect(checked).toEqual(expect.arrayContaining([...TAGS, 'daw-time-format']));
   });
 
+  it('the text of an annotation list row that is being edited has the same ring', async () => {
+    await import('../index');
+    const css = styleText('daw-annotation-list').replace(/\s+/g, ' ');
+    const field = ".annotation-row-text[contenteditable='true']:focus-visible";
+    const ring = `${field} { outline: ${FOCUS_RING_WIDTH}px solid var(--daw-annotation-text-color, #e0d4c8);`;
+    const forced = `${field} { outline-color: ${FORCED_SYSTEM_COLORS.focusRing};`;
+    expect(css).toContain(ring);
+    // After it, or it would lose: a media query adds no weight.
+    expect(css.indexOf(forced)).toBeGreaterThan(css.indexOf(ring));
+  });
+
   // Its word is dimmed, and a ring in the same colour would be with it.
   it.each(['daw-play-pause-button', 'daw-stop-button', 'daw-clip-controls'])(
     '%s: an unavailable button has its ring in the undimmed colour',
