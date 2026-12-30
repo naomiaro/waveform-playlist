@@ -8,7 +8,11 @@ import React, {
   useState,
   type RefObject,
 } from 'react';
-import { timelineLabel as shownTimelineLabel, timelineTabIndex } from '@waveform-playlist/core';
+import {
+  SCROLL_CONTENT_ATTRIBUTE,
+  timelineLabel as shownTimelineLabel,
+  timelineTabIndex,
+} from '@waveform-playlist/core';
 import { ScrollViewportProvider } from '../contexts/ScrollViewport';
 import { startsOnTimelinePart } from '../utils/timelinePart';
 
@@ -164,6 +168,9 @@ export interface WaveformFrameProps {
   readonly timelineLabel?: string;
 }
 
+/** Lets automatic scroll move the content by less than a pixel (core's `centrePlayhead`). */
+const SCROLL_CONTENT = { [SCROLL_CONTENT_ATTRIBUTE]: '' };
+
 type TracksMouseHandler = (e: React.MouseEvent<HTMLDivElement>) => void;
 
 /** `handler`, for the presses that start on a timeline part only. */
@@ -276,7 +283,11 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
           aria-label={shownTimelineLabel(timelineLabel)}
           tabIndex={tabIndex}
         >
-          <ScrollContainerInner $backgroundColor={backgroundColor} $width={tracksWidth}>
+          <ScrollContainerInner
+            {...SCROLL_CONTENT}
+            $backgroundColor={backgroundColor}
+            $width={tracksWidth}
+          >
             {timescale && (
               <TimescaleWrapper $width={timescaleWidth} $backgroundColor={timescaleBackgroundColor}>
                 {timescale}

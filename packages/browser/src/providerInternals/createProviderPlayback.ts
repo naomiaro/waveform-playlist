@@ -1,7 +1,9 @@
 import {
   annotationIdAfterChange,
+  centrePlayhead,
   createPlayback,
   createValueSource,
+  endCentring,
   shownPhase,
 } from '@waveform-playlist/core';
 import type {
@@ -15,7 +17,6 @@ import type {
   ValueSource,
 } from '@waveform-playlist/core';
 import type { FrameData } from './useFrameCallbacks';
-import { centrePlayhead } from './useScrollFollow';
 import { deferred } from '../utils/deferred';
 
 /** What a provider's engine or media player does for the play state, and knows. */
@@ -171,12 +172,12 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
     // Not while a held key moves a clip: two would write the scroll position in
     // every frame, and the clip would be moved out of sight. From the key's
     // release on the view is the playhead's again.
-    if (parts.isAutomaticScrollRef.current && !parts.isClipHeld?.()) {
-      // The cached list: an index loop makes nothing per frame.
-      const views = parts.getScrollContainers();
-      for (let i = 0; i < views.length; i++) {
-        centrePlayhead(views[i], data.axis.pixelAtSeconds(data.visualTime));
-      }
+    // The cached list: an index loop makes nothing per frame.
+    const views = parts.getScrollContainers();
+    const isFollowing = parts.isAutomaticScrollRef.current && !parts.isClipHeld?.();
+    for (let i = 0; i < views.length; i++) {
+      if (isFollowing) centrePlayhead(views[i], data.axis.pixelAtSeconds(data.visualTime));
+      else endCentring(views[i]);
     }
     // No stop at the end of the audio: playback rolls on until Stop (#851).
     parts.startAnimationFrameLoop(drawFrame);
@@ -200,6 +201,7 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
       return;
     }
     parts.stopAnimationFrameLoop();
+    for (const view of parts.getScrollContainers()) endCentring(view);
     writeTimes(drag.getSnapshot() ?? state.cursor);
     const shown = shownPhase(state);
     if (shown === 'stopped') setPlayingAnnotationId(null);

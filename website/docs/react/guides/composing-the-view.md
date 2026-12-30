@@ -300,7 +300,7 @@ Views that share a provider share its zoom. Under `MediaElementProvider` a view 
 
 Each view registers its scrolling element with the provider; the library's roots do it themselves. Every registered view:
 
-- follows playback: automatic scroll centres the playhead in each view, in that view's own width;
+- follows playback: automatic scroll centres the playhead in each view, in that view's own width. On a dense screen the timeline moves by less than a CSS pixel at a time; where the browser keeps whole pixels only (Safari's engine does), the rest is a small CSS `translate` on the content of `WaveformFrame`. To turn a pointer position into a time, measure from that content, not from the scrolling element. Give an element of your own that is `position: sticky` in the timeline the attribute `data-scroll-pinned`, or it moves with it;
 - keeps its own place on a zoom: a hovering mouse or pen anchors the view under it, and each other view keeps a selected range that is on screen in it, else the cursor when it is on screen, else its centre in place;
 - draws a spectrogram track, at its own row height.
 

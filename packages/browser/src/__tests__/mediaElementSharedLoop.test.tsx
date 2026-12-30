@@ -198,6 +198,7 @@ beforeEach(() => {
 beforeEach(() => giveScrollAreasAWidth());
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await act(async () => {
     cleanup();
   });
@@ -776,9 +777,37 @@ describe('MediaElement playback runs one animation loop', () => {
     Object.defineProperty(container, 'clientWidth', { value: 101, configurable: true });
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, half the view
+    await runFrame();
+    expect(container.scrollLeft).toBe(151);
+    await act(async () => probe.controls.stop());
+  });
+
+  it('automatic scroll moves the timeline by device pixels, and leaves nothing at a pause', async () => {
+    vi.stubGlobal('devicePixelRatio', 2);
+    const { playout } = await mount({ automaticScroll: true });
+    const container = document.querySelector('[data-scroll-container]') as HTMLElement;
+    const content = container.firstElementChild as HTMLElement;
+    // As WebKit: a scroll position is a whole CSS pixel.
+    let scrollLeft = 0;
+    Object.defineProperties(container, {
+      clientWidth: { value: 100, configurable: true },
+      scrollWidth: { value: 2000, configurable: true },
+      scrollLeft: {
+        get: () => scrollLeft,
+        set: (x: number) => {
+          scrollLeft = Math.floor(x);
+        },
+      },
+    });
+
+    await act(async () => probe.controls.play());
+    playout.time = 4.013; // 200.65 px, drawn at 200.5; minus 50
     await runFrame();
     expect(container.scrollLeft).toBe(150);
+    expect(content.style.translate).toBe('-0.5px');
+    await act(async () => probe.controls.pause());
+    expect(content.style.translate).toBe('');
     await act(async () => probe.controls.stop());
   });
 
@@ -789,7 +818,7 @@ describe('MediaElement playback runs one animation loop', () => {
 
     await act(async () => probe.controls.play());
     await act(async () => setSamplesPerPixel(SAMPLES_PER_PIXEL * 2));
-    playout.time = 4.013; // 100.325 px at half the pixels; minus 50.5 = 49.825
+    playout.time = 4.013; // 100.325 px at half the pixels, drawn at 100; minus 50
     await runFrame();
     expect(container.scrollLeft).toBe(50);
     await act(async () => probe.controls.stop());
@@ -804,10 +833,10 @@ describe('MediaElement playback runs one animation loop', () => {
     probe.controls.registerScrollContainer(second);
 
     await act(async () => probe.controls.play());
-    playout.time = 4.013; // 200.65 px; minus 50.5 = 150.15, minus 100.5 = 100.15
+    playout.time = 4.013; // 200.65 px, drawn at 201; minus 50, and minus 100
     await runFrame();
-    expect(first.scrollLeft).toBe(150);
-    expect(second.scrollLeft).toBe(100);
+    expect(first.scrollLeft).toBe(151);
+    expect(second.scrollLeft).toBe(101);
     await act(async () => probe.controls.stop());
   });
 });

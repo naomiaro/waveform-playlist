@@ -12,6 +12,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
+  useCurrentTime,
   useIsPlaying,
   usePlaybackControls,
   usePlaybackRefs,
@@ -97,8 +98,6 @@ function HandBuiltView() {
   const { tracks } = useTimeline();
   // Where times are drawn, for this view as for the library's.
   const axis = useTimelineAxis();
-  const { isPlaying } = useIsPlaying();
-  const { visualTimeRef } = usePlaybackRefs();
   const { registerScrollContainer, getViewNumber, seekTo } = usePlaybackControls();
   const spectrogram = useSpectrogramIntegration();
   // The provider's theme, which the library's views draw with too.
@@ -148,9 +147,10 @@ function HandBuiltView() {
   // A click puts the cursor where it lands.
   const handleMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const element = scrollElementRef.current;
-      if (!element) return;
-      const x = event.clientX - element.getBoundingClientRect().left + element.scrollLeft;
+      // The timeline itself: automatic scroll can shift it by part of a pixel.
+      const timeline = scrollElementRef.current?.firstElementChild;
+      if (!timeline) return;
+      const x = event.clientX - timeline.getBoundingClientRect().left;
       seekTo(axis.secondsAtPixel(x));
     },
     [axis, seekTo]
@@ -179,14 +179,28 @@ function HandBuiltView() {
             viewGetters={viewGetters}
           />
         ))}
-        <PlayheadWithMarker
-          position={0}
-          isPlaying={isPlaying}
-          visualTimeRef={visualTimeRef}
-          axis={axis}
-        />
+        <HandBuiltPlayhead axis={axis} />
       </WaveformFrame>
     </WaveformViewInfoContext>
+  );
+}
+
+/**
+ * The playhead of view 2. It follows the current time, so that it moves on a
+ * seek while stopped too: during playback it moves by itself. A component of
+ * its own, so that only the playhead renders then.
+ */
+function HandBuiltPlayhead({ axis }: { axis: TimelineAxis }) {
+  const { currentTime } = useCurrentTime();
+  const { isPlaying } = useIsPlaying();
+  const { visualTimeRef } = usePlaybackRefs();
+  return (
+    <PlayheadWithMarker
+      position={axis.pixelAtSeconds(currentTime)}
+      isPlaying={isPlaying}
+      visualTimeRef={visualTimeRef}
+      axis={axis}
+    />
   );
 }
 

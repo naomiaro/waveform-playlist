@@ -89,6 +89,24 @@ async function colourCount(page: Page, view: string, rowHeight: number): Promise
 }
 
 test.describe('Multiple views under one provider', { tag: '@react' }, () => {
+  test('a click in view 2 while stopped moves its playhead to the press', async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL);
+    const view2 = scroller(page, HAND_BUILT);
+    await view2.scrollIntoViewIfNeeded();
+    const box = (await view2.boundingBox())!;
+    await page.mouse.click(box.x + 100, box.y + box.height - 30);
+    // The line is the last part of the timeline; its container is at its left edge.
+    const lineAt = () =>
+      view2.evaluate((el) => {
+        const line = [...el.querySelectorAll<HTMLElement>('[style*="translate3d"]')].pop()!;
+        return line.getBoundingClientRect().left - el.getBoundingClientRect().left;
+      });
+    await expect.poll(async () => Math.abs((await lineAt()) - 100)).toBeLessThanOrEqual(1);
+  });
+
   test('both views follow the playhead, each centring it in its own width', async ({
     page,
     baseURL,

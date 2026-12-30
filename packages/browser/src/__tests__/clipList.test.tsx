@@ -828,11 +828,15 @@ describe('the view while a key moves or trims a clip', () => {
     view.scrollLeft = 50;
     frame();
     expect(view.scrollLeft).toBe(0);
+    const timeline = view.firstElementChild as HTMLElement;
+    expect(timeline.style.translate).toBe('0px');
     focus('b');
     down('ArrowRight', { shiftKey: true });
     expect(view.scrollLeft).toBe(201);
     frame();
     expect(view.scrollLeft).toBe(201);
+    // What automatic scroll adds to the position goes with it.
+    expect(timeline.style.translate).toBe('');
     act(() => void up('ArrowRight', { shiftKey: true }));
     frame();
     expect(view.scrollLeft).toBe(0);

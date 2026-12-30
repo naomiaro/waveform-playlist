@@ -106,6 +106,7 @@ export * from './viewport';
 export * from './rootFontSize';
 export * from './forcedColors';
 export * from './playheadLook';
+export * from './followPlayhead';
 export * from './gridStripes';
 export * from './peakBars';
 export * from './sampleLine';
