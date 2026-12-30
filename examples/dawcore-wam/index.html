@@ -624,7 +624,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         // to their module with the real audio-I/O flags. The registry's
         // category metadata misclassifies some entries (e.g. "Audio Input"
         // is tagged Effect but has no audio input), so probe descriptors in
-        // parallel and mark a plugin uninsertable only when a flag is
+        // parallel. An audio flag marks a plugin uninsertable only when it is
         // EXPLICITLY false — the SDK defaults absent flags to true at
         // runtime, so this mirrors what createWamInstance will decide. A
         // null descriptor is expected for registries without the SDK
@@ -634,7 +634,7 @@ process = fi.lowpass(2, cutoff), fi.lowpass(2, cutoff);</textarea>
         // createWamInstance's validation remains the real gate.
         //
         // WAM 1.0 entries declare apiVersion "1.x" there, and this host
-        // rejects them. Most WAM 2.0 builds leave apiVersion out of the
+        // rejects them, so they are marked too. Most WAM 2.0 builds leave apiVersion out of the
         // static file, so an absent one is not a sign of 1.0.
         const descriptors = await Promise.all(
           entries.map((entry) => fetchWamDescriptor(entry.url)));
