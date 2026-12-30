@@ -98,6 +98,7 @@ import {
   TrimPreviewContext,
   RecordingTrackContext,
   DragGuardContext,
+  ScrollHoldContext,
   TrackUseContext,
   ClipListContext,
   SelectedClipIdContext,
@@ -382,6 +383,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     isAutomaticScroll,
     isAutomaticScrollRef,
     setAutomaticScroll,
+    scrollHold,
   } = useScrollFollow(automaticScroll);
   // The playhead, the progress overlay and `AudioPosition` register here; the
   // one loop below draws them.
@@ -416,6 +418,7 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
     playerReports,
     playerRestsAt,
   } = usePlayback({
+    scrollHold,
     announcer,
     annotationStore,
     annotations,
@@ -1195,13 +1198,19 @@ export const MediaElementProvider: React.FC<MediaElementProviderProps> = ({
                                                                                       selectionDragTarget
                                                                                     }
                                                                                   >
-                                                                                    <TrackUseContext
+                                                                                    <ScrollHoldContext
                                                                                       value={
-                                                                                        BLOCKED
+                                                                                        scrollHold
                                                                                       }
                                                                                     >
-                                                                                      {children}
-                                                                                    </TrackUseContext>
+                                                                                      <TrackUseContext
+                                                                                        value={
+                                                                                          BLOCKED
+                                                                                        }
+                                                                                      >
+                                                                                        {children}
+                                                                                      </TrackUseContext>
+                                                                                    </ScrollHoldContext>
                                                                                   </SelectionDragContext>
                                                                                 </DragGuardContext>
                                                                               </RecordingTrackContext>

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAnnotationLookup, createAnnouncer } from '@waveform-playlist/core';
 import type { AnnotationData } from '@waveform-playlist/core';
+import { createHold } from '../providerInternals/hold';
 import { createProviderPlayback } from '../providerInternals/createProviderPlayback';
 import type { PlayerOfProvider } from '../providerInternals/createProviderPlayback';
 import { evenTime } from './helpers/evenTime';
@@ -53,6 +54,9 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
   const animationFrameRef = { current: null as number | null };
   const currentTimeRef = { current: 0 };
   const visualTimeRef = { current: 0 };
+  const isAutomaticScrollRef = { current: false };
+  const scrollHold = createHold();
+  const view = { scrollLeft: 0, clientWidth: 0, firstElementChild: null } as HTMLElement;
   const provided = createProviderPlayback({
     announcer: createAnnouncer(),
     getAnnotations: () => annotations,
@@ -71,8 +75,9 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
       animationFrameRef.current = null;
     },
     runFrameCallbacks,
-    isAutomaticScrollRef: { current: false },
-    getScrollContainers: () => [],
+    isAutomaticScrollRef,
+    getScrollContainers: () => [view],
+    scrollHold,
     currentTimeRef,
     visualTimeRef,
     playerRef: { current: player },
@@ -88,6 +93,9 @@ function setup({ annotations = ANNOTATIONS, isReady = true } = {}) {
     setActiveAnnotationId,
     runFrameCallbacks,
     runsFrames: () => frame !== null,
+    isAutomaticScrollRef,
+    scrollHold,
+    view,
     /** One frame with the player at `time`; `visualTime` is what is heard there. */
     frameAt(time: number, visualTime = time) {
       heard.time = time;
@@ -157,6 +165,21 @@ describe('the frames and the times', () => {
     expect(p.runsFrames()).toBe(false);
     expect(p.runFrameCallbacks).toHaveBeenCalledTimes(1);
     expect(p.runFrameCallbacks.mock.calls[0][0]).toMatchObject({ time: 3, visualTime: 3 });
+  });
+
+  it('automatic scroll waits while an edge is held, and goes on from where playback is', async () => {
+    const p = setup();
+    p.isAutomaticScrollRef.current = true;
+    await p.play(0);
+    p.frameAt(1);
+    const before = p.view.scrollLeft;
+    expect(before).toBeGreaterThan(0);
+    const end = p.scrollHold.begin();
+    p.frameAt(2);
+    expect(p.view.scrollLeft).toBe(before);
+    end();
+    p.frameAt(3);
+    expect(p.view.scrollLeft).toBeCloseTo(3 * before, -1);
   });
 
   it('a frame callback that pauses is the last thing of its frame', async () => {

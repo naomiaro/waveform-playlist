@@ -199,7 +199,7 @@ function ContinuousPlayToggle() {
 
 ## Automatic Scroll
 
-Keep the playhead visible during playback. While it is on, a drag on the waveform during playback does not select a range (see [Click-to-Seek](#click-to-seek)):
+Keep the playhead visible during playback. While it is on, a drag on the waveform during playback does not select a range (see [Click-to-Seek](#click-to-seek)). The view stops while you hold a clip's trim handle or an annotation's edge, or edit a clip with a held key, and follows playback again when you let go:
 
 ```tsx
 import { AutomaticScrollCheckbox } from '@waveform-playlist/browser';

@@ -6,6 +6,7 @@ import {
   endCentring,
   shownPhase,
 } from '@waveform-playlist/core';
+import type { Hold } from './hold';
 import type {
   Announcer,
   AnnotationStoreChange,
@@ -45,6 +46,8 @@ export interface ProviderPlaybackParts {
   runFrameCallbacks: (data: FrameData) => void;
   isAutomaticScrollRef: React.RefObject<boolean>;
   getScrollContainers: () => readonly HTMLElement[];
+  /** Active while an edge is held under the pointer (`useScrollFollow`). */
+  scrollHold: Hold;
   /** A held key moves or trims a clip, and the view follows that clip. */
   isClipHeld?: () => boolean;
   currentTimeRef: React.RefObject<number>;
@@ -171,10 +174,12 @@ export function createProviderPlayback(parts: ProviderPlaybackParts): ProviderPl
     // playhead whatever the audio's length (#851).
     // Not while a held key moves a clip: two would write the scroll position in
     // every frame, and the clip would be moved out of sight. From the key's
-    // release on the view is the playhead's again.
+    // release on the view is the playhead's again. Nor while the pointer holds an
+    // edge, which stays under it only if the timeline does (maintainer, 2026-12-29).
     // The cached list: an index loop makes nothing per frame.
     const views = parts.getScrollContainers();
-    const isFollowing = parts.isAutomaticScrollRef.current && !parts.isClipHeld?.();
+    const isFollowing =
+      parts.isAutomaticScrollRef.current && !parts.scrollHold.active && !parts.isClipHeld?.();
     for (let i = 0; i < views.length; i++) {
       if (isFollowing) centrePlayhead(views[i], data.axis.pixelAtSeconds(data.visualTime));
       else endCentring(views[i]);
