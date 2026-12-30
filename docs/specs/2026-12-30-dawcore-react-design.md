@@ -10,6 +10,9 @@ Design for #670. A working document: `git rm` it before the PR merges.
 4. The move is merged before any row of #1417 starts and is a stable release of its own, with no change of behaviour.
 5. `@dawcore/react` starts at 20.0.0 and follows semver; the other `@dawcore/*` packages stay 0.0.x with patches only.
 6. The components of ui-components are an entry of their own, `@dawcore/react/ui`, under today's names.
+7. The three optional entries are `/annotations`, `/recording` and `/spectrogram`.
+8. `playout` and `tone` are optional peers: an app that records installs both itself.
+9. `@dnd-kit/dom` and `@dnd-kit/react` are required peers for every app, with `@dnd-kit/abstract`.
 
 ## What a consumer changes
 
@@ -27,19 +30,17 @@ No exported name changes. Only the specifier of an import and the app's `package
 | `@waveform-playlist/recording`             | `@dawcore/react/recording`     |
 | `@waveform-playlist/spectrogram`           | `@dawcore/react/spectrogram`   |
 
-The names of the last three entries are proposed, not decided (question a).
-
 Five names stay exported twice, by `/ui` (the controlled component) and by the entry of the control bound to a provider: `AutomaticScrollCheckbox`, `SelectionTimeInputs`, `TimeFormatSelect` (main entry), `MasterVolumeControl` (`/web-audio`), `PlaybackRateSelect` (`/media-element`).
 
 ## The manifest
 
 Read from the five `package.json` files on `dev` at 4b493d051.
 
-| Kind           | Packages                                                                                                          | Changes for a consumer                                                                                                                                                                                  |
-| -------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dependencies   | `@waveform-playlist/core`, `engine`, `worklets`; `@dawcore/spectrogram`; `waveform-data`; `@phosphor-icons/react` | `@dawcore/spectrogram` is installed with every React app. It is in a bundle only when `/spectrogram` is imported.                                                                                       |
-| Peers          | `react`, `react-dom`, `styled-components`; `@dnd-kit/abstract`, `@dnd-kit/dom`, `@dnd-kit/react`                  | `@dnd-kit/dom` and `@dnd-kit/react` are optional peers of ui-components and spectrogram today, and required by browser and annotations. A package has one peer list, so they are required (question c). |
-| Optional peers | `tone`, `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, `@dawcore/wam`                  | Today `recording` depends on `playout` and peers on `tone`: an app that installs it gets `playout` by itself. As an entry, `/recording` needs the app to install `playout` and `tone` (question b).     |
+| Kind           | Packages                                                                                                          | Changes for a consumer                                                                                                                                                                                 |
+| -------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dependencies   | `@waveform-playlist/core`, `engine`, `worklets`; `@dawcore/spectrogram`; `waveform-data`; `@phosphor-icons/react` | `@dawcore/spectrogram` is installed with every React app. It is in a bundle only when `/spectrogram` is imported.                                                                                      |
+| Peers          | `react`, `react-dom`, `styled-components`; `@dnd-kit/abstract`, `@dnd-kit/dom`, `@dnd-kit/react`                  | `@dnd-kit/dom` and `@dnd-kit/react` are optional peers of ui-components and spectrogram today, and required by browser and annotations. A package has one peer list, and they are required (ruling 9). |
+| Optional peers | `tone`, `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, `@dawcore/wam`                  | Today `recording` depends on `playout` and peers on `tone`: an app that installs it gets `playout` by itself. As an entry, `/recording` needs the app to install `playout` and `tone` (ruling 8).      |
 
 `browser`'s optional peers on `annotations` and `recording` go: they are entries.
 
@@ -111,9 +112,3 @@ The move is not a finished state in parts: one PR, in commits of this order, eac
 2. The tests that read package names, and the new bundle tests.
 3. The website, the examples, `debug/`, `e2e/`, the scripts and the workflows.
 4. The docs, the upgrade guide, the READMEs, the notes and skills, the changeset.
-
-## Questions for the maintainer
-
-- a. The names of the entries `/annotations`, `/recording` and `/spectrogram`.
-- b. `/recording` and the engine: `playout` and `tone` as optional peers that an app that records installs itself, or `playout` as a dependency of every React install.
-- c. `@dnd-kit/dom` and `@dnd-kit/react` required for every install, also for an app that uses only `/ui` parts that do not drag.
