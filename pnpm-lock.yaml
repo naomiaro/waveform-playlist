@@ -74,6 +74,9 @@ importers:
       '@dawcore/midi':
         specifier: workspace:*
         version: link:../../packages/dawcore-midi
+      '@dawcore/react':
+        specifier: workspace:*
+        version: link:../../packages/react
       '@dnd-kit/abstract':
         specifier: ^0.5.3
         version: 0.5.3
@@ -83,18 +86,12 @@ importers:
       '@dnd-kit/react':
         specifier: ^0.5.3
         version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../../packages/browser
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@waveform-playlist/playout':
         specifier: workspace:*
         version: link:../../packages/playout
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../../packages/ui-components
       react:
         specifier: ^19.2.7
         version: 19.2.7
@@ -123,6 +120,9 @@ importers:
 
   examples/media-element-player:
     dependencies:
+      '@dawcore/react':
+        specifier: workspace:*
+        version: link:../../packages/react
       '@dnd-kit/abstract':
         specifier: ^0.5.3
         version: 0.5.3
@@ -132,9 +132,6 @@ importers:
       '@dnd-kit/react':
         specifier: ^0.5.3
         version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../../packages/browser
       '@waveform-playlist/media-element-playout':
         specifier: workspace:*
         version: link:../../packages/media-element-playout
@@ -163,6 +160,9 @@ importers:
 
   examples/react-starter:
     dependencies:
+      '@dawcore/react':
+        specifier: workspace:*
+        version: link:../../packages/react
       '@dnd-kit/abstract':
         specifier: ^0.5.3
         version: 0.5.3
@@ -172,18 +172,12 @@ importers:
       '@dnd-kit/react':
         specifier: ^0.5.3
         version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../../packages/browser
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@waveform-playlist/playout':
         specifier: workspace:*
         version: link:../../packages/playout
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../../packages/ui-components
       react:
         specifier: ^19.2.7
         version: 19.2.7
@@ -210,148 +204,17 @@ importers:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@24.19.1)(esbuild@0.28.2)
 
-  packages/annotations:
-    dependencies:
-      '@dnd-kit/dom':
-        specifier: ^0.5.0
-        version: 0.5.3
-      '@dnd-kit/react':
-        specifier: ^0.5.0
-        version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/core':
-        specifier: workspace:*
-        version: link:../core
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../ui-components
-    devDependencies:
-      '@testing-library/react':
-        specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
-      '@types/react':
-        specifier: ^19.2.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.0
-        version: 19.3.0(@types/react@19.3.0)
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../browser
-      jsdom:
-        specifier: ^28.1.0
-        version: 28.1.0
-      react:
-        specifier: ^19.2.7
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.2.7
-        version: 19.2.7(react@19.2.7)
-      styled-components:
-        specifier: ^6.4.2
-        version: 6.4.2(react-dom@19.2.7)(react@19.2.7)
-      tsup:
-        specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
-
-  packages/browser:
-    dependencies:
-      '@dnd-kit/abstract':
-        specifier: ^0.5.0
-        version: 0.5.3
-      '@dnd-kit/dom':
-        specifier: ^0.5.0
-        version: 0.5.3
-      '@dnd-kit/react':
-        specifier: ^0.5.0
-        version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/annotations':
-        specifier: workspace:^
-        version: link:../annotations
-      '@waveform-playlist/core':
-        specifier: workspace:*
-        version: link:../core
-      '@waveform-playlist/engine':
-        specifier: workspace:*
-        version: link:../engine
-      '@waveform-playlist/recording':
-        specifier: workspace:^
-        version: link:../recording
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../ui-components
-      '@waveform-playlist/worklets':
-        specifier: workspace:*
-        version: link:../worklets
-      styled-components:
-        specifier: ^6.0.0
-        version: 6.4.2(react-dom@19.2.7)(react@19.2.7)
-      tone:
-        specifier: ^15.0.0
-        version: 15.1.22
-      waveform-data:
-        specifier: ^4.5.2
-        version: 4.5.2
-    devDependencies:
-      '@dawcore/wam':
-        specifier: workspace:*
-        version: link:../dawcore-wam
-      '@testing-library/react':
-        specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.1
-      '@types/react':
-        specifier: ^19.2.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.0
-        version: 19.3.0(@types/react@19.3.0)
-      '@waveform-playlist/media-element-playout':
-        specifier: workspace:*
-        version: link:../media-element-playout
-      '@waveform-playlist/playout':
-        specifier: workspace:*
-        version: link:../playout
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      jsdom:
-        specifier: ^28.1.0
-        version: 28.1.0
-      react:
-        specifier: ^19.2.7
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.2.7
-        version: 19.2.7(react@19.2.7)
-      tsup:
-        specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
-
   packages/core:
     devDependencies:
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/dawcore:
     dependencies:
@@ -397,7 +260,7 @@ importers:
         version: 21.0.4
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -419,13 +282,13 @@ importers:
         version: 2.0.0-alpha.6
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/dawcore-midi:
     dependencies:
@@ -441,13 +304,13 @@ importers:
         version: link:../engine
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/dawcore-spectrogram:
     dependencies:
@@ -463,7 +326,7 @@ importers:
         version: 21.0.4
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -491,7 +354,7 @@ importers:
         version: 21.0.4
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -506,13 +369,13 @@ importers:
         version: link:../core
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/media-element-playout:
     dependencies:
@@ -522,13 +385,13 @@ importers:
     devDependencies:
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/playout:
     dependencies:
@@ -547,59 +410,7 @@ importers:
         version: link:../engine
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
-
-  packages/recording:
-    dependencies:
-      '@waveform-playlist/core':
-        specifier: workspace:*
-        version: link:../core
-      '@waveform-playlist/engine':
-        specifier: workspace:*
-        version: link:../engine
-      '@waveform-playlist/playout':
-        specifier: workspace:*
-        version: link:../playout
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../ui-components
-      '@waveform-playlist/worklets':
-        specifier: workspace:*
-        version: link:../worklets
-      tone:
-        specifier: ^15.0.0
-        version: 15.1.22
-    devDependencies:
-      '@testing-library/react':
-        specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
-      '@types/react':
-        specifier: ^19.2.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.0
-        version: 19.3.0(@types/react@19.3.0)
-      jsdom:
-        specifier: ^28.1.0
-        version: 28.1.0
-      react:
-        specifier: ^19.2.7
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.2.7
-        version: 19.2.7(react@19.2.7)
-      styled-components:
-        specifier: ^6.4.2
-        version: 6.4.2(react-dom@19.2.7)(react@19.2.7)
-      tsup:
-        specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -607,89 +418,33 @@ importers:
         specifier: ^5.0.3
         version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
-  packages/spectrogram:
+  packages/react:
     dependencies:
       '@dawcore/spectrogram':
         specifier: workspace:*
         version: link:../dawcore-spectrogram
-      '@dnd-kit/dom':
-        specifier: ^0.5.0
-        version: 0.5.3
-      '@dnd-kit/react':
-        specifier: ^0.5.0
-        version: 0.5.3(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/core':
-        specifier: workspace:*
-        version: link:../core
-      '@waveform-playlist/engine':
-        specifier: workspace:*
-        version: link:../engine
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../ui-components
-    devDependencies:
-      '@testing-library/react':
-        specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
-      '@types/react':
-        specifier: ^19.2.0
-        version: 19.3.0
-      '@types/react-dom':
-        specifier: ^19.2.0
-        version: 19.3.0(@types/react@19.3.0)
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../browser
-      jsdom:
-        specifier: ^28.1.0
-        version: 28.1.0
-      react:
-        specifier: ^19.2.7
-        version: 19.2.7
-      react-dom:
-        specifier: ^19.2.7
-        version: 19.2.7(react@19.2.7)
-      styled-components:
-        specifier: ^6.4.2
-        version: 6.4.2(react-dom@19.2.7)(react@19.2.7)
-      tsup:
-        specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
-
-  packages/transport:
-    dependencies:
-      '@waveform-playlist/core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      '@waveform-playlist/engine':
-        specifier: workspace:*
-        version: link:../engine
-      tsup:
-        specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
-
-  packages/ui-components:
-    dependencies:
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.2.7)(react@19.2.7)
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../core
+      '@waveform-playlist/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@waveform-playlist/worklets':
+        specifier: workspace:*
+        version: link:../worklets
+      tone:
+        specifier: ^15.0.0
+        version: 15.1.22
+      waveform-data:
+        specifier: ^4.5.2
+        version: 4.5.2
     devDependencies:
+      '@dawcore/wam':
+        specifier: workspace:*
+        version: link:../dawcore-wam
       '@dnd-kit/abstract':
         specifier: ^0.5.3
         version: 0.5.3
@@ -713,16 +468,28 @@ importers:
         version: 4.0.6(storybook@10.6.8)(webpack@5.113.0)
       '@storybook/react-webpack5':
         specifier: ^10.6.8
-        version: 10.6.8(@swc/core@1.15.41)(@types/react-dom@19.3.0)(@types/react@19.3.0)(esbuild@0.28.2)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3)
+        version: 10.6.8(@swc/core@1.15.41)(@types/react-dom@19.3.0)(@types/react@19.3.0)(esbuild@0.28.2)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3)
       '@testing-library/react':
         specifier: ^16.3.2
         version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.1
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.0
       '@types/react-dom':
         specifier: ^19.2.0
         version: 19.3.0(@types/react@19.3.0)
+      '@waveform-playlist/media-element-playout':
+        specifier: workspace:*
+        version: link:../media-element-playout
+      '@waveform-playlist/playout':
+        specifier: workspace:*
+        version: link:../playout
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       jsdom:
         specifier: ^28.1.0
         version: 28.1.0
@@ -740,7 +507,26 @@ importers:
         version: 6.4.2(react-dom@19.2.7)(react@19.2.7)
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
+
+  packages/transport:
+    dependencies:
+      '@waveform-playlist/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@waveform-playlist/engine':
+        specifier: workspace:*
+        version: link:../engine
+      tsup:
+        specifier: ^8.5.1
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -756,13 +542,13 @@ importers:
     devDependencies:
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   packages/worklets:
     dependencies:
@@ -775,13 +561,13 @@ importers:
         version: 0.0.96
       tsup:
         specifier: ^8.5.1
-        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3)
+        version: 8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
       vitest:
         specifier: ^5.0.3
-        version: 5.0.3(@types/node@24.19.1)(happy-dom@21.0.4)(vite@8.3.8)
+        version: 5.0.3(@types/node@24.19.1)(jsdom@28.1.0)(vite@8.3.8)
 
   website:
     dependencies:
@@ -791,6 +577,9 @@ importers:
       '@dawcore/midi':
         specifier: workspace:*
         version: link:../packages/dawcore-midi
+      '@dawcore/react':
+        specifier: workspace:*
+        version: link:../packages/react
       '@dawcore/spectrogram':
         specifier: workspace:*
         version: link:../packages/dawcore-spectrogram
@@ -836,12 +625,6 @@ importers:
       '@radix-ui/themes':
         specifier: ^3.3.0
         version: 3.3.0(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)
-      '@waveform-playlist/annotations':
-        specifier: workspace:*
-        version: link:../packages/annotations
-      '@waveform-playlist/browser':
-        specifier: workspace:*
-        version: link:../packages/browser
       '@waveform-playlist/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -851,12 +634,6 @@ importers:
       '@waveform-playlist/playout':
         specifier: workspace:*
         version: link:../packages/playout
-      '@waveform-playlist/recording':
-        specifier: workspace:*
-        version: link:../packages/recording
-      '@waveform-playlist/ui-components':
-        specifier: workspace:*
-        version: link:../packages/ui-components
       '@waveform-playlist/worklets':
         specifier: workspace:*
         version: link:../packages/worklets
@@ -1231,7 +1008,6 @@ packages:
       '@jridgewell/gen-mapping': 0.3.13
       '@jridgewell/trace-mapping': 0.3.31
       jsesc: 3.1.0
-    dev: true
 
   /@babel/generator@7.29.7:
     resolution: {integrity: sha512-DkXD5OJQaAQIdZ1bt3UZdEnHAn9Imd3IVBdX03UFe+ony9Ojw5pzr9YVKGDY1jt+Gcn/FnGkNf8r+Vj5NOJWtQ==}
@@ -1258,7 +1034,6 @@ packages:
       browserslist: 4.29.6
       lru-cache: 5.1.1
       semver: 6.3.2
-    dev: true
 
   /@babel/helper-compilation-targets@7.29.7:
     resolution: {integrity: sha512-wem6WaBj4NaVYVdNhLPPVacES6ZJ+KBBfSkTMD3YZxbP3rm3Di85tJU5ljaUNhaOynt+Aj0xruhYuzQBt8n71g==}
@@ -1266,7 +1041,7 @@ packages:
     dependencies:
       '@babel/compat-data': 7.29.7
       '@babel/helper-validator-option': 7.29.7
-      browserslist: 4.29.3
+      browserslist: 4.29.6
       lru-cache: 5.1.1
       semver: 6.3.2
 
@@ -1322,7 +1097,7 @@ packages:
       '@babel/core': ^7.4.0 || ^8.0.0-0 <8.0.0
     dependencies:
       '@babel/core': 7.29.7
-      '@babel/helper-compilation-targets': 7.29.7
+      '@babel/helper-compilation-targets': 7.29.13
       '@babel/helper-plugin-utils': 7.29.7
       debug: 4.4.3
       lodash.debounce: 4.0.8
@@ -1412,7 +1187,7 @@ packages:
       '@babel/core': 7.29.7
       '@babel/helper-annotate-as-pure': 7.29.7
       '@babel/helper-wrap-function': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1455,7 +1230,6 @@ packages:
   /@babel/helper-string-parser@7.29.15:
     resolution: {integrity: sha512-C2FuapQ2Kh1OnVHAoLi5rD3GBJ8COb9Q609T6HEpLqaBAo560PDP5OxBE5dCI/h951MBO/+bCUYU5SZ+8ZlV+w==}
     engines: {node: '>=6.9.0'}
-    dev: true
 
   /@babel/helper-string-parser@7.29.7:
     resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
@@ -1474,8 +1248,8 @@ packages:
     engines: {node: '>=6.9.0'}
     dependencies:
       '@babel/template': 7.29.7
-      '@babel/traverse': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/traverse': 7.29.15
+      '@babel/types': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1492,7 +1266,7 @@ packages:
     engines: {node: '>=6.9.0'}
     dependencies:
       '@babel/template': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/types': 7.29.15
 
   /@babel/parser@7.29.15:
     resolution: {integrity: sha512-RpKWyisHoP81twtSCgmE02iU0RnPcq1DN5bBEbpUePrjA9Q3wXhufnCJrrayPpoZieqFh3zyZQqwtSK0gGccRA==}
@@ -1500,7 +1274,6 @@ packages:
     hasBin: true
     dependencies:
       '@babel/types': 7.29.15
-    dev: true
 
   /@babel/parser@7.29.7:
     resolution: {integrity: sha512-hnORnjP/1P/zFEndoeX+n+t1RwWRJiJpM/jO7FW32Kn9r5+sJB2JWOdYo4L6k78j15eCwY3Gm/7364B1EMwtNg==}
@@ -1517,7 +1290,7 @@ packages:
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1572,7 +1345,7 @@ packages:
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1676,7 +1449,7 @@ packages:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/helper-remap-async-to-generator': 7.29.7(@babel/core@7.29.7)
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1747,7 +1520,7 @@ packages:
       '@babel/helper-globals': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/helper-replace-supers': 7.29.7(@babel/core@7.29.7)
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1769,7 +1542,7 @@ packages:
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1862,7 +1635,7 @@ packages:
       '@babel/core': 7.29.7
       '@babel/helper-compilation-targets': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -1949,7 +1722,7 @@ packages:
       '@babel/helper-module-transforms': 7.29.7(@babel/core@7.29.7)
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -2013,7 +1786,7 @@ packages:
       '@babel/helper-plugin-utils': 7.29.7
       '@babel/plugin-transform-destructuring': 7.29.7(@babel/core@7.29.7)
       '@babel/plugin-transform-parameters': 7.29.7(@babel/core@7.29.7)
-      '@babel/traverse': 7.29.7
+      '@babel/traverse': 7.29.15
     transitivePeerDependencies:
       - supports-color
 
@@ -2447,7 +2220,7 @@ packages:
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-plugin-utils': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/types': 7.29.15
       esutils: 2.0.3
 
   /@babel/preset-react@7.29.7(@babel/core@7.29.13):
@@ -2543,7 +2316,6 @@ packages:
       debug: 4.4.3
     transitivePeerDependencies:
       - supports-color
-    dev: true
 
   /@babel/traverse@7.29.7:
     resolution: {integrity: sha512-EhlfNQtZ+NK22w5BM61ciuiq1m58ed33Wr1Xan//ZRTy6hgjnwyCffRYwzsGXdASJSUJ1guZILsErh1eQcl+zw==}
@@ -2565,7 +2337,6 @@ packages:
     dependencies:
       '@babel/helper-string-parser': 7.29.15
       '@babel/helper-validator-identifier': 7.29.7
-    dev: true
 
   /@babel/types@7.29.7:
     resolution: {integrity: sha512-4zBIxpPzowiZpusoFkyGVwakdRJUyuH5PxQ/PrqghfdFWWasvnCdPfQXHrenDai+gyLARulZjZowCOj6fjT4pA==}
@@ -3995,7 +3766,7 @@ packages:
       '@babel/preset-env': 7.29.7(@babel/core@7.29.7)
       '@babel/preset-react': 7.29.7(@babel/core@7.29.7)
       '@babel/preset-typescript': 7.29.7(@babel/core@7.29.7)
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       '@babel/traverse': 7.29.7
       '@docusaurus/logger': 3.10.2
       '@docusaurus/utils': 3.10.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)
@@ -4035,7 +3806,7 @@ packages:
       '@babel/preset-env': 7.29.7(@babel/core@7.29.7)
       '@babel/preset-react': 7.29.7(@babel/core@7.29.7)
       '@babel/preset-typescript': 7.29.7(@babel/core@7.29.7)
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       '@babel/traverse': 7.29.7
       '@docusaurus/logger': 3.10.2
       '@docusaurus/utils': 3.10.2(@swc/core@1.15.41)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)
@@ -4080,26 +3851,27 @@ packages:
       '@docusaurus/logger': 3.10.1
       '@docusaurus/types': 3.10.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)
       '@docusaurus/utils': 3.10.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)
-      babel-loader: 9.2.1(@babel/core@7.29.7)(webpack@5.107.2)
+      babel-loader: 9.2.1(@babel/core@7.29.7)(webpack@5.113.0)
       clean-css: 5.3.3
-      copy-webpack-plugin: 11.0.0(webpack@5.107.2)
-      css-loader: 6.11.0(webpack@5.107.2)
-      css-minimizer-webpack-plugin: 5.0.1(clean-css@5.3.3)(webpack@5.107.2)
+      copy-webpack-plugin: 11.0.0(webpack@5.113.0)
+      css-loader: 6.11.0(webpack@5.113.0)
+      css-minimizer-webpack-plugin: 5.0.1(clean-css@5.3.3)(webpack@5.113.0)
       cssnano: 6.1.2(postcss@8.5.33)
-      file-loader: 6.2.0(webpack@5.107.2)
+      file-loader: 6.2.0(webpack@5.113.0)
       html-minifier-terser: 7.2.0
-      mini-css-extract-plugin: 2.10.2(webpack@5.107.2)
-      null-loader: 4.0.1(webpack@5.107.2)
+      mini-css-extract-plugin: 2.10.2(webpack@5.113.0)
+      null-loader: 4.0.1(webpack@5.113.0)
       postcss: 8.5.33
-      postcss-loader: 7.3.4(postcss@8.5.33)(typescript@5.6.3)(webpack@5.107.2)
+      postcss-loader: 7.3.4(postcss@8.5.33)(typescript@5.6.3)(webpack@5.113.0)
       postcss-preset-env: 10.6.1(postcss@8.5.33)
-      terser-webpack-plugin: 5.6.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(webpack@5.107.2)
+      terser-webpack-plugin: 5.6.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(webpack@5.113.0)
       tslib: 2.9.1
-      url-loader: 4.1.1(file-loader@6.2.0)(webpack@5.107.2)
-      webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
-      webpackbar: 7.0.0(webpack@5.107.2)
+      url-loader: 4.1.1(file-loader@6.2.0)(webpack@5.113.0)
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+      webpackbar: 7.0.0(webpack@5.113.0)
     transitivePeerDependencies:
       - '@minify-html/node'
+      - '@napi-rs/image'
       - '@parcel/css'
       - '@rspack/core'
       - '@swc/core'
@@ -4107,10 +3879,13 @@ packages:
       - '@swc/html'
       - csso
       - esbuild
+      - imagemin
       - lightningcss
       - react
       - react-dom
+      - sharp
       - supports-color
+      - svgo
       - typescript
       - uglify-js
       - webpack-cli
@@ -4232,6 +4007,7 @@ packages:
       webpack-merge: 6.0.1
     transitivePeerDependencies:
       - '@minify-html/node'
+      - '@napi-rs/image'
       - '@parcel/css'
       - '@rspack/core'
       - '@swc/core'
@@ -4244,9 +4020,12 @@ packages:
       - debug
       - esbuild
       - html-minifier-terser
+      - imagemin
       - lightningcss
       - postcss
+      - sharp
       - supports-color
+      - svgo
       - typescript
       - uglify-js
       - utf-8-validate
@@ -4704,6 +4483,7 @@ packages:
       - '@docusaurus/faster'
       - '@mdx-js/react'
       - '@minify-html/node'
+      - '@napi-rs/image'
       - '@parcel/css'
       - '@rspack/core'
       - '@swc/core'
@@ -4716,9 +4496,12 @@ packages:
       - debug
       - esbuild
       - html-minifier-terser
+      - imagemin
       - lightningcss
       - postcss
+      - sharp
       - supports-color
+      - svgo
       - typescript
       - uglify-js
       - utf-8-validate
@@ -5943,6 +5726,7 @@ packages:
       - '@docusaurus/faster'
       - '@mdx-js/react'
       - '@minify-html/node'
+      - '@napi-rs/image'
       - '@parcel/css'
       - '@rspack/core'
       - '@swc/core'
@@ -5954,9 +5738,12 @@ packages:
       - csso
       - esbuild
       - html-minifier-terser
+      - imagemin
       - lightningcss
       - postcss
+      - sharp
       - supports-color
+      - svgo
       - typescript
       - uglify-js
       - utf-8-validate
@@ -9795,7 +9582,7 @@ packages:
       - webpack
     dev: true
 
-  /@storybook/builder-webpack5@10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3):
+  /@storybook/builder-webpack5@10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3):
     resolution: {integrity: sha512-v3apDmbT5WzpVAFtBw5aVSBbjMb5Vawc/bTj0l31/YYMmUmU5p2LoWaJ+pTP7MG54O/j3nv/ccK7RZThqZvNJw==}
     peerDependencies:
       storybook: ^10.6.8
@@ -9807,19 +9594,19 @@ packages:
       '@storybook/core-webpack': 10.6.8(storybook@10.6.8)
       case-sensitive-paths-webpack-plugin: 2.4.0
       cjs-module-lexer: 1.4.3
-      css-loader: 7.1.4(webpack@5.111.1)
+      css-loader: 7.1.4(webpack@5.113.0)
       es-module-lexer: 1.7.0
-      fork-ts-checker-webpack-plugin: 9.1.0(typescript@5.9.3)(webpack@5.111.1)
-      html-webpack-plugin: 5.6.7(webpack@5.111.1)
+      fork-ts-checker-webpack-plugin: 9.1.0(typescript@5.9.3)(webpack@5.113.0)
+      html-webpack-plugin: 5.6.7(webpack@5.113.0)
       magic-string: 1.4.3
       semver: 7.8.6
       storybook: 10.6.8(@types/react@19.3.0)(prettier@3.6.2)(react-dom@19.2.7)(react@19.2.7)
-      style-loader: 4.0.0(webpack@5.111.1)
-      terser-webpack-plugin: 5.6.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.111.1)
+      style-loader: 4.0.0(webpack@5.113.0)
+      terser-webpack-plugin: 5.6.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(webpack@5.113.0)
       ts-dedent: 2.2.0
       typescript: 5.9.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
-      webpack-dev-middleware: 7.4.6(tslib@2.9.1)(webpack@5.111.1)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
+      webpack-dev-middleware: 7.4.6(tslib@2.9.1)(webpack@5.113.0)
       webpack-hot-middleware: 2.26.1
       webpack-virtual-modules: 0.6.2
     transitivePeerDependencies:
@@ -9867,7 +9654,7 @@ packages:
       react-dom: 19.2.7(react@19.2.7)
     dev: true
 
-  /@storybook/preset-react-webpack@10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(typescript@5.9.3):
+  /@storybook/preset-react-webpack@10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(typescript@5.9.3):
     resolution: {integrity: sha512-jMtL1gv7tbVb/D8LR9kptyt3EoS3YCVI7lZexbQ5b2drIKaR/EGx5pkEzlalOIEjyFG+odx/eoBvdXnK6hO0+Q==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -9879,7 +9666,7 @@ packages:
         optional: true
     dependencies:
       '@storybook/core-webpack': 10.6.8(storybook@10.6.8)
-      '@storybook/react-docgen-typescript-plugin': 1.0.6--canary.9.0c3f3b7.0(typescript@5.9.3)(webpack@5.111.1)
+      '@storybook/react-docgen-typescript-plugin': 1.0.6--canary.9.0c3f3b7.0(typescript@5.9.3)(webpack@5.113.0)
       '@types/semver': 7.7.1
       magic-string: 1.4.3
       react: 19.2.7
@@ -9890,7 +9677,7 @@ packages:
       storybook: 10.6.8(@types/react@19.3.0)(prettier@3.6.2)(react-dom@19.2.7)(react@19.2.7)
       tsconfig-paths: 4.2.0
       typescript: 5.9.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@napi-rs/image'
@@ -9912,7 +9699,7 @@ packages:
       - webpack-cli
     dev: true
 
-  /@storybook/react-docgen-typescript-plugin@1.0.6--canary.9.0c3f3b7.0(typescript@5.9.3)(webpack@5.111.1):
+  /@storybook/react-docgen-typescript-plugin@1.0.6--canary.9.0c3f3b7.0(typescript@5.9.3)(webpack@5.113.0):
     resolution: {integrity: sha512-KUqXC3oa9JuQ0kZJLBhVdS4lOneKTOopnNBK4tUAgoxWQ3u/IjzdueZjFr7gyBrXMoU6duutk3RQR9u8ZpYJ4Q==}
     peerDependencies:
       typescript: '>= 4.x'
@@ -9926,7 +9713,7 @@ packages:
       react-docgen-typescript: 2.4.0(typescript@5.9.3)
       tslib: 2.9.1
       typescript: 5.9.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     transitivePeerDependencies:
       - supports-color
     dev: true
@@ -9952,7 +9739,7 @@ packages:
       storybook: 10.6.8(@types/react@19.3.0)(prettier@3.6.2)(react-dom@19.2.7)(react@19.2.7)
     dev: true
 
-  /@storybook/react-webpack5@10.6.8(@swc/core@1.15.41)(@types/react-dom@19.3.0)(@types/react@19.3.0)(esbuild@0.28.2)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3):
+  /@storybook/react-webpack5@10.6.8(@swc/core@1.15.41)(@types/react-dom@19.3.0)(@types/react@19.3.0)(esbuild@0.28.2)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3):
     resolution: {integrity: sha512-JDZeSUJv2Fw+SvzvJoUET/L/JK/2+iMy1/w32BmABgfB30g10vEkFl0dPnZTuBD1sBnMhC1ChyjXXo/cbcvL4g==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -9963,8 +9750,8 @@ packages:
       typescript:
         optional: true
     dependencies:
-      '@storybook/builder-webpack5': 10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3)
-      '@storybook/preset-react-webpack': 10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(typescript@5.9.3)
+      '@storybook/builder-webpack5': 10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(storybook@10.6.8)(tslib@2.9.1)(typescript@5.9.3)
+      '@storybook/preset-react-webpack': 10.6.8(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(typescript@5.9.3)
       '@storybook/react': 10.6.8(@types/react-dom@19.3.0)(@types/react@19.3.0)(react-dom@19.2.7)(react@19.2.7)(storybook@10.6.8)(typescript@5.9.3)
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
@@ -10439,7 +10226,7 @@ packages:
     engines: {node: '>=18'}
     dependencies:
       '@babel/code-frame': 7.29.7
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       '@types/aria-query': 5.0.4
       aria-query: 5.3.0
       dom-accessibility-api: 0.5.16
@@ -10475,7 +10262,7 @@ packages:
       '@types/react-dom':
         optional: true
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       '@testing-library/dom': 10.4.2
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
@@ -10517,8 +10304,8 @@ packages:
   /@types/babel__core@7.20.5:
     resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
     dependencies:
-      '@babel/parser': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/parser': 7.29.15
+      '@babel/types': 7.29.15
       '@types/babel__generator': 7.27.0
       '@types/babel__template': 7.4.4
       '@types/babel__traverse': 7.28.0
@@ -10527,20 +10314,20 @@ packages:
   /@types/babel__generator@7.27.0:
     resolution: {integrity: sha512-ufFd2Xi92OAVPYsy+P4n7/U7e68fex0+Ee8gSG9KX7eo084CWiQ4sdxktvdl0bOPupXtVJPY19zk6EwWqUQ8lg==}
     dependencies:
-      '@babel/types': 7.29.7
+      '@babel/types': 7.29.15
     dev: true
 
   /@types/babel__template@7.4.4:
     resolution: {integrity: sha512-h/NUaSyG5EyxBIp8YRxo4RMe2/qQgvyowRwVMzhYhBCONbW8PUsg4lkFMrhgZhUe5z3L3MiLDuvyJ/CaPa2A8A==}
     dependencies:
-      '@babel/parser': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/parser': 7.29.15
+      '@babel/types': 7.29.15
     dev: true
 
   /@types/babel__traverse@7.28.0:
     resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
     dependencies:
-      '@babel/types': 7.29.7
+      '@babel/types': 7.29.15
     dev: true
 
   /@types/body-parser@1.19.6:
@@ -10592,7 +10379,7 @@ packages:
   /@types/estree-jsx@1.0.5:
     resolution: {integrity: sha512-52CcUVNFyfb1A2ALocQw/Dd1BQFNmSdkuC3BkZ6iqhdMfQz7JWOFRuJFloOzjk+6WijU56m9oKXFAXc7o3Towg==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
 
   /@types/estree@1.0.10:
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
@@ -11157,6 +10944,13 @@ packages:
     dependencies:
       acorn: 8.16.0
 
+  /acorn-jsx@5.3.2(acorn@8.19.0):
+    resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
+    peerDependencies:
+      acorn: ^6.0.0 || ^7.0.0 || ^8.0.0
+    dependencies:
+      acorn: 8.19.0
+
   /acorn-walk@8.3.5:
     resolution: {integrity: sha512-HEHNfbars9v4pgpW6SO1KSPkfoS0xVOM/9UzkJltjlsHZmJasxg8aXkuZa7SMf8vKGIBhpUsPluQSqhJFCqebw==}
     engines: {node: '>=0.4.0'}
@@ -11397,7 +11191,7 @@ packages:
     resolution: {integrity: sha512-cD+TLhJTI0q4AI3ktd353lrGZiVa9AchowSDzQzzGjSoYe22js4vlS32VUtWuaulghi1Yq0KYNWKk9wWuGymPA==}
     engines: {node: '>=18.2.0'}
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       tslib: 2.9.1
     dev: false
 
@@ -11464,6 +11258,19 @@ packages:
       find-cache-dir: 4.0.0
       schema-utils: 4.3.3
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
+
+  /babel-loader@9.2.1(@babel/core@7.29.7)(webpack@5.113.0):
+    resolution: {integrity: sha512-fqe8naHt46e0yIdkjUZYqddSXfej3AHajX+CSO5X7oy0EmPc6o5Xh+RClNoHjnieWz9AW4kZxW9yyFMhVB1QLA==}
+    engines: {node: '>= 14.15.0'}
+    peerDependencies:
+      '@babel/core': ^7.12.0
+      webpack: '>=5'
+    dependencies:
+      '@babel/core': 7.29.7
+      find-cache-dir: 4.0.0
+      schema-utils: 4.3.3
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
 
   /babel-plugin-dynamic-import-node@2.3.3:
     resolution: {integrity: sha512-jZVI+s9Zg3IqA/kdi0i6UDCybUI3aSBLnglhYbSSjKlV7yF1F/5LWv8MakQmvYpnbJDS6fcBL2KzHSxNCMtWSQ==}
@@ -12106,10 +11913,25 @@ packages:
       serialize-javascript: 7.1.4
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
 
+  /copy-webpack-plugin@11.0.0(webpack@5.113.0):
+    resolution: {integrity: sha512-fX2MWpamkW0hZxMEg0+mYnA40LTosOSa5TqZ9GYIBzyJa9C3QUaMPSE2xAi/buNr8u89SfD9wHSQVBzrRa/SOQ==}
+    engines: {node: '>= 14.15.0'}
+    peerDependencies:
+      webpack: ^5.1.0
+    dependencies:
+      fast-glob: 3.3.3
+      glob-parent: 6.0.2
+      globby: 13.2.2
+      normalize-path: 3.0.0
+      schema-utils: 4.3.3
+      serialize-javascript: 7.1.4
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
+
   /core-js-compat@3.49.0:
     resolution: {integrity: sha512-VQXt1jr9cBz03b331DFDCCP90b3fanciLkgiOoy8SBHy06gNf+vQ1A3WFLqG7I8TipYIKeYK9wxd0tUrvHcOZA==}
     dependencies:
-      browserslist: 4.29.3
+      browserslist: 4.29.6
 
   /core-js@3.49.0:
     resolution: {integrity: sha512-es1U2+YTtzpwkxVLwAFdSpaIMyQaq0PBgm3YD1W3Qpsn1NAmO3KSgZfu+oGSWVu6NvLHoHCV/aYcsE5wiB7ALg==}
@@ -12244,12 +12066,12 @@ packages:
       semver: 7.8.6
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
 
-  /css-loader@7.1.4(webpack@5.111.1):
-    resolution: {integrity: sha512-vv3J9tlOl04WjiMvHQI/9tmIrCxVrj6PFbHemBB1iihpeRbi/I4h033eoFIhwxBBqLhI0KYFS7yvynBFhIZfTw==}
-    engines: {node: '>= 18.12.0'}
+  /css-loader@6.11.0(webpack@5.113.0):
+    resolution: {integrity: sha512-CTJ+AEQJjq5NzLga5pE39qdiSV56F8ywCIsqNIRF0r7BDgWsN25aazToqAFg7ZrtA/U016xudB3ffgweORxX7g==}
+    engines: {node: '>= 12.13.0'}
     peerDependencies:
-      '@rspack/core': 0.x || ^1.0.0 || ^2.0.0-0
-      webpack: ^5.27.0
+      '@rspack/core': 0.x || 1.x
+      webpack: ^5.0.0
     peerDependenciesMeta:
       '@rspack/core':
         optional: true
@@ -12264,7 +12086,30 @@ packages:
       postcss-modules-values: 4.0.0(postcss@8.5.29)
       postcss-value-parser: 4.2.0
       semver: 7.8.6
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
+
+  /css-loader@7.1.4(webpack@5.113.0):
+    resolution: {integrity: sha512-vv3J9tlOl04WjiMvHQI/9tmIrCxVrj6PFbHemBB1iihpeRbi/I4h033eoFIhwxBBqLhI0KYFS7yvynBFhIZfTw==}
+    engines: {node: '>= 18.12.0'}
+    peerDependencies:
+      '@rspack/core': 0.x || ^1.0.0 || ^2.0.0-0
+      webpack: ^5.27.0
+    peerDependenciesMeta:
+      '@rspack/core':
+        optional: true
+      webpack:
+        optional: true
+    dependencies:
+      icss-utils: 5.1.0(postcss@8.5.33)
+      postcss: 8.5.33
+      postcss-modules-extract-imports: 3.1.0(postcss@8.5.33)
+      postcss-modules-local-by-default: 4.2.0(postcss@8.5.33)
+      postcss-modules-scope: 3.2.1(postcss@8.5.33)
+      postcss-modules-values: 4.0.0(postcss@8.5.33)
+      postcss-value-parser: 4.2.0
+      semver: 7.8.6
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /css-minimizer-webpack-plugin@5.0.1(clean-css@5.3.3)(webpack@5.107.2):
@@ -12300,6 +12145,41 @@ packages:
       schema-utils: 4.3.3
       serialize-javascript: 7.1.4
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
+
+  /css-minimizer-webpack-plugin@5.0.1(clean-css@5.3.3)(webpack@5.113.0):
+    resolution: {integrity: sha512-3caImjKFQkS+ws1TGcFn0V1HyDJFq1Euy589JlD6/3rV2kj+w7r5G9WDMgSHvpvXHNZ2calVypZWuEDQd9wfLg==}
+    engines: {node: '>= 14.15.0'}
+    peerDependencies:
+      '@parcel/css': '*'
+      '@swc/css': '*'
+      clean-css: '*'
+      csso: '*'
+      esbuild: '*'
+      lightningcss: '*'
+      webpack: ^5.0.0
+    peerDependenciesMeta:
+      '@parcel/css':
+        optional: true
+      '@swc/css':
+        optional: true
+      clean-css:
+        optional: true
+      csso:
+        optional: true
+      esbuild:
+        optional: true
+      lightningcss:
+        optional: true
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      clean-css: 5.3.3
+      cssnano: 6.1.2(postcss@8.5.29)
+      jest-worker: 29.7.0
+      postcss: 8.5.29
+      schema-utils: 4.3.3
+      serialize-javascript: 7.1.4
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
 
   /css-prefers-color-scheme@10.0.0(postcss@8.5.29):
     resolution: {integrity: sha512-VCtXZAWivRglTZditUfB4StnsWr6YVZ2PRtuxQLKTNRdtAf8tpzaVPE9zXIF3VaSc7O70iK/j1+NXxyQCqdPjQ==}
@@ -12382,7 +12262,7 @@ packages:
       postcss: ^8.4.31
     dependencies:
       autoprefixer: 10.5.0(postcss@8.5.29)
-      browserslist: 4.29.3
+      browserslist: 4.29.6
       cssnano-preset-default: 6.1.2(postcss@8.5.29)
       postcss: 8.5.29
       postcss-discard-unused: 6.0.5(postcss@8.5.29)
@@ -12397,7 +12277,7 @@ packages:
       postcss: ^8.4.31
     dependencies:
       autoprefixer: 10.5.0(postcss@8.5.33)
-      browserslist: 4.29.3
+      browserslist: 4.29.6
       cssnano-preset-default: 6.1.2(postcss@8.5.33)
       postcss: 8.5.33
       postcss-discard-unused: 6.0.5(postcss@8.5.33)
@@ -12856,14 +12736,6 @@ packages:
       graceful-fs: 4.2.11
       tapable: 2.3.3
 
-  /enhanced-resolve@5.26.0:
-    resolution: {integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==}
-    engines: {node: '>=10.13.0'}
-    dependencies:
-      graceful-fs: 4.2.11
-      tapable: 2.3.3
-    dev: true
-
   /enhanced-resolve@5.27.0:
     resolution: {integrity: sha512-Do6BB2xzlcc/odFg+XEYyneAx4T/WfywO71yw9ePS2tVfRsf7JVR4mUeELadIeHzixkzbG5DpluiEFPi2WGfYQ==}
     engines: {node: '>=10.13.0'}
@@ -12937,7 +12809,7 @@ packages:
     resolution: {integrity: sha512-8Ja+rNJ0Lt56Pcf3TAmpBZjmx8ZcK5Ts4cAzIOjsjevg9oSXJnl6SUQ2EevU8tv3h6ZLWmoKL5H4fgWvdvfETw==}
     dependencies:
       '@types/estree-jsx': 1.0.5
-      acorn: 8.16.0
+      acorn: 8.19.0
       esast-util-from-estree: 2.0.0
       vfile-message: 4.0.3
 
@@ -13273,7 +13145,7 @@ packages:
   /estree-util-attach-comments@3.0.0:
     resolution: {integrity: sha512-cKUwm/HUcTDsYh/9FgnuFqpfquUbwIqwKM26BVCGDPVgvaCl/nDCCjUfiLlx6lsEZ3Z4RFxNbOQ60pkaEwFxGw==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
 
   /estree-util-build-jsx@3.0.1:
     resolution: {integrity: sha512-8U5eiL6BTrPxp/CHbs2yMgP8ftMhR5ww1eIKoWRMlqvltHF8fZn5LRDvTKuxD3DUn+shRbLGqXemcP51oFCsGQ==}
@@ -13289,7 +13161,7 @@ packages:
   /estree-util-scope@1.0.0:
     resolution: {integrity: sha512-2CAASclonf+JFWBNJPndcOpA8EMJwa0Q8LUFJEKqXLW6+qBvbFZuF5gItbQOs/umBUkjviCSDCbBwU2cXbmrhQ==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       devlop: 1.1.0
 
   /estree-util-to-js@2.0.0:
@@ -13607,7 +13479,7 @@ packages:
     dependencies:
       debug: 4.4.3
 
-  /fork-ts-checker-webpack-plugin@9.1.0(typescript@5.9.3)(webpack@5.111.1):
+  /fork-ts-checker-webpack-plugin@9.1.0(typescript@5.9.3)(webpack@5.113.0):
     resolution: {integrity: sha512-mpafl89VFPJmhnJ1ssH+8wmM2b50n+Rew5x42NeI2U78aRWgtkEtGmctp7iT16UjquJTjorEmIfESj3DxdW84Q==}
     engines: {node: '>=14.21.3'}
     peerDependencies:
@@ -13625,9 +13497,9 @@ packages:
       node-abort-controller: 3.1.1
       schema-utils: 3.3.0
       semver: 7.8.6
-      tapable: 2.3.3
+      tapable: 2.3.4
       typescript: 5.9.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /form-data-encoder@2.1.4:
@@ -13953,7 +13825,7 @@ packages:
   /hast-util-to-estree@3.1.3:
     resolution: {integrity: sha512-48+B/rJWAp0jamNbAAf9M7Uf//UVqAoMmgXhBdxTDJLGKY+LRnZ99qcG+Qjl5HfMpYNzS5v4EAwVEF34LeAj7w==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       '@types/estree-jsx': 1.0.5
       '@types/hast': 3.0.4
       comma-separated-tokens: 2.0.3
@@ -13975,7 +13847,7 @@ packages:
   /hast-util-to-jsx-runtime@2.3.6:
     resolution: {integrity: sha512-zl6s8LwNyo1P9uw+XJGvZtdFF1GdAkOg8ujOw+4Pyb76874fLps4ueHXDhXWdk6YHQ6OgUtinliG7RsYvCbbBg==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       '@types/hast': 3.0.4
       '@types/unist': 3.0.3
       comma-separated-tokens: 2.0.3
@@ -14025,7 +13897,7 @@ packages:
   /history@4.10.1:
     resolution: {integrity: sha512-36nwAD620w12kuzPAsyINPWJqlNbij+hpK1k9XRloDtym8mxzGYl2c17LnV6IAGB2Dmg4tEa7G7DlawS0+qjew==}
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       loose-envify: 1.4.0
       resolve-pathname: 3.0.0
       tiny-invariant: 1.3.3
@@ -14113,7 +13985,7 @@ packages:
       tapable: 2.3.3
       webpack: 5.107.2(@swc/core@1.15.41)(@swc/html@1.16.13)(lightningcss@1.32.0)(postcss@8.5.29)
 
-  /html-webpack-plugin@5.6.7(webpack@5.111.1):
+  /html-webpack-plugin@5.6.7(webpack@5.113.0):
     resolution: {integrity: sha512-md+vXtdCAe60s1k6AU3dUyMJnDxUyQAwfwPKoLisvgUF1IXjtlLsk2se54+qfL9Mdm26bbwvjJybpNx48NKRLw==}
     engines: {node: '>=10.13.0'}
     peerDependencies:
@@ -14129,8 +14001,8 @@ packages:
       html-minifier-terser: 6.1.0
       lodash: 4.18.1
       pretty-error: 4.0.0
-      tapable: 2.3.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      tapable: 2.3.4
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /htmlparser2@10.1.0:
@@ -14283,6 +14155,15 @@ packages:
       postcss: ^8.1.0
     dependencies:
       postcss: 8.5.29
+
+  /icss-utils@5.1.0(postcss@8.5.33):
+    resolution: {integrity: sha512-soFhflCVWLfRNOPU3iv5Z9VUdT44xFRbzjLsEzSr5AQmgqPMTHdU3PMT1Cf1ssx8fLNJDA1juftYl+PUcv3MqA==}
+    engines: {node: ^10 || ^12 || >= 14}
+    peerDependencies:
+      postcss: ^8.1.0
+    dependencies:
+      postcss: 8.5.33
+    dev: true
 
   /ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
@@ -14544,7 +14425,7 @@ packages:
       '@types/node': 24.19.1
       chalk: 4.1.2
       ci-info: 3.9.0
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       picomatch: 2.3.2
 
   /jest-worker@27.5.1:
@@ -15513,7 +15394,7 @@ packages:
   /micromark-extension-mdx-expression@3.0.1:
     resolution: {integrity: sha512-dD/ADLJ1AeMvSAKBwO22zG22N4ybhe7kFIZ3LsDI0GlsNr2A3KYxb0LdC1u5rj4Nw+CHKY0RVdnHX8vj8ejm4Q==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       devlop: 1.1.0
       micromark-factory-mdx-expression: 2.0.3
       micromark-factory-space: 2.0.1
@@ -15525,7 +15406,7 @@ packages:
   /micromark-extension-mdx-jsx@3.0.2:
     resolution: {integrity: sha512-e5+q1DjMh62LZAJOnDraSSbDMvGJ8x3cbjygy2qFEi7HCeUT4BDKCvMozPozcD6WmOt6sVvYDNBKhFSz3kjOVQ==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       devlop: 1.1.0
       estree-util-is-identifier-name: 3.0.0
       micromark-factory-mdx-expression: 2.0.3
@@ -15544,7 +15425,7 @@ packages:
   /micromark-extension-mdxjs-esm@3.0.0:
     resolution: {integrity: sha512-DJFl4ZqkErRpq/dAPyeWp15tGrcrrJho1hKK5uBS70BCtfrIFg81sqcTVu3Ta+KD1Tk5vAtBNElWxtAa+m8K9A==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       devlop: 1.1.0
       micromark-core-commonmark: 2.0.3
       micromark-util-character: 2.1.1
@@ -15557,8 +15438,8 @@ packages:
   /micromark-extension-mdxjs@3.0.0:
     resolution: {integrity: sha512-A873fJfhnJ2siZyUrJ31l34Uqwy4xIFmvPY1oj+Ean5PHcPBYzEsvqvWGaWcfEIr11O5Dlw3p2y0tZWpKHDejQ==}
     dependencies:
-      acorn: 8.16.0
-      acorn-jsx: 5.3.2(acorn@8.16.0)
+      acorn: 8.19.0
+      acorn-jsx: 5.3.2(acorn@8.19.0)
       micromark-extension-mdx-expression: 3.0.1
       micromark-extension-mdx-jsx: 3.0.2
       micromark-extension-mdx-md: 2.0.0
@@ -15584,7 +15465,7 @@ packages:
   /micromark-factory-mdx-expression@2.0.3:
     resolution: {integrity: sha512-kQnEtA3vzucU2BkrIa8/VaSAsP+EJ3CKOvhMuJgOEGg9KDC6OAY6nSnNDVRiVNRqj7Y4SlSzcStaH/5jge8JdQ==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       devlop: 1.1.0
       micromark-factory-space: 2.0.1
       micromark-util-character: 2.1.1
@@ -15671,7 +15552,7 @@ packages:
   /micromark-util-events-to-acorn@2.0.3:
     resolution: {integrity: sha512-jmsiEIiZ1n7X1Rr5k8wVExBQCg5jy4UXVADItHmNk1zkwEVhBuIUKRu3fqv+hs4nxLISi2DQGlqIOGiFxgbfHg==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       '@types/unist': 3.0.3
       devlop: 1.1.0
       estree-util-visit: 2.0.0
@@ -15815,6 +15696,17 @@ packages:
       tapable: 2.3.3
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
 
+  /mini-css-extract-plugin@2.10.2(webpack@5.113.0):
+    resolution: {integrity: sha512-AOSS0IdEB95ayVkxn5oGzNQwqAi2J0Jb/kKm43t7H73s8+f5873g0yuj0PNvK4dO75mu5DHg4nlgp4k6Kga8eg==}
+    engines: {node: '>= 12.13.0'}
+    peerDependencies:
+      webpack: ^5.0.0
+    dependencies:
+      schema-utils: 4.3.3
+      tapable: 2.3.3
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
+
   /minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
@@ -15833,71 +15725,6 @@ packages:
 
   /minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
-
-  /minimizer-webpack-plugin@5.13.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.111.1):
-    resolution: {integrity: sha512-OO1NF2zHj6sf4CNv2AsUWYcS8WEwkVKQDXxxKzlOxx1Xl+WlqYtVC+oNlGNwGkLAOnpj277BSHypWwRtd9w4JQ==}
-    engines: {node: '>= 10.13.0'}
-    peerDependencies:
-      '@minify-html/node': '*'
-      '@napi-rs/image': '*'
-      '@swc/core': '*'
-      '@swc/css': '*'
-      '@swc/html': '*'
-      clean-css: '*'
-      cssnano: '*'
-      csso: '*'
-      esbuild: '*'
-      html-minifier-terser: '*'
-      imagemin: '*'
-      lightningcss: '*'
-      postcss: '*'
-      sharp: '*'
-      svgo: '*'
-      uglify-js: '*'
-      webpack: ^5.1.0
-    peerDependenciesMeta:
-      '@minify-html/node':
-        optional: true
-      '@napi-rs/image':
-        optional: true
-      '@swc/core':
-        optional: true
-      '@swc/css':
-        optional: true
-      '@swc/html':
-        optional: true
-      clean-css:
-        optional: true
-      cssnano:
-        optional: true
-      csso:
-        optional: true
-      esbuild:
-        optional: true
-      html-minifier-terser:
-        optional: true
-      imagemin:
-        optional: true
-      lightningcss:
-        optional: true
-      postcss:
-        optional: true
-      sharp:
-        optional: true
-      svgo:
-        optional: true
-      uglify-js:
-        optional: true
-    dependencies:
-      '@jridgewell/trace-mapping': 0.3.31
-      '@swc/core': 1.15.41
-      esbuild: 0.28.2
-      jest-worker: 27.5.1
-      postcss: 8.5.29
-      schema-utils: 4.5.0
-      terser: 5.51.4
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
-    dev: true
 
   /minimizer-webpack-plugin@5.14.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)(webpack@5.113.0):
     resolution: {integrity: sha512-qsfTb5Ao4nre9krFweqj8k5bVU7KxgsP4WkLO/ITTuiJkbitCzYBY+Aum5KTKRhY0wDr8VJ1RILsTCSUtPd1kQ==}
@@ -15964,7 +15791,73 @@ packages:
       terser: 5.51.4
       webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
 
-  /minimizer-webpack-plugin@5.14.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.113.0):
+  /minimizer-webpack-plugin@5.14.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(webpack@5.113.0):
+    resolution: {integrity: sha512-qsfTb5Ao4nre9krFweqj8k5bVU7KxgsP4WkLO/ITTuiJkbitCzYBY+Aum5KTKRhY0wDr8VJ1RILsTCSUtPd1kQ==}
+    engines: {node: '>= 10.13.0'}
+    peerDependencies:
+      '@minify-html/node': '*'
+      '@napi-rs/image': '*'
+      '@swc/core': '*'
+      '@swc/css': '*'
+      '@swc/html': '*'
+      clean-css: '*'
+      cssnano: '*'
+      csso: '*'
+      esbuild: '*'
+      html-minifier-terser: '*'
+      imagemin: '*'
+      lightningcss: '*'
+      postcss: '*'
+      sharp: '*'
+      svgo: '*'
+      uglify-js: '*'
+      webpack: ^5.1.0
+    peerDependenciesMeta:
+      '@minify-html/node':
+        optional: true
+      '@napi-rs/image':
+        optional: true
+      '@swc/core':
+        optional: true
+      '@swc/css':
+        optional: true
+      '@swc/html':
+        optional: true
+      clean-css:
+        optional: true
+      cssnano:
+        optional: true
+      csso:
+        optional: true
+      esbuild:
+        optional: true
+      html-minifier-terser:
+        optional: true
+      imagemin:
+        optional: true
+      lightningcss:
+        optional: true
+      postcss:
+        optional: true
+      sharp:
+        optional: true
+      svgo:
+        optional: true
+      uglify-js:
+        optional: true
+    dependencies:
+      '@swc/core': 1.15.41
+      clean-css: 5.3.3
+      cssnano: 6.1.2(postcss@8.5.33)
+      html-minifier-terser: 7.2.0
+      jest-worker: 27.5.1
+      postcss: 8.5.33
+      schema-utils: 4.8.5(webpack@5.113.0)
+      terser: 5.51.4
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
+
+  /minimizer-webpack-plugin@5.14.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(webpack@5.113.0):
     resolution: {integrity: sha512-qsfTb5Ao4nre9krFweqj8k5bVU7KxgsP4WkLO/ITTuiJkbitCzYBY+Aum5KTKRhY0wDr8VJ1RILsTCSUtPd1kQ==}
     engines: {node: '>= 10.13.0'}
     peerDependencies:
@@ -16022,10 +15915,10 @@ packages:
       '@swc/core': 1.15.41
       esbuild: 0.28.2
       jest-worker: 27.5.1
-      postcss: 8.5.29
+      postcss: 8.5.33
       schema-utils: 4.8.5(webpack@5.113.0)
       terser: 5.51.4
-      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
 
   /minimizer-webpack-plugin@5.14.1(@swc/core@1.15.41)(postcss@8.5.29)(webpack@5.113.0):
     resolution: {integrity: sha512-qsfTb5Ao4nre9krFweqj8k5bVU7KxgsP4WkLO/ITTuiJkbitCzYBY+Aum5KTKRhY0wDr8VJ1RILsTCSUtPd1kQ==}
@@ -16208,6 +16101,17 @@ packages:
       loader-utils: 2.0.4
       schema-utils: 3.3.0
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
+
+  /null-loader@4.0.1(webpack@5.113.0):
+    resolution: {integrity: sha512-pxqVbi4U6N26lq+LmgIbB5XATP0VdZKOG25DhHi8btMmJJefGArFyDg1yc4U3hWCJbMqSrw0qyrz1UQX+qYXqg==}
+    engines: {node: '>= 10.13.0'}
+    peerDependencies:
+      webpack: ^4.0.0 || ^5.0.0
+    dependencies:
+      loader-utils: 2.0.4
+      schema-utils: 3.3.0
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
 
   /object-assign@4.1.1:
     resolution: {integrity: sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==}
@@ -17147,7 +17051,7 @@ packages:
       postcss: 8.5.33
     dev: true
 
-  /postcss-load-config@6.0.1(postcss@8.5.29):
+  /postcss-load-config@6.0.1(postcss@8.5.33):
     resolution: {integrity: sha512-oPtTM4oerL+UXmx+93ytZVN82RrlY/wPUV8IeDxFrzIjXOLF1pN+EmKPLbubvKHT2HC20xXsCAH2Z+CKV6Oz/g==}
     engines: {node: '>= 18'}
     peerDependencies:
@@ -17166,7 +17070,7 @@ packages:
         optional: true
     dependencies:
       lilconfig: 3.1.3
-      postcss: 8.5.29
+      postcss: 8.5.33
     dev: true
 
   /postcss-loader@7.3.4(postcss@8.5.29)(typescript@5.6.3)(webpack@5.107.2):
@@ -17184,7 +17088,7 @@ packages:
     transitivePeerDependencies:
       - typescript
 
-  /postcss-loader@7.3.4(postcss@8.5.33)(typescript@5.6.3)(webpack@5.107.2):
+  /postcss-loader@7.3.4(postcss@8.5.33)(typescript@5.6.3)(webpack@5.113.0):
     resolution: {integrity: sha512-iW5WTTBSC5BfsBJ9daFMPVrLT36MrNiC6fqOZTTaHjBNX6Pfd5p+hSBqe/fEeNd7pc13QiAyGt7VdGMw4eRC4A==}
     engines: {node: '>= 14.15.0'}
     peerDependencies:
@@ -17195,7 +17099,7 @@ packages:
       jiti: 1.21.7
       postcss: 8.5.33
       semver: 7.8.6
-      webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
     transitivePeerDependencies:
       - typescript
     dev: true
@@ -17378,6 +17282,15 @@ packages:
     dependencies:
       postcss: 8.5.29
 
+  /postcss-modules-extract-imports@3.1.0(postcss@8.5.33):
+    resolution: {integrity: sha512-k3kNe0aNFQDAZGbin48pL2VNidTF0w4/eASDsxlyspobzU3wZQLOGj7L9gfRe0Jo9/4uud09DsjFNH7winGv8Q==}
+    engines: {node: ^10 || ^12 || >= 14}
+    peerDependencies:
+      postcss: ^8.1.0
+    dependencies:
+      postcss: 8.5.33
+    dev: true
+
   /postcss-modules-local-by-default@4.2.0(postcss@8.5.29):
     resolution: {integrity: sha512-5kcJm/zk+GJDSfw+V/42fJ5fhjL5YbFDl8nVdXkJPLLW+Vf9mTD5Xe0wqIaDnLuL2U6cDNpTr+UQ+v2HWIBhzw==}
     engines: {node: ^10 || ^12 || >= 14}
@@ -17389,6 +17302,18 @@ packages:
       postcss-selector-parser: 7.2.1
       postcss-value-parser: 4.2.0
 
+  /postcss-modules-local-by-default@4.2.0(postcss@8.5.33):
+    resolution: {integrity: sha512-5kcJm/zk+GJDSfw+V/42fJ5fhjL5YbFDl8nVdXkJPLLW+Vf9mTD5Xe0wqIaDnLuL2U6cDNpTr+UQ+v2HWIBhzw==}
+    engines: {node: ^10 || ^12 || >= 14}
+    peerDependencies:
+      postcss: ^8.1.0
+    dependencies:
+      icss-utils: 5.1.0(postcss@8.5.33)
+      postcss: 8.5.33
+      postcss-selector-parser: 7.2.1
+      postcss-value-parser: 4.2.0
+    dev: true
+
   /postcss-modules-scope@3.2.1(postcss@8.5.29):
     resolution: {integrity: sha512-m9jZstCVaqGjTAuny8MdgE88scJnCiQSlSrOWcTQgM2t32UBe+MUmFSO5t7VMSfAf/FJKImAxBav8ooCHJXCJA==}
     engines: {node: ^10 || ^12 || >= 14}
@@ -17398,6 +17323,16 @@ packages:
       postcss: 8.5.29
       postcss-selector-parser: 7.2.1
 
+  /postcss-modules-scope@3.2.1(postcss@8.5.33):
+    resolution: {integrity: sha512-m9jZstCVaqGjTAuny8MdgE88scJnCiQSlSrOWcTQgM2t32UBe+MUmFSO5t7VMSfAf/FJKImAxBav8ooCHJXCJA==}
+    engines: {node: ^10 || ^12 || >= 14}
+    peerDependencies:
+      postcss: ^8.1.0
+    dependencies:
+      postcss: 8.5.33
+      postcss-selector-parser: 7.2.1
+    dev: true
+
   /postcss-modules-values@4.0.0(postcss@8.5.29):
     resolution: {integrity: sha512-RDxHkAiEGI78gS2ofyvCsu7iycRv7oqw5xMWn9iMoR0N/7mf9D50ecQqUo5BZ9Zh2vH4bCUR/ktCqbB9m8vJjQ==}
     engines: {node: ^10 || ^12 || >= 14}
@@ -17406,6 +17341,16 @@ packages:
     dependencies:
       icss-utils: 5.1.0(postcss@8.5.29)
       postcss: 8.5.29
+
+  /postcss-modules-values@4.0.0(postcss@8.5.33):
+    resolution: {integrity: sha512-RDxHkAiEGI78gS2ofyvCsu7iycRv7oqw5xMWn9iMoR0N/7mf9D50ecQqUo5BZ9Zh2vH4bCUR/ktCqbB9m8vJjQ==}
+    engines: {node: ^10 || ^12 || >= 14}
+    peerDependencies:
+      postcss: ^8.1.0
+    dependencies:
+      icss-utils: 5.1.0(postcss@8.5.33)
+      postcss: 8.5.33
+    dev: true
 
   /postcss-nesting@13.0.2(postcss@8.5.29):
     resolution: {integrity: sha512-1YCI290TX+VP0U/K/aFxzHzQWHWURL+CtHMSbex1lCdpXD1SoR2sYuxDu5aNI9lPoXpKTCggFZiDJbwylU0LEQ==}
@@ -18069,7 +18014,6 @@ packages:
       nanoid: 3.3.20
       picocolors: 1.1.1
       source-map-js: 1.2.2
-    dev: true
 
   /prelude-ls@1.2.1:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
@@ -18299,9 +18243,9 @@ packages:
     resolution: {integrity: sha512-aEZ9qP+/M+58x2qgfSFEWH1BxLyHe5+qkLNJOZQb5iGS017jpbRnoKhNRrXPeA6RfBrZO5wZrT9DMC1UqE1f1w==}
     engines: {node: ^20.9.0 || >=22}
     dependencies:
-      '@babel/core': 7.29.7
-      '@babel/traverse': 7.29.7
-      '@babel/types': 7.29.7
+      '@babel/core': 7.29.13
+      '@babel/traverse': 7.29.15
+      '@babel/types': 7.29.15
       '@types/babel__core': 7.20.5
       '@types/babel__traverse': 7.28.0
       '@types/doctrine': 0.0.9
@@ -18347,7 +18291,7 @@ packages:
       react-loadable: '*'
       webpack: '>=4.41.1 || 5.x'
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       react-loadable: /@docusaurus/react-loadable@6.0.0(react@19.2.7)
       webpack: 5.107.2(@swc/core@1.15.41)(@swc/html@1.16.13)(lightningcss@1.32.0)(postcss@8.5.29)
 
@@ -18392,7 +18336,7 @@ packages:
       react: '>=15'
       react-router: '>=5'
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       react: 19.2.7
       react-router: 5.3.4(react@19.2.7)
 
@@ -18401,7 +18345,7 @@ packages:
     peerDependencies:
       react: '>=15'
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       history: 4.10.1
       loose-envify: 1.4.0
       prop-types: 15.8.1
@@ -18415,7 +18359,7 @@ packages:
     peerDependencies:
       react: '>=15'
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.15
       history: 4.10.1
       hoist-non-react-statics: 3.3.2
       loose-envify: 1.4.0
@@ -18500,7 +18444,7 @@ packages:
   /recma-build-jsx@1.0.0:
     resolution: {integrity: sha512-8GtdyqaBcDfva+GUKDr3nev3VpKAhup1+RvkMvUxURHpW7QyIvk9F5wz7Vzo06CEMSilw6uArgRqhpiUcWp8ew==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       estree-util-build-jsx: 3.0.1
       vfile: 6.0.3
 
@@ -18519,7 +18463,7 @@ packages:
   /recma-parse@1.0.0:
     resolution: {integrity: sha512-OYLsIGBB5Y5wjnSnQW6t3Xg7q3fQ7FWbw/vcXtORTnyaSFscOtABg+7Pnz6YZ6c27fG1/aN8CjfwoUEUIdwqWQ==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       esast-util-from-js: 2.0.1
       unified: 11.0.5
       vfile: 6.0.3
@@ -18527,7 +18471,7 @@ packages:
   /recma-stringify@1.0.0:
     resolution: {integrity: sha512-cjwII1MdIIVloKvC9ErQ+OgAtwHBmcZ0Bg4ciz78FtbT8In39aAYbaA7zvxQ61xVMSPE8WxhLwLbhif4Js2C+g==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       estree-util-to-js: 2.0.0
       unified: 11.0.5
       vfile: 6.0.3
@@ -18594,7 +18538,7 @@ packages:
   /rehype-recma@1.0.0:
     resolution: {integrity: sha512-lqA4rGUf1JmacCNWWZx0Wv1dHqMwxzsDWYMTowuplHF3xH0N/MmrZ/G3BDZnzAkRmxDadujCjaKM2hqYdCBOGw==}
     dependencies:
-      '@types/estree': 1.0.9
+      '@types/estree': 1.0.10
       '@types/hast': 3.0.4
       hast-util-to-estree: 3.1.3
     transitivePeerDependencies:
@@ -18903,6 +18847,22 @@ packages:
       ajv-formats: 3.0.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
 
+  /schema-utils@4.8.5(webpack@5.107.2):
+    resolution: {integrity: sha512-K1RRP7aTUAY2lGXNzPwjMK6AMMzbETdpF3pTPMEnH/RrpmPx6K1X47/gSebrV+1I9pRcgpwZwqpYBlyZAsliiw==}
+    engines: {node: '>= 10.13.0'}
+    hasBin: true
+    peerDependencies:
+      webpack: ^5.0.0
+    peerDependenciesMeta:
+      webpack:
+        optional: true
+    dependencies:
+      '@types/json-schema': 7.0.15
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-keywords: 5.1.0(ajv@8.20.0)
+      webpack: 5.107.2(@swc/core@1.15.41)(@swc/html@1.16.13)(lightningcss@1.32.0)(postcss@8.5.29)
+
   /schema-utils@4.8.5(webpack@5.113.0):
     resolution: {integrity: sha512-K1RRP7aTUAY2lGXNzPwjMK6AMMzbETdpF3pTPMEnH/RrpmPx6K1X47/gSebrV+1I9pRcgpwZwqpYBlyZAsliiw==}
     engines: {node: '>= 10.13.0'}
@@ -18917,7 +18877,7 @@ packages:
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
-      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
 
   /search-insights@2.17.3:
     resolution: {integrity: sha512-RQPdCYTa8A68uM2jwxoY842xDhvx3E5LFL1LxvxCNMev4o5mLuokczhzjAgGwUZBAmOKZknArSxLKmXtIi2AxQ==}
@@ -19224,7 +19184,7 @@ packages:
     dependencies:
       '@babel/runtime': 7.29.7
       automation-events: 7.1.19
-      tslib: 2.8.1
+      tslib: 2.9.1
     dev: false
 
   /statuses@1.5.0:
@@ -19372,13 +19332,13 @@ packages:
     resolution: {integrity: sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig==}
     engines: {node: '>=8'}
 
-  /style-loader@4.0.0(webpack@5.111.1):
+  /style-loader@4.0.0(webpack@5.113.0):
     resolution: {integrity: sha512-1V4WqhhZZgjVAVJyt7TdDPZoPBPNHbekX4fWnCJL1yQukhCeZhJySUL+gL9y6sNdN95uEOS83Y55SqHcP7MzLA==}
     engines: {node: '>= 18.12.0'}
     peerDependencies:
       webpack: ^5.27.0
     dependencies:
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /style-to-js@1.1.21:
@@ -19502,7 +19462,7 @@ packages:
     dependencies:
       '@swc/core': 1.15.41
       '@swc/counter': 0.1.3
-      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /symbol-tree@3.2.4:
@@ -19571,7 +19531,7 @@ packages:
       jest-worker: 27.5.1
       lightningcss: 1.32.0
       postcss: 8.5.29
-      schema-utils: 4.5.0
+      schema-utils: 4.8.5(webpack@5.107.2)
       terser: 5.51.4
       webpack: 5.107.2(@swc/core@1.15.41)(@swc/html@1.16.13)(lightningcss@1.32.0)(postcss@8.5.29)
 
@@ -19679,12 +19639,67 @@ packages:
       html-minifier-terser: 7.2.0
       jest-worker: 27.5.1
       postcss: 8.5.33
-      schema-utils: 4.5.0
+      schema-utils: 4.8.5(webpack@5.107.2)
       terser: 5.51.4
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
     dev: true
 
-  /terser-webpack-plugin@5.6.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.111.1):
+  /terser-webpack-plugin@5.6.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(webpack@5.113.0):
+    resolution: {integrity: sha512-201R5j+sJpK8nFWwKVyNfZot8FaJbLZDq5evriVzbV1wDtSXDjRUDRfJzHpAaxFDMEhsZL1QkeqM61wgsS3KaQ==}
+    engines: {node: '>= 10.13.0'}
+    peerDependencies:
+      '@minify-html/node': '*'
+      '@swc/core': '*'
+      '@swc/css': '*'
+      '@swc/html': '*'
+      clean-css: '*'
+      cssnano: '*'
+      csso: '*'
+      esbuild: '*'
+      html-minifier-terser: '*'
+      lightningcss: '*'
+      postcss: '*'
+      uglify-js: '*'
+      webpack: ^5.1.0
+    peerDependenciesMeta:
+      '@minify-html/node':
+        optional: true
+      '@swc/core':
+        optional: true
+      '@swc/css':
+        optional: true
+      '@swc/html':
+        optional: true
+      clean-css:
+        optional: true
+      cssnano:
+        optional: true
+      csso:
+        optional: true
+      esbuild:
+        optional: true
+      html-minifier-terser:
+        optional: true
+      lightningcss:
+        optional: true
+      postcss:
+        optional: true
+      uglify-js:
+        optional: true
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      '@swc/core': 1.15.41
+      clean-css: 5.3.3
+      cssnano: 6.1.2(postcss@8.5.33)
+      html-minifier-terser: 7.2.0
+      jest-worker: 27.5.1
+      postcss: 8.5.33
+      schema-utils: 4.8.5(webpack@5.113.0)
+      terser: 5.51.4
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
+
+  /terser-webpack-plugin@5.6.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(webpack@5.113.0):
     resolution: {integrity: sha512-201R5j+sJpK8nFWwKVyNfZot8FaJbLZDq5evriVzbV1wDtSXDjRUDRfJzHpAaxFDMEhsZL1QkeqM61wgsS3KaQ==}
     engines: {node: '>= 10.13.0'}
     peerDependencies:
@@ -19731,10 +19746,10 @@ packages:
       '@swc/core': 1.15.41
       esbuild: 0.28.2
       jest-worker: 27.5.1
-      postcss: 8.5.29
-      schema-utils: 4.5.0
+      postcss: 8.5.33
+      schema-utils: 4.8.5(webpack@5.113.0)
       terser: 5.51.4
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     dev: true
 
   /terser@5.51.4:
@@ -19937,7 +19952,7 @@ packages:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
     requiresBuild: true
 
-  /tsup@8.5.1(@swc/core@1.15.41)(postcss@8.5.29)(typescript@5.9.3):
+  /tsup@8.5.1(@swc/core@1.15.41)(postcss@8.5.33)(typescript@5.9.3):
     resolution: {integrity: sha512-xtgkqwdhpKWr3tKPmCkvYmS9xnQK3m3XgxZHwSUjvfTjp7YfXe5tT3GgWi0F2N+ZSMsOeWeZFh7ZZFg5iPhing==}
     engines: {node: '>=18'}
     hasBin: true
@@ -19966,8 +19981,8 @@ packages:
       fix-dts-default-cjs-exports: 1.0.1
       joycon: 3.1.1
       picocolors: 1.1.1
-      postcss: 8.5.29
-      postcss-load-config: 6.0.1(postcss@8.5.29)
+      postcss: 8.5.33
+      postcss-load-config: 6.0.1(postcss@8.5.33)
       resolve-from: 5.0.0
       rollup: 4.61.1
       source-map: 0.7.6
@@ -20483,13 +20498,6 @@ packages:
       glob-to-regexp: 0.4.1
       graceful-fs: 4.2.11
 
-  /watchpack@2.5.2:
-    resolution: {integrity: sha512-6i/00NBjP4yGPs+caKSyRfpTF/8Torsu0MOW3mMzIbhgISFder8i7xbqgHlLMwJrdiN8ndBV3UA1/AfzPSr+jg==}
-    engines: {node: '>=10.13.0'}
-    dependencies:
-      graceful-fs: 4.2.11
-    dev: true
-
   /watchpack@2.6.4:
     resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
     engines: {node: '>=10.13.0'}
@@ -20573,7 +20581,7 @@ packages:
       - tslib
     dev: true
 
-  /webpack-dev-middleware@7.4.6(tslib@2.9.1)(webpack@5.111.1):
+  /webpack-dev-middleware@7.4.6(tslib@2.9.1)(webpack@5.113.0):
     resolution: {integrity: sha512-yBWCMvIfUmuhAE8vdqUKzH0vg9kuWN0KeG4vBnqRplUFHRU7lMQjkiJWxVQzvo2BTewqhPhDlMB41rAt2jVA9A==}
     engines: {node: '>= 18.12.0'}
     peerDependencies:
@@ -20588,7 +20596,7 @@ packages:
       on-finished: 2.4.1
       range-parser: 1.2.1
       schema-utils: 4.3.3
-      webpack: 5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)
+      webpack: 5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)
     transitivePeerDependencies:
       - tslib
     dev: true
@@ -20719,11 +20727,6 @@ packages:
   /webpack-sources@3.5.0:
     resolution: {integrity: sha512-HPuy+uuoTCaaoEoI1LQ3JN9+vrPBvEesnnX1jADHy728cHSMlq4wUc4afYqahq2B1mhQVZxCXOkNTnXltr+2vQ==}
     engines: {node: '>=10.13.0'}
-
-  /webpack-sources@3.6.0:
-    resolution: {integrity: sha512-EIMmPVvNI0CYXyRPp34F2Qk7W37/BZVZIofS6LAUnrNjCVahS+hO4mxwFJDjQjODTGZDtVzLYoN2+1dYkhk9qA==}
-    engines: {node: '>=10.13.0'}
-    dev: true
 
   /webpack-sources@3.7.1:
     resolution: {integrity: sha512-mcxs7A2LsEdwsNqQburqS4QHPR2Ca3NGplUakn6J5GPQvnVZ4oD4IM4FJcT3f8AVN2e2EsjuIVxKj4rorHvyuQ==}
@@ -20875,52 +20878,6 @@ packages:
       - uglify-js
     dev: true
 
-  /webpack@5.111.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29):
-    resolution: {integrity: sha512-cNypaz0RP+S4cvQVi1M/3bRUkvNP0xZpL0TjFx+c6jg64VbxD+2weWDgY9UnjRI6dhZgtaj8DU76GGFcJ79xPQ==}
-    engines: {node: '>=10.13.0'}
-    hasBin: true
-    peerDependencies:
-      webpack-cli: '*'
-    peerDependenciesMeta:
-      webpack-cli:
-        optional: true
-    dependencies:
-      '@types/estree': 1.0.9
-      '@types/json-schema': 7.0.15
-      '@webassemblyjs/ast': 1.14.1
-      '@webassemblyjs/wasm-edit': 1.14.1
-      '@webassemblyjs/wasm-parser': 1.14.1
-      browserslist: 4.29.3
-      chrome-trace-event: 1.0.4
-      enhanced-resolve: 5.26.0
-      es-module-lexer: 2.3.2
-      events: 3.3.0
-      graceful-fs: 4.2.11
-      mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.13.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.111.1)
-      schema-utils: 4.5.0
-      tapable: 2.3.3
-      watchpack: 2.5.2
-      webpack-sources: 3.6.0
-    transitivePeerDependencies:
-      - '@minify-html/node'
-      - '@napi-rs/image'
-      - '@swc/core'
-      - '@swc/css'
-      - '@swc/html'
-      - clean-css
-      - cssnano
-      - csso
-      - esbuild
-      - html-minifier-terser
-      - imagemin
-      - lightningcss
-      - postcss
-      - sharp
-      - svgo
-      - uglify-js
-    dev: true
-
   /webpack@5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29):
     resolution: {integrity: sha512-q54iF0LNaAAdLEt3al9qMXC2zARvcx7LVKjHp+ExjCRkGx0M8TmawGHAXykXwofWzxhNzPTAh3kLVXvNg0El4A==}
     engines: {node: '>=10.13.0'}
@@ -20965,7 +20922,7 @@ packages:
       - svgo
       - uglify-js
 
-  /webpack@5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29):
+  /webpack@5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33):
     resolution: {integrity: sha512-q54iF0LNaAAdLEt3al9qMXC2zARvcx7LVKjHp+ExjCRkGx0M8TmawGHAXykXwofWzxhNzPTAh3kLVXvNg0El4A==}
     engines: {node: '>=10.13.0'}
     hasBin: true
@@ -20986,7 +20943,52 @@ packages:
       events: 3.3.0
       graceful-fs: 4.2.12
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.14.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.29)(webpack@5.113.0)
+      minimizer-webpack-plugin: 5.14.1(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)(webpack@5.113.0)
+      schema-utils: 4.8.5(webpack@5.113.0)
+      tapable: 2.3.4
+      watchpack: 2.6.4
+      webpack-sources: 3.7.1
+    transitivePeerDependencies:
+      - '@minify-html/node'
+      - '@napi-rs/image'
+      - '@swc/core'
+      - '@swc/css'
+      - '@swc/html'
+      - clean-css
+      - cssnano
+      - csso
+      - esbuild
+      - html-minifier-terser
+      - imagemin
+      - lightningcss
+      - postcss
+      - sharp
+      - svgo
+      - uglify-js
+    dev: true
+
+  /webpack@5.113.0(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33):
+    resolution: {integrity: sha512-q54iF0LNaAAdLEt3al9qMXC2zARvcx7LVKjHp+ExjCRkGx0M8TmawGHAXykXwofWzxhNzPTAh3kLVXvNg0El4A==}
+    engines: {node: '>=10.13.0'}
+    hasBin: true
+    peerDependencies:
+      webpack-cli: '*'
+    peerDependenciesMeta:
+      webpack-cli:
+        optional: true
+    dependencies:
+      '@types/estree': 1.0.10
+      '@types/json-schema': 7.0.15
+      '@webassemblyjs/ast': 1.14.1
+      '@webassemblyjs/wasm-edit': 1.14.1
+      '@webassemblyjs/wasm-parser': 1.14.1
+      browserslist: 4.29.6
+      chrome-trace-event: 1.0.4
+      enhanced-resolve: 5.27.0
+      events: 3.3.0
+      graceful-fs: 4.2.12
+      mime-db: 1.54.0
+      minimizer-webpack-plugin: 5.14.1(@swc/core@1.15.41)(esbuild@0.28.2)(postcss@8.5.33)(webpack@5.113.0)
       schema-utils: 4.8.5(webpack@5.113.0)
       tapable: 2.3.4
       watchpack: 2.6.4
@@ -21070,6 +21072,25 @@ packages:
       pretty-time: 1.1.0
       std-env: 3.10.0
       webpack: 5.107.2(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.29)
+
+  /webpackbar@7.0.0(webpack@5.113.0):
+    resolution: {integrity: sha512-aS9soqSO2iCHgqHoCrj4LbfGQUboDCYJPSFOAchEK+9psIjNrfSWW4Y0YEz67MKURNvMmfo0ycOg9d/+OOf9/Q==}
+    engines: {node: '>=14.21.3'}
+    peerDependencies:
+      '@rspack/core': '*'
+      webpack: 3 || 4 || 5
+    peerDependenciesMeta:
+      '@rspack/core':
+        optional: true
+      webpack:
+        optional: true
+    dependencies:
+      ansis: 3.17.0
+      consola: 3.4.2
+      pretty-time: 1.1.0
+      std-env: 3.10.0
+      webpack: 5.113.0(@swc/core@1.15.41)(clean-css@5.3.3)(cssnano@6.1.2)(html-minifier-terser@7.2.0)(postcss@8.5.33)
+    dev: true
 
   /websocket-driver@0.8.3:
     resolution: {integrity: sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==}

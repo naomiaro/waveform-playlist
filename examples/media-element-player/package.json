@@ -9,10 +9,10 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@dawcore/react": "workspace:*",
     "@dnd-kit/abstract": "^0.5.3",
     "@dnd-kit/dom": "^0.5.3",
     "@dnd-kit/react": "^0.5.3",
-    "@waveform-playlist/browser": "workspace:*",
     "@waveform-playlist/media-element-playout": "workspace:*",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",

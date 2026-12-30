@@ -18,7 +18,7 @@
     "format": "prettier --write \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
     "format:check": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\"",
     "lint": "prettier --check \"packages/**/src/**/*.{ts,tsx}\" \"**/*.md\" && eslint \"packages/**/src/**/*.{ts,tsx}\" \"website/src/**/*.{ts,tsx}\" \"e2e/**/*.ts\"",
-    "storybook": "pnpm --filter @waveform-playlist/ui-components storybook",
+    "storybook": "pnpm --filter @dawcore/react storybook",
     "website": "pnpm --filter website start",
     "test:unit": "pnpm -r --filter './packages/*' --if-present run test",
     "test:website": "pnpm --filter website run test",
