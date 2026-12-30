@@ -2,7 +2,7 @@
 
 **Purpose:** Framework-agnostic WAM 2.0 (Web Audio Modules) plugin hosting. Consumed by `@dawcore/components` as an optional peer dep via dynamic import (the `@dawcore/midi` pattern) — non-WAM users pay zero bundle cost.
 
-**Build/test:** tsup (CJS+ESM+DTS), `pnpm typecheck && tsup`-style. Tests: `cd packages/dawcore-wam && npx vitest run`. Scaffold mirrors `packages/dawcore-midi`.
+**Build/test:** tsup (CJS+ESM+DTS); the build does not run `pnpm typecheck`. Tests: `cd packages/dawcore-wam && npx vitest run`. Scaffold mirrors `packages/dawcore-midi`.
 
 ## Conventions
 

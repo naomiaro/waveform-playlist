@@ -48,6 +48,7 @@ vi.stubGlobal('registerProcessor', (_name: string, ctor: typeof ProcessorClass) 
 });
 
 // Import after globals are mocked
+// @ts-expect-error -- a worklet file is a script: it registers its processor and exports nothing
 await import('../worklet/recording-processor.worklet');
 
 /** Helper: create a processor and start recording */
@@ -56,7 +57,7 @@ function createProcessor(rate = 44100, channelCount = 1) {
   // Worklet uses the global sampleRate, not the message payload
   vi.stubGlobal('sampleRate', rate);
   const proc = new ProcessorClass();
-  proc.port.onmessage({ data: { command: 'start', channelCount } });
+  proc.port.onmessage!({ data: { command: 'start', channelCount } });
   return proc;
 }
 
@@ -228,7 +229,7 @@ describe('RecordingProcessor', () => {
       expect(flushedTotal).toBe(expectedFlushes * 768); // 12288
 
       // Stop to flush remaining 512 samples
-      proc.port.onmessage({ data: { command: 'stop' } });
+      proc.port.onmessage!({ data: { command: 'stop' } });
       expect(messages.length).toBe(expectedFlushes + 1);
       expect(messages[expectedFlushes].channels[0].length).toBe(
         totalSamples - expectedFlushes * 768
@@ -296,7 +297,7 @@ describe('RecordingProcessor', () => {
       expect(messages.length).toBe(0);
 
       // Stop should flush partial buffer with the terminal done marker
-      proc.port.onmessage({ data: { command: 'stop' } });
+      proc.port.onmessage!({ data: { command: 'stop' } });
       expect(messages.length).toBe(1);
       expect(messages[0].channels[0].length).toBe(256);
       expect(messages[0].done).toBe(true);
@@ -306,7 +307,7 @@ describe('RecordingProcessor', () => {
       // Always acknowledging stop lets the main thread `await` reliably,
       // even when there are no buffered samples to flush.
       const proc = createProcessor(44100, 1);
-      proc.port.onmessage({ data: { command: 'stop' } });
+      proc.port.onmessage!({ data: { command: 'stop' } });
       expect(messages.length).toBe(1);
       expect(messages[0].done).toBe(true);
       expect(messages[0].channels[0]?.length ?? 0).toBe(0);

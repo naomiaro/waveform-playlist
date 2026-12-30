@@ -247,7 +247,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 #### Commands
 
 - **Build packages**: `pnpm build` - Build all packages
-- **TypeScript check**: `pnpm typecheck` (enforced in build scripts)
+- **TypeScript check**: `pnpm typecheck` (test files included; a step of `ci.yml`. Of the build scripts only those of browser, dawcore, engine and transport run it)
 - **Lint**: `pnpm lint` - Prettier check + ESLint across all packages. **Always run before committing.** This is a root-only script; run from repo root or use `pnpm -w lint`. Fix formatting issues with `pnpm format`.
 - **Unit tests**: Run from each package directory with `npx vitest run` (every package under `packages/` has a `test` script that runs it)
 - **Dev server**: `pnpm --filter website start` - Docusaurus dev server

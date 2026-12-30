@@ -24,6 +24,7 @@ export class FakeAudio extends EventTarget {
   paused: boolean;
   seeking: boolean;
   ended: boolean;
+  defaultPlaybackRate: number;
   playbackRate: number;
   volume: number;
   muted: boolean;
