@@ -1786,14 +1786,14 @@ See `website/src/components/examples/` for complete examples covering minimal se
 
 ### Data Attributes
 
-| Attribute               | Purpose                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------- |
-| `data-clip-id`          | Draggable clip headers                                                       |
-| `data-boundary-edge`    | Trim handles (left/right)                                                    |
-| `data-clip-container`   | Clip wrapper                                                                 |
-| `data-scroll-container` | Playhead click target                                                        |
-| `data-focus-ring`       | An element that is the focus ring of the scroll area or of an annotation box |
-| `data-clip-name`        | The name in a clip's header                                                  |
+| Attribute               | Purpose                                                                                                                        |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `data-clip-id`          | Draggable clip headers                                                                                                         |
+| `data-boundary-edge`    | Trim handles (left/right)                                                                                                      |
+| `data-clip-container`   | Clip wrapper                                                                                                                   |
+| `data-scroll-container` | Playhead click target                                                                                                          |
+| `data-focus-ring`       | An element that is the focus ring of the scroll area (both editors) or of an annotation box (React; dawcore's is an `::after`) |
+| `data-clip-name`        | The name in a clip's header                                                                                                    |
 
 ### pointer-events Architecture
 
