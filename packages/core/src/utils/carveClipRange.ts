@@ -138,6 +138,19 @@ export function carveClipRange<Clips extends readonly TrackClip[]>(
   return clips.flatMap((clip) => carveLoadedClip(clip, from, to, tailId)) as Kept;
 }
 
+/**
+ * Like a split in the editor, a split around a take keeps the fades on the
+ * outside edges only. A trim (one piece left) keeps both fades.
+ */
+function outerFades<T extends TrackClip | LoadingClip>(pieces: T[]): T[] {
+  if (pieces.length !== 2) return pieces;
+  const [head, tail] = pieces;
+  return [
+    head.fadeOut ? { ...head, fadeOut: undefined } : head,
+    tail.fadeIn ? { ...tail, fadeIn: undefined } : tail,
+  ];
+}
+
 /** One loaded clip with [from, to) (grid units) carved out: what `carveClipRange` keeps of it. */
 function carveLoadedClip(clip: TrackClip, from: number, to: number, tailId: TailIds): TrackClip[] {
   const clipStart = clipTimeUnits(clip.start);
@@ -174,7 +187,7 @@ function carveLoadedClip(clip: TrackClip, from: number, to: number, tailId: Tail
     result.push(tail);
   }
   // Neither head nor tail: fully covered, dropped.
-  return result;
+  return outerFades(result);
 }
 
 /**
@@ -239,7 +252,7 @@ function carveLoadingClip(
     if (loadingClipSpan(fitted)?.end === null) return { kept: result, dropped: [fitted] };
     result.push(fitted);
   }
-  return { kept: result, dropped: [] };
+  return { kept: outerFades(result), dropped: [] };
 }
 
 /** The most times `endingBy` moves the offset: each move takes the end back by about a unit. */
