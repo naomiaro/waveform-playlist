@@ -138,8 +138,8 @@ describe('the focus ring of a text field in a row', () => {
     for (const field of fields) {
       field.focus();
       expect(document.activeElement).toBe(field);
-      const { outlineWidth, outlineStyle, outlineColor } = getComputedStyle(field);
-      expect([outlineWidth, outlineStyle, outlineColor]).toEqual(['3px', 'solid', 'rgb(1, 2, 3)']);
+      // jsdom keeps the shorthand as written.
+      expect(getComputedStyle(field).outline).toBe('3px solid rgb(1, 2, 3)');
     }
   });
 });
