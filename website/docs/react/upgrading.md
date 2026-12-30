@@ -15,7 +15,7 @@ The breaking changes since v19.0.0, and the changes a page or a test can observe
 
 ## Rename first: the five React packages are `@dawcore/react`
 
-**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last stable versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 1.0.0 (v20 is the number of the release, not of the package). `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last versions are patches of the v19 ones, published with v20: `browser` 19.0.1, `ui-components` 17.0.1, `annotations` 16.0.1, `recording` 16.0.1 and `spectrogram` 17.0.1. They differ from 19.0.0 and its siblings only in the versions of core, the engine, playout and worklets they pin, which are those of this release, so an app that stays on v19 keeps one copy of each; it takes the five together, with a plain `npm update`. From v20 on there is `@dawcore/react`, which starts at 1.0.0 (v20 is the number of the release, not of the package). `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
 
 | In v19                                     | Now                            |
 | ------------------------------------------ | ------------------------------ |
