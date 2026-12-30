@@ -247,7 +247,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 #### Commands
 
 - **Build packages**: `pnpm build` - Build all packages
-- **TypeScript check**: `pnpm typecheck` (enforced in build scripts)
+- **TypeScript check**: `pnpm typecheck` (test files included; a step of `ci.yml`. Of the build scripts only those of browser, dawcore, engine and transport run it)
 - **Lint**: `pnpm lint` - Prettier check + ESLint across all packages. **Always run before committing.** This is a root-only script; run from repo root or use `pnpm -w lint`. Fix formatting issues with `pnpm format`.
 - **Unit tests**: Run from each package directory with `npx vitest run` (every package under `packages/` has a `test` script that runs it)
 - **Dev server**: `pnpm --filter website start` - Docusaurus dev server
@@ -352,7 +352,7 @@ The exceptions that stay (do not copy them as precedent): `preservesPitch` on `M
 
 #### CI
 
-**CI Validation:** `.github/workflows/ci.yml` runs on PRs to `dev` (and to `main`, for a fix to the stable line): build, lint (includes prettier check) and the e2e tag check (`pnpm test:areas`, which runs the unit tests of `scripts/e2e` and lists the suite; no Playwright test runs). A PR that changes only Markdown, `docs/`, `plans/`, `website/docs/` or `llms.txt` starts no `ci.yml` run (`paths-ignore`). One with a `.md` file gets only `markdown.yml`'s prettier check; one without (`llms.txt` alone, say) gets no check, and `gh pr checks` then says "no checks reported" and stays that way, which for such a PR is the expected final state and not a queued run (confirm with `gh pr view <n> --json files`). CI does not build the website, so for docs changes `pnpm --filter website build` locally is the check. CI runs only on PRs whose base is `dev` or `main` — stacked child PRs show no checks until retargeted after their parent merges. Fix formatting with `pnpm format` before pushing. `gh pr checks --watch` can exit 0 while checks are still pending/queued — always re-run `gh pr checks` and read the actual states before merging or diagnosing.
+**CI Validation:** `.github/workflows/ci.yml` runs on PRs to `dev` (and to `main`, for a fix to the stable line): build, typecheck (most packages' build and vitest do not check the types of test files), lint (includes prettier check) and the e2e tag check (`pnpm test:areas`, which runs the unit tests of `scripts/e2e` and lists the suite; no Playwright test runs). A PR that changes only Markdown, `docs/`, `plans/`, `website/docs/` or `llms.txt` starts no `ci.yml` run (`paths-ignore`). One with a `.md` file gets only `markdown.yml`'s prettier check; one without (`llms.txt` alone, say) gets no check, and `gh pr checks` then says "no checks reported" and stays that way, which for such a PR is the expected final state and not a queued run (confirm with `gh pr view <n> --json files`). CI does not build the website, so for docs changes `pnpm --filter website build` locally is the check. CI runs only on PRs whose base is `dev` or `main` — stacked child PRs show no checks until retargeted after their parent merges. Fix formatting with `pnpm format` before pushing. `gh pr checks --watch` can exit 0 while checks are still pending/queued — always re-run `gh pr checks` and read the actual states before merging or diagnosing.
 
 #### Reviews and lows
 

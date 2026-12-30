@@ -6,7 +6,7 @@
 
 **Why:** Worklet files run in the AudioWorklet scope which has different globals (`sampleRate`, `AudioWorkletProcessor`, `registerProcessor`) that conflict with `lib: ["DOM"]`. The separate tsconfig uses `"lib": ["ES2020"]` and `"types": ["audioworklet"]` to provide the correct types without DOM conflicts.
 
-**Type-check worklets:** `npx tsc --project tsconfig.worklet.json --noEmit`
+**Typecheck:** the `typecheck` script runs all three: `tsconfig.json`, `tsconfig.worklet.json` (the worklet files) and `tsconfig.test.json` (the tests).
 
 **Tests:** Use `vi.stubGlobal()` to mock AudioWorklet globals. Typed via `MockProcessor` interface — avoid raw `any`.
 

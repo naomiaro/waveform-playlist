@@ -45,6 +45,13 @@ jobs:
       - name: Build packages
         run: pnpm build
 
+      # Most packages' build (tsup alone) checks only what their entry reaches,
+      # and vitest checks no types, so a type error in a test file of theirs
+      # shows only here. After the build, because packages resolve each other
+      # through dist.
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Lint and check formatting
         run: pnpm lint
 

@@ -83,7 +83,7 @@ afterEach(() => {
   warn.mockRestore();
 });
 
-const warnings = () => warn.mock.calls.map((call) => String(call[0]));
+const warnings = () => warn.mock.calls.map((call: unknown[]) => String(call[0]));
 
 describe('the audio element decides which rates play', () => {
   it.each([0, 0.0625, 0.1, 4, 8, 16])('plays at %s when the element takes it', (rate) => {
@@ -258,7 +258,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
     });
 
     it('a rate changed during it moves the stop to the same media position', () => {
-      const { playout, done, element } = boundedSetup();
+      const { playout, done } = boundedSetup();
       playout.play(undefined, 1, 4); // stops at media 5
       vi.advanceTimersByTime(1_000);
       playout.setPlaybackRate(2); // 3 media seconds left: 1.5 s
@@ -429,7 +429,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
       ['back to its start', 5, 1_900, 2_100],
       ['past its end', 20, 0, 50],
     ])('a seek %s during it times the stop from the new position', (_name, to, before, after) => {
-      const { playout, done, element } = boundedSetup();
+      const { playout, done } = boundedSetup();
       playout.play(undefined, 5, 2); // stops at media 7
       vi.advanceTimersByTime(500);
       playout.seekTo(to);
@@ -484,7 +484,7 @@ describe('MediaElementPlayout passes the rate to its track and reports what play
     });
 
     it('at a rate of 0 during it there is no stop; back at 1 it stops at its end', () => {
-      const { playout, done, element } = boundedSetup();
+      const { playout, done } = boundedSetup();
       playout.play(undefined, 0, 4);
       vi.advanceTimersByTime(1_000);
       playout.setPlaybackRate(0);

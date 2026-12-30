@@ -37,6 +37,7 @@ vi.stubGlobal('registerProcessor', (_name: string, ctor: typeof ProcessorClass) 
   ProcessorClass = ctor;
 });
 
+// @ts-expect-error -- a worklet file is a script: it registers its processor and exports nothing
 await import('../worklet/meter-processor.worklet');
 
 function getProcessorClass(): typeof ProcessorClass {
