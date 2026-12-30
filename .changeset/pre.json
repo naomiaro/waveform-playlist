@@ -24,5 +24,7 @@
     "@waveform-playlist/worklets": "14.0.0",
     "website": "0.0.0"
   },
-  "changesets": []
+  "changesets": [
+    "punch-split-fades"
+  ]
 }
