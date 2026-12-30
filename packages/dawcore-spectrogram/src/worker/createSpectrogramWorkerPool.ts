@@ -34,11 +34,13 @@ function parseChannelFromCanvasId(canvasId: string): number {
  * The pool exposes the same `SpectrogramWorkerApi` interface, so it's
  * a drop-in replacement for a single worker in SpectrogramProvider.
  *
- * Each worker is given only the audio it can be asked to compute (#925): worker 0 holds every
- * channel of a registered clip (it also computes the mono mix), worker k ≥ 1
- * holds channel k alone, at index 0 (`channelsForWorker`). Registrations are
- * kept for replay so lazily-created workers can serve pre-registered clips.
- * Canvases are routed to the worker for their channel. A multi-channel
+ * Each worker is given only the audio it can be asked to compute (#925, #1031):
+ * worker 0 holds every channel of a registered clip (it serves both channel 0
+ * and the mono mix), while worker k ≥ 1 receives channel k alone, at index 0
+ * (`channelsForWorker`), lazily on the first non-mono `computeFFT` for that
+ * clip so mono-only workloads never copy or retain channel k on worker k.
+ * Registrations are kept for replay into both existing and lazily-created
+ * workers. Canvases are routed to the worker for their channel. A multi-channel
  * computeFFT fans out one channel per worker, each asked for index 0; audio
  * sent with the request is cut to that one channel (`payloadForChannel`).
  *
@@ -105,9 +107,13 @@ export function createReportingWorkerPool(
   }
 
   const workers: ReportingWorkerApi[] = [];
+  // Tracks which clipIds have been synced to each worker so workers k ≥ 1 only
+  // receive channel k on demand (first non-mono computeFFT) and still get
+  // updates/removals if that clip is later re-registered or unregistered.
+  const syncedClips: Set<string>[] = [];
   let terminated = false;
-  // Registered clip audio, retained so lazily-created workers get the same
-  // registrations replayed. Holds references only — the underlying buffers
+  // Registered clip audio, retained for lazy replay into workers k ≥ 1 and
+  // lazily-created workers. Holds references only — the underlying buffers
   // are owned by the caller and copied per-transfer by the worker client.
   const registeredAudio = new Map<
     string,
@@ -119,6 +125,7 @@ export function createReportingWorkerPool(
     for (let i = 0; i < poolSize; i++) {
       failedAt = i;
       workers.push(createReportingWorker(createWorker()));
+      syncedClips.push(new Set());
     }
     failedAt = -1;
   } catch (err) {
@@ -157,10 +164,9 @@ export function createReportingWorkerPool(
 
   /**
    * Return the worker owning `channelIndex`, growing the pool if needed.
-   * New workers get the registered clips replayed — but only clips that
-   * actually have this worker's channel, and only that channel
-   * (`channelsForWorker`): worker k computes only channel k, so a clip with
-   * fewer than k+1 channels is dead weight on worker k.
+   * Registered clips are not eagerly replayed on growth; each worker k ≥ 1
+   * receives channel k lazily via `syncRegisteredAudio` on the first non-mono
+   * `computeFFT` for a clip, so mono-only clips never occupy memory on worker k.
    */
   function ensureWorkerForChannel(channelIndex: number): ReportingWorkerApi {
     assertValidChannelIndex(channelIndex);
@@ -168,20 +174,27 @@ export function createReportingWorkerPool(
       throw new Error('[dawcore-spectrogram] worker pool is terminated');
     }
     while (workers.length <= channelIndex) {
-      const w = createReportingWorker(createWorker());
-      const workerIndex = workers.length;
-      for (const [clipId, entry] of registeredAudio) {
-        if (entry.channelDataArrays.length > workerIndex) {
-          w.registerAudioData(
-            clipId,
-            channelsForWorker(entry.channelDataArrays, workerIndex),
-            entry.sampleRate
-          );
-        }
-      }
-      workers.push(w);
+      workers.push(createReportingWorker(createWorker()));
+      syncedClips.push(new Set());
     }
     return workers[channelIndex];
+  }
+
+  /**
+   * Sync a registered clip's channel data to `workers[workerIndex]` on demand
+   * before computing it. Worker 0 is synced eagerly in `registerAudioData`;
+   * workers k ≥ 1 are synced here on the first non-mono `computeFFT` (#1031).
+   */
+  function syncRegisteredAudio(workerIndex: number, clipId: string): void {
+    const entry = registeredAudio.get(clipId);
+    if (!entry || entry.channelDataArrays.length <= workerIndex) return;
+    if (syncedClips[workerIndex].has(clipId)) return;
+    workers[workerIndex].registerAudioData(
+      clipId,
+      channelsForWorker(entry.channelDataArrays, workerIndex),
+      entry.sampleRate
+    );
+    syncedClips[workerIndex].add(clipId);
   }
 
   return {
@@ -224,16 +237,18 @@ export function createReportingWorkerPool(
       // audio has more channels than workers. Each worker finds its channel at
       // index 0 (registered: channelsForWorker; sent: payloadForChannel), so
       // each is asked for channelFilter 0.
-      const promises = Array.from({ length: channelCount }, (_, i) =>
-        ensureWorkerForChannel(i).computeFFT(
+      const promises = Array.from({ length: channelCount }, (_, i) => {
+        const worker = ensureWorkerForChannel(i);
+        syncRegisteredAudio(i, params.clipId);
+        return worker.computeFFT(
           {
             ...params,
             channelDataArrays: payloadForChannel(params.channelDataArrays, i),
             channelFilter: 0,
           },
           generation
-        )
-      );
+        );
+      });
       // Use allSettled so one channel's failure doesn't drop surviving channel results.
       const settled = await Promise.allSettled(promises);
       const failures = settled.filter((s): s is PromiseRejectedResult => s.status === 'rejected');
@@ -303,29 +318,38 @@ export function createReportingWorkerPool(
 
     registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void {
       if (terminated) return;
-      // An id registered again with fewer channels: the workers past the new
-      // count still hold the old audio's channels, and nothing else would
-      // tell them to drop it.
-      const previousCount = registeredAudio.get(clipId)?.channelDataArrays.length ?? 0;
-      for (let i = channelDataArrays.length; i < Math.min(previousCount, workers.length); i++) {
-        workers[i].unregisterAudioData(clipId);
-      }
-      // Retained for replay into lazily-created workers.
+      // Retained for lazy replay into workers k ≥ 1 on first non-mono computeFFT.
       registeredAudio.set(clipId, { channelDataArrays, sampleRate });
-      // Worker k computes only channel k (worker 0 additionally serves mono
-      // with the clip's full data), so each gets only that (channelsForWorker),
-      // and workers beyond the clip's channel count get nothing.
-      const relevantWorkers = Math.min(channelDataArrays.length, workers.length);
-      for (let i = 0; i < relevantWorkers; i++) {
-        workers[i].registerAudioData(clipId, channelsForWorker(channelDataArrays, i), sampleRate);
+      // Worker 0 serves both mono mixes and channel 0, so keep it synced eagerly.
+      if (workers.length > 0) {
+        if (channelDataArrays.length > 0) {
+          workers[0].registerAudioData(clipId, channelsForWorker(channelDataArrays, 0), sampleRate);
+          syncedClips[0].add(clipId);
+        } else if (syncedClips[0].delete(clipId)) {
+          workers[0].unregisterAudioData(clipId);
+        }
+      }
+      // Workers k ≥ 1 receive channel k lazily on the first non-mono computeFFT
+      // so mono-only workloads do not hold channel k (#1031). If worker i
+      // already holds this clip, replace its audio (or drop it when re-registered
+      // with fewer channels).
+      for (let i = 1; i < workers.length; i++) {
+        if (!syncedClips[i].has(clipId)) continue;
+        if (i < channelDataArrays.length) {
+          workers[i].registerAudioData(clipId, channelsForWorker(channelDataArrays, i), sampleRate);
+        } else {
+          syncedClips[i].delete(clipId);
+          workers[i].unregisterAudioData(clipId);
+        }
       }
     },
 
     unregisterAudioData(clipId: string): void {
       if (terminated) return;
       registeredAudio.delete(clipId);
-      for (const w of workers) {
-        w.unregisterAudioData(clipId);
+      for (let i = 0; i < workers.length; i++) {
+        syncedClips[i].delete(clipId);
+        workers[i].unregisterAudioData(clipId);
       }
     },
 
@@ -336,6 +360,9 @@ export function createReportingWorkerPool(
     terminate(): void {
       terminated = true;
       registeredAudio.clear();
+      for (const clips of syncedClips) {
+        clips.clear();
+      }
       for (const w of workers) {
         w.terminate();
       }

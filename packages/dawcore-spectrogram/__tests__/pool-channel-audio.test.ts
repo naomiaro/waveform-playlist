@@ -24,6 +24,16 @@ function channelsIn(worker: unknown, type: string): number[][] {
     .map((m) => (m.channelDataArrays as Float32Array[]).map((arr) => arr[0] - 1));
 }
 
+/** Acknowledge the latest `compute-fft` posted to `worker`, without re-acking earlier ones. */
+function ackLatestComputeFFT(worker: unknown, cacheKey = 'k'): void {
+  const ffts = postedMessages(worker).filter((m) => m.type === 'compute-fft');
+  const last = ffts[ffts.length - 1];
+  if (last) {
+    const w = worker as { onmessage: ((e: { data: unknown }) => void) | null };
+    w.onmessage?.({ data: { id: last.id, type: 'cache-key', cacheKey } } as MessageEvent);
+  }
+}
+
 const fftParams = {
   config: {},
   sampleRate: 48000,
@@ -43,28 +53,80 @@ describe('worker pool — each worker holds only the channels it computes (#925)
     expect(channelsIn(workers[1], 'register-audio-data')).toEqual([]);
   });
 
-  it('stereo clip: worker 0 holds both channels, worker 1 holds channel 1 only', () => {
+  it('stereo clip: worker 0 holds both channels, worker 1 holds channel 1 only once requested non-mono (#1031)', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 2);
 
     pool.registerAudioData('clip', markedChannels(2), 48000);
 
     expect(channelsIn(workers[0], 'register-audio-data')).toEqual([[0, 1]]);
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([]);
+
+    const promise = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
     expect(channelsIn(workers[1], 'register-audio-data')).toEqual([[1]]);
+
+    for (const w of workers) ackComputeFFTs(w);
+    await promise;
   });
 
-  it('4-channel clip on a pool of 4: worker k ≥ 1 holds channel k only', () => {
+  it('4-channel clip on a pool of 4: worker k ≥ 1 holds channel k only once computed non-mono (#1031)', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 4);
 
     pool.registerAudioData('clip', markedChannels(4), 48000);
+    expect(workers.map((w) => channelsIn(w, 'register-audio-data'))).toEqual([
+      [[0, 1, 2, 3]],
+      [],
+      [],
+      [],
+    ]);
 
+    const promise = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
     expect(workers.map((w) => channelsIn(w, 'register-audio-data'))).toEqual([
       [[0, 1, 2, 3]],
       [[1]],
       [[2]],
       [[3]],
     ]);
+
+    for (const w of workers) ackComputeFFTs(w);
+    await promise;
+  });
+
+  it('with only mono requests, worker k ≥ 1 never receives or holds channel k (#1031)', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 4);
+
+    pool.registerAudioData('clip', markedChannels(4), 48000);
+
+    const promise = pool.computeFFT(
+      { ...fftParams, mono: true, clipId: 'clip', channelDataArrays: [] },
+      1
+    );
+    ackComputeFFTs(workers[0]);
+    await promise;
+
+    expect(channelsIn(workers[0], 'register-audio-data')).toEqual([[0, 1, 2, 3]]);
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([]);
+    expect(channelsIn(workers[2], 'register-audio-data')).toEqual([]);
+    expect(channelsIn(workers[3], 'register-audio-data')).toEqual([]);
+  });
+
+  it('repeated non-mono computeFFT does not re-send channel k to workers that already hold it (#1031)', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+
+    pool.registerAudioData('clip', markedChannels(2), 48000);
+
+    const p1 = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
+    for (const w of workers) ackLatestComputeFFT(w);
+    await p1;
+
+    const p2 = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 2);
+    for (const w of workers) ackLatestComputeFFT(w);
+    await p2;
+
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([[1]]);
   });
 
   it('a grown pool replays channel k alone into the new worker k', async () => {
@@ -118,10 +180,15 @@ describe('worker pool — each worker holds only the channels it computes (#925)
     await promise;
   });
 
-  it('an id registered again with fewer channels is dropped by the workers past the new count', () => {
+  it('an id registered again with fewer channels is dropped by the workers that already held it', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 3);
     pool.registerAudioData('clip', markedChannels(3), 48000);
+
+    // Sync clip to workers 1 and 2 via a non-mono computeFFT first.
+    const promise = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
+    for (const w of workers) ackComputeFFTs(w);
+    await promise;
 
     pool.registerAudioData('clip', markedChannels(1), 48000);
 
@@ -137,18 +204,51 @@ describe('worker pool — each worker holds only the channels it computes (#925)
 
   // A guard: it passes on the code from before the fewer-channels fix too. It
   // fails when the drop reaches a worker the new audio still has a channel for.
-  it('guard: an id registered again with as many or more channels is not dropped anywhere', () => {
+  it('guard: an id registered again with as many or more channels is not dropped anywhere', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 3);
     pool.registerAudioData('clip', markedChannels(2), 48000);
 
+    const p1 = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
+    for (const w of workers.slice(0, 2)) ackLatestComputeFFT(w);
+    await p1;
+
     pool.registerAudioData('clip', markedChannels(2), 48000);
     pool.registerAudioData('clip', markedChannels(3), 48000);
+
+    const p2 = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 2);
+    for (const w of workers) ackLatestComputeFFT(w);
+    await p2;
 
     for (const w of workers) {
       expect(postedMessages(w).some((m) => m.type === 'unregister-audio-data')).toBe(false);
     }
     expect(channelsIn(workers[2], 'register-audio-data')).toEqual([[2]]);
+  });
+
+  it('pool growth for one clip does not replay unrelated mono-only clips into the new worker (#1031)', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+
+    pool.registerAudioData('mono-only', markedChannels(4), 48000);
+    pool.registerAudioData('multi', markedChannels(3), 48000);
+
+    const pMono = pool.computeFFT(
+      { ...fftParams, mono: true, clipId: 'mono-only', channelDataArrays: [] },
+      1
+    );
+    ackLatestComputeFFT(workers[0]);
+    await pMono;
+
+    const pMulti = pool.computeFFT({ ...fftParams, clipId: 'multi', channelDataArrays: [] }, 2);
+    expect(workers).toHaveLength(3);
+    const replayedOnW2 = postedMessages(workers[2])
+      .filter((m) => m.type === 'register-audio-data')
+      .map((m) => m.clipId);
+    expect(replayedOnW2).toEqual(['multi']);
+
+    for (const w of workers) ackLatestComputeFFT(w);
+    await pMulti;
   });
 
   // A guard: it passes on the code from before the fewer-channels fix too (a
