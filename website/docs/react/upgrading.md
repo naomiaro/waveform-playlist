@@ -11,11 +11,11 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v19 to v20
 
-v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.
+The breaking changes since v19.0.0, and the changes a page or a test can observe. v20 moves the five React packages into one, `@dawcore/react`. No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.
 
 ## Rename first: the five React packages are `@dawcore/react`
 
-**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last stable versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 1.0.0 (v20 is the number of the release, not of the package). `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last versions are patches of the v19 ones, published with v20: `browser` 19.0.1, `ui-components` 17.0.1, `annotations` 16.0.1, `recording` 16.0.1 and `spectrogram` 17.0.1. They differ from the v19 ones only in the versions they name: their dependencies are on the packages of this release and on each other, their peer ranges admit this release's versions beside the v19 ones, and `browser`'s install hints name this release's versions. An app that stays on v19 takes the five together, with `npm update`, and then has one copy of core, the engine, playout, worklets and `ui-components`. One of the five installed alone installs without an error and leaves second copies of some of those until the others follow; so does an exact version of any `@waveform-playlist/*` package in `package.json`, for as long as it stays. An app that also lists `@dawcore/wam`, `@dawcore/midi`, `@dawcore/spectrogram`, `@dawcore/transport` or `@dawcore/components` installs this release's version of it as well (0.0.8, 0.0.9, 0.0.12, 0.0.19, 0.0.42): `npm update` does not raise a range on a 0.0.x version, and the older one brings a second copy of core. With the last versions a v19 app runs core 15.0.1, so the entry on a take's fades at the end of this part applies to it, and the annotation store's error for a `start` or `end` that is not a number names `@dawcore/react/annotations`, which that app does not have. From v20 on there is `@dawcore/react`, which starts at 1.0.0 (v20 is the number of the release, not of the package). `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
 
 | In v19                                     | Now                            |
 | ------------------------------------------ | ------------------------------ |
@@ -54,6 +54,8 @@ In `package.json`, one package in place of the five:
 npm uninstall @waveform-playlist/browser @waveform-playlist/ui-components @waveform-playlist/annotations @waveform-playlist/recording @waveform-playlist/spectrogram
 npm install @dawcore/react
 ```
+
+An app that lists `@dawcore/wam`, `@dawcore/midi`, `@dawcore/spectrogram`, `@dawcore/transport` or `@dawcore/components` names it in the same install, with `@latest`: `npm install @dawcore/react @dawcore/wam@latest`. `@dawcore/react` needs `@dawcore/wam` 0.0.8, so beside 0.0.7 its install fails (`ERESOLVE`), and the name without `@latest` keeps 0.0.7; the older version of one of the other four installs and keeps core 15.0.0 beside 15.0.1, in several copies. An exact version of `playout` or `media-element-playout` in `package.json` fails the install as `@dawcore/wam` 0.0.7 does: raise it to 15.0.1 first. An exact version of another `@waveform-playlist/*` package installs and leaves an old version beside the new one: raise it too.
 
 ```tsx
 // Before

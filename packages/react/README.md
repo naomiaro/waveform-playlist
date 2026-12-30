@@ -18,7 +18,7 @@ React components, hooks, and context providers for building a multitrack Web Aud
 ## Installation
 
 ```bash
-npm install @dawcore/react@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
+npm install @dawcore/react @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
 ```
 
 `@dawcore/react` requires these peer dependencies:
@@ -143,7 +143,7 @@ The transport buttons (`PlayPauseButton`, `StopButton`, `RewindButton`, `FastFor
 
 ## Arrangement Hooks
 
-`useCreateArrangement(init?, options?)` makes the `Arrangement` (from `@waveform-playlist/engine`) that owns a multitrack editor's tracks, one per component instance: pass it to `<WebAudioProvider arrangement>`. `useArrangementTracks(arrangement)` returns its tracks, loading clips included, and re-renders when they change, not on a mix change; `useArrangementSources(arrangement)` returns where each source is (`pending`, `loaded` or `failed`) with `pendingCount`, `failedCount` and `isLoading`. They are in the `/web-audio` entry. See the [hooks reference](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/hooks#arrangement-hooks) and the [Loading Audio guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio).
+`useCreateArrangement(init?, options?)` makes the `Arrangement` (from `@waveform-playlist/engine`) that owns a multitrack editor's tracks, one per component instance: pass it to `<WebAudioProvider arrangement>`. `useArrangementTracks(arrangement)` returns its tracks, loading clips included, and re-renders when they change, not on a mix change; `useArrangementSources(arrangement)` returns where each source is (`pending`, `loaded` or `failed`) with `pendingCount`, `failedCount` and `isLoading`. They are in the `/web-audio` entry. See the [hooks reference](https://naomiaro.github.io/waveform-playlist/docs/react/api/hooks#arrangement-hooks) and the [Loading Audio guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/loading-audio).
 
 ## The UI kit: `@dawcore/react/ui`
 
@@ -293,7 +293,7 @@ function AnnotatedPlaylist() {
 }
 ```
 
-Change the annotations with `annotationStore.set(list)` and `annotationStore.update((current) => next)`; read them with `useStoredAnnotations(annotationStore)` (also above the provider) or `useAnnotations()` below it. To save them, subscribe to the store. The store keeps the list in time order, and refuses (a `TypeError`) an annotation without finite numeric `start` and `end`, a time below 0 or at 2^22 seconds and past, two annotations with one id, two that overlap (touching is fine), one ending before it starts, and a list that mixes beat-based (`startBeat` and `endBeat`, in quarter notes) and seconds-based annotations ([What a List Must Be](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/annotations#what-a-list-must-be)). An action button whose result breaks one of these rules changes nothing and warns. See the [Annotations guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/annotations#the-annotation-store).
+Change the annotations with `annotationStore.set(list)` and `annotationStore.update((current) => next)`; read them with `useStoredAnnotations(annotationStore)` (also above the provider) or `useAnnotations()` below it. To save them, subscribe to the store. The store keeps the list in time order, and refuses (a `TypeError`) an annotation without finite numeric `start` and `end`, a time below 0 or at 2^22 seconds and past, two annotations with one id, two that overlap (touching is fine), one ending before it starts, and a list that mixes beat-based (`startBeat` and `endBeat`, in quarter notes) and seconds-based annotations ([What a List Must Be](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations#what-a-list-must-be)). An action button whose result breaks one of these rules changes nothing and warns. See the [Annotations guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations#the-annotation-store).
 
 Each annotation is a plain object:
 
@@ -350,11 +350,11 @@ The checkboxes take `disabled`, `children` (the label; default "Continuous Play"
 
 `parseAeneas(fragment)` converts one Aeneas fragment to one annotation, and `serializeAeneas(annotation)` converts one back: `fragments.map(parseAeneas)`.
 
-Guide: [Annotations](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/annotations) (provider configuration, keyboard controls, styling, Aeneas import and export). Live example: [Annotations](https://naomiaro.github.io/waveform-playlist/examples/annotations).
+Guide: [Annotations](https://naomiaro.github.io/waveform-playlist/docs/react/guides/annotations) (provider configuration, keyboard controls, styling, Aeneas import and export). Live example: [Annotations](https://naomiaro.github.io/waveform-playlist/examples/annotations).
 
 ## Recording: `@dawcore/react/recording`
 
-Audio recording using AudioWorklet: mic capture, live waveform preview, VU metering, and overdub, as a set of React hooks. The hooks record on the audio context of the Tone.js engine, so an app that imports this entry installs `@waveform-playlist/playout` and `tone` (the entries table above). Guide: [Recording](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/recording), with a full `WebAudioProvider` integration.
+Audio recording using AudioWorklet: mic capture, live waveform preview, VU metering, and overdub, as a set of React hooks. The hooks record on the audio context of the Tone.js engine, so an app that imports this entry installs `@waveform-playlist/playout` and `tone` (the entries table above). Guide: [Recording](https://naomiaro.github.io/waveform-playlist/docs/react/guides/recording), with a full `WebAudioProvider` integration.
 
 ### Features
 
@@ -552,7 +552,7 @@ Sample-accurate VU metering via a separate meter AudioWorklet — independent of
 
 ##### `useIntegratedRecording(arrangement, selectedTrackId, options?)`
 
-Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `useRecording` together and adds the finalized recording to the arrangement's track as a new `AudioClip`, with one `arrangement.updateTrack()` (one undo step). It keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The provider that plays the arrangement announces the end of a take and the hook's `error` to a screen reader ([guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/screen-readers)): show the error without a `role="alert"` of your own.
+Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `useRecording` together and adds the finalized recording to the arrangement's track as a new `AudioClip`, with one `arrangement.updateTrack()` (one undo step). It keeps no copy of the tracks: it reads the arrangement when a take starts and when it ends. The provider that plays the arrangement announces the end of a take and the hook's `error` to a screen reader ([guide](https://naomiaro.github.io/waveform-playlist/docs/react/guides/screen-readers)): show the error without a `role="alert"` of your own.
 
 **Parameters:**
 
@@ -641,13 +641,13 @@ function MyEditor() {
 
 `<SpectrogramProvider>` has a config and a colour map for every track. A track's own `renderMode` says how it is drawn, its `spectrogramConfig` counts for the fields it gives (the provider's for the rest), and its `spectrogramColorMap` takes the place of the provider's. At runtime the track menu changes the render mode and the settings dialog it opens changes the config and colour map, in the arrangement (each change an undo step). `<SpectrogramSettingsModal>` used on its own changes nothing: it hands the result to its `onApply`.
 
-Guide: [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/spectrogram) (the `SpectrogramConfig` reference, color maps, frequency scales, and the Web Components equivalent).
+Guide: [Spectrogram](https://naomiaro.github.io/waveform-playlist/docs/react/guides/spectrogram) (the `SpectrogramConfig` reference, color maps, frequency scales, and the Web Components equivalent).
 
 ## Examples & Documentation
 
 - [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/) — guides, API reference, and live examples
-- [Basic Usage guide](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/basic-usage) — walkthrough of the provider pattern
-- [`examples/media-element-player`](https://github.com/naomiaro/waveform-playlist/tree/dev/examples/media-element-player) — `MediaElementProvider` starter (`pnpm example:media-element`)
+- [Basic Usage guide](https://naomiaro.github.io/waveform-playlist/docs/react/getting-started/basic-usage) — walkthrough of the provider pattern
+- [`examples/media-element-player`](https://github.com/naomiaro/waveform-playlist/tree/main/examples/media-element-player) — `MediaElementProvider` starter (`pnpm example:media-element`)
 
 ## License
 

@@ -31,20 +31,18 @@ Waveform Playlist is published on two lines:
 | **Stable** | `latest`            | [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/)           | [`main`](https://github.com/naomiaro/waveform-playlist/tree/main) |
 | **Next**   | `next`: prereleases | [naomiaro.github.io/waveform-playlist/next](https://naomiaro.github.io/waveform-playlist/next/) | [`dev`](https://github.com/naomiaro/waveform-playlist/tree/dev)   |
 
-**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). On next the React packages are one package, `@dawcore/react`; the stable release (v19) has them as `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`. To move a project from stable to next, see the [upgrade guide of the next docs](https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading#from-v19-to-v20); from v16 to v17, from v17 to v18 or from v18 to v19, the [stable one](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
+**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). The React packages are one package since v20, `@dawcore/react`; before it they were `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`. To move a project from v16 to v17, from v17 to v18, from v18 to v19 or from v19 to v20, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
 
 ## Install
 
-Next (prereleases), which this README describes:
+```bash
+npm install @dawcore/react @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
+```
+
+Next (prereleases):
 
 ```bash
 npm install @dawcore/react@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
-```
-
-Stable (v19), whose React package is `@waveform-playlist/browser`:
-
-```bash
-npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
 ```
 
 `tone`, `@waveform-playlist/playout` (the Tone.js engine) and `@dnd-kit/react` are peer dependencies of `@dawcore/react`. So are `react`, `react-dom`, `styled-components`, `@dnd-kit/dom` and `@dnd-kit/abstract`, which npm 7 and later installs for you (Yarn does not). `@waveform-playlist/core` is listed because your own code imports from it.
@@ -55,8 +53,8 @@ npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-play
 
 Without the Tone.js engine (npm then installs neither `@waveform-playlist/playout` nor `tone`):
 
-- MediaElement playout: `npm install @dawcore/react@next @waveform-playlist/media-element-playout@next @dnd-kit/react`
-- Your own adapter: `npm install @dawcore/react@next @waveform-playlist/engine@next @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
+- MediaElement playout: `npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react`
+- Your own adapter: `npm install @dawcore/react @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
 
 An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter` (`useToneAdapter`), `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
 
@@ -95,7 +93,7 @@ function App() {
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/next/docs/react/upgrading) - From stable to next (v19 to v20: one React package), and from v16 to v17, from v17 to v18 and from v18 to v19, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, from v17 to v18, from v18 to v19 and from v19 to v20 (one React package), one section per change
 
 ## Community
 
