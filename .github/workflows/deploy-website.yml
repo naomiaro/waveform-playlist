@@ -6,8 +6,10 @@ name: Deploy Website
 #   dev  (the current work)                  ->  /waveform-playlist/next/
 #
 # A Pages deployment replaces the whole site, so a push to either branch
-# builds both. This file is the same on both branches; a change to it goes to
-# both, because a push runs the copy on the branch that was pushed.
+# builds both, and a push runs the copy of this file on the branch that was
+# pushed. So each copy has to build both checkouts. `dev`'s copy can be ahead
+# of `main`'s between releases (a release moves `main` to `dev`'s commit); a
+# change `main`'s copy needs before the next release is committed there too.
 
 on:
   push:
