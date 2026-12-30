@@ -104,6 +104,7 @@ export type { MixerGesture } from './mixerGesture';
 export * from './effects/registry';
 export * from './viewport';
 export * from './rootFontSize';
+export * from './focusRing';
 export * from './forcedColors';
 export * from './playheadLook';
 export * from './followPlayhead';

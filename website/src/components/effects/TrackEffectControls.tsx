@@ -25,7 +25,7 @@ const EffectsButton = styled.button<{ $hasEffects: boolean }>`
     $hasEffects ? 'var(--ifm-color-primary, #3578e5)' : 'var(--ifm-color-emphasis-300, #ddd)'};
   border-radius: 4px;
   cursor: pointer;
-  /* Room for the focus ring (4px out of the button) beside the bar that marks
+  /* Room for the focus ring (5px out of the button) beside the bar that marks
      the selected track at the start of its controls (4px, 6px in forced colours) */
   width: calc(100% - 20px);
   margin: 0 10px;
@@ -34,7 +34,7 @@ const EffectsButton = styled.button<{ $hasEffects: boolean }>`
   /* The browser's ring is under 3:1 against this fill and the light column:
      a ring in the page's text colour, off the button */
   &:focus-visible {
-    outline: 2px solid var(--ifm-color-content, #1c1e21);
+    outline: 3px solid var(--ifm-color-content, #1c1e21);
     outline-offset: 2px;
   }
 

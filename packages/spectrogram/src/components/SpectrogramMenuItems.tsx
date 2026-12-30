@@ -1,6 +1,11 @@
 import React from 'react';
 import styled from 'styled-components';
-import type { RenderMode } from '@waveform-playlist/core';
+import {
+  FOCUS_RING_WIDTH,
+  INSET_FOCUS_RING_OFFSET,
+  TOGGLE_FOCUS_RING_OFFSET,
+  type RenderMode,
+} from '@waveform-playlist/core';
 import type { SpectrogramIntegration } from '@waveform-playlist/browser/web-audio';
 
 /** The items browser's track menu asks the spectrogram integration for:
@@ -24,8 +29,14 @@ const RadioLabel = styled.label`
   font-size: 0.8rem;
   cursor: pointer;
 
+  /* Through the colour: an opacity would fade the radio's focus ring. */
   &:hover {
-    opacity: 0.8;
+    color: color-mix(in srgb, currentColor 80%, transparent);
+  }
+
+  & > input:focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? 'currentColor'};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
   }
 `;
 
@@ -41,6 +52,12 @@ const SettingsButton = styled.button`
 
   &:hover {
     background: rgba(128, 128, 128, 0.15);
+  }
+
+  /* Inside: the button is as wide as the menu. */
+  &:focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? 'currentColor'};
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 `;
 

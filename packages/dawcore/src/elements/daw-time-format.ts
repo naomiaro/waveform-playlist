@@ -14,6 +14,7 @@ import {
 } from '../utils/time-display-format';
 import type { DawEvent } from '../events';
 import { themeVar } from '../styles/theme';
+import { FILLED_CONTROL_RING } from '../styles/track-button-look';
 
 /**
  * Time format select for <daw-transport>. Sets the format ON the target
@@ -35,6 +36,7 @@ export class DawTimeFormatElement extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
+    ${FILLED_CONTROL_RING}
     select:disabled {
       opacity: 0.4;
       cursor: default;

@@ -1,3 +1,5 @@
+import { FOCUS_RING_WIDTH } from './focusRing';
+
 /**
  * How both editors draw the unavailable and focused states of their track
  * and transport controls. The track buttons that can be unavailable are, in
@@ -29,10 +31,10 @@ export const UNAVAILABLE_TRACK_BUTTON_SHARE = 30;
 export const UNAVAILABLE_TRANSPORT_BUTTON_SHARE = 40;
 
 /**
- * How far, in CSS pixels, the browser's focus ring of a toggle (Mute,
- * Solo), pressed or not, is drawn outside the button: at 0 it lands on the
- * pressed fill, or on React's solid hover fill under the pointer, which it
- * does not reach 3:1 against; outside, it borders the strip.
+ * How far, in CSS pixels, the focus ring of a toggle (Mute, Solo), pressed or
+ * not, is drawn outside the button: at 0 it would touch the pressed fill, or
+ * React's solid hover fill, which is the ring's own colour; outside, it
+ * borders the strip.
  */
 export const TOGGLE_FOCUS_RING_OFFSET = 2;
 
@@ -47,12 +49,12 @@ export const TOGGLE_FOCUS_RING_OFFSET = 2;
 export const MIN_TARGET_SIZE = 24;
 
 /**
- * Where, in CSS pixels, the browser's focus ring of a track control with no
+ * Where, in CSS pixels, the focus ring of a track control with no
  * fill of its own is drawn (the sliders, remove, the grip, and React's move
  * buttons and track menu button): inside the control's box. Those boxes meet
  * the edges of a track's panel, which clips what is drawn outside it.
  */
-export const INSET_FOCUS_RING_OFFSET = -2;
+export const INSET_FOCUS_RING_OFFSET = -FOCUS_RING_WIDTH;
 
 /** The heights from {@link trackSliderMinHeights}, in CSS pixels. */
 export interface TrackSliderMinHeights {

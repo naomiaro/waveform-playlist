@@ -15,7 +15,11 @@ import type { ClipId, ClipStepAction } from '@waveform-playlist/core';
 import type { ClipFacts } from '@waveform-playlist/engine';
 import { clipControlsHostOf, type ClipControlsHost } from '../interactions/clip-controls-host';
 import { themeVar } from '../styles/theme';
-import { TARGET_SIZE, UNAVAILABLE_TRANSPORT_PERCENT } from '../styles/track-button-look';
+import {
+  FILLED_CONTROL_RING,
+  TARGET_SIZE,
+  UNAVAILABLE_TRANSPORT_PERCENT,
+} from '../styles/track-button-look';
 import { whenEditorDefined } from '../utils/host-editor';
 import { warnOnce } from '../utils/transport-capability';
 
@@ -413,6 +417,7 @@ export class DawClipControlsElement extends LitElement {
       padding: 4px 8px;
       font: inherit;
     }
+    ${FILLED_CONTROL_RING}
     input {
       width: 8em;
     }

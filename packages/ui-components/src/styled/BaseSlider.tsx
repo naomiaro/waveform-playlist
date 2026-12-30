@@ -6,6 +6,10 @@ import {
   SLIDER_TOUCH_ACTION,
   followSliderTouch,
 } from '@waveform-playlist/core';
+import { focusRing } from './focusRing';
+
+/** Off the thumb, which is 5 px higher than the line on each side. */
+const RING_OFFSET = 6;
 
 /**
  * BaseSlider - Themed range input for volume controls, etc.
@@ -78,6 +82,8 @@ export const BaseSlider = styled.input.attrs(
     border-radius: 3px;
     height: 6px;
   }
+
+  ${focusRing(RING_OFFSET)}
 
   &:disabled {
     cursor: not-allowed;

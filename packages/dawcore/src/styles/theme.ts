@@ -6,6 +6,7 @@ import {
   CLIP_BOUNDARY_LINE_WIDTH,
   CLIP_BOUNDARY_TOUCH_HANDLE_WIDTH,
   FORCED_COLORS_QUERY,
+  edgedFocusRingCss,
   FORCED_FADE_FILL_OPACITY,
   FORCED_SYSTEM_COLORS,
   SELECTED_TRACK_LINE_WIDTH,
@@ -153,9 +154,8 @@ function handleStates(colour: CSSResult): CSSResult {
 
 /** The width of the selected clip's line in forced colours, where a thin one is lost. */
 const FORCED_CLIP_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
-/** The width of the browser's focus ring. */
-const RING_WIDTH = 2;
-const ringOffset = (markWidth: number) => -(SELECTED_TRACK_LINE_WIDTH + markWidth + RING_WIDTH);
+/** Where a clip's focus ring starts: inside the selected clip's mark. */
+const ringInset = (markWidth: number) => SELECTED_TRACK_LINE_WIDTH + markWidth;
 
 /** Clip container and header styles for the editor timeline. */
 export const clipStyles = css`
@@ -266,20 +266,26 @@ export const clipStyles = css`
     pointer-events: none;
     border: ${SELECTED_TRACK_LINE_WIDTH}px solid ${themeVar('--daw-selected-clip-indicator-color')};
   }
-  /* The browser's focus ring, inside that mark, where neither the row's edge
-     nor the selected track's lines cut or cover it. The z-index makes the box
-     a stacking context, over which the ring is drawn last. */
+  /* The focus ring, inside that mark, where neither the row's edge nor the
+     selected track's lines cut or cover it, over all that the clip draws. */
   .clip-container:focus-visible {
     z-index: 2;
-    outline-offset: ${ringOffset(SELECTED_TRACK_LINE_WIDTH)}px;
+    outline: none;
+  }
+  .clip-container:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: ${ringInset(SELECTED_TRACK_LINE_WIDTH)}px;
+    z-index: 4;
+    ${unsafeCSS(edgedFocusRingCss(themeVar('--daw-controls-text').cssText))}
   }
   @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
     .selected-clip-mark {
       forced-color-adjust: none;
       border: ${FORCED_CLIP_MARK_WIDTH}px solid ${unsafeCSS(FORCED_SYSTEM_COLORS.selectedTrack)};
     }
-    .clip-container:focus-visible {
-      outline-offset: ${ringOffset(FORCED_CLIP_MARK_WIDTH + 1)}px;
+    .clip-container:focus-visible::after {
+      inset: ${ringInset(FORCED_CLIP_MARK_WIDTH + 1)}px;
     }
   }
   /* A clip's fade drawings (fades, #1267): under the header (z 1) and the

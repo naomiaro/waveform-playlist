@@ -9,8 +9,11 @@ import React, {
 import { runAnnotationAction } from '../utils/runAnnotationAction';
 import { useRowKeys } from '../utils/useRowKeys';
 import {
+  FOCUS_RING_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
+  INSET_FOCUS_RING_OFFSET,
+  TOGGLE_FOCUS_RING_OFFSET,
   annotationProblemMessage,
   annotationRowKey,
   changedDerivedSeconds,
@@ -94,9 +97,10 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
 
   /* The list's focused row (#723): an outline, which forced colours keep. */
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
-    outline-offset: -2px;
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 
   @media ${FORCED_COLORS_QUERY} {
@@ -109,9 +113,10 @@ const AnnotationItem = styled.div<{ $isActive?: boolean; $isPlaying?: boolean }>
 /** A custom row's cell: the focusable part of the row. */
 const CustomCell = styled.div`
   &:focus-visible {
-    outline: 2px solid ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
     /* Inside the row: the list scrolls, and clips a ring drawn outside it. */
-    outline-offset: -2px;
+    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
   }
 
   @media ${FORCED_COLORS_QUERY} {
@@ -184,6 +189,18 @@ const ControlButton = styled.button`
 
   &:active {
     transform: scale(0.95);
+  }
+
+  &:focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid
+      ${(props) => props.theme?.textColor || defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    &:focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 

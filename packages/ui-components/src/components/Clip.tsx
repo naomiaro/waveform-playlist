@@ -8,6 +8,7 @@ import { ClipBoundary } from './ClipBoundary';
 import { FadeOverlay } from './FadeOverlay';
 import {
   FORCED_COLORS_QUERY,
+  edgedFocusRingCss,
   FORCED_SYSTEM_COLORS,
   SELECTED_TRACK_LINE_WIDTH,
   drawnClipFades,
@@ -90,13 +91,12 @@ interface ClipContainerProps {
 
 /** The width of the selected clip's line in forced colours, where a thin one is lost. */
 const FORCED_MARK_WIDTH = SELECTED_TRACK_LINE_WIDTH * 2;
-/** The width of the browser's focus ring. */
-const RING_WIDTH = 2;
 /**
- * The focus ring of a clip in its list goes inside its mark (`SelectedClipMark`),
- * where neither the row's edge nor the selected track's lines cut or cover it.
+ * Where the focus ring of a clip in its list is drawn: inside its mark
+ * (`SelectedClipMark`), where neither the row's edge nor the selected track's
+ * lines cut or cover it.
  */
-const ringOffset = (markWidth: number) => -(SELECTED_TRACK_LINE_WIDTH + markWidth + RING_WIDTH);
+const ringInset = (markWidth: number) => SELECTED_TRACK_LINE_WIDTH + markWidth;
 
 const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
   style: {
@@ -118,23 +118,22 @@ const ClipContainer = styled.div.attrs<ClipContainerProps>((props) => ({
         `
       : ''}
 
+  /* Over the header, the channels and the trim handles. */
   &:focus-visible {
-    outline-offset: ${ringOffset(SELECTED_TRACK_LINE_WIDTH)}px;
+    outline: none;
 
-    @media ${FORCED_COLORS_QUERY} {
-      outline-offset: ${ringOffset(FORCED_MARK_WIDTH + 1)}px;
-    }
-
-    /* The same ring once more, over the header, the channels and the trim
-       handles: a browser may draw the box's own outline under them. */
     &::after {
       content: '';
       position: absolute;
-      inset: 0;
+      inset: ${ringInset(SELECTED_TRACK_LINE_WIDTH)}px;
       z-index: 113;
-      pointer-events: none;
-      outline: inherit;
-      outline-offset: inherit;
+      ${(props) => edgedFocusRingCss(props.theme.textColor || defaultTheme.textColor)}
+    }
+
+    @media ${FORCED_COLORS_QUERY} {
+      &::after {
+        inset: ${ringInset(FORCED_MARK_WIDTH + 1)}px;
+      }
     }
   }
 `;

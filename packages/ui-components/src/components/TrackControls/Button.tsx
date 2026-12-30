@@ -3,9 +3,9 @@ import {
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   MIN_TARGET_SIZE,
-  TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { focusRing } from '../../styled/focusRing';
 import { toggleKeyDown } from '../../styled/toggleKeyDown';
 import { defaultTheme } from '../../wfpl-theme';
 
@@ -118,12 +118,8 @@ export const Button = styled.button.attrs((props) => ({
     }
   }}
 
-  /* A toggle's ring outside its fill, which the browser's ring does not
-     reach 3:1 against: the pressed fill, and the outline variant's solid
-     hover fill under the pointer (core's offset, as in dawcore). */
-  &[aria-pressed]:focus-visible {
-    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
-  }
+  /* Outside the fill: the outline variant's hover fill is the ring's colour. */
+  ${focusRing()}
 
   /* Forced colours would paint a pressed toggle (Mute, Solo) in the same
      button colours as an unpressed one: it takes core's pressed colours

@@ -4,13 +4,12 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import {
   FORCED_COLORS_QUERY,
   ignoreHeldEnter,
-  INSET_FOCUS_RING_OFFSET,
   MIN_TARGET_SIZE,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
 } from '@waveform-playlist/core';
 import { defaultTheme } from '../../wfpl-theme';
 import { stopUnavailableClicks } from '../../utils/stopUnavailableClicks';
-import { forcedInsetFocusRing } from '../../styled/forcedInsetFocusRing';
+import { insetFocusRing } from '../../styled/focusRing';
 
 /**
  * The glyph is a solid muted colour at rest, not a faded one (an opacity
@@ -36,11 +35,6 @@ const StyledCloseButton = styled.button`
   justify-content: center;
   transition: color 0.15s;
 
-  /* Inside: the button sits in the panel's corner, which clips. */
-  &:focus-visible {
-    outline-offset: ${INSET_FOCUS_RING_OFFSET}px;
-  }
-
   /* Unavailable for now: the glyph is dimmed, the focus ring is not. */
   &[aria-disabled='true'] {
     color: ${(props) =>
@@ -58,7 +52,8 @@ const StyledCloseButton = styled.button`
     color: ${(props) => props.theme.removeButtonHoverColor || defaultTheme.removeButtonHoverColor};
   }
 
-  ${forcedInsetFocusRing}
+  /* Inside: the button sits in the panel's corner, which clips. */
+  ${insetFocusRing}
 `;
 
 export interface CloseButtonProps {

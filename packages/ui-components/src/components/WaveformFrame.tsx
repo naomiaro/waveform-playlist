@@ -10,11 +10,13 @@ import React, {
 } from 'react';
 import {
   SCROLL_CONTENT_ATTRIBUTE,
+  edgedFocusRingCss,
   timelineLabel as shownTimelineLabel,
   timelineTabIndex,
 } from '@waveform-playlist/core';
 import { ScrollViewportProvider } from '../contexts/ScrollViewport';
 import { startsOnTimelinePart } from '../utils/timelinePart';
+import { defaultTheme } from '../wfpl-theme';
 
 /**
  * Outer wrapper: flex layout separating controls column from scroll area.
@@ -51,6 +53,28 @@ const ScrollArea = styled.div`
   overflow-anchor: none;
   flex: 1;
   position: relative;
+
+  /* FocusRing, below: the tracks cover an outline of this element. */
+  &:focus-visible {
+    outline: none;
+  }
+`;
+
+/** The scroll area's focus ring, over the tracks: beside the area, so that it does not scroll. */
+const FocusRing = styled.div.attrs<{ readonly $left: number }>((props) => ({
+  style: { left: `${props.$left}px` },
+}))<{ readonly $left: number }>`
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 113;
+  ${(props) => edgedFocusRingCss(props.theme.textColor || defaultTheme.textColor)}
+
+  ${ScrollArea}:focus-visible + & {
+    display: block;
+  }
 `;
 
 interface ScrollContainerInnerProps {
@@ -315,6 +339,7 @@ export const WaveformFrame: FunctionComponent<WaveformFrameProps> = ({
             </TracksContainer>
           </ScrollContainerInner>
         </ScrollArea>
+        <FocusRing $left={showControls ? controlsWidth : 0} />
       </ScrollViewportProvider>
     </Wrapper>
   );

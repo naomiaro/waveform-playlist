@@ -12,6 +12,7 @@ import {
   takenByShortcutsFirst,
   ticksToBarBeat,
   DEFAULT_ANNOTATION_WIDGET_LABEL,
+  FOCUS_RING_WIDTH,
   FORCED_COLORS_QUERY,
   FORCED_SYSTEM_COLORS,
   scrollInNearestContainer,
@@ -19,6 +20,7 @@ import {
 import type { AnnotationData } from '@waveform-playlist/core';
 import type { DawAnnotationTrackElement } from './daw-annotation-track';
 import type { IdsChange } from '../annotations/track-flush';
+import { INSET_RING_OFFSET } from '../styles/track-button-look';
 import { ownerForHost } from '../annotations/track-annotations';
 import { beginFocusBatch, decideFocus, NO_ID_CHANGE } from '../annotations/focus-after-removal';
 import type { FocusBatch } from '../annotations/focus-after-removal';
@@ -131,8 +133,8 @@ export class DawAnnotationListElement extends LitElement {
       padding: 6px 10px;
     }
     .annotation-cell:focus-visible {
-      outline: 2px solid var(--daw-annotation-text-color, #e0d4c8);
-      outline-offset: -2px;
+      outline: ${unsafeCSS(FOCUS_RING_WIDTH)}px solid var(--daw-annotation-text-color, #e0d4c8);
+      outline-offset: ${INSET_RING_OFFSET};
     }
     @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
       .annotation-cell:focus-visible {

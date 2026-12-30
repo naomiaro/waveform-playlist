@@ -6,6 +6,7 @@ import {
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
   TOGGLE_FOCUS_RING_OFFSET,
   MIN_TARGET_SIZE,
+  FOCUS_RING_WIDTH,
   INSET_FOCUS_RING_OFFSET,
 } from '../index';
 
@@ -26,8 +27,9 @@ describe('track button look', () => {
     expect(MIN_TARGET_SIZE).toBe(24);
   });
 
-  it('an inset focus ring is 2 px inside the control', () => {
-    expect(INSET_FOCUS_RING_OFFSET).toBe(-2);
+  it('a focus ring is 3 px wide, and an inset one is whole inside the control', () => {
+    expect(FOCUS_RING_WIDTH).toBe(3);
+    expect(INSET_FOCUS_RING_OFFSET).toBe(-3);
   });
 });
 

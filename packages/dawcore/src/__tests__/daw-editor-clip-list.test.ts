@@ -1093,12 +1093,12 @@ describe('the mark of the selected clip', () => {
     );
   });
 
-  it('has the focus ring of the browser inside it, not over it', () => {
-    const offsets = [
-      ...css.matchAll(/\.clip-container:focus-visible \{[^}]*outline-offset: (-?\d+)px/g),
+  it('has the focus ring inside it, not over it', () => {
+    const insets = [
+      ...css.matchAll(/\.clip-container:focus-visible::after \{[^}]*inset: (\d+)px/g),
     ];
-    // The track's line, the mark and the ring: 2 + 2 + 2, and 2 + 5 + 2 in forced colours.
-    expect(offsets.map((each) => each[1])).toEqual(['-6', '-9']);
+    // The track's line and the mark: 2 + 2, and 2 + 5 in forced colours.
+    expect(insets.map((each) => each[1])).toEqual(['4', '7']);
   });
 
   it('leaves presses on the body of a clip to the timeline', () => {

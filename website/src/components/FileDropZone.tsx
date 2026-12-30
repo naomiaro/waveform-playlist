@@ -27,7 +27,7 @@ const Zone = styled.div<{ $isDragging: boolean }>`
 
   /* The input that takes the keyboard focus is not drawn: the zone shows it */
   &:has(input:focus-visible) {
-    outline: 2px solid var(--ifm-color-content, #1c1e21);
+    outline: 3px solid var(--ifm-color-content, #1c1e21);
     outline-offset: 2px;
   }
 `;

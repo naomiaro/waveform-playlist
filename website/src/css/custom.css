@@ -677,6 +677,20 @@ div[class*='announcementBar'] code {
   }
 }
 
+/* The focus ring of the site's own links and controls, as the editors' (3px in
+   the text's colour): the browser's is under 3:1 on both pages in Safari. No
+   weight, so a component's own ring wins. */
+:where(a, button, input, select, textarea, summary):where(:focus-visible) {
+  outline: 3px solid var(--ifm-color-content);
+  outline-offset: 2px;
+}
+
+/* Radix Themes' ring is a light blue, under 3:1 on the light page. */
+.radix-themes .rt-BaseButton:focus-visible {
+  outline: 3px solid var(--ifm-color-content);
+  outline-offset: 2px;
+}
+
 /* Responsive adjustments */
 @media (max-width: 768px) {
   .hero__title {

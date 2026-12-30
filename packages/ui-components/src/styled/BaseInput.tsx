@@ -1,4 +1,5 @@
 import styled from 'styled-components';
+import { focusRing } from './focusRing';
 
 /**
  * BaseInput - A styled input component that uses theme values
@@ -23,6 +24,8 @@ export const BaseInput = styled.input`
   &:focus {
     border-color: ${(props) => props.theme.inputFocusBorder};
   }
+
+  ${focusRing()}
 
   &:disabled {
     opacity: 0.6;

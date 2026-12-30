@@ -1,7 +1,8 @@
 // #1108: the controls turned the browser's focus ring off (`outline: none`)
 // and drew a faint box-shadow in its place (1.3 to 2.4:1 on the stem-tracks
-// buttons, and gone in forced colours, which drop box-shadows). They now keep
-// the browser's ring, and an unavailable control (`aria-disabled`, which
+// buttons, and gone in forced colours, which drop box-shadows). They draw an
+// outline in the theme's text colour instead, not the browser's ring, which
+// Safari paints under 3:1; and an unavailable control (`aria-disabled`, which
 // keeps focus) dims its content, not itself: an opacity fades the ring too.
 //
 // #818: a two-digit hex alpha was appended to theme colours, which gives
@@ -19,11 +20,14 @@ import { ClipHeader } from '../components/ClipHeader';
 import { CloseButton } from '../components/TrackControls/CloseButton';
 import { TrackMenu } from '../components/TrackMenu';
 import { BaseButton } from '../styled/BaseButton';
+import { BaseCheckbox } from '../styled/BaseCheckbox';
 import { BaseControlButton } from '../styled/BaseControlButton';
 import { BaseInput } from '../styled/BaseInput';
 import { BaseSelect } from '../styled/BaseSelect';
 import { BaseSlider } from '../styled/BaseSlider';
 import {
+  FOCUS_RING_WIDTH,
+  INSET_FOCUS_RING_OFFSET,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
@@ -87,6 +91,7 @@ function renderControls() {
       <BaseControlButton>Play</BaseControlButton>
       <BaseControlButton aria-disabled="true">Stop</BaseControlButton>
       <BaseInput aria-label="Input" />
+      <BaseCheckbox type="checkbox" aria-label="Checkbox" />
       <BaseSelect aria-label="Select">
         <option>One</option>
       </BaseSelect>
@@ -177,13 +182,37 @@ describe('focus rings and theme colours', () => {
     }
   });
 
-  // Pressed or not: the outline variant's hover fill is solid, and the
-  // browser's ring at offset 0 lands on it.
-  it("a toggle's focus ring is drawn outside its fill, pressed or not", () => {
-    renderControls();
-    expect(css()).toMatch(
-      new RegExp(`aria-pressed\\]:focus-visible\\{outline-offset:${TOGGLE_FOCUS_RING_OFFSET}px;\\}`)
-    );
+  // One ring for every control, and none left with the browser's. A filled
+  // button's is off its fill, which can be the ring's colour (Mute's hover); a
+  // track control at the panel's edge has it inside, where nothing cuts it.
+  it("every control has a ring in the theme's text colour", () => {
+    const { container } = renderControls();
+    const offsets = Array.from(container.querySelectorAll('button, input, select')).map((el) => {
+      // The last rule wins the offset (the track slider extends BaseSlider).
+      const own = Array.from(css().matchAll(/\.([\w-]+):focus-visible\{([^{}]*)\}/g))
+        .filter(([, name]) => el.classList.contains(name))
+        .map(([, , body]) => body)
+        // Those in forced colours.
+        .filter((body) => !body.includes('!important'));
+      const what = el.getAttribute('aria-label') ?? el.textContent ?? '';
+      expect(own.join(''), what).toContain(
+        `outline:${FOCUS_RING_WIDTH}px solid ${rgbTheme.textColor};`
+      );
+      return [what, Number(own.join('').match(/.*outline-offset:(-?\d+)px/)?.[1])] as const;
+    });
+    const inside = offsets.filter(([, offset]) => offset === INSET_FOCUS_RING_OFFSET);
+    expect(inside.map(([what]) => what).sort()).toEqual([
+      'Drag to reorder track',
+      'Move track down',
+      'Move track up',
+      'Remove track',
+      'Track menu',
+      'Volume',
+    ]);
+    for (const [what, offset] of offsets) {
+      if (inside.some(([name]) => name === what)) continue;
+      expect(offset, what).toBeGreaterThanOrEqual(TOGGLE_FOCUS_RING_OFFSET);
+    }
   });
 
   it("a disabled track slider keeps core's track share", () => {

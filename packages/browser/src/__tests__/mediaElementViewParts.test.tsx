@@ -274,9 +274,9 @@ describe('the MediaElement view is a root over the frame of the multitrack view'
     expect(clip.getAttribute('data-track-id')).toBe('media-element-track-0');
   });
 
-  it('no controls column: the scroll area is the only child', async () => {
+  it('no controls column: the scroll area is first, with only its focus ring beside it', async () => {
     await mount();
-    expect(root()!.children.length).toBe(1);
+    expect(root()!.children.length).toBe(2);
     expect(root()!.firstElementChild).toBe(scrollArea());
   });
 

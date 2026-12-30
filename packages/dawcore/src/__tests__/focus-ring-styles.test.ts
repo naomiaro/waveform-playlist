@@ -1,14 +1,16 @@
 // #1108: an unavailable control (`aria-disabled`) keeps focus, so it dims its
-// content, never itself: an opacity on the button would fade the browser's
-// focus ring with it. And a slider that opts out of forced colours rings a
+// content, never itself: an opacity on the button would fade its focus
+// ring with it. And a slider that opts out of forced colours rings a
 // keyboard focus in core's focus-ring colour, as React's sliders do.
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
+  FOCUS_RING_WIDTH,
   FORCED_SYSTEM_COLORS,
   TOGGLE_FOCUS_RING_OFFSET,
   UNAVAILABLE_TRACK_BUTTON_SHARE,
   UNAVAILABLE_TRANSPORT_BUTTON_SHARE,
 } from '@waveform-playlist/core';
+import { definedTags } from './helpers/defined-tags';
 
 const TAGS = [
   'daw-mute-button',
@@ -40,6 +42,39 @@ function styleText(tag: string): string {
 }
 
 describe('focus rings of the dawcore controls', () => {
+  // The browser's own ring is under 3:1 in Safari. Every element of the package
+  // whose shadow tree has a native control draws its own.
+  it('no native control is left with the ring of the browser', async () => {
+    await import('../index');
+    const checked: string[] = [];
+    for (const tag of definedTags().tags) {
+      const el = document.createElement(tag) as HTMLElement & { updateComplete?: Promise<unknown> };
+      document.body.appendChild(el);
+      await el.updateComplete;
+      const native = el.shadowRoot?.querySelector('button, input, select, textarea');
+      el.remove();
+      if (!native) continue;
+      checked.push(tag);
+      expect(styleText(tag).replace(/\s+/g, ' '), tag).toMatch(
+        new RegExp(
+          `:focus-visible \\{ outline: ${FOCUS_RING_WIDTH}px solid (var\\(--daw-controls-text, #e0d4c8\\)|currentColor);`
+        )
+      );
+    }
+    expect(checked).toEqual(expect.arrayContaining([...TAGS, 'daw-time-format']));
+  });
+
+  // Its word is dimmed, and a ring in the same colour would be with it.
+  it.each(['daw-play-pause-button', 'daw-stop-button', 'daw-clip-controls'])(
+    '%s: an unavailable button has its ring in the undimmed colour',
+    async (tag) => {
+      await import('../index');
+      expect(styleText(tag).replace(/\s+/g, ' ')).toContain(
+        "button[aria-disabled='true']:not([aria-pressed='true']):focus-visible { outline-color: var(--daw-controls-text, #e0d4c8); }"
+      );
+    }
+  );
+
   it.each(TAGS)('%s: an unavailable control is dimmed without an opacity on it', (tag) => {
     const rules = Array.from(styleText(tag).matchAll(/([^{}]*aria-disabled[^{}]*)\{([^{}]*)\}/g));
     expect(rules.length, tag).toBeGreaterThan(0);
@@ -150,7 +185,7 @@ describe('focus rings of the dawcore controls', () => {
       const outside = text.split('@media (forced-colors: active)')[0];
       expect(outside).toMatch(
         new RegExp(
-          `button\\[aria-pressed\\]:focus-visible \\{ outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; \\}`
+          `button\\[aria-pressed\\]:focus-visible \\{ outline: ${FOCUS_RING_WIDTH}px solid var\\(--daw-controls-text, #e0d4c8\\); outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; \\}`
         )
       );
       const share = `${UNAVAILABLE_TRACK_BUTTON_SHARE}%`;

@@ -7,7 +7,6 @@ import {
 import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
-import { TOGGLE_RING_OFFSET } from '../styles/track-button-look';
 import { TransportStateController } from '../controllers/transport-state-controller';
 import { warnNoTargetOnce } from '../utils/transport-capability';
 
@@ -41,10 +40,6 @@ export class DawRecordButtonElement extends DawTransportButton {
       button[aria-pressed='true'] ::slotted(*) {
         color: inherit;
         opacity: 1;
-      }
-      /* A toggle's ring outside its fill, as Mute's and Solo's. */
-      button[aria-pressed]:focus-visible {
-        outline-offset: ${TOGGLE_RING_OFFSET};
       }
       @media ${unsafeCSS(FORCED_COLORS_QUERY)} {
         /* The opt-out would let a page's ::part(button) colours through:

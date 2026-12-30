@@ -3,6 +3,7 @@ import styled, { type DefaultTheme } from 'styled-components';
 import {
   ANNOTATION_HANDLE_STRIP_WIDTH,
   annotationHandleWidth,
+  edgedFocusRingCss,
   isContextMenuClick,
   TOUCH_HOLD_ACTION,
 } from '@waveform-playlist/core';
@@ -90,12 +91,18 @@ const Box = styled.div<BoxProps>`
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
   }
 
-  /* The lane's focused option (#723) shows the browser's own ring (#1108),
-     inside the border: the box fills the lane's height, which would clip a
-     ring outside it, and a ring in one theme colour fell under 3:1 against
-     the lane, whose colour the theme does not tie to it. */
+  /* The lane's focused option (#723): inside the border, since the box fills
+     the lane's height, which clips, and over the label and the edge handles. */
   &:focus-visible {
-    outline-offset: -5px;
+    outline: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 121;
+      ${(props) => edgedFocusRingCss(props.theme?.textColor || defaultTheme.textColor)}
+    }
   }
 `;
 

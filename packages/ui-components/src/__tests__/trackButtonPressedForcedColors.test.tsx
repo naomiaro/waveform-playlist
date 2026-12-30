@@ -21,6 +21,9 @@ const PRESSED =
   `background: ${FORCED_SYSTEM_COLORS.pressedFill}!important; ` +
   `border-color: ${FORCED_SYSTEM_COLORS.pressedFill}!important`;
 
+/** Every button's ring, before the rules of a pressed one. */
+const RING = `outline-color: ${FORCED_SYSTEM_COLORS.focusRing}!important`;
+
 const FOCUSED = `outline: 2px solid ${FORCED_SYSTEM_COLORS.focusRing}!important; outline-offset: 1px!important`;
 
 describe.each(['danger', 'info', 'outline'] as const)(
@@ -39,10 +42,10 @@ describe.each(['danger', 'info', 'outline'] as const)(
       const rules = forcedRules(getByRole('button')).filter(
         (r) => !/aria-disabled='true'\]/.test(r.selector.replace(/:not\([^)]*\)/g, ''))
       );
-      expect(rules.map((r) => r.declarations)).toEqual([PRESSED, FOCUSED]);
+      expect(rules.map((r) => r.declarations)).toEqual([RING, PRESSED, FOCUSED]);
       // !important: the rule for the pointer over it does not win either.
-      expect(rules[0].selector.replace(/\.[\w-]+/g, '&').trim()).toBe("&[aria-pressed='true']");
-      expect(rules[1].selector.replace(/\.[\w-]+/g, '&').trim()).toBe(
+      expect(rules[1].selector.replace(/\.[\w-]+/g, '&').trim()).toBe("&[aria-pressed='true']");
+      expect(rules[2].selector.replace(/\.[\w-]+/g, '&').trim()).toBe(
         "&[aria-pressed='true']:focus-visible"
       );
     });

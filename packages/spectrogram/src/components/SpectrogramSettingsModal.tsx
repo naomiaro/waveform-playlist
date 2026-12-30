@@ -2,7 +2,11 @@ import React, { useRef, useEffect, useId, useLayoutEffect, useState } from 'reac
 import styled from 'styled-components';
 import { defaultTheme } from '@waveform-playlist/ui-components';
 import {
+  FOCUS_RING_WIDTH,
+  FORCED_COLORS_QUERY,
+  FORCED_SYSTEM_COLORS,
   SPECTROGRAM_DEFAULTS,
+  TOGGLE_FOCUS_RING_OFFSET,
   type SpectrogramConfig,
   type ColorMapValue,
   type ColorMapName,
@@ -39,6 +43,19 @@ const StyledDialog = styled.dialog`
 
   &::backdrop {
     background: rgba(0, 0, 0, 0.5);
+  }
+
+  /* As the editor's controls: off the control, whose fill (Apply's) can be
+     close to the text's colour. */
+  & :is(button, input, select):focus-visible {
+    outline: ${FOCUS_RING_WIDTH}px solid ${(p) => p.theme.textColor ?? defaultTheme.textColor};
+    outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px;
+  }
+
+  @media ${FORCED_COLORS_QUERY} {
+    & :is(button, input, select):focus-visible {
+      outline-color: ${FORCED_SYSTEM_COLORS.focusRing};
+    }
   }
 `;
 
@@ -121,12 +138,6 @@ const ModalButton = styled.button<{ $primary?: boolean }>`
       p.$primary
         ? (p.theme.buttonHoverBackground ?? defaultTheme.buttonHoverBackground)
         : 'color-mix(in srgb, currentColor 10%, transparent)'};
-  }
-
-  /* The browser's own ring (#1108), 2 px off the button: on Apply's fill it
-     would be under 3:1, on the dialog's background it is not. */
-  &:focus-visible {
-    outline-offset: 2px;
   }
 `;
 

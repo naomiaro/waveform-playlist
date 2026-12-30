@@ -106,6 +106,7 @@ import {
   shownClipName,
   shownTrackName,
   FORCED_COLORS_QUERY,
+  edgedFocusRingCss,
   FORCED_SELECTED_TRACK_BAR_WIDTH,
   FORCED_SYSTEM_COLORS,
   TOUCH_HOLD_ACTION,
@@ -2446,6 +2447,7 @@ export class DawEditorElement
         flex: 1;
         min-height: 0;
         display: flex;
+        position: relative;
       }
       .controls-viewport {
         flex-shrink: 0;
@@ -2483,6 +2485,24 @@ export class DawEditorElement
         overflow: auto;
         overflow-anchor: none;
         min-height: var(--daw-min-height, ${unsafeCSS(DEFAULT_EMPTY_TRACKS_HEIGHT)}px);
+      }
+      /* The scroll area's focus ring is beside it, over the tracks, which would
+         cover an outline of the area itself, and does not scroll. */
+      .scroll-area:focus-visible {
+        outline: none;
+      }
+      .scroll-area-ring {
+        display: none;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        left: var(--daw-controls-width, 180px);
+        z-index: 11;
+        ${unsafeCSS(edgedFocusRingCss(themeVar('--daw-controls-text').cssText))}
+      }
+      .scroll-area:focus-visible + .scroll-area-ring {
+        display: block;
       }
       .timeline {
         position: relative;
@@ -2592,11 +2612,18 @@ export class DawEditorElement
       .annotation-box.active {
         background: var(--daw-annotation-active-background, rgba(196, 154, 108, 0.45));
       }
-      /* The lane is a listbox, each box an option with a Tab stop (#723): it
-         shows the browser's own ring (#1108), inside the border as in the
-         React lane, where the lane would clip a ring outside the box. */
+      /* The lane is a listbox, each box an option with a Tab stop (#723): its
+         ring is inside the border, as in the React lane, where the lane would
+         clip one outside the box. */
       .annotation-box:focus-visible {
-        outline-offset: -3px;
+        outline: none;
+      }
+      .annotation-box:focus-visible::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        ${unsafeCSS(edgedFocusRingCss('var(--daw-annotation-text-color, #e0d4c8)'))}
       }
       .annotation-box-text {
         /* No wider than the box, which does not clip: in one under 14 px the
@@ -8174,6 +8201,7 @@ export class DawEditorElement
             </div>
           </div>
         </div>
+        <div class="scroll-area-ring"></div>
       </div>
       <slot class="trailing"></slot>
       <slot class="hidden-tracks"></slot>

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import styled from 'styled-components';
+import { focusRing } from './focusRing';
 
 /**
  * An `<input>` whose tick is its `checked` also after a click that something above
@@ -37,6 +38,8 @@ export const BaseCheckboxWrapper = styled.div`
 export const BaseCheckbox = styled(TickFromState)`
   cursor: pointer;
   accent-color: ${(props) => props.theme.inputFocusBorder};
+
+  ${focusRing()}
 
   &:disabled {
     cursor: not-allowed;

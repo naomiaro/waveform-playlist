@@ -1,9 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import {
-  FORCED_COLORS_QUERY,
-  FORCED_SYSTEM_COLORS,
-  TOGGLE_FOCUS_RING_OFFSET,
-} from '@waveform-playlist/core';
+import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
 let customStates: ReturnType<typeof installCustomStates>;
@@ -326,9 +322,6 @@ describe('daw-record-button shows a take (#481)', () => {
       "button[aria-pressed='true'] { background: var(--daw-controls-record-color, var(--daw-controls-mute-color, #d08070)); " +
         'border-color: var(--daw-controls-record-color, var(--daw-controls-mute-color, #d08070)); ' +
         'color: var(--daw-controls-pressed-text, #1a1a2e); }'
-    );
-    expect(sheet()).toContain(
-      `button[aria-pressed]:focus-visible { outline-offset: ${TOGGLE_FOCUS_RING_OFFSET}px; }`
     );
   });
 

@@ -1,5 +1,6 @@
 import styled from 'styled-components';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
+import { focusRing } from './focusRing';
 
 /**
  * The select's arrow: a downward triangle 10 px wide and 5 px high, its right
@@ -42,6 +43,8 @@ export const BaseSelect = styled.select`
   &:focus {
     border-color: ${(props) => props.theme.inputFocusBorder};
   }
+
+  ${focusRing()}
 
   &:disabled {
     opacity: 0.6;
