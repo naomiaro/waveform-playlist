@@ -170,9 +170,9 @@ const versionDropdown = {
 };
 
 const releaseAnnouncement = {
-  id: 'v18_release',
+  id: 'v19_release',
   content:
-    '🎉 <strong>v18 Released!</strong> — the React and web-component editors share one set of rules, work from the keyboard and in high-contrast themes, and each provider has its own entry. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v18.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#from-v17-to-v18">upgrade guide</a>.',
+    '🎉 <strong>v19 Released!</strong> — songs are counted in beats and can change tempo, clips can be edited without a drag, and MIDI is part of the WAV export. See the <a href="https://github.com/naomiaro/waveform-playlist/releases/tag/v19.0.0">release notes</a> and the <a href="https://naomiaro.github.io/waveform-playlist/docs/react/upgrading#from-v18-to-v19">upgrade guide</a>.',
   isCloseable: true,
 };
 

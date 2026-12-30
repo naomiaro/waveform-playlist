@@ -31,7 +31,7 @@ Waveform Playlist is published on two lines:
 | **Stable** | `latest`            | [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/)           | [`main`](https://github.com/naomiaro/waveform-playlist/tree/main) |
 | **Next**   | `next`: prereleases | [naomiaro.github.io/waveform-playlist/next](https://naomiaro.github.io/waveform-playlist/next/) | [`dev`](https://github.com/naomiaro/waveform-playlist/tree/dev)   |
 
-**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, or from v17 to v18, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
+**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, from v17 to v18 or from v18 to v19, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
 
 ## Install
 
