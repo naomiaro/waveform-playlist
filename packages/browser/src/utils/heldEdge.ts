@@ -17,7 +17,8 @@ const switchedOff = new WeakSet<AutoScroller>();
  * far the pointer moved, so it would run away from it.
  *
  * Switched on again by the next press on something else, not at the end of the
- * drag: `dragend` comes while dnd-kit still counts the drag as running.
+ * drag: `dragend` comes while dnd-kit still counts the drag as running. A drag that
+ * is not started through `useDragSensors` straight after one of an edge has it off.
  */
 export function scrollAtBorderUnlessEdge(source: Draggable): void {
   const autoScroller = source.manager?.registry.plugins.get(AutoScroller);

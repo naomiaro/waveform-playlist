@@ -14,7 +14,7 @@ import { ScrollHoldContext, useScrollHoldOptional } from '../contexts/providerCo
 import { MediaElementProvider } from '../MediaElementProvider';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { createHold, type Hold } from '../providerInternals/hold';
-import { holdScrollWhilePressed, isEdge } from '../utils/heldEdge';
+import { holdScrollWhilePressed, isEdge, scrollAtBorderUnlessEdge } from '../utils/heldEdge';
 import { TestProvider } from './helpers/arrangementProvider';
 
 let hold: Hold;
@@ -174,6 +174,11 @@ describe.each(['trim', 'annotation'])('an edge under the pointer (%s)', (edge) =
     await fire('pointerdown', 'clip');
     expect(autoScroller().disabled).toBe(false);
     await fire('pointerup', 'clip');
+    // The app's own choice from now on.
+    autoScroller().disable();
+    await fire('pointerdown', 'clip');
+    expect(autoScroller().disabled).toBe(true);
+    await fire('pointerup', 'clip');
   });
 
   it("leaves the border scrolling off where the app's drag setup switched it off", async () => {
@@ -184,6 +189,22 @@ describe.each(['trim', 'annotation'])('an edge under the pointer (%s)', (edge) =
     expect(autoScroller().disabled).toBe(true);
     await fire('pointerup', 'clip');
   });
+});
+
+it("ends at the pointer's own release, without the sensor's last move", () => {
+  const press = { target: screen.getByTestId('trim'), pointerId: 1 } as unknown as PointerEvent;
+  holdScrollWhilePressed(press, { manager } as unknown as Draggable, hold);
+  expect(hold.active).toBe(true);
+  window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+  expect(hold.active).toBe(false);
+});
+
+it('an edge in a drag setup without the plugin that scrolls at the border', () => {
+  const source = {
+    data: { boundary: 'left' },
+    manager: { registry: { plugins: { get: () => undefined } } },
+  } as unknown as Draggable;
+  expect(() => scrollAtBorderUnlessEdge(source)).not.toThrow();
 });
 
 it('an edge in another document is held there', async () => {
@@ -207,6 +228,7 @@ it.each([
   [{ boundary: 'left' }, true],
   [{ annotationId: 'a', edge: 'start' }, true],
   [{ annotationId: 'a' }, false],
+  [{ edge: 'start' }, false],
   [{ clipId: 'c', boundary: undefined }, false],
   [undefined, false],
   [null, false],

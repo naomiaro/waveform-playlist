@@ -380,7 +380,7 @@ it("dnd-kit's own sensor loses both", async () => {
   expect(log).toEqual(['end 20']);
 });
 
-describe('a view in another window (a pop-out, an iframe)', () => {
+describe('a view in an iframe', () => {
   let frame: HTMLIFrameElement;
   let inner: typeof window;
   const send = (type: string, x: number, init?: PointerEventInit) =>
