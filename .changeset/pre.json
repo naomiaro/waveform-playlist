@@ -191,6 +191,8 @@
     "spectrogram-track-settings",
     "split-adapter-error",
     "split-where-playhead-is-drawn",
+    "still-playhead-core",
+    "still-playhead-react",
     "take-latency-of-the-player",
     "take-on-arrangement",
     "take-on-arrangement-dawcore",
