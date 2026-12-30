@@ -13,7 +13,7 @@ import { PointerActivationConstraints, type PointerSensor } from '@dnd-kit/dom';
 import type { PluginDescriptor } from '@dnd-kit/abstract';
 import { useScrollHoldOptional } from '../contexts/providerContexts';
 import { followDragPress } from '../utils/dragPressEnd';
-import { isEdge, whenEdgeIsLetGo } from '../utils/heldEdge';
+import { holdScrollWhilePressed, isEdge, scrollAtBorderUnlessEdge } from '../utils/heldEdge';
 import { HoldPointerSensor, isAlongTimeline } from '../utils/holdPointerSensor';
 import { DRAG_THRESHOLD, TOUCH_HOLD_DELAY, TOUCH_HOLD_TOLERANCE } from '@waveform-playlist/core';
 
@@ -48,8 +48,11 @@ export interface DragSensorOptions {
 
 /**
  * Returns configured sensors for @dnd-kit drag operations. The list keeps its
- * identity; an option that changes applies from the next press. While a trim
- * handle or an annotation's edge is held, the provider's automatic scroll waits.
+ * identity; an option that changes applies from the next press.
+ *
+ * While a trim handle or an annotation's edge is held, the view does not scroll:
+ * dnd-kit's scrolling at the border is off, and automatic scroll waits when the
+ * hook is called below the provider. dnd-kit's own `PointerSensor` does neither.
  *
  * @param options - Configuration options for drag sensors
  * @returns Array of sensor constructors/descriptors for DragDropProvider's sensors prop
@@ -87,8 +90,9 @@ export function useDragSensors(
           // Asked once per press, before anything drags.
           followDragPress(event, () => source.manager?.dragOperation.status.initialized === true);
           if (now.scrollHold && isEdge(source.data)) {
-            whenEdgeIsLetGo(event, source, now.scrollHold.begin());
+            holdScrollWhilePressed(event, source, now.scrollHold);
           }
+          scrollAtBorderUnlessEdge(source);
           // A finger holds first, so that a swipe scrolls.
           if (now.touchOptimized && event.pointerType === 'touch') {
             return [

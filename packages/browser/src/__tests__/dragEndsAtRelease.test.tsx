@@ -5,6 +5,7 @@
 // the release's position. dnd-kit's real sensor.
 import './jsdom-polyfills'; // must be first — sets globals the import graph needs
 import React, { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { Feedback, PointerSensor } from '@dnd-kit/dom';
@@ -377,4 +378,52 @@ it("dnd-kit's own sensor loses both", async () => {
     fire('pointerup', 60, { buttons: 0 });
   });
   expect(log).toEqual(['end 20']);
+});
+
+describe('a view in another window (a pop-out, an iframe)', () => {
+  let frame: HTMLIFrameElement;
+  let inner: typeof window;
+  const send = (type: string, x: number, init?: PointerEventInit) =>
+    inner.document
+      .querySelector('[data-testid="item"]')!
+      .dispatchEvent(new inner.PointerEvent(type, at(x, init)));
+
+  beforeEach(async () => {
+    frame = document.body.appendChild(document.createElement('iframe'));
+    inner = frame.contentWindow as typeof window;
+    // A size, or dnd-kit's scale of the frame is 0 / 0.
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+    Object.defineProperties(frame, { offsetWidth: { value: 800 }, offsetHeight: { value: 600 } });
+    inner.document.body.setPointerCapture ??= () => {};
+    inner.document.elementFromPoint ??= () => null;
+    inner.document.getAnimations ??= () => [];
+    inner.matchMedia ??= window.matchMedia;
+    // jsdom takes a signal of the same window only; browsers take any.
+    vi.stubGlobal('AbortController', inner.AbortController);
+    render(<Setup item={createPortal(<Item />, inner.document.body)} />);
+    await act(async () => void send('pointerdown', 0));
+    await act(async () => void send('pointermove', 20));
+    await wait();
+    log.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    frame.remove();
+  });
+
+  it('hands over the move that waits for a frame, before the end', async () => {
+    act(() => {
+      send('pointermove', 60);
+      send('pointerup', 60, { buttons: 0 });
+    });
+    await wait();
+    expect(log).toEqual(['move 160', 'end 60']);
+  });
+
+  it('ends with the main button while the right one is held', async () => {
+    await act(async () => void send('pointermove', 20, { buttons: 2 }));
+    await wait();
+    expect(log).toEqual(['end 20']);
+  });
 });

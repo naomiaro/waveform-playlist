@@ -3033,7 +3033,7 @@ interface DragSensorOptions {
 }
 ```
 
-Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen: `onDragStart` comes at the end of the hold, and the first `onDragMove` once the finger has moved more than core's `DRAG_THRESHOLD` (3 px; not `mouseDistance`) from its press and from where the hold ended (`movesHeldItem`). The distance of a clip, a trim handle or an annotation edge (drag data with a `clipId` or an `annotationId`) is counted along the timeline only; any other draggable's (a track's grip) in every direction.
+Returns configured PointerSensor descriptors for DragDropProvider's `sensors` prop. Default mode uses distance-based activation for all pointer types. Touch-optimized mode uses delay-based activation for touch and distance-based for mouse/pen: `onDragStart` comes at the end of the hold, and the first `onDragMove` once the finger has moved more than core's `DRAG_THRESHOLD` (3 px; not `mouseDistance`) from its press and from where the hold ended (`movesHeldItem`). The distance of a clip, a trim handle or an annotation edge (drag data with a `clipId` or an `annotationId`) is counted along the timeline only; any other draggable's (a track's grip) in every direction. While a trim handle or an annotation's edge is held, the view does not scroll: neither with playback nor at its border. Call the hook below the provider; dnd-kit's own `PointerSensor` does not do this.
 
 ### useProviderGatedDragRefs
 

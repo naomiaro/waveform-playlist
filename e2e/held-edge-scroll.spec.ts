@@ -59,9 +59,15 @@ async function expectHeldStill(page: Page, selector: string) {
       const { left, top, width, height } = el.getBoundingClientRect();
       return { x: left + width / 2, y: top + height / 2 };
     });
-  const { x, y } = await middle();
+  await edge.evaluate((el) =>
+    el.addEventListener('pointerdown', () => el.setAttribute('data-pressed', ''), { once: true })
+  );
+  const { x: at, y } = await middle();
+  // A little ahead of it: the edge moves left until the press.
+  const x = at - 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
+  await expect(edge).toHaveAttribute('data-pressed', '');
   const pressed = await scrollLeft(page);
   const from = (await middle()).x;
 
@@ -74,6 +80,12 @@ async function expectHeldStill(page: Page, selector: string) {
   await page.waitForTimeout(700);
   expect(await scrollLeft(page)).toBe(pressed);
   expect(Math.abs((await middle()).x - (from - 12))).toBeLessThanOrEqual(1.5);
+
+  // Near the border of the view, where a clip that is moved scrolls it.
+  const view = (await page.locator('[data-scroll-container]').first().boundingBox())!;
+  await page.mouse.move(view.x + view.width - 30, y, { steps: 4 });
+  await page.waitForTimeout(700);
+  expect(await scrollLeft(page)).toBe(pressed);
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
 
   await page.mouse.up();

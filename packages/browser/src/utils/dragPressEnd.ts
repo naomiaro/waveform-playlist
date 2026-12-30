@@ -1,4 +1,5 @@
 import { pointerEventLike } from './pointerEventLike';
+import { viewOfPress } from './viewOfPress';
 
 /** The primary button's bit in `buttons`. */
 const PRIMARY = 1;
@@ -20,8 +21,7 @@ const PRIMARY = 1;
  * keeps its own.
  */
 export function followDragPress(press: PointerEvent, isDragging: () => boolean): void {
-  const target = press.target;
-  const view = target instanceof Node ? target.ownerDocument?.defaultView : null;
+  const view = viewOfPress(press);
   if (!view) return;
   const { pointerId } = press;
   const listeners = new AbortController();

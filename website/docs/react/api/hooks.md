@@ -1708,6 +1708,8 @@ Pre-configured drag sensors for clip editing.
 function useDragSensors(options?: DragSensorOptions): PluginDescriptor[];
 ```
 
+While a trim handle or an annotation's edge is held, the view does not scroll: neither with playback nor at its border. Call the hook below the provider; dnd-kit's own `PointerSensor` does not do this.
+
 ### useSnapFunction
 
 The snap function `ClipInteractionProvider` builds for a snap value, for a drag setup of your own: give it to `SnapToGridModifier` (`snap`) and to `useClipDragHandlers` (`snapSamplePosition`). A value of core's `SnapTo` is resolved from the provider's zoom (`useZoom()`), its sample rate (`useAudioSettings()`), the ruler that is drawn (`'smart'` follows it) and the tempos and time signatures of the song (the musical values); a function is returned as it is. The function returns whole samples, and changes only when the value or one of those inputs does. Works under `WebAudioProvider` and `MediaElementProvider`; throws outside a provider.
