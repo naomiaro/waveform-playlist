@@ -229,6 +229,7 @@
     "transaction-cancel-out",
     "typed-ids",
     "undo-without-engine-dawcore",
+    "visible-focus-ring",
     "wam-panel-wave-fallback"
   ]
 }
