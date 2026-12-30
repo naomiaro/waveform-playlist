@@ -2,7 +2,7 @@
 // draws every registered canvas again when it changes (a late-arriving real
 // AudioContext rate from useEngineLifetime): the pixel-to-sample mapping
 // rescales, so registered canvases are drawn again.
-// The provider with a fake worker pool, the browser hooks it reads and the
+// The provider with a fake worker pool, the provider hooks it reads and the
 // sample rate, faked (the same fakes as registeredRange.test.tsx / devicePixelRatio.test.tsx).
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';

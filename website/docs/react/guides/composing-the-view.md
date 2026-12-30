@@ -306,6 +306,8 @@ Each view registers its scrolling element with the provider; the library's roots
 
 Removing one view leaves the others following. A view hidden in an `<Activity>` stops following while it is hidden. `usePlaybackControls().getScrollContainers()` returns the registered views' scrolling elements in the order they registered (one view: `getScrollContainers()[0]`); a view shown again after an `<Activity>` hid it goes last.
 
+<span id="a-view-built-from-ui-components" />
+
 ### A View Built From the ui Entry
 
 A view drawn with the low-level components of `@dawcore/react/ui` (`WaveformFrame` and the channels) registers its scrolling element itself. Pass `WaveformFrame` a `scrollContainerRef` callback that returns `registerScrollContainer(element)`: the returned function removes the view, and the frame hands it to React, which calls it when the element goes.

@@ -4,7 +4,7 @@
 // for the track's clip when a registration has none.
 //
 // The provider with a fake worker pool (what the worker is asked to compute and
-// draw is recorded) and the four browser hooks it reads, faked.
+// draw is recorded) and the four provider hooks it reads, faked.
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';

@@ -2,9 +2,9 @@
 //
 // pnpm rewrites `workspace:*` to the EXACT current version of the sibling package
 // at publish time. For PEER dependencies between sibling packages that produces
-// mutually-unsatisfiable exact pins (e.g. annotations@x pinning browser==13.1.0
-// while browser@y pins annotations==12.0.1), which breaks `npm install` for
-// downstream consumers with ERESOLVE.
+// mutually-unsatisfiable exact pins (one package's release x pinning its sibling
+// at exactly 13.1.0 while the sibling's release y pins the first at exactly
+// 12.0.1), which breaks `npm install` for downstream consumers with ERESOLVE.
 //
 // Cross-package peerDependencies must therefore use a RANGE (`workspace:^` or
 // `workspace:~`), never `workspace:*`.

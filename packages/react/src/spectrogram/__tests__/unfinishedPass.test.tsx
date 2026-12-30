@@ -8,7 +8,7 @@
 // #998, a seeded random-sequence probe).
 //
 // The provider with a fake worker pool whose FFTs resolve when the test says so,
-// and the browser hooks and the ratio, faked.
+// and the provider hooks and the ratio, faked.
 import React, { useEffect } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';

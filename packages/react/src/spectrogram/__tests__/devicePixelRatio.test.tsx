@@ -4,7 +4,7 @@
 // changes (a browser zoom, a window moved to another screen): the view resizes
 // its canvases, and the worker sizes the transferred bitmaps from this ratio.
 //
-// The provider with a fake worker pool, the browser hooks it reads and the
+// The provider with a fake worker pool, the provider hooks it reads and the
 // ratio, faked (the same fakes as registeredRange.test.tsx).
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';

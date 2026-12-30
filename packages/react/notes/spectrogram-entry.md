@@ -6,7 +6,7 @@ Folder: `packages/react/src/spectrogram`; a file named below without a folder is
 
 **Nothing of `@dawcore/spectrogram` is re-exported here.** Import `computeSpectrogram`, `getColorMap`, `getFrequencyScale`, `createSpectrogramWorker`, `createSpectrogramWorkerPool`, `SpectrogramAbortError`, `SpectrogramWorkerApi` and `FrequencyScaleName` from `@dawcore/spectrogram`, and build the worker URL with `new URL('@dawcore/spectrogram/worker/spectrogram.worker', import.meta.url)` (`@dawcore/react` has no worker subpath).
 
-## Integration Context Pattern
+## Spectrogram Integration Context
 
 **Pattern:** The provider entries define an interface + context, this entry provides implementation via a Provider component. Same pattern as `@dawcore/react/annotations`.
 
@@ -90,7 +90,7 @@ Each render of the provider that changes what is drawn (a track's look, a canvas
 
 `useDevicePixelRatio()` (the `ui` entry) under the `DevicePixelRatioProvider` that `WebAudioProvider` mounts: the same value the view's canvases are sized for. A new ratio draws every registered canvas again (the worker resizes the transferred bitmaps from the ratio it is sent). Never `window.devicePixelRatio` here: this provider sits above the view.
 
-## Controls Outside Scroll Container
+## Spectrogram Menu Items Outside the Scroll Container
 
 **Gotcha:** a view's scroll coordinates (its scrolling element's `scrollLeft` and `clientWidth`) do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `getVisibleChunkRange` or viewport calculations.
 
@@ -104,6 +104,6 @@ Each render of the provider that changes what is drawn (a track's look, a canvas
 - **Max Frequency with no value** shows `sampleRate / 2` (the `sampleRate` prop; `WaveformRoot` passes `useAudioSettings().sampleRate`: the adapter's context rate once an engine has been built, and before that the provider's `sampleRate` prop, or core's `DEFAULT_SAMPLE_RATE` (48000) without one, in `src/providerInternals/useEngineLifetime.ts`), and is empty without that prop.
 - **An emptied number field stays empty while typing and means unset,** for all four number fields (Min Frequency, Max Frequency, Gain, Range): `editNumber` stores `undefined` for empty text (what a number input gives for text that is not a number), the field shows `''`, and Apply leaves every `undefined` field out of the config it sends, so the provider's value draws, or the default without one (`SpectrogramProvider`'s `?? 0` / `?? 20` / `?? 80`).
 - **A config `hopSize` that is none of the four overlap steps gets an option of its own,** labelled `<n> (custom)`, as a custom colour map gets the option "custom": the select would otherwise show its first option for a value the config does not hold.
-- The Apply button reads the theme's `button*` keys (`WaveformTheme` in `src/ui/wfpl-theme.ts`, made the styled-components theme in `src/styled.d.ts`).
+- The Apply button reads the theme's `button*` keys (`WaveformTheme` in `src/ui/wfpl-theme.ts`, made the styled-components theme in `src/ui/styled.d.ts`).
 
 `SpectrogramSettingsModal` is a dialog shell plus an inner `SettingsForm` that is mounted only while `open`. The form's `useState` initialisers read the props once per open; there is no props-to-state sync effect. Do not add one: the call site (the view's root, `WaveformRoot`) re-renders on playback and zoom, and an effect keyed on `config` identity would reset the open form to defaults whenever the fallback `{}` was a new object. The native `close` listener (Escape) is attached once and reads `open`/`onClose` from a ref. `settingsModalKeepsEdits.test.tsx` mounts the real `<Waveform />` call site with a fake integration (no worker pool) to cover the entry and the view together. The call site passes a module-constant empty config, so that test alone would not catch a sync effect coming back; the unit test that re-renders with a fresh `{}` does.

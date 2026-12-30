@@ -55,10 +55,10 @@ npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-play
 
 Without the Tone.js engine (npm then installs neither `@waveform-playlist/playout` nor `tone`):
 
-- MediaElement playout: `npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react`
-- Your own adapter: `npm install @dawcore/react @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
+- MediaElement playout: `npm install @dawcore/react@next @waveform-playlist/media-element-playout@next @dnd-kit/react`
+- Your own adapter: `npm install @dawcore/react@next @waveform-playlist/engine@next @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
 
-Each engine is imported by one entry only: `@dawcore/react/tone-adapter` (`useToneAdapter`) imports `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
+An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter` (`useToneAdapter`), `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
 
 Annotations, recording and spectrograms are entries of `@dawcore/react`: nothing more to install, except that an app that records needs `@waveform-playlist/playout` and `tone`. The entries and the other packages are listed under [Packages](#packages); [Installation](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) has the setup for each.
 

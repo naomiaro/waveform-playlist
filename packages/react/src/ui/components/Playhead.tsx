@@ -63,7 +63,7 @@ const PlayheadLine = styled.div.attrs<PlayheadLineProps>((props) => ({
  * and reads `currentTimeRef`. Engine values (`getPlaybackTime`,
  * `getAudioContextTime`, `playbackStartTimeRef`, `audioStartPositionRef`) are
  * not props either: a playhead for `WebAudioProvider` that needs them calls
- * `useEngineRefs()` from `@dawcore/react`.
+ * `useEngineRefs()` from `@dawcore/react/web-audio`.
  */
 export interface PlayheadProps {
   /** Position in pixels from left edge (only valid when not playing) */

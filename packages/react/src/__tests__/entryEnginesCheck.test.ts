@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   CONTEXTS_MARKER,
+  commonJsSyntaxProblems,
   entryEngineProblems,
   sharedModuleProblems,
   type EntryEngineRule,
@@ -188,6 +189,20 @@ describe('sharedModuleProblems', () => {
     const d = dist({ 'chunk-1.mjs': marker });
     expect(sharedModuleProblems(d, CONTEXTS_MARKER)).toEqual([
       expect.stringContaining('0 .js files hold'),
+    ]);
+  });
+});
+
+describe('commonJsSyntaxProblems', () => {
+  it('passes a dist whose ESM files alone hold import.meta', () => {
+    const d = dist({ 'chunk-1.mjs': 'export const a = new URL("./w.js", import.meta.url);\n' });
+    expect(commonJsSyntaxProblems(d)).toEqual([]);
+  });
+
+  it('finds import.meta in a CommonJS file', () => {
+    const d = dist({ 'chunk-1.js': 'exports.a = new URL("./w.js", import.meta.url);\n' });
+    expect(commonJsSyntaxProblems(d)).toEqual([
+      'chunk-1.js is CommonJS and holds `import.meta`: require() cannot parse it',
     ]);
   });
 });

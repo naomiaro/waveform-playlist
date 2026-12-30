@@ -161,18 +161,33 @@ export function sharedModuleProblems(distDir, marker) {
   return problems;
 }
 
+/**
+ * The CommonJS files of `dist` that hold `import.meta`: `require()` cannot
+ * parse such a file ("Cannot use 'import.meta' outside a module"). tsup's
+ * `cjs` output with `splitting: true` leaves `import.meta` as written unless
+ * the config sets `shims: true`.
+ */
+export function commonJsSyntaxProblems(distDir) {
+  return readdirSync(distDir)
+    .filter((name) => name.endsWith('.js'))
+    .filter((name) => /\bimport\.meta\b/.test(readFileSync(join(distDir, name), 'utf8')))
+    .sort()
+    .map((name) => `${name} is CommonJS and holds \`import.meta\`: require() cannot parse it`);
+}
+
 // `node scripts/build/entry-engines-check.mjs <dist>`: the React package's build.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dist = resolve(process.argv[2] ?? 'dist');
   const problems = [
     ...entryEngineProblems(dist, REACT_RULES),
     ...sharedModuleProblems(dist, CONTEXTS_MARKER),
+    ...commonJsSyntaxProblems(dist),
   ];
   if (problems.length > 0) {
     console.error('The entries of dist are not as built to be (#892):\n  ' + problems.join('\n  '));
     process.exit(1);
   }
   console.log(
-    'entry-engines-check: every entry names only its own engine; one copy of the contexts'
+    'entry-engines-check: every entry names only its own engine; one copy of the contexts; no `import.meta` in a CommonJS file'
   );
 }

@@ -12,7 +12,7 @@ Everything React is this package. An app installs `@dawcore/react` and imports f
 | `/recording`                                                  | `src/recording/`                                                                                  | `notes/recording-entry.md`   |
 | `/spectrogram`                                                | `src/spectrogram/`                                                                                | `notes/spectrogram-entry.md` |
 
-- **Build:** `pnpm --filter @dawcore/react build` (typecheck, tsup with `splitting: true` so the entries share chunks, then `scripts/build/entry-engines-check.mjs` over `dist`).
+- **Build:** `pnpm --filter @dawcore/react build` (typecheck, tsup with `splitting: true` so the entries share chunks and `shims: true` so no CommonJS file holds `import.meta`, then `scripts/build/entry-engines-check.mjs` over `dist`).
 - **Tests:** `npx vitest run` here runs every test of the package, in two projects (`vitest.config.ts`): `jsdom` for the tests under `src/ui`, `src/recording` and `src/spectrogram`, `node` for the rest (a test there that needs a DOM names its environment in its first line). `npx vitest run --project jsdom src/ui` runs one folder.
 - **Which folder an entry may reach** is `src/__tests__/entryLayers.test.ts`. Before importing across folders, read its table: `ui` imports nothing outside `src/ui`, and no provider file imports from `annotations`, `recording` or `spectrogram`.
 - **Storybook:** `pnpm storybook` from the repository root; the config is `.storybook/`, the stories are in `src/ui/stories/` (outside every typecheck).
@@ -188,7 +188,7 @@ Read before touching `src/ui`: the theme, the channels and their canvases, virtu
 
 Read before touching `src/annotations`, with `notes/annotations.md` for what the view does with it.
 
-- Integration Context Pattern
+- Annotation Integration Context
 - Annotation Provider Pattern
 
 ### The `recording` entry: `notes/recording-entry.md`
@@ -229,7 +229,7 @@ Read before touching `src/recording`: the hooks, the worklets they load, microph
 
 Read before touching `src/spectrogram` or `ui`'s `SpectrogramChannel`.
 
-- Integration Context Pattern
+- Spectrogram Integration Context
 - Single-Call Canvas Registration
 - SpectrogramChannel Index vs ChannelIndex
 - Provider Owns the Worker Pool
@@ -238,7 +238,7 @@ Read before touching `src/spectrogram` or `ui`'s `SpectrogramChannel`.
 - Three-Tier Rendering Pipeline (React Provider)
 - A Replaced Pass Hands Its Unfinished Clips On
 - The Device Pixel Ratio Comes From the App Provider
-- Controls Outside Scroll Container
+- Spectrogram Menu Items Outside the Scroll Container
 - Settings Modal Form Is a Draft
 
 ### Unit tests of this package: `notes/testing.md`
@@ -283,15 +283,20 @@ Derived during render and never written back (`providerInternals/useArrangementV
 
 `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are
 **optional `peerDependencies`**, and each entry of the package names only its own engine
-(#892), so a bundler asks an app for no engine it does not use:
+(#892), so a bundler asks an app for no engine it does not use. `/tone` and `/recording`
+import an engine statically; the build's check has a rule for every other entry:
 
-| Entry (`src/…`)                        | Holds                                                | Engine it may name                                             |
-| -------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
-| `.` (`index.tsx`)                      | what works under both providers                      | none                                                           |
-| `./web-audio` (`web-audio.ts`)         | `WebAudioProvider` and what works under it alone     | none                                                           |
-| `./media-element` (`media-element.ts`) | `MediaElementProvider` and what works under it alone | `media-element-playout`, by `import()` and in types            |
-| `./tone-adapter` (`tone-adapter.ts`)   | `useToneAdapter` (`src/playout/useToneAdapter.ts`)   | `playout`, by `import()` and in types; never `tone` statically |
-| `./tone` (`tone.ts`)                   | the Tone-coupled surface (below)                     | `tone`, `playout`, `@dawcore/wam`                              |
+| Entry (`src/…`)                          | Holds                                                | Engine it may name                                             |
+| ---------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `.` (`index.tsx`)                        | what works under both providers                      | none                                                           |
+| `./web-audio` (`web-audio.ts`)           | `WebAudioProvider` and what works under it alone     | none                                                           |
+| `./media-element` (`media-element.ts`)   | `MediaElementProvider` and what works under it alone | `media-element-playout`, by `import()` and in types            |
+| `./tone-adapter` (`tone-adapter.ts`)     | `useToneAdapter` (`src/playout/useToneAdapter.ts`)   | `playout`, by `import()` and in types; never `tone` statically |
+| `./tone` (`tone.ts`)                     | the Tone-coupled surface (below)                     | `tone`, `playout`, `@dawcore/wam`                              |
+| `./ui` (`ui/index.tsx`)                  | the UI kit                                           | none                                                           |
+| `./annotations` (`annotations/index.ts`) | the annotation provider, parts and controls          | none                                                           |
+| `./spectrogram` (`spectrogram/index.ts`) | the spectrogram provider and its menu and settings   | none                                                           |
+| `./recording` (`recording/index.ts`)     | the recording hooks                                  | `playout`, statically (they record on its audio context)       |
 
 - **Where a new export goes:** under one provider only (its context reads throw under the
   other) → that provider's entry; under both → the root. A type that names an engine stays out

@@ -49,6 +49,7 @@ When a hero section uses `min-height: 100vh` + `align-items: center` and an elem
 - Build: `pnpm --filter website build`
 - **Bundler is Rspack** (Docusaurus 3.10.2 + `@docusaurus/faster`; the `future: { v4: true }` flag selects it). The `configureWebpack` hook — `babel-loader` source-transpilation + `resolve.alias` (incl. `'@dawcore/faust': false`) — works verbatim under Rspack; no config changes. Storybook (`packages/react`, `@storybook/react-webpack5`) still uses webpack — two bundlers in the monorepo, so webpack can't be removed.
 - Explicit heading ids (`## Heading {#custom-id}`) do not compile here: the root `CLAUDE.md`, "Heading ids". Renamed headings change their auto-slugs: update in-file anchor links; the build's broken-anchor check catches misses.
+- An id that a released runtime message links is kept when its heading is renamed: a `<span id="old-id" />` on a line of its own above the new heading (`docs/react/guides/composing-the-view.md` keeps `a-view-built-from-ui-components`, which the v19 spectrogram warning links). No comment beside it: prettier turns an MDX comment (`{/* … */}`) into emphasis.
 - Stopping a harness background task kills the pnpm wrapper but can orphan the docusaurus node child holding port 3000 — check `lsof -nP -iTCP:3000 -sTCP:LISTEN`, verify the PID's command path is this repo, kill it, then restart.
 
 ## Versions of the Site
@@ -89,7 +90,7 @@ Each example page should have OG/Twitter meta tags with a social image. Pattern:
 - Custom Docusaurus module types live in `src/types/docusaurus.d.ts` (Head, Link, Layout, BrowserOnly, etc.)
 - Do NOT add `@docusaurus/module-type-aliases` to `tsconfig.json` `compilerOptions.types` — its `Layout` type only has `children` (no `title`/`description`), overriding our more complete local declarations
 - When adding new Docusaurus virtual module imports, add the type declaration to `docusaurus.d.ts`
-- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and does not pass: some 2,400 errors, nearly all `TS2339` on `JSX.IntrinsicElements` and `TS2741` for `children`, because the website relies on bundler aliases and its own module declarations, not tsconfig paths. Don't chase these. Nothing typechecks `website/src`: a removed or renamed field a page reads is found only by an e2e run.
+- `pnpm --filter website typecheck` is NOT in CI (root `typecheck`/`build` cover only `./packages/*`) and does not pass: some 2,400 errors, nearly all `TS2339` on `JSX.IntrinsicElements` and `TS2741` for `children` (the website installs no `@types/react`). Don't chase these. Nothing typechecks `website/src`: a removed or renamed field a page reads is found only by an e2e run.
 
 ## Static Media Assets
 

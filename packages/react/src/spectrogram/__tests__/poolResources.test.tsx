@@ -6,7 +6,7 @@
 // and released when no such clip is left.
 //
 // The provider with a fake worker pool that keeps its audio the way the real
-// one does (terminate clears it), and the four browser hooks it reads, faked.
+// one does (terminate clears it), and the four provider hooks it reads, faked.
 import React, { Activity, StrictMode } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';

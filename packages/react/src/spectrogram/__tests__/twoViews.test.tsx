@@ -5,7 +5,7 @@
 // pass that is replaced leaves the views it did not finish to the next pass.
 //
 // The provider with a fake worker pool whose FFTs resolve when the test says
-// so, and the browser hooks and the ratio, faked.
+// so, and the provider hooks and the ratio, faked.
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act, cleanup } from '@testing-library/react';

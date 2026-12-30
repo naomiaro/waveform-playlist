@@ -16,6 +16,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { rangeProblem } from '../../../../scripts/release/ranges.mjs';
+import { isZerover } from '../../../../scripts/release/workspace.mjs';
 
 const packagesDir = join(__dirname, '../../..');
 const FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'] as const;
@@ -59,6 +60,27 @@ describe('hand-written ranges between packages of this repository', () => {
       }))
       .filter((entry) => entry.problem !== null)
       .map((entry) => `${entry.label} ${entry.problem}`);
+    expect(wrong).toEqual([]);
+  });
+});
+
+// The release scripts let a package that is not zerover take a minor or a
+// major from the `@next` workflow (check-version-run.mjs, apply-version-bump.mjs).
+describe('which packages are zerover (scripts/release/workspace.mjs)', () => {
+  const names = manifests.map((pkg) => pkg.name);
+
+  it('is every @dawcore package but @dawcore/react, and no other package', () => {
+    const dawcore = names.filter((name) => name.startsWith('@dawcore/'));
+    // A control: the list holds the packages the rule is about.
+    expect(dawcore).toEqual(expect.arrayContaining(['@dawcore/components', '@dawcore/react']));
+    expect(dawcore.filter((name) => !isZerover(name))).toEqual(['@dawcore/react']);
+    expect(names.filter((name) => !name.startsWith('@dawcore/') && isZerover(name))).toEqual([]);
+  });
+
+  it('holds for the versions in the manifests: a zerover package is at 0.0.x', () => {
+    const wrong = manifests
+      .filter((pkg) => isZerover(pkg.name) !== /^0\.0\.\d+(-|$)/.test(pkg.version))
+      .map((pkg) => `${pkg.name}@${pkg.version}`);
     expect(wrong).toEqual([]);
   });
 });

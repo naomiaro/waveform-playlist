@@ -226,7 +226,7 @@ describe('no fixed element ids (maintainer, 2026-11-13: "we should never have fi
 
   it('the React package writes no literal id, htmlFor or id reference', () => {
     const files = sourceFiles(join(packagesRoot, REACT_PACKAGE, 'src'));
-    // The scan must have read the five former packages' files, or an empty result means nothing.
+    // The scan must have read the files of every entry, or an empty result means nothing.
     expect(files.length).toBeGreaterThan(250);
     const found = files.flatMap((file) =>
       [...readFileSync(file, 'utf8').matchAll(FIXED_ID)].map(

@@ -43,13 +43,13 @@ Waveform Playlist requires the following peer dependencies:
 
 ### Bundling without the Tone.js engine
 
-`WebAudioProvider` loads no engine itself: its `createAdapter` prop is required, and only `useToneAdapter` (from `@dawcore/react/tone-adapter`) imports `@waveform-playlist/playout` and `tone`. With `MediaElementProvider` or an adapter of your own, install neither. For the MediaElement provider:
+`WebAudioProvider` loads no engine itself: its `createAdapter` prop is required, and `@waveform-playlist/playout` and `tone` are imported only by the entries that use the Tone.js engine: `/tone-adapter` (`useToneAdapter`), `/tone` and `/recording`. With `MediaElementProvider` or an adapter of your own, and none of those entries, install neither. For the MediaElement provider:
 
 ```bash npm2yarn
 npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react
 ```
 
-Each engine is imported by one entry only: `@dawcore/react/tone-adapter` imports `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An app that imports neither entry never resolves them, so no bundler asks for an engine you did not install. An entry you do import needs its engine: `/tone-adapter` without `@waveform-playlist/playout` stops an esbuild build with `Could not resolve`, as `/media-element` does without `@waveform-playlist/media-element-playout`.
+An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter`, `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An app that imports none of those entries never resolves them, so no bundler asks for an engine you did not install. An entry you do import needs its engine: `/tone-adapter` without `@waveform-playlist/playout` stops an esbuild build with `Could not resolve`, as `/media-element` does without `@waveform-playlist/media-element-playout`.
 
 ### Which Tone.js version?
 

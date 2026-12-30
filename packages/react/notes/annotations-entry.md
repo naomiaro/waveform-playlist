@@ -2,7 +2,7 @@
 
 Folder: `packages/react/src/annotations`. A path below that starts with `src/` is from `packages/react`.
 
-## Integration Context Pattern
+## Annotation Integration Context
 
 **Pattern:** The provider entries define an interface + context, this entry provides implementation via a Provider component.
 

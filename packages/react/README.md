@@ -18,20 +18,20 @@ React components, hooks, and context providers for building a multitrack Web Aud
 ## Installation
 
 ```bash
-npm install @dawcore/react @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
+npm install @dawcore/react@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
 ```
 
 `@dawcore/react` requires these peer dependencies:
 
-| Package                                    | Purpose                                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------------------- |
-| `react` / `react-dom`                      | ^19.0.0                                                                       |
-| `styled-components`                        | ^6.0.0 — CSS-in-JS styling                                                    |
-| `tone`                                     | ^15.0.0 — Web Audio engine (optional: needed by `useToneAdapter` and `/tone`) |
-| `@dnd-kit/react`                           | ^0.5.0 — drag-and-drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)      |
-| `@waveform-playlist/playout`               | Tone.js playout engine (optional peer, imported by `useToneAdapter`)          |
-| `@waveform-playlist/media-element-playout` | engine for `MediaElementProvider` (optional peer)                             |
-| `@dawcore/wam`                             | WAM 2.0 plugin hosting (optional peer, loaded by the WAM pieces of `/tone`)   |
+| Package                                    | Purpose                                                                                        |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `react` / `react-dom`                      | ^19.0.0                                                                                        |
+| `styled-components`                        | ^6.0.0 — CSS-in-JS styling                                                                     |
+| `tone`                                     | ^15.0.0 — Web Audio engine (optional: needed by `useToneAdapter`, `/tone` and `/recording`)    |
+| `@dnd-kit/react`                           | ^0.5.0 — drag-and-drop (includes `@dnd-kit/dom` and `@dnd-kit/abstract`)                       |
+| `@waveform-playlist/playout`               | Tone.js playout engine (optional peer, imported by `useToneAdapter`, `/tone` and `/recording`) |
+| `@waveform-playlist/media-element-playout` | engine for `MediaElementProvider` (optional peer)                                              |
+| `@dawcore/wam`                             | WAM 2.0 plugin hosting (optional peer, loaded by the WAM pieces of `/tone`)                    |
 
 **One package, nine entries.** Install `@dawcore/react` and import each name from the entry that exports it. An entry is imported, never installed, and an app loads only the entries it imports. Each entry names only the engine its users install, so a bundler never asks for another one.
 
@@ -531,7 +531,7 @@ The core AudioWorklet-based recording hook.
 
 ##### `useRecordingProgress(progress, options?)`
 
-A recording's `{ duration, peaks }` as React state, at most `options.updateRate` times a second (default: `10`). Use it for slow displays such as an elapsed-time label. Pass the `progress` source itself to `<WaveformRecordingPreview recordingState>` (a child of `<WaveformTracks>` from `@dawcore/react`) for the live preview.
+A recording's `{ duration, peaks }` as React state, at most `options.updateRate` times a second (default: `10`). Use it for slow displays such as an elapsed-time label. Pass the `progress` source itself to `<WaveformRecordingPreview recordingState>` (from `@dawcore/react/web-audio`, a child of `<WaveformTracks>`) for the live preview.
 
 ##### `useMicrophoneLevel(stream, options?)`
 
@@ -556,7 +556,7 @@ Batteries-included hook: wires `useMicrophoneAccess` + `useMicrophoneLevel` + `u
 
 **Parameters:**
 
-- `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@dawcore/react`), `selectedTrackId: TrackId | null` (the track the next take is recorded onto)
+- `arrangement: Arrangement` (from `@waveform-playlist/engine`; `useCreateArrangement` of `@dawcore/react/web-audio`), `selectedTrackId: TrackId | null` (the track the next take is recorded onto)
 - `options?: IntegratedRecordingOptions`
   - `audioConstraints?: MediaTrackConstraints`
   - `channelCount?: number` (default: `1`)

@@ -105,6 +105,8 @@ const UI_ENTRIES = [join(pkgRoot, 'src/ui/index.tsx')];
 const OTHER_ENTRIES = ['src/annotations/index.ts', 'src/recording/index.ts'].map((entry) =>
   join(pkgRoot, entry)
 );
+/** Every entry of the package: any of them can call `warnOnce` by a relative path. */
+const ALL_ENTRIES = [...PROVIDER_ENTRIES, ...SPECTROGRAM_ENTRIES, ...UI_ENTRIES, ...OTHER_ENTRIES];
 
 /** The dawcore package's warnings, from its own entry. */
 const DAWCORE_WARNINGS = [
@@ -181,14 +183,14 @@ describe('development warnings (#1033)', () => {
   it('leave no call of warnOnce in a production bundle (every caller is guarded)', async () => {
     // Unlike the list above, this finds a new warning nobody added to it: an
     // unguarded warnOnce() call keeps partWarnings.ts, and its text, in the bundle.
-    const result = await build_(PROVIDER_ENTRIES, true);
+    const result = await build_(ALL_ENTRIES, true);
     const bytes = Object.values(result.metafile?.outputs ?? {}).flatMap((output) =>
       Object.entries(output.inputs)
         .filter(([path]) => path.endsWith('partWarnings.ts'))
         .map(([, input]) => input.bytesInOutput)
     );
     expect(bytes.filter((n) => n > 0)).toEqual([]);
-    const development = await build_(PROVIDER_ENTRIES, false);
+    const development = await build_(ALL_ENTRIES, false);
     const inDevelopment = Object.values(development.metafile?.outputs ?? {}).some((output) =>
       Object.entries(output.inputs).some(
         ([path, input]) => path.endsWith('partWarnings.ts') && input.bytesInOutput > 0

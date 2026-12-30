@@ -11,11 +11,11 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v19 to v20
 
-v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and nothing they do changed: what changes is the package an app installs, the module each name is imported from, and the four things listed after the rename.
+v20 moves the five React packages into one, `@dawcore/react`, which is not released yet: it is in the `next` builds (`npm install @dawcore/react@next`). No component, hook, prop or type was renamed and nothing they do changed: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename.
 
 ## Rename first: the five React packages are `@dawcore/react`
 
-**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 20.0.0. `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
+**Packages:** `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording`, `spectrogram`. Their last stable versions are those of v19 (`browser` 19, `ui-components` 17, `annotations` 16, `recording` 16, `spectrogram` 17); from v20 on there is `@dawcore/react`, which starts at 20.0.0. `@waveform-playlist/core`, `engine`, `playout`, `media-element-playout` and `worklets` keep their names.
 
 | In v19                                     | Now                            |
 | ------------------------------------------ | ------------------------------ |
@@ -31,6 +31,8 @@ v20 moves the five React packages into one, `@dawcore/react`, which is not relea
 
 Every name is exported by the entry that stands for its old package: `SegmentedVUMeter` was an export of `@waveform-playlist/ui-components` and is one of `@dawcore/react/ui`. The nine are entries of one package: an entry is imported, never installed, and a bundler loads only the entries an app imports.
 
+TypeScript finds the types of an entry with `moduleResolution` set to `bundler`, `node16` or `nodenext`, as it did for the entries of `@waveform-playlist/browser`. With `node10` (also written `node`) it does not: a project that imported only from one of the four other packages and has that setting changes it.
+
 **Find**, from the root of the project, so that `package.json`, the bundler's and the test runner's configuration (an alias, `optimizeDeps`, `transpilePackages`, `moduleNameMapper`) and mocks (`vi.mock('@waveform-playlist/browser')`) are found as well as imports:
 
 ```bash
@@ -40,11 +42,13 @@ grep -rnE "@waveform-playlist/(browser|ui-components|annotations|recording|spect
 **Replace with**, in the source files:
 
 ```bash
-grep -rlE "@waveform-playlist/(browser|ui-components|annotations|recording|spectrogram)" src \
-  | xargs perl -pi -e 's#\@waveform-playlist/browser#\@dawcore/react#g; s#\@waveform-playlist/ui-components#\@dawcore/react/ui#g; s#\@waveform-playlist/(annotations|recording|spectrogram)#\@dawcore/react/$1#g'
+grep -rlE --null "@waveform-playlist/(browser|ui-components|annotations|recording|spectrogram)" src \
+  | xargs -0 perl -pi -e 's#\@waveform-playlist/browser(?![\w-])#\@dawcore/react#g; s#\@waveform-playlist/ui-components(?![\w-])#\@dawcore/react/ui#g; s#\@waveform-playlist/(annotations|recording|spectrogram)(?![\w-])#\@dawcore/react/$1#g'
 ```
 
-and in `package.json`, one package in place of the five:
+The Find also prints files outside `src`: tests in a folder of their own, and the configuration of the bundler and the test runner. Run the same command with their paths in place of `src`, or change them by hand. Leave `package.json` and the lockfile to the install below. A name written inside a regular expression (`/@waveform-playlist\/browser/`) has a backslash in it, which neither command matches: `grep -rnF 'waveform-playlist\/' .` finds those.
+
+In `package.json`, one package in place of the five:
 
 ```bash npm2yarn
 npm uninstall @waveform-playlist/browser @waveform-playlist/ui-components @waveform-playlist/annotations @waveform-playlist/recording @waveform-playlist/spectrogram
@@ -69,7 +73,9 @@ import { useIntegratedRecording } from '@dawcore/react/recording';
 import { SpectrogramProvider } from '@dawcore/react/spectrogram';
 ```
 
-Change every import in one step. An app that imports some names from `@dawcore/react` and others from one of the five old packages has two copies of each context object (the theme's, the view's, the providers'), and a component from one copy does not find a provider from the other.
+Change every import in one step. An app that imports some names from `@dawcore/react` and others from one of the five old packages has two copies of each context object (the view's, the providers'), and a component from one copy does not find a provider from the other.
+
+A module mock replaces one entry. The five packages imported each other by name (`@waveform-playlist/browser` imported `@waveform-playlist/ui-components`), so a mock of one that reached into `node_modules` also replaced what another one used. The entries of `@dawcore/react` share their code as files of one package and never import each other by name: a mock of `@dawcore/react/ui` replaces what your own code imports from that entry, and nothing inside the other entries.
 
 ## An app that records installs `@waveform-playlist/playout`
 
@@ -92,11 +98,11 @@ npm install @waveform-playlist/playout tone
 
 An app that also uses `useToneAdapter` has both already.
 
-## An app that used only `ui-components` installs the `@dnd-kit` packages
+## The `@dnd-kit` packages are required, whichever entry an app imports
 
-**Packages:** `@dawcore/react` (the `/ui` entry).
+**Packages:** `@dawcore/react`.
 
-`@dnd-kit/dom` and `@dnd-kit/react` were optional peers of `@waveform-playlist/ui-components`: an app that drew a meter or a themed control and no draggable clip left them out. `@dawcore/react` requires `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` `^0.5.0`, as `@waveform-playlist/browser` did, whichever entry an app imports. A bundler still leaves them out of an app that draws no draggable part.
+`@dawcore/react` requires `@dnd-kit/abstract`, `@dnd-kit/dom` and `@dnd-kit/react` `^0.5.0`, as `@waveform-playlist/browser` did. Two of the old packages did not ask for them: `@waveform-playlist/ui-components` listed `@dnd-kit/dom` and `@dnd-kit/react` as optional peers, and `@waveform-playlist/recording` listed none. An app that installed only those, without `@waveform-playlist/browser`, now gets the three as required peers.
 
 **Find:**
 
@@ -114,15 +120,17 @@ npm install @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react
 
 **Packages:** `@dawcore/react` (`.`, `/web-audio`, `/media-element`, `/tone-adapter`, `/tone`).
 
-`@waveform-playlist/browser` was compiled to ES2015: optional chaining, `??`, object spread and `async` functions were rewritten into older syntax. The four other packages were compiled to ES2020, and the one package is too, so the code of the provider entries now holds that syntax as written. Every browser the library runs in reads it. A build that does not compile its dependencies and has a target older than ES2020 of its own (a `browserslist` with browsers from before 2020, for example) now has to include `@dawcore/react` in what it compiles, as it had to for `@waveform-playlist/ui-components`.
+`@waveform-playlist/browser` was compiled to ES2015: optional chaining, `??`, object spread and `async` functions were rewritten into older syntax. The four other packages were compiled to ES2020, and the one package is too, so the code of the provider entries now holds that syntax as written. A build that does not compile its dependencies and has a target older than ES2020 of its own (a `browserslist` with browsers from before 2020, for example) now has to include `@dawcore/react` in what it compiles, as it had to for `@waveform-playlist/ui-components`.
 
 **Find:** nothing in the source. Check the build's target, and whether it compiles `node_modules`.
 
-## Four messages name the entry to import
+## Messages name `@dawcore/react` and its entries
 
-**Packages:** `@dawcore/react`.
+**Packages:** `@dawcore/react`, `@waveform-playlist/core`.
 
-Three messages told the reader to install a package. The components they are about are now in the package that prints them, so they name the entry to import, and a fourth names the entry where it named a package. A test that matches their text changes with them.
+Seven messages named one of the five packages. A test that matches their text changes with them.
+
+Three told the reader to install a package. The components they are about are now in the package that prints them, so they name the entry to import:
 
 | Where                                                                         | In v19                                                                                                                               | Now                                                                                                                       |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -132,10 +140,18 @@ Three messages told the reader to install a package. The components they are abo
 
 The first sentence of each is unchanged. The development warning of two views that give a spectrogram canvas the same id says "A view built from the components of @dawcore/react/ui" where it said "A view built from ui-components", and links the same section of the guide under its new address, `…/composing-the-view#a-view-built-from-the-ui-entry`.
 
-**Find:**
+Three name a module, and name the new one. The Replace of the rename entry changes a test that quotes them:
+
+| Where                                                                                                           | In v19                                    | Now                           |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
+| the error of a `WebAudioProvider` without `createAdapter`                                                       | `@waveform-playlist/browser/tone-adapter` | `@dawcore/react/tone-adapter` |
+| the development warning of a `createAdapter` that is new on three renders in a row                              | `@waveform-playlist/browser/tone-adapter` | `@dawcore/react/tone-adapter` |
+| the annotation store's error for a `start` or `end` that is not a number (printed by `@waveform-playlist/core`) | `@waveform-playlist/annotations`          | `@dawcore/react/annotations`  |
+
+**Find**, after the rename entry (its Replace has already turned `@waveform-playlist/annotations` into `@dawcore/react/annotations` inside a quoted message):
 
 ```bash
-grep -rnE "Install @waveform-playlist/(annotations|spectrogram)|install @waveform-playlist/annotations|built from ui-components|a-view-built-from-ui-components" src
+grep -rnE "[Ii]nstall @(waveform-playlist|dawcore/react)/(annotations|spectrogram)|built from ui-components|a-view-built-from-ui-components" src
 ```
 
 ## From v18 to v19

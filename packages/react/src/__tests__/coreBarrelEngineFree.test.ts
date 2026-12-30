@@ -1,5 +1,5 @@
-// Issue #510: the CORE entry (@dawcore/react → src/index.tsx) must
-// have NO static (non-type) import of tone / @waveform-playlist/playout anywhere
+// Issue #510: the main entry (@dawcore/react → src/index.tsx), and each entry
+// listed below, must have NO static (non-type) import of an engine anywhere
 // in its TRANSITIVE graph, so MediaElement-only and custom-adapter consumers
 // never resolve/bundle them under ANY bundler. esbuild does NOT tree-shake
 // side-effectful external imports, so a clean esbuild bundle proves structural
@@ -41,18 +41,27 @@ async function staticEngineImportsInEntry(entry: string): Promise<string[]> {
 }
 
 describe('core barrel is engine-free (#510)', () => {
-  // Every entry but `/tone` (#892): the provider entries and `/tone-adapter`,
-  // which reaches the Tone.js engine through `import()` only.
-  it.each(['src/index.tsx', 'src/web-audio.ts', 'src/media-element.ts', 'src/tone-adapter.ts'])(
-    '%s has no transitive static import of an engine',
+  // Every entry but `/tone` and `/recording`, which import playout statically
+  // (#892): the provider entries, `/tone-adapter`, which reaches the Tone.js
+  // engine through `import()` only, and the entries that use no engine.
+  it.each([
+    'src/index.tsx',
+    'src/web-audio.ts',
+    'src/media-element.ts',
+    'src/tone-adapter.ts',
+    'src/ui/index.tsx',
+    'src/annotations/index.ts',
+    'src/spectrogram/index.ts',
+  ])('%s has no transitive static import of an engine', async (entry) => {
+    const offenders = await staticEngineImportsInEntry(entry);
+    expect(offenders).toEqual([]);
+  });
+
+  it.each(['src/tone.ts', 'src/recording/index.ts'])(
+    '%s DOES pull an engine (sanity: proves the test detects them)',
     async (entry) => {
-      const offenders = await staticEngineImportsInEntry(entry);
-      expect(offenders).toEqual([]);
+      const found = await staticEngineImportsInEntry(entry);
+      expect(found.length).toBeGreaterThan(0);
     }
   );
-
-  it('src/tone.ts (the Tone subpath) DOES pull tone/playout (sanity — proves the test detects them)', async () => {
-    const found = await staticEngineImportsInEntry('src/tone.ts');
-    expect(found.length).toBeGreaterThan(0);
-  });
 });

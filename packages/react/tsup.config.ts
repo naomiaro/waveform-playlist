@@ -20,6 +20,9 @@ export default defineConfig({
   // object exists once whichever entry a component comes from. For `cjs` this
   // is tsup's own splitting (esbuild splits ESM only).
   splitting: true,
+  // `import.meta.url` (the spectrogram worker's URL) is a syntax error in a
+  // CommonJS file: the shim gives the `cjs` files a value in its place.
+  shims: true,
   sourcemap: true,
   clean: true,
   // What the install hints name (src/utils/installCommand.ts, scripts/build/install-specs.mjs)

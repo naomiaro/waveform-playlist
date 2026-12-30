@@ -10,3 +10,4 @@ export function entryEngineProblems(
 ): string[];
 export const CONTEXTS_MARKER: string;
 export function sharedModuleProblems(distDir: string, marker: string): string[];
+export function commonJsSyntaxProblems(distDir: string): string[];

@@ -13,8 +13,7 @@ There is **no `@waveform-playlist/playout` and no `tone`** — the MediaElement
 playback path (`HTMLAudioElement`, no Web Audio graph) needs neither. Those
 engines are optional peer dependencies of `@dawcore/react`, so a
 MediaElement-only app never installs or bundles them. (`@dnd-kit/*` are
-required peers of `@dawcore/react` for its editing path; they tree-shake out of
-a MediaElement-only bundle.)
+required peers of `@dawcore/react`, whichever provider an app uses.)
 
 ## Run it (in this repo)
 
@@ -41,7 +40,7 @@ so edits to the library are picked up without a rebuild. Audio + pre-computed
 Install only what the MediaElement path needs:
 
 ```bash
-npm install @dawcore/react @waveform-playlist/media-element-playout \
+npm install @dawcore/react@next @waveform-playlist/media-element-playout@next \
   @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react react react-dom styled-components
 ```
 

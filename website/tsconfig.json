@@ -16,7 +16,7 @@
   "include": [
     "src/**/*",
     "src/types/**/*",
-    "../packages/react/src/styled.d.ts"
+    "../packages/react/src/ui/styled.d.ts"
   ],
   "exclude": [".docusaurus", "build"]
 }

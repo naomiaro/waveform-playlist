@@ -3,10 +3,13 @@
 // annotation, recording or spectrogram code, `/ui` is a kit that stands alone,
 // and `/recording` needs no provider. A bundler follows every import an entry
 // reaches, so one import in the wrong direction puts a folder in every app's
-// bundle.
+// bundle. The bundle does not hold a type-only import, so the second block
+// reads the specifiers of every source file: a type from the wrong layer puts
+// that layer's declarations behind the entry's.
 import { describe, it, expect } from 'vitest';
 import { build } from 'esbuild';
-import { join, dirname, relative, sep } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -74,5 +77,81 @@ describe('what each entry reaches in the package (#670)', () => {
     const providers = await reached('src/web-audio.ts');
     expect(providers).toContain('WebAudioProvider.tsx');
     expect(providers.some((file) => folderOf(file) === 'ui')).toBe(true);
+  });
+});
+
+/** The source files of the package (no tests, stories or declarations), as paths from `src`. */
+function sourceFiles(dir = join(pkgRoot, 'src')): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return ['__tests__', 'stories'].includes(entry.name) ? [] : sourceFiles(path);
+    }
+    if (!/\.tsx?$/.test(entry.name) || /\.(test|d)\.tsx?$/.test(entry.name)) return [];
+    return [relative(join(pkgRoot, 'src'), path).split(sep).join('/')];
+  });
+}
+
+/** The relative specifiers a file names: `from '…'`, `import '…'` and `import('…')`, types included. */
+const RELATIVE_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]*|\.{1,2})['"]/g;
+
+/** What a file may name, by the layer it is in: the same table as ENTRIES, per folder. */
+const MAY_NAME: Record<Folder | 'providers', { folders: Folder[]; providers: boolean }> = {
+  providers: { folders: ['ui'], providers: true },
+  ui: { folders: ['ui'], providers: false },
+  annotations: { folders: ['ui', 'annotations'], providers: true },
+  recording: { folders: ['ui', 'recording'], providers: false },
+  spectrogram: { folders: ['ui', 'spectrogram'], providers: true },
+};
+
+/** `file -> specifier` for every relative specifier that leaves the file's layers. */
+function specifiersOutsideTheLayer(files: Array<{ file: string; text: string }>): string[] {
+  return files.flatMap(({ file, text }) => {
+    const allowed = MAY_NAME[folderOf(file) ?? 'providers'];
+    return [...text.matchAll(RELATIVE_SPECIFIER)]
+      .map((match) => match[1])
+      .filter((specifier) => {
+        const target = relative(
+          join(pkgRoot, 'src'),
+          resolve(join(pkgRoot, 'src', dirname(file)), specifier)
+        )
+          .split(sep)
+          .join('/');
+        const folder = folderOf(`${target}/`);
+        return folder === undefined ? !allowed.providers : !allowed.folders.includes(folder);
+      })
+      .map((specifier) => `${file} -> ${specifier}`);
+  });
+}
+
+describe('what each source file names, type imports included (#670)', () => {
+  const files = sourceFiles().map((file) => ({
+    file,
+    text: readFileSync(join(pkgRoot, 'src', file), 'utf8'),
+  }));
+
+  it('reads the source of every layer', () => {
+    for (const layer of [...FOLDERS, undefined]) {
+      expect(files.filter(({ file }) => folderOf(file) === layer).length).toBeGreaterThan(5);
+    }
+  });
+
+  it('no file names a file outside its layers', () => {
+    expect(specifiersOutsideTheLayer(files)).toEqual([]);
+  });
+
+  it('finds a type import in the wrong direction', () => {
+    expect(
+      specifiersOutsideTheLayer([
+        { file: 'ui/index.tsx', text: "import type { A } from '../annotations/index';" },
+        { file: 'recording/hooks/useX.ts', text: "export type { B } from '../../contexts/x';" },
+        { file: 'hooks/useY.ts', text: "const m = import('../spectrogram');" },
+        { file: 'ui/components/Clip.tsx', text: "import { C } from '../wfpl-theme';" },
+      ])
+    ).toEqual([
+      'ui/index.tsx -> ../annotations/index',
+      'recording/hooks/useX.ts -> ../../contexts/x',
+      'hooks/useY.ts -> ../spectrogram',
+    ]);
   });
 });

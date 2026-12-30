@@ -595,7 +595,7 @@ interface MediaElementTrackContextValue {
 
 ## Arrangement Hooks
 
-An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack editor's tracks, their mix, the undo history and the loading of the audio the clips name. `WebAudioProvider` takes one as its `arrangement` prop and derives everything it publishes from it. These hooks are in the core entry of `@dawcore/react`, not in `/tone`. The arrangement's own methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `retry`, …) are listed in [Using the Engine Directly](/docs/framework-agnostic/engine#the-arrangement).
+An `Arrangement` (type from `@waveform-playlist/engine`) owns a multitrack editor's tracks, their mix, the undo history and the loading of the audio the clips name. `WebAudioProvider` takes one as its `arrangement` prop and derives everything it publishes from it. These hooks are exported by `@dawcore/react/web-audio`, not by `/tone`. The arrangement's own methods (`addTrack`, `removeTrack`, `updateTrack`, `setTracks`, `retry`, …) are listed in [Using the Engine Directly](/docs/framework-agnostic/engine#the-arrangement).
 
 ### useCreateArrangement
 
@@ -747,7 +747,7 @@ function LoadingStatus() {
 
 ## Annotation Store Hooks
 
-An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the core entry of `@dawcore/react`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
+An `AnnotationStore` (type from `@waveform-playlist/core`) owns the annotations. Both providers take one as their `annotationStore` prop, publish what it holds and keep no copy; every change, the library's and yours, is a call to its `set(list)`, `update(fn)` or `rename(from, to)`. These hooks are in the main entry of `@dawcore/react`. The store itself, `beforeChange`, what it refuses and how to save the annotations are in the [Annotations guide](/docs/react/guides/annotations#the-annotation-store).
 
 ### useCreateAnnotationStore
 

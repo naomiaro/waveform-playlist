@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config';
 import { docsBaseDefine } from '../../scripts/build/docs-base.mjs';
 import { installSpecsDefine } from '../../scripts/build/install-specs.mjs';
 
-// The tests of `/ui`, `/recording` and `/spectrogram` run in jsdom, as they did
-// in their own packages; the others run in node and name jsdom per file.
+// The tests of `/ui`, `/recording` and `/spectrogram` run in jsdom; the others
+// run in node and name jsdom per file.
 const JSDOM_TESTS = [
   'src/ui/**/*.test.{ts,tsx}',
   'src/recording/**/*.test.{ts,tsx}',

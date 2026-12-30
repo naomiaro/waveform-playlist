@@ -24,9 +24,10 @@ import { shownValue } from './shownValue';
 /**
  * What a spectrogram canvas registers with: the canvas handed over to the
  * worker and where it sits. Declared here, once, because the component that
- * registers (React's `SpectrogramChannel`), the context that carries
- * the call (browser) and the provider that receives it (spectrogram) are three
- * packages that all depend on core.
+ * registers (React's `SpectrogramChannel`, in the `ui` entry), the context
+ * that carries the call (the provider code) and the provider that receives it
+ * (the `spectrogram` entry) are layers of `@dawcore/react` that do not all
+ * reach each other, and all depend on core.
  *
  * The receiver looks the track up from `clipId` and derives the canvas's pixel
  * offset from `chunkIndex`.

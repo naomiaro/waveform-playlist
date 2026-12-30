@@ -47,7 +47,7 @@ waveform-playlist/
 ├── e2e/                   # Playwright end-to-end tests
 ├── scripts/e2e/           # check-areas.mjs (`pnpm test:areas`): the area tags of the Playwright suite and the pages its specs open, against e2e/areas.ts; unit tests run with `node --test`
 ├── scripts/release/       # Used by .github/workflows/publish-next.yml: check-version-run.mjs (also `--stable`, by hand at a stable release), apply-version-bump.mjs, publish-next.mjs, workspace.mjs (shared), ranges.mjs (reads the hand-written peer ranges, sets `>=floor <ceiling-0`; shared with scripts/build/)
-├── scripts/build/         # install-specs.mjs: what the install hints of `@dawcore/react` and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`); docs-base.mjs: which docs site (stable or next) the messages of `@dawcore/react` link, from the package's version (`__DOCS_BASE__`; the website defines it from `DOCS_CHANNEL`); docs-links-check.mjs: the checks of those packages' docsUrl tests (no written-out URL, every linked page and heading exists)
+├── scripts/build/         # install-specs.mjs: what the install hints of `@dawcore/react` and dawcore name (peer ranges as published; a caret on the version built with for a hand-written range on a package under packages/ when the caret lies inside it, or for a package not peered on), a tsup and vitest define (`__INSTALL_SPECS__`); docs-base.mjs: which docs site (stable or next) the messages of `@dawcore/react` link, from the package's version (`__DOCS_BASE__`; the website defines it from `DOCS_CHANNEL`); docs-links-check.mjs: the checks of `@dawcore/react`'s docsUrl test (no written-out URL, every linked page and heading exists)
 │
 └── website/               # Docusaurus documentation site
     ├── src/
@@ -280,7 +280,7 @@ interface AudioClip {
 - **Tech:** React, styled-components
 - **Structure:**
   ```
-  src/
+  src/ui/
   ├── components/        # Public components
   │   ├── WaveformFrame.tsx           # Main container
   │   ├── Track.tsx              # Individual track
@@ -384,9 +384,9 @@ interface AudioClip {
   - `FadeOverlay` - Fade in/out visualization
   - `TimescaleLoopRegion` - The loop region in the timescale (draggable markers)
   - `SegmentedVUMeter` - LED-style VU meter (horizontal/vertical, multi-channel, configurable dB range/color stops/peak hold). Takes a `MeterSource` (`meter` prop, drawn directly to the DOM) or `levels`/`peakLevels` props
-  - `useThrottledValue` / `useMeterLevels` (`src/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
-  - `useProviderGatedDragRefs` (`src/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and the track reorder grip
-  - `useFocusKeptThroughDrag` (`src/hooks/useFocusKeptThroughDrag.ts`, internal) - keeps the focus in a clip that dnd-kit moves in the DOM; used by `Clip`
+  - `useThrottledValue` / `useMeterLevels` (`src/ui/hooks/useThrottledValue.ts`) - a `ValueSource` as React state, at most `updateRate` times a second
+  - `useProviderGatedDragRefs` (`src/ui/hooks/useProviderGatedDragRefs.ts`) - hands a draggable's elements to dnd-kit only under a `DragDropProvider` (never to dnd-kit's default manager); used by `Clip` and the track reorder grip
+  - `useFocusKeptThroughDrag` (`src/ui/hooks/useFocusKeptThroughDrag.ts`, internal) - keeps the focus in a clip that dnd-kit moves in the DOM; used by `Clip`
   - `WaveformErrorBoundary` - Error boundary with plain CSS (no ThemeProvider dependency)
   - `TimeInput` / `SelectionTimeInputs` - Time value inputs
   - `TimeScale` / `SmartScale` - Timeline ruler: `SmartScale` computes core's time or beats ruler for the visible chunks (`computeTimeTicks`, `computeMusicalTicks`) and `TimeScale` draws them (`chunkTicks(chunkIndex)`, `renderChunkLabels(chunkIndex)`). `SmartGrid` (`durationMs`, `width`, `height`) draws the timeline grid from the same ticks (`hooks/useRulerChunkTicks.ts`, shared with `SmartScale`): a line at every tick, and in beats mode every other beat striped (core's `beatStripeRanges`)
@@ -543,7 +543,7 @@ interface AudioClip {
   ```
 - **Build:** tsup, nine entry points (`src/index.tsx`, `web-audio.ts`, `media-element.ts`, `tone-adapter.ts`, `tone.ts`, `ui/index.tsx`, `annotations/index.ts`, `recording/index.ts`, `spectrogram/index.ts`) with `splitting: true`, so the entries share chunks and each context object exists once; then `scripts/build/entry-engines-check.mjs` checks which engine each built entry reaches. `entryLayers.test.ts` checks which folders of `src` each entry reaches. (tsup auto-externalizes `dependencies`/`peerDependencies`, see root CLAUDE.md pattern 5.)
 - **Optional playout engines (#510, #892):** `@waveform-playlist/playout`, `@waveform-playlist/media-element-playout`, and `tone` are optional `peerDependencies`, not static imports, and each entry names only its own engine. `WebAudioProvider` loads no engine: its required `createAdapter` makes each adapter, and `useToneAdapter` (`/tone-adapter`) is the Tone.js one, importing `playout` when an engine is built. `MediaElementProvider` imports its default player (`resolveMediaElementPlayout.ts`) unless given `createPlayout`. Every such `import()` has a `.catch()` with the install hint.
-- **`/tone` subpath is the Tone-coupled surface:** every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@dawcore/react/tone` only. A MediaElement-only or custom-adapter consumer never resolves `tone`/`playout` under any bundler.
+- **`/tone` subpath is the Tone-coupled surface:** it and `/recording`, which records on playout's audio context, import an engine statically; every other entry is structurally free of any static `tone`/`playout` import (enforced by `coreBarrelEngineFree.test.ts` and the build's entry check). Tone-dependent exports — the effects hooks/factory/definitions, `useExportWav` + `ExportWavButton`, `useOutputMeter`, `useMasterAnalyser`, WAM effect GUI helpers — live at `@dawcore/react/tone` only. A MediaElement-only or custom-adapter consumer that imports neither entry never resolves `tone`/`playout` under any bundler.
 
 ### 🔊 Audio Layer
 
@@ -639,7 +639,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Tech:** React, styled-components
 - **Structure:**
   ```
-  src/
+  src/annotations/
   ├── components/        # React components
   │   ├── AnnotationBox.tsx
   │   ├── AnnotationBoxesWrapper.tsx
@@ -655,13 +655,12 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   └── index.ts           # Public exports
   ```
 - **Entry point:** `AnnotationProvider` (`AnnotationProvider.tsx`) puts the entry's components into the main entry's `AnnotationIntegrationContext`; `WaveformAnnotationBoxes` and `AnnotationList` read them from there. The integration holds the parser functions, `AnnotationText`, `AnnotationBox` and `AnnotationBoxesWrapper`
-- **Controls:** the three checkboxes and the download button are owned by this entry and bound to the playlist provider: they read the main entry's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The package exports no hooks; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
+- **Controls:** the three checkboxes and the download button are owned by this entry and bound to the playlist provider: they read the main entry's `useAnnotationOptions()`, `usePlaybackControls()` and `useAnnotations()`, under either provider, and do not go through the integration context. The entry exports no hooks; the boundary math is `updateAnnotationBoundaries()` of `@waveform-playlist/core`
 - **Components:**
   - Visual: AnnotationBox, AnnotationBoxesWrapper
   - Text: AnnotationText
   - Controls: ContinuousPlayCheckbox, LinkEndpointsCheckbox, EditableCheckbox, DownloadAnnotationsButton
 - **Reaches:** the main entries (the controls read their hooks; the provider fills the integration context) and `/ui`; `@dnd-kit/react` and `@dnd-kit/dom` (the edge handles of `AnnotationBox`)
-- **Bundle Size Impact:** ~50KB (only included if installed)
 - **Use Cases:** Subtitle/caption editing, transcripts, audio labeling
 - **Documentation:** See `website/docs/react/getting-started/installation.md`
 
@@ -673,18 +672,16 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Structure:**
 
   ```
-  src/
+  src/recording/
   ├── hooks/             # Custom hooks
   │   ├── useRecording.ts
   │   ├── useMicrophoneAccess.ts
   │   ├── useMicrophoneLevel.ts
   │   ├── useIntegratedRecording.ts
-  │   └── useRecordingProgress.ts
+  │   ├── useRecordingProgress.ts
+  │   └── currentTake.ts
   ├── types/             # TypeScript types
   │   └── index.ts
-  ├── utils/             # Utilities
-  │   ├── peaksGenerator.ts
-  │   └── audioBufferUtils.ts
   └── index.ts           # Public exports (hooks + types only)
   ```
 
@@ -760,19 +757,19 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
 - **Reaches:** `@dawcore/spectrogram`, `@waveform-playlist/core`, `@waveform-playlist/engine` (`callPastAdapter`), the main entries, and `/ui` (`useDevicePixelRatio`: the provider draws at the ratio of the `DevicePixelRatioProvider` that `WebAudioProvider` mounts, the view's)
 - **Structure:**
   ```
-  src/
+  src/spectrogram/
   ├── SpectrogramProvider.tsx  # Provider (fills SpectrogramIntegrationContext, owns the worker pool)
   ├── spectrogram-helpers.ts   # Pure helpers: chunk tiers, sample ranges, config keys, registered ranges
   ├── audioRegistration.ts     # Which audio the pool holds: one key per AudioBuffer, spectrogram tracks only
+  ├── canvasRegistry.ts        # Each view's canvases of a clip, by channel
   ├── useStableByContent.ts    # config/colorMap compared by content
   ├── components/              # UI components (menu items, settings modal)
-  ├── styled.d.ts
   └── index.ts
   ```
-- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this package's Provider AND by the dawcore Lit element layer.
+- **Companion package:** `@dawcore/spectrogram` (framework-agnostic, full description under "🧱 Web Components" below) ships the FFT computation, Web Worker, `SpectrogramOrchestrator` class, and pure helpers (`classifyViewport`, `groupContiguousChunks`, `ColorLUTCache`, `computePaddedFftRange`). Used by this entry's Provider AND by the dawcore Lit element layer.
 - **Canvas-ID contract:** the `${clipId}-ch${channelIndex}-chunk${chunkIndex}` format is single-sourced in `@waveform-playlist/core` (`buildSpectrogramCanvasId`/`parseSpectrogramCanvasId`, #560/#556) — this entry's `extractChunkNumber`/`parseCanvasId`/`computeChunkSampleRange` are thin adapters over core's parser + `@dawcore/spectrogram`'s `computePaddedFftRange`, not independent implementations.
 - **Integration Pattern:**
-  - The main entry defines `SpectrogramIntegrationContext` (nullable)
+  - The provider code defines `SpectrogramIntegrationContext` (nullable; `src/SpectrogramIntegrationContext.tsx`, exported by `/web-audio`)
   - The spectrogram entry provides `SpectrogramProvider` that fills this context
   - When no provider present, all spectrogram features are skipped (zero runtime cost)
 
@@ -1431,7 +1428,7 @@ Output per package:
 
 ### 2. Multi-Entry Packages
 
-All packages build with tsup — no Vite in the package build pipeline (the React package migrated off Vite per #317; tsup auto-externalizes `dependencies`/`peerDependencies` so no manual `external` list drifts). Two packages emit more than a single `index` bundle:
+All packages build with tsup — no Vite in the package build pipeline (#317; tsup auto-externalizes `dependencies`/`peerDependencies` so no manual `external` list drifts). Two packages emit more than a single `index` bundle:
 
 - **`@dawcore/react`** — `tsup.config.ts` lists nine entries with `splitting: true`: the shared root (`src/index.tsx`), one entry per provider (`web-audio.ts`, `media-element.ts`), the lazy Tone.js `createAdapter` (`tone-adapter.ts`), the `/tone` subpath (Tone-coupled hooks/effects/export), and the folders `ui`, `annotations`, `recording` and `spectrogram`.
 - **`@dawcore/spectrogram`** — three tsup entry blocks: main (CJS+ESM+DTS), `worker/spectrogram.worker` (ESM-only, no DTS), and `orchestrator/index` (ESM+DTS) under the `./orchestrator` subpath.

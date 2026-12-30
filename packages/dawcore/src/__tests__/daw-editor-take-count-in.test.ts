@@ -1,7 +1,7 @@
 // A take whose playback begins after its capture: the count-in is heard and
 // recorded, stays in the clip's audio before the offset, and is not drawn.
-// The React editor does the same (latencyCompensation.test.ts in recording,
-// recordingPreviewLatency.test.tsx in browser).
+// The React editor does the same (latencyCompensation.test.ts and
+// recordingPreviewLatency.test.tsx in `packages/react`).
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@waveform-playlist/worklets', async (importOriginal) => ({

@@ -8,13 +8,13 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
-/** The `@dawcore/*` packages that follow semver (#670: the React package, from 20.0.0). */
+/** The `@dawcore/*` packages that follow semver (#670). */
 const SEMVER_DAWCORE = ['@dawcore/react'];
 
 /**
  * Whether a package is zerover: a `@dawcore/*` package stays at 0.0.x and only
  * ever gets a patch, breaking changes included. `@dawcore/react` is the
- * exception: it took over the React packages' version and their semver.
+ * exception: it follows semver, and a breaking change there is a major.
  */
 export const isZerover = (name) => name.startsWith('@dawcore/') && !SEMVER_DAWCORE.includes(name);
 
