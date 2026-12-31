@@ -4,6 +4,7 @@
  * that comes free is drawn while the edge is held, and the release changes nothing.
  * In a clip wide enough for two canvases a channel, the second is never blank either.
  * A zoom while a clip is held, at an edge or to move it, cancels the drag.
+ * The canvases on screen are drawn first, where the clip is now (#1031).
  *
  * The clip has a burst of noise every second. Each frame reads the clip's
  * canvases back. The React half runs on a fixture page of the dawcore-native
@@ -100,7 +101,7 @@ async function open(page: Page, editor: Editor, times = CLIP, numberOfChannels =
           clips: track.clips.map((held) => ({ ...held, audioBuffer })),
         }));
       };
-      Object.assign(window, { giveAudio });
+      Object.assign(window, { giveAudio, arrangement });
       /** The canvases of each channel. */
       const channelsOf = (box: HTMLElement) => {
         const elements = [...box.querySelectorAll('daw-spectrogram')];
@@ -243,6 +244,35 @@ const covers = (page: Page, from: number, to: number) =>
     to,
   ] as const);
 
+/** The canvases of each draw the workers were asked for, by their number in the clip. */
+interface DrawsPage {
+  draws: number[][];
+}
+const draws = (page: Page) => page.evaluate(() => (window as unknown as DrawsPage).draws);
+
+/** Records the draws from before the page loads. */
+const recordDraws = (page: Page) =>
+  page.addInitScript(() => {
+    const page = window as unknown as DrawsPage;
+    page.draws = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest: [Transferable[]]) {
+      if (message?.type === 'render-chunks') {
+        page.draws.push(message.canvasIds.map((id: string) => Number(/-chunk(\d+)/.exec(id)![1])));
+      }
+      return post.call(this, message, ...rest);
+    };
+  });
+
+/** Waits until the workers have been asked for nothing more for half a second. */
+const drawsSettled = (page: Page) =>
+  expect(async () => {
+    const before = (await draws(page)).length;
+    expect(before).toBeGreaterThan(0);
+    await page.waitForTimeout(500);
+    expect((await draws(page)).length).toBe(before);
+  }).toPass({ timeout: 20_000 });
+
 /** `@webcomponents` for React too: the area whose server its page is on. */
 const TAGS = { tag: ['@webcomponents', '@spectrogram'] };
 const EDITORS: Editor[] = ['react', 'dawcore'];
@@ -376,6 +406,48 @@ for (const editor of EDITORS) {
         });
       }
     }
+
+    test('the left edge dragged far: the canvases on screen are drawn first', async ({ page }) => {
+      await recordDraws(page);
+      await page.setViewportSize({ width: 2000, height: 700 });
+      await open(page, editor, { start: 14, offset: 14, duration: 30, sourceDuration: 50 });
+      await drawsSettled(page);
+
+      const handle = (await page.locator(PARTS.left).first().boundingBox())!;
+      const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height * 0.7];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 5, y);
+      await page.mouse.move(x - 1500, y);
+      await drawsSettled(page);
+      // The clip is at 180 px now: its first two canvases are on screen, and no other.
+      const last = (await draws(page)).filter((chunks) => chunks.includes(0)).pop();
+      expect(last).toEqual([0, 1]);
+      await page.mouse.up();
+    });
+
+    test('after the clip has moved, the canvases on screen are drawn first', async ({ page }) => {
+      await recordDraws(page);
+      await page.setViewportSize({ width: 2000, height: 700 });
+      await open(page, editor, { start: 1, offset: 1, duration: 60, sourceDuration: 62 });
+      await drawsSettled(page);
+      await page.evaluate(() => {
+        const page = window as unknown as {
+          arrangement: { moveClip(id: string, seconds: number): void };
+        };
+        page.arrangement.moveClip('c', 80);
+      });
+      await drawsSettled(page);
+
+      // The clip is at 9720 px now.
+      const scrollArea = page.locator('.scroll-area, [data-scroll-container]').first();
+      await scrollArea.evaluate((element) => {
+        (window as unknown as DrawsPage).draws = [];
+        element.scrollLeft = 9620;
+      });
+      await drawsSettled(page);
+      expect((await draws(page))[0]).toEqual([0, 1]);
+    });
 
     test('the right edge: Escape brings back the clip as it was', async ({ page }) => {
       const end = CLIP.offset + CLIP.duration;
