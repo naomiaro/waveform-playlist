@@ -117,12 +117,27 @@ function heldWorker(editor: Editor) {
   return jobs;
 }
 
+interface MountOptions {
+  sampleRate?: number;
+  regeneratePeaks?: boolean;
+  samplesPerPixel?: number;
+  /** `null`: none is set. */
+  adapter?: null;
+}
+
 /** An editor that plays one track of these clips, its worker held. */
 async function mountClips(
   clips: AudioClip[],
-  { sampleRate = VIEW_RATE, regeneratePeaks = false, samplesPerPixel = 1024 } = {}
+  {
+    sampleRate = VIEW_RATE,
+    regeneratePeaks = false,
+    samplesPerPixel = 1024,
+    adapter,
+  }: MountOptions = {}
 ) {
-  const editor: Editor = await mountEditor({ adapter: makeFakeAdapter({ sampleRate }).adapter });
+  const editor: Editor = await mountEditor({
+    adapter: adapter === null ? null : makeFakeAdapter({ sampleRate }).adapter,
+  });
   editor.samplesPerPixel = samplesPerPixel;
   const jobs = heldWorker(editor);
   editor.regeneratePeaks = regeneratePeaks;
@@ -691,6 +706,94 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     expect(jobs).toHaveLength(1);
     expect(firstPeak(editor, clip.id)).toBeLessThan(START);
     jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  // As in the React editor (`useArrangementView`): the rate before an adapter is
+  // an assumed one, and a job started for it can be for nothing.
+  it.each([
+    { given: 44100, audio: 48000, sampleRate: 48000, jobsAfter: 1 },
+    { given: 44100, audio: 48000, sampleRate: 44100, jobsAfter: 0 },
+    { given: 48000, audio: 44100, sampleRate: 48000, jobsAfter: 0 },
+    { given: 48000, audio: 44100, sampleRate: 44100, jobsAfter: 1 },
+  ])(
+    'on, with no adapter: peaks at $given of audio at $audio are drawn, and an adapter at $sampleRate decides',
+    async ({ given, audio, sampleRate, jobsAfter }) => {
+      quiet();
+      const clip = both({ rate: given, scale: 64 }, makeAudioBuffer(2, audio));
+      const { editor, jobs } = await mountClips([clip], { adapter: null, regeneratePeaks: true });
+      expectFull(editor, clip.id);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(jobs).toHaveLength(0);
+
+      editor.adapter = makeFakeAdapter({ sampleRate }).adapter;
+      await settled(editor);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(jobs).toHaveLength(jobsAfter);
+    }
+  );
+
+  it('on, with no adapter: a zoom finer than the given ones reach at any rate is generated', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 256 });
+    const { editor, jobs } = await mountClips([clip], {
+      adapter: null,
+      regeneratePeaks: true,
+      samplesPerPixel: 128,
+    });
+    expectBlank(editor, clip.id);
+    expect(jobs).toHaveLength(1);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  // The scaled ones are cut for the assumed rate, as in the React editor.
+  it.each([
+    { samplesPerPixel: 255, jobsNow: 1, isBlank: true },
+    { samplesPerPixel: 256, jobsNow: 0, isBlank: true },
+    { samplesPerPixel: 278, jobsNow: 0, isBlank: true },
+    { samplesPerPixel: 279, jobsNow: 0, isBlank: false },
+  ])(
+    'on, with no adapter, 44100 Hz peaks of 256 at zoom $samplesPerPixel: $jobsNow job(s), blank $isBlank',
+    async ({ samplesPerPixel, jobsNow, isBlank }) => {
+      quiet();
+      const clip = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([clip], {
+        adapter: null,
+        regeneratePeaks: true,
+        samplesPerPixel,
+      });
+      expect(jobs).toHaveLength(jobsNow);
+      if (isBlank) expectBlank(editor, clip.id);
+      else expectFull(editor, clip.id);
+
+      editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+      await settled(editor);
+      if (samplesPerPixel >= 256) expectFull(editor, clip.id);
+      expect(jobs).toHaveLength(jobsNow);
+    }
+  );
+
+  it('on, moved in the page before the worker is done: the next adapter asks again', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    expect(jobs).toHaveLength(1);
+    editor.remove();
+    const again = heldWorker(editor); // the move ended the first one
+    document.body.appendChild(editor);
+    await settled(editor);
+    expect(editor.adapter).toBeNull();
+    expectFull(editor, clip.id);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    expect(again).toHaveLength(0);
+
+    editor.adapter = makeFakeAdapter().adapter;
+    await settled(editor);
+    expect(again).toHaveLength(1);
+    again[0].finish();
     await settled(editor);
     expect(firstPeak(editor, clip.id)).toBe(GENERATED);
   });

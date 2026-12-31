@@ -2065,7 +2065,8 @@ export class DawEditorElement
     () => this.regeneratePeaks,
     (clip, spp) => this._clipWidth(clip, spp),
     (...clip) => this._warnCoarsePeaks(...clip),
-    () => this._exactSpp
+    () => this._exactSpp,
+    () => this._externalAdapter !== null
   );
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;

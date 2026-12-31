@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import { makeAudioBuffer, mountEditor } from './helpers/editor-harness';
+import { makeAudioBuffer, mountEditor, stubPeakPipeline } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
 import { sampleClip, sampleMidiClip } from './helpers/samples';
 
@@ -112,6 +112,7 @@ describe('<daw-editor> with no engine sends the load events of a track change (#
 
   it('a track added with its audio is announced once, and its removal announces nothing', async () => {
     const { editor, arrangement } = await mountWithoutEngine();
+    stubPeakPipeline(editor);
     const heard = loadEvents(editor);
     const sourcesChanged = vi.fn();
     arrangement.sources.subscribe(sourcesChanged);
