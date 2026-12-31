@@ -919,7 +919,7 @@ grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
 
 This is about clips an app builds itself, in the tracks it gives to an arrangement or changes with `updateTrack()`.
 
-A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more. In 0.0.42 such a clip had a box when it had a `duration` and no `waveformData` of its own. One with a peaks file (`peaks-src`) and no `duration` had a box too, for a wrong `start` or a negative `offset`. The audio of such a clip was refused when it arrived, and still is.
+A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more. In 0.0.42 such a clip had a box when it had a `duration` and no usable `waveformData` of its own. One with a peaks file (`peaks-src`) and no `duration` had a box too, for a wrong `start` or a negative `offset`. The audio of such a clip was refused when it arrived, and still is.
 
 A `duration` of `Infinity` gives no box either, where it gave one without an end. On a clip with a peaks file, a `duration` of 0, below 0 or `NaN` gives none, where it took the length of the file.
 
@@ -941,7 +941,7 @@ A loading clip whose `waveformData` has a `scale` that is not a finite number ab
 grep -rnE --exclude-dir=node_modules "sample_rate['\"]?:" .
 ```
 
-**Replace with:** the same object with the `scale` of the peaks (samples per peak), or a clip with a `duration` and no `waveformData`.
+**Replace with:** data made with `WaveformData.create()` from `waveform-data`, or a clip with a `duration` and no `waveformData`. An object with the numbers alone cannot be drawn, whatever its `scale`.
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
