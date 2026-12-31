@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
-import { ackComputeFFTs, createMockNativeWorker, respondToWorker } from './helpers/poolTestUtils';
+import {
+  ackComputeFFTs,
+  channelsGiven,
+  createMockNativeWorker,
+  respondToWorker,
+} from './helpers/poolTestUtils';
 
 /**
  * Channel 1 through the real pool into the real worker module (#925).
@@ -96,6 +101,7 @@ describe('worker pool + worker module — channel 1 of a stereo clip (#925)', ()
       },
       0
     );
+    await channelsGiven();
     ackComputeFFTs(workers[0]);
     await fft;
     // The pool resolves with worker 0's (faked) key; render with the key the
