@@ -1,4 +1,4 @@
-import { drawnParent } from './drawnParent';
+import { drawnParent, givesOverflowToPage } from './drawnParent';
 import { isPositiveFinite } from './positiveFinite';
 
 export interface ScrollInNearestContainerOptions {
@@ -79,10 +79,8 @@ function distance(
 }
 
 function nearestContainer(element: Element): Element | null {
-  const { body, documentElement } = element.ownerDocument;
   for (let el = drawnParent(element); el; el = drawnParent(el)) {
-    // Their overflow is the page's.
-    if (el === body || el === documentElement) return null;
+    if (givesOverflowToPage(el)) return null;
     if (/auto|scroll|hidden/.test(getComputedStyle(el).overflowY)) return el;
   }
   return null;

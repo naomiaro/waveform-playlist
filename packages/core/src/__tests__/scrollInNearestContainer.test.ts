@@ -214,6 +214,24 @@ describe('scrollInNearestContainer', () => {
     expect(body).not.toHaveBeenCalled();
   });
 
+  it('scrolls the body when the root has an overflow of its own, and the page when the body has none', () => {
+    document.documentElement.style.overflowY = 'hidden';
+    const body = vi.spyOn(document.body, 'scrollTo');
+    const root = vi.spyOn(document.documentElement, 'scrollTo');
+    try {
+      scrollInNearestContainer(addRow(document.body, 300), { block: 'start' });
+      expect(page).toHaveBeenCalledOnce();
+      expect(root).not.toHaveBeenCalled();
+      document.body.style.overflowY = 'auto';
+      scrollInNearestContainer(addRow(document.body, 300), { block: 'start' });
+      expect(body).toHaveBeenCalledOnce();
+      expect(page).toHaveBeenCalledOnce();
+    } finally {
+      document.body.removeAttribute('style');
+      document.documentElement.removeAttribute('style');
+    }
+  });
+
   it('counts a box that hides its overflow, as scrollIntoView() does', () => {
     const { list, scrollTo } = makeList('hidden');
     scrollInNearestContainer(addRow(list, 300), { block: 'start' });

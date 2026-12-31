@@ -97,8 +97,9 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   literals in each package", "keep it local for now" or "a separate PR to share
   it later" as an option: those are the weaker shape and are not offered
   (maintainer, 2026-12-07; the same principle as root `CLAUDE.md`'s "a weaker
-  shape as the non-breaking option"). The maintainer rules on the name and the
-  shape, not on whether it goes to core.
+  shape as the non-breaking option"). The name is
+  chosen without asking (root `CLAUDE.md`, "Names Say What the Thing Means
+  Now"); the maintainer rules on the shape, not on whether it goes to core.
 - **Every package, not only the two editors.** Copies can be in any package:
   transport, engine, playout, media-element-playout, `@dawcore/midi`,
   `@dawcore/wam`, as well as `@dawcore/react` and dawcore. Search all

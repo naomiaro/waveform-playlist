@@ -1,10 +1,10 @@
 import { Accessibility, AutoScroller } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
-import { EDGE_SCROLL_MAX_STEP, EDGE_SCROLL_ZONE } from '@waveform-playlist/core';
+import { EDGE_SCROLL_STEP, EDGE_SCROLL_ZONE } from '@waveform-playlist/core';
 
-/** The numbers `<daw-editor>` scrolls by near an edge (core's `scrollNearEdge`). */
+/** The numbers `<daw-editor>` scrolls by near an edge (core's `createEdgeScroll`). */
 const EDGE_SCROLL = AutoScroller.configure({
-  acceleration: EDGE_SCROLL_MAX_STEP,
+  acceleration: EDGE_SCROLL_STEP,
   threshold: EDGE_SCROLL_ZONE,
 });
 

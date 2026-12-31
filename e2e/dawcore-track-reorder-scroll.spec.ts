@@ -1,7 +1,7 @@
 /**
  * dawcore: a dragged track held near the edge of what is shown scrolls it
  * (#1427), as in the React editor: the editor's own scroll area first, then the
- * page. The rule is core's `scrollNearEdge`; its steps are compared with
+ * page. The rule is core's `createEdgeScroll`; its steps are compared with
  * dnd-kit's in packages/react (`edgeScrollRule.test.ts`).
  *
  * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts),
@@ -151,6 +151,61 @@ test.describe(
       await expect.poll(async () => (await scrolled(page)).editor).toBeCloseTo(end, 0);
       await page.mouse.up();
       await expect.poll(() => order(page)).toEqual(['Claps', 'HiHat', 'Bass', 'Synth', 'Kick']);
+    });
+
+    test('a grip of its own under an editor that scrolls: a small move leaves the track where it is', async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor;
+        editor.style.height = '200px';
+        const grip = Object.assign(document.createElement('daw-track-grip'), {
+          trackId: editor.tracks[0].trackId,
+          editor,
+        });
+        grip.style.cssText = 'position: fixed; left: 300px; bottom: 30px';
+        document.body.append(grip);
+      });
+      const button = page.locator('body > daw-track-grip').getByRole('button');
+      await expect(button).toBeEnabled();
+      const box = (await button.boundingBox())!;
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      const area = (await page.locator('daw-editor .scroll-area').boundingBox())!;
+      expect(at.y).toBeGreaterThan(area.y + area.height);
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x, at.y + 12, { steps: 4 });
+      await expect(
+        page.locator('daw-editor .controls-row').first(),
+        'the drag has started'
+      ).toHaveAttribute('style', /translateY\(12px\)/);
+      await page.waitForTimeout(200);
+      expect(await scrolled(page)).toEqual({ page: 0, editor: 0 });
+      await page.mouse.up();
+      expect(await order(page)).toEqual(NAMES);
+    });
+
+    test('a pointer beside the editor does not scroll it', async ({ page }) => {
+      await page.evaluate(() => {
+        const editor = document.querySelector('daw-editor') as HTMLElement;
+        editor.style.height = '260px';
+        editor.style.width = '500px';
+        // Only the editor can scroll.
+        document.documentElement.style.overflow = 'clip';
+        document.body.style.paddingBottom = '0';
+        document.body.style.height = '100vh';
+      });
+      const at = await press(page, 'Kick');
+      const area = (await page.locator('daw-editor .scroll-area').boundingBox())!;
+      const low = area.y + area.height - 10;
+      await page.mouse.move(at.x, at.y + 10);
+      await page.mouse.move(area.x + area.width + 200, low, { steps: 3 });
+      await page.waitForTimeout(200);
+      expect((await scrolled(page)).editor).toBe(0);
+      await page.mouse.move(at.x, low);
+      await expect.poll(async () => (await scrolled(page)).editor).toBeGreaterThan(100);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
     });
 
     test('a grip pressed near the edge and moved away from it scrolls nothing', async ({

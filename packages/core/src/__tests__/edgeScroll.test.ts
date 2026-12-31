@@ -1,25 +1,31 @@
 // @vitest-environment happy-dom
 /**
- * `scrollNearEdge()`. Nothing is laid out here: each scroller is given its box.
+ * `createEdgeScroll()`. Nothing is laid out here: each scroller is given its box.
  * What a page does is in e2e (`dawcore-track-reorder-scroll.spec.ts`); that the
  * rule is dnd-kit's is in @dawcore/react (`edgeScrollRule.test.ts`).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EDGE_SCROLL_MAX_STEP, scrollNearEdge } from '../index';
+import { createEdgeScroll, EDGE_SCROLL_STEP } from '../index';
 
-const BOTH = { start: true, end: true };
-const PAGE_HEIGHT = 1000;
+const PAGE = { width: 800, height: 1000, at: 1000 };
 
 interface Scroller {
   top?: number;
+  left?: number;
+  width?: number;
   height: number;
   content: number;
   at?: number;
 }
 
-function giveLayout(el: Element, { top = 0, height, content, at = 0 }: Scroller) {
-  el.getBoundingClientRect = () => ({ top, bottom: top + height, height }) as DOMRect;
+function giveLayout(
+  el: Element,
+  { top = 0, left = 0, width = 400, height, content, at = 0 }: Scroller
+) {
+  el.getBoundingClientRect = () =>
+    ({ top, bottom: top + height, height, left, right: left + width, width }) as DOMRect;
   for (const [name, value] of [
+    ['clientWidth', width],
     ['clientHeight', height],
     ['scrollHeight', content],
   ] as const) {
@@ -28,8 +34,9 @@ function giveLayout(el: Element, { top = 0, height, content, at = 0 }: Scroller)
   Object.defineProperty(el, 'scrollTop', { value: at, configurable: true, writable: true });
 }
 
-/** A box from y 200 to 700 with 2000 px of content, scrolled by 300. */
-const BOX = { top: 200, height: 500, content: 2000, at: 300 };
+/** A box from y 200 to 700, x 100 to 500, with 2000 px of content, scrolled by 300. */
+const BOX = { top: 200, left: 100, height: 500, content: 2000, at: 300 };
+const IN_BOX = 300;
 
 function makeBox(parent: Element | ShadowRoot, layout: Scroller = BOX, overflowY = 'auto') {
   const box = document.createElement('div');
@@ -41,91 +48,229 @@ function makeBox(parent: Element | ShadowRoot, layout: Scroller = BOX, overflowY
 
 const page = () => document.scrollingElement!;
 
-beforeEach(() => {
-  giveLayout(document.documentElement, { height: PAGE_HEIGHT, content: 5000, at: 1000 });
-  // The page's box moves with its scroll; what is shown of it does not.
-  page().getBoundingClientRect = () => ({ top: -1000, bottom: 4000, height: 5000 }) as DOMRect;
-});
-afterEach(() => document.body.replaceChildren());
+/** A drag that has moved up and down and is now at `y`. */
+function dragTo(el: Element, y: number, x = IN_BOX) {
+  const drag = createEdgeScroll(el, { x, y });
+  drag.move({ x, y: y - 1 });
+  drag.move({ x, y });
+  return drag;
+}
 
-describe('scrollNearEdge: how far', () => {
+beforeEach(() => {
+  giveLayout(document.documentElement, { ...PAGE, content: 5000 });
+  // The page's box moves with its scroll; what is shown of it does not.
+  page().getBoundingClientRect = () =>
+    ({ top: -1000, bottom: 4000, height: 5000, left: 0, right: 800, width: 800 }) as DOMRect;
+});
+afterEach(() => {
+  document.body.replaceChildren();
+  document.body.removeAttribute('style');
+  document.documentElement.removeAttribute('style');
+});
+
+describe('createEdgeScroll: how far a step is', () => {
   it.each([
     ['in the middle', 450, 0],
     ['where the lower zone starts', 600, 0],
-    ['half way into the lower zone', 650, EDGE_SCROLL_MAX_STEP / 2],
-    ['at the lower edge', 700, EDGE_SCROLL_MAX_STEP],
-    ['below it', 750, EDGE_SCROLL_MAX_STEP * 1.5],
+    ['half way into the lower zone', 650, EDGE_SCROLL_STEP / 2],
+    ['at the lower edge', 700, EDGE_SCROLL_STEP],
     ['where the upper zone starts', 300, 0],
-    ['half way into the upper zone', 250, -EDGE_SCROLL_MAX_STEP / 2],
-    ['at the upper edge', 200, -EDGE_SCROLL_MAX_STEP],
-  ])('%s', (_, pointerY, by) => {
+    ['half way into the upper zone', 250, -EDGE_SCROLL_STEP / 2],
+    ['at the upper edge', 200, -EDGE_SCROLL_STEP],
+  ])('%s', (_, y, by) => {
     const box = makeBox(document.body);
-    expect(scrollNearEdge(box, pointerY, BOTH)).toBe(by !== 0);
+    expect(dragTo(box, y).step()).toBe(by !== 0);
     expect(box.scrollTop - BOX.at).toBeCloseTo(by);
-    expect(page().scrollTop).toBe(1000);
+    expect(page().scrollTop).toBe(PAGE.at);
   });
 
-  it('scrolls only the way the pointer has moved', () => {
+  it('it goes on growing past the edge, while the box is being scrolled', () => {
     const box = makeBox(document.body);
-    expect(scrollNearEdge(box, 700, { start: true, end: false })).toBe(false);
-    expect(scrollNearEdge(box, 200, { start: false, end: true })).toBe(false);
-    expect(box.scrollTop).toBe(BOX.at);
+    const drag = dragTo(box, 700);
+    drag.step();
+    drag.move({ x: IN_BOX, y: 750 });
+    drag.step();
+    expect(box.scrollTop).toBeCloseTo(BOX.at + EDGE_SCROLL_STEP * 2.5);
   });
 
-  it('a box with no height scrolls nothing', () => {
-    const box = makeBox(document.body, { ...BOX, height: 0 });
-    page().scrollTop = 0;
-    expect(scrollNearEdge(box, 150, BOTH)).toBe(false);
+  it('at once, also where the page asks for smooth scrolls', () => {
+    const box = makeBox(document.body);
+    box.style.scrollBehavior = 'smooth';
+    const asked: unknown[] = [];
+    box.scrollTo = ((options: unknown) => asked.push(options)) as typeof box.scrollTo;
+    dragTo(box, 700).step();
+    expect(asked).toEqual([{ top: BOX.at + EDGE_SCROLL_STEP, behavior: 'instant' }]);
+  });
+
+  it('a box that loses its height while it is being scrolled scrolls no more', () => {
+    const box = makeBox(document.body);
+    const drag = dragTo(box, 690);
+    drag.step();
+    giveLayout(box, { ...BOX, height: 0 });
+    page().scrollTop = 4000;
+    expect(drag.step()).toBe(false);
     expect(box.scrollTop).toBe(BOX.at);
   });
 });
 
-describe('scrollNearEdge: what', () => {
+describe('createEdgeScroll: only the ways the pointer has moved', () => {
+  const scrolledBy = (from: number, ...to: number[]) => {
+    const box = makeBox(document.body);
+    const drag = createEdgeScroll(box, { x: IN_BOX, y: from });
+    for (const y of to) drag.move({ x: IN_BOX, y });
+    drag.step();
+    return Math.sign(box.scrollTop - BOX.at);
+  };
+
+  it('a press in a zone scrolls nothing by itself, nor does a move to the side', () => {
+    expect(scrolledBy(690)).toBe(0);
+    expect(scrolledBy(690, 690)).toBe(0);
+  });
+
+  it('down, once the pointer has moved down, also when it then moves back up', () => {
+    expect(scrolledBy(690, 680)).toBe(0);
+    expect(scrolledBy(690, 691, 680)).toBe(1);
+  });
+
+  it('up, once the pointer has moved up, also when it then moves back down', () => {
+    expect(scrolledBy(210, 220)).toBe(0);
+    expect(scrolledBy(210, 209, 220)).toBe(-1);
+  });
+});
+
+describe('createEdgeScroll: where the pointer is beside or past a box', () => {
+  /** The page at its end, so that only the box can scroll. */
+  function makeBoxAlone() {
+    page().scrollTop = 4000;
+    return makeBox(document.body);
+  }
+
+  it.each([
+    ['left', 95, 85],
+    ['right', 505, 515],
+  ])('beside it on the %s: it goes on for 10 px, and starts over it only', (_, near, far) => {
+    const box = makeBoxAlone();
+    expect(dragTo(box, 690, near).step()).toBe(false);
+    const drag = dragTo(box, 690);
+    expect(drag.step()).toBe(true);
+    drag.move({ x: near, y: 690 });
+    expect(drag.step()).toBe(true);
+    drag.move({ x: far, y: 690 });
+    expect(drag.step()).toBe(false);
+    // It has stopped, and the pointer is not over it.
+    drag.move({ x: near, y: 690 });
+    expect(drag.step()).toBe(false);
+  });
+
+  it('straight past its lower edge: it does not start', () => {
+    const box = makeBoxAlone();
+    const drag = createEdgeScroll(box, { x: IN_BOX, y: 450 });
+    drag.move({ x: IN_BOX, y: 780 });
+    expect(drag.step()).toBe(false);
+    expect(box.scrollTop).toBe(BOX.at);
+  });
+
+  it('past it while it is being scrolled: it goes on', () => {
+    const box = makeBoxAlone();
+    const drag = dragTo(box, 690);
+    drag.step();
+    drag.move({ x: IN_BOX, y: 780 });
+    expect(drag.step()).toBe(true);
+  });
+
+  it('straight out of the window: what the pointer was over last', () => {
+    // A box down to the window's lower edge.
+    const box = makeBox(document.body, { ...BOX, top: 500 });
+    const drag = createEdgeScroll(box, { x: IN_BOX, y: 750 });
+    drag.move({ x: IN_BOX, y: 1040 });
+    drag.step();
+    expect(box.scrollTop).toBeCloseTo(BOX.at + EDGE_SCROLL_STEP * 1.4);
+  });
+
+  it('beside the window by more than 10 px: not even the page', () => {
+    expect(dragTo(document.body, 1000, 809).step()).toBe(true);
+    expect(dragTo(document.body, 1000, 811).step()).toBe(false);
+  });
+});
+
+describe('createEdgeScroll: what is scrolled', () => {
+  const PAGE_STEP = PAGE.at + EDGE_SCROLL_STEP;
+
   it('the page, by the part of it that is shown', () => {
     const el = document.createElement('div');
     document.body.append(el);
-    expect(scrollNearEdge(el, 790, BOTH)).toBe(false);
-    scrollNearEdge(el, PAGE_HEIGHT, BOTH);
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+    expect(dragTo(el, 790).step()).toBe(false);
+    dragTo(el, PAGE.height).step();
+    expect(page().scrollTop).toBe(PAGE_STEP);
+  });
+
+  it('the page, by the part of it a pinch zoom shows', () => {
+    const shown = { offsetTop: 100, offsetLeft: 50, width: 400, height: 500 };
+    Object.defineProperty(window, 'visualViewport', { value: shown, configurable: true });
+    try {
+      expect(dragTo(document.body, 490).step()).toBe(false);
+      expect(dragTo(document.body, 600, 465).step()).toBe(false);
+      dragTo(document.body, 600).step();
+      expect(page().scrollTop).toBe(PAGE_STEP);
+    } finally {
+      Reflect.deleteProperty(window, 'visualViewport');
+    }
   });
 
   it('what is around a box that is at its end', () => {
     const box = makeBox(document.body, { ...BOX, top: 500, at: 1500 });
-    scrollNearEdge(box, 1000, BOTH);
+    dragTo(box, 1000).step();
     expect(box.scrollTop).toBe(1500);
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+    expect(page().scrollTop).toBe(PAGE_STEP);
   });
 
   it('a fraction of a pixel left is the end', () => {
     const box = makeBox(document.body, { ...BOX, top: 500, at: 1499.5 });
-    scrollNearEdge(box, 1000, BOTH);
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+    dragTo(box, 1000).step();
+    expect(page().scrollTop).toBe(PAGE_STEP);
   });
 
   it('what is around a box the pointer is in the middle of', () => {
     const outer = makeBox(document.body, { ...BOX, height: 400 });
     const box = makeBox(outer, { ...BOX, height: 780 });
-    scrollNearEdge(box, 600, BOTH);
+    dragTo(box, 600).step();
     expect(box.scrollTop).toBe(BOX.at);
-    expect(outer.scrollTop).toBe(BOX.at + EDGE_SCROLL_MAX_STEP);
+    expect(outer.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
+  });
+
+  it.each(['auto', 'scroll'])('a box with overflow %s', (overflow) => {
+    const box = makeBox(document.body, BOX, overflow);
+    dragTo(box, 700).step();
+    expect(box.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
   });
 
   it.each(['visible', 'hidden', 'clip'])('not a box with overflow %s', (overflow) => {
     const box = makeBox(document.body, { ...BOX, top: 500 }, overflow);
-    scrollNearEdge(box, 1000, BOTH);
+    dragTo(box, 1000).step();
     expect(box.scrollTop).toBe(BOX.at);
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+    expect(page().scrollTop).toBe(PAGE_STEP);
   });
 
-  it('a box around the host of a shadow root, and around a slot', () => {
+  it('a box around the host of a shadow root, and one around a slot in it', () => {
     const outer = makeBox(document.body);
     const host = document.createElement('div');
     outer.append(host);
     const root = host.attachShadow({ mode: 'open' });
     const inner = document.createElement('div');
     root.append(inner);
-    scrollNearEdge(inner, 700, BOTH);
-    expect(outer.scrollTop).toBe(BOX.at + EDGE_SCROLL_MAX_STEP);
+    dragTo(inner, 700).step();
+    expect(outer.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
+
+    const aroundSlot = makeBox(root);
+    const slot = document.createElement('slot');
+    aroundSlot.append(slot);
+    const slotted = document.createElement('div');
+    host.append(slotted);
+    // happy-dom assigns no slots.
+    Object.defineProperty(slotted, 'assignedSlot', { value: slot });
+    dragTo(slotted, 700).step();
+    expect(aroundSlot.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
+    expect(outer.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
   });
 
   it.each(['fixed', 'sticky'])('the page, not what is around a box that is %s', (position) => {
@@ -133,23 +278,36 @@ describe('scrollNearEdge: what', () => {
     const fixed = document.createElement('div');
     fixed.style.position = position;
     outer.append(fixed);
-    scrollNearEdge(fixed, 1000, BOTH);
+    dragTo(fixed, 1000).step();
     expect(outer.scrollTop).toBe(BOX.at);
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+    expect(page().scrollTop).toBe(PAGE_STEP);
   });
 
-  it("the page once, when the body's overflow is given to it", () => {
-    document.body.style.overflowY = 'auto';
-    giveLayout(document.body, { height: PAGE_HEIGHT, content: 5000, at: 0 });
-    scrollNearEdge(document.body, PAGE_HEIGHT, BOTH);
-    document.body.style.overflowY = '';
-    expect(page().scrollTop).toBe(1000 + EDGE_SCROLL_MAX_STEP);
+  describe('a body with an overflow of its own', () => {
+    beforeEach(() => {
+      document.body.style.overflowY = 'auto';
+      giveLayout(document.body, { ...PAGE, content: 5000, at: 0 });
+    });
+
+    it('is the page when the root has none', () => {
+      document.documentElement.style.overflowY = 'visible';
+      dragTo(document.body, PAGE.height).step();
+      expect(document.body.scrollTop).toBe(0);
+      expect(page().scrollTop).toBe(PAGE_STEP);
+    });
+
+    it('scrolls itself when the root has one', () => {
+      document.documentElement.style.overflowY = 'hidden';
+      dragTo(document.body, PAGE.height).step();
+      expect(document.body.scrollTop).toBe(EDGE_SCROLL_STEP);
+      expect(page().scrollTop).toBe(PAGE.at);
+    });
   });
 
   it('at the ends of the page, nothing', () => {
     page().scrollTop = 4000;
-    expect(scrollNearEdge(document.body, 1000, BOTH)).toBe(false);
+    expect(dragTo(document.body, 1000).step()).toBe(false);
     page().scrollTop = 0;
-    expect(scrollNearEdge(document.body, 0, BOTH)).toBe(false);
+    expect(dragTo(document.body, 0).step()).toBe(false);
   });
 });

@@ -2007,20 +2007,25 @@ function isPastDragThreshold(delta: number): boolean;
  *  reached. `heights` and `fromIndex` are in the order before the drag; `anchorY` is from
  *  the top of the first row. */
 function trackDropIndex(heights: readonly number[], fromIndex: number, anchorY: number): number;
-/** The scroll while something is dragged near the top or bottom of what is shown (edgeScroll.ts), for one frame:
- * of the innermost scroller of `element`, itself included, that is not at its end and has the pointer in its zone,
- * else of the page. Only the way the pointer has `moved` since the drag began. Returns whether it scrolled. The rule
- * is that of dnd-kit's `AutoScroller`, which the React editor drags with, with these numbers. */
-const EDGE_SCROLL_ZONE = 0.2; // the part of the height, at each end, in which a drag scrolls
-const EDGE_SCROLL_MAX_STEP = 25; // pixels a frame at the very edge, from 0 where the zone starts
-interface EdgeScrollMoved {
-  readonly start: boolean; // up
-  readonly end: boolean; // down
-}
-function scrollNearEdge(element: Element, pointerY: number, moved: EdgeScrollMoved): boolean;
 /** How far the anchor is from the pointer: 0 for a press in the dragged row, else the way
  *  to the row's centre. */
 function trackDragAnchorOffset(pressY: number, rowTop: number, rowHeight: number): number;
+/** The scroll of one drag near the top or bottom of what is shown (edgeScroll.ts), for a drag that goes to the
+ * place under the pointer. `step()`, once a frame, scrolls the innermost scroller around `element`, itself
+ * included, that the pointer is over, that has it in its zone and that is not at its end, else the page. A
+ * scroller the pointer leaves goes on while it is being scrolled. Only the ways the pointer has moved. It follows
+ * dnd-kit's `AutoScroller`, up and down, which the React editor drags with and gives these numbers to. */
+const EDGE_SCROLL_ZONE = 0.2; // the part of the height, at each end, in which a drag scrolls
+const EDGE_SCROLL_STEP = 25; // pixels a frame at the very edge, from 0 where the zone starts; more past the edge
+interface EdgeScrollPointer {
+  readonly x: number; // clientX
+  readonly y: number; // clientY
+}
+interface EdgeScroll {
+  move(pointer: EdgeScrollPointer): void; // at each move of the pointer
+  step(): boolean; // whether it scrolled
+}
+function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): EdgeScroll;
 /** The tracks with the previewed one at `toIndex`; the same array when nothing moves. */
 function applyTrackOrderPreview<T extends { readonly id: string }>(
   tracks: readonly T[],
