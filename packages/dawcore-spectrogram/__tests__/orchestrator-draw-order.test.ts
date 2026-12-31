@@ -498,6 +498,7 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
   it('and nothing off screen is computed before it does, for a while', async () => {
     const { orch, mockPool, asked, answer, answerAll, draws } = setup({
       a1: { left: 0, chunks: 2 },
+      b1: { left: 1000, chunks: 1 },
     });
     let shown = () => {};
     mockPool.renderChunks.mockImplementation(async (_params, _generation, onShown) => {
@@ -520,11 +521,13 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     shown(); // the browser has a1:0
     await settle();
     expect(asked).toHaveLength(1);
+    await answer(); // a1:1, which is off screen: the next FFT does not wait for it
+    expect(asked).toHaveLength(1);
 
     orch.setColorMap('magma'); // of a page that is hidden
     await settle();
     await answer();
-    expect(draws()).toEqual(['a1:0', 'a1:0']);
+    expect(draws()).toEqual(['a1:0', 'a1:1', 'a1:0']);
     expect(asked).toHaveLength(0);
     limits[limits.length - 1]();
     await settle();
@@ -537,6 +540,35 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     await settle();
     expect(asked).toHaveLength(1);
     await answerAll();
+  });
+
+  it('not when its audio is replaced, until that is drawn', async () => {
+    const { orch, registerClip, answerAll, events } = setup({ a1: { left: 0, chunks: 1 } });
+    orch.setViewport(showing());
+    await settle();
+    await answerAll();
+    registerClip('a1');
+    orch.setViewport(showing(1000, 10));
+    await settle();
+    expect(events).toEqual(['ready a']);
+    await answerAll();
+    expect(events).toEqual(['ready a', 'ready a']);
+  });
+
+  it('a listener that changes the look: the pass that follows tells of the tracks', async () => {
+    const { orch, events } = setup({
+      a1: { left: 5000, chunks: 1 },
+      b1: { left: 5000, chunks: 1 },
+    });
+    orch.addEventListener('viewport-ready', () => {
+      if (events.length !== 1) return;
+      orch.setColorMap('magma');
+      events.push('changed');
+      queueMicrotask(() => events.push('later'));
+    });
+    orch.setViewport(showing());
+    await settle();
+    expect(events).toEqual(['ready a', 'changed', 'later', 'ready a', 'ready b']);
   });
 
   it('a listener that scrolls ends the round: each track is told of for the new view', async () => {
@@ -617,6 +649,66 @@ describe('SpectrogramOrchestrator: a scroll (#1031)', () => {
     expect(drawn).toEqual(expect.arrayContaining(['a1:0', 'a1:1', 'a1:2', 'a1:3', 'a1:4', 'a1:5']));
   });
 
+  it.each([
+    ['visibleStartPx', 10],
+    ['visibleEndPx', 890],
+    ['bufferStartPx', -10],
+    ['bufferEndPx', 1100],
+  ] as const)('is another range by its %s alone', async (bound, value) => {
+    const { orch, answerAll, events } = setup({ a1: { left: 0, chunks: 1 } });
+    orch.setViewport(showing());
+    await settle();
+    await answerAll();
+    orch.setViewport(showing());
+    await settle();
+    expect(events).toEqual(['ready a']);
+    orch.setViewport({ ...showing(), [bound]: value });
+    await settle();
+    expect(events).toEqual(['ready a', 'ready a']);
+  });
+
+  it('between two calls is followed by bounds that are getters', async () => {
+    const { orch, answer, draws } = setup({
+      a1: { left: 0, chunks: 1 },
+      b1: { left: 1000, chunks: 1 },
+      c1: { left: 2000, chunks: 1 },
+    });
+    let from = 0;
+    orch.setViewport({
+      ...showing(9000),
+      get visibleStartPx() {
+        return from;
+      },
+      get visibleEndPx() {
+        return from + 900;
+      },
+    });
+    await settle();
+    await answer(); // the FFT of b1, beside the screen, is under way
+    from = 2050;
+    await answer(2);
+    expect(draws()).toEqual(['a1:0', 'b1:0', 'c1:0']);
+    orch.setColorMap('magma');
+    await settle(); // the FFT of c1, on screen now
+    from = 1050;
+    await answer(2);
+    expect(draws().slice(3)).toEqual(['c1:0', 'b1:0']);
+  });
+
+  it('or a move: a place that changes just after the call is the one that counts', async () => {
+    const { orch, clips, answer, draws } = setup({
+      a1: { left: 0, chunks: 1 },
+      b1: { left: 1000, chunks: 1 },
+      c1: { left: 1000, chunks: 1 },
+    });
+    orch.setViewport(showing(9000));
+    await settle(); // the FFT of a1 is under way
+    orch.setViewport(showing(9000));
+    clips.c1.left = 0; // as an element that updates after the editor
+    await answer(2);
+    expect(draws()).toEqual(['a1:0', 'c1:0']);
+  });
+
   it('is seen in the bounds of one object that is written over', async () => {
     const { orch, answerAll, events } = setup({ a1: { left: 0, chunks: 1 } });
     const view = { ...showing() };
@@ -628,6 +720,38 @@ describe('SpectrogramOrchestrator: a scroll (#1031)', () => {
     await settle();
     expect(events).toEqual(['ready a', 'ready a']);
   });
+});
+
+it('a new look while the pass waits for an idle page: the old pass asks for nothing', async () => {
+  const idle: Array<() => void> = [];
+  vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+  const { orch, mockPool } = setup({ a1: { left: 5000, chunks: 1 } });
+  orch.setViewport(showing());
+  await settle();
+  orch.setColorMap('magma');
+  idle.shift()!();
+  await settle();
+  idle.shift()!();
+  await settle();
+  vi.unstubAllGlobals();
+  const generation = mockPool.abortGeneration.mock.lastCall![0];
+  expect(mockPool.computeFFT.mock.calls.map(([, asked]) => asked)).toEqual([generation]);
+});
+
+it('a clip that failed is tried again by the pass that a new canvas brings', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { orch, registerCanvas, asked, answer, answerAll, draws } = setup({
+    a1: { left: 0, chunks: 1 },
+    b1: { left: 0, chunks: 1 },
+  });
+  orch.setViewport(showing());
+  await settle();
+  asked.shift()!.fail(new Error('boom'));
+  await settle();
+  registerCanvas('b1', 1); // drawn by the pass under way
+  await answer();
+  await answerAll();
+  expect(draws()).toEqual(['b1:0', 'b1:1', 'a1:0']);
 });
 
 it('what is on screen is looked up once for each change, not for each draw (#1031)', async () => {
@@ -665,6 +789,8 @@ it('a canvas that goes while it is drawn is not kept (#1031)', async () => {
   await answer();
   expect([...done].map(({ canvasId }) => canvasId)).toEqual(['b1-ch0-chunk0']);
   expect([...shown].map(({ canvasId }) => canvasId)).toEqual(['b1-ch0-chunk0']);
+  orch.unregisterCanvas('b1-ch0-chunk0');
+  expect(done.size + shown.size).toBe(0);
 });
 
 it('a viewport of getters is read for each chunk: a small scroll starts nothing (#1031)', async () => {

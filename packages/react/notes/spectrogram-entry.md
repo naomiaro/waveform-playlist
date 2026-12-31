@@ -66,7 +66,7 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 
 ## Overscan Buffer (1.5x Viewport)
 
-**Critical:** `getVisibleChunkRange` in SpectrogramProvider (through `classifyChunkTiers` in `spectrogram-helpers.ts`) MUST use the same 1.5× viewport-width buffer as `ViewportStore` in the `ui` entry's `ScrollViewport.tsx` (whose `visibleStart` / `visibleEnd` `useVisibleChunkIndices` reads). Both read core's `VIEWPORT_OVERSCAN`, so the number has one source. Before the scroll container is known (`viewport` null), `classifyChunkTiers` takes the viewport to be core's `initialVisibleRange()`, the range the virtualizer starts from, so the chunks it mounts first are the ones computed first. Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
+**Critical:** `classifyChunkTiers` (`spectrogram-helpers.ts`) MUST use the same 1.5× viewport-width buffer as `ViewportStore` in the `ui` entry's `ScrollViewport.tsx` (whose `visibleStart` / `visibleEnd` `useVisibleChunkIndices` reads). Both read core's `VIEWPORT_OVERSCAN`, so the number has one source. Before the scroll container is known (`viewport` null), `classifyChunkTiers` takes the viewport to be core's `initialVisibleRange()`, the range the virtualizer starts from, so the chunks it mounts first are the ones computed first. Without this, canvases mounted in the buffer zone (by the virtualizer) remain black — they're classified as "remaining" and get aborted during scrolling before background batches render them.
 
 ## Three-Tier Rendering Pipeline (React Provider)
 
@@ -80,7 +80,7 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 - **Buffer:** Chunks in 1.5× overscan but outside viewport — prevents black chunks on scroll
 - **Remaining:** Off-screen chunks, each group after a `requestIdleCallback`
 
-**The tiers are over all the clips of all tracks, and what is next is looked up before each draw** (`nextDraw` in the provider), from where the clips are and what the views show at that moment (`placesRef`, the scrolling element): what is on screen of the last track comes before the overscan of the first, and a clip moved onto the screen during a pass is next. Neither a move nor a scroll starts a new pass for this. The rule is `classifyViewport` of `@dawcore/spectrogram`, which the orchestrator of `<daw-editor>` uses too; `classifyChunkTiers` calls it. While a clip is held to be moved, it counts at the place it has in the tracks. An FFT under way for a chunk off screen is finished here, and stopped in `<daw-editor>`, whose clips keep canvases over their whole length; the view here mounts none past the overscan. Tests: "the order over all clips" in `unfinishedPass.test.tsx`.
+**The tiers are over all the clips of all tracks, and what is next is asked for before each draw** (`DrawOrder` in `drawOrder.ts`), from where the clips are and what the views show at that moment (`placesRef`, the scrolling element): what is on screen of the last track comes before the overscan of the first, and a clip moved onto the screen during a pass is next. Neither a move nor a scroll starts a new pass for this. The look-up is made again only after a change (new `placesRef`, a view that scrolled or was resized): made for every draw it grows with the square of the clips. The rule is `classifyViewport` of `@dawcore/spectrogram`, which the orchestrator of `<daw-editor>` uses too; `classifyChunkTiers` calls it. While a clip is held to be moved, it counts at the place it has in the tracks. A draw under way is stopped when it holds up the screen, by the rule `<daw-editor>` follows too (`drawHoldsUpScreen` of `@dawcore/spectrogram`): the effect asks where it would return early (`stopForScreenRef`), and so does a scroll. The pass goes on in a new generation, with the stopped chunks waiting again; it draws nothing twice. Tests: "the order over all clips" in `unfinishedPass.test.tsx`.
 
 **The channels of a clip are matched by chunk number** (`chunksOfChannels`, `indicesOfChunks`): they register one after the other, so one can have more canvases than another, or the same in another order.
 
@@ -96,7 +96,7 @@ Each render of the provider that changes what is drawn (a track's look, a canvas
 
 ## Spectrogram Menu Items Outside the Scroll Container
 
-**Gotcha:** a view's scroll coordinates (its scrolling element's `scrollLeft` and `clientWidth`) do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `getVisibleChunkRange` or viewport calculations.
+**Gotcha:** a view's scroll coordinates (its scrolling element's `scrollLeft` and `clientWidth`) do NOT include `controlWidth`. Controls render in a fixed `ControlsColumn` outside the scroll area. Never add `controlWidth` to chunk pixel positions in `clipLeft` (SpectrogramProvider) or in `classifyChunkTiers`.
 
 ## Settings Modal Form Is a Draft
 

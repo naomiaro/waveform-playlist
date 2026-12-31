@@ -34,6 +34,8 @@ const fake = vi.hoisted(() => ({
   asked: [] as string[],
   /** The generation of every FFT request: one per pass that asked. */
   askedGenerations: [] as number[],
+  /** The generations that stopped what was computed before. */
+  aborted: [] as number[],
   renders: [] as Array<{ canvasIds: string[]; devicePixelRatio: number }>,
   /** When set, a draw waits until the test settles or fails it. */
   holdRenders: false,
@@ -66,7 +68,9 @@ vi.mock('@dawcore/spectrogram', async (importOriginal) => {
           audio.delete(key);
         },
         registeredAudioClipIds: () => [...audio],
-        abortGeneration() {},
+        abortGeneration(generation: number) {
+          fake.aborted.push(generation);
+        },
         registerCanvas() {},
         unregisterCanvas() {},
         computeFFT(params: { clipId: string }, generation: number) {
@@ -520,6 +524,7 @@ describe('SpectrogramProvider: the order over all clips', () => {
     view.rerender(ui());
     await act(async () => fake.requests[0].abort()); // as the worker answers a newer generation
     expect(generation()).toBe(begun + 1);
+    expect(fake.aborted[fake.aborted.length - 1]).toBe(begun + 1);
     await settle();
     // c1:1 later, and what was drawn is not drawn again.
     expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c1:3']);
@@ -581,6 +586,41 @@ describe('SpectrogramProvider: the order over all clips', () => {
     screen.scrollLeft = 60; // c2 is on screen, and c1:1 is 40 px past it
     await settle();
     expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1']);
+  });
+
+  it('a draw that has ended is not begun again by a scroll', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the pass waits for an idle page
+    screen.scrollLeft = 5000;
+    document.dispatchEvent(new Event('scroll'));
+    await act(async () => idle.shift()!());
+    await answer();
+    await act(async () => idle.shift()!());
+    await answer();
+    vi.unstubAllGlobals();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:3']);
+  });
+
+  it('a pass that a new canvas has ended is not taken up again by a scroll', async () => {
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c2:0, just past the screen, is under way
+    const aborts = fake.aborted.length;
+    screen.scrollLeft = 2200;
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 4));
+      document.dispatchEvent(new Event('scroll'));
+    });
+    expect(fake.aborted.length).toBe(aborts + 1); // that of the next pass
   });
 
   it('what comes next is looked up when the page is idle, in the pass still current', async () => {

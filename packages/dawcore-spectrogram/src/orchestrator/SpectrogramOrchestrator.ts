@@ -458,7 +458,6 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.done.clear();
     // Another set: what the worker hands over from now on can be of the old look.
     this.shown = new Set();
-    this.look = null;
     this.abortPass();
   }
 

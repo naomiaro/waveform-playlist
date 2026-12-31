@@ -917,7 +917,9 @@ A track that is dragged by the grip in its row into the upper or lower fifth of 
 
 ### `daw-spectrogram-ready` comes when the part on screen is drawn
 
-The parts of the spectrograms on screen, of every track, are drawn before any part off screen. `daw-spectrogram-ready` comes for a track when what is on screen of it is drawn. In 0.0.42 it came when everything up to one and a half screens beside the view was drawn too, one track after the other. A track with nothing on screen still waits for that wider part.
+The parts of the spectrograms on screen, of every track, are drawn before any part off screen. `daw-spectrogram-ready` comes for a track when what is on screen of it is drawn and visible. In 0.0.42 it came when everything up to one and a half screens beside the view was drawn too, one track after the other. A track with nothing on screen still waits for that wider part.
+
+The event comes again after a zoom, a change of the settings, or a scroll of 100 px or more. As in 0.0.42, a shorter scroll brings none.
 
 **Find** listeners that take the event as "the wider part is drawn", for a screenshot after a scroll, for example:
 
@@ -925,7 +927,7 @@ The parts of the spectrograms on screen, of every track, are drawn before any pa
 grep -rn --exclude-dir=node_modules "daw-spectrogram-ready" .
 ```
 
-**Replace with:** scroll first, then wait for the event that follows the scroll.
+**Replace with:** scroll first, then wait for the event that follows the scroll, with a time limit: when the view moves by less than 100 px, also because it was there already or its end was reached, no event follows.
 
 ### The warning about a clip with nothing to draw has another text, and is written once
 
