@@ -408,8 +408,8 @@ export interface EditorControlsContextValue {
    *  the first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
-  /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
-   *  track-reorder drag preview. Custom drag integrations may call it, but
+  /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
+   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag integrations may call it, but
    *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 

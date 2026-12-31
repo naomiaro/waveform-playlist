@@ -1143,8 +1143,8 @@ interface EditorControlsContextValue {
    *  arrangement. `toIndex` is an integer: one outside the order is the
    *  first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
-  /** Internal wiring for ClipInteractionProvider: publishes/clears the live
-   *  track-reorder drag preview. */
+  /** Internal wiring: the reorder handle publishes the live track-reorder drag
+   *  preview, and ClipInteractionProvider clears it with the drop. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -1350,7 +1350,7 @@ Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must
 
 ## useTrackReorderHandle
 
-Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view.
+Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view. A handle that leaves the page during its drag cancels it, as Escape does.
 
 ### Signature
 

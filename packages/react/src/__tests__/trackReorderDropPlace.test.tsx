@@ -6,7 +6,7 @@
 // did not look again after a scroll. The rows of the real column:
 // trackReorderRows.test.tsx.
 import './jsdom-polyfills'; // must be first
-import React, { useRef } from 'react';
+import React, { StrictMode, useRef } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
@@ -58,14 +58,16 @@ const Slot: React.FC<{ index: number }> = ({ index }) => {
 };
 
 /** A press on the grip of track `id`, at `y`: dnd-kit is asked to start the drag. */
-async function press(id: string, y: number) {
+async function press(id: string, y: number, Mode: React.ElementType = React.Fragment) {
   const manager = new DragDropManager();
   const slots = (ids: readonly string[]) => (
-    <DragDropProvider manager={manager}>
-      {ids.map((slot) => (
-        <Slot key={slot} index={IDS.indexOf(slot)} />
-      ))}
-    </DragDropProvider>
+    <Mode>
+      <DragDropProvider manager={manager}>
+        {ids.map((slot) => (
+          <Slot key={slot} index={IDS.indexOf(slot)} />
+        ))}
+      </DragDropProvider>
+    </Mode>
   );
   const view = render(slots(IDS));
   const source = manager.registry.draggables.get(`track-reorder-${id}`)!;
@@ -74,6 +76,8 @@ async function press(id: string, y: number) {
     manager,
     /** Takes the slot of the track out, and leaves the provider. */
     removeSlot: () => act(() => view.rerender(slots(IDS.filter((slot) => slot !== id)))),
+    /** Draws the slots in another order. */
+    order: (ids: readonly string[]) => act(async () => view.rerender(slots(ids))),
     start: () => act(async () => manager.actions.start({ source, coordinates: { x: 10, y } })),
     moveTo: (to: number) => act(async () => manager.actions.move({ to: { x: 10, y: to } })),
     dropIndex: (source.data as TrackReorderData).dropIndex,
@@ -82,8 +86,8 @@ async function press(id: string, y: number) {
 }
 
 /** A drag of track `id`, pressed at `y`. */
-async function drag(id: string, y: number) {
-  const pressed = await press(id, y);
+async function drag(id: string, y: number, Mode?: React.ElementType) {
+  const pressed = await press(id, y, Mode);
   await pressed.start();
   await waitFor(() => expect(pressed.manager.dragOperation.status.dragging).toBe(true));
   return pressed;
@@ -223,5 +227,18 @@ describe('the place of a track-reorder drag (#615)', () => {
     await settled();
     expect(previews).toHaveLength(count);
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  // The handle cancels its drag when it leaves the page, and StrictMode runs the
+  // effects of a slot that React has moved again: gone and back, in one commit.
+  it('goes on in StrictMode when React moves the slot', async () => {
+    const { manager, order, stop } = await drag('a', 50, StrictMode);
+    const ends: boolean[] = [];
+    manager.monitor.addEventListener('dragend', ({ canceled }) => void ends.push(canceled));
+    await order(['b', 'a', 'c', 'd']);
+    await order(['c', 'b', 'd', 'a']);
+    expect(ends).toEqual([]);
+    await stop();
+    expect(ends).toEqual([false]);
   });
 });

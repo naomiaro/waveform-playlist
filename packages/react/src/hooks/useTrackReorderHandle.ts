@@ -1,13 +1,15 @@
-import { use, useCallback, useEffect } from 'react';
+import { use, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/react';
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
 import { Feedback } from '@dnd-kit/dom';
 import { getFrameTransform } from '@dnd-kit/dom/utilities';
-import { holdFocus, trackDropIndex } from '@waveform-playlist/core';
+import { trackDropIndex } from '@waveform-playlist/core';
 import type { TrackId } from '@waveform-playlist/core';
 import type { TrackReorderData } from '../utils/clipDragData';
 import { warnOnce } from '../components/partWarnings';
+import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
 import { useProviderGatedDragRefs } from '../ui/index';
+import { useFocusKeptThroughDrag } from '../ui/hooks/useFocusKeptThroughDrag';
 import { TrackSlotWiringContext, useTrack } from '../components/trackContext';
 import type { TrackSlotWiring } from '../components/trackContext';
 
@@ -71,8 +73,9 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     [id, wiring]
   );
   const data: TrackReorderData = { kind: 'track-reorder', trackId: id, dropIndex };
+  const dragId = `track-reorder-${id}`;
   const draggable = useDraggable({
-    id: `track-reorder-${id}`,
+    id: dragId,
     data,
     modifiers: [RestrictToVerticalAxis],
     plugins: MOVE_PLUGINS,
@@ -158,14 +161,28 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     };
   }, [dropIndex, id, isDragSource, item, wiring]);
 
+  // A handle that leaves the page during its drag, or is hidden by React, cancels
+  // it, as a grip of <daw-editor> does. After the commit: the cancel has React
+  // render at once, and StrictMode takes a slot it has moved out and back in
+  // within one commit.
+  const isGoneRef = useRef(false);
+  useLayoutEffect(() => {
+    const manager = item.manager;
+    isGoneRef.current = false;
+    if (!manager) return undefined;
+    return () => {
+      isGoneRef.current = true;
+      queueMicrotask(() => {
+        if (!isGoneRef.current || manager.dragOperation.source?.id !== dragId) return;
+        cancelDragWithoutRender(manager);
+      });
+    };
+  }, [dragId, item]);
+
   // React's reorder at the drop moves the slot of a track that goes down, and a
-  // node that is moved loses the focus in it (the grip, pressed) to <body>. It goes back when the
-  // drag is over, as in <daw-editor> (#1256).
-  useEffect(() => {
-    const element = wiring?.elementRef.current;
-    if (!isDragSource || !element) return undefined;
-    return holdFocus(element.ownerDocument, (el) => el === element) ?? undefined;
-  }, [isDragSource, wiring]);
+  // node that is moved loses the focus in it (the grip, pressed) to <body>. It
+  // goes back when the drag is over, as in <daw-editor> (#1256).
+  useFocusKeptThroughDrag(wiring?.elementRef, isDragSource);
 
   return { handleRef, isDragSource };
 }

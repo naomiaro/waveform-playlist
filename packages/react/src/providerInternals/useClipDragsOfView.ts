@@ -12,7 +12,7 @@ const cancelDrag = (manager: DragManager) => {
  * its provider, which has none while React hides it (`Activity`). The drag, and
  * the grabbing cursor over the page, would last until it is shown again.
  */
-function cancelDragWithoutRender(manager: DragManager): void {
+export function cancelDragWithoutRender(manager: DragManager): void {
   const { renderer } = manager;
   const drawn = Promise.resolve();
   manager.renderer = { rendering: drawn };

@@ -34,7 +34,7 @@ async function glide(
 }
 
 // The pacing of track-reorder.spec.ts: a pause after the press, 15 moves 60 ms apart.
-const SORTABLE = { steps: 15, pause: 60 };
+const TRACK_DRAG = { steps: 15, pause: 60 };
 
 test.describe('React: undo and Escape during a clip drag (#848)', { tag: '@react' }, () => {
   test.beforeEach(async ({ page, baseURL }) => {
@@ -162,7 +162,7 @@ test.describe('React: undo during a track drag (#906)', { tag: '@react' }, () =>
     await page.mouse.move(from0.x, from0.y);
     await page.mouse.down();
     await page.waitForTimeout(50);
-    await glide(page, from0, { x: from0.x, y: g1.y + g1.height / 2 }, SORTABLE);
+    await glide(page, from0, { x: from0.x, y: g1.y + g1.height / 2 }, TRACK_DRAG);
     await page.waitForTimeout(300);
     await page.mouse.up();
     await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);
@@ -174,10 +174,10 @@ test.describe('React: undo during a track drag (#906)', { tag: '@react' }, () =>
     await page.mouse.move(from2.x, from2.y);
     await page.mouse.down();
     await page.waitForTimeout(50);
-    await glide(page, from2, { x: from2.x, y: from2.y + 12 }, SORTABLE);
+    await glide(page, from2, { x: from2.x, y: from2.y + 12 }, TRACK_DRAG);
     await page.keyboard.press('ControlOrMeta+z');
     await page.waitForTimeout(300);
-    await glide(page, { x: from2.x, y: from2.y + 12 }, from2, SORTABLE);
+    await glide(page, { x: from2.x, y: from2.y + 12 }, from2, TRACK_DRAG);
     await page.mouse.up();
     await page.waitForTimeout(500);
 

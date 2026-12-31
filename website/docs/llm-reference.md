@@ -920,8 +920,8 @@ interface EditorControlsContextValue {
    *  the first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
-  /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
-   *  track-reorder drag preview. Custom drag integrations may call it, but
+  /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
+   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag integrations may call it, but
    *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
@@ -2003,8 +2003,8 @@ const DRAG_THRESHOLD = 3;
 /** True when a press that has moved `delta` CSS pixels, either way, is a drag. */
 function isPastDragThreshold(delta: number): boolean;
 /** Pixels of the viewport in a CSS pixel of the element, up and down (a `zoom` or a scale on it
- *  or around it); 1 for an element with no box. */
-function drawnScaleY(element: Element): number;
+ *  or around it); 1 for an element with no box. For a box that is not rotated. */
+function drawnScaleY(element: HTMLElement): number;
 
 /** The geometry of a track reorder drag. Both editors use it, but for `trackDragAnchorOffset`,
  *  which is `<daw-editor>`'s: its grip may be outside the row. */
