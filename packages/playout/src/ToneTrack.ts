@@ -418,7 +418,6 @@ export class ToneTrack {
       this.takeOff(scheduled);
       this.dropLeavingClip(scheduled);
     });
-    this.scheduledClips = [];
     if (this.leavingClips.size === 0) onSilent();
     else this.onSilent = onSilent;
   }

@@ -116,9 +116,7 @@ export function playsToHandover(
     if (startsAt <= currentTime) return true;
     if (elapsed <= SAME_TIME) continue;
     for (const before of trackSources) {
-      const isCarriedOn =
-        before.startsAt < startsAt && Math.abs(before.stopsAt - startsAt) < SAME_TIME;
-      if (isCarriedOn) reached.add(before);
+      if (Math.abs(before.stopsAt - startsAt) < SAME_TIME) reached.add(before);
     }
   }
   return false;

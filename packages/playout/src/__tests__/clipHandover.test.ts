@@ -377,6 +377,13 @@ describe('a clip whose event came late sounds no longer than the pass it is in',
     expect(sources()[0].stop).toBeCloseTo(zero + 3.5, 9);
   });
 
+  it('one that is on time is told the end of the pass, too, though it ends just before it', () => {
+    playout.setLoop(true, 2.5, 3.5);
+    const zero = playing(3, clip(2, 1.4999));
+    page.advance(0.55);
+    expect(sources()[0].stop).toBeCloseTo(zero + 3.5, 9);
+  });
+
   it('and an edit takes over from it when it ends, not when it was to end', () => {
     playout.addTrack({ clips: [clip(0, 0.3, 3.2)], track: { ...track, startTime: 3.2 } });
     const zero = page.raw.currentTime + LOOKAHEAD - 3;

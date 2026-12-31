@@ -1,7 +1,8 @@
 import type { FakeAudioNode } from './helpers/realTone';
 import './helpers/realTone';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createToneAdapter } from '../TonePlayoutAdapter';
+import { ToneTrack } from '../ToneTrack';
 import { newPage } from './helpers/song';
 
 /** Real Tone.js at its own 120 bpm. */
@@ -93,7 +94,7 @@ describe('a track while the song plays', () => {
   );
 
   describe('that is removed right after its clip has moved to another', () => {
-    const [from, stays] = [trackAt('from', 2), trackAt('stays', 1)];
+    const [from, stays, later] = [trackAt('from', 2), trackAt('stays', 1), trackAt('later', 3.41)];
     const to = { ...trackAt('to', 0), clips: from.clips };
     const isHeard = (node: unknown, seen = new Set<unknown>()): boolean => {
       const { outputs, context } = node as (typeof FakeAudioNode)['prototype'];
@@ -102,24 +103,28 @@ describe('a track while the song plays', () => {
       return [...outputs].some((next) => !seen.has(next) && isHeard(next, seen));
     };
     const move = async () => {
-      const both = { ...from, clips: [...from.clips, ...stays.clips] };
-      const all = await setUp(both, emptied(to));
+      const left = [...stays.clips, ...later.clips];
+      const all = await setUp({ ...from, clips: [...from.clips, ...left] }, emptied(to));
       const { page, adapter, sources } = all;
       adapter.play(3);
       page.advance(0.4);
-      adapter.updateTrack!('from', { ...from, clips: stays.clips });
+      adapter.updateTrack!('from', { ...from, clips: left });
       adapter.updateTrack!('to', to);
       adapter.removeTrack!('from');
+      adapter.addTrack!(trackAt('other', 20));
       const [moved, removed, after] = sources;
       return { ...all, moved, removed, after };
     };
 
     it('the clip sounds until the other track takes over, what was left stops at once', async () => {
-      const { page, moved, removed, after } = await move();
+      const { page, adapter, sources, moved, removed, after } = await move();
       expect(moved.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
       expect(after.when).toBe(moved.stop);
       expect(isHeard(moved.gain)).toBe(true);
       expect(removed.stop).toBe(page.raw.currentTime);
+      // Nor is a clip of it started that was still to come.
+      page.advance(0.015);
+      expect(sources).toHaveLength(3);
       const outputs = [...moved.gain.outputs] as (typeof moved.gain)[];
       page.advance(0.05);
       moved.onended();
@@ -127,6 +132,43 @@ describe('a track while the song plays', () => {
       // The nodes of the track are gone, too.
       expect(outputs.map((node) => isHeard(node))).toEqual([false]);
       expect(isHeard(after.gain)).toBe(true);
+      const stopped = vi.spyOn(ToneTrack.prototype, 'stopAllSources');
+      adapter.pause();
+      const ids = stopped.mock.contexts.map((track) => (track as ToneTrack).id);
+      stopped.mockRestore();
+      expect(ids).not.toContain('from');
+    });
+
+    it('two clips that moved: the first one to end does not silence the other', async () => {
+      const both = { ...from, clips: [...from.clips, ...stays.clips] };
+      const { page, adapter, sources } = await setUp(both);
+      adapter.play(3);
+      page.advance(0.4);
+      adapter.updateTrack!('from', emptied(from));
+      adapter.removeTrack!('from');
+      const [first, second] = sources;
+      first.onended();
+      expect(second.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
+      expect(isHeard(second.gain)).toBe(true);
+    });
+
+    it.each([
+      ['with a clip that plays', from],
+      ['with none', emptied(from)],
+    ])('a track %s that no clip has left is gone at once', async (_, track) => {
+      const { page, adapter } = await setUp(from);
+      const dispose = vi.spyOn(ToneTrack.prototype, 'dispose');
+      adapter.play(3);
+      page.advance(0.4);
+      adapter.updateTrack!('from', from);
+      if (track.clips.length === 0) {
+        adapter.updateTrack!('from', track);
+        page.advance(0.1);
+        page.raw.sources.forEach((source) => source.onended());
+      }
+      adapter.removeTrack!('from');
+      expect(dispose).toHaveBeenCalledTimes(1);
+      dispose.mockRestore();
     });
 
     it.each<[string, (all: Awaited<ReturnType<typeof move>>) => void]>([

@@ -453,9 +453,25 @@ describe('Transport: an edit of a track that plays', () => {
       expect(after.start).toBeCloseTo(moved.end, 9);
       expect(removed.end).toBeCloseTo(NOW, 9);
       goTo(0.45);
+      const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
       moved.onended?.();
+      after.onended?.();
+      const ids = disposed.mock.contexts.map((node) => (node as TrackNode).id);
+      disposed.mockRestore();
+      expect(ids).toEqual(['track']);
       expect(moved.isConnected()).toBe(false);
-      expect(after.isConnected()).toBe(true);
+    });
+
+    it('a track that no clip has left is gone at once, and one of its id later stays', () => {
+      const { transport, goTo } = playing(clip(2, 6));
+      goTo(NOW);
+      const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
+      transport.removeTrack('track');
+      expect(disposed).toHaveBeenCalledTimes(1);
+      transport.addTrack(track(clip(2, 6)));
+      transport.pause();
+      expect(disposed).toHaveBeenCalledTimes(1);
+      disposed.mockRestore();
     });
 
     it.each<[string, (all: ReturnType<typeof move>) => void]>([
