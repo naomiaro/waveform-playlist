@@ -10,9 +10,8 @@
  */
 import { createContext, use } from 'react';
 import { DEFAULT_EMPTY_TRACKS_HEIGHT, DEFAULT_TRACK_CONTROL_TEXT } from '@waveform-playlist/core';
-import type { RenderMode, TrackKind, TrackId } from '@waveform-playlist/core';
+import type { RenderMode, TrackKind, TrackId, TrackLayout } from '@waveform-playlist/core';
 import type { TrackClipPeaks } from '../WebAudioProvider';
-import type { TrackLayout } from '../utils/trackOrderPreview';
 import type { SpectrogramTrackHelpers } from './TrackRows';
 
 export interface WaveformExtentValue {

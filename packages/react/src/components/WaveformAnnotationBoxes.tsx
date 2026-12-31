@@ -17,6 +17,7 @@ import {
   useTimelineAxis,
 } from '../contexts/providerContexts';
 import { AnnotationIntegrationContext } from '../AnnotationIntegrationContext';
+import { DestroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { useClipInteraction } from '../contexts/ClipInteractionContext';
 import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
@@ -152,6 +153,7 @@ export const WaveformAnnotationBoxes = React.memo(function WaveformAnnotationBox
       onDragEnd={onDragEnd}
       modifiers={HORIZONTAL_ONLY}
     >
+      <DestroyAfterCommit />
       <AnnotationBoxes
         annotations={shownAnnotations}
         activeAnnotationId={activeAnnotationId}

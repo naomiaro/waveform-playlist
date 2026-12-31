@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -898,6 +898,14 @@ The changes since 0.0.42.
 ```bash
 npm install @dawcore/components @waveform-playlist/core@^15.1.0
 ```
+
+### A dragged track follows a scroll
+
+When the page or the editor scrolls while a track is dragged by its grip, the dragged row stays under the pointer, and the place it would be dropped at follows the rows that moved under it, also while the pointer is held still. In 0.0.42 the row left the pointer by the distance scrolled and the place stayed where it was. The track also takes the place of a row when the pointer reaches that row's middle; in 0.0.42 it had to be past it. Under a `zoom` or a `transform: scale` around the editor the dragged row is at the pointer too, and the preview shows the rows where the drop puts them.
+
+**Find:** tests that scroll during such a drag and read the order of the tracks after the drop.
+
+**Replace with:** nothing to change in a page.
 
 ### The warning about a clip with nothing to draw has another text, and is written once
 

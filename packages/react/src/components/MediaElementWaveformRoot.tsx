@@ -1,9 +1,9 @@
 import { useMediaElementTrack } from '../contexts/mediaElementContexts';
 import React, { useMemo, type ReactNode } from 'react';
 import { CLIP_HEADER_HEIGHT } from '../ui/index';
+import { computeTrackLayout } from '@waveform-playlist/core';
 import type { RenderMode } from '@waveform-playlist/core';
 import { MEDIA_ELEMENT_TRACK_ID, useAnnotationEdgeEnd } from '../contexts/providerContexts';
-import { computeTrackLayout } from '../utils/trackOrderPreview';
 import type { TrackClipPeaks } from '../WebAudioProvider';
 import type { SpectrogramTrackHelpers } from './TrackRows';
 import { getTrackChannelCount } from './visualizationLayout';

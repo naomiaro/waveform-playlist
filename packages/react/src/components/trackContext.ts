@@ -152,8 +152,24 @@ export const TrackControlsSharedContext = createContext<TrackControlsShared | nu
 export interface TrackSlotWiring {
   elementRef: RefObject<HTMLDivElement | null>;
   setDragSource: (isDragSource: boolean) => void;
-  /** How many reorder handles are mounted in the slot (one is right). */
-  handleCount: { current: number };
+  /**
+   * The rows of the column without a drag's preview, as they are when it is
+   * called; null when the column is not in the page.
+   */
+  measureRows: () => ReorderRows | null;
+  /** Shows the track where the drag would drop it; null ends that. */
+  previewDrop: (trackId: TrackId, toIndex: number | null) => void;
+}
+
+/** Internal: the rows a reorder drag picks its place among. */
+export interface ReorderRows {
+  /** The first row's top: a y of the viewport of the document the column is in. */
+  readonly top: number;
+  /** Pixels of that viewport in a CSS pixel of the column (`drawnScaleY`). */
+  readonly scale: number;
+  readonly ids: readonly TrackId[];
+  /** In CSS pixels of the column. */
+  readonly heights: readonly number[];
 }
 
 export const TrackSlotWiringContext = createContext<TrackSlotWiring | null>(null);
