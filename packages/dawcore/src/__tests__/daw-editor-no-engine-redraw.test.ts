@@ -1,14 +1,15 @@
 /**
  * An editor with no engine (no adapter) follows its arrangement by itself
  * (#973): no engine `statechange` brings the render or the timeline's
- * duration, so the arrangement's own delivery does.
+ * duration, so the arrangement's own delivery does. The load events of a
+ * track change come the same way (#1009).
  */
-import { describe, it, expect, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
 import { createTrack } from '@waveform-playlist/core';
-import { mountEditor } from './helpers/editor-harness';
+import { makeAudioBuffer, mountEditor } from './helpers/editor-harness';
 import type { DawEditorElement } from '../elements/daw-editor';
-import { sampleMidiClip } from './helpers/samples';
+import { sampleClip, sampleMidiClip } from './helpers/samples';
 
 const SAMPLE_RATE = 48000;
 const TRACK_IDS = ['one', 'two', 'three'];
@@ -94,5 +95,39 @@ describe('<daw-editor> with no engine follows its arrangement (#973)', () => {
     await editor.updateComplete;
 
     expect(editor.duration).toBe(5);
+  });
+});
+
+describe('<daw-editor> with no engine sends the load events of a track change (#1009)', () => {
+  /** Every load event from now on, as "type trackId". */
+  function loadEvents(editor: DawEditorElement): string[] {
+    const heard: string[] = [];
+    for (const type of ['daw-track-ready', 'daw-track-error', 'daw-clip-ready', 'daw-clip-error']) {
+      editor.addEventListener(type, (event) =>
+        heard.push(type + ' ' + (event as CustomEvent<{ trackId: string }>).detail.trackId)
+      );
+    }
+    return heard;
+  }
+
+  it('a track added with its audio is announced once, and its removal announces nothing', async () => {
+    const { editor, arrangement } = await mountWithoutEngine();
+    const heard = loadEvents(editor);
+    const sourcesChanged = vi.fn();
+    arrangement.sources.subscribe(sourcesChanged);
+    const clip = sampleClip({
+      startSample: 0,
+      durationSamples: SAMPLE_RATE,
+      audioBuffer: makeAudioBuffer(1, SAMPLE_RATE),
+    });
+
+    arrangement.addTrack({ ...createTrack({ name: 'four', clips: [clip] }), id: 'four' });
+    expect(heard).toEqual(['daw-track-ready four']);
+
+    arrangement.removeTrack('four');
+    await editor.updateComplete;
+    expect(heard).toEqual(['daw-track-ready four']);
+    // No source changed: the events came from the change of the tracks alone.
+    expect(sourcesChanged).not.toHaveBeenCalled();
   });
 });

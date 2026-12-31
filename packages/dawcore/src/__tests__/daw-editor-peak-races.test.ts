@@ -4,6 +4,7 @@
  * again, and a result lands only while it is still the clip's latest and the
  * caches name its buffer and part. The pipeline here holds every generation
  * until the test settles it, and tags each result with what it was made from.
+ * Also the peaks of an editor with no engine (#1009).
  */
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { createArrangement, type Arrangement } from '@waveform-playlist/engine';
@@ -396,6 +397,93 @@ describe('<daw-editor> moved while its peaks are made (#683)', () => {
 
     expect(peakMismatches(editor)).toEqual([]);
     expect(warn.mock.calls.filter((c) => /peak/i.test(String(c[0])))).toEqual([]);
+  });
+});
+
+/** What the caches hold of each clip, in samples of its buffer. */
+const cachedParts = (editor: DawEditorElement) =>
+  Object.fromEntries(
+    [...internals(editor)._clipOffsets].map(([id, part]) => [
+      id,
+      [part.offsetSamples, part.durationSamples],
+    ])
+  );
+
+describe('<daw-editor> with no engine keeps its peaks in step with its arrangement (#1009)', () => {
+  /** Reparented: its engine and its adapter are gone, its peaks are made. */
+  async function setupMoved() {
+    const made = await setup();
+    await resolveAll(made.editor, made.pipeline);
+    const parent = made.editor.parentNode!;
+    made.editor.remove();
+    parent.appendChild(made.editor);
+    await settle(made.editor);
+    expect(made.editor.engine).toBeNull();
+    expect(peakMismatches(made.editor)).toEqual([]);
+    return made;
+  }
+
+  it('moved in the page, then a trim: the new part gets its peaks', async () => {
+    const { editor, arrangement, pipeline } = await setupMoved();
+    const calls = pipeline.calls;
+
+    arrangement.trimClip('cx', 'left', 0.25);
+    await resolveAll(editor, pipeline);
+
+    expect(cachedParts(editor)).toEqual({ cx: [36000, 36000], cy: [0, 48000] });
+    expect(pipeline.calls).toBe(calls + 1);
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('moved in the page, then a split: both halves get their peaks', async () => {
+    const { editor, arrangement, pipeline } = await setupMoved();
+
+    arrangement.splitClip('cx', 0.25);
+    await resolveAll(editor, pipeline);
+
+    const [left, right] = arrangement.getTracks()[0].clips.map((clip) => clip.id);
+    expect(cachedParts(editor)).toEqual({
+      [left]: [24000, 12000],
+      [right]: [36000, 36000],
+      cy: [0, 48000],
+    });
+    expect(peakMismatches(editor)).toEqual([]);
+  });
+
+  it('moved in the page, then a track removed: its audio and its peaks are let go', async () => {
+    const { editor, arrangement } = await setupMoved();
+
+    arrangement.removeTrack('x');
+    await settle(editor);
+
+    expect([...internals(editor)._clipSources.keys()]).toEqual(['cy']);
+    expect([...internals(editor)._peaksData.keys()]).toEqual(['cy']);
+    expect(cachedParts(editor)).toEqual({ cy: [0, 48000] });
+  });
+
+  it('an arrangement handed in with its audio, and never an adapter: every clip gets its peaks', async () => {
+    const pipeline = heldPipeline();
+    const editor = await mountEditor({
+      adapter: null,
+      before: (e) => {
+        internals(e)._peakPipeline = pipeline;
+      },
+    });
+    const arrangement = createArrangement({
+      tracks: [audioTrack('x', 'cx', 0.5), audioTrack('y', 'cy')],
+    });
+    editor.arrangement = arrangement;
+    await resolveAll(editor, pipeline);
+
+    expect(editor.engine).toBeNull();
+    expect([...internals(editor)._peaksData.keys()]).toEqual(['cx', 'cy']);
+    expect(peakMismatches(editor)).toEqual([]);
+
+    arrangement.trimClip('cx', 'left', 0.25);
+    await resolveAll(editor, pipeline);
+
+    expect(cachedParts(editor)).toEqual({ cx: [36000, 36000], cy: [0, 48000] });
+    expect(peakMismatches(editor)).toEqual([]);
   });
 });
 
