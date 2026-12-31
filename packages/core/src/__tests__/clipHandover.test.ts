@@ -58,6 +58,21 @@ describe('clipHandoverTime', () => {
     expect(at(0.1)).toBeCloseTo(0.12, 4);
     expect(at(NaN)).toBe(at());
   });
+
+  it('is one time for the edits that follow each other closely on one context', () => {
+    const context = { currentTime: 10, sampleRate: 48000, baseLatency: 0.05 };
+    const first = clipHandoverTime(context);
+    context.currentTime += 0.0099;
+    expect(clipHandoverTime(context)).toBe(first);
+    expect(clipHandoverTime({ ...context })).toBeGreaterThan(first);
+    // Too near for a source to be started for it.
+    context.currentTime += 0.0002;
+    const second = clipHandoverTime(context);
+    expect(second - context.currentTime).toBeCloseTo(0.07, 4);
+    // The clock went back.
+    context.currentTime = 9.9;
+    expect(clipHandoverTime(context)).toBeCloseTo(9.97, 4);
+  });
 });
 
 const source = (startsAt: number, stopsAt = Infinity, elapsed = 1): StartedSource => ({
@@ -104,6 +119,8 @@ describe('clipJoinTime', () => {
 
   it('a clip the position is inside of joins at the handover', () => {
     expect(at(8, 10)).toBe(handover);
+    // The player's clock is a sample ahead of the context's.
+    expect(at(8, 10 + 1 / 22050)).toBe(handover);
   });
 
   it('a clip that begins now or later joins at its start', () => {

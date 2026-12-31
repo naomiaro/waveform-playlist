@@ -386,6 +386,19 @@ describe('Transport: an edit of a track that plays', () => {
     });
   });
 
+  it('the only clip of a track that is moved to another, by two updates: no gap', () => {
+    const { transport, played, goTo, hold } = playing(clip(2, 6));
+    transport.addTrack({ ...track(), id: 'empty' });
+    goTo(NOW);
+    transport.updateTrack('track', track());
+    // The audio thread renders on between the two.
+    hold(256 / RATE);
+    transport.updateTrack('empty', { ...track(clip(2, 6)), id: 'empty' });
+    expect(played).toHaveLength(2);
+    expect(played[1].start).toBeCloseTo(played[0].end, 9);
+    expectGapless(played, NOW, 0.1);
+  });
+
   describe('beside another track', () => {
     const other = () => ({ ...track(clip(1, 7, 10)), id: 'other' });
     const sounds = (played: Parameters<typeof heardAt>[0], time: number) =>

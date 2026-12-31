@@ -16,6 +16,11 @@ const mockGainNode = {
 
 const mockContext = {
   rawContext: {
+    // The clock of Tone's context is that of the native one.
+    get currentTime(): number {
+      return mockContext.currentTime;
+    },
+    sampleRate: 48000,
     createGain: vi.fn(() => ({ ...mockGainNode })),
     createBufferSource: vi.fn(() => ({
       buffer: null,

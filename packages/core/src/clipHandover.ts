@@ -45,6 +45,9 @@ export function isSameClipSound(a: ClipSound, b: ClipSound): boolean {
 /** Longer than an edit takes to start its sources, and too short to be noticed. */
 const HANDOVER_SECONDS = 0.02;
 
+/** The last handover of each context. */
+const planned = new WeakMap<object, number>();
+
 /**
  * The context time, a little ahead, at which the sources of an edited clip take
  * over from those that sound: `stop()` the old ones and `start()` the new ones
@@ -53,7 +56,9 @@ const HANDOVER_SECONDS = 0.02;
  * arrives, and the source is as much late until it ends (#841).
  *
  * On a whole sample, and further ahead on a context with large buffers
- * (`baseLatency`), which renders many blocks at once.
+ * (`baseLatency`), which renders many blocks at once. Edits that follow each
+ * other closely get one time, so pass the audio context itself: a clip that is
+ * moved to another track is an edit of each.
  */
 export function clipHandoverTime(context: {
   readonly currentTime: number;
@@ -61,8 +66,15 @@ export function clipHandoverTime(context: {
   readonly baseLatency?: number;
 }): number {
   const { currentTime, sampleRate, baseLatency } = context;
-  const ahead = currentTime + HANDOVER_SECONDS + (baseLatency || 0);
-  return Math.ceil(ahead * sampleRate) / sampleRate;
+  const buffered = baseLatency || 0;
+  const next = Math.ceil((currentTime + HANDOVER_SECONDS + buffered) * sampleRate) / sampleRate;
+  const last = planned.get(context);
+  // Not one that is about to be heard, nor one from before the clock went back.
+  const isUsable =
+    last !== undefined && last <= next && last - currentTime >= HANDOVER_SECONDS / 2 + buffered;
+  const time = isUsable ? last : next;
+  planned.set(context, time);
+  return time;
 }
 
 /** A source as its context was told to play it. */
@@ -76,6 +88,9 @@ export interface StartedSource {
 
 /** Two context times closer than this are one: far less than a sample. */
 const SAME_TIME = 1e-6;
+
+/** A pass that begins this soon is heard now: a player can round its clock to a sample. */
+const NOW_SECONDS = 1e-4;
 
 /**
  * Whether a source of a clip that an edit changed plays on to the handover. One
@@ -127,6 +142,6 @@ export function clipJoinTime(join: ClipJoin): number {
     .filter(({ startsAt }) => startsAt < passEnds - SAME_TIME)
     .map(({ stopsAt }) => stopsAt);
   const isInsideNow =
-    clipStartsAt < passBegins - SAME_TIME && passBegins <= currentTime + SAME_TIME;
+    clipStartsAt < passBegins - SAME_TIME && passBegins <= currentTime + NOW_SECONDS;
   return Math.max(clipStartsAt, passBegins, isInsideNow ? handover : passBegins, ...takesOverAt);
 }

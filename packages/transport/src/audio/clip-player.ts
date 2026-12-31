@@ -197,8 +197,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   replaceTrack(trackId: TrackId, track: PlayoutTrack, passes: readonly ScheduledPass[]): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     const playable = track.clips.filter(isPlayable);
-    const { currentTime, sampleRate, baseLatency } = this._audioContext;
-    const handover = clipHandoverTime({ currentTime, sampleRate, baseLatency });
+    const { currentTime } = this._audioContext;
+    const handover = clipHandoverTime(this._audioContext);
     const exchange = { currentTime, handover, leaving: [] as StartedSource[] };
     // What each clip that sounds is now; it has a source for each pass.
     const kept = new Map<TrackClip, TrackClip>();

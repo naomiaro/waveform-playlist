@@ -342,9 +342,8 @@ export class ToneTrack {
       }
     }
 
-    const { currentTime, sampleRate, rawContext } = getContext();
-    const { baseLatency } = rawContext as AudioContext;
-    const handover = clipHandoverTime({ currentTime, sampleRate, baseLatency });
+    const { currentTime, rawContext } = getContext();
+    const handover = clipHandoverTime(rawContext as AudioContext);
     const all = [...this.scheduledClips, ...this.leavingClips];
     const times = all.flatMap(({ sources }) => sources.times);
     const playsOn = (source: StartedSource) => playsToHandover(source, times, currentTime);

@@ -72,10 +72,14 @@ describe('a track while the song plays', () => {
       page.advance(0.4);
       const updates = [emptied(from), to];
       if (order.includes('goes to')) updates.reverse();
-      updates.forEach((track) => adapter.updateTrack!(track.id, track));
+      updates.forEach((track) => {
+        adapter.updateTrack!(track.id, track);
+        // The audio thread renders on between the two.
+        page.raw.currentTime += 256 / 48000;
+      });
       expect(sources).toHaveLength(2);
       const [before, after] = sources;
-      expect(before.stop).toBeGreaterThan(page.raw.currentTime + 0.019);
+      expect(before.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
       expect(after.when).toBe(before.stop);
       expect(after.offset - after.when).toBeCloseTo(before.offset - before.when, 9);
       // And back, as an undo does.
