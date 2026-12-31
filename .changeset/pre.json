@@ -21,6 +21,7 @@
     "website": "0.0.0"
   },
   "changesets": [
+    "clip-without-source-warning",
     "prerelease-peer-ranges",
     "spectrogram-worker-early-supersede",
     "transport-target-link"
