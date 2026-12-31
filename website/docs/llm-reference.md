@@ -851,8 +851,8 @@ interface ZoomContextValue {
 ```typescript
 /**
  * Where times and beats are drawn, under either provider: even time, or even bars
- * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a
- * tempo change. Pass it whole as the `axis` of a part, a modifier or a hook.
+ * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom, on a tempo
+ * change and when the sample rate changes. Pass it whole as the `axis` of a part, a modifier or a hook.
  */
 function useTimelineAxis(): TimelineAxis; // core's, under "The timeline axis"
 ```

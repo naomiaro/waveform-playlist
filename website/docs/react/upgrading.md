@@ -25,9 +25,9 @@ The changes since v20.0.0 that a page or a test can observe. They are not releas
 | `useAudioSettings().sampleRate`                                               | 48000    | 44100 |
 | Pixels per second                                                             | 187.5    | 172.3 |
 
-When the adapter then runs at 48000, the timeline is drawn again at that rate, where it had been drawn for it from the start in v20.0.
+When the adapter then runs at 48000, the timeline is drawn again at that rate, where it had been drawn for it from the start in v20.0. A change of the rate cancels a clip drag that is in progress, as a zoom does, so here the arrival of the adapter now does.
 
-**Find:** a provider without the prop whose tracks hold an `audioBuffer` your app decoded itself. Audio the provider loads from a `src` waits for the adapter and is not affected.
+**Find:** a provider without the prop whose tracks hold an `audioBuffer` your app decoded itself. Audio the provider loads from a `src` waits for the adapter, so its first load is not affected; a provider that is mounted again with an arrangement whose clips are already loaded draws at the rate of that audio before its new adapter exists.
 
 ```bash
 grep -rnE "<WebAudioProvider|audioBuffer" src

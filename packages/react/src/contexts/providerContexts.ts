@@ -801,7 +801,8 @@ export const useOptionalAnnouncer = (): Announcer | null => {
 
 /**
  * `{ sampleRate, mono }`: what the provider was
- * configured with that a view also reads. Re-renders on a prop change.
+ * configured with that a view also reads. Re-renders on a prop change, and
+ * when the sample rate changes (`AudioSettingsContextValue`).
  */
 export const useAudioSettings = () => useSlot(AudioSettingsContext, 'useAudioSettings', EITHER);
 
@@ -815,7 +816,8 @@ export const useZoom = () => useSlot(ZoomContext, 'useZoom', EITHER);
 /**
  * Where times and beats are drawn (core's `TimelineAxis`): `pixelAtSeconds`,
  * `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`. Even time, or even bars with the
- * provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a tempo change.
+ * provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom, on a tempo change
+ * and when the sample rate changes.
  */
 export const useTimelineAxis = () => useSlot(TimelineAxisContext, 'useTimelineAxis', EITHER);
 
