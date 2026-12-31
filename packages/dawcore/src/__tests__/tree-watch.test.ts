@@ -6,6 +6,7 @@ const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -75,7 +76,6 @@ describe('watchTree', () => {
     ];
     document.body.append(document.createElement('p'));
     await flush();
-    vi.unstubAllGlobals();
     ends.forEach((end) => end());
     expect(report.mock.calls).toEqual([[error]]);
     expect(other).toHaveBeenCalledTimes(1);

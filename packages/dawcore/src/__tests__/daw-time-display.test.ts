@@ -184,6 +184,20 @@ describe('daw-time-display without a target', () => {
       expect(display.shadowRoot!.textContent).toBe('00:00:05.000');
     });
 
+    it('drops it when the new target sends its format before the change is told', async () => {
+      const { warn, mute, transport, display } = await mountMute();
+      await nextFrame();
+      warn.mockClear();
+      dispatchFrom(mute, 'daw-timeupdate', { time: 5 });
+      document.body.insertAdjacentHTML('beforeend', '<div id="other"></div>');
+      const other = Object.assign(document.getElementById('other')!, { timeFormat: 'seconds' });
+      transport.setAttribute('for', 'other');
+      dispatchFrom(other, 'daw-time-format-change', { format: 'seconds' });
+      await nextFrame();
+      await display.updateComplete;
+      expect(display.shadowRoot!.textContent).toBe('--:--:--');
+    });
+
     it('drops it for another target that has none', async () => {
       const { mute, transport, display } = await mountMute();
       dispatchFrom(mute, 'daw-timeupdate', { time: 5 });

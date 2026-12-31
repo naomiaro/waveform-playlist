@@ -40,13 +40,12 @@ export class DawTimeDisplayElement extends LitElement {
   private readonly _link = new TransportTargetController(this, {
     on: {
       'daw-timeupdate': (event) => this._show(event.detail.time),
-      'daw-time-format-change': () => this._show(this._time),
+      'daw-time-format-change': () => this._show(this._heardFrom(this._link.target)),
     },
     onTarget: (target, cause) => {
       const time = (target as { currentTime?: unknown } | null)?.currentTime;
       // A target without `currentTime` said its time in an event: that one stands.
-      const heard = target === this._timedTarget ? this._time : null;
-      this._show(typeof time === 'number' ? time : heard);
+      this._show(typeof time === 'number' ? time : this._heardFrom(target));
       if (this._time !== null) return;
       // No press can say what is wrong: a readout is not a control.
       if (!target) {
@@ -60,6 +59,11 @@ export class DawTimeDisplayElement extends LitElement {
       }
     },
   });
+
+  /** The time shown, when it is `target`'s: that of another element is never shown for it. */
+  private _heardFrom(target: HTMLElement | null): number | null {
+    return target === this._timedTarget ? this._time : null;
+  }
 
   /** Only a text that differs asks for a redraw: most frames change none in a coarse format. */
   private _show(time: number | null) {

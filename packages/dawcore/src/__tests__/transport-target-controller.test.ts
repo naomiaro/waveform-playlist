@@ -53,9 +53,13 @@ beforeAll(() => {
   customElements.define('target-probe', TargetProbe);
 });
 
+const { whenDefined } = customElements;
+
 afterEach(() => {
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  customElements.whenDefined = whenDefined;
 });
 
 describe('TransportTargetController: which element is the target', () => {
@@ -123,6 +127,15 @@ describe('TransportTargetController: which element is the target', () => {
     expect(input(probe).disabled).toBe(true);
   });
 
+  it('a target that is defined is not told of again', async () => {
+    const { probe } = addProbe('defined');
+    await settle(probe);
+    probe.told.length = 0;
+    document.body.insertAdjacentHTML('beforeend', '<daw-player id="defined"></daw-player>');
+    await settle(probe);
+    expect(probe.told).toEqual([['defined', 'change']]);
+  });
+
   it('judges a custom element that comes later, once it is defined', async () => {
     const { probe } = addProbe('later');
     await settle(probe);
@@ -138,12 +151,10 @@ describe('TransportTargetController: which element is the target', () => {
     const refusal = Promise.reject(new SyntaxError('not a valid custom element name'));
     const then = vi.spyOn(refusal, 'then');
     // Not a spy: one calls `then` on the promise it returns.
-    const { whenDefined } = customElements;
     customElements.whenDefined = () => refusal;
     document.body.insertAdjacentHTML('beforeend', '<font-face id="face"></font-face>');
     const { probe } = addProbe('face');
     await settle(probe);
-    customElements.whenDefined = whenDefined;
     expect(then).toHaveBeenCalledTimes(1);
     await expect(then.mock.results[0].value).resolves.toBeUndefined();
   });
@@ -163,7 +174,6 @@ describe('TransportTargetController: which element is the target', () => {
     await settle(probe);
     addTarget('ed', 120);
     await settle(probe);
-    vi.unstubAllGlobals();
     expect(report.mock.calls).toEqual([[error]]);
     expect(input(probe).value).toBe('120');
   });

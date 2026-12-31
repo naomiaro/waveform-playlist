@@ -229,7 +229,7 @@ import type {
   DawTimeFormatChangeDetail,
   LoadFilesResult,
 } from '../events';
-import { reportThrown } from '../utils/listeners';
+import { callListeners, reportThrown } from '../utils/listeners';
 import {
   DEFAULT_TIME_DISPLAY_FORMAT,
   isTimeDisplayFormat,
@@ -2303,7 +2303,7 @@ export class DawEditorElement
   // --- The panel (interactions/clip-controls-host.ts) ---
   private _clipControlListeners = new Set<() => void>();
   private _notifyClipControls(): void {
-    for (const listener of [...this._clipControlListeners]) listener();
+    callListeners(this._clipControlListeners);
   }
   /** @internal */
   _subscribeClipControls(listener: () => void): () => void {
