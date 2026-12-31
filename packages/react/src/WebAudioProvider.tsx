@@ -316,7 +316,8 @@ export interface WebAudioProviderProps {
    *  new function identity builds nothing. */
   onAdapterError?: (error: Error) => void;
   /** The sample rate to draw with until the first adapter exists; from then on
-   *  the provider uses the rate of the adapter's `AudioContext`. Pre-computed
+   *  the provider uses the rate of the adapter's `AudioContext`. Without it, the
+   *  rate of the audio the tracks hold is assumed, else 48000. Pre-computed
    *  peaks (.dat files) are drawn at once when it matches their rate; peaks at
    *  another rate are drawn scaled to fill the clip. To ask the Tone.js engine
    *  for a rate, pass `sampleRate` to `useToneAdapter`. */

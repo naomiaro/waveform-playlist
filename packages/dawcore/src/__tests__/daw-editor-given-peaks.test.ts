@@ -117,12 +117,27 @@ function heldWorker(editor: Editor) {
   return jobs;
 }
 
+interface MountOptions {
+  sampleRate?: number;
+  regeneratePeaks?: boolean;
+  samplesPerPixel?: number;
+  /** `null`: none is set. */
+  adapter?: null;
+}
+
 /** An editor that plays one track of these clips, its worker held. */
 async function mountClips(
   clips: AudioClip[],
-  { sampleRate = VIEW_RATE, regeneratePeaks = false, samplesPerPixel = 1024 } = {}
+  {
+    sampleRate = VIEW_RATE,
+    regeneratePeaks = false,
+    samplesPerPixel = 1024,
+    adapter,
+  }: MountOptions = {}
 ) {
-  const editor: Editor = await mountEditor({ adapter: makeFakeAdapter({ sampleRate }).adapter });
+  const editor: Editor = await mountEditor({
+    adapter: adapter === null ? null : makeFakeAdapter({ sampleRate }).adapter,
+  });
   editor.samplesPerPixel = samplesPerPixel;
   const jobs = heldWorker(editor);
   editor.regeneratePeaks = regeneratePeaks;
@@ -710,6 +725,337 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     jobs[0].finish();
     await settled(editor);
     expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  // As in the React editor (`useArrangementView`): the rate before an adapter is
+  // an assumed one, and a job started for it can be for nothing.
+  it.each([
+    { given: 44100, audio: 48000, sampleRate: 48000, jobsAfter: 1 },
+    { given: 44100, audio: 48000, sampleRate: 44100, jobsAfter: 0 },
+    { given: 48000, audio: 44100, sampleRate: 48000, jobsAfter: 0 },
+    { given: 48000, audio: 44100, sampleRate: 44100, jobsAfter: 1 },
+  ])(
+    'on, with no adapter: peaks at $given of audio at $audio are drawn, and an adapter at $sampleRate decides',
+    async ({ given, audio, sampleRate, jobsAfter }) => {
+      quiet();
+      const clip = both({ rate: given, scale: 64 }, makeAudioBuffer(2, audio));
+      const { editor, jobs } = await mountClips([clip], { adapter: null, regeneratePeaks: true });
+      expectFull(editor, clip.id);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(jobs).toHaveLength(0);
+
+      editor.adapter = makeFakeAdapter({ sampleRate }).adapter;
+      await settled(editor);
+      expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(jobs).toHaveLength(jobsAfter);
+    }
+  );
+
+  it('on, with no adapter: a zoom finer than the given ones reach at any rate is generated', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 256 });
+    const { editor, jobs } = await mountClips([clip], {
+      adapter: null,
+      regeneratePeaks: true,
+      samplesPerPixel: 128,
+    });
+    expectBlank(editor, clip.id);
+    expect(jobs).toHaveLength(1);
+    jobs[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  // The scaled ones are cut for the assumed rate, as in the React editor.
+  it.each([
+    { samplesPerPixel: 255, jobsNow: 1, isBlank: true },
+    { samplesPerPixel: 256, jobsNow: 0, isBlank: true },
+    { samplesPerPixel: 278, jobsNow: 0, isBlank: true },
+    { samplesPerPixel: 279, jobsNow: 0, isBlank: false },
+  ])(
+    'on, with no adapter, 44100 Hz peaks of 256 at zoom $samplesPerPixel: $jobsNow job(s), blank $isBlank',
+    async ({ samplesPerPixel, jobsNow, isBlank }) => {
+      quiet();
+      const clip = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([clip], {
+        adapter: null,
+        regeneratePeaks: true,
+        samplesPerPixel,
+      });
+      expect(jobs).toHaveLength(jobsNow);
+      if (isBlank) expectBlank(editor, clip.id);
+      else expectFull(editor, clip.id);
+
+      editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+      await settled(editor);
+      if (samplesPerPixel >= 256) expectFull(editor, clip.id);
+      expect(jobs).toHaveLength(jobsNow);
+    }
+  );
+
+  // As React's `givenPeaksZoom.test.tsx`, "the rate assumed before an adapter".
+  it('audio and peaks at 44100 Hz are drawn with no adapter, and one at 48000 Hz decides', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 256 }, makeAudioBuffer(2, 44100));
+    const { editor } = await mountClips([clip], { adapter: null, samplesPerPixel: 256 });
+    expect(editor.sampleRate).toBe(44100);
+    expectFull(editor, clip.id);
+    editor.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter;
+    await settled(editor);
+    expect(editor.sampleRate).toBe(48000);
+    expectBlank(editor, clip.id);
+  });
+
+  it('on, moved in the page before the worker is done: the next adapter asks again', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    expect(jobs).toHaveLength(1);
+    editor.remove();
+    const again = heldWorker(editor); // the move ended the first one
+    document.body.appendChild(editor);
+    await settled(editor);
+    expect(editor.adapter).toBeNull();
+    expectFull(editor, clip.id);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    expect(again).toHaveLength(0);
+
+    editor.adapter = makeFakeAdapter().adapter;
+    await settled(editor);
+    expect(again).toHaveLength(1);
+    again[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  // `parent.append(editor); editor.adapter = next;`: nothing is drawn between the two.
+  it.each([
+    { samplesPerPixel: 1024, order: 'after' },
+    { samplesPerPixel: 256, order: 'after' },
+    { samplesPerPixel: 1024, order: 'before' },
+    { samplesPerPixel: 256, order: 'before' },
+  ])(
+    'on, moved in one task, the adapter set $order the insert, zoom $samplesPerPixel: the next worker is asked',
+    async ({ samplesPerPixel, order }) => {
+      quiet();
+      const clip = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true, samplesPerPixel });
+      expect(jobs).toHaveLength(1);
+      editor.remove();
+      const again = heldWorker(editor);
+      const { adapter } = makeFakeAdapter();
+      if (order === 'before') editor.adapter = adapter;
+      document.body.appendChild(editor);
+      if (order === 'after') editor.adapter = adapter;
+      await settled(editor);
+      expect(editor.adapter).toBe(adapter);
+      if (samplesPerPixel === 256) expectBlank(editor, clip.id);
+      else expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+      expect(again).toHaveLength(1);
+      again[0].finish();
+      await settled(editor);
+      expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+    }
+  );
+
+  it('on, moved in one task to an adapter at the rate of its peaks: they stay, with no job', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 256 });
+    const { editor } = await mountClips([clip], { regeneratePeaks: true, samplesPerPixel: 256 });
+    expectBlank(editor, clip.id);
+    editor.remove();
+    const again = heldWorker(editor);
+    document.body.appendChild(editor);
+    editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+    await settled(editor);
+    expectFull(editor, clip.id);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    expect(again).toHaveLength(0);
+  });
+
+  it('on, an answer that lands as the editor is moved is cancelled with its worker', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 64 });
+    const { editor, jobs } = await mountClips([clip], { regeneratePeaks: true });
+    jobs[0].finish();
+    editor.remove(); // before the pipeline hears of it
+    const again = heldWorker(editor);
+    document.body.appendChild(editor);
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+    // The same peaks at each zoom, until an adapter comes.
+    editor.samplesPerPixel = 512;
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBeLessThan(START);
+
+    editor.adapter = makeFakeAdapter().adapter;
+    await settled(editor);
+    expect(again).toHaveLength(1);
+    again[0].finish();
+    await settled(editor);
+    expect(firstPeak(editor, clip.id)).toBe(GENERATED);
+  });
+
+  it.each(['trim', 'split'])(
+    'on, with no adapter: a %s while a finer zoom is made, back at a zoom without a job, joins it',
+    async (edit) => {
+      quiet();
+      const clip = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([clip], {
+        adapter: null,
+        regeneratePeaks: true,
+        samplesPerPixel: 128,
+      });
+      expect(jobs).toHaveLength(1);
+      editor.samplesPerPixel = 1024;
+      await settled(editor);
+      if (edit === 'trim') editor.arrangement.trimClip(clip.id, 'left', 0.25);
+      else editor.arrangement.splitClip(clip.id, 1);
+      await settled(editor);
+      const ids = editor.arrangement.getTracks()[0].clips.map((c: AudioClip) => c.id);
+      expect(ids).toHaveLength(edit === 'trim' ? 1 : 2);
+      jobs[0].finish();
+      await settled(editor);
+      for (const id of ids) expect(firstPeak(editor, id)).toBe(GENERATED);
+      expect(jobs).toHaveLength(1);
+    }
+  );
+
+  // The maintainer's rule (2026-12-30) is for a buffer with no generated peaks: once
+  // another clip has had them made, there is nothing to wait for. As in the React editor.
+  describe.each([1024, 256])('on, with no adapter, a buffer two clips share, zoom %i', (zoom) => {
+    const options = { adapter: null, regeneratePeaks: true, samplesPerPixel: zoom } as const;
+    const pair = () => {
+      const audio = makeAudioBuffer(2, VIEW_RATE, 1, LEVEL);
+      const given = both({ rate: 44100, scale: 256 }, audio);
+      return { given, without: createClipFromSeconds({ audioBuffer: audio, start: 3 }) };
+    };
+    const expectWaiting = (editor: Editor, id: string) => {
+      if (zoom === 256) expectBlank(editor, id);
+      else expect(firstPeak(editor, id)).toBeLessThan(START);
+    };
+    const expectBothGenerated = (editor: Editor, ...clips: AudioClip[]) => {
+      for (const { id } of clips) {
+        expectFull(editor, id);
+        expect(firstPeak(editor, id)).toBe(GENERATED);
+      }
+    };
+
+    it.each(['given first', 'given last'])('one arrangement, %s', async (order) => {
+      quiet();
+      const { given, without } = pair();
+      const clips = order === 'given first' ? [given, without] : [without, given];
+      const { editor, jobs } = await mountClips(clips, options);
+      expect(jobs).toHaveLength(1);
+      expectWaiting(editor, given.id);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip without peaks is added later', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([given], options);
+      expect(jobs).toHaveLength(0);
+      expectWaiting(editor, given.id);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [without] }));
+      await settled(editor);
+      expect(jobs).toHaveLength(1);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip with peaks is added later, when the job is done', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([without], options);
+      jobs[0].finish();
+      await settled(editor);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [given] }));
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip that asked is gone when the job is done', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([given], options);
+      const track = createTrack({ name: 'b', clips: [without] });
+      editor.arrangement.addTrack(track);
+      await settled(editor);
+      expect(jobs).toHaveLength(1);
+      editor.arrangement.removeTrack(track.id);
+      await settled(editor);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given);
+    });
+
+    it('a preview from before a move goes when they are there', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor } = await mountClips([given], { ...options, adapter: undefined });
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(true);
+      editor.remove();
+      const again = heldWorker(editor);
+      document.body.appendChild(editor);
+      await settled(editor);
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(true);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [without] }));
+      await settled(editor);
+      again[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(false);
+    });
+
+    it('a clip of another buffer keeps waiting', async () => {
+      quiet();
+      const { given, without } = pair();
+      const other = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([given, without], options);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [other] }));
+      await settled(editor);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expectWaiting(editor, other.id);
+      expect(jobs).toHaveLength(1);
+    });
+  });
+
+  it('on: the first peaks of a buffer are cut once for its other clips, and for no other buffer', async () => {
+    quiet();
+    const audio = makeAudioBuffer(2, VIEW_RATE, 1, LEVEL);
+    const slices = Array.from({ length: 8 }, (_, i) =>
+      createClipFromSeconds({ audioBuffer: audio, start: 3 + i, duration: 0.5 })
+    );
+    const given = both({ rate: 44100, scale: 256 }, audio);
+    const other = createClipFromSeconds({
+      audioBuffer: makeAudioBuffer(2),
+      waveformData: peaks({ rate: 44100 }),
+      start: 20,
+    });
+    const { editor, jobs } = await mountClips([given, other], {
+      adapter: null,
+      regeneratePeaks: true,
+    });
+    editor.arrangement.addTrack(createTrack({ name: 'b', clips: slices }));
+    await settled(editor);
+    const cut = vi.spyOn(editor._peakPipeline, 'reextractPeaks');
+    jobs[0].finish();
+    await settled(editor);
+    const ids = cut.mock.calls.flatMap(([sources]) => [
+      ...(sources as Map<string, unknown>).keys(),
+    ]);
+    expect(ids.filter((id) => id === given.id)).toHaveLength(1);
+    expect(ids).not.toContain(other.id);
+    expect(firstPeak(editor, given.id)).toBe(GENERATED);
   });
 
   it('two clips of one buffer: each is drawn from its own, the job runs once', async () => {
@@ -1356,6 +1702,50 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     expect(row).toMatchObject({ length: 2400, lineSamplesPerPixel: 2 });
   });
 
+  it('an adapter, an edit and a move in one task: the preview is cut for the rate after it', async () => {
+    quiet();
+    const { editor, id, audioArrives } = await mountLoading({ waveformData: peaks() });
+    await audioArrives();
+    editor.regeneratePeaks = true;
+    editor.remove();
+    document.body.appendChild(editor);
+    await settled(editor);
+    const { width } = drawn(editor, id);
+    editor.adapter = makeFakeAdapter({ sampleRate: 44100 }).adapter;
+    heldWorker(editor);
+    editor.arrangement.trimClip(id, 'left', 0.25);
+    editor.arrangement.undo();
+    editor.remove();
+    document.body.appendChild(editor);
+    await settled(editor);
+    expect(editor.adapter).toBeNull();
+    expect(drawn(editor, id).width).toBe(width);
+    expectFull(editor, id);
+  });
+
+  it.each([1024, 256])(
+    'regenerate-peaks, a peaks-src at another rate, moved and given its adapter in one task at zoom %i: the next worker is asked',
+    async (samplesPerPixel) => {
+      quiet();
+      const { editor, id, jobs, audioArrives, peaksArrive } = await mountLoading(
+        { file: peaks({ rate: 44100 }) },
+        { regeneratePeaks: true, samplesPerPixel }
+      );
+      await peaksArrive();
+      await audioArrives();
+      expect(jobs).toHaveLength(1);
+      editor.remove();
+      const again = heldWorker(editor);
+      document.body.appendChild(editor);
+      editor.adapter = makeFakeAdapter().adapter;
+      await settled(editor);
+      expect(again).toHaveLength(1);
+      again[0].finish();
+      await settled(editor);
+      expect(firstPeak(editor, id)).toBe(GENERATED);
+    }
+  );
+
   it.each([48000, 44100])('own peaks at %i Hz are drawn before and after', async (rate) => {
     quiet();
     const { editor, id, audioArrives } = await mountLoading({ waveformData: peaks({ rate }) });
@@ -1799,7 +2189,8 @@ describe('<daw-editor>: a peaks file still awaited (#1262)', () => {
         expect(asked).toBe(1); // its rate is not known without an adapter
       }
       if (!editor.adapter) editor.adapter = adapter();
-      editor._peakPipeline._worker = worker;
+      // A new one, as the pipeline makes after a disconnect: its jobs go on the same list.
+      editor._peakPipeline._worker = { ...worker };
       await rest();
     };
     const holdDecode = (src: string) => decoded.holdDecode(src);

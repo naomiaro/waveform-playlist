@@ -150,7 +150,8 @@ interface WebAudioProviderProps {
    *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
    *  by the provider. A throw from it is logged. Read when called. */
   onAdapterError?: (error: Error) => void;
-  /** The rate the view uses until the first adapter exists (default 48000):
+  /** The rate the view uses until the first adapter exists (default: that of the audio
+   *  the tracks hold, else 48000; core's assumedSampleRate):
    *  pre-computed peaks are drawn at once when it matches their rate, and
    *  placeholders are drawn at it; without it no placeholder is drawn until an
    *  adapter has been built. Afterwards the provider uses the rate of the
@@ -795,7 +796,8 @@ interface PlaybackRefsContextValue {
 ```typescript
 /**
  * What the provider was configured with that a view also reads (#768, #689).
- * Changes on a prop change (and once when the real sample rate is known),
+ * Changes on a prop change (and once when the real sample rate is known; until
+ * then the assumed one follows the audio in the tracks),
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,
@@ -850,8 +852,8 @@ interface ZoomContextValue {
 ```typescript
 /**
  * Where times and beats are drawn, under either provider: even time, or even bars
- * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a
- * tempo change. Pass it whole as the `axis` of a part, a modifier or a hook.
+ * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom, on a tempo
+ * change and when the sample rate changes. Pass it whole as the `axis` of a part, a modifier or a hook.
  */
 function useTimelineAxis(): TimelineAxis; // core's, under "The timeline axis"
 ```
@@ -6800,7 +6802,12 @@ function isPositiveFinite(value: unknown): value is number;
 // elements, useRecording, WaveformViewInfoContext's fallback, webaudio-peaks).
 const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS: readonly number[]; // [256, 512, 1024, 2048, 4096, 8192], frozen
-const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own
+const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own, without audio to go by
+/**
+ * The rate both editors assume while they have no adapter: that of the first loaded clip with an
+ * audioBuffer, else DEFAULT_SAMPLE_RATE.
+ */
+function assumedSampleRate(tracks: readonly Pick<ArrangementTrack, 'clips'>[]): number;
 
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).
