@@ -189,6 +189,22 @@ describe.each<[string, Setup]>([
     expect(order()).toEqual(['b', 'c', 'a']);
   });
 
+  it.each([
+    ['dropped', false, ['c', 'a', 'b']],
+    ['cancelled', true, ['a', 'c', 'b']],
+  ])('nothing of a drag is left once it is %s', async (_end, canceled, after) => {
+    const { arrangement, order, drag, stop } = await mount(setup);
+    await drag('a');
+    await stop(canceled);
+    await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+    await drag('b');
+    // The first drag's watch would find another order than its own.
+    await act(async () => arrangement.setTrackVolume('b', 0.5));
+    expect(manager.dragOperation.status.dragging).toBe(true);
+    await stop();
+    expect(order()).toEqual(after);
+  });
+
   it.each<[string, (arrangement: ReturnType<typeof testArrangement>) => void, string[]]>([
     ['another order', (arrangement) => arrangement.reorderTrack('c', 0), ['c', 'a', 'b']],
     ['the dragged track removed', (arrangement) => arrangement.removeTrack('a'), ['b', 'c']],
