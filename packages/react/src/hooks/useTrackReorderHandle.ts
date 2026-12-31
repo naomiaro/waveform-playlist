@@ -80,9 +80,9 @@ export function useTrackReorderHandle(): TrackReorderHandle {
   });
   const { isDragSource, draggable: item } = draggable;
   // The slot and the grip reach dnd-kit only under a DragDropProvider: with
-  // none (the grip's buttons
-  // still move the track), they would register with dnd-kit's default
-  // manager and get its keyboard instructions and `aria-pressed` (#1112).
+  // none (the grip's buttons still move the track), they would register with
+  // dnd-kit's default manager and get its keyboard instructions and
+  // `aria-pressed` (#1112).
   const gate = useProviderGatedDragRefs();
   const ref = gate(draggable.ref);
   const handleRef = gate(draggable.handleRef);
