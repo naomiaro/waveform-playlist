@@ -112,6 +112,37 @@ function atCurrentScale(
   return cachedCut(host, clipId, job.source, job);
 }
 
+/** The buffers whose generated peaks have reached their other clips, by host. */
+const spread = new WeakMap<ClipPeakSyncHost, WeakSet<AudioBuffer>>();
+
+/**
+ * Cut the other clips of a buffer again when its first generated peaks are there.
+ * A clip whose given peaks are at another rate asks for none while there is no
+ * adapter, and gets those another clip of its buffer asked for, as in the React
+ * editor. A clip that needs the worker has a generation of its own to land, or
+ * waits for its peaks file. Once per buffer: later cuts find the peaks there.
+ */
+function spreadGenerated(host: ClipPeakSyncHost, audio: AudioBuffer): void {
+  let done = spread.get(host);
+  if (!done) spread.set(host, (done = new WeakSet()));
+  if (done.has(audio)) return;
+  done.add(audio);
+  const peaks = new Map(host._peaksData);
+  const cutAgain: ClipId[] = [];
+  for (const [clipId, source] of host._clipSources) {
+    const slice = host._clipOffsets.get(clipId);
+    if (audioOf(source) !== audio || !slice) continue;
+    if (host._peakPipeline.needsWorker(source, host.renderSamplesPerPixel)) continue;
+    const cut = cachedCut(host, clipId, source, slice);
+    if (!cut) continue;
+    peaks.set(clipId, cut);
+    cutAgain.push(clipId);
+  }
+  if (cutAgain.length === 0) return;
+  host._peaksData = peaks;
+  for (const clipId of cutAgain) host._clipPeaksReady?.(clipId);
+}
+
 /** Forget the part so the next sync tries again. A clip that has peaks to draw
  *  asks for another try anyway, and needs the part to cut them on a zoom. */
 function forgetPart(host: ClipPeakSyncHost, clipId: ClipId): void {
@@ -312,6 +343,7 @@ export function syncPeaksForChangedClips(
         )
         .then(
           (peakData) => {
+            if (audio) spreadGenerated(host, audio);
             if (!isCurrent()) return;
             const peaks = atCurrentScale(host, clip.id, job, {
               peaks: peakData,

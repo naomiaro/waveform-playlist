@@ -891,6 +891,143 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     }
   );
 
+  // The maintainer's rule (2026-12-30) is for a buffer with no generated peaks: once
+  // another clip has had them made, there is nothing to wait for. As in the React editor.
+  describe.each([1024, 256])('on, with no adapter, a buffer two clips share, zoom %i', (zoom) => {
+    const options = { adapter: null, regeneratePeaks: true, samplesPerPixel: zoom } as const;
+    const pair = () => {
+      const audio = makeAudioBuffer(2, VIEW_RATE, 1, LEVEL);
+      const given = both({ rate: 44100, scale: 256 }, audio);
+      return { given, without: createClipFromSeconds({ audioBuffer: audio, start: 3 }) };
+    };
+    const expectWaiting = (editor: Editor, id: string) => {
+      if (zoom === 256) expectBlank(editor, id);
+      else expect(firstPeak(editor, id)).toBeLessThan(START);
+    };
+    const expectBothGenerated = (editor: Editor, ...clips: AudioClip[]) => {
+      for (const { id } of clips) {
+        expectFull(editor, id);
+        expect(firstPeak(editor, id)).toBe(GENERATED);
+      }
+    };
+
+    it.each(['given first', 'given last'])('one arrangement, %s', async (order) => {
+      quiet();
+      const { given, without } = pair();
+      const clips = order === 'given first' ? [given, without] : [without, given];
+      const { editor, jobs } = await mountClips(clips, options);
+      expect(jobs).toHaveLength(1);
+      expectWaiting(editor, given.id);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip without peaks is added later', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([given], options);
+      expect(jobs).toHaveLength(0);
+      expectWaiting(editor, given.id);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [without] }));
+      await settled(editor);
+      expect(jobs).toHaveLength(1);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip with peaks is added later, when the job is done', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([without], options);
+      jobs[0].finish();
+      await settled(editor);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [given] }));
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(jobs).toHaveLength(1);
+    });
+
+    it('the clip that asked is gone when the job is done', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor, jobs } = await mountClips([given], options);
+      const track = createTrack({ name: 'b', clips: [without] });
+      editor.arrangement.addTrack(track);
+      await settled(editor);
+      expect(jobs).toHaveLength(1);
+      editor.arrangement.removeTrack(track.id);
+      await settled(editor);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given);
+    });
+
+    it('a preview from before a move goes when they are there', async () => {
+      quiet();
+      const { given, without } = pair();
+      const { editor } = await mountClips([given], { ...options, adapter: undefined });
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(true);
+      editor.remove();
+      const again = heldWorker(editor);
+      document.body.appendChild(editor);
+      await settled(editor);
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(true);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [without] }));
+      await settled(editor);
+      again[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expect(editor._peaksFiles.hasPreview(given.id)).toBe(false);
+    });
+
+    it('a clip of another buffer keeps waiting', async () => {
+      quiet();
+      const { given, without } = pair();
+      const other = both({ rate: 44100, scale: 256 });
+      const { editor, jobs } = await mountClips([given, without], options);
+      editor.arrangement.addTrack(createTrack({ name: 'b', clips: [other] }));
+      await settled(editor);
+      jobs[0].finish();
+      await settled(editor);
+      expectBothGenerated(editor, given, without);
+      expectWaiting(editor, other.id);
+      expect(jobs).toHaveLength(1);
+    });
+  });
+
+  it('on: the first peaks of a buffer are cut once for its other clips, and for no other buffer', async () => {
+    quiet();
+    const audio = makeAudioBuffer(2, VIEW_RATE, 1, LEVEL);
+    const slices = Array.from({ length: 8 }, (_, i) =>
+      createClipFromSeconds({ audioBuffer: audio, start: 3 + i, duration: 0.5 })
+    );
+    const given = both({ rate: 44100, scale: 256 }, audio);
+    const other = createClipFromSeconds({
+      audioBuffer: makeAudioBuffer(2),
+      waveformData: peaks({ rate: 44100 }),
+      start: 20,
+    });
+    const { editor, jobs } = await mountClips([given, other], {
+      adapter: null,
+      regeneratePeaks: true,
+    });
+    editor.arrangement.addTrack(createTrack({ name: 'b', clips: slices }));
+    await settled(editor);
+    const cut = vi.spyOn(editor._peakPipeline, 'reextractPeaks');
+    jobs[0].finish();
+    await settled(editor);
+    const ids = cut.mock.calls.flatMap(([sources]) => [
+      ...(sources as Map<string, unknown>).keys(),
+    ]);
+    expect(ids.filter((id) => id === given.id)).toHaveLength(1);
+    expect(ids).not.toContain(other.id);
+    expect(firstPeak(editor, given.id)).toBe(GENERATED);
+  });
+
   it('two clips of one buffer: each is drawn from its own, the job runs once', async () => {
     quiet();
     const audio = makeAudioBuffer(2);

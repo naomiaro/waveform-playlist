@@ -897,7 +897,7 @@ With `regenerate-peaks` on, peaks generated from the audio replace a clip's pre-
 | At a zoom they reach at their own rate, and not at the assumed one            | generated peaks, once they are ready | blank until the adapter is set (44100 Hz peaks of 256 samples, 48000 assumed: zooms 256 to 278) |
 | At a finer zoom                                                               | generated peaks, once they are ready | the same                                                                                        |
 
-A clip without pre-computed peaks is drawn from its audio with or without an adapter, as before.
+A clip without pre-computed peaks is drawn from its audio with or without an adapter, as before. Once peaks are generated for it, the other clips of the same audio are drawn from them too, without waiting for the adapter.
 
 **Find:** an editor with `regenerate-peaks` that gets its `adapter` after its clips, or never, also one moved in the page (the move lets go of its adapter):
 
