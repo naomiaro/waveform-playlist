@@ -25,7 +25,7 @@ const isSameFade = (a: Fade | undefined, b: Fade | undefined): boolean => {
 };
 
 /**
- * Whether two clips are heard as one: the same audio at the same place, gain
+ * Whether two audio clips are heard as one: the same audio at the same place, gain
  * and fades. A source that plays the one plays the other, so an edit that
  * leaves a clip like this has nothing to start again. The ids, and what is only
  * drawn, do not count. Times are compared on the clip-time grid.

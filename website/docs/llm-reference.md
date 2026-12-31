@@ -231,8 +231,8 @@ function clipFadeLengths(
   fadeIn: Fade | null | undefined,
   fadeOut: Fade | null | undefined
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
-// An edit of a track that plays, for a player with a source per clip: whether two clips are heard as
-// one (audio, place, gain, fades), so that nothing of the clip is started again, and the context
+// An edit of a track that plays, for a player with a source per clip: whether two audio clips are heard
+// as one (audio, place, gain, fades), so that nothing of the clip is started again, and the context
 // time a little ahead at which to stop() the old sources of the others and start() the new ones.
 interface ClipSound {
   readonly audioBuffer?: AudioBuffer;
