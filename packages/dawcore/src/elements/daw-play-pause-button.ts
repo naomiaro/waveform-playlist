@@ -66,13 +66,8 @@ export class DawPlayPauseButtonElement extends DawTransportButton {
   }
 
   private _onClick() {
-    const target = this.target;
-    if (!target) {
-      console.warn(
-        '[dawcore] <daw-play-pause-button> has no target. Check <daw-transport for="..."> references a valid <daw-editor> id.'
-      );
-      return;
-    }
+    const target = this._requireTarget();
+    if (!target) return;
     // The target's own getters decide where it has them (a press does what
     // the target is ready for); a duck-typed target without them is read from
     // its events.
