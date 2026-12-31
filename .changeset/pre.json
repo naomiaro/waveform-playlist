@@ -21,6 +21,7 @@
     "website": "0.0.0"
   },
   "changesets": [
-    "prerelease-peer-ranges"
+    "prerelease-peer-ranges",
+    "spectrogram-worker-early-supersede"
   ]
 }
