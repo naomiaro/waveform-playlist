@@ -1,23 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { driveFrames, type HandDrivenFrames } from './helpers/frames';
 import { AnimationController } from '../controllers/animation-controller';
 
 describe('AnimationController', () => {
-  let rafCallbacks: Array<(time: number) => void>;
+  let frames: HandDrivenFrames;
 
   beforeEach(() => {
-    rafCallbacks = [];
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((cb: (time: number) => void) => {
-        rafCallbacks.push(cb);
-        return rafCallbacks.length;
-      })
-    );
-    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    frames = driveFrames();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('calls callback on each animation frame', () => {
@@ -26,9 +19,9 @@ describe('AnimationController', () => {
     const controller = new AnimationController(host);
 
     controller.start(callback);
-    expect(rafCallbacks.length).toBe(1);
+    expect(frames.pending).toHaveLength(1);
 
-    rafCallbacks[0](16);
+    frames.step(16);
     expect(callback).toHaveBeenCalledTimes(1);
   });
 
@@ -39,7 +32,7 @@ describe('AnimationController', () => {
 
     controller.start(callback);
     controller.stop();
-    expect(cancelAnimationFrame).toHaveBeenCalled();
+    expect(frames.pending).toHaveLength(0);
   });
 
   it.each(['stopped', 'started again'])(
@@ -52,11 +45,11 @@ describe('AnimationController', () => {
         controller.stop();
         if (what === 'started again') controller.start(second);
       });
-      rafCallbacks[0](16);
+      frames.step(16);
 
-      // The frame that ran, and the new loop's own.
-      expect(rafCallbacks).toHaveLength(what === 'stopped' ? 1 : 2);
-      rafCallbacks[1]?.(32);
+      // The new loop's own frame only.
+      expect(frames.pending).toHaveLength(what === 'stopped' ? 0 : 1);
+      frames.step(32);
       expect(second).toHaveBeenCalledTimes(what === 'stopped' ? 0 : 1);
     }
   );
@@ -68,6 +61,6 @@ describe('AnimationController', () => {
 
     controller.start(callback);
     controller.hostDisconnected();
-    expect(cancelAnimationFrame).toHaveBeenCalled();
+    expect(frames.pending).toHaveLength(0);
   });
 });

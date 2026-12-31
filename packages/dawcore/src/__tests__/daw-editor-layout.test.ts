@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { nextFrame } from './helpers/frames';
 import type { DawRulerElement } from '../elements/daw-ruler';
 import { DEFAULT_TIMESCALE_HEIGHT } from '@waveform-playlist/core';
 
@@ -88,8 +89,6 @@ async function makeEditor(trackCount: number, attrs: Record<string, string> = {}
   await editor.updateComplete;
   return editor;
 }
-
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 describe('<daw-editor> frozen-panes layout', () => {
   it('renders the ruler in the header band, not inside the timeline', async () => {

@@ -8,7 +8,6 @@ import { customElement } from 'lit/decorators.js';
 import { DawTransportButton } from './daw-transport-button';
 import { themeVar } from '../styles/theme';
 import { TransportStateController } from '../controllers/transport-state-controller';
-import { warnNoTargetOnce } from '../utils/transport-capability';
 
 /**
  * Records a take on the target. A toggle (`aria-pressed`): its name stays
@@ -93,12 +92,8 @@ export class DawRecordButtonElement extends DawTransportButton {
   }
 
   private _onClick() {
-    const target = this.target;
-    // Stale-render race guard: the target can vanish between render and click.
-    if (!target) {
-      warnNoTargetOnce(this);
-      return;
-    }
+    const target = this._requireTarget();
+    if (!target) return;
     target.startRecording(target.recordingStream);
   }
 }

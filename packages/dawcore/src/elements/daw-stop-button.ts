@@ -31,13 +31,8 @@ export class DawStopButtonElement extends DawTransportButton {
   }
 
   private _onClick() {
-    const target = this.target;
-    if (!target) {
-      console.warn(
-        '[dawcore] <daw-stop-button> has no target. Check <daw-transport for="..."> references a valid <daw-editor> id.'
-      );
-      return;
-    }
+    const target = this._requireTarget();
+    if (!target) return;
     // The editor's stop() ends a running take too (#1294).
     try {
       target.stop();

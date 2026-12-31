@@ -39,6 +39,7 @@ import {
 } from './track-control-strings';
 import { setCustomState } from '../interactions/element-links';
 import { warnOnce } from '../utils/transport-capability';
+import { watchTree } from '../utils/tree-watch';
 
 /** The parts of a `<daw-track>` a control reads (a type only: no import of the element). */
 interface TrackElementLike extends HTMLElement {
@@ -61,44 +62,6 @@ interface Link {
   host: TrackControlHost | null;
   /** The `<daw-track>`, when there is one. */
   trackEl: TrackElementLike | null;
-}
-
-// --- One MutationObserver per tree, for the elements that link by `for` ---
-
-interface RootWatch {
-  observer: MutationObserver;
-  elements: Set<TrackLinkedElement>;
-}
-const rootWatches = new WeakMap<Node, RootWatch>();
-
-function watchRoot(root: Node, el: TrackLinkedElement): void {
-  let watch = rootWatches.get(root);
-  if (!watch) {
-    const elements = new Set<TrackLinkedElement>();
-    const observer = new MutationObserver((records) => {
-      for (const element of [...elements]) element._relink(records);
-    });
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['id'],
-      // A rename and a removal in one task: the records still show the rename.
-      attributeOldValue: true,
-    });
-    watch = { observer, elements };
-    rootWatches.set(root, watch);
-  }
-  watch.elements.add(el);
-}
-
-function unwatchRoot(root: Node, el: TrackLinkedElement): void {
-  const watch = rootWatches.get(root);
-  if (!watch) return;
-  watch.elements.delete(el);
-  if (watch.elements.size > 0) return;
-  watch.observer.disconnect();
-  rootWatches.delete(root);
 }
 
 /** How a warning names an editor: its id, `<daw-editor>` without one, `no editor` for null. */
@@ -127,6 +90,7 @@ export abstract class TrackLinkedElement extends LitElement {
   /** Ends the waits of the current connection (`whenDefined`). */
   private _connection = new AbortController();
   private _watchedRoot: Node | null = null;
+  private _unwatchRoot: (() => void) | null = null;
   /**
    * The track and editor `for` last found. While no element with that id is
    * in the tree (an Undo of removeTrack() brings a track back with no
@@ -391,9 +355,9 @@ export abstract class TrackLinkedElement extends LitElement {
 
   private _setWatchedRoot(root: Node | null): void {
     if (root === this._watchedRoot) return;
-    if (this._watchedRoot) unwatchRoot(this._watchedRoot, this);
+    this._unwatchRoot?.();
     this._watchedRoot = root;
-    if (root) watchRoot(root, this);
+    this._unwatchRoot = root ? watchTree(root, (records) => this._relink(records)) : null;
   }
 
   private _setLink(link: Link | null): void {

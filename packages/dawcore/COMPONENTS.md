@@ -705,13 +705,13 @@ Transport elements provide playback controls. They find their target editor via 
 
 ### `<daw-transport>`
 
-Container for transport buttons. Resolves the target `<daw-editor>` via `for` attribute.
+Container for transport controls. `for` names the target, a `<daw-editor>` or a `<daw-player>`, by its DOM id. The target can come later than the controls, be replaced, or get its id later, and `for` can change: the controls show the new target at once. With no target, a press on a control does nothing and warns once.
 
 **Attributes:**
 
-| Attribute | Type   | Description                             |
-| --------- | ------ | --------------------------------------- |
-| `for`     | string | ID of the target `<daw-editor>` element |
+| Attribute | Type   | Description              |
+| --------- | ------ | ------------------------ |
+| `for`     | string | ID of the target element |
 
 ### `<daw-play-pause-button>`
 
