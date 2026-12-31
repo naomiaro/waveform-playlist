@@ -55,7 +55,9 @@ orchestrator.unregisterCanvas(canvasId);
 orchestrator.registerCanvas({ ...registration, canvas: newCanvas, onDrawn: () => old.remove() });
 ```
 
-The orchestrator renders in three tiers (visible viewport first, then a 25% overscan buffer, then the rest during idle time), aborts stale work when the viewport, config, or color map changes, and groups contiguous chunks so non-adjacent regions never trigger one oversized FFT.
+The orchestrator renders in three tiers (what `setViewport` calls visible first, then its buffer range, then the rest during idle time), aborts stale work when the viewport, config, or color map changes, and groups contiguous chunks so non-adjacent regions never trigger one oversized FFT.
+
+`globalPixelOffset` of a registration is where the canvas starts on the timeline. For a clip that can move, make it a getter that gives the place it has now, and call `setViewport` after a move, also with the same range: nothing drawn is drawn again, and a canvas that came on screen while it waited is drawn first.
 
 ## Entry Points
 

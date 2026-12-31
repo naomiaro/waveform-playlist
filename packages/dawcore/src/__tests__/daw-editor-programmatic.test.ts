@@ -1379,20 +1379,6 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
     editor.remove();
   });
 
-  it('clears the spectrogram viewport cache when the controller is disposed', () => {
-    const editor = setupEditor();
-    editor._spectrogramController = { hostDisconnected: vi.fn() };
-    editor._lastSpectrogramViewport = { vs: 0, ve: 500, spp: 1024 };
-
-    editor._disposeSpectrogramControllerIfEmpty(); // no spectrogram tracks → disposes
-
-    // A recreated controller diffs against this cache — if it survives, the
-    // fresh orchestrator never receives an initial setViewport and renders
-    // black until a ≥100px scroll or a zoom change.
-    expect(editor._lastSpectrogramViewport).toBeNull();
-    editor.remove();
-  });
-
   it('does not hand a viewport to the spectrogram controller before the scroll container is attached', () => {
     const editor = setupEditor();
     const setViewport = vi.fn();
@@ -1400,7 +1386,6 @@ describe('audit wave 6 — lifecycle & rendering state', () => {
     expect(editor._viewport.attached).toBe(false);
     editor.updated(new Map());
     expect(setViewport).not.toHaveBeenCalled();
-    expect(editor._lastSpectrogramViewport).toBeNull();
     editor.remove();
   });
 

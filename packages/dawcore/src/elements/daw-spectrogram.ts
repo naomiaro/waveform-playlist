@@ -28,7 +28,7 @@ interface SpectrogramHost extends HTMLElement {
     trackId: TrackId;
     channelIndex: number;
     chunkIndex: number;
-    globalPixelOffset: number;
+    readonly globalPixelOffset: number;
     widthPx: number;
     heightPx: number;
     mono?: boolean;
@@ -257,6 +257,9 @@ export class DawSpectrogramElement extends LitElement {
       return;
     }
 
+    // Where a canvas is on the timeline now: its clip can move, and its picture
+    // lies beside the clip's start while an edge is held.
+    const placeOf = (canvas: HTMLCanvasElement) => this.originX + parseFloat(canvas.style.left);
     this._registeredLayer = top.id;
     for (let i = 0; i * MAX_CANVAS_WIDTH < top.part.length; i++) {
       const canvas = this._canvases.get(`${top.id}-${i}`);
@@ -285,7 +288,9 @@ export class DawSpectrogramElement extends LitElement {
         trackId: this.trackId,
         channelIndex: this.channelIndex,
         chunkIndex: i,
-        globalPixelOffset: this.originX + i * MAX_CANVAS_WIDTH,
+        get globalPixelOffset() {
+          return placeOf(canvas);
+        },
         widthPx: parseFloat(canvas.style.width),
         heightPx: this.waveHeight,
         mono: this.mono,

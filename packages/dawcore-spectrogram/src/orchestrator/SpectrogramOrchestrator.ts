@@ -60,6 +60,9 @@ export interface CanvasRegistration {
    * `globalPixelOffset === clipOriginPx + chunkIndex * MAX_CANVAS_WIDTH` —
    * renderGroup's clip-relative sample math depends on it (#554), and
    * registerCanvas warns when a registration violates it.
+   *
+   * Read each time the chunks are put in the order they are drawn in: for a
+   * clip that can move, a getter that gives the place it has now.
    */
   readonly globalPixelOffset: number;
   readonly widthPx: number;
@@ -133,13 +136,12 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected disposed = false;
   protected renderInFlight = false;
   protected renderQueued = false;
-  // Timeline origin (globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH) of each
-  // channel of a clip, with a live canvas count — used to detect
-  // layout-contract violations. Per channel: while a clip is trimmed, one
-  // channel can have its new canvases before the other. The origin resets once
-  // all canvases of the channel unregister, so a moved clip re-registering at
-  // a new position doesn't false-positive.
-  protected clipOrigins = new Map<string, { originPx: number; canvasCount: number }>();
+  // The registered canvases of each channel of a clip: a new one is held
+  // against the first, to detect layout-contract violations. Per channel: while
+  // a clip is trimmed, one channel can have its new canvases before the other.
+  protected channelCanvases = new Map<string, Set<CanvasEntry>>();
+  // The canvases off screen that the pass under way has still to draw.
+  protected waiting = new Set<CanvasEntry>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
   // current generation. Cleared on every generation bump (setViewport with a
   // real change, setConfig, setColorMap, setTrackSettings, setDevicePixelRatio)
@@ -251,9 +253,11 @@ export class SpectrogramOrchestrator extends EventTarget {
       );
       return;
     }
-    this.canvases.set(reg.canvasId, {
+    const entry: CanvasEntry = {
       canvasId: reg.canvasId,
-      globalPixelOffset: reg.globalPixelOffset,
+      get globalPixelOffset() {
+        return reg.globalPixelOffset;
+      },
       widthPx: reg.widthPx,
       heightPx: reg.heightPx,
       clipId: reg.clipId,
@@ -263,30 +267,29 @@ export class SpectrogramOrchestrator extends EventTarget {
       mono: reg.mono ?? false,
       segments: reg.segments,
       onDrawn: reg.onDrawn,
-    });
-    const originPx = reg.globalPixelOffset - reg.chunkIndex * MAX_CANVAS_WIDTH;
-    const origin = this.clipOrigins.get(originKey(reg));
-    if (!origin) {
-      this.clipOrigins.set(originKey(reg), { originPx, canvasCount: 1 });
-    } else {
-      origin.canvasCount += 1;
-      if (origin.originPx !== originPx) {
-        console.warn(
-          '[dawcore-spectrogram] registerCanvas: ' +
-            reg.canvasId +
-            ' violates the chunk layout contract (chunk ' +
-            reg.chunkIndex +
-            ' at ' +
-            reg.globalPixelOffset +
-            'px implies clip origin ' +
-            originPx +
-            'px, but other canvases imply ' +
-            origin.originPx +
-            'px) — sample math assumes chunkIndex * ' +
-            MAX_CANVAS_WIDTH +
-            'px and this clip will render shifted audio'
-        );
-      }
+    };
+    this.canvases.set(reg.canvasId, entry);
+    const siblings = this.channelCanvases.get(channelKey(reg)) ?? new Set();
+    this.channelCanvases.set(channelKey(reg), siblings);
+    const [sibling = entry] = siblings;
+    siblings.add(entry);
+    const [originPx, siblingOriginPx] = [originOf(entry), originOf(sibling)];
+    if (siblingOriginPx !== originPx) {
+      console.warn(
+        '[dawcore-spectrogram] registerCanvas: ' +
+          reg.canvasId +
+          ' violates the chunk layout contract (chunk ' +
+          reg.chunkIndex +
+          ' at ' +
+          reg.globalPixelOffset +
+          'px implies clip origin ' +
+          originPx +
+          'px, but other canvases imply ' +
+          siblingOriginPx +
+          'px) — sample math assumes chunkIndex * ' +
+          MAX_CANVAS_WIDTH +
+          'px and this clip will render shifted audio'
+      );
     }
     this.pool.registerCanvas(reg.canvasId, reg.canvas);
     if (this.viewport) this.scheduleRender();
@@ -300,14 +303,18 @@ export class SpectrogramOrchestrator extends EventTarget {
       return;
     }
     this.canvases.delete(canvasId);
-    const origin = this.clipOrigins.get(originKey(entry));
-    if (origin) {
-      origin.canvasCount -= 1;
-      if (origin.canvasCount <= 0) this.clipOrigins.delete(originKey(entry));
-    }
+    this.waiting.delete(entry);
+    const siblings = this.channelCanvases.get(channelKey(entry));
+    siblings?.delete(entry);
+    if (siblings?.size === 0) this.channelCanvases.delete(channelKey(entry));
     this.pool.unregisterCanvas(canvasId);
   }
 
+  /**
+   * What is on screen. Drawing begins again when it changed, and also when it
+   * did not but a clip has moved and brought a chunk on screen that waits
+   * behind others: call it after a move too.
+   */
   setViewport(state: ViewportState): void {
     if (this.disposed) return;
     if (
@@ -325,7 +332,9 @@ export class SpectrogramOrchestrator extends EventTarget {
       );
       return;
     }
-    if (this.viewport && viewportsEqual(this.viewport, state)) return;
+    if (this.viewport && viewportsEqual(this.viewport, state)) {
+      if (classifyViewport([...this.waiting], state).viewport.length === 0) return;
+    }
     this.bumpGenerationAndAbortStale();
     this.viewport = state;
     this.scheduleRender();
@@ -390,6 +399,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected bumpGenerationAndAbortStale(): void {
     this.generation += 1;
     this.readyDispatched.clear();
+    this.waiting.clear();
     this.pool.abortGeneration(this.generation);
   }
 
@@ -398,7 +408,8 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.disposed = true;
     this.clips.clear();
     this.canvases.clear();
-    this.clipOrigins.clear();
+    this.channelCanvases.clear();
+    this.waiting.clear();
     this.trackSettings.clear();
     this.viewport = null;
     this.colorLUT.clear();
@@ -458,6 +469,7 @@ export class SpectrogramOrchestrator extends EventTarget {
     for (const [trackId, trackCanvases] of canvasesByTrack) {
       try {
         const tiers = classifyViewport(trackCanvases, viewport);
+        this.waiting = new Set([...tiers.buffer, ...tiers.remaining]);
         // Phase 1a: viewport tier — render synchronously (priority)
         const viewportDrawn = await this.renderTier(tiers.viewport, generation, viewport);
         if (this.generation !== generation || this.disposed) return;
@@ -661,6 +673,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       generation,
       () => this.reportDrawn(current)
     );
+    for (const canvas of current) this.waiting.delete(canvas);
     return current.length === group.length;
   }
 
@@ -732,8 +745,12 @@ function renderGroups(
   return [...byPart.values()].flatMap(groupRenderableChunks);
 }
 
-const originKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
+const channelKey = ({ clipId, channelIndex }: Pick<CanvasEntry, 'clipId' | 'channelIndex'>) =>
   `${channelIndex}-${clipId}`;
+
+/** Where a canvas says that its clip begins on the timeline. */
+const originOf = ({ globalPixelOffset, chunkIndex }: CanvasEntry) =>
+  globalPixelOffset - chunkIndex * MAX_CANVAS_WIDTH;
 
 function viewportsEqual(a: ViewportState, b: ViewportState): boolean {
   return (
