@@ -3762,6 +3762,9 @@ export class DawEditorElement
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
     cancelPeaksInProgress(this);
+    // Whatever adapter comes next, or none, the next update cuts for its rate and
+    // asks for the peaks, also when it has the rate of the one let go.
+    this._peaksRate = null;
     this._endSpectrogramController();
     // Nothing is registered now: the connect's draw registers every part again.
     this._spectrogramParts = new Map();

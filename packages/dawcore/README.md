@@ -899,9 +899,13 @@ With `regenerate-peaks` on, peaks generated from the audio replace a clip's pre-
 
 A clip without pre-computed peaks is drawn from its audio with or without an adapter, as before.
 
-**Find:** an editor with `regenerate-peaks` that never gets an `adapter`.
+**Find:** an editor with `regenerate-peaks` that gets its `adapter` after its clips, or never, also one moved in the page (the move lets go of its adapter):
 
-**Replace with:** set `editor.adapter`, or leave the pre-computed peaks out of its clips to have them drawn from the audio.
+```bash
+grep -rnE "regenerate-peaks|regeneratePeaks" src
+```
+
+**Replace with:** set `editor.adapter` before the clips, and in the same step as a move. For an editor that gets no adapter, leave the pre-computed peaks out of its clips to have them drawn from the audio.
 
 ### From 0.0.41 to 0.0.42
 

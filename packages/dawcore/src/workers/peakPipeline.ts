@@ -128,13 +128,15 @@ export class PeakPipeline {
    * its given peaks do not do there (core's `wantsGeneratedPeaks`). While the
    * view's rate is an assumed one, given peaks are taken to be at it: a job for
    * the assumed rate is for nothing when the adapter has the peaks' own. The
-   * React editor does the same (`useWaveformDataCache`).
+   * React editor does the same (`useWaveformDataCache`). A job that runs already
+   * (for a finer zoom) costs nothing more, so its peaks are waited for.
    */
   needsWorker(source: PeaksSource, samplesPerPixel: number): boolean {
-    if (!audioOf(source)) return false;
+    const audio = audioOf(source);
+    if (!audio) return false;
     const given = this._given(source);
     const view = this._viewOf(given, samplesPerPixel);
-    const isAssumed = given !== undefined && !this._isRateKnown();
+    const isAssumed = given !== undefined && !this._isRateKnown() && !this._inflight.has(audio);
     return wantsGeneratedPeaks(given, isAssumed ? { ...view, viewRate: given.sample_rate } : view);
   }
 
@@ -376,6 +378,8 @@ export class PeakPipeline {
         splitChannels: true,
       })
       .then((waveformData) => {
+        // Answered as terminate() ran: its caller was cancelled and would not draw it.
+        if (this._ended.has(worker)) throw new Error('the peaks worker was ended');
         this._cache.set(audioBuffer, waveformData);
         inflightMap.delete(audioBuffer);
         return waveformData;

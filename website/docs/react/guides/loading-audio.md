@@ -306,7 +306,7 @@ The zoom itself is never limited or moved by a peaks file. Offer zoom levels you
 | A zoom finer than the peaks reach  | Blank                           | Blank until the peaks generated from the audio are ready, then those                    |
 | The same, for a clip without audio | Blank                           | Blank                                                                                   |
 
-If the generation fails, the pre-computed peaks stay. The option can be switched while the editor is on the page. A clip without pre-computed peaks is drawn from its audio, with the option on or off. `MediaElementProvider` has no such option: it plays an `<audio>` element and never holds decoded audio to generate peaks from, and it draws its peaks at their own rate, so there is nothing to scale.
+Peaks to replace ones at another rate are generated only once the editor has its audio adapter, whose sample rate decides whether they are needed; until then the pre-computed ones are drawn, scaled to an assumed rate, and are blank at a zoom finer than they reach at that rate. If the generation fails, the pre-computed peaks stay. The option can be switched while the editor is on the page. A clip without pre-computed peaks is drawn from its audio, with the option on or off. `MediaElementProvider` has no such option: it plays an `<audio>` element and never holds decoded audio to generate peaks from, and it draws its peaks at their own rate, so there is nothing to scale.
 
 Peaks that cover less than their clip fill only their own part of it, in both editors, and the rest of the clip is empty.
 
