@@ -1,9 +1,12 @@
 import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from 'tone';
 import {
   Track,
+  clipHandoverTime,
   gainToDb,
+  isSameClipSound,
   scheduleLiveClipFades,
   createPanStage,
+  type ClipSound,
   type DecidedPanLaw,
   type Fade,
   type PanStage,
@@ -72,6 +75,8 @@ interface ScheduledClip {
 
 export class ToneTrack {
   private scheduledClips: ScheduledClip[];
+  /** Clips an edit took off the track, whose sources sound until the handover. */
+  private readonly leavingClips = new Set<ScheduledClip>();
   private readonly song = songTempo();
   /** Pre-fader summing point: clip sources → inputGain → [effects] → volume. */
   private inputGain: Gain;
@@ -172,8 +177,10 @@ export class ToneTrack {
     sources.add(source);
     source.onended = () => {
       sources.delete(source);
-      // The gain node of a pass that has ended.
-      if (scheduled.fadeGainNode !== fadeGainNode) fadeGainNode.disconnect();
+      const isLeaving = this.leavingClips.has(scheduled);
+      // The gain node of a pass that has ended, or of a clip that is gone.
+      if (isLeaving || scheduled.fadeGainNode !== fadeGainNode) fadeGainNode.disconnect();
+      if (isLeaving && sources.size === 0) this.leavingClips.delete(scheduled);
     };
   }
 
@@ -204,22 +211,22 @@ export class ToneTrack {
     });
   }
 
-  /** Start one clip by hand, inside it or at its start; nothing once it has ended. */
+  /**
+   * Start one clip by hand, inside it or at its start; nothing once it has
+   * ended. One whose time has passed starts as far in as it is late: a source
+   * given a past time starts at its offset all the same, and stays late.
+   */
   private startClipAt(
     scheduled: ScheduledClip,
     transportOffset: number,
     audioContextTime: number
   ): void {
     const { clipInfo } = scheduled;
-    const untilStart = this.track.startTime + clipInfo.startTime - transportOffset;
-    if (untilStart + clipInfo.duration <= 0) return;
-    const elapsed = Math.max(0, -untilStart);
-    this.startClipSource(
-      scheduled,
-      audioContextTime + Math.max(0, untilStart),
-      clipInfo.offset + elapsed,
-      clipInfo.duration - elapsed
-    );
+    const startsAt = audioContextTime + this.track.startTime + clipInfo.startTime - transportOffset;
+    const time = Math.max(startsAt, audioContextTime, getContext().currentTime);
+    const elapsed = time - startsAt;
+    if (elapsed >= clipInfo.duration) return;
+    this.startClipSource(scheduled, time, clipInfo.offset + elapsed, clipInfo.duration - elapsed);
   }
 
   /** A gain node at the clip's own gain, into the track. */
@@ -295,91 +302,102 @@ export class ToneTrack {
   }
 
   /**
-   * Replace clips on this track. Diffs old vs new by buffer + timing —
-   * unchanged clips keep their active sources playing (no audible interruption).
-   * Changed/added/removed clips are rescheduled. Disconnecting a removed clip's
-   * fadeGainNode silences its source immediately (audio path broken); its
-   * sources are stopped too, for those of a loop pass with a node of its own.
+   * Replace the clips of this track. A clip that is heard the same as before
+   * keeps its sources and its event: nothing of it is started again, also when
+   * the track now begins elsewhere and its `startTime` in the track is another.
+   * While the song plays, the others are exchanged at one time a little ahead,
+   * so that neither a gap nor a delay is heard (core's `clipHandoverTime`).
    */
   replaceClips(newClips: ClipInfo[], newStartTime?: number): void {
-    // When track.startTime changes, all Transport events must be rescheduled
-    // because absolute times (track.startTime + clip.startTime) shift even if
-    // relative clip.startTime values stay the same.
-    const startTimeChanged = newStartTime !== undefined && newStartTime !== this.track.startTime;
+    const before = this.scheduledClips.map((scheduled) => ({
+      scheduled,
+      sound: this.soundOf(scheduled.clipInfo),
+    }));
+    if (newStartTime !== undefined) this.track.startTime = newStartTime;
 
-    // Update track startTime if the minimum clip position changed (e.g., moveClip)
-    if (newStartTime !== undefined) {
-      this.track.startTime = newStartTime;
-    }
-    // Diff old vs new clips — a clip is "unchanged" if buffer reference and
-    // all timing properties match exactly. Skip diff if startTime changed
-    // (all clips need rescheduling for new absolute positions).
-    const kept: ScheduledClip[] = [];
+    const kept = new Set<ScheduledClip>();
     const toAdd: ClipInfo[] = [];
-    const matched = new Set<number>(); // indices into this.scheduledClips
-
-    if (startTimeChanged) {
-      // Force full reschedule — all new clips are "toAdd", none kept
-      toAdd.push(...newClips);
-    } else {
-      for (const clipInfo of newClips) {
-        const idx = this.scheduledClips.findIndex(
-          (s, i) => !matched.has(i) && this._clipsEqual(s.clipInfo, clipInfo)
-        );
-        if (idx !== -1) {
-          kept.push(this.scheduledClips[idx]);
-          matched.add(idx);
-        } else {
-          toAdd.push(clipInfo);
-        }
+    for (const clipInfo of newClips) {
+      const sound = this.soundOf(clipInfo);
+      const same = before.find(
+        (old) => !kept.has(old.scheduled) && isSameClipSound(old.sound, sound)
+      )?.scheduled;
+      if (same) {
+        same.clipInfo = clipInfo;
+        kept.add(same);
+      } else {
+        toAdd.push(clipInfo);
       }
     }
 
-    // Remove old clips that weren't matched — disconnect fadeGainNode to
-    // silence any active source (audio path broken, no audible pop)
-    for (let i = 0; i < this.scheduledClips.length; i++) {
-      if (!matched.has(i)) {
-        const scheduled = this.scheduledClips[i];
-        scheduled.sources.stop(undefined, this.id);
-        try {
-          this.song.clear(scheduled.event);
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] replaceClips: clear failed on track "' +
-              this.id +
-              '": ' +
-              String(err)
-          );
-        }
-        try {
-          scheduled.fadeGainNode.disconnect();
-        } catch (err) {
-          console.warn(
-            '[waveform-playlist] replaceClips: disconnect failed on track "' +
-              this.id +
-              '": ' +
-              String(err)
-          );
-        }
-      }
-    }
-
-    this.scheduledClips = kept;
+    // One reading of the clock places all of the new clips, and says which are
+    // started here and which by their event.
+    const stretches = this.song.stretches();
+    const { currentTime, sampleRate, rawContext } = getContext();
+    const { baseLatency } = rawContext as AudioContext;
+    const handover = clipHandoverTime({ currentTime, sampleRate, baseLatency });
+    const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
+    const isTakingOver = gone.some(({ sources }) => sources.size > 0);
+    gone.forEach((scheduled) => this.letGo(scheduled, stretches.length > 0 ? handover : undefined));
+    this.scheduledClips = [...kept];
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
-
-    // The Transport runs the lookahead ahead of what is heard, and the audio of
-    // a removed clip ended just now, so a new clip takes over at the audible
-    // position. One reading of the clock places all of them, and says which
-    // are started here and which by their event.
-    for (const stretch of this.song.stretches()) {
-      added.forEach((scheduled) => this.joinPlay(scheduled, stretch));
+    for (const stretch of stretches) {
+      added.forEach((scheduled) => this.joinPlay(scheduled, stretch, handover, isTakingOver));
     }
   }
 
-  /** A clip that was added while the Transport runs, for one stretch of the play. */
-  private joinPlay(scheduled: ScheduledClip, stretch: RunningStretch): void {
-    const { time, audible, scheduling, until } = stretch;
+  /** What is heard of a clip, at its place on the timeline. */
+  private soundOf({ buffer, startTime, ...rest }: ClipInfo): ClipSound {
+    return { ...rest, audioBuffer: buffer, start: this.track.startTime + startTime };
+  }
+
+  /** Takes a clip off the track: its sources stop at `when`, or now. */
+  private letGo(scheduled: ScheduledClip, when: number | undefined): void {
+    try {
+      this.song.clear(scheduled.event);
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] replaceClips: clear failed on track "' + this.id + '": ' + String(err)
+      );
+    }
+    this.leavingClips.add(scheduled);
+    if (when !== undefined && scheduled.sources.size > 0) scheduled.sources.stop(when, this.id);
+    else this.dropLeavingClip(scheduled);
+  }
+
+  /** Silences a clip that was to sound until the handover. */
+  private dropLeavingClip(scheduled: ScheduledClip): void {
+    scheduled.sources.stop(undefined, this.id);
+    this.leavingClips.delete(scheduled);
+    try {
+      scheduled.fadeGainNode.disconnect();
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] replaceClips: disconnect failed on track "' +
+          this.id +
+          '": ' +
+          String(err)
+      );
+    }
+  }
+
+  /**
+   * A clip that was added while the Transport runs, for one stretch of the play.
+   * It starts at the handover, or at its own start when that is still to come
+   * and no clip sounds until the handover.
+   */
+  private joinPlay(
+    scheduled: ScheduledClip,
+    stretch: RunningStretch,
+    handover: number,
+    isTakingOver: boolean
+  ): void {
+    const { scheduling, until } = stretch;
+    const isAhead = this.track.startTime + scheduled.clipInfo.startTime > stretch.audible;
+    const wait = isAhead && !isTakingOver ? 0 : Math.max(0, handover - stretch.time);
+    const time = stretch.time + wait;
+    const audible = stretch.audible + wait;
     this.decideStart(scheduled, scheduling);
     if (!scheduled.leftToEvent) this.startClipAt(scheduled, audible, time);
     // Fades were prepared at play(), before this clip existed.
@@ -403,27 +421,16 @@ export class ToneTrack {
     scheduled.hasFades = false;
   }
 
-  /** Compare two clips by reference (buffer), timing, and fade properties */
-  private _clipsEqual(a: ClipInfo, b: ClipInfo): boolean {
-    return (
-      a.buffer === b.buffer &&
-      a.startTime === b.startTime &&
-      a.duration === b.duration &&
-      a.offset === b.offset &&
-      a.gain === b.gain &&
-      a.fadeIn?.duration === b.fadeIn?.duration &&
-      a.fadeIn?.type === b.fadeIn?.type &&
-      a.fadeOut?.duration === b.fadeOut?.duration &&
-      a.fadeOut?.type === b.fadeOut?.type
-    );
-  }
-
   /**
    * Stop all active AudioBufferSourceNodes, now or at `when` (context time),
    * the end of a loop pass. Native AudioBufferSourceNodes ignore Transport
    * state changes — they must be explicitly stopped.
    */
   stopAllSources(when?: number): void {
+    [...this.leavingClips].forEach((scheduled) => {
+      if (when === undefined) this.dropLeavingClip(scheduled);
+      else scheduled.sources.stop(when, this.id);
+    });
     this.scheduledClips.forEach((scheduled) => {
       if (when === undefined) scheduled.sources.stop(undefined, this.id);
       else this.endPass(scheduled, when);

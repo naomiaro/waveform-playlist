@@ -237,23 +237,26 @@ AudioBufferSourceNode (native, one-shot, pitch-shifted via playbackRate)
 
 **`addTrackToPlayout()` helper:** Shared by `buildPlayout`, `adapter.addTrack()`, and `adapter.updateTrack()`. Handles audio clips, MIDI clips, and SoundFont routing.
 
-**`adapter.addTrack(track)`:** Adds a single track to the existing playout. Playout is created eagerly, so `addTrack` works before `setTracks()`. Warns and returns if called after `dispose()`.
+**`adapter.addTrack(track)`:** Adds a single track to the existing playout. Playout is created eagerly, so `addTrack` works before `setTracks()`. During a play the track is heard from the position (`resumeTrackMidPlayback`), as with the native transport. Warns and returns if called after `dispose()`.
 
 **`adapter.updateTrack(trackId, track)`:** For audio tracks, uses `ToneTrack.replaceClips()` which diffs clips and only reschedules changed ones. A MIDI track (`kind: 'midi'`) is always removed and re-added.
 
 **`adapter.setTracks(tracks)`:** First call creates the playout via `buildPlayout`. Subsequent calls do incremental removal+re-add (no full dispose).
 
-**`ToneTrack.replaceClips(newClips, newStartTime?)`:** Diffs old vs new clips by buffer reference + timing + fades (`_clipsEqual`). Unchanged clips keep their active sources and Transport events — no audible interruption. Changed clips: fadeGainNode disconnected (silences source via broken audio path), new clip added. Updates `track.startTime` if the minimum clip position changed.
+**`ToneTrack.replaceClips(newClips, newStartTime?)`:** compares old and new clips with core's `isSameClipSound` by their place on the TIMELINE (`track.startTime + clipInfo.startTime`). A clip that is heard the same keeps its sources and its Transport event and only gets the new `clipInfo`, so an edit that moves the track's start (a clip added before the first one) starts nothing of the others again (#841).
 
-- **`replaceClips` force-reschedules on startTime change** — The diff uses relative `ClipInfo.startTime` values. When `track.startTime` shifts (e.g., moving the first clip), clips with unchanged relative positions would keep stale Transport events at old absolute times, so `newStartTime !== old startTime` skips the diff and reschedules all clips.
-- **`skipAdapter` on `moveClip`/`trimClip`** — Engine's `moveClip(clipId, delta, skipAdapter=true)` updates internal state + emits statechange without touching the adapter. A custom drag that writes every pointer move uses it and calls `engine.updateTrack(trackId)` once on release; otherwise `replaceClips` runs every frame, creating ghost audio from stale Transport events. (dawcore and React drags preview instead and call `moveClip` / `trimClip` once on release.)
+- **The rest is exchanged at one time a little ahead, core's `clipHandoverTime`** (20 ms, and the context's `baseLatency`): the old sources `stop()` and the new ones `start()` at that time. With "now" for both, the audio thread renders a block between the two calls now and then: a gap of 128 or 256 samples, or a new source that is as much late until it ends, because `start()` with a past time does not go further into the buffer. A hard cut all the same: no crossfade.
+- **`leavingClips`** holds the clips that were taken off and sound until the handover, so a pause, a stop, a dispose and the end of a loop pass still reach them. Their gain nodes are disconnected when the last source ends.
+- A new clip that begins after the position, when nothing is on its way out, starts at its own start, not at the handover: its attack is heard.
+- **Not covered:** a track that is built again (`setTracks`, every `updateTrack` of a MIDI track) is silent from `takeOutTrack` until `resumeTrackMidPlayback`.
+- **`skipAdapter` on `moveClip`/`trimClip`** — Engine's `moveClip(clipId, delta, skipAdapter=true)` updates internal state + emits statechange without touching the adapter. A custom drag that writes every pointer move uses it and calls `engine.updateTrack(trackId)` once on release; otherwise `replaceClips` runs every frame, a handover of the clip's sources each time. (dawcore and React drags preview instead and call `moveClip` / `trimClip` once on release.)
 - **`engine.getClipBounds(clipId)`** — Returns `{ offset, duration, start, sourceDuration }` (seconds) or null. Used by dawcore's trim handler to snapshot clip bounds at drag start for peak re-extraction.
 
 **`ToneTrack.addClip(clipInfo)` / `removeScheduledClip(index)`:** Granular clip-level methods. `addClip` creates fadeGainNode + its Transport event. During playback `replaceClips` starts a new clip by hand when the position is inside it or its event may be behind it already.
 
-**lookAhead compensation:** New sources in `replaceClips` and `resumeTrackMidPlayback` start at the audible position, not the Transport's (which is lookAhead ahead of what the listener hears), once for each pass that is still to be heard (`SongTempo.stretches()`), and both positions come from ONE reading of the clock too: `transport.seconds` and `context.currentTime` read one after the other can be a render block apart. This overlaps with the old source's remaining buffered audio for a seamless transition.
+**lookAhead compensation:** New sources in `replaceClips` and `resumeTrackMidPlayback` play the audible position, not the Transport's (which is lookAhead ahead of what the listener hears), once for each pass that is still to be heard (`SongTempo.stretches()`), and both positions come from ONE reading of the clock too: `transport.seconds` and `context.currentTime` read one after the other can be a render block apart. `startClipAt` starts a source whose time has passed as far in as it is late.
 
-**Testing:** `src/__tests__/ToneTrack.test.ts` — tests replaceClips diff, mid-clip restart, lookAhead compensation, buffer reference equality.
+**Testing:** `src/__tests__/ToneTrack.test.ts` — tests replaceClips diff, mid-clip restart, lookAhead compensation, buffer reference equality. `clipHandover.test.ts`: edits during a play over real Tone.js and a clock that goes on during the edit, one sound at every moment and each at its place.
 
 ## Firefox Compatibility (standardized-audio-context)
 

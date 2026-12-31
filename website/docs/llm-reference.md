@@ -231,6 +231,24 @@ function clipFadeLengths(
   fadeIn: Fade | null | undefined,
   fadeOut: Fade | null | undefined
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
+// An edit of a track that plays, for a player with a source per clip: whether two clips are heard as
+// one (audio, place, gain, fades), so that nothing of the clip is started again, and the context
+// time a little ahead at which to stop() the old sources of the others and start() the new ones.
+interface ClipSound {
+  readonly audioBuffer?: AudioBuffer;
+  readonly start: number;
+  readonly offset: number;
+  readonly duration: number;
+  readonly gain: number;
+  readonly fadeIn?: Fade;
+  readonly fadeOut?: Fade;
+}
+function isSameClipSound(a: ClipSound, b: ClipSound): boolean;
+function clipHandoverTime(context: {
+  readonly currentTime: number;
+  readonly sampleRate: number;
+  readonly baseLatency?: number;
+}): number;
 // Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
 // pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.
 interface DrawnFade {

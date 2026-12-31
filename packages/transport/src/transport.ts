@@ -37,7 +37,7 @@ import {
   type GridSubdivision,
   type QuantizeOptions,
 } from './timeline/quantize';
-import { ClipPlayer } from './audio/clip-player';
+import { ClipPlayer, type ScheduledPass } from './audio/clip-player';
 import { MetronomePlayer } from './audio/metronome-player';
 import { CountInPlayer } from './audio/count-in-player';
 import {
@@ -634,6 +634,22 @@ export class Transport {
     );
   }
 
+  /** What is scheduled and not over: the pass that is heard, and one after each
+   *  wrap that is not heard yet. */
+  private _scheduledPasses(): ScheduledPass[] {
+    const passes: ScheduledPass[] = [];
+    const wraps = this._unheardWraps(this._clock.getTime());
+    let from = this._position();
+    let shift = wraps.reduce((sum, wrap) => sum + wrap.end - wrap.start, 0);
+    for (const { start, end } of wraps) {
+      const until = this._clock.toAudioTime(end - shift);
+      passes.push({ from, toTick: this.timeToTick(end), shift, until });
+      from = start;
+      shift -= end - start;
+    }
+    return [...passes, { from, toTick: this._scheduler.scheduledTo, shift: 0 }];
+  }
+
   /** Current position in whole AudioContext frames (the clock's native unit
    *  for elapsed time). Same count-in hold as
    *  getCurrentTime(). CONTEXT-rate frames — `getCurrentSample()` is the
@@ -759,8 +775,13 @@ export class Transport {
     }
 
     this._applyMuteState();
-    this._clipPlayer.updateTrack(trackId, track);
-    this._restartTracks([trackId]);
+    if (!this._isRolling()) {
+      this._clipPlayer.updateTrack(trackId, track);
+      return;
+    }
+    // As in `_restartTracks`: the cursor may be behind the position.
+    this._scheduler.advance(this._clock.getTime());
+    this._clipPlayer.replaceTrack(trackId, track, this._scheduledPasses());
   }
 
   // --- Track Controls ---

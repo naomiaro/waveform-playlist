@@ -420,6 +420,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       }
       addTrackToPlayout(playout, track);
       playout.applyInitialSoloState();
+      if (_isPlaying) playout.resumeTrackMidPlayback(track.id);
     },
 
     removeTrack(trackId: TrackId): void {
