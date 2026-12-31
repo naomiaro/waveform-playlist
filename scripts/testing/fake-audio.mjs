@@ -20,9 +20,17 @@ export class FakeAudio extends EventTarget {
   static isAnsweringLate = false;
   /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
   static isAnsweringTogether = false;
+  /**
+   * An element with no source is empty again as soon as `play()` has looked for
+   * one (Firefox): the source it is then given removes the events that are still
+   * to come, and sends no `emptied`. Elsewhere it is empty once they have come.
+   */
+  static isEmptyAtOnce = false;
   duration = 120;
   /** 0: nothing loaded. A load takes a task; an element that is made has loaded. */
   readyState = 4;
+  /** 0: empty, 1: idle, 3: looks for a source. */
+  networkState = 1;
   seeking = false;
   /** Waits for data: the clock stands. */
   isStalled = false;
@@ -48,12 +56,23 @@ export class FakeAudio extends EventTarget {
     this._src = src;
     FakeAudio.last = this;
   }
+  /** An element of a page that has not given it a source yet. */
+  static withoutSource() {
+    const element = new FakeAudio();
+    element.readyState = 0;
+    element.networkState = 0;
+    return element;
+  }
+  querySelector() {
+    return null;
+  }
   get src() {
     return this._src;
   }
   set src(src) {
     this._src = src;
-    this.load();
+    if (this.networkState === 0) this._fill();
+    else this.load();
   }
   get playbackRate() {
     return this._rate;
@@ -145,6 +164,28 @@ export class FakeAudio extends EventTarget {
   emit(name) {
     this.dispatchEvent(new Event(name));
   }
+  /** The first source of an empty element: a play that was asked for goes on. */
+  _fill() {
+    this._tasks++;
+    this._busyUntil = 0;
+    this._answering = null;
+    this._loadSource();
+  }
+  _loadSource() {
+    this.networkState = 3;
+    this._later('loadedmetadata', () => {
+      this.readyState = 4;
+      this.networkState = 1;
+      if (this._time !== 0) this.currentTime = this._time;
+      this._run();
+      if (!this.paused) this._answer('resolve');
+    });
+  }
+  _lookForSource() {
+    if (this.networkState !== 0 || FakeAudio.isEmptyAtOnce) return;
+    this.networkState = 3;
+    this._later('', () => (this.networkState = 0), 1);
+  }
   play() {
     if (FakeAudio.isRefusing) return Promise.reject(new DOMException('no', 'NotAllowedError'));
     if (this.paused && this.currentTime >= this.duration) this.currentTime = 0;
@@ -156,6 +197,7 @@ export class FakeAudio extends EventTarget {
       };
       this._inOrder('play', jump, isRunning && !this.seeking ? lag * 1000 : 0);
     }
+    this._lookForSource();
     this.paused = false;
     this.ended = false;
     this._settle();
@@ -200,12 +242,7 @@ export class FakeAudio extends EventTarget {
     this._run();
     this._later('emptied');
     this.playbackRate = this.defaultPlaybackRate;
-    this._later('loadedmetadata', () => {
-      this.readyState = 4;
-      if (this._time !== 0) this.currentTime = this._time;
-      this._run();
-      if (!this.paused) this._answer('resolve');
-    });
+    this._loadSource();
   }
   /** It is silent and at its end before it says so: `timeupdate`, `pause` and `ended`. */
   end() {

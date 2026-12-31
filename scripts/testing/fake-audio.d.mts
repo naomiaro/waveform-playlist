@@ -21,6 +21,14 @@ export class FakeAudio extends EventTarget {
   static isAnsweringLate: boolean;
   /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
   static isAnsweringTogether: boolean;
+  /**
+   * An element with no source is empty again as soon as `play()` has looked for
+   * one (Firefox): the source it is then given removes the events that are still
+   * to come, and sends no `emptied`. Elsewhere it is empty once they have come.
+   */
+  static isEmptyAtOnce: boolean;
+  /** An element of a page that has not given it a source yet. */
+  static withoutSource(): FakeAudio;
   constructor(src?: string);
   src: string;
   duration: number;
@@ -35,6 +43,7 @@ export class FakeAudio extends EventTarget {
   preload: string;
   error: unknown;
   readyState: number;
+  networkState: number;
   /** The clock, without a seek. */
   _time: number;
   isStalled: boolean;

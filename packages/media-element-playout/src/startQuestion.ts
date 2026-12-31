@@ -1,5 +1,17 @@
 import { askToPlay } from '@waveform-playlist/core';
 
+// `HTMLMediaElement.networkState`.
+const NETWORK_EMPTY = 0;
+const NETWORK_NO_SOURCE = 3;
+
+/** Whether it has been given a source: without one there is nothing to play yet. */
+function hasSource(element: HTMLMediaElement): boolean {
+  if (element.networkState === NETWORK_EMPTY) return false;
+  // It has just been given one, or has none.
+  if (element.networkState !== NETWORK_NO_SOURCE) return true;
+  return !!element.src || !!element.srcObject || element.querySelector('source') !== null;
+}
+
 /** The `play` and `pause` of one question, still to come. */
 interface AskedPair {
   /** Its `play` has come. */
@@ -24,9 +36,14 @@ export class StartQuestion {
 
   constructor(private readonly _element: HTMLMediaElement) {}
 
-  /** For a paused element. Rejects when the browser refuses. */
+  /**
+   * For a paused element. Rejects when the browser refuses. An element with no
+   * source is not asked: the source it gets later removes the events that are
+   * still to come, and Firefox sends no `emptied` then.
+   */
   ask(): Promise<void> {
     const element = this._element;
+    if (!hasSource(element)) return Promise.resolve();
     const pair: AskedPair = {
       isBegun: false,
       isAnswered: false,

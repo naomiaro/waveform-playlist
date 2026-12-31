@@ -41,7 +41,7 @@ function randomOf(seed: number) {
   };
 }
 
-function setup() {
+function setup(isWithoutSource: boolean) {
   const waits: { resolve: () => void; reject: (e: Error) => void }[] = [];
   const node = () => ({
     connect() {},
@@ -63,7 +63,10 @@ function setup() {
     resume: () => new Promise<void>((resolve, reject) => waits.push({ resolve, reject })),
   };
   const playout = new MediaElementPlayout();
-  playout.addTrack({ source: 'a.mp3', audioContext: context as unknown as AudioContext });
+  const source = isWithoutSource
+    ? (FakeAudio.withoutSource() as unknown as HTMLAudioElement)
+    : 'a.mp3';
+  playout.addTrack({ source, audioContext: context as unknown as AudioContext });
   const element = FakeAudio.last;
   element.duration = LENGTH;
   const heard = {
@@ -122,6 +125,8 @@ function createModel() {
     isStalled: false,
     /** A load is on its way: the element takes a time as it is. */
     isLoading: false,
+    /** It refuses other audio from the playout. */
+    isPageElement: false,
     /** The play was asked for during it: the same audio loaded again does not end its wait. */
     isPlayOfLoad: false,
     /** A seek of the running play has asked for the suspended context. */
@@ -208,6 +213,7 @@ const STEPS: Record<string, Step> = {
     model: (o, _t, u) => void (o.m.rate = u),
   },
   source: {
+    skip: (m) => m.isPageElement,
     real: (r) => void r.playout.setSource({ source: `own-${sources++}.mp3` }),
     model: (o) => {
       const { rate } = o.m;
@@ -219,7 +225,7 @@ const STEPS: Record<string, Step> = {
   // The page's, or a media key's.
   outsidePlay: {
     skip: isRunning,
-    real: (r) => void r.element.play(),
+    real: (r) => void r.element.play().catch(() => {}),
     model: (o) => o.outsidePlay(),
   },
   outsidePause: {
@@ -324,6 +330,13 @@ const TOGETHER = [
   ['outsideLoad', 'play', 'outsideLoad', 'playBounded'],
 ];
 
+/**
+ * What is done to an element before it has a source. The model knows no such
+ * element: only what the listeners hear is looked at, and the rest starts from
+ * a stop.
+ */
+const BEFORE_SOURCE = ['play', 'pause', 'stop', 'seek', 'outsidePlay', 'outsidePause', 'answer'];
+
 const TIMES = [0, 1, 2.123456789, 3, 5, 8];
 const SPANS = [0.5, 1, 2, 4];
 
@@ -335,7 +348,9 @@ async function run(seed: number) {
   FakeAudio.seekingDelay = pick([0, 5]);
   FakeAudio.isAnsweringLate = pick([false, true]);
   FakeAudio.isAnsweringTogether = pick([false, true]);
-  const real = setup();
+  FakeAudio.isEmptyAtOnce = pick([false, true]);
+  const isWithoutSource = random() < 0.25;
+  const real = setup(isWithoutSource);
   const { playout, heard, element } = real;
   const model = createModel();
   const { m } = model;
@@ -389,6 +404,24 @@ async function run(seed: number) {
     m.isRounded = false;
   };
 
+  if (isWithoutSource) {
+    m.isPageElement = true;
+    real.context.state = 'suspended';
+    for (let i = 0; i < 6; i++) {
+      const name = pick(BEFORE_SOURCE);
+      done.push(`empty: ${name}`);
+      STEPS[name].real(real, pick(TIMES), 1);
+      await vi.advanceTimersByTimeAsync(pick([0, 0, 1, 100]));
+    }
+    STEPS.outsideSource.real(real, 0, 0);
+    await vi.advanceTimersByTimeAsync(100);
+    real.answer(false);
+    playout.stop();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(heard.told, `seed ${seed}: ${done.join(', ')}`).toEqual(heard.sent);
+    heard.complete = 0;
+  }
+
   for (let i = 0; i < 25; i++) {
     let toldFrom: number | null = null;
     heard.starts = [];
@@ -432,6 +465,7 @@ describe('the element, and what the playout says of it', () => {
     FakeAudio.seekingDelay = 0;
     FakeAudio.isAnsweringLate = false;
     FakeAudio.isAnsweringTogether = false;
+    FakeAudio.isEmptyAtOnce = false;
     FakeAudio.rounded = (time) => time;
     vi.useRealTimers();
     vi.restoreAllMocks();
