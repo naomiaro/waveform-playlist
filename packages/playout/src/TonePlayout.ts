@@ -32,6 +32,8 @@ export interface TonePlayoutOptions {
 
 export class TonePlayout {
   private tracks: Map<TrackId, PlayableTrack> = new Map();
+  /** Removed tracks with a clip that sounds until another track takes over from it. */
+  private readonly retiredTracks = new Set<ToneTrack>();
   private masterVolume: Volume;
   private _masterTap: Gain;
   private isInitialized = false;
@@ -94,6 +96,10 @@ export class TonePlayout {
       ...trackOptions,
       destination: this.masterVolume,
     };
+    // One of this id that still sounds would share its effects chain.
+    this.retiredTracks.forEach((retired) => {
+      if (retired.id === trackOptions.track.id) retired.stopAllSources();
+    });
     const toneTrack = new ToneTrack(optionsWithDestination);
     this.tracks.set(toneTrack.id, toneTrack);
     this.manualMuteState.set(toneTrack.id, trackOptions.track.muted ?? false);
@@ -139,9 +145,23 @@ export class TonePlayout {
     this.updateSoloMuting();
   }
 
-  /** Removes a track. The others sound again when it was the last one soloed. */
+  /**
+   * Removes a track. The others sound again when it was the last one soloed. A
+   * clip that was just moved to another track is heard until that takes over,
+   * some 20 ms, and the track is disposed then.
+   */
   removeTrack(trackId: TrackId): void {
     const wasSoloed = this.soloedTracks.has(trackId);
+    const removed = this.tracks.get(trackId);
+    if (removed && 'retire' in removed) {
+      const track = removed as ToneTrack;
+      this.tracks.delete(trackId);
+      this.retiredTracks.add(track);
+      track.retire(() => {
+        this.retiredTracks.delete(track);
+        track.dispose();
+      });
+    }
     this.takeOutTrack(trackId);
     if (wasSoloed) this.updateSoloMuting();
   }
@@ -233,7 +253,7 @@ export class TonePlayout {
     try {
       // Native sources do not respond to the Transport: those of a play that
       // still runs would sound on.
-      eachTrack((track) => track.stopAllSources());
+      this.stopAllSources();
       eachTrack((track) => track.cancelFades());
       this._song.start(this, {
         time,
@@ -241,7 +261,7 @@ export class TonePlayout {
         loop: this._loop,
         end: duration === undefined ? undefined : seconds + duration,
         onPass: (passTime, passSeconds) => this.startPass(passTime, passSeconds),
-        onStop: (stopTime) => eachTrack((track) => track.stopAllSources(stopTime)),
+        onStop: (stopTime) => this.stopAllSources(stopTime),
         onEnd: () => this.reportCompletion(),
       });
       eachTrack((track) => {
@@ -270,6 +290,7 @@ export class TonePlayout {
    * has, and what is cancelled is not heard yet.
    */
   private startPass(time: number, seconds: number): void {
+    this.retiredTracks.forEach((track) => track.stopAllSources(time));
     this.tracks.forEach((track) => {
       try {
         track.stopAllSources(time);
@@ -293,12 +314,17 @@ export class TonePlayout {
     this._song.setEnd(this, endTime);
   }
 
+  private stopAllSources(when?: number): void {
+    this.retiredTracks.forEach((track) => track.stopAllSources(when));
+    this.tracks.forEach((track) => track.stopAllSources(when));
+  }
+
   pause(): void {
     const position = this.getCurrentTime();
     this.haltTransport('pause');
     // Native AudioBufferSourceNodes ignore Transport state changes —
     // they must be explicitly stopped.
-    this.tracks.forEach((track) => track.stopAllSources());
+    this.stopAllSources();
     this.tracks.forEach((track) => track.cancelFades());
     this._song.rest(this, position);
   }
@@ -306,6 +332,7 @@ export class TonePlayout {
   stop(): void {
     this.haltTransport('stop');
     // Stop all native sources explicitly
+    this.retiredTracks.forEach((track) => track.stopAllSources());
     this.tracks.forEach((track) => {
       try {
         track.stopAllSources();

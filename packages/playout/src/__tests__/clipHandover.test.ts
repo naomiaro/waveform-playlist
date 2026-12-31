@@ -187,15 +187,12 @@ describe.each([0, 1, 2, 3])(
       expectGapless(zero, 0.3, (time) => (time < wrap - 1e-9 ? 0 : -1));
     });
 
-    it('a pause and a removal of the track silence a clip that is on its way out', () => {
-      for (const silence of [() => playout.pause(), () => playout.removeTrack('t')]) {
-        page.raw.sources.length = 0;
-        playing(3, clip(2, 6));
-        page.advance(0.4);
-        edit(clip(2, 5));
-        silence();
-        expect(heardAt(page.raw.currentTime + 0.001)).toEqual([]);
-      }
+    it('a pause silences a clip that is on its way out', () => {
+      playing(3, clip(2, 6));
+      page.advance(0.4);
+      edit(clip(2, 5));
+      playout.pause();
+      expect(heardAt(page.raw.currentTime + 0.001)).toEqual([]);
     });
 
     it('the end of a pass reaches a clip that is on its way out', () => {

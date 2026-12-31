@@ -114,6 +114,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   private _tracks: Map<TrackId, TrackClipState> = new Map();
   private _trackNodes: Map<TrackId, TrackNode> = new Map();
   private _activeSources: Map<AudioBufferSourceNode, ActiveSource> = new Map();
+  /** What is to be done once nothing of a removed track sounds. */
+  private _whenSilent: Map<TrackId, () => void> = new Map();
 
   private _playEnd: number | null = null;
 
@@ -176,16 +178,29 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const track of tracks) {
       this._tracks.set(track.id, { track, clips: track.clips });
     }
-    const playing = new Set([...this._activeSources.values()].map(({ trackId }) => trackId));
-    for (const trackId of playing) {
-      if (!this._tracks.has(trackId)) this._silenceTrack(trackId);
+    // A clip that was just moved to another track sounds until that takes over.
+    for (const [source, info] of this._activeSources) {
+      if (!this._tracks.has(info.trackId) && !info.isLeaving) this._silenceSource(source, info);
     }
+  }
+
+  /** Calls `run` when nothing of a removed track sounds, which can be at once. */
+  whenSilent(trackId: TrackId, run: () => void): void {
+    this._whenSilent.set(trackId, run);
+    this._reportSilence(trackId);
+  }
+
+  private _reportSilence(trackId: TrackId): void {
+    const run = this._whenSilent.get(trackId);
+    if (!run || [...this._activeSources.values()].some((info) => info.trackId === trackId)) return;
+    this._whenSilent.delete(trackId);
+    run();
   }
 
   /** A track that changed while nothing plays. */
   updateTrack(trackId: TrackId, track: PlayoutTrack): void {
     this._tracks.set(trackId, { track, clips: track.clips });
-    this._silenceTrack(trackId);
+    this.silenceTrack(trackId);
   }
 
   /**
@@ -395,6 +410,7 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       } catch (err) {
         console.warn('[waveform-playlist] ClipPlayer: error disconnecting gain node:', String(err));
       }
+      this._reportSilence(event.trackId);
     });
 
     source.start(when, offsetSeconds, durationSeconds);
@@ -496,7 +512,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const [source, info] of this._activeSources) this._silenceSource(source, info);
   }
 
-  private _silenceTrack(trackId: TrackId): void {
+  /** Stops all of a track at once, what an edit has told to stop a little later too. */
+  silenceTrack(trackId: TrackId): void {
     for (const [source, info] of this._activeSources) {
       if (info.trackId === trackId) this._silenceSource(source, info);
     }
@@ -514,5 +531,6 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       console.warn('[waveform-playlist] ClipPlayer: error disconnecting gain node:', String(err));
     }
     this._activeSources.delete(source);
+    this._reportSilence(info.trackId);
   }
 }

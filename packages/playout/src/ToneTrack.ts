@@ -81,6 +81,8 @@ export class ToneTrack {
   private scheduledClips: ScheduledClip[];
   /** Clips an edit took off the track, whose sources sound until the handover. */
   private readonly leavingClips = new Set<ScheduledClip>();
+  /** Set by `retire()`: what is left to do once the last of those is silent. */
+  private onSilent?: () => void;
   private readonly song = songTempo();
   /** Pre-fader summing point: clip sources → inputGain → [effects] → volume. */
   private inputGain: Gain;
@@ -188,9 +190,9 @@ export class ToneTrack {
       // The gain node of a pass that has ended, or of a clip that is gone.
       if (isLeaving || scheduled.fadeGainNode !== fadeGainNode) fadeGainNode.disconnect();
       if (isLeaving && sources.size === 0) {
-        this.leavingClips.delete(scheduled);
         // The one it got for the next pass, where nothing of it was started.
         if (scheduled.fadeGainNode !== fadeGainNode) scheduled.fadeGainNode.disconnect();
+        this.forgetLeavingClip(scheduled);
       }
     };
   }
@@ -388,7 +390,6 @@ export class ToneTrack {
   /** Silences a clip that was to sound until the handover. */
   private dropLeavingClip(scheduled: ScheduledClip): void {
     scheduled.sources.stop(undefined, this.id);
-    this.leavingClips.delete(scheduled);
     try {
       scheduled.fadeGainNode.disconnect();
     } catch (err) {
@@ -399,6 +400,27 @@ export class ToneTrack {
           String(err)
       );
     }
+    this.forgetLeavingClip(scheduled);
+  }
+
+  private forgetLeavingClip(scheduled: ScheduledClip): void {
+    this.leavingClips.delete(scheduled);
+    if (this.leavingClips.size === 0) this.onSilent?.();
+  }
+
+  /**
+   * Stop the track, but for a clip that an edit just before has taken off it: it
+   * sounds until another track takes over from it. `onSilent` is called when
+   * nothing sounds, which can be at once, and disposes the track.
+   */
+  retire(onSilent: () => void): void {
+    this.scheduledClips.forEach((scheduled) => {
+      this.takeOff(scheduled);
+      this.dropLeavingClip(scheduled);
+    });
+    this.scheduledClips = [];
+    if (this.leavingClips.size === 0) onSilent();
+    else this.onSilent = onSilent;
   }
 
   /** A clip that is new in a running play, for one stretch of it (core's `clipJoinTime`). */

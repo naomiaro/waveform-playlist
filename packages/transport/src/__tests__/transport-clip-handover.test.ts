@@ -7,6 +7,7 @@ import {
 } from '@waveform-playlist/core';
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '../adapter';
+import { TrackNode } from '../audio/track-node';
 import { heardAt, mockContext, RATE, setUp, trackWithClip } from './helpers/playing';
 
 /**
@@ -427,6 +428,52 @@ describe('Transport: an edit of a track that plays', () => {
     expect(played).toHaveLength(2);
     expect(played[1].start).toBeCloseTo(played[0].end, 9);
     expectGapless(played, NOW, 0.1);
+  });
+
+  describe('a track that is removed right after its clip has moved to another', () => {
+    const added = (...clips: AudioClip[]) => ({ ...track(...clips), id: 'to' });
+    const move = () => {
+      const all = playing(clip(2, 6), clip(1, 7));
+      const { transport, played, goTo } = all;
+      transport.addTrack(added());
+      goTo(NOW);
+      transport.updateTrack('track', track(clip(1, 7)));
+      transport.updateTrack('to', added(clip(2, 6)));
+      transport.removeTrack('track');
+      const [moved, removed, after] = played;
+      return { ...all, moved, removed, after };
+    };
+
+    it('the clip sounds until the other track takes over, what was left stops at once', () => {
+      const { transport, goTo, moved, removed, after } = move();
+      const other = { ...added(clip(15, 1)), id: 'other' };
+      transport.addTrack(other);
+      expect(moved.isConnected()).toBe(true);
+      expect(moved.end).toBeGreaterThan(NOW + 0.02);
+      expect(after.start).toBeCloseTo(moved.end, 9);
+      expect(removed.end).toBeCloseTo(NOW, 9);
+      goTo(0.45);
+      moved.onended?.();
+      expect(moved.isConnected()).toBe(false);
+      expect(after.isConnected()).toBe(true);
+    });
+
+    it.each<[string, (all: ReturnType<typeof move>) => void]>([
+      ['a pause', ({ transport }) => transport.pause()],
+      ['a stop', ({ transport }) => transport.stop()],
+      ['a seek', ({ transport }) => transport.seek(10)],
+      ['another list of tracks', ({ transport }) => transport.setTracks([])],
+      ['the end of the transport', ({ transport }) => transport.dispose()],
+      ['a track of the same id', ({ transport }) => transport.addTrack(track(clip(15, 1)))],
+    ])('%s silences it at once', (_, silence) => {
+      const all = move();
+      const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
+      silence(all);
+      const ids = disposed.mock.contexts.map((node) => (node as TrackNode).id);
+      disposed.mockRestore();
+      expect(all.moved.end).toBeCloseTo(NOW, 9);
+      expect(ids.filter((id) => id === 'track')).toHaveLength(1);
+    });
   });
 
   describe('beside another track', () => {

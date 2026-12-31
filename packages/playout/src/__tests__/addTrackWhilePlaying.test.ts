@@ -1,3 +1,4 @@
+import type { FakeAudioNode } from './helpers/realTone';
 import './helpers/realTone';
 import { describe, expect, it } from 'vitest';
 import { createToneAdapter } from '../TonePlayoutAdapter';
@@ -90,6 +91,76 @@ describe('a track while the song plays', () => {
       expect(sources[2].when).toBe(after.stop);
     }
   );
+
+  describe('that is removed right after its clip has moved to another', () => {
+    const [from, stays] = [trackAt('from', 2), trackAt('stays', 1)];
+    const to = { ...trackAt('to', 0), clips: from.clips };
+    const isHeard = (node: unknown, seen = new Set<unknown>()): boolean => {
+      const { outputs, context } = node as (typeof FakeAudioNode)['prototype'];
+      if (node === context.destination) return true;
+      seen.add(node);
+      return [...outputs].some((next) => !seen.has(next) && isHeard(next, seen));
+    };
+    const move = async () => {
+      const both = { ...from, clips: [...from.clips, ...stays.clips] };
+      const all = await setUp(both, emptied(to));
+      const { page, adapter, sources } = all;
+      adapter.play(3);
+      page.advance(0.4);
+      adapter.updateTrack!('from', { ...from, clips: stays.clips });
+      adapter.updateTrack!('to', to);
+      adapter.removeTrack!('from');
+      const [moved, removed, after] = sources;
+      return { ...all, moved, removed, after };
+    };
+
+    it('the clip sounds until the other track takes over, what was left stops at once', async () => {
+      const { page, moved, removed, after } = await move();
+      expect(moved.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
+      expect(after.when).toBe(moved.stop);
+      expect(isHeard(moved.gain)).toBe(true);
+      expect(removed.stop).toBe(page.raw.currentTime);
+      const outputs = [...moved.gain.outputs] as (typeof moved.gain)[];
+      page.advance(0.05);
+      moved.onended();
+      expect(isHeard(moved.gain)).toBe(false);
+      // The nodes of the track are gone, too.
+      expect(outputs.map((node) => isHeard(node))).toEqual([false]);
+      expect(isHeard(after.gain)).toBe(true);
+    });
+
+    it.each<[string, (all: Awaited<ReturnType<typeof move>>) => void]>([
+      ['a pause', ({ adapter }) => adapter.pause()],
+      ['a stop', ({ adapter }) => adapter.stop()],
+      ['another play', ({ adapter }) => adapter.play(20)],
+      ['the end of the adapter', ({ adapter }) => adapter.dispose()],
+      ['a track of the same id', ({ adapter }) => adapter.addTrack!(from)],
+    ])('%s silences it at once', async (_, silence) => {
+      const all = await move();
+      const [input] = [...all.moved.gain.outputs];
+      silence(all);
+      expect(all.moved.stop).toBe(all.page.raw.currentTime);
+      expect(isHeard(input)).toBe(false);
+    });
+
+    it.each([
+      ['a wrap', undefined],
+      ['the end of a bounded play', 3.5],
+    ])('%s before the handover ends it', async (_, end) => {
+      const { page, adapter, sources } = await setUp(from, emptied(to));
+      // Large buffers: the handover is further ahead than the Transport schedules.
+      Object.assign(page.raw, { baseLatency: 0.1 });
+      if (!end) adapter.setLoop(true, 2.5, 3.5);
+      adapter.play(3, end);
+      const over = page.raw.currentTime + 0.1 + 0.5;
+      page.advance(over - 0.11 - page.raw.currentTime);
+      adapter.updateTrack!('from', emptied(from));
+      adapter.removeTrack!('from');
+      expect(sources[0].stop).toBeGreaterThan(over + 0.005);
+      page.advance(0.05);
+      expect(sources[0].stop).toBeCloseTo(over, 9);
+    });
+  });
 
   it('that is added joins at a time ahead, and once when a wrap is due that is not made yet', async () => {
     const { page, adapter, sources } = await setUp(trackAt('there', 2));

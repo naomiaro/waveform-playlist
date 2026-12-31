@@ -14,7 +14,21 @@ export interface Played {
   offset: number;
   /** When it goes quiet: its own length, or an earlier stop. */
   end: number;
+  /** Whether it is connected through to the context's destination. */
+  isConnected: () => boolean;
+  /** As the context does once it has ended. */
+  onended?: () => void;
 }
+
+interface MockNode {
+  outputs: Set<MockNode>;
+}
+
+const leadsTo = (node: MockNode, end: MockNode, seen = new Set<MockNode>()): boolean => {
+  if (node === end) return true;
+  seen.add(node);
+  return [...(node.outputs ?? [])].some((next) => !seen.has(next) && leadsTo(next, end, seen));
+};
 
 export function mockContext(): { context: { currentTime: number }; played: Played[] } {
   const played: Played[] = [];
@@ -24,12 +38,19 @@ export function mockContext(): { context: { currentTime: number }; played: Playe
     setValueAtTime: vi.fn(),
     cancelScheduledValues: vi.fn(),
   });
-  const node = () => ({ gain: param(), connect: vi.fn(), disconnect: vi.fn() });
+  const edges = () => {
+    const outputs = new Set<MockNode>();
+    const connect = vi.fn((to: MockNode) => void outputs.add(to));
+    const disconnect = vi.fn((to?: MockNode) => void (to ? outputs.delete(to) : outputs.clear()));
+    return { outputs, connect, disconnect };
+  };
+  const node = () => ({ gain: param(), ...edges() });
+  const destination = node();
   const context = {
     sampleRate: RATE,
     currentTime: 0,
     state: 'running',
-    destination: node(),
+    destination,
     createGain: vi.fn(node),
     createChannelSplitter: vi.fn(node),
     createChannelMerger: vi.fn(node),
@@ -41,13 +62,15 @@ export function mockContext(): { context: { currentTime: number }; played: Playe
       getChannelData: () => new Float32Array(length),
     })),
     createBufferSource: vi.fn(() => {
-      const sound: Played = { start: NaN, offset: NaN, end: NaN };
+      const own = edges();
+      const isConnected = () => leadsTo(own, destination);
+      const sound: Played = { start: NaN, offset: NaN, end: NaN, isConnected };
+      const ended: (() => void)[] = [];
       let ownEnd = NaN;
       return {
         buffer: null,
-        connect: vi.fn(),
-        disconnect: vi.fn(),
-        addEventListener: vi.fn(),
+        ...own,
+        addEventListener: vi.fn((_: 'ended', listener: () => void) => void ended.push(listener)),
         removeEventListener: vi.fn(),
         // A click is started with a time alone.
         start: (when: number, offset: number, duration = 0.04) => {
@@ -55,6 +78,7 @@ export function mockContext(): { context: { currentTime: number }; played: Playe
           sound.offset = offset;
           ownEnd = sound.start + duration;
           sound.end = ownEnd;
+          sound.onended = () => ended.forEach((listener) => listener());
           played.push(sound);
         },
         // As in a browser: the last stop() counts, a past time is now, and one

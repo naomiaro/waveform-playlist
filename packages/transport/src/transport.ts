@@ -714,6 +714,8 @@ export class Transport {
   }
 
   addTrack(track: PlayoutTrack): void {
+    // A removed one of this id that still sounds would share its effects chain.
+    this._clipPlayer.silenceTrack(track.id);
     const trackNode = new TrackNode(track.id, this._audioContext, trackPanLaw(track));
     trackNode.setVolume(track.volume);
     trackNode.setPan(track.pan);
@@ -739,15 +741,13 @@ export class Transport {
 
   removeTrack(trackId: TrackId): void {
     const node = this._trackNodes.get(trackId);
-    if (node) {
-      node.dispose();
-      this._trackNodes.delete(trackId);
-    }
+    this._trackNodes.delete(trackId);
     this._soloedTrackIds.delete(trackId);
     this._mutedTrackIds.delete(trackId);
     this._tracks = this._tracks.filter((t) => t.id !== trackId);
     this._applyMuteState();
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
+    if (node) this._clipPlayer.whenSilent(trackId, () => node.dispose());
   }
 
   updateTrack(trackId: TrackId, track: PlayoutTrack): void {

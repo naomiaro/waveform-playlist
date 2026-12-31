@@ -226,8 +226,8 @@ export class EffectsManager {
 
   /**
    * An adapter that builds a track's nodes again (the transport in
-   * `setTracks`, the Tone adapter also in an `updateTrack` of a track that had
-   * no clips) drops the chain's hookup: connect the chain of every track in
+   * `setTracks`, the Tone adapter also in an `updateTrack` of a track that never
+   * had a clip) drops the chain's hookup: connect the chain of every track in
    * `held`, the arrangement's tracks, again. The chain of a track that is gone
    * is kept for an Undo and waits. A chain the adapter refuses (the Tone
    * adapter builds no track without clips, and throws) does not keep the
