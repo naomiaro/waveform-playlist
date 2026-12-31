@@ -182,7 +182,8 @@ export function createReportingWorkerPool(
 
   /**
    * Sync a registered clip's channel data to `workers[workerIndex]` on demand
-   * before computing it. Worker 0 is synced eagerly in `registerAudioData`;
+   * before computing it. Worker 0 is synced eagerly in `registerAudioData`,
+   * and here when it was created after that (a pool started with no worker);
    * workers k ≥ 1 are synced here on the first non-mono `computeFFT` (#1031).
    */
   function syncRegisteredAudio(workerIndex: number, clipId: string): void {
@@ -220,7 +221,9 @@ export function createReportingWorkerPool(
 
       // Mono: single worker computes the mono mix (needs all channel data)
       if (params.mono) {
-        return workers[0].computeFFT(params, generation);
+        const worker = ensureWorkerForChannel(0);
+        syncRegisteredAudio(0, params.clipId);
+        return worker.computeFFT(params, generation);
       }
 
       if (channelCount > MAX_POOL_CHANNELS) {
@@ -236,8 +239,9 @@ export function createReportingWorkerPool(
       // Multi-channel: fan out one channel per worker, growing the pool when
       // audio has more channels than workers. Each worker finds its channel at
       // index 0 (registered: channelsForWorker; sent: payloadForChannel), so
-      // each is asked for channelFilter 0.
-      const promises = Array.from({ length: channelCount }, (_, i) => {
+      // each is asked for channelFilter 0. async: a channel that cannot be sent
+      // rejects its own promise, and the ones under way are still waited for.
+      const promises = Array.from({ length: channelCount }, async (_, i) => {
         const worker = ensureWorkerForChannel(i);
         syncRegisteredAudio(i, params.clipId);
         return worker.computeFFT(

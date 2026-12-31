@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
+import type { SpectrogramWorkerApi } from '../src/worker/createSpectrogramWorker';
 import { ackComputeFFTs, postedMessages, trackingWorkerFactory } from './helpers/poolTestUtils';
 
 /**
@@ -249,6 +250,88 @@ describe('worker pool — each worker holds only the channels it computes (#925)
 
     for (const w of workers) ackLatestComputeFFT(w);
     await pMulti;
+  });
+
+  it.each([
+    ['unregistered', (pool: SpectrogramWorkerApi) => pool.unregisterAudioData('clip')],
+    [
+      'registered with one channel',
+      (pool: SpectrogramWorkerApi) => pool.registerAudioData('clip', markedChannels(1), 48000),
+    ],
+  ])('a clip that was %s waits for its next request that is not mono', async (_, change) => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+    pool.registerAudioData('clip', markedChannels(2), 48000);
+    const first = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
+    for (const w of workers) ackLatestComputeFFT(w);
+    await first;
+
+    change(pool);
+    pool.registerAudioData('clip', markedChannels(2), 48000);
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([[1]]);
+
+    const second = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 2);
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([[1], [1]]);
+    for (const w of workers) ackLatestComputeFFT(w);
+    await second;
+  });
+
+  it('an id registered again with no channels is dropped by worker 0', () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 1);
+    pool.registerAudioData('clip', markedChannels(1), 48000);
+    pool.registerAudioData('clip', [], 48000);
+    expect(postedMessages(workers[0]).map((m) => m.type)).toEqual([
+      'register-audio-data',
+      'unregister-audio-data',
+    ]);
+  });
+
+  it('a request sent with more channels than were registered sends the others itself', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+    pool.registerAudioData('clip', markedChannels(1), 48000);
+    const promise = pool.computeFFT(
+      { ...fftParams, clipId: 'clip', channelDataArrays: markedChannels(2) },
+      1
+    );
+    expect(channelsIn(workers[1], 'register-audio-data')).toEqual([]);
+    expect(channelsIn(workers[1], 'compute-fft')).toEqual([[1]]);
+    for (const w of workers) ackComputeFFTs(w);
+    await promise;
+  });
+
+  it('a mono request on a pool that started with no worker finds the audio on worker 0', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 0);
+    pool.registerAudioData('clip', markedChannels(2), 48000);
+
+    const promise = pool.computeFFT(
+      { ...fftParams, mono: true, clipId: 'clip', channelDataArrays: [] },
+      1
+    );
+    expect(channelsIn(workers[0], 'register-audio-data')).toEqual([[0, 1]]);
+    ackComputeFFTs(workers[0]);
+    await promise;
+  });
+
+  it('a channel that cannot be copied fails the request once the other channels have ended', async () => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+    const channels = markedChannels(2);
+    pool.registerAudioData('clip', channels, 48000);
+    vi.spyOn(channels[1], 'slice').mockImplementation(() => {
+      throw new RangeError('Array buffer allocation failed');
+    });
+    const ended = vi.fn();
+
+    const promise = pool.computeFFT({ ...fftParams, clipId: 'clip', channelDataArrays: [] }, 1);
+    promise.catch(ended);
+    // Channel 0 is under way: nobody would hear of its end if the request were over.
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ended).not.toHaveBeenCalled();
+    ackComputeFFTs(workers[0]);
+    await expect(promise).rejects.toThrow('Array buffer allocation failed');
   });
 
   // A guard: it passes on the code from before the fewer-channels fix too (a
