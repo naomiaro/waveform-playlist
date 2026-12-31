@@ -96,8 +96,9 @@ export interface CanvasRegistration {
 /**
  * What `setViewport` is given. The object is kept, and its bounds are read again
  * before each draw: `visibleStartPx` and `visibleEndPx` can be getters for a view
- * that scrolls between two calls. Whether a call gives another range is told from
- * the values the bounds have then; a getter gives the same as in the call before.
+ * that scrolls between two calls, which by itself is not another range. Whether a
+ * call gives another range is told from the values the buffer had at the call
+ * before, and from what the visible bounds of both objects give now.
  */
 export interface ViewportState extends ViewportBounds {
   readonly samplesPerPixel: number;
