@@ -224,10 +224,16 @@ export function createReportingWorkerPool(
       const channels = Array.from({ length: channelCount }, (_, i) => i);
       // Asked of worker 0 before it starts to compute its own channel.
       const given = channels.map((i) => giveChannel(i, params.clipId));
+      const clip = registeredClips.get(params.clipId);
       // async: a channel that fails rejects its own promise, and the others are waited for.
       const promises = channels.map(async (i) => {
         const worker = ensureWorkerForChannel(i);
-        if (given[i]) await given[i];
+        if (given[i]) {
+          await given[i];
+          // Also when it had its channel already: the wait still ends a microtask
+          // later, and a change in between has told the worker to drop the clip.
+          if (registeredClips.get(params.clipId) !== clip) throw new SpectrogramAbortError();
+        }
         return worker.computeFFT(
           {
             ...params,

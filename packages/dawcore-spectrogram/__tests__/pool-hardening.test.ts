@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
-import { channelsGiven,
+import {
+  channelsGiven,
   trackingWorkerFactory,
   postedMessages,
   ackComputeFFTs,

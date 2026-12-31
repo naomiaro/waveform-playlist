@@ -7,6 +7,7 @@
  * 3. `compute-fft` — FFT with LRU caching, returns cache key (no rendering)
  * 4. `render-chunks` — render specific chunks from cached FFT data
  * 5. `abort-generation` — cancel stale FFT computations cooperatively
+ * 6. `read-channel` — hand back a copy of one channel of registered audio (for the pool's other workers)
  */
 
 import type {

@@ -333,6 +333,32 @@ describe('worker pool — each worker holds only the channels it computes (#925)
     await expect(promise).rejects.toBeInstanceOf(SpectrogramAbortError);
   });
 
+  it.each([
+    ['removed', (pool: SpectrogramWorkerApi) => pool.unregisterAudioData('clip')],
+    [
+      'replaced',
+      (pool: SpectrogramWorkerApi) => pool.registerAudioData('clip', markedChannels(2), 48000),
+    ],
+  ])('audio %s right after a request for channels already given: aborted', async (_, change) => {
+    const { factory, workers } = trackingWorkerFactory();
+    const pool = createSpectrogramWorkerPool(factory, 2);
+    pool.registerAudioData('clip', markedChannels(2), 48000);
+    const params = { ...fftParams, clipId: 'clip', channelDataArrays: [] };
+    const first = pool.computeFFT(params, 1);
+    await channelsGiven();
+    for (const w of workers) ackLatestComputeFFT(w);
+    await first;
+
+    const second = pool.computeFFT(params, 1);
+    second.catch(() => {});
+    change(pool);
+    await channelsGiven();
+    // Worker 1 has dropped the clip: a request sent now would find no audio.
+    expect(channelsIn(workers[1], 'compute-fft')).toHaveLength(1);
+    ackLatestComputeFFT(workers[0]);
+    await expect(second).rejects.toBeInstanceOf(SpectrogramAbortError);
+  });
+
   it('a pool terminated while a channel is read rejects, and gives nothing', async () => {
     const { factory, workers } = trackingWorkerFactory();
     const pool = createSpectrogramWorkerPool(factory, 2);
@@ -404,6 +430,9 @@ describe('worker pool — each worker holds only the channels it computes (#925)
       'register-audio-data',
       'unregister-audio-data',
     ]);
+    // Nothing to drop on a pool that has no worker yet.
+    const empty = createSpectrogramWorkerPool(factory, 0);
+    expect(() => empty.registerAudioData('clip', [], 48000)).not.toThrow();
   });
 
   it('a request sent with more channels than were registered sends the others itself', async () => {
