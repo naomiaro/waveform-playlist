@@ -94,7 +94,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
       src: '/l.wav',
       start: 0.5661378698889166,
       offset: 1.0236433413811028,
-      waveformData: { sample_rate: 48000, duration: 2.4575054751194543 },
+      waveformData: { sample_rate: 48000, scale: 256, duration: 2.4575054751194543 },
     };
     ed._arrangement.updateTrack(trackId, (t: any) => ({ ...t, clips: [...t.clips, loading] }));
     const buffer = { length: 48000, numberOfChannels: 1, sampleRate: 48000, duration: 1 };
@@ -176,7 +176,7 @@ describe('a clip with nothing of its audio left is reported (#859)', () => {
           ? {
               ...c,
               offset: 1.0155560853963512,
-              waveformData: { sample_rate: 48000, duration: 1.2854402439903643 },
+              waveformData: { sample_rate: 48000, scale: 256, duration: 1.2854402439903643 },
             }
           : c
       ),

@@ -1373,16 +1373,15 @@ isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip;
 isLoadingMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingMidiClip; // One whose notes are still to be loaded
 
 // Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
-// from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
+// from `waveformData` that can be used (the rest of the file after `offset`), the shorter of the two when both; end is
 // null when neither gives one (or they leave no usable length, or an end on the timeline or in the source
 // is at or past CLIP_TIME_LIMIT_SECONDS). Null for a start that is not usable or is at or past the limit.
 interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
-// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate that is not a finite
-// number above 0, or a duration that is not a finite number of 0 or more.
+// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate or a scale that is not a
+// finite number above 0, or a duration that is not a finite number of 0 or more.
 waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
-// A clip's waveformData when it can be drawn from: undefined without it, where waveformDataSeconds is, and
-// for a scale that is not a finite number above 0.
+// A clip's waveformData when it can be drawn from: undefined without it and where waveformDataSeconds is.
 usableWaveformData(clip: Pick<AudioClip, 'waveformData'>): WaveformDataObject | undefined;
 // Development only: a console warning for each loaded clip with no audio, no usable waveformData and no notes.
 // Returns their ids; pass them back as `told` at the next call, and a clip is told of once while it has nothing.

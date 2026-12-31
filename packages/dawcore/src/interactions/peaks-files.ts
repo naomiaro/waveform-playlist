@@ -258,20 +258,16 @@ export class PeaksFiles {
   }
 
   /**
-   * How long a loading clip is drawn, null when unknown. With peaks of its own
-   * that is core's `loadingClipSpan`, as in the React editor and in the
-   * engine's collisions, neither of which knows of a file: with one, its
-   * duration, else what the file covers.
+   * How long a loading clip is drawn, null when unknown: core's
+   * `loadingClipSpan`, as in the React editor and in the engine's collisions.
+   * Neither of them knows of a file: it gives the length of a clip that has no
+   * duration and no usable peaks of its own.
    */
   loadingSeconds(clip: LoadingClip): number | null {
-    if (usableWaveformData(clip)) {
-      const span = loadingClipSpan(clip);
-      return span && span.end !== null ? span.end - span.start : null;
-    }
-    if (clip.duration != null && clip.duration > 0) return clip.duration;
-    const file = this.loadingData(clip);
-    const seconds = file ? file.duration - (clip.offset ?? 0) : 0;
-    return seconds > 0 ? seconds : null;
+    const hasOwnLength = clip.duration != null || usableWaveformData(clip) !== undefined;
+    const file = hasOwnLength ? undefined : this.loadingData(clip);
+    const span = loadingClipSpan(file ? ({ ...clip, waveformData: file } as LoadingClip) : clip);
+    return span && span.end !== null ? span.end - span.start : null;
   }
 
   /** An undo or a swap can temporarily take a loading clip out of the view. */

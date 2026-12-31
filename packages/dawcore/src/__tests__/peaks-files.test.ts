@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 import WaveformData from 'waveform-data';
 import type { ArrangementTrack, AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import { PeaksFiles, type PeaksFilesHost } from '../interactions/peaks-files';
+import { clipFacts } from '@waveform-playlist/engine';
 import { makeAudioBuffer } from './helpers/editor-harness';
 
 afterEach(() => {
@@ -103,6 +104,18 @@ describe('PeaksFiles', () => {
       expect(files.loadingDrawnChannels(clip, false)).toBe(1);
     });
 
+    it.each([{ scale: 0 }, { sample_rate: NaN }])(
+      'of a loading clip with a duration: that is its length, as in the engine: %o',
+      (change) => {
+        const data = { sample_rate: RATE, scale: SCALE, duration: 1, channels: 2, ...change };
+        const timed = { ...loading('c', 2), waveformData: data } as never;
+        const { files } = hostWith([timed], peaksFile(1));
+        expect(files.loadingSeconds(timed)).toBe(2);
+        const row = { id: 't', name: 'T', clips: [timed] } as unknown as ArrangementTrack;
+        expect(clipFacts([row], 'c', '')?.duration).toBe(2);
+      }
+    );
+
     it('of a loading clip that has a file: its preview, lanes and length are those of the file', async () => {
       const { files } = hostWith([clip], peaksFile(3));
       await files.request(clip, '/a.dat');
@@ -120,6 +133,35 @@ describe('PeaksFiles', () => {
       expect(files.hasPreview('c')).toBe(false);
       expect(warn.mock.calls.flat().map(String).join(' ')).toContain('no peaks that can be drawn');
     });
+  });
+
+  it.each([{ offset: -1 }, { offset: -1, duration: undefined }, { start: -1 }, { duration: 0 }])(
+    'a clip with a time that cannot be used is not drawn, with a file too, as in the React editor: %o',
+    async (times) => {
+      const clip = { ...loading('c', 2), ...times } as LoadingClip;
+      const { files } = hostWith([clip], peaksFile(1));
+      expect(files.loadingSeconds(clip)).toBeNull();
+      await files.request(clip, '/a.dat');
+      expect(files.loadingData(clip)).toBeDefined();
+      expect(files.loadingSeconds(clip)).toBeNull();
+    }
+  );
+
+  it('usable peaks of its own give the length of a clip with a file, or none past their end', async () => {
+    const own = { ...loading('c'), duration: undefined, waveformData: peaksFile(1) } as LoadingClip;
+    const past = { ...own, offset: 1.5 } as LoadingClip;
+    const { files } = hostWith([own], peaksFile(1, RATE, 3));
+    await files.request(own, '/a.dat');
+    expect(files.loadingData(own)).toBeDefined();
+    expect(files.loadingSeconds(own)).toBe(1);
+    expect(files.loadingSeconds(past)).toBeNull();
+  });
+
+  it('a duration of its own is the length of a clip with a file, whatever the file covers', async () => {
+    const long = loading('c', 3);
+    const { files } = hostWith([long], peaksFile(1));
+    await files.request(long, '/a.dat');
+    expect(files.loadingSeconds(long)).toBe(3);
   });
 
   it('fills the box of the clip at a zoom that lies between whole samples', async () => {

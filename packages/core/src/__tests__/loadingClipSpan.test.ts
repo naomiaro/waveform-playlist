@@ -4,7 +4,11 @@ import { clipTimeUnits } from '../clipTime';
 import type { LoadingAudioClip, WaveformDataObject } from '../types/clip';
 
 function peaks(durationSeconds: number, sampleRate = 44100): WaveformDataObject {
-  return { sample_rate: sampleRate, duration: durationSeconds } as unknown as WaveformDataObject;
+  return {
+    sample_rate: sampleRate,
+    scale: 256,
+    duration: durationSeconds,
+  } as unknown as WaveformDataObject;
 }
 
 function loading(fields: Partial<LoadingAudioClip>): LoadingAudioClip {
@@ -12,8 +16,8 @@ function loading(fields: Partial<LoadingAudioClip>): LoadingAudioClip {
 }
 
 describe('waveformDataSeconds', () => {
-  const peaks = (sample_rate: number, duration: number) =>
-    ({ sample_rate, duration }) as unknown as WaveformDataObject;
+  const peaks = (sample_rate: number, duration: number, scale: unknown = 256) =>
+    ({ sample_rate, scale, duration }) as unknown as WaveformDataObject;
 
   it('is the duration of peaks with a usable rate and length', () => {
     expect(waveformDataSeconds(peaks(48000, 2.5))).toBe(2.5);
@@ -30,6 +34,18 @@ describe('waveformDataSeconds', () => {
     [48000, Infinity],
   ])('is undefined for a rate of %s and a duration of %s', (rate, duration) => {
     expect(waveformDataSeconds(peaks(rate, duration))).toBeUndefined();
+  });
+
+  it.each([0, -256, Number.NaN, Infinity, null, '256'])(
+    'is undefined for a scale of %s',
+    (scale) => {
+      expect(waveformDataSeconds(peaks(48000, 2, scale))).toBeUndefined();
+    }
+  );
+
+  it('is undefined for peaks with no scale', () => {
+    const { scale: _none, ...rest } = peaks(48000, 2);
+    expect(waveformDataSeconds(rest as WaveformDataObject)).toBeUndefined();
   });
 
   it('is undefined without peaks', () => {
@@ -136,10 +152,16 @@ describe('loadingClipSpan', () => {
     });
   });
 
-  it('peaks that are not usable are ignored', () => {
-    expect(loadingClipSpan(loading({ start: 1, waveformData: peaks(Number.NaN) }))).toEqual({
-      start: 1,
-      end: null,
-    });
-  });
+  it.each([{ duration: Number.NaN }, { sample_rate: 0 }, { scale: 0 }, { scale: Number.NaN }])(
+    'peaks that are not usable are ignored: %o',
+    (change) => {
+      const waveformData = { ...peaks(1), ...change } as WaveformDataObject;
+      expect(loadingClipSpan(loading({ start: 1, waveformData }))).toEqual({ start: 1, end: null });
+      // Neither do they cut the clip's own duration, or leave none after its offset.
+      expect(loadingClipSpan(loading({ start: 1, duration: 2, offset: 3, waveformData }))).toEqual({
+        start: 1,
+        end: 3,
+      });
+    }
+  );
 });
