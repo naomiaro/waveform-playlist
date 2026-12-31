@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -906,6 +906,14 @@ When the page or the editor scrolls while a track is dragged by its grip, the dr
 **Find:** tests that scroll during such a drag and read the order of the tracks after the drop.
 
 **Replace with:** nothing to change in a page.
+
+### A track dragged to the edge scrolls
+
+A track that is dragged by the grip in its row into the upper or lower fifth of what is shown scrolls it, faster towards the edge: the editor first, when it scrolls by itself, and then the page. In 0.0.42 neither moved, and a place outside the window was reached with the wheel or the move buttons. The scroll starts once the pointer has moved towards that edge. A `<daw-track-grip>` above or below its track's row moves the track by how far the pointer goes, and scrolls nothing.
+
+**Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
+
+**Replace with:** nothing; remove the page's own scroll, or both apply.
 
 ### The warning about a clip with nothing to draw has another text, and is written once
 
