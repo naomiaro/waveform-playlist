@@ -495,6 +495,52 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     expect(events).toEqual(['ready a', 'ready a']);
   });
 
+  it('and nothing off screen is computed before it does, for a while', async () => {
+    const { orch, mockPool, asked, answer, answerAll, draws } = setup({
+      a1: { left: 0, chunks: 2 },
+    });
+    let shown = () => {};
+    mockPool.renderChunks.mockImplementation(async (_params, _generation, onShown) => {
+      shown = onShown;
+    });
+    const limits: Array<() => void> = [];
+    const setTimer = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      callback: () => void,
+      ms?: number,
+      ...rest: []
+    ) =>
+      ms === 100
+        ? limits.push(callback)
+        : setTimer(callback, ms, ...rest)) as unknown as typeof setTimeout);
+    orch.setViewport(showing());
+    await settle();
+    await answer();
+    expect(asked).toHaveLength(0);
+    shown(); // the browser has a1:0
+    await settle();
+    expect(asked).toHaveLength(1);
+
+    orch.setColorMap('magma'); // of a page that is hidden
+    await settle();
+    await answer();
+    await answer();
+    expect(draws()).toEqual(['a1:0', 'a1:0']);
+    expect(asked).toHaveLength(0);
+    limits[limits.length - 1]();
+    await settle();
+    expect(asked).toHaveLength(1);
+
+    orch.setColorMap('viridis');
+    await settle();
+    await answer();
+    await answer();
+    orch.setColorMap('magma'); // another look does not wait for it
+    await settle();
+    expect(asked).toHaveLength(1);
+    await answerAll();
+  });
+
   it('a listener that scrolls ends the round: each track is told of for the new view', async () => {
     const { orch, answerAll, events } = setup({
       a1: { left: 5000, chunks: 1 },

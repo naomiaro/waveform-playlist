@@ -119,6 +119,9 @@ interface ClipEntry {
   offsetSamples: number;
 }
 
+/** How long the pass waits for what is on screen to be handed over: a hidden page has no frames. */
+const HANDOVER_LIMIT_MS = 100;
+
 type Tier = keyof ClassifiedTiers<CanvasEntry>;
 
 /** What the places of the canvases say, for as long as none of them changes. */
@@ -170,6 +173,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   // The canvases the pass under way has still to begin, and those it draws now.
   protected waiting = new Set<CanvasEntry>();
   protected drawing: readonly CanvasEntry[] | null = null;
+  protected onShown: (() => void) | null = null;
   // Worked out when first asked for after a change of a place, of what is
   // registered or of the bounds: for every draw anew it would grow with the
   // square of the canvases.
@@ -466,6 +470,7 @@ export class SpectrogramOrchestrator extends EventTarget {
    * one leaves its in-flight FFTs running to completion (#555).
    */
   protected abortPass(): void {
+    this.onShown?.();
     this.generation += 1;
     this.drawing = null;
     this.pool.abortGeneration(this.generation);
@@ -551,14 +556,18 @@ export class SpectrogramOrchestrator extends EventTarget {
     this.waiting = new Set([...this.canvases.values()].filter((c) => !this.done.has(c)));
     this.look = null;
     const told = new Set<string>();
+    let handingOver: readonly CanvasEntry[] = [];
 
     for (;;) {
       this.reportReady();
       // A listener of the event can change the look, too.
       if (isOver()) return;
       let next = this.nextGroup();
-      if (next?.tier === 'remaining') {
-        await this.yieldUntilIdle();
+      const isWaitOver = handingOver.every((c) => this.shown.has(c));
+      if (next && next.tier !== 'viewport' && (!isWaitOver || next.tier === 'remaining')) {
+        if (!isWaitOver) await this.untilHandedOver();
+        handingOver = [];
+        if (next.tier === 'remaining') await this.yieldUntilIdle();
         if (isOver()) return;
         next = this.nextGroup();
       }
@@ -566,6 +575,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       const { tier, group } = next;
       for (const canvas of group) this.waiting.delete(canvas);
       this.drawing = group;
+      if (tier === 'viewport') handingOver = group;
       try {
         const hasNothing = await this.renderGroup(group, generation, this.viewport);
         if (hasNothing && !isOver()) {
@@ -575,6 +585,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       } catch (err) {
         if (isOver()) return;
         this.reportFailure(err, group[0], tier, told);
+        handingOver = [];
       }
       if (isOver()) return;
       this.drawing = null;
@@ -592,6 +603,22 @@ export class SpectrogramOrchestrator extends EventTarget {
       this.shown.add(canvas);
       this.look?.awaited.get(canvas.trackId)?.delete(canvas);
     }
+    this.onShown?.();
+  }
+
+  /**
+   * Until the browser has what the worker drew last. The worker hands it over in a
+   * frame of its own, for which an FFT begun before would make it wait.
+   */
+  protected untilHandedOver(): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.onShown?.(), HANDOVER_LIMIT_MS);
+      this.onShown = () => {
+        clearTimeout(timer);
+        this.onShown = null;
+        resolve();
+      };
+    });
   }
 
   /** What the places say now. */
