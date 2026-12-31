@@ -648,7 +648,8 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
         send('pointermove', -190);
         frame();
         expect(scrolled).toBe(200);
-        send('pointermove', -160);
+        // The ruler's top edge.
+        send('pointermove', -180);
         frame();
         expect(scrolled).toBe(200 - EDGE_SCROLL_STEP);
       });

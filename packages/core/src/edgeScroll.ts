@@ -34,11 +34,21 @@ export interface EdgeScroll {
   step(): boolean;
 }
 
-interface Box {
+/** A box in the viewport, as `getBoundingClientRect()` gives it. */
+export interface EdgeScrollBox {
   readonly top: number;
   readonly bottom: number;
   readonly left: number;
   readonly right: number;
+}
+
+export interface EdgeScrollOptions {
+  /**
+   * Where `element` is on the screen, for one that scrolls and has parts of it
+   * beside it (row names, a ruler): the box around them all. Asked
+   * at each step. By default the element's own box.
+   */
+  readonly shownPart?: () => EdgeScrollBox;
 }
 
 /**
@@ -46,16 +56,27 @@ interface Box {
  * `pointer`. Each step scrolls the innermost scroller around `element`, itself
  * included, that the pointer is over (over the ones around it too: they can cut
  * it off), that has it in its zone and that is not at its end, else the page. A
- * scroller the pointer leaves goes on while it is being scrolled. Only the ways the pointer has moved: a press in a zone scrolls
- * nothing by itself.
+ * scroller the pointer leaves goes on while it is being scrolled. Only the ways
+ * the pointer has moved: a press in a zone scrolls nothing by itself.
  */
-export function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): EdgeScroll {
+export function createEdgeScroll(
+  element: Element,
+  pointer: EdgeScrollPointer,
+  options: EdgeScrollOptions = {}
+): EdgeScroll {
   let at = pointer;
   // Out of the window the pointer is over nothing: over what it was over last.
   let lastShown = pointer;
   let hasMovedUp = false;
   let hasMovedDown = false;
   let scrolling: Element | null = null;
+
+  /** Where a scroller is on the screen: the page is the window. */
+  const shownPart = (scroller: Element): EdgeScrollBox => {
+    if (isPage(scroller)) return windowOf(scroller);
+    const ofElement = scroller === element ? options.shownPart?.() : undefined;
+    return ofElement ?? scroller.getBoundingClientRect();
+  };
 
   const stepOf = (scroller: Element, isOver: boolean): number => {
     const box = shownPart(scroller);
@@ -97,7 +118,10 @@ export function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): 
   };
 }
 
-function contains({ top, bottom, left, right }: Box, { x, y }: EdgeScrollPointer): boolean {
+function contains(
+  { top, bottom, left, right }: EdgeScrollBox,
+  { x, y }: EdgeScrollPointer
+): boolean {
   return y >= top && y <= bottom && x >= left && x <= right;
 }
 
@@ -105,13 +129,8 @@ function isPage(scroller: Element): boolean {
   return scroller === scroller.ownerDocument.scrollingElement;
 }
 
-/** Where a scroller is on the screen: the page is the window. */
-function shownPart(scroller: Element): Box {
-  return isPage(scroller) ? windowOf(scroller) : scroller.getBoundingClientRect();
-}
-
 /** The window, or the part of it a pinch zoom shows. */
-function windowOf({ ownerDocument }: Element): Box {
+function windowOf({ ownerDocument }: Element): EdgeScrollBox {
   const { clientWidth, clientHeight } = ownerDocument.scrollingElement ?? ownerDocument.body;
   const shown = ownerDocument.defaultView?.visualViewport;
   const { offsetTop = 0, offsetLeft = 0 } = shown ?? {};

@@ -200,6 +200,37 @@ describe('createEdgeScroll: where the pointer is beside or past a box', () => {
     expect(box.scrollTop).toBe(BOX.at);
   });
 
+  it('over a part beside it that scrolls with it: the box is what `shownPart` gives', () => {
+    const box = makeBoxAlone();
+    // Row names 80 px wide at its left, and a ruler of 50 px above.
+    const shownPart = () => ({ top: 150, bottom: 700, left: 20, right: 500 });
+    const stepAt = (x: number, y: number) => {
+      box.scrollTop = BOX.at;
+      const drag = createEdgeScroll(box, { x, y }, { shownPart });
+      drag.move({ x, y: y - 1 });
+      drag.move({ x, y });
+      drag.step();
+      return box.scrollTop - BOX.at;
+    };
+    expect(stepAt(30, 700)).toBe(EDGE_SCROLL_STEP);
+    // The edge is that of the ruler, and the fifth is of the whole.
+    expect(stepAt(IN_BOX, 150)).toBe(-EDGE_SCROLL_STEP);
+    expect(stepAt(IN_BOX, 205)).toBeCloseTo(-EDGE_SCROLL_STEP / 2, 9);
+    expect(stepAt(5, 700)).toBe(0);
+  });
+
+  it('what `shownPart` gives is not the box of what is around it', () => {
+    // A pane narrower than the names: the pointer is over it, and not over the box.
+    const pane = makeBox(document.body, { ...BOX, left: 20, width: 60, height: 400 });
+    const box = makeBox(pane, { ...BOX, content: BOX.height, at: 0 });
+    const shownPart = () => ({ top: 200, bottom: 700, left: 20, right: 500 });
+    const drag = createEdgeScroll(box, { x: 40, y: 500 }, { shownPart });
+    drag.move({ x: 40, y: 600 });
+    drag.step();
+    expect(pane.scrollTop).toBe(BOX.at + EDGE_SCROLL_STEP);
+    expect(page().scrollTop).toBe(PAGE.at);
+  });
+
   it('beside the window by more than 10 px: not even the page', () => {
     expect(dragTo(document.body, 1000, 809).step()).toBe(true);
     expect(dragTo(document.body, 1000, 811).step()).toBe(false);

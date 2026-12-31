@@ -208,6 +208,33 @@ test.describe(
       await page.mouse.up();
     });
 
+    test('a pane narrower than the track names: the pane, not the page', async ({ page }) => {
+      const low = await page.evaluate((height) => {
+        const editor = document.querySelector('daw-editor') as HTMLElement;
+        const pane = document.createElement('div');
+        pane.id = 'pane';
+        pane.style.cssText = `width: 150px; height: ${height - 20}px; overflow: auto`;
+        editor.replaceWith(pane);
+        editor.style.width = '600px';
+        pane.append(editor);
+        pane.append(Object.assign(document.createElement('div'), { style: 'height: 600px' }));
+        pane.scrollIntoView({ block: 'start', behavior: 'instant' });
+        return pane.getBoundingClientRect().bottom - 10;
+      }, WINDOW.height);
+      await expect(page.locator('daw-editor daw-track-controls')).toHaveCount(NAMES.length);
+      const { page: from } = await scrolled(page);
+      const at = await press(page, 'Kick');
+      expect(at.x).toBeLessThan(150);
+      // In the lower fifth of the pane and in that of the window.
+      expect(low).toBeGreaterThan(WINDOW.height * 0.8);
+      await page.mouse.move(at.x, low, { steps: 5 });
+      const pane = page.locator('#pane');
+      await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+      expect((await scrolled(page)).page).toBe(from);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+    });
+
     test('a grip pressed near the edge and moved away from it scrolls nothing', async ({
       page,
     }) => {

@@ -21,7 +21,12 @@
  * custom row takes part like a strip row; the transforms go on the wrapper.
  */
 
-import type { EdgeScroll, EdgeScrollPointer, TrackId } from '@waveform-playlist/core';
+import type {
+  EdgeScroll,
+  EdgeScrollBox,
+  EdgeScrollPointer,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { DraggedTrack } from './drag-watch';
 import {
   applyTrackOrderPreview,
@@ -111,8 +116,8 @@ export class TrackReorderHandler {
   private _trackId: TrackId | null = null;
   /** The pointer's viewport y at its last move. */
   private _pointerY = 0;
-  /** Of the lanes, and of what is around the editor. Null for a drag that does not scroll near an edge. */
-  private _edgeScroll: { readonly lanes: EdgeScroll; readonly around: EdgeScroll } | null = null;
+  /** Null for a drag that does not scroll near an edge. */
+  private _edgeScroll: EdgeScroll | null = null;
   /** From the pointer to the dragged row's top, and to the point that picks the target (viewport). */
   private _rowOffset = 0;
   private _anchorOffset = 0;
@@ -208,29 +213,22 @@ export class TrackReorderHandler {
    * moves the track by how far the pointer goes: near an edge it scrolls nothing
    * (a trim neither).
    */
-  private _makeEdgeScroll(pointer: EdgeScrollPointer): typeof this._edgeScroll {
-    const root = this._host.shadowRoot;
-    const area = root?.querySelector('.scroll-area');
-    const column = root?.querySelector('.controls-column');
-    if (!area || !column || this._anchorOffset !== 0) return null;
-    return {
-      lanes: createEdgeScroll(area, this._overLanes(pointer)),
-      // Where a pinch zoom shows the names alone, the lanes are not in the window.
-      around: createEdgeScroll(column, pointer),
-    };
+  private _makeEdgeScroll(pointer: EdgeScrollPointer): EdgeScroll | null {
+    const area = this._host.shadowRoot?.querySelector('.scroll-area');
+    if (!area || this._anchorOffset !== 0) return null;
+    return createEdgeScroll(area, pointer, { shownPart: () => this._shownPart(area) });
   }
 
-  /** The track names and the ruler are beside the scroll area: a pointer over them is over the lanes. */
-  private _overLanes({ x, y }: EdgeScrollPointer): EdgeScrollPointer {
+  /** The track names and the ruler are beside the scroll area, and part of what is dragged over. */
+  private _shownPart(area: Element): EdgeScrollBox {
     const boxOf = (selector: string) =>
       this._host.shadowRoot?.querySelector(selector)?.getBoundingClientRect();
-    const area = boxOf('.scroll-area');
-    if (!area) return { x, y };
-    const names = boxOf('.controls-column') ?? area;
-    const ruler = boxOf('.ruler-viewport') ?? area;
+    const { top, bottom, left, right } = area.getBoundingClientRect();
     return {
-      x: x >= names.left && x < area.left ? area.left : x,
-      y: y >= ruler.top && y < area.top ? area.top : y,
+      top: boxOf('.ruler-viewport')?.top ?? top,
+      bottom,
+      left: boxOf('.controls-column')?.left ?? left,
+      right,
     };
   }
 
@@ -336,9 +334,7 @@ export class TrackReorderHandler {
    */
   private _onFrame = (): void => {
     this._frame = requestAnimationFrame(this._onFrame);
-    if (!this._update() || !this._edgeScroll) return;
-    const { lanes, around } = this._edgeScroll;
-    if (!lanes.step() && !around.step()) return;
+    if (!this._update() || !this._edgeScroll?.step()) return;
     // The column follows the scroll event, which comes with the next frame.
     this._host._syncScroll();
     this._update();
@@ -379,9 +375,7 @@ export class TrackReorderHandler {
     if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
     if (!this.isActive) return;
     this._pointerY = e.clientY;
-    const pointer = { x: e.clientX, y: e.clientY };
-    this._edgeScroll?.lanes.move(this._overLanes(pointer));
-    this._edgeScroll?.around.move(pointer);
+    this._edgeScroll?.move({ x: e.clientX, y: e.clientY });
     this._update();
   };
 

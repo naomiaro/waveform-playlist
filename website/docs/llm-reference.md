@@ -2030,7 +2030,22 @@ interface EdgeScroll {
   move(pointer: EdgeScrollPointer): void; // at each move of the pointer
   step(): boolean; // whether it scrolled
 }
-function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): EdgeScroll;
+interface EdgeScrollBox {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+interface EdgeScrollOptions {
+  // Where `element` is on the screen, for one that scrolls and has parts of it beside it (row names, a ruler):
+  // the box around them all, asked at each step. Default: its own box.
+  readonly shownPart?: () => EdgeScrollBox;
+}
+function createEdgeScroll(
+  element: Element,
+  pointer: EdgeScrollPointer,
+  options?: EdgeScrollOptions
+): EdgeScroll;
 /** The tracks with the previewed one at `toIndex`; the same array when nothing moves. */
 function applyTrackOrderPreview<T extends { readonly id: string }>(
   tracks: readonly T[],
