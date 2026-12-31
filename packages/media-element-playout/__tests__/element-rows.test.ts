@@ -77,14 +77,18 @@ function setup(isWithoutSource: boolean) {
     sent: [] as string[],
   };
   let isOfQuestion = false;
+  /** The events of questions that are on their way. */
+  const asked = { left: 0 };
   const inOrder = element._inOrder.bind(element);
   element._inOrder = (name, before, delay) => {
-    const asked = isAsking;
+    const isAsked = isAsking;
+    if (isAsked) asked.left++;
     inOrder(
       name,
       () => {
         before?.();
-        isOfQuestion = asked;
+        isOfQuestion = isAsked;
+        if (isAsked) asked.left--;
       },
       delay
     );
@@ -96,6 +100,14 @@ function setup(isWithoutSource: boolean) {
       isOfQuestion = false;
     });
   }
+  // What hiding a question costs. A `play` and `pause` of the page that are on
+  // their way when it is put stand for the question's. When a load then removes
+  // the question's own, as many real ones stay untold, and no more.
+  element.addEventListener('emptied', () => {
+    const untold = heard.sent.slice(heard.told.length);
+    if (untold.length <= asked.left) heard.sent = heard.sent.slice(0, heard.told.length);
+    asked.left = 0;
+  });
   playout.setOnPlaybackComplete(() => void heard.complete++);
   playout.on('play', () => heard.starts.push(playout.getCurrentTime()));
   const answer = (isRefused: boolean) => {
@@ -335,7 +347,16 @@ const TOGETHER = [
  * element: only what the listeners hear is looked at, and the rest starts from
  * a stop.
  */
-const BEFORE_SOURCE = ['play', 'pause', 'stop', 'seek', 'outsidePlay', 'outsidePause', 'answer'];
+const BEFORE_SOURCE = [
+  'play',
+  'pause',
+  'stop',
+  'seek',
+  'outsidePlay',
+  'outsidePause',
+  'outsideSource',
+  'answer',
+];
 
 const TIMES = [0, 1, 2.123456789, 3, 5, 8];
 const SPANS = [0.5, 1, 2, 4];
@@ -407,10 +428,14 @@ async function run(seed: number) {
   if (isWithoutSource) {
     m.isPageElement = true;
     real.context.state = 'suspended';
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       const name = pick(BEFORE_SOURCE);
       done.push(`empty: ${name}`);
       STEPS[name].real(real, pick(TIMES), 1);
+      if (random() < 0.3) {
+        done.push('taken');
+        element.takeSource();
+      }
       await vi.advanceTimersByTimeAsync(pick([0, 0, 1, 100]));
     }
     STEPS.outsideSource.real(real, 0, 0);

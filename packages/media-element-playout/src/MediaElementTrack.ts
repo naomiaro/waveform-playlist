@@ -225,6 +225,7 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('error', this.handleError);
     this.audioElement.addEventListener('ratechange', this.handleRateChange);
     this.audioElement.addEventListener('emptied', this.handleEmptied);
+    this.audioElement.addEventListener('loadstart', this.handleLoadStart);
   }
 
   private handleEnded = () => {
@@ -264,6 +265,8 @@ export class MediaElementTrack {
     if (this.audioElement.paused) this._cancelFades();
     this._emit('pause');
   };
+
+  private handleLoadStart = () => this._question.handleLoadStart();
 
   private handleEmptied = () => {
     this._question.handleEmptied();
@@ -356,7 +359,8 @@ export class MediaElementTrack {
     if (suspended) {
       this.audioElement.pause();
       // Before it is moved: the question moves an element at its end to its start.
-      this._endIfRefused(this._question.ask(), 'play()');
+      const isWaiting = () => this._waitingStart !== null && this.audioElement.paused;
+      this._endIfRefused(this._question.ask(isWaiting), 'play()');
     }
     this.audioElement.currentTime = offset;
     const startPlayback = (from: number) => {
@@ -711,6 +715,7 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('error', this.handleError);
     this.audioElement.removeEventListener('ratechange', this.handleRateChange);
     this.audioElement.removeEventListener('emptied', this.handleEmptied);
+    this.audioElement.removeEventListener('loadstart', this.handleLoadStart);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();

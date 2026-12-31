@@ -22,13 +22,16 @@ export class FakeAudio extends EventTarget {
   /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
   static isAnsweringTogether: boolean;
   /**
-   * An element with no source is empty again as soon as `play()` has looked for
-   * one (Firefox): the source it is then given removes the events that are still
-   * to come, and sends no `emptied`. Elsewhere it is empty once they have come.
+   * An element that finds no source is empty at once, and the events that are
+   * still to come are lost with no `emptied` (Firefox): as it looks when its
+   * source was taken away, or with the source it is given next. Elsewhere it is
+   * empty once they have come.
    */
   static isEmptyAtOnce: boolean;
   /** An element of a page that has not given it a source yet. */
   static withoutSource(): FakeAudio;
+  /** The page takes the source away: only an element that still looks for it minds. */
+  takeSource(): void;
   constructor(src?: string);
   src: string;
   duration: number;
@@ -44,6 +47,7 @@ export class FakeAudio extends EventTarget {
   error: unknown;
   readyState: number;
   networkState: number;
+  currentSrc: string;
   /** The clock, without a seek. */
   _time: number;
   isStalled: boolean;

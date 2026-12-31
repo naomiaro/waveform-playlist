@@ -116,22 +116,50 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     expect(element.paused).toBe(false);
   });
 
-  // `networkState` 3: it looks for a source, or has found none.
-  it.each([
-    ['is empty', { networkState: 0 }, false],
-    ['has found no source', { networkState: 3 }, false],
-    ['has just got a src', { networkState: 3, _src: 'b.mp3' }, true],
-    ['has just got a srcObject', { networkState: 3, srcObject: {} }, true],
-    ['has just got a <source>', { networkState: 3, querySelector: () => ({}) }, true],
-    ['loads', { networkState: 2 }, true],
-  ])('is found when the element %s: only with a source', async (_name, state, isAsked) => {
-    const element = Object.assign(FakeAudio.withoutSource(), state);
-    const { playout, events } = setup({ element });
-    FakeAudio.isRefusing = true;
-    playout.play();
-    expect(await events()).toEqual(isAsked ? ['playrejected:false'] : []);
-    // Without one it waits for the context, as before.
-    expect(playout.isPlaying).toBe(!isAsked);
+  // The browser may lose what it has still to send until it has found the source.
+  describe('of an element that has not found its source', () => {
+    it.each([
+      ['has none', () => {}, (element: FakeAudio) => (element.src = 'late.mp3')],
+      ['has just got one', (element: FakeAudio) => (element.src = 'a.mp3'), () => {}],
+    ])('that %s: is found once it loads', async (_name, before, after) => {
+      FakeAudio.isRefusing = true;
+      const { playout, element, events } = setup({ element: FakeAudio.withoutSource() });
+      const play = vi.spyOn(element, 'play');
+      before(element);
+      playout.play();
+      expect(play).not.toHaveBeenCalled();
+      after(element);
+      expect(await events()).toEqual(['playrejected:false']);
+      expect(play).toHaveBeenCalledTimes(1);
+      expect(playout.isPlaying).toBe(false);
+    });
+
+    it.each([
+      ['paused', (o: ReturnType<typeof setup>) => o.playout.pause()],
+      ['disposed', (o: ReturnType<typeof setup>) => o.playout.dispose()],
+      ['started by the context', (o: ReturnType<typeof setup>) => o.answer()],
+    ])('that is %s by then: is not asked', async (_name, meanwhile) => {
+      const o = setup({ element: FakeAudio.withoutSource() });
+      o.playout.play();
+      await meanwhile(o);
+      await o.events();
+      const play = vi.spyOn(o.element, 'play');
+      const pause = vi.spyOn(o.element, 'pause');
+      o.element.src = 'late.mp3';
+      await o.events();
+      expect(play).not.toHaveBeenCalled();
+      expect(pause).not.toHaveBeenCalled();
+    });
+
+    it('is asked once, for the newest play', async () => {
+      FakeAudio.isRefusing = true;
+      const { playout, element, events, errors } = setup({ element: FakeAudio.withoutSource() });
+      playout.play();
+      playout.play();
+      element.src = 'late.mp3';
+      expect(await events()).toEqual(['playrejected:false']);
+      expect(errors).toHaveLength(1);
+    });
   });
 
   it('is not started by the resume() of the play before it', async () => {
@@ -323,6 +351,21 @@ describe('the events of the question are kept, and only those', () => {
     element.src = 'late.mp3';
     expect(await events()).toEqual([]);
     expect(playout.isPlaying).toBe(true);
+    await answer();
+    expect(await events()).toEqual(['play:true']);
+    playout.pause();
+    expect(await events()).toEqual(['pause:false']);
+  });
+
+  it('for an element whose source is taken away in the task of the play', async () => {
+    FakeAudio.isEmptyAtOnce = true;
+    const { playout, element, events, answer } = setup({ isPageElement: true });
+    element.src = 'b.mp3';
+    playout.play();
+    element.takeSource();
+    await events();
+    element.src = 'c.mp3';
+    await events();
     await answer();
     expect(await events()).toEqual(['play:true']);
     playout.pause();

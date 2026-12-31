@@ -177,8 +177,13 @@ with a context that is suspended:
 - **A muted player (WebKit):** a context that a click has resumed before can be
   resumed again without one, but a new element may not play with its sound on. The
   play is refused, though a muted element could have played. Start it in a click.
-- **An element of your own with no source yet** is not asked. The play waits for the
-  context, and a refusal is reported only once the context runs.
+
+An element that has not begun to load is asked when it does (its `loadstart`), so a
+`play()` on an element of your own with no source yet is refused once it has one.
+
+When your page plays such an element itself just before the player's `play()`, and
+gives it another source before the events have come, `on('play')` and `on('pause')`
+can leave out the page's play, which the new source has ended.
 
 ## Generating Peaks
 

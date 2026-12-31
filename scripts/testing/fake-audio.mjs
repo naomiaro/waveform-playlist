@@ -21,15 +21,16 @@ export class FakeAudio extends EventTarget {
   /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
   static isAnsweringTogether = false;
   /**
-   * An element with no source is empty again as soon as `play()` has looked for
-   * one (Firefox): the source it is then given removes the events that are still
-   * to come, and sends no `emptied`. Elsewhere it is empty once they have come.
+   * An element that finds no source is empty at once, and the events that are
+   * still to come are lost with no `emptied` (Firefox): as it looks when its
+   * source was taken away, or with the source it is given next. Elsewhere it is
+   * empty once they have come.
    */
   static isEmptyAtOnce = false;
   duration = 120;
   /** 0: nothing loaded. A load takes a task; an element that is made has loaded. */
   readyState = 4;
-  /** 0: empty, 1: idle, 3: looks for a source. */
+  /** 0: empty, 1: idle, 2: loads, 3: looks for a source, to the end of the task. */
   networkState = 1;
   seeking = false;
   /** Waits for data: the clock stands. */
@@ -39,7 +40,11 @@ export class FakeAudio extends EventTarget {
   _tasks = 0;
   /** When the last `play` or `pause` arrives: the next one comes after it. */
   _busyUntil = 0;
+  /** The `play` and `pause` events still to come. */
+  _inQueue = [];
   /** The answers of `play()` that are still to come. */
+  /** Counted up by every source it is given or loses. */
+  _sources = 0;
   _asked = [];
   /** Those of the answer that is on its way. */
   _answering = null;
@@ -51,9 +56,12 @@ export class FakeAudio extends EventTarget {
   muted = false;
   preload = '';
   error = null;
+  /** The source it has found. */
+  currentSrc = '';
   constructor(src = '') {
     super();
     this._src = src;
+    this.currentSrc = src;
     FakeAudio.last = this;
   }
   /** An element of a page that has not given it a source yet. */
@@ -63,8 +71,14 @@ export class FakeAudio extends EventTarget {
     element.networkState = 0;
     return element;
   }
-  querySelector() {
-    return null;
+  /** The page takes the source away: only an element that still looks for it minds. */
+  takeSource() {
+    if (this.networkState !== 3) return;
+    this.networkState = 0;
+    this._sources++;
+    if (!FakeAudio.isEmptyAtOnce) return;
+    this._dropTasks();
+    this._later('emptied');
   }
   get src() {
     return this._src;
@@ -123,19 +137,38 @@ export class FakeAudio extends EventTarget {
     this._run();
   }
   /** A task, which a load that comes before it removes. */
-  _later(name, before = () => {}, delay = 0) {
+  _later(name, before = () => {}, delay = 0, isWanted = () => true) {
     const load = this._tasks;
     setTimeout(() => {
-      if (load !== this._tasks) return;
+      if (load !== this._tasks || !isWanted()) return;
       before();
       this.emit(name);
     }, delay);
   }
-  /** `play` and `pause` arrive in the order they were made, however late `play` is. */
+  /**
+   * `play` and `pause` arrive in the order they were made, however late `play` is.
+   * (A queue: a fake timer of 0 ms made in another timer comes after one made later
+   * outside of it.)
+   */
   _inOrder(name, before, delay = 0) {
     const now = Date.now();
     this._busyUntil = Math.max(now + Math.ceil(delay), this._busyUntil);
-    this._later(name, before, this._busyUntil - now);
+    this._inQueue = [...this._inQueue, { name, before }];
+    const load = this._tasks;
+    setTimeout(() => {
+      if (load !== this._tasks) return;
+      const [next, ...rest] = this._inQueue;
+      this._inQueue = rest;
+      next.before?.();
+      this.emit(next.name);
+    }, this._busyUntil - now);
+  }
+  /** What a load, or an empty element that is given a source, does to the events to come. */
+  _dropTasks() {
+    this._tasks++;
+    this._busyUntil = 0;
+    this._inQueue = [];
+    this._answering = null;
   }
   /** Settles what was asked by now, once what was sent by now has arrived. */
   _answer(settle) {
@@ -166,20 +199,27 @@ export class FakeAudio extends EventTarget {
   }
   /** The first source of an empty element: a play that was asked for goes on. */
   _fill() {
-    this._tasks++;
-    this._busyUntil = 0;
-    this._answering = null;
+    this._dropTasks();
     this._loadSource();
   }
   _loadSource() {
     this.networkState = 3;
-    this._later('loadedmetadata', () => {
+    const source = ++this._sources;
+    const isLoading = () => source === this._sources;
+    queueMicrotask(() => {
+      if (!isLoading()) return;
+      this.networkState = 2;
+      this.currentSrc = this._src;
+    });
+    this._later('loadstart', () => {}, 0, isLoading);
+    const loaded = () => {
       this.readyState = 4;
       this.networkState = 1;
       if (this._time !== 0) this.currentTime = this._time;
       this._run();
       if (!this.paused) this._answer('resolve');
-    });
+    };
+    this._later('loadedmetadata', loaded, 0, isLoading);
   }
   _lookForSource() {
     if (this.networkState !== 0 || FakeAudio.isEmptyAtOnce) return;
@@ -226,9 +266,7 @@ export class FakeAudio extends EventTarget {
    * given while nothing was loaded is kept.
    */
   load() {
-    this._tasks++;
-    this._busyUntil = 0;
-    this._answering = null;
+    this._dropTasks();
     const asked = this._asked;
     if (this.readyState > 0 && FakeAudio.isAnsweringLate) {
       setTimeout(() => this._settleAll(asked), 5);
