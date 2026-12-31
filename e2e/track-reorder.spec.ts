@@ -401,6 +401,8 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
   // editor's own.
   for (const css of ['zoom: 0.5', 'zoom: 1.5', 'transform: scale(0.5)']) {
     test(`under \`${css}\` around the editor, a track drops two rows down`, async ({ page }) => {
+      // Two rows at 1.5 from the middle would end where dnd-kit scrolls the page.
+      await page.setViewportSize({ width: 1280, height: 1400 });
       const drawnBefore = (await rowsByTop(page))[0].height;
       await page.evaluate((style) => {
         const root = document.querySelector('[data-track-row]')!.closest('main')!;
