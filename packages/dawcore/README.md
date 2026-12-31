@@ -922,7 +922,7 @@ A clip that is still loading has no box when its `start` or `offset` is not a fi
 **Find:** loading clips an app builds itself, in the tracks it gives to an arrangement: a `duration: 0` that stands for "not known yet".
 
 ```bash
-grep -rnE --exclude-dir=node_modules "duration: *0[,} ]" .
+grep -rnE --exclude-dir=node_modules "duration: *0([^.0-9]|$)" .
 ```
 
 **Replace with:** leave `duration` out until it is known. The peaks then give the length.
