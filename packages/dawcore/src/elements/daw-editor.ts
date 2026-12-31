@@ -230,6 +230,7 @@ import type {
   LoadFilesResult,
 } from '../events';
 import {
+  DEFAULT_TIME_DISPLAY_FORMAT,
   isTimeDisplayFormat,
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
@@ -622,7 +623,7 @@ export class DawEditorElement
   }
   private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
-  private _timeFormat: TimeDisplayFormat = 'hh:mm:ss.sss';
+  private _timeFormat: TimeDisplayFormat = DEFAULT_TIME_DISPLAY_FORMAT;
 
   /**
    * Time display format used by <daw-time-display> and (future, #463) the

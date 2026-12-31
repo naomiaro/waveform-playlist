@@ -1,13 +1,7 @@
 import { LitElement, css, unsafeCSS } from 'lit';
 import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
 import type { PropertyValues } from 'lit';
-import {
-  resolveTransportTarget,
-  targetSupports,
-  targetUndetermined,
-  warnNoTargetOnce,
-  warnUnsupportedOnce,
-} from '../utils/transport-capability';
+import { TransportTargetController } from '../controllers/transport-target-controller';
 import { ignoreUnavailablePresses } from '../interactions/unavailable-presses';
 import { setCustomState } from '../interactions/element-links';
 import { themeVar } from '../styles/theme';
@@ -18,38 +12,29 @@ import {
 } from '../styles/track-button-look';
 
 /**
- * Base class for transport button elements.
- * Finds target via closest <daw-transport>. Capability detection is
- * duck-typed (#474): subclasses declare requiredTargetMethods and render
- * `aria-disabled` from `!this.targetSupported`; targets lacking the methods
- * get an unavailable control (it keeps focus and ignores a press, #726) and a
- * one-time console warning on interaction.
+ * Base class for transport button elements: `TransportTargetController` for
+ * the target, and the look and the presses of an unavailable button.
+ * Subclasses declare `requiredTargetMethods` (duck-typed, #474) and render
+ * `aria-disabled` from `_unavailable`: with a target that lacks the methods the
+ * control keeps focus and ignores a press (#726), with a one-time console
+ * warning.
  */
 export class DawTransportButton extends LitElement {
   /** Methods the transport target must implement for this control to be
    *  enabled. Empty = works with any target. */
   protected static requiredTargetMethods: readonly string[] = [];
 
+  private readonly _link = new TransportTargetController(this, {
+    requires: (this.constructor as typeof DawTransportButton).requiredTargetMethods,
+  });
+
   protected get target(): any {
-    return resolveTransportTarget(this);
+    return this._link.target;
   }
 
-  private get _requiredMethods(): readonly string[] {
-    return (this.constructor as typeof DawTransportButton).requiredTargetMethods;
-  }
-
-  /**
-   * False when this control declares requirements its target doesn't meet.
-   * An undetermined target (missing, or a not-yet-upgraded custom element)
-   * gets the benefit of the doubt and stays enabled — click-time resolution
-   * warns if it's still unusable.
-   */
-  protected get targetSupported(): boolean {
-    const required = this._requiredMethods;
-    if (required.length === 0) return true;
-    const target = this.target;
-    if (targetUndetermined(target)) return true;
-    return targetSupports(target, required);
+  /** The target for a press, or `null` after the warning that there is none. */
+  protected _requireTarget(): any {
+    return this._link.require();
   }
 
   /**
@@ -59,7 +44,7 @@ export class DawTransportButton extends LitElement {
    * required methods.
    */
   protected get _unavailable(): boolean {
-    return !this.targetSupported;
+    return !this._link.supported;
   }
 
   // Guarded: happy-dom and older browsers have no attachInternals.
@@ -67,67 +52,15 @@ export class DawTransportButton extends LitElement {
 
   constructor() {
     super();
-    ignoreUnavailablePresses(this, (press) => {
+    ignoreUnavailablePresses(this, () => {
       this.requestUpdate();
       this.performUpdate();
-      this._explain(press);
     });
   }
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
     setCustomState(this._internals, 'unavailable', this._unavailable);
-  }
-
-  /** The host's capability listeners, one controller per connection. */
-  private _capabilityListeners: AbortController | null = null;
-
-  connectedCallback() {
-    super.connectedCallback();
-    this._capabilityListeners?.abort();
-    this._capabilityListeners = new AbortController();
-    const { signal } = this._capabilityListeners;
-    // A target that became resolvable since the last render should
-    // re-evaluate before the click lands; focus does the same for a keyboard
-    // user, who brings no pointer (#726).
-    this.addEventListener('pointerenter', this._onCapabilityPointerEnter, { signal });
-    this.addEventListener('focusin', this._onCapabilityPointerEnter, { signal });
-    // The transport `for` id resolves after connect (target may upgrade
-    // later) — re-render once it's resolvable so disabled state is accurate.
-    requestAnimationFrame(() => {
-      if (!this.isConnected) return;
-      this.requestUpdate();
-    });
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._capabilityListeners?.abort();
-    this._capabilityListeners = null;
-  }
-
-  private _onCapabilityPointerEnter = () => {
-    this.requestUpdate();
-  };
-
-  /** An unsupported control says so once, on the first press of any kind: its
-   *  click is stopped before a handler of the control hears it. */
-  private _explain(press: Event): void {
-    if (press.type === 'keydown' && ![' ', 'Enter'].includes((press as KeyboardEvent).key)) return;
-    const target = this.target;
-    if (!target) {
-      // A control with requirements stays enabled when the target is missing
-      // (benefit of the doubt) — without this warn, a bad <daw-transport for>
-      // id would be silent. Controls with no requirements warn in their own
-      // click handlers instead.
-      if (this._requiredMethods.length > 0) {
-        warnNoTargetOnce(this);
-      }
-      return;
-    }
-    if (!this.targetSupported) {
-      warnUnsupportedOnce(this, this._requiredMethods);
-    }
   }
 
   static styles: import('lit').CSSResultGroup = css`

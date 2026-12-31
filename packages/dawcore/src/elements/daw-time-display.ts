@@ -1,30 +1,28 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { resolveTransportTarget, warnNoTargetOnce } from '../utils/transport-capability';
-import {
-  formatDisplayTime,
-  isTimeDisplayFormat,
-  type TimeDisplayFormat,
-} from '../utils/time-display-format';
-import type { DawEvent } from '../events';
+import { TransportTargetController } from '../controllers/transport-target-controller';
+import { warnOnce } from '../utils/transport-capability';
+import { formatDisplayTime, timeFormatOf } from '../utils/time-display-format';
 import { themeVar } from '../styles/theme';
+
+/** Shown until a target gives a time. */
+const NO_TIME = '--:--:--';
 
 /**
  * Formatted playback time readout for <daw-transport>.
  *
- * Subscribes to bubbled `daw-timeupdate` / `daw-time-format-change` events at
- * the document level and filters by its transport target — works with any
- * target that dispatches them (<daw-editor>, <daw-player>) and
- * tolerates targets that upgrade after this element connects.
+ * Shows the target's `currentTime` in the target's `timeFormat`, and follows
+ * its bubbled `daw-timeupdate` / `daw-time-format-change` events — works with
+ * any target that dispatches them (<daw-editor>, <daw-player>).
  *
  * Accessibility: role="timer" (#1109, as React's `AudioPosition`), which is
  * not live: not announced every frame; screen reader users query on demand.
  */
 @customElement('daw-time-display')
 export class DawTimeDisplayElement extends LitElement {
-  /** Null until the first successful target sync or daw-timeupdate. */
-  @state() private _time: number | null = null;
-  @state() private _format: TimeDisplayFormat = 'hh:mm:ss.sss';
+  /** The time last read from the target; null while there is none. */
+  private _time: number | null = null;
+  @state() private _text = NO_TIME;
 
   static styles = css`
     span {
@@ -38,69 +36,33 @@ export class DawTimeDisplayElement extends LitElement {
     }
   `;
 
-  private get target(): HTMLElement | null {
-    return resolveTransportTarget(this);
-  }
+  private readonly _link = new TransportTargetController(this, {
+    on: {
+      'daw-timeupdate': (event) => this._show(event.detail.time),
+      'daw-time-format-change': () => this._show(this._time),
+    },
+    onTarget: (target, cause) => {
+      const time = (target as { currentTime?: unknown } | null)?.currentTime;
+      this._show(typeof time === 'number' ? time : null);
+      // No press can say it: a readout is not a control.
+      if (cause === 'connect' && this._link.require() && this._time === null) {
+        warnOnce(
+          this,
+          '[dawcore] <daw-time-display>: its transport target has no currentTime. ' +
+            'The time shows from the first daw-timeupdate the target sends.'
+        );
+      }
+    },
+  });
 
-  private _onTimeUpdate = (e: Event) => {
-    if (e.target !== this.target) return;
-    if (this._time === null) {
-      // Late-target recovery: pick up the format we missed at connect time.
-      const timeFormat = (e.target as HTMLElement & { timeFormat?: unknown }).timeFormat;
-      if (isTimeDisplayFormat(timeFormat)) this._format = timeFormat;
-    }
-    this._time = (e as DawEvent<'daw-timeupdate'>).detail.time;
-  };
-
-  private _onFormatChange = (e: Event) => {
-    if (e.target !== this.target) return;
-    const detail = (e as DawEvent<'daw-time-format-change'>).detail;
-    if (isTimeDisplayFormat(detail.format)) {
-      this._format = detail.format;
-    }
-  };
-
-  /** The listeners of this connection, aborted in disconnectedCallback. */
-  private _listeners: AbortController | null = null;
-
-  connectedCallback() {
-    super.connectedCallback();
-    this._listeners?.abort();
-    this._listeners = new AbortController();
-    const { signal } = this._listeners;
-    document.addEventListener('daw-timeupdate', this._onTimeUpdate, { signal });
-    document.addEventListener('daw-time-format-change', this._onFormatChange, { signal });
-    // Defer the initial read until <daw-transport for> and the target have
-    // upgraded (same pattern as the transport buttons).
-    requestAnimationFrame(() => this._syncFromTarget());
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._listeners?.abort();
-    this._listeners = null;
-  }
-
-  private _syncFromTarget() {
-    if (!this.isConnected) return;
-    const target = this.target;
-    if (!target || typeof (target as { currentTime?: unknown }).currentTime !== 'number') {
-      warnNoTargetOnce(
-        this,
-        ' The display recovers automatically once the target dispatches daw-timeupdate.'
-      );
-      return;
-    }
-    this._time = (target as unknown as { currentTime: number }).currentTime;
-    const fmt = (target as { timeFormat?: unknown }).timeFormat;
-    if (isTimeDisplayFormat(fmt)) {
-      this._format = fmt;
-    }
+  /** Only a text that differs asks for a redraw: most frames change none in a coarse format. */
+  private _show(time: number | null) {
+    this._time = time;
+    this._text = time === null ? NO_TIME : formatDisplayTime(time, timeFormatOf(this._link.target));
   }
 
   render() {
-    const text = this._time === null ? '--:--:--' : formatDisplayTime(this._time, this._format);
-    return html`<span role="timer" aria-label="Playback time">${text}</span>`;
+    return html`<span role="timer" aria-label="Playback time">${this._text}</span>`;
   }
 }
 
