@@ -252,6 +252,7 @@ import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import {
   cancelPeaksInProgress,
+  forgetToldClips,
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
@@ -1560,6 +1561,7 @@ export class DawEditorElement
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    forgetToldClips(this);
     this._drawTracks();
     this._notifyTrackControls();
     const isBoth = (t: ArrangementTrack) => trackKind(t) !== 'midi' && t.renderMode === 'both';
@@ -6086,8 +6088,7 @@ export class DawEditorElement
    */
   private _drawTracks(): void {
     this._recomputeDuration();
-    // MIDI tracks have no AudioBuffer — skip them to avoid noisy
-    // "no AudioBuffer" warnings on every tracksVersion bump.
+    // Not the MIDI tracks: they have no audio to draw.
     const audioTracks = this._loadedAudioTracks();
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.

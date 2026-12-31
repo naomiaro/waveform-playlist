@@ -74,7 +74,7 @@ function droppedTailClip(): LoadingClip {
     src: '/l.wav',
     start: 0.5661378698889166,
     offset: 1.0236433413811028,
-    waveformData: { sample_rate: RATE, duration: 2.4575054751194543 } as never,
+    waveformData: { sample_rate: RATE, scale: 256, duration: 2.4575054751194543 } as never,
   };
 }
 

@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_ZOOM_LEVELS,
   isPlayingOrStarting,
+  warnClipsWithNothingToDraw,
   type AnnouncementText,
   type Announcer,
   type Fade,
@@ -684,16 +685,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     }
   }, [setLoopRegion, selectionStartRef, selectionEndRef]);
 
-  // A loaded clip with nothing to draw from is almost always a wiring
-  // mistake. A clip still loading is not in `tracks`, so it is never reported.
+  // A clip still loading is not in `tracks`, so it is never reported.
+  const toldNothingToDrawRef = useRef<ReadonlySet<ClipId>>(undefined);
   useEffect(() => {
-    for (const track of tracks) {
-      for (const clip of track.clips) {
-        if (!clip.audioBuffer && !clip.waveformData && !clip.midiNotes) {
-          console.warn(`[waveform-playlist] Clip "${clip.id}" has no audio data or waveform data`);
-        }
-      }
-    }
+    toldNothingToDrawRef.current = warnClipsWithNothingToDraw(tracks, toldNothingToDrawRef.current);
   }, [tracks]);
 
   // Audio clock from the adapter's own AudioContext (#510 — replaces tone's

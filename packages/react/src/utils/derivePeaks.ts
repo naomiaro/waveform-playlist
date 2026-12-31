@@ -45,6 +45,7 @@ import {
   peaksToDraw,
   sampleLinePeaks,
   sampleLineZoom,
+  usableWaveformData,
   wantsGeneratedPeaks,
 } from '@waveform-playlist/core';
 import type {
@@ -61,7 +62,7 @@ import type WaveformData from 'waveform-data';
 import { extractPeaksFromWaveformDataFull } from '../waveformDataLoader';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
 import { clipSpanSamples, drawsClipsAlike } from './axisSamples';
-import { usableWaveformData, warnCoarsePeaks } from './givenPeaks';
+import { warnCoarsePeaks } from './givenPeaks';
 import { sameItems } from './sameItems';
 
 export interface DerivePeaksOptions {
@@ -348,7 +349,7 @@ export function clipPeaksFor(
   options: DerivePeaksOptions,
   previous?: ClipPeaksEntry
 ): ClipPeaksEntry {
-  const waveformData = usableWaveformData(clip);
+  const waveformData = usableWaveformData(clip) as WaveformData | undefined;
   const { axis, zoom } = options;
   const viewRate = axis.sampleRate;
   const isEvenBars = axis.timebase === 'beats';

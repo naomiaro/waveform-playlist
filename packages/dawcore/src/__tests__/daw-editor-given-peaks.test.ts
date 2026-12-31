@@ -201,9 +201,26 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     const clip = createClipFromSeconds({ sourceDuration: 2, start: 0 });
     const { editor } = await mountClips([clip]);
     expect(warn.mock.calls.map(([m]) => m)).toContain(
-      `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ${clip.id} — waveform will be blank`
+      `[waveform-playlist] Clip "${clip.id}" has no audio data or waveform data: it is drawn blank`
     );
     expect(editor._peaksData.has(clip.id)).toBe(false);
+  });
+
+  it('of another arrangement it is told again, under the same id too, as in the React editor (#827)', async () => {
+    const warn = quiet();
+    const clip = createClipFromSeconds({ sourceDuration: 2, start: 0 });
+    const told = () =>
+      warn.mock.calls.filter(([m]) => String(m).includes(`"${clip.id}" has no audio data`)).length;
+    const { editor } = await mountClips([clip]);
+    updateClips(editor, { start: 1 });
+    await settled(editor);
+    expect(told()).toBe(1);
+
+    editor.arrangement = createArrangement({
+      tracks: [createTrack({ name: 'other', clips: [clip] })],
+    });
+    await settled(editor);
+    expect(told()).toBe(2);
   });
 
   it.each([
@@ -1613,6 +1630,77 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     await audioArrives();
     expect(firstPeak(editor, id)).toBe(5);
   });
+
+  it.each([{ offset: NaN }, { offset: Infinity }, { start: NaN }, { start: Infinity }])(
+    'a clip with a time that cannot be used stops nothing: the other clips are drawn: %o',
+    async (times) => {
+      quiet();
+      const waveformData = peaks();
+      const wrong = { id: 'wrong', src: '/a.wav', start: 0, waveformData, ...times };
+      const right = createClipFromSeconds({ start: 0, waveformData });
+      const editor: Editor = await mountEditor({ adapter: makeFakeAdapter().adapter });
+      heldWorker(editor);
+      editor.arrangement = createArrangement({
+        tracks: [
+          { ...createTrack({ name: 'a', clips: [] }), clips: [wrong as unknown as AudioClip] },
+          createTrack({ name: 'b', clips: [right] }),
+        ],
+      });
+      await settled(editor);
+      expect(boxes(editor)).toHaveLength(1);
+      expectFull(editor, right.id);
+      editor.samplesPerPixel = 512;
+      await settled(editor);
+      expect(boxes(editor)).toHaveLength(1);
+      expectFull(editor, right.id);
+    }
+  );
+
+  it('peaks that cannot be cut stop nothing: their clip is blank, with a warning', async () => {
+    const warn = quiet();
+    // What an app can write by hand: no `slice()`, no channels.
+    const waveformData = {
+      sample_rate: 48000,
+      scale: 256,
+      duration: 2,
+      channels: 1,
+    } as unknown as AudioClip['waveformData'];
+    const wrong = { id: 'wrong', src: '/a.wav', start: 0, duration: 1, offset: 0, waveformData };
+    const right = createClipFromSeconds({ start: 0, waveformData: peaks() });
+    const editor: Editor = await mountEditor({ adapter: makeFakeAdapter().adapter });
+    heldWorker(editor);
+    editor.arrangement = createArrangement({
+      tracks: [
+        { ...createTrack({ name: 'a', clips: [] }), clips: [wrong as unknown as AudioClip] },
+        createTrack({ name: 'b', clips: [right] }),
+      ],
+    });
+    await settled(editor);
+    expect(boxes(editor)).toHaveLength(2);
+    expectFull(editor, right.id);
+    editor.samplesPerPixel = 512;
+    editor.mono = true;
+    await settled(editor);
+    expect(boxes(editor)).toHaveLength(2);
+    expectFull(editor, right.id);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[dawcore] Failed to extract peaks from waveformData of clip wrong: ')
+    );
+  });
+
+  it.each([{ offset: NaN }, { offset: Infinity }, { start: NaN }])(
+    'a file that arrives for a clip with such a time is drawn once the time is right: %o',
+    async (times) => {
+      const { editor, id, peaksArrive } = await mountLoading({ file: peaks() });
+      updateClips(editor, times);
+      await peaksArrive();
+      expect(editor._peaksFiles.hasPreview(id)).toBe(true);
+      expect(boxes(editor)).toHaveLength(0);
+      updateClips(editor, { start: 0, offset: 0 });
+      await settled(editor);
+      expectFull(editor, id);
+    }
+  );
 
   it('a file that holds no peaks is a failed one', async () => {
     const warn = quiet();

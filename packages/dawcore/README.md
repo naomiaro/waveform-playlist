@@ -887,6 +887,62 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.42.
 
+### Install `@waveform-playlist/core` 15.1
+
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`), so the editor does not load with core 15.0.
+
+**Find** the version in `package.json`: `"@waveform-playlist/core"`.
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^15.1.0
+```
+
+### The warning about a clip with nothing to draw has another text, and is written once
+
+A loaded clip with no audio and no usable `waveformData` is drawn blank, and the console says so. The text now comes from `@waveform-playlist/core`, the same in both editors. It is written once for as long as the clip has nothing, and only in development; in 0.0.42 it was written again on each change of the tracks, in production too.
+
+| In 0.0.42                                                                                                   | Now                                                                                     |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip <id> — waveform will be blank` | `[waveform-playlist] Clip "<id>" has no audio data or waveform data: it is drawn blank` |
+
+**Find**, in tests and log filters that quote the message:
+
+```bash
+grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
+```
+
+**Replace with** `has no audio data or waveform data`. Nothing to change in a page.
+
+### A loading clip with an unusable time is drawn with no box
+
+This is about clips an app builds itself, in the tracks it gives to an arrangement or changes with `updateTrack()`.
+
+A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more. In 0.0.42 such a clip had a box when it had a `duration` and no usable `waveformData` of its own. One with a peaks file (`peaks-src`) and no `duration` had a box too, for a wrong `start` or a negative `offset`. The audio of such a clip was refused when it arrived, and still is.
+
+A `duration` of `Infinity` gives no box either, where it gave one without an end. On a clip with a peaks file, a `duration` of 0, below 0 or `NaN` gives none, where it took the length of the file.
+
+**Find** times that are written as such values, or as the negative of something (a time your code works out has to be checked where it is worked out):
+
+```bash
+grep -rnE --exclude-dir=node_modules "(start|offset|duration)['\"]?: *(-|NaN|Infinity|Number\.(NaN|NEGATIVE_INFINITY|POSITIVE_INFINITY))|duration['\"]?: *0(\.0*)?([^.0-9]|$)" .
+```
+
+**Replace with:** a `start` and an `offset` of 0 or more, and no `duration` until it is known. The clip's peaks then give the length.
+
+### Peaks with no valid `scale` give a loading clip no length
+
+A loading clip whose `waveformData` has a `scale` that is not a finite number above 0 holds its whole `duration` on its track: no other clip can overlap that place. In 0.0.42 it held no more than the length of the data. With no `duration` it holds only its start, where it held the length of the data. `<daw-editor>` never drew such data, and the box of a clip with a `duration` is as long as it was.
+
+**Find:** `waveformData` that your code makes itself, rather than with `waveform-data`.
+
+```bash
+grep -rnE --exclude-dir=node_modules "sample_rate['\"]?:" .
+```
+
+**Replace with:** data made with `WaveformData.create()` from `waveform-data`, or a clip with a `duration` and no `waveformData`. An object with the numbers alone cannot be drawn, whatever its `scale`.
+
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
 They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.

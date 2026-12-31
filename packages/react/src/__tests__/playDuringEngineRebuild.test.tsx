@@ -162,7 +162,13 @@ function makeAdapter(): PlayoutAdapter {
   return (gate ? gate.then(() => adapter) : adapter) as PlayoutAdapter;
 }
 
-function Harness({ createAdapter }: { createAdapter: () => PlayoutAdapter }) {
+function Harness({
+  createAdapter,
+  zoomLevels,
+}: {
+  createAdapter: () => PlayoutAdapter;
+  zoomLevels?: number[];
+}) {
   return (
     <TestProvider
       arrangement={arrangement}
@@ -171,6 +177,7 @@ function Harness({ createAdapter }: { createAdapter: () => PlayoutAdapter }) {
       onError={onError}
       onPlayRefused={onPlayRefused}
       createAdapter={createAdapter}
+      zoomLevels={zoomLevels}
     >
       <ProbeChild />
     </TestProvider>
@@ -361,6 +368,28 @@ describe('play() while the engine is being rebuilt (#675)', () => {
     expect(adapters[0].playCalls.filter((c) => c.afterDispose)).toEqual([]);
     expect(adapters[1].playCalls).toHaveLength(1);
     expect(probe.isPlaying).toBe(true);
+  });
+
+  it.each([
+    ['a new createAdapter', <Harness createAdapter={changedAdapter} />],
+    ['other zoomLevels', <Harness createAdapter={firstAdapter} zoomLevels={[1024, 4096]} />],
+  ])('%s while playing: the play goes on at its position on the new engine', async (_, next) => {
+    const view = await mountReady();
+    await act(async () => {
+      await probe.play(1);
+    });
+    adapters[0].seek(2.5); // the fake clock: the play has reached 2.5 s
+    await act(async () => {
+      view.rerender(next);
+      await settle();
+    });
+    expect(adapters).toHaveLength(2);
+    expect(adapters[0].disposed).toBe(true);
+    expect(adapters[1].playCalls).toEqual([
+      { startTime: 2.5, endTime: undefined, afterDispose: false },
+    ]);
+    expect(probe.isPlaying).toBe(true);
+    expect(onPlayRefused).not.toHaveBeenCalled();
   });
 
   // #726 ruling 13: a rebuild is not a cursor move.
