@@ -29,17 +29,15 @@ import {
   extractChunkNumber,
   chunksOfChannels,
   indicesOfChunks,
-  groupContiguousIndices,
-  classifyChunkTiers,
   computeChunkSampleRange,
   resolveRenderMode,
   buildConfigKey,
   mapsDiffer,
   registeredClipRange,
   resolveClipRange,
-  type ViewportMetrics,
   type RegisteredAudioRange,
 } from './spectrogram-helpers';
+import { DrawOrder } from './drawOrder';
 import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
 
 // Replaced by bundlers; read inside `try` where there is none (no bundler).
@@ -132,6 +130,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   const placesRef = useRef<{ clips: ReadonlyMap<ClipId, TrackClip>; axis: TimelineAxis } | null>(
     null
   );
+  // Asks the latest pass to stop its draw when that holds up the screen.
+  const stopForScreenRef = useRef(() => {});
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
 
@@ -232,6 +232,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
     // Nothing new to draw: the pass in flight, if any, goes on. A render that
     // changes nothing here (a mixer move gives new tracks) must not restart it.
+    // A clip that has moved can need the draw under way to stop for the screen.
     if (
       !configChanged &&
       !canvasVersionChanged &&
@@ -239,6 +240,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       !sampleRateChanged &&
       audioChanged.size === 0
     ) {
+      stopForScreenRef.current();
       return;
     }
     const unfinished = unfinishedRef.current;
@@ -354,11 +356,13 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
 
     // The view's own element (its getter, read now: a canvas registers
     // before its view's element may be known), else the provider's first view.
-    const viewport = (view: ViewCanvases): ViewportMetrics | null => {
-      const container = view.getScrollContainer?.() ?? getScrollContainers()[0];
-      return container
-        ? { scrollLeft: container.scrollLeft, viewportWidth: container.clientWidth }
-        : null;
+    const firstContainer = () => getScrollContainers()[0] ?? null;
+    const containers = new Map<() => HTMLElement | null, () => HTMLElement | null>();
+    const containerOf = ({ getScrollContainer: own }: ViewCanvases) => {
+      if (!own) return firstContainer;
+      const container = containers.get(own) ?? (() => own() ?? firstContainer());
+      containers.set(own, container);
+      return container;
     };
 
     // The canvases a draw has drawn, with the callback each had when its draw
@@ -463,7 +467,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     const computeFFTForChunks = async (
       api: SpectrogramWorkerApi,
       channelInfo: { canvasIds: string[]; canvasWidths: number[] },
-      indices: number[],
+      indices: readonly number[],
       item: {
         audioKey: string;
         channelDataArrays: Float32Array[];
@@ -510,16 +514,16 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     // Done (or skipped, or failed with a warning) in this view: a newer pass
     // need not draw it there again.
     const finish = ({ clipId, viewKey }: (typeof clipsToRender)[number]) => {
-      const next = new Map(unfinishedRef.current);
-      const views = new Set(next.get(clipId));
-      views.delete(viewKey);
-      if (views.size === 0) next.delete(clipId);
-      else next.set(clipId, views);
-      unfinishedRef.current = next;
+      // This pass's own map: a copy for each clip would grow with their square.
+      const views = nextUnfinished.get(clipId);
+      views?.delete(viewKey);
+      if (views?.size === 0) nextUnfinished.delete(clipId);
     };
 
     const computeAsync = async () => {
-      const isOver = () => spectrogramGenerationRef.current !== generation;
+      // The pass takes another generation when it stops a draw of its own.
+      let current = generation;
+      const isOver = () => spectrogramGenerationRef.current !== current;
 
       // Each clip of a view with its chunks over all channels, and which wait.
       const jobs = new Set(
@@ -534,34 +538,27 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             return [];
           }
           const chunks = chunksOfChannels(channels.map(({ channelInfo }) => channelInfo));
-          return [{ item, channels, chunks, waiting: new Set(chunks.canvasIds.keys()) }];
+          const waiting = new Set(chunks.canvasIds.keys());
+          const left = () => clipLeft(item);
+          return [{ item, channels, chunks, waiting, left, container: containerOf(item.view) }];
         })
       );
-
-      // The neighbouring chunks of one clip to draw next, over all the clips:
-      // those on screen first, then those of the overscan, then the rest. One
-      // group has one FFT, never one for the whole clip (which OOMs on 1hr+
-      // files, e.g. 310K frames x 2048 bins = 2.5GB). Looked up before each
-      // draw, as `SpectrogramOrchestrator` does: a clip can move, and a view scroll.
-      const nextDraw = () => {
-        const placed = [...jobs].map((job) => ({
-          job,
-          tiers: classifyChunkTiers(job.chunks, clipLeft(job.item), viewport(job.item.view)),
-        }));
-        for (const tier of ['viewportIndices', 'bufferIndices', 'remainingIndices'] as const) {
-          for (const { job, tiers } of placed) {
-            const indices = tiers[tier].filter((i) => job.waiting.has(i));
-            if (indices.length === 0) continue;
-            const [group] = groupContiguousIndices(job.chunks, indices);
-            return { job, group, isOffScreen: tier === 'remainingIndices' };
-          }
-        }
-        return null;
+      // One group has one FFT, never one for the whole clip (which OOMs on 1hr+
+      // files, e.g. 310K frames x 2048 bins = 2.5GB).
+      const order = new DrawOrder(jobs, () => placesRef.current);
+      let drawing: ReturnType<typeof order.next> = null;
+      const stopForScreen = () => {
+        if (isOver() || !drawing || !order.holdsUpScreen(drawing)) return;
+        order.putBack(drawing);
+        drawing = null;
+        current = ++spectrogramGenerationRef.current;
+        workerApi.abortGeneration(current);
       };
+      stopForScreenRef.current = stopForScreen;
 
       for (;;) {
-        let next = nextDraw();
-        if (next?.isOffScreen) {
+        let next = order.next();
+        if (next?.tier === 'remainingIndices') {
           await new Promise<void>((resolve) => {
             if (typeof requestIdleCallback === 'function') {
               requestIdleCallback(() => resolve());
@@ -570,17 +567,20 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             }
           });
           if (isOver()) return;
-          next = nextDraw();
+          next = order.next();
         }
         if (!next) return;
         const { job, group } = next;
         const { item, channels, chunks, waiting } = job;
         for (const index of group) waiting.delete(index);
+        drawing = next;
+        const isStopped = () => drawing !== next;
         const chunkNumbers = group.map((index) => extractChunkNumber(chunks.canvasIds[index]));
 
         try {
           // One FFT covers every channel.
-          const cacheKey = await computeFFTForChunks(workerApi!, chunks, group, item, generation);
+          const gen = current;
+          const cacheKey = await computeFFTForChunks(workerApi!, chunks, group, item, gen);
           const drawn: Drawn = [];
           for (const { ch, channelInfo } of channels) {
             drawn.push(
@@ -591,7 +591,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
                 chunkNumbers,
                 item,
                 ch,
-                generation
+                gen
               ))
             );
           }
@@ -603,7 +603,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           // rest of the pass still draws (#1003).
           const action = clipErrorAction(err, !isOver());
           if (action === 'end-pass') return;
-          waiting.clear();
+          // An abort of its own: the clip waits again.
+          if (!isStopped()) waiting.clear();
           if (action === 'report') {
             console.warn(
               `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
@@ -611,6 +612,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           }
         }
         if (isOver()) return;
+        drawing = null;
         if (waiting.size === 0) {
           jobs.delete(job);
           finish(item);
@@ -618,11 +620,16 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       }
     };
 
-    computeAsync().catch((err) => {
-      console.error(
-        `[waveform-playlist] Spectrogram computation failed: ${err instanceof Error ? err.message : String(err)}`
-      );
-    });
+    // Not only a move: a scroll that mounts no canvas renders nothing here.
+    const onScroll = () => stopForScreenRef.current();
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    computeAsync()
+      .catch((err) => {
+        console.error(
+          `[waveform-playlist] Spectrogram computation failed: ${err instanceof Error ? err.message : String(err)}`
+        );
+      })
+      .finally(() => document.removeEventListener('scroll', onScroll, { capture: true }));
   }, [
     tracks,
     mono,

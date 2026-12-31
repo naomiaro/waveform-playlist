@@ -160,7 +160,7 @@ export function classifyChunkTiers(
 
 export interface ChunkSampleRangeParams {
   channelInfo: { canvasIds: string[]; canvasWidths: number[] };
-  indices: number[];
+  indices: readonly number[];
   /** FFT window size (samples) used to pad the range against edge artifacts. */
   fftSize: number;
   offsetSamples: number;

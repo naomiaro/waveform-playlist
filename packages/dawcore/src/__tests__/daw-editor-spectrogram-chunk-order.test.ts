@@ -45,8 +45,13 @@ vi.mock('@dawcore/spectrogram', async (importActual) => {
           await pool.computeFFT();
           return { cacheKey: 'k' };
         },
-        renderChunks: async ({ canvasIds }: { canvasIds: string[] }) => {
+        renderChunks: async (
+          { canvasIds }: { canvasIds: string[] },
+          _generation: number,
+          onShown: () => void
+        ) => {
           pool.draws.push(canvasIds);
+          onShown();
         },
       } as unknown as typeof this.pool;
     }
@@ -108,6 +113,7 @@ async function mounted(start: number) {
     renderMode: 'spectrogram',
   });
   return {
+    editor,
     settled,
     async scrollTo(px: number) {
       screen.scrollLeft = screen.updated = px;
@@ -131,31 +137,32 @@ async function mounted(start: number) {
 
 describe('<daw-editor>: the chunks of a spectrogram on screen are drawn first (#1031)', () => {
   it('after its clip has moved and the view was scrolled to it', async () => {
-    const { settled, moveTo, scrollTo, chunks } = await mounted(0);
+    const { editor, settled, moveTo, scrollTo, chunks } = await mounted(0);
     await settled();
     expect(chunks().flat().sort()).toEqual([0, 1, 2, 3, 4, 5]);
     pool.draws = [];
 
     await moveTo(40);
     expect(chunks()).toEqual([]); // the canvases are drawn, and move with the clip
-    await scrollTo(4050);
-    expect(chunks()[0]).toEqual([0]);
-    pool.draws = [];
-
-    // Then those up to a screen and a half beside it, on both sides, then the rest.
     await scrollTo(6050);
+    expect(chunks()).toEqual([]);
+
+    // In other colours: then those up to a screen and a half beside it, on both
+    // sides, then the rest.
+    editor.spectrogramColorMap = 'magma';
+    await settled();
     expect(chunks()).toEqual([[2], [0, 1], [3, 4], [5]]);
   });
 
   it('when a move brings one on screen that waits behind the others', async () => {
-    // Chunk 0, then 1 and 2 just past the screen; the FFT of the others takes long.
+    // Chunk 0 is drawn; the FFT of 1 and 2, just past the screen, takes long.
     let release = () => {};
     let asked = 0;
     pool.computeFFT = () =>
-      ++asked === 3 ? new Promise((resolve) => (release = resolve)) : Promise.resolve();
+      ++asked === 2 ? new Promise((resolve) => (release = resolve)) : Promise.resolve();
     const { settled, moveTo, chunks } = await mounted(50);
-    await vi.waitFor(() => expect(asked).toBe(3));
-    expect(chunks()).toEqual([[0], [1, 2]]);
+    await vi.waitFor(() => expect(asked).toBe(2));
+    expect(chunks()).toEqual([[0]]);
     pool.draws = [];
 
     await moveTo(20); // chunk 3 is at 5000 px now, where chunk 0 was
@@ -211,5 +218,51 @@ describe('<daw-spectrogram>: a registered canvas says where it is (#1031)', () =
     Object.assign(el, { length: 3000, originX: 500, clipOffsetSeconds: 5 });
     await el.updateComplete;
     expect(now()).toEqual([1000, 2000, 3000]);
+  });
+});
+
+describe('<daw-spectrogram>: all of them register in one frame (#1031)', () => {
+  /** An editor with an element for each clip, whose registration goes to `register`. */
+  function mountElements(clipIds: string[], register: (clipId: string) => void) {
+    const editor = document.createElement('div');
+    Object.defineProperty(editor, 'tagName', { value: 'DAW-EDITOR' });
+    Object.assign(editor, {
+      _spectrogramRegisterCanvas: (reg: { clipId: string }) => register(reg.clipId),
+      _spectrogramUnregisterCanvas: () => {},
+    });
+    document.body.append(editor);
+    const elements = clipIds.map((clipId) =>
+      Object.assign(document.createElement('daw-spectrogram'), { clipId, length: 500 })
+    );
+    editor.attachShadow({ mode: 'open' }).append(...elements);
+    return elements;
+  }
+
+  it('so that nothing is drawn between two of them', async () => {
+    const seen: string[] = [];
+    mountElements(['a', 'b', 'c'], (clipId) => {
+      seen.push(clipId);
+      queueMicrotask(() => seen.push('-'));
+    });
+    await vi.waitFor(() => expect(seen).toHaveLength(6));
+    expect(seen.join('')).toBe('abc---');
+  });
+
+  it('also when one of them fails, or was removed before the frame', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
+    const seen: string[] = [];
+    const elements = mountElements(['a', 'b', 'c', 'd'], (clipId) => {
+      if (clipId === 'a') throw new Error('no worker');
+      seen.push(clipId);
+    });
+    await Promise.all(elements.map((element) => element.updateComplete));
+    elements[2].remove();
+    expect(() => frames[0](0)).toThrow('no worker');
+    frames.slice(1).forEach((frame) => frame(0));
+    vi.unstubAllGlobals();
+    expect(seen).toEqual(['b', 'd']);
   });
 });

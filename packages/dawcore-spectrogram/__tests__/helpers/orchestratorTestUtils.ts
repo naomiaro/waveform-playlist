@@ -31,7 +31,7 @@ export function makeMockPool(): MockPool {
     registerAudioData: vi.fn(),
     unregisterAudioData: vi.fn(),
     computeFFT: vi.fn(() => Promise.resolve({ cacheKey: 'k' })),
-    renderChunks: vi.fn(() => Promise.resolve()),
+    renderChunks: vi.fn(async (_params, _generation, onShown?: () => void) => onShown?.()),
     abortGeneration: vi.fn(),
     terminate: vi.fn(),
   };

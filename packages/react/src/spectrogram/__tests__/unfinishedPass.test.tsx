@@ -505,7 +505,8 @@ describe('SpectrogramProvider: the order over all clips', () => {
     expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c2:1', 'c1:3', 'c2:3']);
   });
 
-  it('a clip that a move brings on screen is next', async () => {
+  it('a clip that a move brings on screen is next, and an FFT off screen stops for it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = await mountChunks(5000, [
       ['c1', 0],
       ['c1', 1],
@@ -513,12 +514,62 @@ describe('SpectrogramProvider: the order over all clips', () => {
       ['c2', 0],
     ]);
     await answer(); // c1:0; the FFT of c1:1 is under way
-    const passes = new Set(fake.askedGenerations).size;
+    const generation = () => Math.max(...fake.askedGenerations);
+    const begun = generation();
     fake.timeline = { tracks: withC2At(0), isReady: true };
     view.rerender(ui());
+    await act(async () => fake.requests[0].abort()); // as the worker answers a newer generation
+    expect(generation()).toBe(begun + 1);
     await settle();
-    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c2:0', 'c1:3']);
-    expect(new Set(fake.askedGenerations).size).toBe(passes); // the same pass
+    // c1:1 later, and what was drawn is not drawn again.
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c1:3']);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('an FFT off screen goes on while nothing on screen waits', async () => {
+    const view = await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+    ]);
+    await answer();
+    const generation = Math.max(...fake.askedGenerations);
+    fake.timeline = { tracks: withC2At(4000), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c2:0']);
+    expect(Math.max(...fake.askedGenerations)).toBe(generation);
+  });
+
+  it('an FFT goes on that is of what is on screen, also when the clip is moved', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const generation = Math.max(...fake.askedGenerations);
+    fake.timeline = { tracks: withC2At(100), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0']);
+    expect(Math.max(...fake.askedGenerations)).toBe(generation);
+  });
+
+  it('a scroll that mounts no canvas stops an FFT off screen too, while a pass runs', async () => {
+    const removed = vi.spyOn(document, 'removeEventListener');
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c2:0, just past the screen, is under way
+    screen.scrollLeft = 2200; // c1:3 is on screen, c2:0 is not
+    document.dispatchEvent(new Event('scroll'));
+    await act(async () => fake.requests[0].abort());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:3', 'c2:0']);
+    expect(removed.mock.calls.filter(([type]) => type === 'scroll').length).toBeGreaterThan(0);
+    removed.mockRestore();
   });
 
   it('so is a chunk that a scroll brings on screen, and none is left out', async () => {

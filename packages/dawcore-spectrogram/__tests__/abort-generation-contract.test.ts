@@ -15,7 +15,7 @@ const viewportA = {
   bufferEndPx: 1000,
   samplesPerPixel: 1024,
 };
-const viewportB = { ...viewportA, visibleStartPx: 100, visibleEndPx: 600 };
+const viewportB = { ...viewportA, samplesPerPixel: 512 };
 
 /**
  * Worker staleness semantics (spectrogram.worker.ts): on `abort-generation`
@@ -52,7 +52,7 @@ describe('SpectrogramOrchestrator — abortGeneration passes the new generation 
     });
   });
 
-  it('setViewport aborts with a generation that makes the previous render stale', async () => {
+  it('setViewport at another zoom aborts with a generation that makes the previous render stale', async () => {
     orch.setViewport(viewportA);
     await new Promise((r) => setTimeout(r, 10));
     const firstRenderGen = mockPool.computeFFT.mock.calls[0][1];

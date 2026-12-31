@@ -87,9 +87,7 @@ describe('pixelRowToBin', () => {
   };
 
   it('linear full-range: mid canvas maps to the middle bin', () => {
-    expect(
-      pixelRowToBin({ ...base, normalizedY: 0.5, scaleFn: linear, isLinear: true })
-    ).toBe(64);
+    expect(pixelRowToBin({ ...base, normalizedY: 0.5, scaleFn: linear, isLinear: true })).toBe(64);
   });
 
   it('linear honors maxFrequency: the top row maps to the maxFrequency bin, not Nyquist', () => {
@@ -130,9 +128,7 @@ describe('pixelRowToBin', () => {
       }
       return base.frequencyBinCount - 1;
     })();
-    expect(
-      pixelRowToBin({ ...base, normalizedY, scaleFn: mel, isLinear: false })
-    ).toBe(expected);
+    expect(pixelRowToBin({ ...base, normalizedY, scaleFn: mel, isLinear: false })).toBe(expected);
   });
 
   it('non-linear top row stays within range', () => {
