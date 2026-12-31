@@ -64,4 +64,16 @@ describe('daw-editor: Stop after a cursor move while paused (#726)', () => {
     editor.stop();
     expect(editor.currentTime).toBe(6);
   });
+
+  it.each([
+    ['seekTo', (editor: DawEditorElement) => editor.seekTo(8)],
+    ['setSelection', (editor: DawEditorElement) => editor.setSelection(8, 8)],
+  ])('a cursor placed at rest with %s stays where it is on Stop (#728)', async (_name, place) => {
+    const { editor } = await pausedEditor();
+    editor.stop();
+    expect(editor.currentTime).toBe(2);
+    place(editor);
+    editor.stop();
+    expect(editor.currentTime).toBe(8);
+  });
 });
