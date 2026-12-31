@@ -202,7 +202,7 @@ export class MediaElementTrack {
       }
       this._fadeGain = options.audioContext.createGain();
       this._volumeGain = options.audioContext.createGain();
-      this._volumeGain.gain.value = this._volume;
+      this.applyGain();
 
       this._sourceNode.connect(this._fadeGain);
       this._fadeGain.connect(this._volumeGain);
@@ -226,6 +226,7 @@ export class MediaElementTrack {
     this.audioElement.addEventListener('ratechange', this.handleRateChange);
     this.audioElement.addEventListener('emptied', this.handleEmptied);
     this.audioElement.addEventListener('loadstart', this.handleLoadStart);
+    this.audioElement.addEventListener('volumechange', this.applyGain);
   }
 
   private handleEnded = () => {
@@ -266,7 +267,11 @@ export class MediaElementTrack {
     this._emit('pause');
   };
 
-  private handleLoadStart = () => this._question.handleLoadStart();
+  private handleLoadStart = () => {
+    // The load may have removed the `volumechange` of a mute just before it.
+    this.applyGain();
+    this._question.handleLoadStart();
+  };
 
   private handleEmptied = () => {
     this._question.handleEmptied();
@@ -504,12 +509,20 @@ export class MediaElementTrack {
    */
   setVolume(volume: number): void {
     this._volume = Math.max(0, Math.min(1, volume));
-    if (this._volumeGain) {
-      this._volumeGain.gain.value = this._volume;
-    } else {
-      this.audioElement.volume = this._volume;
-    }
+    if (this._volumeGain) this.applyGain();
+    else this.audioElement.volume = this._volume;
   }
+
+  /**
+   * The volume, or 0 while the element is muted: WebKit goes on sending the
+   * sound of a muted element to the AudioContext for seconds. The element is
+   * the one owner of `muted`, so a page that mutes its own is followed. A
+   * question to the browser puts it back before its `volumechange` events come.
+   */
+  private applyGain = () => {
+    if (!this._volumeGain) return;
+    this._volumeGain.gain.value = this.audioElement.muted ? 0 : this._volume;
+  };
 
   /**
    * Set the playback rate. The audio element decides which rates it plays
@@ -566,10 +579,11 @@ export class MediaElementTrack {
   }
 
   /**
-   * Set muted state
+   * Set muted state. The volume keeps its value, and is heard again after.
    */
   setMuted(muted: boolean): void {
     this.audioElement.muted = muted;
+    this.applyGain();
   }
 
   /**
@@ -716,6 +730,7 @@ export class MediaElementTrack {
     this.audioElement.removeEventListener('ratechange', this.handleRateChange);
     this.audioElement.removeEventListener('emptied', this.handleEmptied);
     this.audioElement.removeEventListener('loadstart', this.handleLoadStart);
+    this.audioElement.removeEventListener('volumechange', this.applyGain);
     this._listeners.clear();
     this._cancelFades();
     this.audioElement.pause();
@@ -799,8 +814,8 @@ export class MediaElementTrack {
   }
 
   /**
-   * Get the volume GainNode output (for connecting effects chains).
-   * Returns null if no AudioContext was provided.
+   * Get the volume GainNode output (for connecting effects chains). Its gain is
+   * the volume, or 0 while muted. Returns null if no AudioContext was provided.
    */
   get outputNode(): GainNode | null {
     return this._volumeGain;

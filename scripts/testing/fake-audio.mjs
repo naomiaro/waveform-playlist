@@ -1,6 +1,6 @@
 /**
  * An `<audio>` element as a browser runs it, for unit tests: `play`, `pause`,
- * `seeking`, `seeked`, `ratechange` and `emptied` arrive as tasks.
+ * `seeking`, `seeked`, `ratechange`, `volumechange` and `emptied` arrive as tasks.
  */
 export class FakeAudio extends EventTarget {
   /** The element made last. */
@@ -52,8 +52,8 @@ export class FakeAudio extends EventTarget {
   ended = false;
   _rate = 1;
   defaultPlaybackRate = 1;
-  volume = 1;
-  muted = false;
+  _volume = 1;
+  _muted = false;
   preload = '';
   error = null;
   /** The source it has found. */
@@ -96,6 +96,22 @@ export class FakeAudio extends EventTarget {
     this._settle();
     this._rate = rate;
     this._later('ratechange');
+  }
+  get volume() {
+    return this._volume;
+  }
+  set volume(volume) {
+    if (volume === this._volume) return;
+    this._volume = volume;
+    this._later('volumechange');
+  }
+  get muted() {
+    return this._muted;
+  }
+  set muted(muted) {
+    if (muted === this._muted) return;
+    this._muted = muted;
+    this._later('volumechange');
   }
   get currentTime() {
     if (this._since === null) return this._time;
