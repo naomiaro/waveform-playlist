@@ -240,12 +240,12 @@ describe.each(PROVIDERS)('under %s', (_where, Provider) => {
       await settle();
       expect(shown()).toBeNull();
       expect(view.times()).toEqual(before);
-      // A change that would draw the preview of an open drag anew.
-      act(() => view.arrangement.setTrackVolume('B', 0.5));
-      expect(shown()).toBeNull();
       expect(view.calls.move).not.toHaveBeenCalled();
       expect(view.calls.trim).not.toHaveBeenCalled();
       expectUndoWorks(view);
+      // A change of the clip draws the preview of an open drag anew.
+      act(() => void view.arrangement.moveClip('a1', 0.5));
+      expect(shown()).toBeNull();
     });
   });
 
@@ -271,19 +271,46 @@ describe.each(PROVIDERS)('under %s', (_where, Provider) => {
     ).toThrow("the app's");
     await settle();
     expect(shown()).toBeNull();
-    act(() => view.arrangement.setTrackVolume('B', 0.5));
-    expect(shown()).toBeNull();
     expectUndoWorks(view);
+    act(() => void view.arrangement.moveClip('a1', 0.5));
+    expect(shown()).toBeNull();
   });
+});
+
+it('handlers that hold nothing leave the preview of a drag alone when they unmount', async () => {
+  let remove = () => {};
+  const Idle: React.FC = () => {
+    useClipDragHandlers();
+    return null;
+  };
+  const view = await mount(({ children }) => {
+    const [isThere, setIsThere] = useState(true);
+    remove = () => setIsThere(false);
+    return (
+      <>
+        {isThere && <Idle />}
+        <ClipInteractionProvider>{children}</ClipInteractionProvider>
+      </>
+    );
+  });
+  await lift(() => clipSource('a1', 'right'));
+  await moveTo(-10);
+  expect(shown()).toMatchObject({ clipId: 'a1' });
+  act(() => remove());
+  expect(shown()).toMatchObject({ clipId: 'a1' });
+  await act(async () => manager.actions.stop());
+  expect(view.calls.trim).toHaveBeenCalledTimes(1);
 });
 
 describe("an app's onDragEnd that does not call the handler", () => {
   it.each(KINDS)('%s: no preview is left, and undo works', async (_kind, boundary) => {
     const view = await mount(ownProvider((handlers) => ({ ...handlers, onDragEnd: () => {} })));
+    const before = view.times();
     await lift(() => clipSource('a1', boundary));
     await moveTo(30);
     await act(async () => manager.actions.stop());
     expect(shown()).toBeNull();
+    expect(view.times()).toEqual(before);
     expectUndoWorks(view);
   });
 

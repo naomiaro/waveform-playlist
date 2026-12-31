@@ -7,6 +7,7 @@ import { trackDropIndex } from '@waveform-playlist/core';
 import type { TrackId } from '@waveform-playlist/core';
 import type { TrackReorderData } from '../utils/clipDragData';
 import { destroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
+import { isDragOver, onDragOver } from '../providerInternals/dragOver';
 import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
 import { useProviderGatedDragRefs } from '../ui/index';
 import { useFocusKeptThroughDrag } from '../ui/hooks/useFocusKeptThroughDrag';
@@ -133,39 +134,20 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     };
   }, [id, isDragSource, item, wiring]);
 
-  // The held handle carries the drag out, under any `DragDropProvider`. dnd-kit
-  // aborts the operation's signal and then calls the `dragend` listeners there are:
-  // one added at the abort hears the end of this drag only, whatever has become of
-  // the handle, and hears it last, after the handlers of the provider and of
-  // `useDragDropMonitor`, which subscribes an inline one again at each render. So an
-  // app's own reorder comes first, and stands.
+  // The held handle carries the drag out, under any `DragDropProvider`, whatever has
+  // become of the handle by the end. It hears the end last, after the handlers of the
+  // provider and of `useDragDropMonitor`: an app's own reorder comes first, and stands.
   useEffect(() => {
     const manager = item.manager;
     if (!wiring || !manager) return undefined;
-    const { monitor } = manager;
-    return monitor.addEventListener('dragstart', ({ operation }) => {
-      if (operation.source?.id !== dragId) return;
-      // A listener before this one has cancelled the drag: its end is over.
-      const signal = manager.dragOperation.controller?.signal;
-      if (!signal || signal.aborted) return;
+    return manager.monitor.addEventListener('dragstart', (event) => {
+      if (event.operation.source?.id !== dragId || isDragOver(event)) return;
       destroyAfterCommit(manager);
       const end = wiring.beginDrag(id, () => manager.actions.stop({ canceled: true }));
-      const onAbort = () => {
-        let hasEnded = false;
-        const endOnce = (toIndex: number | null) => {
-          if (hasEnded) return;
-          hasEnded = true;
-          stopListening();
-          end(toIndex);
-        };
-        const stopListening = monitor.addEventListener('dragend', (event) => {
-          const { y } = event.operation.position.current;
-          endOnce(event.canceled ? null : dropIndexOf(id, y, wiring));
-        });
-        // An app's monitor that throws stops dnd-kit before it gets here.
-        queueMicrotask(() => endOnce(null));
-      };
-      signal.addEventListener('abort', onAbort, { once: true });
+      onDragOver(event, (over) => {
+        const isDropped = over !== null && !over.canceled;
+        end(isDropped ? dropIndexOf(id, over.operation.position.current.y, wiring) : null);
+      });
     });
   }, [dragId, id, item, wiring]);
 

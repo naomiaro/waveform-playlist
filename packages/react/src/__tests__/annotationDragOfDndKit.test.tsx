@@ -333,6 +333,8 @@ describe.each([
     await settle();
     expect(preview()).toBeNull();
     expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    // Until the release, dnd-kit's sensor takes Escape too.
+    await release();
     expectNothingHeld();
   });
 

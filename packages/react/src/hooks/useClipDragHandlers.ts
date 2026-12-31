@@ -29,6 +29,7 @@ import {
   useTrimPreviewOptional,
 } from '../contexts/providerContexts';
 import { elementOfDrag, isCanceledRelease } from '../providerInternals/dragOutdated';
+import { isDragOver, onDragOver } from '../providerInternals/dragOver';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 
 interface UseClipDragHandlersOptions {
@@ -244,27 +245,25 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     endGuardRef.current?.();
     endGuardRef.current = null;
   }, []);
-  // A drag whose component unmounts mid-drag may not get its dragend.
-  React.useEffect(() => endGuard, [endGuard]);
+  // A drag that is over holds neither undo nor its preview, also when `onDragEnd`
+  // was not called. An app may call it later: a trim is then committed as it was
+  // shown last (`trimDragRef` stays), a move by the drop's data.
+  const letGo = React.useCallback(() => {
+    endGuard();
+    if (trimDragRef.current || moveDragRef.current) preview?.publish(null);
+    moveDragRef.current = null;
+    lastPixelDeltaRef.current = null;
+  }, [endGuard, preview]);
 
-  // A drag that never ends (its component unmounts mid-drag) must not leave
-  // its preview on screen.
-  React.useEffect(() => {
-    if (!preview) return;
-    return () => {
-      if (trimDragRef.current || moveDragRef.current) {
-        trimDragRef.current = null;
-        moveDragRef.current = null;
-        preview.publish(null);
-      }
-    };
-  }, [preview]);
+  // A drag whose component unmounts mid-drag may not get its dragend.
+  React.useEffect(() => letGo, [letGo]);
 
   const onDragStart = React.useCallback(
     (event: DragStartEvent) => {
       const data = event.operation.source?.data as ClipDragData | undefined;
-      if (!data || data.kind === 'track-reorder') return;
+      if (!data || data.kind === 'track-reorder' || isDragOver(event)) return;
       endGuard();
+      onDragOver(event, letGo);
       endGuardRef.current = dragGuard?.begin() ?? null;
       trimDragRef.current = null;
       trimOrderRef.current = null;
@@ -298,7 +297,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       };
       trimOrderRef.current = trimOrderFor(track, clip);
     },
-    [arrangement, dragGuard, endGuard]
+    [arrangement, dragGuard, endGuard, letGo]
   );
 
   /**

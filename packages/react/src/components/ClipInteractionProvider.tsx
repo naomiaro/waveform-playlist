@@ -14,6 +14,7 @@ import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import { DestroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { DragWatch } from '../providerInternals/DragWatch';
+import { isDragOver } from '../providerInternals/dragOver';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { trackOfDragData } from '../utils/clipDragData';
@@ -106,7 +107,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
       const data = event.operation?.source?.data as
         | { kind?: string; clipId?: ClipId; trackId?: TrackId; trackIndex?: number }
         | undefined;
-      if (data?.kind === 'track-reorder') return;
+      if (data?.kind === 'track-reorder' || isDragOver(event)) return;
       const track = data ? trackOfDragData(tracksRef.current, data) : undefined;
       const clip = track?.clips.find(({ id }) => id === data?.clipId);
       if (clip) setSelectedClipId(clip.id);

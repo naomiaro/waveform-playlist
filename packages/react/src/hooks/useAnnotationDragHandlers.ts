@@ -30,6 +30,7 @@ import {
   useZoomOptional,
 } from '../contexts/providerContexts';
 import { elementOfDrag, isCanceledRelease, useAxisChange } from '../providerInternals/dragOutdated';
+import { isDragOver, onDragOver } from '../providerInternals/dragOver';
 import { useViewEdgeSnap } from './useSnapFunction';
 
 /**
@@ -355,7 +356,7 @@ export function useAnnotationDragHandlers({
         | undefined;
 
       const owner = storeRef.current;
-      if (!owner || !data) return;
+      if (!owner || !data || isDragOver(event)) return;
       // By id: the store can hold another order than the boxes on the screen.
       const edges = startAnnotationEdgeDrag(owner.getAnnotations(), data.annotationId, data.edge);
       if (!edges) return;
@@ -372,8 +373,13 @@ export function useAnnotationDragHandlers({
         isWriting: false,
         warned: false,
       };
+      // Only an end that was kept from the app's handler: one it was given may be
+      // handed on later, and commits then.
+      onDragOver(event, (end) => {
+        if (end === null) abandon();
+      });
     },
-    [songTempo, cancel]
+    [songTempo, cancel, abandon]
   );
 
   const onDragMove = React.useCallback(

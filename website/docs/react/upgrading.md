@@ -85,6 +85,31 @@ What a handler does that is left in place:
 
 The [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here) says what your provider still passes.
 
+## The drag of a clip is over at its release, whatever your handlers do
+
+**Packages:** `@dawcore/react`.
+
+A move or a trim of a clip kept undo and redo from acting, and a trim kept its preview on the screen, until `onDragEnd` of `useClipDragHandlers()` was called. When that call did not come, both stayed. The library now lets go of them when dnd-kit ends the drag, under `ClipInteractionProvider` and under a `DragDropProvider` of your own.
+
+| During the drag of a clip                                                     | In v20                                                              | Now                                       |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| A listener of your app cancels it as it starts (`manager.actions.stop()`)     | undo and redo do nothing until the next drag of a clip ends         | undo works, and the drag selects no clip  |
+| A `useDragDropMonitor` handler of your app throws at the release              | undo and redo do nothing any more, and a trim's preview stays drawn | the drag is cancelled, and undo works     |
+| Your own `onDragEnd` does not call the library's                              | undo and redo do nothing, and a trim's preview stays drawn          | the clip stays as it was, and undo works  |
+| Your own `onDragEnd` calls the library's later (after a dialog of yours, say) | the preview stays drawn and undo does nothing until then            | both end at the release; the call commits |
+
+The edge of an annotation (`<WaveformAnnotationBoxes>`, `useAnnotationDragHandlers()`) had the first two as well: after a cancelled start the next press of Escape was taken for the drag, and after a throw the edge stayed where it had been dragged to. Now nothing is held, and the edge goes back.
+
+A handler that throws in `useDragDropMonitor` still leaves dnd-kit's own operation open, so no other drag starts under that provider.
+
+**Find:** a `DragDropProvider` or a monitor of your own around clips or annotations.
+
+```bash
+grep -rnE "DragDropProvider|useDragDropMonitor|useClipDragHandlers|useAnnotationDragHandlers" src
+```
+
+**Replace with:** nothing. An app that did something to get undo back after such a drag can delete it.
+
 ## Before the adapter exists, the sample rate is that of the audio in the tracks
 
 **Packages:** `@dawcore/react`.
