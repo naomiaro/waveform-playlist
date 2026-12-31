@@ -881,7 +881,39 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in five parts: [from 0.0.42 to 0.0.43](#from-0042-to-0043), [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.42 to 0.0.43
+
+The changes since 0.0.42.
+
+### Install `@waveform-playlist/core` 15.1
+
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`), so the editor does not load with core 15.0.
+
+**Find** the version in `package.json`: `"@waveform-playlist/core"`.
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^15.1.0
+```
+
+### The warning about a clip with nothing to draw has another text, and is written once
+
+A loaded clip with no audio and no usable `waveformData` is drawn blank, and the console says so. The text now comes from `@waveform-playlist/core`, the same in both editors. It is written once for as long as the clip has nothing, and only in development; in 0.0.42 it was written again on each change of the tracks, in production too.
+
+| In 0.0.42                                                                                                   | Now                                                                                     |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip <id> — waveform will be blank` | `[waveform-playlist] Clip "<id>" has no audio data or waveform data: it is drawn blank` |
+
+**Find**, in tests and log filters that quote the message:
+
+```bash
+grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
+```
+
+**Replace with** `has no audio data or waveform data`. Nothing to change in a page.
 
 ### From 0.0.41 to 0.0.42
 

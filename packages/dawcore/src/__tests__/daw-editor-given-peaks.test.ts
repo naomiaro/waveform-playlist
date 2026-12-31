@@ -206,6 +206,23 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     expect(editor._peaksData.has(clip.id)).toBe(false);
   });
 
+  it('of another arrangement it is told again, under the same id too, as in the React editor (#827)', async () => {
+    const warn = quiet();
+    const clip = createClipFromSeconds({ sourceDuration: 2, start: 0 });
+    const told = () =>
+      warn.mock.calls.filter(([m]) => String(m).includes(`"${clip.id}" has no audio data`)).length;
+    const { editor } = await mountClips([clip]);
+    updateClips(editor, { start: 1 });
+    await settled(editor);
+    expect(told()).toBe(1);
+
+    editor.arrangement = createArrangement({
+      tracks: [createTrack({ name: 'other', clips: [clip] })],
+    });
+    await settled(editor);
+    expect(told()).toBe(2);
+  });
+
   it.each([
     [44100, 48000],
     [48000, 44100],

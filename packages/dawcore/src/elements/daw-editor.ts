@@ -250,6 +250,7 @@ import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import {
   cancelPeaksInProgress,
+  forgetToldClips,
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
@@ -1558,6 +1559,7 @@ export class DawEditorElement
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    forgetToldClips(this);
     this._drawTracks();
     this._notifyTrackControls();
     const isBoth = (t: ArrangementTrack) => trackKind(t) !== 'midi' && t.renderMode === 'both';

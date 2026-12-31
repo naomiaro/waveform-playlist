@@ -161,10 +161,11 @@ interface WebAudioProviderProps {
    *  disposes it. May return a promise. The provider loads no engine of its own:
    *  for Tone.js pass `useToneAdapter()` (`@dawcore/react/tone-adapter`).
    *  A NEW FUNCTION BUILDS A NEW ENGINE (a running play waits for it and goes on
-   *  at its position): keep it stable (module level, or useCallback); a function new on 3 renders in a row warns once in
-   *  development. Audio is decoded with the current adapter's AudioContext: an
-   *  adapter whose dispose() closes its context can fail a load still in flight
-   *  at a rebuild (arrangement.retry(src) starts it again). */
+   *  at its position): keep it stable (module level, or useCallback); a function
+   *  new on 3 renders in a row warns once in development. Audio is decoded with
+   *  the current adapter's AudioContext: an adapter whose dispose() closes its
+   *  context can fail a load still in flight at a rebuild (arrangement.retry(src)
+   *  starts it again). */
   createAdapter: CreateAdapter;
   /** The words announced to a screen reader when something happened that is not
    *  where the focus is: an edit, an undo, a pause, a finished export, a failure
@@ -1385,6 +1386,7 @@ waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
 usableWaveformData(clip: Pick<AudioClip, 'waveformData'>): WaveformDataObject | undefined;
 // Development only: a console warning for each loaded clip with no audio, no usable waveformData and no notes.
 // Returns their ids; pass them back as `told` at the next call, and a clip is told of once while it has nothing.
+// In production it looks at no clip and returns `told`.
 warnClipsWithNothingToDraw(
   tracks: readonly Pick<ClipTrack, 'clips'>[],
   told?: ReadonlySet<ClipId>

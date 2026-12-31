@@ -92,6 +92,36 @@ describe('PeaksFiles', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
+  describe('waveformData whose numbers cannot be used is none', () => {
+    const broken = { sample_rate: NaN, scale: SCALE, duration: 1, channels: 2 };
+    const clip = { ...loading('c'), duration: undefined, waveformData: broken } as never;
+
+    it('of a loading clip: it has one lane and no preview', () => {
+      const { files } = hostWith([clip], peaksFile(1));
+      files.syncPreviews(new Map());
+      expect(files.hasPreview('c')).toBe(false);
+      expect(files.loadingDrawnChannels(clip, false)).toBe(1);
+    });
+
+    it('of a loading clip that has a file: its preview, lanes and length are those of the file', async () => {
+      const { files } = hostWith([clip], peaksFile(3));
+      await files.request(clip, '/a.dat');
+      expect(files.preview('c')!.data).toHaveLength(3);
+      expect(files.preview('c')!.length).toBe(Math.ceil(RATE / 1024));
+      expect(files.loadingDrawnChannels(clip, false)).toBe(3);
+      expect(files.loadingSeconds(clip)).toBe(1);
+    });
+
+    it('of a file: the file has failed, with a warning', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { host, files } = hostWith([loading('c')], broken as unknown as WaveformData);
+      await files.request(loading('c'), '/a.dat');
+      expect(host._peaksFileFailed).toHaveBeenCalledTimes(1);
+      expect(files.hasPreview('c')).toBe(false);
+      expect(warn.mock.calls.flat().map(String).join(' ')).toContain('no peaks that can be drawn');
+    });
+  });
+
   it('fills the box of the clip at a zoom that lies between whole samples', async () => {
     const { host, files } = hostWith([loading('c')], peaksFile(1));
     Object.assign(host, { _exactSpp: 200.1, renderSamplesPerPixel: 201, _clipWidth: () => 240 });
