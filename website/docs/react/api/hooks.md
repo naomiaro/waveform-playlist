@@ -123,7 +123,7 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useTimeline()`](#usetimeline)                       | `tracks`, `peaksDataArray`, `duration`, `isReady`                                                         | every clip operation (a trim once, on release), a zoom, audio or peaks arriving, `isReady` changing                                                   |
 | [`useMixer()`](#usemixer)                             | `trackStates`, `masterVolume`                                                                             | every mute, solo, volume or pan change (also by an undo or a redo); a take starting or ending on a track; tracks added, removed, renamed or reordered |
 | [`useTrack()`](#usetrack)                             | one track's id, name, mixer state and bound actions. Only among the children of `<WaveformTrackControls>` | a change of that track's state, position or selection                                                                                                 |
-| [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | every drag-over of a track reorder                                                                                                                    |
+| [`useTrackReorderPreview()`](#usetrackreorderpreview) | `trackDragPreview`                                                                                        | each new drop place of a track reorder                                                                                                                |
 | [`useLoop()`](#useloop)                               | `isLoopEnabled`, `loopStart`, `loopEnd`                                                                   | a loop change                                                                                                                                         |
 | [`useSelectedTrackId()`](#useselectedtrackid)         | `selectedTrackId`                                                                                         | another track being selected                                                                                                                          |
 | [`useSelectedClipId()`](#useselectedclipid)           | `selectedClipId`                                                                                          | another clip being selected                                                                                                                           |
@@ -319,7 +319,7 @@ To change a value, call the setters of [`useEditorControls()`](#useeditorcontrol
 
 ### useTrackReorderPreview
 
-`WebAudioProvider` only. The live track-reorder drag. The value changes on every drag-over of a track reorder.
+`WebAudioProvider` only. The live track-reorder drag. The value changes with each new drop place of a track reorder.
 
 ```typescript
 function useTrackReorderPreview(): TrackReorderPreviewContextValue;
@@ -1391,7 +1391,7 @@ function MyGrip() {
 ```
 
 - The element that moves is the slot `<WaveformTrackControls>` draws around the panel, not an element of yours. The part draws it lifted (opaque, with a shadow) while it is dragged.
-- The drag is vertical only and skips clip collision and snapping.
+- The drag is vertical only and skips clip collision and snapping. The track takes the place of the furthest row whose middle the pointer has reached.
 - Call it once per panel: two calls for one track register the same item twice. So not together with `<TrackReorderGrip />`.
 - `<MyGrip />` above is written beside the default panel, where it is outside the visible slot unless it positions itself (`position: absolute`); or put it inside your own panel.
 - For move buttons, `useTrack()` has `moveUp`, `moveDown`, `isFirst` and `isLast`.

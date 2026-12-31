@@ -133,29 +133,6 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     [handleDragStart, setSelectedTrackId, setSelectedClipId, dragGuard, endReorderGuard]
   );
 
-  // Publish the live track-reorder preview. dnd-kit fires dragover on every
-  // collision change; OptimisticSortingPlugin has already updated
-  // source.sortable.index by then. Functional set with an equality guard so
-  // repeated dragovers at the same index don't re-render the playlist.
-  const handleDragOver = React.useCallback(
-    (event: { operation: { source?: { data?: unknown } | null } }) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
-      if (data?.kind !== 'track-reorder' || !data.trackId) return;
-      const sortable = (
-        event.operation.source as unknown as {
-          sortable?: { index: number; initialIndex: number };
-        }
-      ).sortable;
-      if (!sortable) return;
-      const trackId = data.trackId;
-      const toIndex = sortable.index;
-      setTrackDragPreview((prev) =>
-        prev && prev.trackId === trackId && prev.toIndex === toIndex ? prev : { trackId, toIndex }
-      );
-    },
-    [setTrackDragPreview]
-  );
-
   // Wrap onDragEnd: track-reorder sources commit via reorderTrack, clip sources
   // flow through to the existing move/trim handler unchanged.
   const handleDragEnd = React.useCallback(
@@ -163,27 +140,18 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
       const data = event.operation.source?.data as Partial<TrackReorderData> | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
-        const sortable = (
-          event.operation.source as unknown as {
-            sortable?: { index: number; initialIndex: number };
-          }
-        ).sortable;
         const { trackId, dropIndex } = data;
-        // Where the pointer is now: the sortable's index is where it was some
-        // frames ago, so a quick release would drop the track short of it.
-        const toIndex = dropIndex?.(event.operation.position.current.y) ?? sortable?.index ?? null;
-        const moves =
-          !event.canceled && trackId && toIndex !== null && toIndex !== sortable?.initialIndex;
+        const toIndex =
+          event.canceled || !dropIndex ? null : dropIndex(event.operation.position.current.y);
         // ONE commit for the reorder and the cleared preview. dnd-kit calls
         // this inside `startTransition`, where clearing the preview would be
         // a transition update while the reorder (the arrangement, read with
         // `useSyncExternalStore`) renders at once. Nothing here remounts the
-        // slots: the sortable item is the keyed slot itself, so the sorting
-        // plugin's DOM moves are moves React can follow (#796; see
-        // `useTrackReorderHandle`).
+        // slots: the item is the keyed slot itself (#796).
         flushSync(() => {
           setTrackDragPreview(null);
-          if (moves) reorderTrack(trackId, toIndex);
+          // The arrangement ignores a move to the place the track has.
+          if (trackId && toIndex !== null) reorderTrack(trackId, toIndex);
         });
         return;
       }
@@ -214,7 +182,6 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         plugins={withoutAccessibilityPlugin}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
-        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
         modifiers={modifiers}
       >

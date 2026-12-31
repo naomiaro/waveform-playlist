@@ -4,8 +4,8 @@ const DAWCORE_BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
 
 /**
  * Where the focus is after a drag (#1256): on what had it when the drag began,
- * never lost to <body>. In React dnd-kit moves the dragged element in the DOM,
- * which takes the focus out of it. A press on a clip, its header or a trim
+ * never lost to <body>. In React the dragged element is moved in the DOM, a clip
+ * by dnd-kit, which takes the focus out of it. A press on a clip, its header or a trim
  * handle, puts the focus on that clip in both editors (#1113).
  */
 
@@ -59,24 +59,44 @@ test.describe('The focus after a drag in React', { tag: ['@react', '@accessibili
   });
 
   test.describe('of a track', () => {
-    for (const end of ['dropped', 'cancelled with Escape']) {
-      test(`stays on the grip of a track that is ${end}`, async ({ page, baseURL }) => {
-        await page.goto(`${baseURL}/examples/stem-tracks`);
-        await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
-        const names = () => page.locator('[data-track-name]').allTextContents();
-        const [first, second, ...rest] = await names();
-        const grip = page.getByRole('button', { name: `Drag to reorder track ${first}` });
-        const row = (await page.locator('[data-track-controls]').first().boundingBox())!;
-        await dragBy(page, grip, 0, row.height + 10);
-        // The sorting plugin has moved the slot in the DOM.
-        await expect.poll(names).toEqual([second, first, ...rest]);
-        if (end !== 'dropped') await page.keyboard.press('Escape');
-        await page.mouse.up();
-        await expect
-          .poll(names)
-          .toEqual(end === 'dropped' ? [second, first, ...rest] : [first, second, ...rest]);
-        await expect(grip).toBeFocused();
-      });
+    // React's reorder at the drop moves one of the two slots in the DOM: the
+    // dragged one on the way down, the other on the way up.
+    for (const { way, from, to } of [
+      { way: 'down', from: 0, to: 1 },
+      { way: 'up', from: 1, to: 0 },
+    ]) {
+      for (const end of ['dropped', 'cancelled with Escape']) {
+        test(`stays on the grip of a track that is dragged ${way} and ${end}`, async ({
+          page,
+          baseURL,
+        }) => {
+          await page.goto(`${baseURL}/examples/stem-tracks`);
+          await page.waitForSelector('[data-waveform-state="ready"]', { timeout: 30000 });
+          const names = () => page.locator('[data-track-name]').allTextContents();
+          const before = await names();
+          const swapped = [before[1], before[0], ...before.slice(2)];
+          const grip = page.getByRole('button', { name: `Drag to reorder track ${before[from]}` });
+          const row = (await page.locator('[data-track-controls]').first().boundingBox())!;
+          const draggedRow = page.locator('[data-track-drag-source]');
+          const otherRow = page.locator('[data-track-row]').nth(to);
+          await dragBy(page, grip, 0, (row.height + 10) * (to - from));
+          // The preview has them the other way round.
+          await expect
+            .poll(async () => {
+              const [dragged, other] = [
+                await draggedRow.boundingBox(),
+                await otherRow.boundingBox(),
+              ];
+              return Math.sign(dragged!.y - other!.y);
+            })
+            .toBe(to - from);
+          if (end !== 'dropped') await page.keyboard.press('Escape');
+          await page.mouse.up();
+          await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+          await expect.poll(names).toEqual(end === 'dropped' ? swapped : before);
+          await expect(grip).toBeFocused();
+        });
+      }
     }
   });
 });

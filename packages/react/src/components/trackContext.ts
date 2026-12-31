@@ -159,13 +159,18 @@ export interface TrackSlotWiring {
    * called; null when the column is not in the page.
    */
   measureRows: () => ReorderRows | null;
+  /** Shows the track where the drag would drop it; null ends that. */
+  previewDrop: (trackId: TrackId, toIndex: number | null) => void;
 }
 
 /** Internal: the rows a reorder drag picks its place among. */
 export interface ReorderRows {
-  /** The first row's top (viewport y). */
+  /** The first row's top: a y of the viewport of the document the column is in. */
   readonly top: number;
+  /** Pixels of that viewport in a CSS pixel of the column (`drawnScaleY`). */
+  readonly scale: number;
   readonly ids: readonly TrackId[];
+  /** In CSS pixels of the column. */
   readonly heights: readonly number[];
 }
 

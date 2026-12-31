@@ -4,6 +4,10 @@
 '@dawcore/react': patch
 ---
 
-A track that is dragged to another place follows the page: when the page or the editor scrolls during the drag, the place it would be dropped at and the preview change with it, also while the pointer is held still. In `<daw-editor>` the dragged row stays under the pointer, and a row that changes its height during the drag no longer leaves the preview out of step. In `@dawcore/react` a quick drag reorders the tracks; one made of a single pointer move left them as they were.
+A track that is dragged to another place follows the page: when the page or the editor scrolls during the drag, the place it would be dropped at and the preview change with it, also while the pointer is held still. Both editors use one rule for the place, new in `@waveform-playlist/core`: the dragged track takes the place of the furthest row whose middle the pointer has reached (`trackDropIndex`, and the layout of the preview, `applyTrackOrderPreview` and `computeTrackLayout`). `@dawcore/components` needs that version of core.
 
-Both editors use one rule for the place, new in `@waveform-playlist/core`: the dragged track takes the place of the furthest row whose middle the pointer has reached (`trackDropIndex`, `trackDragAnchorOffset`, and the layout of the preview, `applyTrackOrderPreview` and `computeTrackLayout`). `@dawcore/components` needs that version of core.
+In `@dawcore/react` a track can therefore drop at another place than before when the rows are not all of one height: the place was the one dnd-kit's collision of the dragged panel with the others gave. A quick drag reorders the tracks (one made of a single pointer move left them as they were), a track dragged past another in one or two jumps no longer goes back, a track whose panel has no grip is a place like any other, and the panels stay in the order of the tracks in the DOM when a track is removed during the drag. On Escape the other panels slide back together with their waveforms.
+
+In `<daw-editor>` the dragged row stays under the pointer during a scroll, a row that changes its height during the drag no longer leaves the preview out of step, and under a `zoom` or a `transform: scale` around the editor the dragged row follows the pointer and the preview shows the rows where the drop puts them. The place of a grip outside its row is worked out from the middle of the row, as before (core's `trackDragAnchorOffset`, for `<daw-editor>` only).
+
+`@waveform-playlist/core` also has `drawnScaleY(element)`: how many pixels of the viewport a CSS pixel of an element is.

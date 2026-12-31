@@ -536,7 +536,7 @@ export interface MixerContextValue {
   masterVolume: number;
 }
 
-/** The live track-reorder drag (#768). Changes on every drag-over. */
+/** The live track-reorder drag (#768). Changes with each new drop place. */
 export interface TrackReorderPreviewContextValue {
   /** Non-null while a track-reorder drag is live: the dragged track and the
    *  index it would drop at. Both playlist columns derive their display
@@ -882,7 +882,7 @@ export const useMixer = () => useSlot(MixerContext, 'useMixer', WEB_AUDIO);
 
 /**
  * `{ trackDragPreview }`. A component that calls this
- * re-renders on every drag-over of a track reorder.
+ * re-renders with each new drop place of a track reorder.
  */
 export const useTrackReorderPreview = () =>
   useSlot(TrackReorderPreviewContext, 'useTrackReorderPreview', WEB_AUDIO);

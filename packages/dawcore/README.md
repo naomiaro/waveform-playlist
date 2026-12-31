@@ -901,7 +901,7 @@ npm install @dawcore/components @waveform-playlist/core@^15.1.0
 
 ### A dragged track follows a scroll
 
-When the page or the editor scrolls while a track is dragged by its grip, the dragged row stays under the pointer, and the place it would be dropped at follows the rows that moved under it, also while the pointer is held still. In 0.0.42 the row left the pointer by the distance scrolled and the place stayed where it was. The track also takes the place of a row when the pointer reaches that row's middle; in 0.0.42 it had to be past it.
+When the page or the editor scrolls while a track is dragged by its grip, the dragged row stays under the pointer, and the place it would be dropped at follows the rows that moved under it, also while the pointer is held still. In 0.0.42 the row left the pointer by the distance scrolled and the place stayed where it was. The track also takes the place of a row when the pointer reaches that row's middle; in 0.0.42 it had to be past it. Under a `zoom` or a `transform: scale` around the editor the dragged row is at the pointer too, and the preview shows the rows where the drop puts them.
 
 **Find:** tests that scroll during such a drag and read the order of the tracks after the drop.
 

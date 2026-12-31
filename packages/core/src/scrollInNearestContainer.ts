@@ -1,4 +1,4 @@
-import { isPositiveFinite } from './positiveFinite';
+import { drawnScaleY } from './drawnScale';
 
 export interface ScrollInNearestContainerOptions {
   /** Where the element is put in its container, as in `scrollIntoView()`. */
@@ -40,11 +40,7 @@ export function scrollInNearestContainer(
   const box = element.getBoundingClientRect();
   const around = container.getBoundingClientRect();
   // A transform or `zoom` changes the boxes and not the lengths of the container.
-  // `offsetHeight` is rounded: less than a pixel apart is no scale.
-  const { offsetHeight } = container as HTMLElement;
-  const drawn = around.height / offsetHeight;
-  const isScaled = isPositiveFinite(drawn) && Math.abs(around.height - offsetHeight) >= 1;
-  const scale = isScaled ? drawn : 1;
+  const scale = drawnScaleY(container);
   const start = (box.top - around.top) / scale - container.clientTop;
   const by = distance(block, start, box.height / scale, container.clientHeight);
   const follows = keepFocusInView && holdsFocus(element);
