@@ -119,41 +119,53 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     let shown: number | null = null;
     const look = () => {
       frame = requestAnimationFrame(look);
-      const { status, position } = manager.dragOperation;
-      if (!status.dragging) return;
+      const { status, position, controller } = manager.dragOperation;
+      if (!status.dragging || !controller || controller.signal.aborted) return;
       const index = dropIndexOf(id, position.current.y, wiring);
       if (index === null || index === shown) return;
       shown = index;
       wiring.previewDrop(id, index);
     };
     let frame = requestAnimationFrame(look);
-    const unsubscribe = manager.monitor.addEventListener('dragend', () =>
-      cancelAnimationFrame(frame)
-    );
     return () => {
       cancelAnimationFrame(frame);
-      unsubscribe();
       wiring.previewDrop(id, null);
     };
   }, [id, isDragSource, item, wiring]);
 
-  // The held handle carries the drag out, under any `DragDropProvider`. The end is
-  // heard for the length of the drag only, whatever becomes of the handle, and
-  // after the handlers of the provider and of `useDragDropMonitor`, which listen
-  // since their mount: an app's own reorder there comes first, and stands.
+  // The held handle carries the drag out, under any `DragDropProvider`. dnd-kit
+  // aborts the operation's signal and then calls the `dragend` listeners there are:
+  // one added at the abort hears the end of this drag only, whatever has become of
+  // the handle, and hears it last, after the handlers of the provider and of
+  // `useDragDropMonitor`, which subscribes an inline one again at each render. So an
+  // app's own reorder comes first, and stands.
   useEffect(() => {
     const manager = item.manager;
     if (!wiring || !manager) return undefined;
     const { monitor } = manager;
     return monitor.addEventListener('dragstart', ({ operation }) => {
       if (operation.source?.id !== dragId) return;
+      // A listener before this one has cancelled the drag: its end is over.
+      const signal = manager.dragOperation.controller?.signal;
+      if (!signal || signal.aborted) return;
       destroyAfterCommit(manager);
       const end = wiring.beginDrag(id, () => manager.actions.stop({ canceled: true }));
-      const stopListening = monitor.addEventListener('dragend', (event) => {
-        stopListening();
-        const { y } = event.operation.position.current;
-        end(event.canceled ? null : dropIndexOf(id, y, wiring));
-      });
+      const onAbort = () => {
+        let hasEnded = false;
+        const endOnce = (toIndex: number | null) => {
+          if (hasEnded) return;
+          hasEnded = true;
+          stopListening();
+          end(toIndex);
+        };
+        const stopListening = monitor.addEventListener('dragend', (event) => {
+          const { y } = event.operation.position.current;
+          endOnce(event.canceled ? null : dropIndexOf(id, y, wiring));
+        });
+        // An app's monitor that throws stops dnd-kit before it gets here.
+        queueMicrotask(() => endOnce(null));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
     });
   }, [dragId, id, item, wiring]);
 

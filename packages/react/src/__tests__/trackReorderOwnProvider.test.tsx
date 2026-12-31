@@ -251,10 +251,26 @@ describe('an app that commits the reorder itself, as it had to', () => {
       </DragDropProvider>
     );
 
+  /** Subscribed again by dnd-kit at each render: also during the drag, after the handle. */
+  const viaInlineMonitor = (toIndex: number): Wrapper => {
+    const Inline: React.FC = () => {
+      useTrackReorderPreview();
+      useDragDropMonitor({ onDragEnd: (event) => reorderTo(toIndex)(event) });
+      return null;
+    };
+    return ({ children }) => (
+      <DragDropProvider>
+        {children}
+        <Inline />
+      </DragDropProvider>
+    );
+  };
+
   it.each([
     ['onDragEnd, at the same place', viaProvider(2), ['b', 'c', 'a']],
     ['onDragEnd, at another place', viaProvider(1), ['b', 'a', 'c']],
     ['useDragDropMonitor, at another place', viaMonitor(1), ['b', 'a', 'c']],
+    ['an inline useDragDropMonitor, at another place', viaInlineMonitor(1), ['b', 'a', 'c']],
   ])('%s: its reorder stands, one undo step', async (_how, Inside, after) => {
     const { arrangement, order, drag, stop } = await mount({ Inside });
     await drag();
@@ -264,6 +280,133 @@ describe('an app that commits the reorder itself, as it had to', () => {
     act(() => editor.undo());
     expect(order()).toEqual(IDS);
     expect(arrangement.canUndo).toBe(false);
+  });
+});
+
+/** Presses the grip of `id`; for a drag that something refuses. */
+async function tryDrag(id: string) {
+  const source = () => reorderSources(manager, id)[0];
+  await waitFor(() => expect(source()?.element).toBeTruthy());
+  await act(async () => {
+    manager.actions.start({ source: source(), coordinates: { x: 10, y: 5 } });
+  });
+  await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+}
+
+/** Undo acts: `before` made one step, and nothing else is to be undone. */
+function expectUndoWorks({ arrangement }: Awaited<ReturnType<typeof mount>>) {
+  expect(arrangement.canUndo).toBe(true);
+  act(() => editor.undo());
+  expect(arrangement.canUndo).toBe(false);
+}
+
+describe('a drag that the app cancels as it starts, before the handle hears of it', () => {
+  let refuses = true;
+  type Stops = { actions: { stop: (args: { canceled: boolean }) => void } };
+  const onDragStart = (_event: unknown, held: Stops) => {
+    if (refuses) held.actions.stop({ canceled: true });
+  };
+  const Monitor: React.FC = () => {
+    const [handlers] = useState(() => ({ onDragStart }));
+    useDragDropMonitor(handlers);
+    return null;
+  };
+  const monitorBeforeTheView =
+    (Provider: React.ElementType): Wrapper =>
+    ({ children }) => (
+      <Provider>
+        <Monitor />
+        {children}
+      </Provider>
+    );
+  const ofTheProvider: Wrapper = ({ children }) => (
+    <DragDropProvider onDragStart={onDragStart}>{children}</DragDropProvider>
+  );
+  beforeEach(() => {
+    refuses = true;
+  });
+
+  it.each<[string, Wrapper, boolean]>([
+    ['a monitor mounted before the view', monitorBeforeTheView(DragDropProvider), false],
+    ['one under ClipInteractionProvider', monitorBeforeTheView(ClipInteractionProvider), false],
+    ["the provider's, for a track added later", ofTheProvider, true],
+  ])('%s: nothing of it is left, for undo or for the next drag', async (_how, Inside, isAdded) => {
+    const view = await mount({ Inside });
+    const { arrangement, order, reorderTrack } = view;
+    let held = 'a';
+    if (isAdded) {
+      held = 'd';
+      await act(async () => arrangement.addTrack(track('d', [clip('clip-d', 0, 1)])));
+    }
+    const ids = order();
+    act(() => void arrangement.moveClip('clip-c', 2));
+    await tryDrag(held);
+    expect(preview).toBeNull();
+    expectUndoWorks(view);
+
+    // The next one is of another track: the end of the first must not answer it.
+    refuses = false;
+    await act(async () => {
+      manager.actions.start({
+        source: reorderSources(manager, 'b')[0],
+        coordinates: { x: 10, y: 5 },
+      });
+    });
+    await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
+    await act(async () => manager.actions.move({ to: { x: 10, y: 5000 } }));
+    await view.stop();
+    expect(reorderTrack.mock.calls).toEqual([['b', ids.length - 1]]);
+  });
+});
+
+describe('a drag that the app refuses in onBeforeDragStart', () => {
+  it('selects nothing, reorders nothing and leaves undo alone', async () => {
+    const view = await mount({
+      Inside: ({ children }) => (
+        <DragDropProvider onBeforeDragStart={(event) => event.preventDefault()}>
+          {children}
+        </DragDropProvider>
+      ),
+    });
+    act(() => void view.arrangement.moveClip('clip-c', 2));
+    await tryDrag('a');
+    expect(selected).toBeNull();
+    expect(preview).toBeNull();
+    expect(view.reorderTrack).not.toHaveBeenCalled();
+    expectUndoWorks(view);
+  });
+});
+
+describe("an app's monitor that throws at the end of a drag", () => {
+  // dnd-kit calls it with nothing around it and never ends its own operation then:
+  // no other drag starts under that provider. The editor goes on.
+  it('cancels the drag: no preview is left, and undo works', async () => {
+    const onDragEnd = () => {
+      throw new Error("the app's");
+    };
+    const Monitor: React.FC = () => {
+      const [handlers] = useState(() => ({ onDragEnd }));
+      useDragDropMonitor(handlers);
+      return null;
+    };
+    const view = await mount({
+      Inside: ({ children }) => (
+        <DragDropProvider>
+          <Monitor />
+          {children}
+        </DragDropProvider>
+      ),
+    });
+    act(() => void view.arrangement.moveClip('clip-c', 2));
+    await view.drag();
+    expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+    // Some frames: the preview is looked for on each while the drag goes on.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(preview).toBeNull();
+    expect(view.order()).toEqual(IDS);
+    expectUndoWorks(view);
   });
 });
 
