@@ -917,15 +917,31 @@ grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
 
 ### A loading clip with an unusable time is drawn with no box
 
-A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more, or its `duration` is not one above 0. In 0.0.42 a wrong `offset` beside a `duration` still gave a box, and a `duration` of 0 took the length of the peaks file. Peaks with no valid sample rate, duration or scale no longer shorten the place a loading clip with a `duration` holds on its track.
+This is about clips an app builds itself, in the tracks it gives to an arrangement or changes with `updateTrack()`.
 
-**Find:** loading clips an app builds itself, in the tracks it gives to an arrangement: a `duration: 0` that stands for "not known yet".
+A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more. In 0.0.42 such a clip had a box when it had a `duration` and no `waveformData` of its own. One with a peaks file (`peaks-src`) and no `duration` had a box too, for a wrong `start` or a negative `offset`. The audio of such a clip was refused when it arrived, and still is.
+
+A `duration` of `Infinity` gives no box either, where it gave one without an end. On a clip with a peaks file, a `duration` of 0, below 0 or `NaN` gives none, where it took the length of the file.
+
+**Find** times that are written as such values, or as the negative of something (a time your code works out has to be checked where it is worked out):
 
 ```bash
-grep -rnE --exclude-dir=node_modules "duration: *0([^.0-9]|$)" .
+grep -rnE --exclude-dir=node_modules "(start|offset|duration)['\"]?: *(-|NaN|Infinity|Number\.(NaN|NEGATIVE_INFINITY|POSITIVE_INFINITY))|duration['\"]?: *0(\.0*)?([^.0-9]|$)" .
 ```
 
-**Replace with:** leave `duration` out until it is known. The peaks then give the length.
+**Replace with:** a `start` and an `offset` of 0 or more, and no `duration` until it is known. The clip's peaks then give the length.
+
+### Peaks with no valid `scale` give a loading clip no length
+
+A loading clip whose `waveformData` has a `scale` that is not a finite number above 0 holds its whole `duration` on its track: no other clip can overlap that place. In 0.0.42 it held no more than the length of the data. With no `duration` it holds only its start, where it held the length of the data. `<daw-editor>` never drew such data, and the box of a clip with a `duration` is as long as it was.
+
+**Find:** `waveformData` that your code makes itself, rather than with `waveform-data`.
+
+```bash
+grep -rnE --exclude-dir=node_modules "sample_rate['\"]?:" .
+```
+
+**Replace with:** the same object with the `scale` of the peaks (samples per peak), or a clip with a `duration` and no `waveformData`.
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 

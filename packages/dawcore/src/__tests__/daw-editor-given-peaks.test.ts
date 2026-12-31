@@ -1631,6 +1631,45 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     expect(firstPeak(editor, id)).toBe(5);
   });
 
+  it.each([{ offset: NaN }, { offset: Infinity }, { start: NaN }, { start: Infinity }])(
+    'a clip with a time that cannot be used stops nothing: the other clips are drawn: %o',
+    async (times) => {
+      quiet();
+      const waveformData = peaks();
+      const wrong = { id: 'wrong', src: '/a.wav', start: 0, waveformData, ...times };
+      const right = createClipFromSeconds({ start: 0, waveformData });
+      const editor: Editor = await mountEditor({ adapter: makeFakeAdapter().adapter });
+      heldWorker(editor);
+      editor.arrangement = createArrangement({
+        tracks: [
+          { ...createTrack({ name: 'a', clips: [] }), clips: [wrong as unknown as AudioClip] },
+          createTrack({ name: 'b', clips: [right] }),
+        ],
+      });
+      await settled(editor);
+      expect(boxes(editor)).toHaveLength(1);
+      expectFull(editor, right.id);
+      editor.samplesPerPixel = 512;
+      await settled(editor);
+      expect(boxes(editor)).toHaveLength(1);
+      expectFull(editor, right.id);
+    }
+  );
+
+  it.each([{ offset: NaN }, { offset: Infinity }, { start: NaN }])(
+    'a file that arrives for a clip with such a time is drawn once the time is right: %o',
+    async (times) => {
+      const { editor, id, peaksArrive } = await mountLoading({ file: peaks() });
+      updateClips(editor, times);
+      await peaksArrive();
+      expect(editor._peaksFiles.hasPreview(id)).toBe(true);
+      expect(boxes(editor)).toHaveLength(0);
+      updateClips(editor, { start: 0, offset: 0 });
+      await settled(editor);
+      expectFull(editor, id);
+    }
+  );
+
   it('a file that holds no peaks is a failed one', async () => {
     const warn = quiet();
     const broken = { sample_rate: 0, scale: 256, duration: 0, channels: 1 };
