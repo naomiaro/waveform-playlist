@@ -1,6 +1,6 @@
 import React, { createContext, use, ReactNode } from 'react';
 
-const ClipViewportOriginContext = createContext<number>(0);
+const ClipViewportOriginContext = createContext<number | undefined>(undefined);
 
 interface ClipViewportOriginProviderProps {
   originX: number;
@@ -27,4 +27,11 @@ export const ClipViewportOriginProvider = ({
  * Returns the clip's pixel-space left offset within the timeline.
  * Defaults to 0 when used outside a ClipViewportOriginProvider (e.g., TimeScale).
  */
-export const useClipViewportOrigin = (): number => use(ClipViewportOriginContext);
+export const useClipViewportOrigin = (): number => use(ClipViewportOriginContext) ?? 0;
+
+/**
+ * Returns the clip's pixel-space left offset when provided by a ClipViewportOriginProvider,
+ * or `undefined` when rendered outside one.
+ */
+export const useOptionalClipViewportOrigin = (): number | undefined =>
+  use(ClipViewportOriginContext);

@@ -7,6 +7,7 @@ import { viewKey, type ChannelChunkInfo } from './spectrogram-helpers';
  */
 export interface ViewCanvases {
   getScrollContainer?: () => HTMLElement | null;
+  getClipLeft?: () => number | undefined;
   channels: Map<number, ChannelChunkInfo>;
 }
 
@@ -55,6 +56,7 @@ export class CanvasRegistry {
     views.set(place.viewKey, view);
     // The latest registration's getter: one view, one element.
     if (reg.getScrollContainer) view.getScrollContainer = reg.getScrollContainer;
+    if (reg.getClipLeft) view.getClipLeft = reg.getClipLeft;
 
     const entry = view.channels.get(place.channelIndex) ?? { canvasIds: [], canvasWidths: [] };
     view.channels.set(place.channelIndex, entry);

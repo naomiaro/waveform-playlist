@@ -71,6 +71,12 @@ export interface SpectrogramCanvasRegistration {
   /** The scrolling element of that view, read when the receiver draws. */
   getScrollContainer?: () => HTMLElement | null;
   /**
+   * The drawn clip's left edge on the timeline, in CSS pixels, read when the
+   * receiver classifies chunks into viewport tiers (a left-trim drag shifts
+   * the clip before the tracks commit it). Omitted: the clip's committed box.
+   */
+  getClipLeft?: () => number | undefined;
+  /**
    * Called once, when the canvas has first been drawn. Until then the view keeps
    * the picture the clip had, while its edge is trimmed for example; a receiver
    * that never calls it holds that picture for 1.5 seconds at each change.

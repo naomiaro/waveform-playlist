@@ -296,7 +296,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             peaksChannels: clip.waveformData?.channels,
           }) === 1;
         const sourceRange = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
-        const clipLeft = axis.clipBox(clip).left;
+        const committedClipLeft = axis.clipBox(clip).left;
         for (const [key, view] of views) {
           // The part of the buffer this view draws the clip for, in the
           // buffer's own samples: a view draws a trim being dragged before the
@@ -316,7 +316,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             offsetSamples,
             durationSamples,
             segments,
-            clipLeft,
+            clipLeft: view.getClipLeft?.() ?? committedClipLeft,
             monoFlag,
             colorMap: cm,
           });
@@ -595,7 +595,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
           const clipCanvasInfo = item.view.channels;
           if (clipCanvasInfo.size > 0) {
             const numChannels = item.monoFlag ? 1 : item.channelDataArrays.length;
-            const clipPixelOffset = item.clipLeft;
+            const clipPixelOffset = item.view.getClipLeft?.() ?? item.clipLeft;
 
             // Three-phase rendering:
             // Phase 1a: viewport-only chunks (fast first paint)

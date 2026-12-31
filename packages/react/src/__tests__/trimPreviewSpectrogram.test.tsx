@@ -22,6 +22,7 @@ const captured = vi.hoisted(() => ({
     clipId: string;
     offsetSamples: number | undefined;
     durationSamples: number | undefined;
+    leftPx: number | undefined;
   }>,
   undrawn: [] as Array<() => void>,
 }));
@@ -70,6 +71,7 @@ const INTEGRATION: SpectrogramIntegration = {
       clipId: reg.clipId,
       offsetSamples: reg.offsetSamples,
       durationSamples: reg.durationSamples,
+      leftPx: reg.getClipLeft?.(),
     });
     captured.undrawn.push(reg.onDrawn!);
   },
@@ -238,6 +240,30 @@ describe("a trim preview reaches the dragged clip's spectrogram canvases (#812)"
     await act(async () => {});
 
     expect(captured.registered).toEqual([]);
+  });
+
+  it('a left-trim move shifts getClipLeft by dx while a right-trim move keeps it unchanged', async () => {
+    await mount();
+    const initialLeft = captured.registered.find((r) => r.clipId === 'b')?.leftPx;
+    expect(typeof initialLeft).toBe('number');
+
+    dispatch('onDragStart', trimEvent(0, 'left'));
+    captured.registered = [];
+    dispatch('onDragMove', trimEvent(20, 'left'));
+    expect(captured.registered.filter((r) => r.clipId === 'b').map((r) => r.leftPx)).toEqual([
+      initialLeft! + 20,
+    ]);
+    await drawn();
+    dispatch('onDragEnd', trimEvent(20, 'left', { canceled: true }));
+    await drawn();
+
+    dispatch('onDragStart', trimEvent(0, 'right'));
+    captured.registered = [];
+    dispatch('onDragMove', trimEvent(20, 'right'));
+    expect(captured.registered.filter((r) => r.clipId === 'b').map((r) => r.leftPx)).toEqual([
+      initialLeft!,
+    ]);
+    await drawn();
   });
 
   it("no other clip's canvases re-register on a move", async () => {

@@ -1,8 +1,8 @@
-import React, { FunctionComponent, useRef, useEffect, useState } from 'react';
+import React, { FunctionComponent, useCallback, useRef, useEffect, useState } from 'react';
 import styled from 'styled-components';
 import { defaultTheme } from '../wfpl-theme';
 import { useVisibleChunkIndices } from '../contexts/ScrollViewport';
-import { useClipViewportOrigin } from '../contexts/ClipViewportOrigin';
+import { useOptionalClipViewportOrigin } from '../contexts/ClipViewportOrigin';
 import { useChunkedCanvasRefs } from '../hooks/useChunkedCanvasRefs';
 import { canvasPixels } from '../utils/canvasPixels';
 import {
@@ -188,11 +188,17 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   if (layers !== storedLayers) setLayers(layers);
   const { id: layerId, part } = layers.top;
 
-  const clipOriginX = useClipViewportOrigin();
+  const providedClipOriginX = useOptionalClipViewportOrigin();
+  const clipOriginX = providedClipOriginX ?? 0;
+  const topLayerLeft = layers.shown[layers.shown.length - 1].left;
+  const topLeftPx =
+    providedClipOriginX !== undefined ? providedClipOriginX + topLayerLeft : undefined;
+  const topLeftPxRef = useRef<number | undefined>(topLeftPx);
+  const getClipLeft = useCallback(() => topLeftPxRef.current, []);
   const visibleChunkIndices = useVisibleChunkIndices(
     part.length,
     MAX_CANVAS_WIDTH,
-    clipOriginX + layers.shown[layers.shown.length - 1].left
+    clipOriginX + topLayerLeft
   );
 
   const { isWaiting } = layers;
@@ -217,6 +223,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
   useEffect(() => {
     getViewNumberRef.current = getViewNumber;
     getScrollContainerRef.current = getScrollContainer;
+    topLeftPxRef.current = topLeftPx;
   });
 
   // Clean up stale canvases, then transfer new ones to the spectrogram provider.
@@ -282,6 +289,7 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
             ),
           ...(viewNumber !== undefined ? { viewNumber } : {}),
           ...(viewGetter ? { getScrollContainer: viewGetter } : {}),
+          ...(topLeftPxRef.current !== undefined ? { getClipLeft } : {}),
         });
         remaining.add(canvasId);
       } catch (err) {
@@ -289,7 +297,16 @@ export const SpectrogramChannel: FunctionComponent<SpectrogramChannelProps> = ({
       }
     }
     registeredIdsRef.current = remaining;
-  }, [canvasMapRef, clipId, channelIndex, waveHeight, part, layerId, visibleChunkIndices]);
+  }, [
+    canvasMapRef,
+    clipId,
+    channelIndex,
+    waveHeight,
+    part,
+    layerId,
+    visibleChunkIndices,
+    getClipLeft,
+  ]);
 
   // Every cleanup releases every canvas: React runs it for an unmount, StrictMode's
   // simulated unmount, an <Activity> hide and Fast Refresh, and after a hide it

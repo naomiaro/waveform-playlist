@@ -509,3 +509,65 @@ describe('SpectrogramProvider calls onDrawn', () => {
     warn.mockRestore();
   });
 });
+
+describe('SpectrogramProvider uses the live clip left edge for chunk tiers (#1031)', () => {
+  it('prioritizes chunks using getClipLeft when a left-trim drag shifts the clip ahead of the track', async () => {
+    const track = makeTrack({ durationSamples: 300_000, startSample: 0 });
+    const chunks = [0, 1, 2].map((chunkIndex) =>
+      registration({
+        canvasId: `c1-ch0-chunk${chunkIndex}`,
+        chunkIndex,
+        widthPx: 1000,
+      })
+    );
+    const held: Array<() => void> = [];
+    fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
+    fake.scrollContainers = [{ scrollLeft: 2500, clientWidth: 1000 } as unknown as HTMLElement];
+    try {
+      await mount(track);
+      resetCalls();
+
+      await act(async () => {
+        for (const reg of chunks) {
+          fake.integration!.registerSpectrogramCanvas({ ...reg, getClipLeft: () => 2500 });
+        }
+      });
+
+      expect(fake.renderChunks[0]).toEqual({ canvasIds: ['c1-ch0-chunk0'] });
+      while (held.length > 0) await act(async () => held.shift()!());
+    } finally {
+      fake.holdDraw = null;
+      fake.scrollContainers = [];
+    }
+  });
+
+  it('falls back to the committed clip box when getClipLeft is omitted', async () => {
+    const track = makeTrack({ durationSamples: 300_000, startSample: 0 });
+    const chunks = [0, 1, 2].map((chunkIndex) =>
+      registration({
+        canvasId: `c1-ch0-chunk${chunkIndex}`,
+        chunkIndex,
+        widthPx: 1000,
+      })
+    );
+    const held: Array<() => void> = [];
+    fake.holdDraw = () => new Promise((resolve) => held.push(resolve));
+    fake.scrollContainers = [{ scrollLeft: 2500, clientWidth: 1000 } as unknown as HTMLElement];
+    try {
+      await mount(track);
+      resetCalls();
+
+      await act(async () => {
+        for (const reg of chunks) {
+          fake.integration!.registerSpectrogramCanvas(reg);
+        }
+      });
+
+      expect(fake.renderChunks[0]).toEqual({ canvasIds: ['c1-ch0-chunk2'] });
+      while (held.length > 0) await act(async () => held.shift()!());
+    } finally {
+      fake.holdDraw = null;
+      fake.scrollContainers = [];
+    }
+  });
+});
