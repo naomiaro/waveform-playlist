@@ -224,8 +224,19 @@ describe('syncPeaksForChangedClips', () => {
 
       expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('no audio data or waveform data for clip no-buffer')
+        expect.stringContaining('Clip "no-buffer" has no audio data')
       );
+      warnSpy.mockRestore();
+    });
+
+    it('warns once for a clip while it has nothing, and once in each editor (#827)', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const host = createMockHost();
+      syncPeaksForChangedClips(host, [makeTrack('t1', [makeClip('a', 0, 48000)])]);
+      syncPeaksForChangedClips(host, [makeTrack('t1', [makeClip('a', 0, 24000)])]);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      syncPeaksForChangedClips(createMockHost(), [makeTrack('t1', [makeClip('a', 0, 48000)])]);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
       warnSpy.mockRestore();
     });
   });

@@ -3,6 +3,7 @@ import {
   clipSourceSamples,
   clipTimeUnits,
   sampleLineZoom,
+  warnClipsWithNothingToDraw,
 } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
@@ -67,6 +68,14 @@ const warnedFailures = new WeakMap<AudioBuffer, WeakSet<object>>();
 
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
+
+/** The clips the page of each host was told of (core's `warnClipsWithNothingToDraw`). */
+const toldNothingToDraw = new WeakMap<ClipPeakSyncHost, ReadonlySet<ClipId>>();
+
+/** Another arrangement is played: its clips are told of, also under ids told of before. */
+export function forgetToldClips(host: ClipPeakSyncHost): void {
+  toldNothingToDraw.delete(host);
+}
 
 /** Cut one clip from its own peaks, its file or the worker's data at the current zoom. */
 function cachedCut(
@@ -220,6 +229,7 @@ export function syncPeaksForChangedClips(
   const jobs = runningOf(host);
   const viewRate = host.effectiveSampleRate;
   const awaited = host._peaksFiles.awaitedAudio(tracks);
+  toldNothingToDraw.set(host, warnClipsWithNothingToDraw(tracks, toldNothingToDraw.get(host)));
 
   for (const track of tracks) {
     for (const clip of track.clips) {
@@ -231,11 +241,6 @@ export function syncPeaksForChangedClips(
       const source = peaksSourceOf(clip);
       if (!source) {
         forgetClip(host, clip.id);
-        console.warn(
-          '[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ' +
-            clip.id +
-            ' — waveform will be blank'
-        );
         continue;
       }
       // The part of the source the clip plays, in the source's own samples:

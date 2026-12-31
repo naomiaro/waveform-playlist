@@ -304,7 +304,7 @@ import an engine statically; the build's check has a rule for every other entry:
   `contexts/mediaElementContexts.ts`, not `providerContexts.ts`, because the root's d.ts chunk
   would otherwise import `media-element-playout`.
 - **`WebAudioProvider` loads no engine.** `createAdapter` is required and may return a promise;
-  a new function builds a new engine (as a new `adapter` does on `<daw-editor>`), with a
+  a new function builds a new engine (`<daw-editor>` keeps the one it has when `adapter` is set again), with a
   development warning when it is new on three renders of the app in a row (`useAdapterChurnWarning`
   in `useEngineLifetime.ts`; it counts a render only when the props object is new, since each
   build commits the provider again with the same function). The factory is called inside an async function, so one that throws

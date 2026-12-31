@@ -28,6 +28,7 @@ import {
   loadingClipSpan,
   peaksReachZoom,
   sourceLabel,
+  usableWaveformData,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -42,7 +43,7 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { BLANK_PEAKS } from '../workers/coarsePeaks';
 import { cutPeaks, exactZoomView } from '../workers/waveformDataUtils';
-import { usableWaveformData, type PeaksSource } from '../workers/peaksSource';
+import type { PeaksSource } from '../workers/peaksSource';
 import { isAbortError } from './abort';
 
 /** The editor's side of the owner. */
@@ -253,24 +254,20 @@ export class PeaksFiles {
 
   /** What a loading clip is drawn from: its own `waveformData`, else its file's data. */
   private _drawnFrom(clip: LoadingClip): WaveformData | undefined {
-    return usableWaveformData(clip) ?? this.loadingData(clip);
+    return (usableWaveformData(clip) as WaveformData | undefined) ?? this.loadingData(clip);
   }
 
   /**
-   * How long a loading clip is drawn, null when unknown. With peaks of its own
-   * that is core's `loadingClipSpan`, as in the React editor and in the
-   * engine's collisions, neither of which knows of a file: with one, its
-   * duration, else what the file covers.
+   * How long a loading clip is drawn, null when unknown: core's
+   * `loadingClipSpan`, as in the React editor and in the engine's collisions.
+   * Neither of them knows of a file: it gives the length of a clip that has no
+   * duration and no usable peaks of its own.
    */
   loadingSeconds(clip: LoadingClip): number | null {
-    if (usableWaveformData(clip)) {
-      const span = loadingClipSpan(clip);
-      return span && span.end !== null ? span.end - span.start : null;
-    }
-    if (clip.duration != null && clip.duration > 0) return clip.duration;
-    const file = this.loadingData(clip);
-    const seconds = file ? file.duration - (clip.offset ?? 0) : 0;
-    return seconds > 0 ? seconds : null;
+    const hasOwnLength = clip.duration != null || usableWaveformData(clip) !== undefined;
+    const file = hasOwnLength ? undefined : this.loadingData(clip);
+    const span = loadingClipSpan(file ? ({ ...clip, waveformData: file } as LoadingClip) : clip);
+    return span && span.end !== null ? span.end - span.start : null;
   }
 
   /** An undo or a swap can temporarily take a loading clip out of the view. */
@@ -412,20 +409,35 @@ export class PeaksFiles {
   }
 
   /** A loading clip's preview at the current zoom and `mono`, cut from its data:
-   *  blank at a zoom the data does not reach. */
+   *  blank for a clip of unknown length, which has no box (its times can be
+   *  no numbers, which no cut takes), and at a zoom the data does not reach. */
   private _previewOf(clip: LoadingClip, data: WaveformData): Preview {
-    const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
-    if (!peaksReachZoom(data, samplesPerPixel, effectiveSampleRate)) {
+    const duration = this.loadingSeconds(clip);
+    if (duration === null) return { peaks: BLANK_PEAKS, cutFor: clip };
+    const { renderSamplesPerPixel, effectiveSampleRate } = this._host;
+    if (!peaksReachZoom(data, renderSamplesPerPixel, effectiveSampleRate)) {
       if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id, true);
       return { peaks: BLANK_PEAKS, cutFor: clip };
     }
-    const times = {
-      start: clip.start ?? 0,
-      offset: clip.offset ?? 0,
-      duration: this.loadingSeconds(clip) ?? 0,
-    };
+    try {
+      return { peaks: this._cut(clip, data, duration), cutFor: clip };
+    } catch (err) {
+      // Data an app made by hand, with no `slice()`: only this clip is blank.
+      console.warn(
+        '[dawcore] Failed to extract peaks from waveformData of clip ' +
+          clip.id +
+          ': ' +
+          String(err)
+      );
+      return { peaks: BLANK_PEAKS, cutFor: clip };
+    }
+  }
+
+  private _cut(clip: LoadingClip, data: WaveformData, duration: number): PeakData {
+    const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
+    const times = { start: clip.start ?? 0, offset: clip.offset ?? 0, duration };
     const { offsetSamples, durationSamples } = clipSourceSamples(times, data.sample_rate);
-    const peaks = cutPeaks(
+    return cutPeaks(
       data,
       {
         ...exactZoomView(samplesPerPixel, this._host._exactSpp),
@@ -436,7 +448,6 @@ export class PeaksFiles {
       offsetSamples,
       durationSamples
     );
-    return { peaks, cutFor: clip };
   }
 
   /**
