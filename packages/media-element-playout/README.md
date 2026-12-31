@@ -163,9 +163,22 @@ With an `audioContext` that has to be resumed, a `play()` first asks the browser
 whether the element may play (core's `askToPlay`), since without a user gesture
 `AudioContext.resume()` stays pending and never fails. `on('play')` and
 `on('pause')` leave the events of that question out. Listeners on an
-`HTMLAudioElement` of your own get them: a `play` and a `pause` before the real
-`play`, and two `volumechange` events when it is muted or at volume 0. Its sound is
-on for the question only, and nothing is heard of it.
+`HTMLAudioElement` of your own get them: a `play` and a `pause`, often with a
+`playing` or `waiting` between them, before the real `play`, and two `volumechange`
+events when it is muted, two when it is at volume 0 and four when it is both. Its
+sound is on for the question only, and nothing is heard of it.
+
+The answer is about the element with its sound on, and the context is not asked. So
+with a context that is suspended:
+
+- **An element of your own that a click has played before (WebKit):** the element may
+  play while a new `AudioContext` may not. `isPlaying` stays `true` with nothing
+  heard. Resume that context in a click.
+- **A muted player (WebKit):** a context that a click has resumed before can be
+  resumed again without one, but a new element may not play with its sound on. The
+  play is refused, though a muted element could have played. Start it in a click.
+- **An element of your own with no source yet** is not asked. The play waits for the
+  context, and a refusal is reported only once the context runs.
 
 ## Generating Peaks
 
