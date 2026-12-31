@@ -85,6 +85,21 @@ describe('SpectrogramOrchestrator: a clip that has moved (#1031)', () => {
     expect(mockPool.abortGeneration).toHaveBeenCalledTimes(aborts + 1);
   });
 
+  it('begins again for a chunk of the buffer too', async () => {
+    const { orch, mockPool, clip } = setup();
+    // The FFT of chunk 1, just past the screen, is under way.
+    mockPool.computeFFT
+      .mockResolvedValueOnce({ cacheKey: 'k' })
+      .mockImplementation(() => new Promise(() => {}));
+    orch.setViewport({ ...showing(0), bufferEndPx: 2000 });
+    await settle();
+    const aborts = mockPool.abortGeneration.mock.calls.length;
+
+    clip.left = -1000;
+    orch.setViewport({ ...showing(0), bufferEndPx: 2000 });
+    expect(mockPool.abortGeneration).toHaveBeenCalledTimes(aborts + 1);
+  });
+
   it('draws that chunk first then', async () => {
     const { orch, mockPool, clip, drawn } = setup();
     let release = () => {};

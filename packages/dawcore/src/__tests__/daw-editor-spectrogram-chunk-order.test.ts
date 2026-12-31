@@ -135,6 +135,11 @@ describe('<daw-editor>: the chunks of a spectrogram on screen are drawn first (#
     expect(chunks()).toEqual([]); // the canvases are drawn, and move with the clip
     await scrollTo(4050);
     expect(chunks()[0]).toEqual([0]);
+    pool.draws = [];
+
+    // Then those up to a screen and a half beside it, on both sides, then the rest.
+    await scrollTo(6050);
+    expect(chunks()).toEqual([[2], [0, 1], [3, 4], [5]]);
   });
 
   it('when a move brings one on screen that waits behind the others', async () => {
