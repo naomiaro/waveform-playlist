@@ -1656,6 +1656,38 @@ describe('<daw-editor>: given peaks while the audio loads (#1262)', () => {
     }
   );
 
+  it('peaks that cannot be cut stop nothing: their clip is blank, with a warning', async () => {
+    const warn = quiet();
+    // What an app can write by hand: no `slice()`, no channels.
+    const waveformData = {
+      sample_rate: 48000,
+      scale: 256,
+      duration: 2,
+      channels: 1,
+    } as unknown as AudioClip['waveformData'];
+    const wrong = { id: 'wrong', src: '/a.wav', start: 0, duration: 1, offset: 0, waveformData };
+    const right = createClipFromSeconds({ start: 0, waveformData: peaks() });
+    const editor: Editor = await mountEditor({ adapter: makeFakeAdapter().adapter });
+    heldWorker(editor);
+    editor.arrangement = createArrangement({
+      tracks: [
+        { ...createTrack({ name: 'a', clips: [] }), clips: [wrong as unknown as AudioClip] },
+        createTrack({ name: 'b', clips: [right] }),
+      ],
+    });
+    await settled(editor);
+    expect(boxes(editor)).toHaveLength(2);
+    expectFull(editor, right.id);
+    editor.samplesPerPixel = 512;
+    editor.mono = true;
+    await settled(editor);
+    expect(boxes(editor)).toHaveLength(2);
+    expectFull(editor, right.id);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[dawcore] Failed to extract peaks from waveformData of clip wrong: ')
+    );
+  });
+
   it.each([{ offset: NaN }, { offset: Infinity }, { start: NaN }])(
     'a file that arrives for a clip with such a time is drawn once the time is right: %o',
     async (times) => {

@@ -414,14 +414,30 @@ export class PeaksFiles {
   private _previewOf(clip: LoadingClip, data: WaveformData): Preview {
     const duration = this.loadingSeconds(clip);
     if (duration === null) return { peaks: BLANK_PEAKS, cutFor: clip };
-    const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
-    if (!peaksReachZoom(data, samplesPerPixel, effectiveSampleRate)) {
+    const { renderSamplesPerPixel, effectiveSampleRate } = this._host;
+    if (!peaksReachZoom(data, renderSamplesPerPixel, effectiveSampleRate)) {
       if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id, true);
       return { peaks: BLANK_PEAKS, cutFor: clip };
     }
+    try {
+      return { peaks: this._cut(clip, data, duration), cutFor: clip };
+    } catch (err) {
+      // Data an app made by hand, with no `slice()`: only this clip is blank.
+      console.warn(
+        '[dawcore] Failed to extract peaks from waveformData of clip ' +
+          clip.id +
+          ': ' +
+          String(err)
+      );
+      return { peaks: BLANK_PEAKS, cutFor: clip };
+    }
+  }
+
+  private _cut(clip: LoadingClip, data: WaveformData, duration: number): PeakData {
+    const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
     const times = { start: clip.start ?? 0, offset: clip.offset ?? 0, duration };
     const { offsetSamples, durationSamples } = clipSourceSamples(times, data.sample_rate);
-    const peaks = cutPeaks(
+    return cutPeaks(
       data,
       {
         ...exactZoomView(samplesPerPixel, this._host._exactSpp),
@@ -432,7 +448,6 @@ export class PeaksFiles {
       offsetSamples,
       durationSamples
     );
-    return { peaks, cutFor: clip };
   }
 
   /**
