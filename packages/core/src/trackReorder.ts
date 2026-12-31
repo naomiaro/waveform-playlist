@@ -55,7 +55,8 @@ export function computeTrackLayout(
  * centre (a grip may be anywhere on the page).
  */
 export function trackDragAnchorOffset(pressY: number, rowTop: number, rowHeight: number): number {
-  const isInRow = pressY >= rowTop && pressY <= rowTop + rowHeight;
+  // WebKit gives whole pixels: a press on a row that starts at 114.75 is at 114.
+  const isInRow = pressY > rowTop - 1 && pressY < rowTop + rowHeight + 1;
   return isInRow ? 0 : rowTop + rowHeight / 2 - pressY;
 }
 

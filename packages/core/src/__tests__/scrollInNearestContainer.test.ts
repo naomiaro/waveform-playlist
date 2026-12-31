@@ -214,18 +214,15 @@ describe('scrollInNearestContainer', () => {
     expect(body).not.toHaveBeenCalled();
   });
 
-  it('scrolls the body when the root has an overflow of its own, and the page when the body has none', () => {
-    document.documentElement.style.overflowY = 'hidden';
+  it('leaves a body with an overflow beside one of the root to the browser', () => {
+    // What `html, body { overflow-x: hidden }` computes to: the page scrolls.
+    document.documentElement.style.overflowY = 'auto';
+    document.body.style.overflowY = 'auto';
     const body = vi.spyOn(document.body, 'scrollTo');
-    const root = vi.spyOn(document.documentElement, 'scrollTo');
     try {
       scrollInNearestContainer(addRow(document.body, 300), { block: 'start' });
       expect(page).toHaveBeenCalledOnce();
-      expect(root).not.toHaveBeenCalled();
-      document.body.style.overflowY = 'auto';
-      scrollInNearestContainer(addRow(document.body, 300), { block: 'start' });
-      expect(body).toHaveBeenCalledOnce();
-      expect(page).toHaveBeenCalledOnce();
+      expect(body).not.toHaveBeenCalled();
     } finally {
       document.body.removeAttribute('style');
       document.documentElement.removeAttribute('style');

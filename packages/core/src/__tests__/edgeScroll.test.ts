@@ -162,10 +162,14 @@ describe('createEdgeScroll: where the pointer is beside or past a box', () => {
     expect(drag.step()).toBe(false);
   });
 
-  it('straight past its lower edge: it does not start', () => {
+  it.each([
+    ['lower', 780],
+    ['upper', 120],
+  ])('straight past its %s edge: it does not start', (_, y) => {
     const box = makeBoxAlone();
+    if (y < 450) page().scrollTop = 0;
     const drag = createEdgeScroll(box, { x: IN_BOX, y: 450 });
-    drag.move({ x: IN_BOX, y: 780 });
+    drag.move({ x: IN_BOX, y });
     expect(drag.step()).toBe(false);
     expect(box.scrollTop).toBe(BOX.at);
   });
@@ -185,6 +189,15 @@ describe('createEdgeScroll: where the pointer is beside or past a box', () => {
     drag.move({ x: IN_BOX, y: 1040 });
     drag.step();
     expect(box.scrollTop).toBeCloseTo(BOX.at + EDGE_SCROLL_STEP * 1.4);
+  });
+
+  it('over a part of it that a box around it cuts off: it does not start', () => {
+    const outer = makeBox(document.body, { ...BOX, height: 300, content: 300, at: 0 });
+    const box = makeBox(outer, { ...BOX, height: 380 });
+    page().scrollTop = 4000;
+    // The outer box ends at 500, and the lower zone of the inner one starts at 504.
+    expect(dragTo(box, 560).step()).toBe(false);
+    expect(box.scrollTop).toBe(BOX.at);
   });
 
   it('beside the window by more than 10 px: not even the page', () => {
@@ -210,6 +223,7 @@ describe('createEdgeScroll: what is scrolled', () => {
     try {
       expect(dragTo(document.body, 490).step()).toBe(false);
       expect(dragTo(document.body, 600, 465).step()).toBe(false);
+      expect(dragTo(document.body, 600, 35).step()).toBe(false);
       dragTo(document.body, 600).step();
       expect(page().scrollTop).toBe(PAGE_STEP);
     } finally {
@@ -296,11 +310,22 @@ describe('createEdgeScroll: what is scrolled', () => {
       expect(page().scrollTop).toBe(PAGE_STEP);
     });
 
-    it('scrolls itself when the root has one', () => {
-      document.documentElement.style.overflowY = 'hidden';
+    it.each(['hidden', 'clip', 'auto', 'scroll'])(
+      'scrolls itself when the root has one: %s',
+      (overflow) => {
+        document.documentElement.style.overflowY = overflow;
+        dragTo(document.body, PAGE.height).step();
+        expect(document.body.scrollTop).toBe(EDGE_SCROLL_STEP);
+        expect(page().scrollTop).toBe(PAGE.at);
+      }
+    );
+
+    it('is passed over when it has nothing to scroll', () => {
+      // What `html, body { overflow-x: hidden }` computes to.
+      document.documentElement.style.overflowY = 'auto';
+      giveLayout(document.body, { ...PAGE, content: PAGE.height, at: 0 });
       dragTo(document.body, PAGE.height).step();
-      expect(document.body.scrollTop).toBe(EDGE_SCROLL_STEP);
-      expect(page().scrollTop).toBe(PAGE.at);
+      expect(page().scrollTop).toBe(PAGE_STEP);
     });
   });
 

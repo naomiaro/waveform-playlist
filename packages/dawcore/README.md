@@ -909,7 +909,7 @@ When the page or the editor scrolls while a track is dragged by its grip, the dr
 
 ### A track dragged to the edge scrolls
 
-A track that is dragged by the grip in its row into the upper or lower fifth of what is shown scrolls it, faster towards the edge: the editor first, when it scrolls by itself, and then the page. In 0.0.42 neither moved, and a place outside the window was reached with the wheel or the move buttons. The scroll starts once the pointer has moved towards that edge. A `<daw-track-grip>` elsewhere on the page moves its track by how far the pointer goes, and scrolls nothing.
+A track that is dragged by the grip in its row into the upper or lower fifth of what is shown scrolls it, faster towards the edge: the editor first, when it scrolls by itself, and then the page. In 0.0.42 neither moved, and a place outside the window was reached with the wheel or the move buttons. The scroll starts once the pointer has moved towards that edge. A `<daw-track-grip>` above or below its track's row moves the track by how far the pointer goes, and scrolls nothing.
 
 **Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
 

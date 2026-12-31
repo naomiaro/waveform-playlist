@@ -1,4 +1,4 @@
-import { drawnParent, givesOverflowToPage } from './drawnParent';
+import { drawnParent } from './drawnParent';
 import { drawnScaleY } from './drawnScale';
 
 export interface ScrollInNearestContainerOptions {
@@ -75,8 +75,11 @@ function distance(
 }
 
 function nearestContainer(element: Element): Element | null {
+  const { body, documentElement } = element.ownerDocument;
   for (let el = drawnParent(element); el; el = drawnParent(el)) {
-    if (givesOverflowToPage(el)) return null;
+    // Their overflow is the page's, or the browser's own scroll into view finds
+    // it: `overflow-x: hidden` on both makes them look like containers.
+    if (el === body || el === documentElement) return null;
     if (/auto|scroll|hidden/.test(getComputedStyle(el).overflowY)) return el;
   }
   return null;

@@ -11,6 +11,7 @@ import { Accessibility, AutoScroller, defaultPreset } from '@dnd-kit/dom';
 import { detectScrollIntent } from '@dnd-kit/dom/utilities';
 import { createEdgeScroll, EDGE_SCROLL_STEP, EDGE_SCROLL_ZONE } from '@waveform-playlist/core';
 import { dragPlugins } from '../utils/dragPlugins';
+import { InstantScroll } from '../utils/instantScroll';
 
 const BOX = { left: 0, top: 100, width: 800, height: 400 };
 const CONTENT = 1500;
@@ -52,7 +53,9 @@ describe('the scroll near an edge, in both editors', () => {
       threshold: EDGE_SCROLL_ZONE,
     });
     const plugins = dragPlugins(defaultPreset.plugins);
-    expect(plugins).toHaveLength(defaultPreset.plugins.length - 1);
+    expect(plugins).toContain(InstantScroll);
+    // One left out, one added.
+    expect(plugins).toHaveLength(defaultPreset.plugins.length);
     expect(plugins).not.toContain(Accessibility);
     expect(plugins).not.toContain(AutoScroller);
   });
@@ -65,9 +68,10 @@ describe('the scroll near an edge, in both editors', () => {
     const { acceleration, threshold } = autoScrollOptions();
     const edge = scrollTop > 0 ? BOX.top : BOX.top + BOX.height;
     const steps = new Set<number>();
+    const el = makeScroller(scrollTop);
     for (const x of [-11, -10, 0, 400, 800, 810, 811]) {
       for (let y = BOX.top - 40; y <= BOX.top + BOX.height + 40; y += 7) {
-        const el = makeScroller(scrollTop);
+        el.scrollTop = scrollTop;
         // A drag that scrolls the box already: both go on past its edges then.
         const drag = createEdgeScroll(el, { x: 400, y: 300 });
         drag.move({ x: 400, y: BOX.top + BOX.height });

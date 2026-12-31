@@ -64,9 +64,12 @@ function makeLane(trackId: string, top: number, height: number): HTMLElement {
   return el;
 }
 
-/** The editor's scroll area, for a test that has one. */
+/** The editor's scroll area and ruler, for a test that has them. */
 let scrollArea: HTMLElement | null = null;
+let ruler: HTMLElement | null = null;
 afterEach(() => {
+  ruler = null;
+  vi.unstubAllGlobals();
   scrollArea?.remove();
   scrollArea = null;
 });
@@ -93,8 +96,12 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
     _syncScroll: vi.fn(),
     shadowRoot: {
       querySelector: (sel: string) =>
-        ({ '.controls-column': column, '.timeline': timeline, '.scroll-area': scrollArea })[sel] ??
-        null,
+        ({
+          '.controls-column': column,
+          '.timeline': timeline,
+          '.scroll-area': scrollArea,
+          '.ruler-viewport': ruler,
+        })[sel] ?? null,
     } as unknown as ShadowRoot,
   };
 }
@@ -556,6 +563,13 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
           },
         });
         document.body.append(scrollArea);
+        // A window around it all: what is out of it is over what it was over last.
+        vi.stubGlobal('visualViewport', {
+          offsetTop: -100,
+          offsetLeft: -100,
+          width: 1000,
+          height: 1000,
+        });
         return grab([100, 300, 200, 300], from, { pressY });
       }
 
@@ -625,15 +639,46 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
         expect(host.reorderTrack).not.toHaveBeenCalled();
       });
 
+      it('straight up over the ruler above it, not above that', () => {
+        ruler = document.createElement('div');
+        vi.spyOn(ruler, 'getBoundingClientRect').mockReturnValue(rectAt(-30, 30, 500));
+        scrolled = 200;
+        // Row b, drawn from -100 to 200, is pressed at 150: no frame sees the pointer in between.
+        const { send } = grabInArea(1, AREA, 150);
+        send('pointermove', -190);
+        frame();
+        expect(scrolled).toBe(200);
+        send('pointermove', -160);
+        frame();
+        expect(scrolled).toBe(200 - EDGE_SCROLL_STEP);
+      });
+
       it('over the names or the lanes, not beside the editor', () => {
         const { send } = grabInArea(0);
-        const scrolls = [0, 100, 350, 600, 700, 350].map((clientX) => {
+        const scrolls = [0, 100, 350, 600, 700, 350, -20].map((clientX) => {
           const before = scrolled;
           send('pointermove', AREA - 50, clientX);
           frame();
           return scrolled > before;
         });
-        expect(scrolls).toEqual([true, true, true, true, false, true]);
+        expect(scrolls).toEqual([true, true, true, true, false, true, false]);
+      });
+
+      it('the page, where a pinch zoom shows the names and not the lanes', () => {
+        const { send } = grabInArea(0);
+        // The lanes start at 100.
+        vi.stubGlobal('visualViewport', { offsetTop: 0, offsetLeft: 0, width: 80, height: 300 });
+        const page = document.scrollingElement!;
+        const scrollTo = vi.spyOn(page, 'scrollTo').mockImplementation(() => {});
+        vi.spyOn(page, 'scrollHeight', 'get').mockReturnValue(5000);
+        // The upper part of the lanes' lower zone, and the window's lower edge.
+        send('pointermove', 250, 20);
+        frame();
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+          top: EDGE_SCROLL_STEP,
+          behavior: 'instant',
+        });
+        expect(scrolled).toBe(0);
       });
 
       it('an editor that has lost its boxes scrolls nothing', () => {

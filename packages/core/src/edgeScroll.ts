@@ -6,7 +6,7 @@
  * measured by how far the pointer moved (a trim, an annotation's edge, a grip
  * outside the row it moves).
  */
-import { drawnParent, givesOverflowToPage } from './drawnParent';
+import { drawnParent } from './drawnParent';
 
 /** The part of the height, at each end of what is shown, in which a drag scrolls it. */
 export const EDGE_SCROLL_ZONE = 0.2;
@@ -44,9 +44,9 @@ interface Box {
 /**
  * The scroll near an edge for one drag of something in `element`, pressed at
  * `pointer`. Each step scrolls the innermost scroller around `element`, itself
- * included, that the pointer is over, that has it in its zone and that is not at
- * its end, else the page. A scroller the pointer leaves goes on while it is
- * being scrolled. Only the ways the pointer has moved: a press in a zone scrolls
+ * included, that the pointer is over (over the ones around it too: they can cut
+ * it off), that has it in its zone and that is not at its end, else the page. A
+ * scroller the pointer leaves goes on while it is being scrolled. Only the ways the pointer has moved: a press in a zone scrolls
  * nothing by itself.
  */
 export function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): EdgeScroll {
@@ -57,10 +57,9 @@ export function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): 
   let hasMovedDown = false;
   let scrolling: Element | null = null;
 
-  const stepOf = (scroller: Element): number => {
+  const stepOf = (scroller: Element, isOver: boolean): number => {
     const box = shownPart(scroller);
     if (at.x < box.left - SIDE_TOLERANCE || at.x > box.right + SIDE_TOLERANCE) return 0;
-    const isOver = isPage(scroller) || scroller === scrolling || contains(box, lastShown);
     const zone = (box.bottom - box.top) * EDGE_SCROLL_ZONE;
     if (!isOver || !(zone > 0)) return 0;
     const { scrollTop, clientHeight, scrollHeight } = scroller;
@@ -80,8 +79,12 @@ export function createEdgeScroll(element: Element, pointer: EdgeScrollPointer): 
       if (contains(windowOf(element), next)) lastShown = next;
     },
     step() {
-      for (const scroller of scrollersOf(element)) {
-        const by = stepOf(scroller);
+      const scrollers = scrollersOf(element);
+      const isUnderPointer = (scroller: Element) =>
+        isPage(scroller) || contains(shownPart(scroller), lastShown);
+      for (const [index, scroller] of scrollers.entries()) {
+        const isOver = scroller === scrolling || scrollers.slice(index).every(isUnderPointer);
+        const by = stepOf(scroller, isOver);
         if (by === 0) continue;
         // `scroll-behavior: smooth` would start anew in every frame. Not in every DOM of a test.
         scroller.scrollTo?.({ top: scroller.scrollTop + by, behavior: 'instant' });
@@ -132,4 +135,16 @@ function scrollersOf(element: Element): readonly Element[] {
     if (position === 'fixed' || position === 'sticky') break;
   }
   return scrollingElement ? [...found, scrollingElement] : found;
+}
+
+/**
+ * Whether the overflow set on `element` is the page's: that of the root, and
+ * that of the body unless the root has one of its own.
+ */
+function givesOverflowToPage(element: Element): boolean {
+  const { body, documentElement } = element.ownerDocument;
+  if (element === documentElement) return true;
+  // `visible`, or empty in the DOM of a test.
+  const isRootsOwn = /auto|scroll|hidden|clip/.test(getComputedStyle(documentElement).overflowY);
+  return element === body && !isRootsOwn;
 }
