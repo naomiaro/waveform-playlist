@@ -6085,8 +6085,7 @@ export class DawEditorElement
    */
   private _drawTracks(): void {
     this._recomputeDuration();
-    // Not the MIDI tracks: with no audio, each clip would be warned of as
-    // having nothing to draw from.
+    // Not the MIDI tracks: they have no audio to draw.
     const audioTracks = this._loadedAudioTracks();
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.

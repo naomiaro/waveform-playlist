@@ -28,6 +28,7 @@ import {
   loadingClipSpan,
   peaksReachZoom,
   sourceLabel,
+  usableWaveformData,
 } from '@waveform-playlist/core';
 import type {
   ArrangementTrack,
@@ -42,7 +43,7 @@ import type { Arrangement } from '@waveform-playlist/engine';
 import type WaveformData from 'waveform-data';
 import { BLANK_PEAKS } from '../workers/coarsePeaks';
 import { cutPeaks, exactZoomView } from '../workers/waveformDataUtils';
-import { usableWaveformData, type PeaksSource } from '../workers/peaksSource';
+import type { PeaksSource } from '../workers/peaksSource';
 import { isAbortError } from './abort';
 
 /** The editor's side of the owner. */
@@ -253,7 +254,7 @@ export class PeaksFiles {
 
   /** What a loading clip is drawn from: its own `waveformData`, else its file's data. */
   private _drawnFrom(clip: LoadingClip): WaveformData | undefined {
-    return usableWaveformData(clip) ?? this.loadingData(clip);
+    return (usableWaveformData(clip) as WaveformData | undefined) ?? this.loadingData(clip);
   }
 
   /**

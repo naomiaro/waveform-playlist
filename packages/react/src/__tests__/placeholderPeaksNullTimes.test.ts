@@ -34,3 +34,14 @@ describe('placeholderPeaks with a time of null', () => {
     expect(placeholderPeaks(loading({ offset: '1' }), 'Track', OPTIONS)).toBeNull();
   });
 });
+
+describe('placeholderPeaks with waveformData whose numbers cannot be used', () => {
+  // Its `duration` places it, and its channels are not the drawing's (core's `usableWaveformData`).
+  it.each([{ scale: 0 }, { sample_rate: NaN }])('is a blank box of one lane: %o', (change) => {
+    const waveformData = { sample_rate: 48000, scale: 256, duration: 2, channels: 2, ...change };
+    const record = placeholderPeaks(loading({ waveformData }), 'Track', OPTIONS);
+    expect(record).toMatchObject({ startSample: 0, durationSamples: 96000 });
+    expect(record?.peaks.length).toBe(0);
+    expect(record?.peaks.data).toHaveLength(1);
+  });
+});

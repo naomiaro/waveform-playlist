@@ -17,12 +17,14 @@ import {
   drawnChannelCount,
   loadingClipSpan,
   peaksReachZoom,
+  usableWaveformData,
 } from '@waveform-playlist/core';
 import type { LoadingClip, TimelineAxis } from '@waveform-playlist/core';
+import type WaveformData from 'waveform-data';
 import type { ClipPeaks, TrackClipPeaks } from '../WebAudioProvider';
 import { clipSpanSamples, drawsClipsAlike } from './axisSamples';
 import { extractFromOwnWaveformData, extractOnAxis, withDrawnRows } from './derivePeaks';
-import { usableWaveformData, warnCoarsePeaks } from './givenPeaks';
+import { warnCoarsePeaks } from './givenPeaks';
 
 export interface PlaceholderPeaksOptions {
   /** Where it is drawn, with the context's rate. */
@@ -71,7 +73,7 @@ function build(
   const times = { start: span.start, duration: span.end - span.start, offset: clip.offset ?? 0 };
   const { startSample, durationSamples } = clipSpanSamples(times, axis);
   const { offsetSamples, durationSamples: sourceSamples } = clipSourceSamples(times, rate);
-  const wdata = usableWaveformData(clip);
+  const wdata = usableWaveformData(clip) as WaveformData | undefined;
 
   // Cut from the file's own sample positions, as for a loaded clip drawn
   // from its own peaks: blank at a zoom they do not reach.
