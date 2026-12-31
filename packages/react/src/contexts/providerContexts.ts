@@ -330,7 +330,8 @@ export interface PlaybackControlsContextValue {
 
 /**
  * What the provider was configured with that a view also reads (#768, #689).
- * Changes on a prop change (and once when the real sample rate is known),
+ * Changes on a prop change (and once when the real sample rate is known; until
+ * then the assumed one follows the audio in the tracks),
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,

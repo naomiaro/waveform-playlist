@@ -549,7 +549,7 @@ interface EditorControlsContextValue {
 
 ### Audio settings (useAudioSettings)
 
-Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known), not on a settings click.
+Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known; until then the assumed one follows the audio in the tracks), not on a settings click.
 
 ```typescript
 interface AudioSettingsContextValue {

@@ -144,7 +144,7 @@ Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for
 
 ### useAudioSettings
 
-What the provider was configured with that a view also reads. The value changes on a provider prop change (and once when the real sample rate is known), not on a settings click, and never during an interaction.
+What the provider was configured with that a view also reads. The value changes on a provider prop change (and once when the real sample rate is known; until then the assumed one follows the audio in the tracks), not on a settings click, and never during an interaction.
 
 ```typescript
 function useAudioSettings(): AudioSettingsContextValue;
