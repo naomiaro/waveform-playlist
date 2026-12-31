@@ -56,14 +56,12 @@ const Probe: React.FC = () => {
   return null;
 };
 
-function reorderEnd(canceled = false) {
+function reorderEnd(canceled = false, dropIndex = (_y: number): number | null => 1) {
   return {
     canceled,
     operation: {
-      source: {
-        data: { kind: 'track-reorder', trackId: 'A' },
-        sortable: { index: 1, initialIndex: 0 },
-      },
+      position: { current: { x: 0, y: 300 } },
+      source: { data: { kind: 'track-reorder', trackId: 'A', dropIndex } },
     },
   } as never;
 }
@@ -119,6 +117,24 @@ describe('a track-reorder drop is one commit (#812)', () => {
     }
 
     expect(commits).toEqual(['BA preview=null']);
+  });
+
+  it('drops at the place of the pointer at the release (#615)', async () => {
+    await mountWithPreview();
+    const dropIndex = vi.fn(() => 1);
+
+    act(() => onDragEnd()(reorderEnd(false, dropIndex)));
+
+    expect(dropIndex).toHaveBeenCalledWith(300);
+    expect(commits).toEqual(['BA preview=null']);
+  });
+
+  it('back at its own place at the release: no reorder (#615)', async () => {
+    await mountWithPreview();
+
+    act(() => onDragEnd()(reorderEnd(false, () => 0)));
+
+    expect(commits).toEqual(['AB preview=null']);
   });
 
   // A cancel has one update (the preview), so this does not depend on

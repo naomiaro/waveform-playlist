@@ -116,6 +116,9 @@ waveform-playlist/
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
   - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
   - `dragThreshold.ts`, `mainButton.ts`, `touchHold.ts`, `timelinePointer.ts` — the start of a drag in both editors: how far a press moves first (`isPastDragThreshold`), which `mousedown` is a press (`isMainButtonPress`, for the React parts that follow mouse events), how long a finger holds with the touch option (`TOUCH_HOLD_DELAY`, `leavesTouchHold`, `TOUCH_HOLD_ACTION`) and when the held item moves (`movesHeldItem`), and where a snapped press or drag on the timeline is (`timelinePointerPosition`)
+  - `drawnScale.ts` — `drawnScaleY(element)`: pixels of the viewport in a CSS pixel of an element (a `zoom` or a scale around it; not for a rotated one)
+  - `trackReorder.ts` — the geometry of a track reorder drag in both editors: `trackDropIndex` (the index a drop gives), `trackDragAnchorOffset`, `applyTrackOrderPreview` and `computeTrackLayout` (where every row is drawn during and after it)
+  - `edgeScroll.ts` — the scroll of the page, or of a box around what is dragged, while the pointer is near its top or bottom edge: `createEdgeScroll`, and the two numbers the React editor gives dnd-kit; `drawnParent.ts` (internal) is the parent of an element as drawn, through slots and shadow roots
   - `clipBoundaryLook.ts` — the widths of a clip's trim handle, with and without the touch option, and of the line it draws, in both editors
   - `shortcutsFirst.ts` — `registerShortcutsFirst` / `takenByShortcutsFirst` (`TakesKeyFirst`): the checks that take a key press before the annotation widgets' keys (the app's own shortcuts, Stop while playing or recording); React's `<KeyboardShortcuts>` and `usePlaybackShortcuts` and dawcore's `<daw-keyboard-shortcuts>` register one for their own editor while mounted, and a widget asks its own editor's; a `WeakMap` by editor (the `<daw-editor>`, or the React provider's `currentTimeRef`) on `globalThis`, so two copies of core share it
   - `utils/meterLevels.ts` — `readMeterMessage()` (one meter-worklet message → `MeterLevels`; shared by `useOutputMeter` and `useMicrophoneLevel`)
@@ -451,6 +454,7 @@ interface AudioClip {
   │   ├── hold.ts                       # createHold(): a counter of what is in progress; the drag guard's, and the scroll hold of both providers (internal ScrollHoldContext)
   │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
+  │   ├── DestroyAfterCommit.tsx        # inside ClipInteractionProvider's and the annotation boxes' DragDropProvider: one that leaves the page during a drag ends it after React's commit
   │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
@@ -483,7 +487,7 @@ interface AudioClip {
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
-  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit sortable)
+  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit draggable; publishes the preview)
   │   ├── useTrimPreviewView.ts         # What the clip view and the root read of the trim preview: the previewed clip's drawing record, the stepped width past the end
   │   ├── useWaveformDataCache.ts       # Web worker peak generation per AudioBuffer (lookup + version counter)
   │   └── useZoomControls.ts            # Zoom state (owned by the hook, handed to the engine)
@@ -959,7 +963,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ tracks (loaded clips), peaksDataArray (with placeholder records), duration, isReady
     ├─→ MixerContext (every mute, solo, volume or pan change; tracks added, removed, renamed or reordered)
     │   └─→ trackStates, masterVolume
-    └─→ TrackReorderPreviewContext (every drag-over of a track reorder)
+    └─→ TrackReorderPreviewContext (each new drop place of a track reorder)
         └─→ trackDragPreview
     ↓
 ├─→ Primitive Components (subscribe to relevant contexts only)
@@ -1064,7 +1068,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
     - Also when tracks are added, removed, renamed or reordered
 
 21. **TrackReorderPreviewContext** (`useTrackReorderPreview()`) - The live track-reorder drag
-    - Changes on every drag-over of a track reorder
+    - Changes with each new drop place of a track reorder
 
 22. **TrimPreviewContext** (internal, not exported) - The clip trim drag in progress: a source the drag handlers write on every pointer move; only the dragged clip's view and the root (for the width) subscribe. The value never changes
 
@@ -1272,7 +1276,7 @@ export interface MixerContextValue {
   masterVolume: number;
 }
 
-// 4e. Live track-reorder drag - changes on every drag-over
+// 4e. Live track-reorder drag - changes with each new drop place
 export interface TrackReorderPreviewContextValue {
   trackDragPreview: TrackDragPreview | null;
 }

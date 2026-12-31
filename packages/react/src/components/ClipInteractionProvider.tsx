@@ -14,11 +14,12 @@ import {
 } from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useSnapFunction } from '../hooks/useSnapFunction';
+import { DestroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
-import { trackOfDragData } from '../utils/clipDragData';
-import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
+import { trackOfDragData, type TrackReorderData } from '../utils/clipDragData';
+import { dragPlugins } from '../utils/dragPlugins';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import {
   ClipInteractionOptions,
@@ -133,54 +134,25 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     [handleDragStart, setSelectedTrackId, setSelectedClipId, dragGuard, endReorderGuard]
   );
 
-  // Publish the live track-reorder preview. dnd-kit fires dragover on every
-  // collision change; OptimisticSortingPlugin has already updated
-  // source.sortable.index by then. Functional set with an equality guard so
-  // repeated dragovers at the same index don't re-render the playlist.
-  const handleDragOver = React.useCallback(
-    (event: { operation: { source?: { data?: unknown } | null } }) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
-      if (data?.kind !== 'track-reorder' || !data.trackId) return;
-      const sortable = (
-        event.operation.source as unknown as {
-          sortable?: { index: number; initialIndex: number };
-        }
-      ).sortable;
-      if (!sortable) return;
-      const trackId = data.trackId;
-      const toIndex = sortable.index;
-      setTrackDragPreview((prev) =>
-        prev && prev.trackId === trackId && prev.toIndex === toIndex ? prev : { trackId, toIndex }
-      );
-    },
-    [setTrackDragPreview]
-  );
-
   // Wrap onDragEnd: track-reorder sources commit via reorderTrack, clip sources
   // flow through to the existing move/trim handler unchanged.
   const handleDragEnd = React.useCallback(
     (event: Parameters<typeof onDragEnd>[0]) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
+      const data = event.operation.source?.data as Partial<TrackReorderData> | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
-        const sortable = (
-          event.operation.source as unknown as {
-            sortable?: { index: number; initialIndex: number };
-          }
-        ).sortable;
-        const trackId = data.trackId;
-        const moves =
-          !event.canceled && trackId && sortable && sortable.index !== sortable.initialIndex;
+        const { trackId, dropIndex } = data;
+        const toIndex =
+          event.canceled || !dropIndex ? null : dropIndex(event.operation.position.current.y);
         // ONE commit for the reorder and the cleared preview. dnd-kit calls
         // this inside `startTransition`, where clearing the preview would be
         // a transition update while the reorder (the arrangement, read with
         // `useSyncExternalStore`) renders at once. Nothing here remounts the
-        // slots: the sortable item is the keyed slot itself, so the sorting
-        // plugin's DOM moves are moves React can follow (#796; see
-        // `useTrackReorderHandle`).
+        // slots: the item is the keyed slot itself (#796).
         flushSync(() => {
           setTrackDragPreview(null);
-          if (moves) reorderTrack(trackId, sortable.index);
+          // The arrangement ignores a move to the place the track has.
+          if (trackId && toIndex !== null) reorderTrack(trackId, toIndex);
         });
         return;
       }
@@ -208,15 +180,15 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     >
       <DragDropProvider
         sensors={sensors}
-        plugins={withoutAccessibilityPlugin}
+        plugins={dragPlugins}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
-        onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
         modifiers={modifiers}
       >
         {/* An outside change to what is dragged cancels the drag (#848). */}
         <DragWatch />
+        <DestroyAfterCommit />
         {children}
       </DragDropProvider>
     </ClipInteractionOptions>

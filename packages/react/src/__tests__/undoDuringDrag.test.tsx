@@ -43,8 +43,7 @@ const Probe: React.FC = () => {
 
 const CLIP_SOURCE = { data: { clipId: 'a1', trackIndex: 0, clipIndex: 0 } };
 const REORDER_SOURCE = {
-  data: { kind: 'track-reorder', trackId: 'A' },
-  sortable: { index: 0, initialIndex: 0 },
+  data: { kind: 'track-reorder', trackId: 'A', dropIndex: () => 0 },
 };
 
 function dispatch(name: 'onDragStart' | 'onDragEnd', event: unknown) {

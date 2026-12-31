@@ -409,9 +409,10 @@ export interface EditorControlsContextValue {
    *  the first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
-  /** INTERNAL wiring for ClipInteractionProvider: publishes/clears the live
-   *  track-reorder drag preview. Custom drag integrations may call it, but
-   *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
+  /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
+   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag
+   *  integrations may call it, but most consumers only ever READ trackDragPreview
+   *  from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -537,7 +538,7 @@ export interface MixerContextValue {
   masterVolume: number;
 }
 
-/** The live track-reorder drag (#768). Changes on every drag-over. */
+/** The live track-reorder drag (#768). Changes with each new drop place. */
 export interface TrackReorderPreviewContextValue {
   /** Non-null while a track-reorder drag is live: the dragged track and the
    *  index it would drop at. Both playlist columns derive their display
@@ -885,7 +886,7 @@ export const useMixer = () => useSlot(MixerContext, 'useMixer', WEB_AUDIO);
 
 /**
  * `{ trackDragPreview }`. A component that calls this
- * re-renders on every drag-over of a track reorder.
+ * re-renders with each new drop place of a track reorder.
  */
 export const useTrackReorderPreview = () =>
   useSlot(TrackReorderPreviewContext, 'useTrackReorderPreview', WEB_AUDIO);

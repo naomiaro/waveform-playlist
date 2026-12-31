@@ -148,8 +148,11 @@ export { selectedTrackAfterAbsence } from './selectedTrackAbsence';
 export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';
+export { drawnScaleY } from './drawnScale';
+export * from './trackReorder';
 export { holdFocus } from './holdFocus';
 export { isElementShown } from './elementShown';
+export * from './edgeScroll';
 export { scrollInNearestContainer } from './scrollInNearestContainer';
 export type { ScrollInNearestContainerOptions } from './scrollInNearestContainer';
 // Named: the comparison of two rows is read in this file alone.
