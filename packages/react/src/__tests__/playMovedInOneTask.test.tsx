@@ -71,3 +71,20 @@ describe.each(PROVIDERS)('%s', (_, mount) => {
     expect(cursor()).toBe(8);
   });
 });
+
+// Under WebAudioProvider: waitingPlayMoved.test.tsx.
+it('MediaElementProvider: a new selection while a play waits for the player is what plays, to its end', async () => {
+  const player = mountMediaElement();
+  await act(async () => {
+    void probe.controls.play(1);
+    probe.controls.setSelection(3, 5);
+    expect(player.starts).toEqual([]);
+  });
+  await ready();
+  expect(player.starts).toEqual([3]);
+  expect(probe.phase).toBe('playing');
+  player.setTime(5.1);
+  await runFrame();
+  expect(probe.phase).toBe('stopped');
+  expect(probe.refs.currentTimeRef.current).toBe(3);
+});

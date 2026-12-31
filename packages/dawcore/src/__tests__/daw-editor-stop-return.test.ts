@@ -76,17 +76,4 @@ describe('daw-editor: Stop after a cursor move while paused (#726)', () => {
     editor.stop();
     expect(editor.currentTime).toBe(8);
   });
-
-  it('a selection set in the task play() resolves in is what plays, to its end (#728)', async () => {
-    const fake = makeFakeAdapter();
-    const editor = await mountEditor({ adapter: fake.adapter });
-    editor.addTrack({ name: 'T', midi: { notes: [] } });
-    await editor.ready();
-    await editor.play(1);
-    editor.setSelection(3, 5);
-    const calls = (fake.adapter.play as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls[calls.length - 1]).toEqual([3, 5]);
-    editor.stop();
-    expect(editor.currentTime).toBe(3);
-  });
 });
