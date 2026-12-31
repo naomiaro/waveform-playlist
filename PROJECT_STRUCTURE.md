@@ -452,6 +452,7 @@ interface AudioClip {
   │   ├── hold.ts                       # createHold(): a counter of what is in progress; the drag guard's, and the scroll hold of both providers (internal ScrollHoldContext)
   │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
+  │   ├── DestroyAfterCommit.tsx        # inside ClipInteractionProvider's and the annotation boxes' DragDropProvider: one that leaves the page during a drag ends it after React's commit
   │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers

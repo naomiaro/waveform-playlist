@@ -6,7 +6,7 @@
 import './jsdom-polyfills'; // must be first
 import React, { Activity, StrictMode, use } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { TrackReorderGrip } from '../components/TrackControlPieces';
@@ -19,6 +19,7 @@ import {
   useTimeline,
   useTrackReorderPreview,
 } from '../contexts/providerContexts';
+import type { TrimPreviewHandle } from '../providerInternals/useTrimPreview';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
 
@@ -37,7 +38,7 @@ const InProvider: React.FC = () => {
 const Probe: React.FC = () => {
   isReady = useTimeline().isReady;
   preview = useTrackReorderPreview().trackDragPreview;
-  trimPreview = use(TrimPreviewContext)!.source.getSnapshot;
+  trimPreview = (use(TrimPreviewContext) as TrimPreviewHandle).source.getSnapshot;
   undo = useEditorControls().undo;
   return null;
 };
@@ -91,7 +92,7 @@ async function outsideAct(run: () => void) {
 }
 const insideAct = (run: () => void) => act(async () => run());
 
-let error: ReturnType<typeof vi.spyOn>;
+let error: MockInstance<typeof console.error>;
 beforeEach(() => {
   isReady = false;
   preview = undefined;
