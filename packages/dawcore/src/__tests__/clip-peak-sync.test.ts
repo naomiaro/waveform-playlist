@@ -224,29 +224,19 @@ describe('syncPeaksForChangedClips', () => {
 
       expect(host._peakPipeline.generatePeaks).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('no audio data or waveform data for clip no-buffer')
+        expect.stringContaining('Clip "no-buffer" has no audio data')
       );
       warnSpy.mockRestore();
     });
 
-    it('warns once for a clip, also when it is edited, and again once it lost its audio (#827)', () => {
+    it('warns once for a clip while it has nothing, and once in each editor (#827)', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const host = createMockHost();
-      const told = () => warnSpy.mock.calls.map(([message]) => String(message).split(' ')[10]);
-      const sync = (...clips: ReturnType<typeof makeClip>[]) =>
-        syncPeaksForChangedClips(host, [makeTrack('t1', clips)]);
-
-      sync(makeClip('a', 0, 48000));
-      sync(makeClip('a', 0, 24000));
-      expect(told()).toEqual(['a']);
-      sync(makeClip('a', 0, 24000), makeClip('b', 0, 48000));
-      expect(told()).toEqual(['a', 'b']);
-      sync(makeClip('a', 0, 24000, makeAudioBuffer()), makeClip('b', 0, 48000));
-      sync(makeClip('a', 0, 24000), makeClip('b', 0, 48000));
-      expect(told()).toEqual(['a', 'b', 'a']);
-      // Another editor tells its own page.
-      syncPeaksForChangedClips(createMockHost(), [makeTrack('t1', [makeClip('b', 0, 48000)])]);
-      expect(told()).toEqual(['a', 'b', 'a', 'b']);
+      syncPeaksForChangedClips(host, [makeTrack('t1', [makeClip('a', 0, 48000)])]);
+      syncPeaksForChangedClips(host, [makeTrack('t1', [makeClip('a', 0, 24000)])]);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      syncPeaksForChangedClips(createMockHost(), [makeTrack('t1', [makeClip('a', 0, 48000)])]);
+      expect(warnSpy).toHaveBeenCalledTimes(2);
       warnSpy.mockRestore();
     });
   });

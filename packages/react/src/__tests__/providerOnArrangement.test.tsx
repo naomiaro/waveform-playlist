@@ -668,7 +668,7 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
         .mock.calls.map(([message]) => String(message))
         .filter((message) => message.includes('has no audio data'));
     const text = (id: string) =>
-      `[waveform-playlist] Clip "${id}" has no audio data or waveform data`;
+      `[waveform-playlist] Clip "${id}" has no audio data or waveform data: it is drawn blank`;
     const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], { children: CHILDREN });
     await ready();
     expect(told()).toEqual([text('a1')]);

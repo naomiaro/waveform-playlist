@@ -3423,7 +3423,7 @@ A `createAdapter` of your own that returns an adapter with `setSoundFontCache` w
 
 **Packages:** `@waveform-playlist/browser`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` is a new function, as `<daw-editor>` does for a new `adapter`; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and playback stops. In development the provider warns when the function is new on three renders in a row of the component that renders the provider; with `useToneAdapter`, an inline `effects` function does the same.
+`WebAudioProvider` builds a new engine when `createAdapter` is a new function; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and a running play is interrupted until the new one is there. In development the provider warns when the function is new on three renders in a row of the component that renders the provider; with `useToneAdapter`, an inline `effects` function does the same.
 
 **Find:**
 

@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_ZOOM_LEVELS,
   isPlayingOrStarting,
+  warnClipsWithNothingToDraw,
   type AnnouncementText,
   type Announcer,
   type Fade,
@@ -34,7 +35,6 @@ import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { takeZoom } from './utils/axisSamples';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import { drawnAxisKind } from './utils/timelineAxisProp';
-import { warnClipsWithoutSource } from './utils/givenPeaks';
 import type { PanLaw, PeakData, ClipId } from '@waveform-playlist/core';
 import type { AnnotationStore } from '@waveform-playlist/core';
 import {
@@ -686,9 +686,9 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   }, [setLoopRegion, selectionStartRef, selectionEndRef]);
 
   // A clip still loading is not in `tracks`, so it is never reported.
-  const clipsWithoutSourceRef = useRef<ReadonlySet<string>>(new Set());
+  const toldNothingToDrawRef = useRef<ReadonlySet<ClipId>>(undefined);
   useEffect(() => {
-    clipsWithoutSourceRef.current = warnClipsWithoutSource(tracks, clipsWithoutSourceRef.current);
+    toldNothingToDrawRef.current = warnClipsWithNothingToDraw(tracks, toldNothingToDrawRef.current);
   }, [tracks]);
 
   // Audio clock from the adapter's own AudioContext (#510 — replaces tone's

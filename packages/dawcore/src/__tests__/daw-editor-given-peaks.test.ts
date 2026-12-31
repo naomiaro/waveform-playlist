@@ -201,7 +201,7 @@ describe('<daw-editor>: a clip with only its own waveformData (#1262)', () => {
     const clip = createClipFromSeconds({ sourceDuration: 2, start: 0 });
     const { editor } = await mountClips([clip]);
     expect(warn.mock.calls.map(([m]) => m)).toContain(
-      `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ${clip.id} — waveform will be blank`
+      `[waveform-playlist] Clip "${clip.id}" has no audio data or waveform data: it is drawn blank`
     );
     expect(editor._peaksData.has(clip.id)).toBe(false);
   });

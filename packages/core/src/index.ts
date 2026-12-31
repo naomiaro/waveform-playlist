@@ -97,6 +97,7 @@ export * from './valueSource';
 export * from './sourceLoader';
 export * from './audioTrack';
 export * from './loadingClipSpan';
+export * from './givenPeaks';
 export * from './clipTime';
 export * from './endlessTimeline';
 export { createMixerGesture } from './mixerGesture';
