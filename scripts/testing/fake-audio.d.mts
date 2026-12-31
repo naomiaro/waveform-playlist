@@ -17,6 +17,10 @@ export class FakeAudio extends EventTarget {
   static isRunning: boolean;
   /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
   static settling: number;
+  /** A load answers the plays of audio that had loaded only after its `emptied` (WebKit). */
+  static isAnsweringLate: boolean;
+  /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
+  static isAnsweringTogether: boolean;
   constructor(src?: string);
   src: string;
   duration: number;
@@ -37,6 +41,8 @@ export class FakeAudio extends EventTarget {
   /** Waits for data, or goes on: the clock stands meanwhile. */
   stall(isStalled: boolean): void;
   emit(name: string): void;
+  /** Sends `play` or `pause`, after those made before it. */
+  _inOrder(name: string, before?: () => void, delay?: number): void;
   play(): Promise<void>;
   pause(): void;
   load(): void;

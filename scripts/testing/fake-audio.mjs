@@ -16,6 +16,10 @@ export class FakeAudio extends EventTarget {
   static isRunning = false;
   /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
   static settling = 0;
+  /** A load answers the plays of audio that had loaded only after its `emptied` (WebKit). */
+  static isAnsweringLate = false;
+  /** Plays made while an answer is on its way share it: before their own `play` (Chromium). */
+  static isAnsweringTogether = false;
   duration = 120;
   /** 0: nothing loaded. A load takes a task; an element that is made has loaded. */
   readyState = 4;
@@ -25,6 +29,12 @@ export class FakeAudio extends EventTarget {
   _time = 0;
   _since = null;
   _tasks = 0;
+  /** When the last `play` or `pause` arrives: the next one comes after it. */
+  _busyUntil = 0;
+  /** The answers of `play()` that are still to come. */
+  _asked = [];
+  /** Those of the answer that is on its way. */
+  _answering = null;
   paused = true;
   ended = false;
   _rate = 1;
@@ -102,6 +112,36 @@ export class FakeAudio extends EventTarget {
       this.emit(name);
     }, delay);
   }
+  /** `play` and `pause` arrive in the order they were made, however late `play` is. */
+  _inOrder(name, before, delay = 0) {
+    const now = Date.now();
+    this._busyUntil = Math.max(now + Math.ceil(delay), this._busyUntil);
+    this._later(name, before, this._busyUntil - now);
+  }
+  /** Settles what was asked by now, once what was sent by now has arrived. */
+  _answer(settle) {
+    const asked = this._asked.filter((ask) => ask.settle === null);
+    for (const ask of asked) ask.settle = settle;
+    if (FakeAudio.isAnsweringTogether && this._answering) {
+      this._answering.push(...asked);
+      return;
+    }
+    this._answering = asked;
+    const load = this._tasks;
+    // A load settles them itself.
+    setTimeout(() => {
+      if (load !== this._tasks) return;
+      if (this._answering === asked) this._answering = null;
+      this._settleAll(asked);
+    }, this._busyUntil - Date.now());
+  }
+  _settleAll(asked) {
+    this._asked = this._asked.filter((ask) => !asked.includes(ask));
+    for (const { resolve, reject, settle } of asked) {
+      if (settle === 'resolve') resolve();
+      else reject(new DOMException('interrupted', 'AbortError'));
+    }
+  }
   emit(name) {
     this.dispatchEvent(new Event(name));
   }
@@ -114,19 +154,24 @@ export class FakeAudio extends EventTarget {
       const jump = () => {
         if (!isRunning && !this.paused && !this.seeking) this._time += lag;
       };
-      this._later('play', jump, isRunning && !this.seeking ? lag * 1000 : 0);
+      this._inOrder('play', jump, isRunning && !this.seeking ? lag * 1000 : 0);
     }
     this.paused = false;
     this.ended = false;
     this._settle();
-    return Promise.resolve();
+    const answer = new Promise((resolve, reject) => {
+      this._asked = [...this._asked, { resolve, reject, settle: null }];
+    });
+    if (this.readyState > 0) this._answer('resolve');
+    return answer;
   }
   pause() {
     if (this.paused) return;
     this._time = this.currentTime;
     this.paused = true;
     this._run();
-    this._later('pause');
+    this._inOrder('pause');
+    this._answer('reject');
     const at = this._time;
     if (FakeAudio.settling > 0) {
       setTimeout(() => {
@@ -140,6 +185,12 @@ export class FakeAudio extends EventTarget {
    */
   load() {
     this._tasks++;
+    this._busyUntil = 0;
+    this._answering = null;
+    const asked = this._asked;
+    if (this.readyState > 0 && FakeAudio.isAnsweringLate) {
+      setTimeout(() => this._settleAll(asked), 5);
+    } else this._settleAll(asked);
     this.paused = true;
     this.ended = false;
     this.seeking = false;
@@ -153,6 +204,7 @@ export class FakeAudio extends EventTarget {
       this.readyState = 4;
       if (this._time !== 0) this.currentTime = this._time;
       this._run();
+      if (!this.paused) this._answer('resolve');
     });
   }
   /** It is silent and at its end before it says so: `timeupdate`, `pause` and `ended`. */

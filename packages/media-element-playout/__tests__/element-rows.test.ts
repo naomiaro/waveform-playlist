@@ -4,12 +4,28 @@
  * media key's on the element, and the browser's (an end, a stall, a load that
  * pauses with no `pause`, a clock that settles late, a suspended AudioContext).
  * After every step the playout says what the model does, a silent playout goes
- * on saying exactly the time it rests at, and a play made on the element is
- * told from there. `ELEMENT_SEQUENCES` and `ELEMENT_SEED` run more by hand.
+ * on saying exactly the time it rests at, a play made on the element is told
+ * from there, and `on('play')` and `on('pause')` hear the element's events but
+ * those of a question to the browser (core's `askToPlay`). `ELEMENT_SEQUENCES` and `ELEMENT_SEED` run more by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MediaElementPlayout } from '../src/MediaElementPlayout';
 import { FakeAudio } from '../../../scripts/testing/fake-audio.mjs';
+
+/** Whether what the element does now is part of a question. */
+let isAsking = false;
+vi.mock('@waveform-playlist/core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@waveform-playlist/core')>();
+  const askToPlay: typeof core.askToPlay = (element) => {
+    isAsking = true;
+    try {
+      return core.askToPlay(element);
+    } finally {
+      isAsking = false;
+    }
+  };
+  return { ...core, askToPlay };
+});
 
 const LENGTH = 100;
 /** Seconds the events of a step, and a late clock, take. */
@@ -50,7 +66,33 @@ function setup() {
   playout.addTrack({ source: 'a.mp3', audioContext: context as unknown as AudioContext });
   const element = FakeAudio.last;
   element.duration = LENGTH;
-  const heard = { complete: 0, starts: [] as number[] };
+  const heard = {
+    complete: 0,
+    starts: [] as number[],
+    /** What the listeners hear, and what the element sends outside a question. */
+    told: [] as string[],
+    sent: [] as string[],
+  };
+  let isOfQuestion = false;
+  const inOrder = element._inOrder.bind(element);
+  element._inOrder = (name, before, delay) => {
+    const asked = isAsking;
+    inOrder(
+      name,
+      () => {
+        before?.();
+        isOfQuestion = asked;
+      },
+      delay
+    );
+  };
+  for (const name of ['play', 'pause'] as const) {
+    playout.on(name, () => heard.told.push(name));
+    element.addEventListener(name, () => {
+      if (!isOfQuestion) heard.sent.push(name);
+      isOfQuestion = false;
+    });
+  }
   playout.setOnPlaybackComplete(() => void heard.complete++);
   playout.on('play', () => heard.starts.push(playout.getCurrentTime()));
   const answer = (isRefused: boolean) => {
@@ -149,6 +191,16 @@ const STEPS: Record<string, Step> = {
   },
   pause: { real: (r) => r.playout.pause(), model: (o) => o.rest(o.m.at, o.m.end) },
   stop: { real: (r) => r.playout.stop(), model: (o) => o.rest(0, null) },
+  // Refused at the question, with the context pending, or at the play itself.
+  playRefused: {
+    skip: isRunning,
+    real: (r, t) => {
+      FakeAudio.isRefusing = true;
+      r.playout.play(0, t);
+      FakeAudio.isRefusing = false;
+    },
+    model: (o, t) => o.rest(t, null),
+  },
   resume: { real: (r) => r.playout.resume(), model: (o) => o.ownStart(o.m.at, null) },
   seek: { real: (r, t) => r.playout.seekTo(t), model: (o, t) => o.seek(t) },
   rate: {
@@ -253,6 +305,11 @@ const TOGETHER = [
   ['source', 'seek', 'outsidePlay'],
   ['suspend', 'seek'],
   ['suspend', 'seek', 'seek', 'refuse'],
+  ['suspend', 'play', 'answer'],
+  ['suspend', 'play', 'outsidePlay', 'outsidePause'],
+  ['suspend', 'play', 'outsideLoad', 'answer', 'outsidePlay'],
+  ['suspend', 'play', 'source', 'play'],
+  ['suspend', 'outsidePlay', 'playRefused'],
   ['rate', 'outsideSource', 'outsideLoad'],
   ['outsideRate', 'outsideLoad', 'outsideLoad', 'playBounded'],
   ['outsideLoad', 'seek'],
@@ -276,6 +333,8 @@ async function run(seed: number) {
   FakeAudio.settling = pick([0, 0.15]);
   FakeAudio.lag = pick([0, 0.0623]);
   FakeAudio.seekingDelay = pick([0, 5]);
+  FakeAudio.isAnsweringLate = pick([false, true]);
+  FakeAudio.isAnsweringTogether = pick([false, true]);
   const real = setup();
   const { playout, heard, element } = real;
   const model = createModel();
@@ -317,6 +376,7 @@ async function run(seed: number) {
   const compare = () => {
     comparePlays();
     const where = `seed ${seed}: ${done.join(', ')}`;
+    expect(heard.told, where).toEqual(heard.sent);
     expect(element.paused, where).toBe(m.mode !== 'run');
     expect(playout.playbackRate, where).toBe(m.rate);
     if (random() < 0.4) return;
@@ -370,6 +430,8 @@ describe('the element, and what the playout says of it', () => {
     FakeAudio.settling = 0;
     FakeAudio.lag = 0;
     FakeAudio.seekingDelay = 0;
+    FakeAudio.isAnsweringLate = false;
+    FakeAudio.isAnsweringTogether = false;
     FakeAudio.rounded = (time) => time;
     vi.useRealTimers();
     vi.restoreAllMocks();

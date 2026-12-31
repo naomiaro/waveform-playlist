@@ -6,6 +6,7 @@ import {
   shownValue,
   createTrackId,
 } from '@waveform-playlist/core';
+import { StartQuestion } from './startQuestion';
 
 /**
  * Package-internal (not exported by the package entry): one listener per
@@ -71,7 +72,11 @@ export interface MediaElementTrackOptions {
 export interface MediaElementTrackEvents {
   /** Fired when the element's metadata (duration, dimensions) has loaded. */
   loadedmetadata: () => void;
-  /** Fired when native playback starts/resumes. */
+  /**
+   * Fired when native playback starts/resumes. Not for the `play` and the
+   * `pause` of the question before a start that waits for the AudioContext:
+   * only listeners on the element itself get those.
+   */
   play: () => void;
   /** Fired when native playback pauses (including at end-of-media). */
   pause: () => void;
@@ -84,13 +89,12 @@ export interface MediaElementTrackEvents {
   /**
    * Fired when a play() could not start: the browser refused it (autoplay
    * policy: no user gesture), the source is not playable, or resuming the
-   * AudioContext (or the start that follows it) failed. Not fired for a play
-   * that was merely interrupted by a pause() or a newer play() (an
-   * `AbortError`), not fired for a play that was cancelled (pause, stop,
-   * load, dispose, a newer play) before its resume() failed, and not fired
-   * while a resume() stays pending: a browser
-   * may leave it pending, instead of rejecting it, when there was no user
-   * gesture.
+   * AudioContext (or the start that follows it) failed. A play that has to
+   * resume the AudioContext asks the browser first (core's `askToPlay`): with
+   * no user gesture the resume() stays pending instead of failing. Not fired
+   * for a play that was merely interrupted by a pause() or a newer play() (an
+   * `AbortError`), and not fired for a play that was cancelled (pause, stop,
+   * load, dispose, a newer play) before the browser answered.
    */
   playrejected: (err: unknown) => void;
 }
@@ -122,6 +126,8 @@ export class MediaElementTrack {
   private _startGeneration = 0;
   // The start that waits for it.
   private _waitingStart: (() => void) | null = null;
+  // Whether the browser lets such a start play at all.
+  private readonly _question: StartQuestion;
   private _volume: number;
   private onStopCallback?: () => void;
   private onTimeUpdateCallback?: (time: number) => void;
@@ -157,6 +163,8 @@ export class MediaElementTrack {
       this.audioElement = options.source;
       this.ownsElement = false;
     }
+
+    this._question = new StartQuestion(this.audioElement);
 
     // Configure audio element
     this.audioElement.preload = 'auto';
@@ -239,6 +247,7 @@ export class MediaElementTrack {
   };
 
   private handlePlay = () => {
+    if (this._question.takes('play')) return;
     // A play from outside (a media key, or the page): the pause before it took
     // the envelope off.
     if (!this.audioElement.paused && !this._fadesScheduled) {
@@ -248,6 +257,7 @@ export class MediaElementTrack {
   };
 
   private handlePause = () => {
+    if (this._question.takes('pause')) return;
     // A pause the page made on an element it gave the track: the media
     // stands still, so the envelope must too. (The event of a pause() that
     // a play() has already followed finds the element playing.)
@@ -256,6 +266,7 @@ export class MediaElementTrack {
   };
 
   private handleEmptied = () => {
+    this._question.handleEmptied();
     // A load stops the element with no `pause`. What was played since has its
     // `play` event after this one, which schedules the fades again.
     this._cancelFades();
@@ -340,10 +351,16 @@ export class MediaElementTrack {
    */
   play(offset: number = 0): void {
     this._nextGeneration();
+    const context = this._audioContext;
+    const suspended = context && needsResume(context) ? context : null;
+    if (suspended) {
+      this.audioElement.pause();
+      // Before it is moved: the question moves an element at its end to its start.
+      this._endIfRefused(this._question.ask(), 'play()');
+    }
     this.audioElement.currentTime = offset;
-    let at = () => offset;
-    const startPlayback = () => {
-      this._scheduleFades(at());
+    const startPlayback = (from: number) => {
+      this._scheduleFades(from);
       this.audioElement.play().catch((err) => {
         // A pause() or a newer play() before this one started rejects it with
         // an AbortError. That is not a failure, and reporting it would end
@@ -360,14 +377,12 @@ export class MediaElementTrack {
     // Resume AudioContext if suspended (browser autoplay policy).
     // Must await resume before scheduling fades — audioContext.currentTime
     // is 0 while suspended, which would schedule all fades in the past.
-    if (this._audioContext && needsResume(this._audioContext)) {
+    if (suspended) {
       // The element stands where the play will start, and may be moved there.
-      this.audioElement.pause();
-      at = () => this.audioElement.currentTime;
-      this._waitingStart = startPlayback;
-      this._resumeContext(this._audioContext);
+      this._waitingStart = () => startPlayback(this.audioElement.currentTime);
+      this._resumeContext(suspended);
     } else {
-      startPlayback();
+      startPlayback(offset);
     }
   }
 
@@ -379,23 +394,25 @@ export class MediaElementTrack {
   /** For the start that waits, or the element that plays: a refusal ends either. */
   private _resumeContext(context: AudioContext): void {
     const generation = this._startGeneration;
-    context
-      .resume()
-      .then(() => {
-        // Paused, stopped, reloaded, disposed or played again while waiting.
-        if (generation !== this._startGeneration) return;
-        const start = this._waitingStart;
-        this._waitingStart = null;
-        start?.();
-      })
-      .catch((err) => {
-        if (generation !== this._startGeneration) return;
-        console.warn(
-          '[waveform-playlist] MediaElementTrack: AudioContext.resume() failed: ' + String(err)
-        );
-        this.pause();
-        this._emit('playrejected', err);
-      });
+    const started = context.resume().then(() => {
+      // Paused, stopped, reloaded, disposed or played again while waiting.
+      if (generation !== this._startGeneration) return;
+      const start = this._waitingStart;
+      this._waitingStart = null;
+      start?.();
+    });
+    this._endIfRefused(started, 'AudioContext.resume()');
+  }
+
+  /** Ends the play of now when `asked` rejects, unless another call has come in since. */
+  private _endIfRefused(asked: Promise<void>, call: string): void {
+    const generation = this._startGeneration;
+    asked.catch((err) => {
+      if (generation !== this._startGeneration) return;
+      console.warn('[waveform-playlist] MediaElementTrack: ' + call + ' failed: ' + String(err));
+      this.pause();
+      this._emit('playrejected', err);
+    });
   }
 
   /**

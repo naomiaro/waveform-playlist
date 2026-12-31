@@ -120,6 +120,38 @@ it.each([
   expect(audio().paused).toBe(true);
 });
 
+it('a play refused with an AudioContext that stays pending ends, and the next one plays', async () => {
+  const node = () => ({
+    connect() {},
+    disconnect() {},
+    gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {} },
+  });
+  const context = {
+    state: 'suspended',
+    currentTime: 0,
+    destination: {},
+    createMediaElementSource: node,
+    createGain: node,
+    // What a browser does with no click.
+    resume: () => new Promise<void>(() => {}),
+  };
+  rerender('b.mp3', context as unknown as AudioContext);
+  await settle(5);
+  FakeAudio.isRefusing = true;
+  await act(async () => void probe.controls.play(3));
+  await settle();
+  expect(look()).toEqual(['stopped', 3]);
+  expect(onPlayRefused).toHaveBeenCalledTimes(1);
+  expect(String(onPlayRefused.mock.calls[0][0])).toContain('NotAllowedError');
+
+  FakeAudio.isRefusing = false;
+  context.resume = async () => void (context.state = 'running');
+  await act(async () => void probe.controls.play());
+  await settle();
+  expect([probe.phase, audio().paused, audio().currentTime]).toEqual(['playing', false, 3]);
+  expect(onPlayRefused).toHaveBeenCalledTimes(1);
+});
+
 it('a paused play of an annotation keeps its end', async () => {
   await act(async () => void probe.controls.playAnnotation(ANNOTATION));
   await settle();

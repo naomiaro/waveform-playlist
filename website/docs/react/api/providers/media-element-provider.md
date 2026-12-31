@@ -150,6 +150,8 @@ An empty list is 120 bpm or 4/4. The provider follows the prop and compares it b
 
 When provided, audio routes through a Web Audio graph enabling fades and effects. Required for `fadeIn`/`fadeOut` on the track config and for bridging into Tone.js effects. Each provider instance should use its own `AudioContext` — `createMediaElementSource()` is called once per audio element.
 
+A play while the context is suspended first asks the browser whether the audio element may play, with a `play()` and a `pause()` in one task, and `onPlayRefused` is called when it may not. Listeners you add to the audio element itself (`getTrack(id).element` of the player, or an element of your own in a player from `createPlayout`) get a `play` and a `pause` (and Firefox and WebKit's `playing`) before the real `play`, and two `volumechange` events when it is muted or at volume 0: its sound is on for the question, which nothing is heard of, and is put back at once. The library's own state and the player's `on('play')` and `on('pause')` leave them out.
+
 ### Playback
 
 #### `playbackRate`

@@ -39,6 +39,30 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
 ```
 
+## A play the browser refuses is reported with a suspended `AudioContext` too
+
+**Packages:** `@waveform-playlist/media-element-playout` (`MediaElementProvider`), `@waveform-playlist/core`.
+
+`MediaElementProvider` with an `audioContext`, started without a user gesture (`play()` from an effect), showed Pause with nothing playing, did not call `onPlayRefused`, and the first press of the button only paused. The browser leaves the context's `resume()` pending then. The player now asks the browser first, with a `play()` and a `pause()` on the audio element in one task, when the context has to be resumed.
+
+| `play()` with no user gesture and a suspended context | In v20.0 | Now                             |
+| ----------------------------------------------------- | -------- | ------------------------------- |
+| `useIsPlaying().isPlaying`                            | `true`   | `false` at once                 |
+| `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
+| The first press of `PlayPauseButton`                  | pauses   | plays                           |
+
+**Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), and tests that count its `play()` calls. The element gets a `play` and a `pause` before the real `play`, and two `volumechange` events when it is muted or at volume 0. The player's own `on('play')` and `on('pause')` do not send them.
+
+```bash
+grep -rnE "addEventListener\(['\"](play|playing|pause|volumechange)['\"]|onPlayRefused" src
+```
+
+**Replace with:** the provider's state, or the player's events, where the extra pair matters:
+
+```tsx
+const { isPlaying } = useIsPlaying();
+```
+
 ## From v19 to v20
 
 The breaking changes since v19.0.0, and the changes a page or a test can observe. v20 moves the five React packages into one, `@dawcore/react`. No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.

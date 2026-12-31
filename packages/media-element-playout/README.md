@@ -121,6 +121,10 @@ interface MediaElementTrackOptions {
   name?: string;
   volume?: number;
   playbackRate?: number;
+  preservesPitch?: boolean; // default true
+  audioContext?: AudioContext; // routes the element through Web Audio nodes, for fades and effects
+  fadeIn?: FadeConfig; // requires audioContext; seconds of the media, at any rate
+  fadeOut?: FadeConfig; // the same
 }
 ```
 
@@ -145,7 +149,8 @@ playout.on('play', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paus
 playout.on('pause', () => updateTransportUI(playout.isPlaying ? 'playing' : 'paused'));
 playout.on('ended', () => updateTransportUI('paused'));
 playout.on('error', (err) => surfaceError(err));
-// The browser did not start a play() (no user gesture, unplayable source)
+// The browser did not start a play() (no user gesture, also with a suspended
+// AudioContext; unplayable source)
 playout.on('playrejected', (err) => updateTransportUI('paused'));
 playout.off('play', handler); // unsubscribe
 ```
@@ -153,6 +158,14 @@ playout.off('play', handler); // unsubscribe
 `on()` listeners are retained across `setSource()` swaps — register them once.
 The same `on()/off()` and `resume()`/`load()` methods exist on `MediaElementTrack`
 for power users. Event names and payloads are typed via `MediaElementTrackEvents`.
+
+With an `audioContext` that has to be resumed, a `play()` first asks the browser
+whether the element may play (core's `askToPlay`), since without a user gesture
+`AudioContext.resume()` stays pending and never fails. `on('play')` and
+`on('pause')` leave the events of that question out. Listeners on an
+`HTMLAudioElement` of your own get them: a `play` and a `pause` before the real
+`play`, and two `volumechange` events when it is muted or at volume 0. Its sound is
+on for the question only, and nothing is heard of it.
 
 ## Generating Peaks
 
