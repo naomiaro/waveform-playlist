@@ -454,6 +454,97 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
   });
 });
 
+// #1031: what comes next is looked up before each draw, over all the clips.
+describe('SpectrogramProvider: the order over all clips', () => {
+  const PIXELS_A_SECOND = 480;
+  const screen = { scrollLeft: 0, clientWidth: 900 };
+
+  /** The two tracks, with the clip of the second at a pixel. */
+  const withC2At = (left: number) => {
+    const [t1, t2] = tracks({ t1: 2048, t2: 2048 });
+    return [t1, { ...t2, clips: [{ ...t2.clips[0], start: left / PIXELS_A_SECOND }] }];
+  };
+
+  /** Mounts them and registers chunks, whose FFTs wait for the test. */
+  async function mountChunks(c2Left: number, chunks: Array<[clipId: string, chunk: number]>) {
+    screen.scrollLeft = 0;
+    fake.scrollContainers = [screen as unknown as HTMLElement];
+    fake.timeline = { tracks: withC2At(c2Left), isReady: true };
+    const view = render(ui());
+    await act(async () => {
+      for (const [clipId, chunk] of chunks) {
+        fake.integration!.registerSpectrogramCanvas(registration(clipId, chunk));
+      }
+    });
+    return view;
+  }
+  const answer = () =>
+    act(async () => {
+      fake.pending[0]();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  const drawn = () =>
+    fake.renders.map(({ canvasIds }) => canvasIds.join().replace(/-ch0-chunk/g, ':'));
+  afterEach(() => {
+    fake.scrollContainers = [];
+  });
+
+  it('draws what is on screen of every track, then the overscan of each, then the rest', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c1', 3],
+      ['c2', 0],
+      ['c2', 1],
+      ['c2', 3],
+    ]);
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1', 'c2:1', 'c1:3', 'c2:3']);
+  });
+
+  it('a clip that a move brings on screen is next', async () => {
+    const view = await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c1', 3],
+      ['c2', 0],
+    ]);
+    await answer(); // c1:0; the FFT of c1:1 is under way
+    const passes = new Set(fake.askedGenerations).size;
+    fake.timeline = { tracks: withC2At(0), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c2:0', 'c1:3']);
+    expect(new Set(fake.askedGenerations).size).toBe(passes); // the same pass
+  });
+
+  it('so is a chunk that a scroll brings on screen, and none is left out', async () => {
+    await mountChunks(950, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+    ]);
+    screen.scrollLeft = 60; // c2 is on screen, and c1:1 is 40 px past it
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:1']);
+  });
+
+  it('a clip that fails stops no other, and the rest of it is not tried', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c1', 1],
+      ['c2', 0],
+      ['c2', 1],
+    ]);
+    await act(async () => fake.requests[0].fail(new Error('boom')));
+    await settle();
+    expect(drawn()).toEqual(['c2:0', 'c2:1']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
 // A computation whose clip's audio is replaced or removed while it runs answers
 // `aborted` at an unchanged generation (#928). That stops only that clip: the
 // rest of the pass draws, as `SpectrogramOrchestrator` does (#1003). And a clip

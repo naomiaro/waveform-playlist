@@ -12,6 +12,8 @@ import {
   type RenderMode,
   type ArrangementTrack,
   type SpectrogramCanvasRegistration,
+  type TimelineAxis,
+  type TrackClip,
   drawnChannelCount,
   trackSpectrogramConfig,
 } from '@waveform-playlist/core';
@@ -25,7 +27,8 @@ import {
 } from '@dawcore/spectrogram';
 import {
   extractChunkNumber,
-  presentChunkIndices,
+  chunksOfChannels,
+  indicesOfChunks,
   groupContiguousIndices,
   classifyChunkTiers,
   computeChunkSampleRange,
@@ -34,7 +37,7 @@ import {
   mapsDiffer,
   registeredClipRange,
   resolveClipRange,
-  type ChunkTiers,
+  type ViewportMetrics,
   type RegisteredAudioRange,
 } from './spectrogram-helpers';
 import { CanvasRegistry, type ViewCanvases } from './canvasRegistry';
@@ -124,6 +127,11 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // pass was asked to draw is lost. Per view: a clip drawn in one view and
   // not yet in another is unfinished (#803).
   const unfinishedRef = useRef<ReadonlyMap<string, ReadonlySet<number>>>(new Map());
+  // The clips and the axis of the latest render, read before each draw: a clip
+  // can move while a pass runs.
+  const placesRef = useRef<{ clips: ReadonlyMap<ClipId, TrackClip>; axis: TimelineAxis } | null>(
+    null
+  );
   // One key per AudioBuffer: clips that share a buffer share its registration.
   const [audioKeyOf] = useState(createAudioKeyOf);
 
@@ -184,6 +192,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
   // Main spectrogram computation effect
   useEffect(() => {
     if (tracks.length === 0) return;
+    const clips = new Map(tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip])));
+    placesRef.current = { clips, axis };
 
     const currentKeys = new Map<string, string>();
     tracks.forEach((track) => {
@@ -261,8 +271,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       durationSamples: number;
       /** The clip's stretches on even bars, in samples of the buffer. */
       segments: readonly ClipSegment[] | undefined;
-      /** The pixel its box begins on in this view. */
-      clipLeft: number;
       monoFlag: boolean;
       colorMap: ColorMapValue;
     }> = [];
@@ -304,11 +312,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             sourceRange,
             registeredClipRange(view.channels, canvasRangesRef.current)
           );
-          // A trim leaves the audio where it is on the timeline: the part a view
-          // draws begins as much later or earlier than the tracks' as it does in
-          // the audio.
-          const later = (offsetSamples - sourceRange.offsetSamples) / clip.audioBuffer.sampleRate;
-          const drawnClip = { start: clip.start + later, duration: clip.duration };
           clipsToRender.push({
             clipId: clip.id,
             viewKey: key,
@@ -320,7 +323,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             offsetSamples,
             durationSamples,
             segments,
-            clipLeft: axis.clipBox(drawnClip).left,
             monoFlag,
             colorMap: cm,
           });
@@ -337,32 +339,32 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     unfinishedRef.current = nextUnfinished;
     if (clipsToRender.length === 0) return;
 
-    // Three-tier chunk classification:
-    // - viewportIndices: chunks intersecting the exact viewport (phase 1a — fast first paint)
-    // - bufferIndices: chunks in the 1.5× overscan buffer but outside viewport (phase 1b)
-    // - remainingIndices: chunks outside the buffer (phase 2 — background batches)
-    // The view's own element (its getter, read now: a canvas registers
-    // before its view's element may be known), else the provider's first view.
-    const getVisibleChunkRange = (
-      channelInfo: { canvasIds: string[]; canvasWidths: number[] },
-      clipPixelOffset: number,
-      view: ViewCanvases
-    ): ChunkTiers => {
-      const container = view.getScrollContainer?.() ?? getScrollContainers()[0];
-      return classifyChunkTiers(
-        channelInfo,
-        clipPixelOffset,
-        container
-          ? { scrollLeft: container.scrollLeft, viewportWidth: container.clientWidth }
-          : null
-      );
+    // The pixel a clip's box begins on in its view, now. A trim leaves the audio
+    // where it is on the timeline: the part a view draws begins as much later or
+    // earlier than the tracks' as it does in the audio.
+    const clipLeft = ({ clipId, sampleRate, offsetSamples }: (typeof clipsToRender)[number]) => {
+      const { clips, axis } = placesRef.current!;
+      const clip = clips.get(clipId);
+      if (!clip) return 0; // removed: its canvases go too, which ends the pass
+      const later =
+        (offsetSamples - clipSourceSamples(clip, sampleRate).offsetSamples) / sampleRate;
+      return axis.clipBox({ start: clip.start + later, duration: clip.duration }).left;
     };
 
-    // The canvases a phase has drawn, with the callback each had when its draw
+    // The view's own element (its getter, read now: a canvas registers
+    // before its view's element may be known), else the provider's first view.
+    const viewport = (view: ViewCanvases): ViewportMetrics | null => {
+      const container = view.getScrollContainer?.() ?? getScrollContainers()[0];
+      return container
+        ? { scrollLeft: container.scrollLeft, viewportWidth: container.clientWidth }
+        : null;
+    };
+
+    // The canvases a draw has drawn, with the callback each had when its draw
     // was asked for: the id can name another canvas by now.
     type Drawn = Array<[canvasId: string, onDrawn: () => void]>;
 
-    // After every channel of the phase: a view registers its next canvases when
+    // After every channel of the group: a view registers its next canvases when
     // it hears this, which ends the pass.
     const reportDrawn = (drawn: Drawn) => {
       for (const [canvasId, onDrawn] of drawn) {
@@ -380,7 +382,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       api: SpectrogramWorkerApi,
       cacheKey: string,
       channelInfo: { canvasIds: string[]; canvasWidths: number[] },
-      requestedIndices: number[],
+      chunks: readonly number[],
       item: {
         config: SpectrogramConfig;
         colorMap: ColorMapValue;
@@ -391,10 +393,10 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       gen: number
     ): Promise<Drawn> => {
       if (spectrogramGenerationRef.current !== gen) return [];
-      // Indices are derived from channel 0's registry; this channel may have
-      // registered fewer canvases so far (#562). Skipped chunks render on the
-      // next pass — registration bumps spectrogramCanvasVersion.
-      const indices = presentChunkIndices(channelInfo, requestedIndices);
+      // This channel may have registered fewer canvases so far (#562). Skipped
+      // chunks render on the next pass — registration bumps
+      // spectrogramCanvasVersion.
+      const indices = indicesOfChunks(channelInfo, chunks);
       if (indices.length === 0) return [];
 
       const canvasIds = indices.map((i) => channelInfo.canvasIds[i]);
@@ -504,61 +506,62 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       return cacheKey;
     };
 
-    const computeAsync = async () => {
-      // Render off-screen chunks in idle-callback batches, computing FFT
-      // per contiguous group to avoid allocating one giant Float32Array for the
-      // full clip (which OOMs on 1hr+ files — e.g., 310K frames × 2048 bins = 2.5GB).
-      // Groups remaining indices into contiguous runs (e.g., [0,1,4,5] → [0,1]+[4,5])
-      // so each FFT only covers the sample range actually needed.
-      // Returns true when a newer pass replaced this one (caller returns).
-      const renderBackgroundBatches = async (
-        channelRanges: Array<{
-          ch: number;
-          channelInfo: { canvasIds: string[]; canvasWidths: number[] };
-          remainingIndices: number[];
-        }>,
-        item: {
-          audioKey: string;
-          channelDataArrays: Float32Array[];
-          config: SpectrogramConfig;
-          sampleRate: number;
-          offsetSamples: number;
-          durationSamples: number;
-          segments: readonly ClipSegment[] | undefined;
-          monoFlag: boolean;
-          colorMap: ColorMapValue;
-        }
-      ): Promise<boolean> => {
-        // Collect all contiguous groups across channels, then render
-        // each group for ALL channels before moving to the next group
-        // (multi-channel fairness — avoids ch1 starvation).
-        const allGroups: Array<{
-          group: number[];
-          channelRangeEntries: Array<{
-            ch: number;
-            channelInfo: { canvasIds: string[]; canvasWidths: number[] };
-          }>;
-        }> = [];
+    // Done (or skipped, or failed with a warning) in this view: a newer pass
+    // need not draw it there again.
+    const finish = ({ clipId, viewKey }: (typeof clipsToRender)[number]) => {
+      const next = new Map(unfinishedRef.current);
+      const views = new Set(next.get(clipId));
+      views.delete(viewKey);
+      if (views.size === 0) next.delete(clipId);
+      else next.set(clipId, views);
+      unfinishedRef.current = next;
+    };
 
-        // Build contiguous groups from the first channel's remaining indices
-        // (all channels have the same chunk layout).
-        if (channelRanges.length > 0) {
-          const { channelInfo, remainingIndices } = channelRanges[0];
-          const groups = groupContiguousIndices(channelInfo, remainingIndices);
-          for (const group of groups) {
-            allGroups.push({
-              group,
-              channelRangeEntries: channelRanges.map(({ ch, channelInfo: ci }) => ({
-                ch,
-                channelInfo: ci,
-              })),
-            });
+    const computeAsync = async () => {
+      const isOver = () => spectrogramGenerationRef.current !== generation;
+
+      // Each clip of a view with its chunks over all channels, and which wait.
+      const jobs = new Set(
+        clipsToRender.flatMap((item) => {
+          const numChannels = item.monoFlag ? 1 : item.channelDataArrays.length;
+          const channels = Array.from({ length: numChannels }, (_, ch) => ({
+            ch,
+            channelInfo: item.view.channels.get(ch)!,
+          })).filter(({ channelInfo }) => channelInfo);
+          if (channels.length === 0) {
+            finish(item);
+            return [];
+          }
+          const chunks = chunksOfChannels(channels.map(({ channelInfo }) => channelInfo));
+          return [{ item, channels, chunks, waiting: new Set(chunks.canvasIds.keys()) }];
+        })
+      );
+
+      // The neighbouring chunks of one clip to draw next, over all the clips:
+      // those on screen first, then those of the overscan, then the rest. One
+      // group has one FFT, never one for the whole clip (which OOMs on 1hr+
+      // files, e.g. 310K frames x 2048 bins = 2.5GB). Looked up before each
+      // draw, as `SpectrogramOrchestrator` does: a clip can move, and a view scroll.
+      const nextDraw = () => {
+        const placed = [...jobs].map((job) => ({
+          job,
+          tiers: classifyChunkTiers(job.chunks, clipLeft(job.item), viewport(job.item.view)),
+        }));
+        for (const tier of ['viewportIndices', 'bufferIndices', 'remainingIndices'] as const) {
+          for (const { job, tiers } of placed) {
+            const indices = tiers[tier].filter((i) => job.waiting.has(i));
+            if (indices.length === 0) continue;
+            const [group] = groupContiguousIndices(job.chunks, indices);
+            return { job, group, isOffScreen: tier === 'remainingIndices' };
           }
         }
+        return null;
+      };
 
-        for (const { group, channelRangeEntries } of allGroups) {
-          if (spectrogramGenerationRef.current !== generation) return true;
-
+      for (;;) {
+        if (isOver()) return;
+        let next = nextDraw();
+        if (next?.isOffScreen) {
           await new Promise<void>((resolve) => {
             if (typeof requestIdleCallback === 'function') {
               requestIdleCallback(() => resolve());
@@ -566,159 +569,50 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
               setTimeout(resolve, 0);
             }
           });
+          if (isOver()) return;
+          next = nextDraw();
+        }
+        if (!next) return;
+        const { job, group } = next;
+        const { item, channels, chunks, waiting } = job;
+        for (const index of group) waiting.delete(index);
+        const chunkNumbers = group.map((index) => extractChunkNumber(chunks.canvasIds[index]));
 
-          if (spectrogramGenerationRef.current !== generation) return true;
-
-          // Compute FFT once for this contiguous group (covers all channels)
-          const { channelInfo: firstChannelInfo } = channelRangeEntries[0];
-          const cacheKey = await computeFFTForChunks(
-            workerApi!,
-            firstChannelInfo,
-            group,
-            item,
-            generation
-          );
-
-          // Render all channels from the cached FFT data
+        try {
+          // One FFT covers every channel.
+          const cacheKey = await computeFFTForChunks(workerApi!, chunks, group, item, generation);
           const drawn: Drawn = [];
-          for (const { ch, channelInfo: ci } of channelRangeEntries) {
-            if (spectrogramGenerationRef.current !== generation) return true;
+          for (const { ch, channelInfo } of channels) {
             drawn.push(
-              ...(await renderChunkSubset(workerApi!, cacheKey, ci, group, item, ch, generation))
+              ...(await renderChunkSubset(
+                workerApi!,
+                cacheKey,
+                channelInfo,
+                chunkNumbers,
+                item,
+                ch,
+                generation
+              ))
             );
           }
           reportDrawn(drawn);
-        }
-        return false;
-      };
-
-      for (const item of clipsToRender) {
-        if (spectrogramGenerationRef.current !== generation) return;
-
-        try {
-          const clipCanvasInfo = item.view.channels;
-          if (clipCanvasInfo.size > 0) {
-            const numChannels = item.monoFlag ? 1 : item.channelDataArrays.length;
-            const clipPixelOffset = item.clipLeft;
-
-            // Three-phase rendering:
-            // Phase 1a: viewport-only chunks (fast first paint)
-            // Phase 1b: buffer-zone chunks (prevents black chunks on scroll)
-            // Phase 2: off-screen chunks (background batches)
-            const channelRanges: Array<{
-              ch: number;
-              channelInfo: { canvasIds: string[]; canvasWidths: number[] };
-              viewportIndices: number[];
-              bufferIndices: number[];
-              remainingIndices: number[];
-            }> = [];
-
-            for (let ch = 0; ch < numChannels; ch++) {
-              const channelInfo = clipCanvasInfo.get(ch);
-              if (!channelInfo) continue;
-              const range = getVisibleChunkRange(channelInfo, clipPixelOffset, item.view);
-              channelRanges.push({ ch, channelInfo, ...range });
-            }
-
-            // Phase 1a: Compute FFT for viewport chunks only, render all channels
-            if (channelRanges.length > 0 && channelRanges[0].viewportIndices.length > 0) {
-              const cacheKey = await computeFFTForChunks(
-                workerApi!,
-                channelRanges[0].channelInfo,
-                channelRanges[0].viewportIndices,
-                item,
-                generation
-              );
-
-              if (spectrogramGenerationRef.current !== generation) return;
-
-              const drawn: Drawn = [];
-              for (const { ch, channelInfo, viewportIndices } of channelRanges) {
-                drawn.push(
-                  ...(await renderChunkSubset(
-                    workerApi!,
-                    cacheKey,
-                    channelInfo,
-                    viewportIndices,
-                    item,
-                    ch,
-                    generation
-                  ))
-                );
-              }
-              reportDrawn(drawn);
-            }
-
-            if (spectrogramGenerationRef.current !== generation) return;
-
-            // Phase 1b: Compute FFT for buffer-zone chunks, render all channels.
-            // Buffer indices may be non-contiguous (e.g., chunks [10,14,15] from
-            // indices [0,3,4,5]), so group them to avoid spanning a huge FFT range.
-            if (channelRanges.length > 0 && channelRanges[0].bufferIndices.length > 0) {
-              const bufferGroups = groupContiguousIndices(
-                channelRanges[0].channelInfo,
-                channelRanges[0].bufferIndices
-              );
-
-              for (const group of bufferGroups) {
-                if (spectrogramGenerationRef.current !== generation) return;
-
-                const cacheKey = await computeFFTForChunks(
-                  workerApi!,
-                  channelRanges[0].channelInfo,
-                  group,
-                  item,
-                  generation
-                );
-
-                if (spectrogramGenerationRef.current !== generation) return;
-
-                const drawn: Drawn = [];
-                for (const { ch, channelInfo } of channelRanges) {
-                  drawn.push(
-                    ...(await renderChunkSubset(
-                      workerApi!,
-                      cacheKey,
-                      channelInfo,
-                      group,
-                      item,
-                      ch,
-                      generation
-                    ))
-                  );
-                }
-                reportDrawn(drawn);
-              }
-            }
-
-            if (spectrogramGenerationRef.current !== generation) return;
-
-            // Phase 2: Render off-screen chunks in background batches
-            // (each batch computes its own bounded FFT range).
-            if (await renderBackgroundBatches(channelRanges, item)) return;
-          }
         } catch (err) {
           // The rule both editors follow (@dawcore/spectrogram): a pass no
           // longer current ends; an abort in the current one means this
           // clip's audio was replaced or removed while it ran (#928), and the
           // rest of the pass still draws (#1003).
-          const action = clipErrorAction(err, spectrogramGenerationRef.current === generation);
+          const action = clipErrorAction(err, !isOver());
           if (action === 'end-pass') return;
+          waiting.clear();
           if (action === 'report') {
             console.warn(
               `[waveform-playlist] Spectrogram worker error for clip ${item.clipId}: ${err instanceof Error ? err.message : String(err)}`
             );
           }
         }
-        // Done (skipped, or failed with a warning) in this view: a newer
-        // pass need not draw it there again.
-        if (spectrogramGenerationRef.current === generation) {
-          const next = new Map(unfinishedRef.current);
-          const views = new Set(next.get(item.clipId));
-          views.delete(item.viewKey);
-          if (views.size === 0) next.delete(item.clipId);
-          else next.set(item.clipId, views);
-          unfinishedRef.current = next;
+        if (waiting.size === 0 && !isOver()) {
+          jobs.delete(job);
+          finish(item);
         }
       }
     };

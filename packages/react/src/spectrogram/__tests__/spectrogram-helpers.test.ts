@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   extractChunkNumber,
-  presentChunkIndices,
+  chunksOfChannels,
+  indicesOfChunks,
   groupContiguousIndices,
   classifyChunkTiers,
   computeChunkSampleRange,
@@ -273,19 +274,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('presentChunkIndices (#562)', () => {
-  it('keeps only indices whose canvas is registered for this channel', () => {
-    // Channel 0 has chunks 0..3 registered; this channel only 0..1 so far —
-    // reusing channel-0 indices must not index past the registry.
-    const channelInfo = { canvasIds: ['clip-ch1-chunk0', 'clip-ch1-chunk1'] };
-    expect(presentChunkIndices(channelInfo, [0, 1, 2, 3])).toEqual([0, 1]);
+describe('the chunks of a clip over its channels', () => {
+  it('are those of every channel, each once', () => {
+    const chunks = chunksOfChannels([channelInfo([0, 1]), channelInfo([2, 1], [440, 1000])]);
+    expect(chunks.canvasIds.map(extractChunkNumber)).toEqual([0, 1, 2]);
+    expect(chunks.canvasWidths).toEqual([1000, 1000, 440]);
   });
 
-  it('returns all indices when the channel registry is complete', () => {
-    const channelInfo = {
-      canvasIds: ['clip-ch0-chunk0', 'clip-ch0-chunk1', 'clip-ch0-chunk2'],
-    };
-    expect(presentChunkIndices(channelInfo, [0, 1, 2])).toEqual([0, 1, 2]);
+  it('are found in a channel by number: it can have fewer, or another order (#562)', () => {
+    expect(indicesOfChunks(channelInfo([0, 1]), [0, 1, 2, 3])).toEqual([0, 1]);
+    expect(indicesOfChunks(channelInfo([3, 1, 0]), [0, 1, 2])).toEqual([2, 1]);
   });
 });
 

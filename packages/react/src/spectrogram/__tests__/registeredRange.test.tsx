@@ -557,6 +557,14 @@ describe('SpectrogramProvider draws the chunks on screen first (#1031)', () => {
     expect(order[0]).toEqual(['c1-ch0-chunk0']);
   });
 
+  // The case of #1432: only the length is another one.
+  it('of a clip whose right edge is dragged, from the place the tracks have', async () => {
+    fake.scrollContainers = [showing(5050)];
+    const track = makeTrack({ startSample: 500_000, offsetSamples: 500_000 });
+    const range = { offsetSamples: 500_000, durationSamples: 300_000 };
+    expect((await drawnOrder(track, chunks(range)))[0]).toEqual(['c1-ch0-chunk0']);
+  });
+
   it('from the place the tracks have, for canvases registered without a range', async () => {
     fake.scrollContainers = [showing(2050)];
     const order = await drawnOrder(makeTrack({ durationSamples: 300_000 }), chunks());

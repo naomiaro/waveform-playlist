@@ -9,7 +9,11 @@ import {
   type RenderMode,
   type ClipSegment,
 } from '@waveform-playlist/core';
-import { computePaddedFftRange } from '@dawcore/spectrogram';
+import {
+  classifyViewport,
+  computePaddedFftRange,
+  groupContiguousChunks,
+} from '@dawcore/spectrogram';
 
 /**
  * Pure, side-effect-free helpers extracted from `SpectrogramProvider`.
@@ -58,19 +62,30 @@ export function extractChunkNumber(canvasId: string): number {
 }
 
 /**
- * Keep only indices whose canvas is registered for THIS channel.
- *
- * Chunk indices are derived once from channel 0's registry and reused across
- * channels, but canvases register progressively per channel — a later channel
- * can briefly hold fewer entries, and indexing past its registry threw
- * `Cannot read properties of undefined (reading 'match')` (#562). Skipped
- * chunks render on the next pass: registration bumps `spectrogramCanvasVersion`.
+ * The chunks of a clip that at least one channel has a canvas for, each once.
+ * Channels register one after the other, so one can have more than the first.
  */
-export function presentChunkIndices(
+export function chunksOfChannels(channels: readonly ChannelChunkInfo[]): ChannelChunkInfo {
+  const byChunk = new Map(
+    channels.flatMap(({ canvasIds, canvasWidths }) =>
+      canvasIds.map((id, i) => [extractChunkNumber(id), { id, width: canvasWidths[i] }] as const)
+    )
+  );
+  const chunks = [...byChunk.values()];
+  return { canvasIds: chunks.map(({ id }) => id), canvasWidths: chunks.map(({ width }) => width) };
+}
+
+/**
+ * Where a channel has the canvases of some chunks, leaving out those it has
+ * none for (#562). By chunk number: the channels of a clip can have their
+ * canvases in different orders.
+ */
+export function indicesOfChunks(
   channelInfo: { canvasIds: string[] },
-  indices: number[]
+  chunks: readonly number[]
 ): number[] {
-  return indices.filter((i) => channelInfo.canvasIds[i] !== undefined);
+  const own = channelInfo.canvasIds.map(extractChunkNumber);
+  return chunks.map((chunk) => own.indexOf(chunk)).filter((index) => index >= 0);
 }
 
 /**
@@ -84,32 +99,24 @@ export function viewKey(viewNumber: number | undefined): number {
 /**
  * Split indices into contiguous groups based on their chunk numbers, e.g.
  * indices mapping to chunks `[0,1,4,5]` → `[[0,1],[4,5]]`. Prevents computing an
- * FFT range that spans the gap between non-adjacent chunks.
+ * FFT range that spans the gap between non-adjacent chunks. In the order of the
+ * chunks, whatever order they registered in (a scroll back registers earlier
+ * ones later).
  */
 export function groupContiguousIndices(
   channelInfo: { canvasIds: string[] },
   indices: number[]
 ): number[][] {
-  if (indices.length === 0) return [];
-  const groups: number[][] = [];
-  let currentGroup = [indices[0]];
-  let prevChunk = extractChunkNumber(channelInfo.canvasIds[indices[0]]);
-  for (let i = 1; i < indices.length; i++) {
-    const chunk = extractChunkNumber(channelInfo.canvasIds[indices[i]]);
-    if (chunk === prevChunk + 1) {
-      currentGroup.push(indices[i]);
-    } else {
-      groups.push(currentGroup);
-      currentGroup = [indices[i]];
-    }
-    prevChunk = chunk;
-  }
-  groups.push(currentGroup);
-  return groups;
+  const chunks = indices.map((index) => ({
+    index,
+    chunkIndex: extractChunkNumber(channelInfo.canvasIds[index]),
+  }));
+  return groupContiguousChunks(chunks).map((group) => group.map(({ index }) => index));
 }
 
 /**
- * Classify a channel's chunks into viewport / buffer / remaining tiers.
+ * Classify a channel's chunks into viewport / buffer / remaining tiers, by the
+ * rule of both editors (`classifyViewport` of @dawcore/spectrogram).
  *
  * The buffer uses core's `VIEWPORT_OVERSCAN` (1.5 viewport widths) to match
  * `useVisibleChunkIndices` in ScrollViewport, so FFT covers every mounted
@@ -131,24 +138,24 @@ export function classifyChunkTiers(
     VIEWPORT_OVERSCAN
   );
 
-  const viewportIndices: number[] = [];
-  const bufferIndices: number[] = [];
-  const remainingIndices: number[] = [];
-
-  for (let i = 0; i < channelInfo.canvasWidths.length; i++) {
-    const chunkNumber = extractChunkNumber(channelInfo.canvasIds[i]);
-    const chunkLeft = chunkNumber * MAX_CANVAS_WIDTH + clipPixelOffset;
-    const chunkRight = chunkLeft + channelInfo.canvasWidths[i];
-    if (chunkRight > scrollLeft && chunkLeft < scrollLeft + viewportWidth) {
-      viewportIndices.push(i);
-    } else if (chunkRight > bufferStart && chunkLeft < bufferEnd) {
-      bufferIndices.push(i);
-    } else {
-      remainingIndices.push(i);
-    }
-  }
-
-  return { viewportIndices, bufferIndices, remainingIndices };
+  const chunks = channelInfo.canvasIds.map((canvasId, index) => ({
+    index,
+    canvasId,
+    globalPixelOffset: extractChunkNumber(canvasId) * MAX_CANVAS_WIDTH + clipPixelOffset,
+    widthPx: channelInfo.canvasWidths[index],
+  }));
+  const tiers = classifyViewport(chunks, {
+    visibleStartPx: scrollLeft,
+    visibleEndPx: scrollLeft + viewportWidth,
+    bufferStartPx: bufferStart,
+    bufferEndPx: bufferEnd,
+  });
+  const indicesOf = (tier: typeof chunks) => tier.map(({ index }) => index);
+  return {
+    viewportIndices: indicesOf(tiers.viewport),
+    bufferIndices: indicesOf(tiers.buffer),
+    remainingIndices: indicesOf(tiers.remaining),
+  };
 }
 
 export interface ChunkSampleRangeParams {
