@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMidiClip } from '../midiClip';
-import { createClipFromSeconds } from '../types';
+import { createClipFromSeconds, type MidiClip } from '../types';
 import {
   assumedSampleRate,
   DEFAULT_SAMPLE_RATE,
@@ -28,10 +27,14 @@ describe('assumedSampleRate', () => {
       start: 0,
     });
   const loading = { id: 'l', src: '/a.wav', start: 0, offset: 0, gain: 1 };
-  const midi = createMidiClip({
+  const midi = {
+    id: 'm',
     midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }],
-    startBeat: 0,
-  });
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 1,
+  } satisfies MidiClip;
 
   it('is the rate of the first clip that holds audio, on any track', () => {
     expect(assumedSampleRate([{ clips: [audio(44100), audio(96000)] }])).toBe(44100);
