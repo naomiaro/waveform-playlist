@@ -17,6 +17,7 @@ import { useTrack } from '../components/trackContext';
 import { useTimeline, useTrackReorderPreview } from '../contexts/providerContexts';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
+import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c'];
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
@@ -71,7 +72,7 @@ async function dragA() {
   );
   const view = render(page({}));
   await waitFor(() => expect(isReady).toBe(true));
-  const source = () => manager.registry.draggables.get('track-reorder-a')!;
+  const source = () => reorderSources(manager, 'a')[0];
   await waitFor(() => expect(source()?.element).toBeTruthy());
   await act(async () => {
     manager.actions.start({ source: source(), coordinates: { x: 10, y: 5 } });
@@ -159,4 +160,124 @@ describe('a reorder handle that leaves the page during its drag (#615)', () => {
     expect(ends).toEqual([false]);
     await waitFor(() => expect(order()).toEqual(['b', 'c', 'a']));
   });
+});
+
+describe('two views under one provider (#615)', () => {
+  type Shows = 'visible' | 'hidden' | 'gone';
+
+  async function mountViews() {
+    const adapter = makeFakeAdapter(48000, 'reorder');
+    const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
+    const view = (shows: Shows) =>
+      shows !== 'gone' && (
+        <Activity mode={shows}>
+          <WaveformRoot>
+            <WaveformTrackControls>
+              <TrackReorderGrip />
+            </WaveformTrackControls>
+            <WaveformTracks />
+          </WaveformRoot>
+        </Activity>
+      );
+    const page = (first: Shows, second: Shows) => (
+      <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
+        <ClipInteractionProvider>
+          <Probe />
+          <div>{view(first)}</div>
+          <div>{view(second)}</div>
+        </ClipInteractionProvider>
+      </TestProvider>
+    );
+    const { rerender } = render(page('visible', 'visible'));
+    await waitFor(() => expect(isReady).toBe(true));
+    await waitFor(() => {
+      const elements = reorderSources(manager, 'a').map(({ element }) => element);
+      expect(elements.filter(Boolean)).toHaveLength(2);
+    });
+    const ends: boolean[] = [];
+    manager.monitor.addEventListener('dragend', ({ canceled }) => void ends.push(canceled));
+    return {
+      arrangement,
+      ends,
+      order: () => arrangement.getTracks().map(({ id }) => id),
+      show: (first: Shows, second: Shows) => act(async () => rerender(page(first, second))),
+      release: () => act(async () => manager.actions.stop()),
+      /** Lifts track a in one of the views (0 or 1) and moves it past the others. */
+      async drag(view: number) {
+        const source = reorderSources(manager, 'a')[view];
+        await act(async () => {
+          manager.actions.start({ source, coordinates: { x: 10, y: 5 } });
+        });
+        await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
+        await act(async () => manager.actions.move({ to: { x: 10, y: 5000 } }));
+        await waitFor(() => expect(preview).toEqual({ trackId: 'a', toIndex: 2 }));
+        return source;
+      },
+    };
+  }
+
+  it.each([0, 1])('the grip of view %s lifts its own slot, and drops the track', async (view) => {
+    const { ends, order, release, drag } = await mountViews();
+    const source = await drag(view);
+    expect(manager.dragOperation.source?.element).toBe(source.element);
+    const lifted = reorderSources(manager, 'a').map(({ isDragSource }) => isDragSource);
+    expect(lifted).toEqual([view === 0, view === 1]);
+    await release();
+    expect(ends).toEqual([false]);
+    await waitFor(() => expect(order()).toEqual(['b', 'c', 'a']));
+  });
+
+  it.each(['gone', 'hidden'] as const)('the other view %s: the drag goes on', async (shows) => {
+    const { ends, order, show, release, drag } = await mountViews();
+    await drag(1);
+    await show(shows, 'visible');
+    expect(ends).toEqual([]);
+    await release();
+    expect(ends).toEqual([false]);
+    await waitFor(() => expect(order()).toEqual(['b', 'c', 'a']));
+  });
+
+  it.each(['gone', 'hidden'] as const)('the view of the held grip %s: cancelled', async (shows) => {
+    const { arrangement, ends, order, show, release, drag } = await mountViews();
+    await drag(1);
+    await show('visible', shows);
+    expect(ends).toEqual([true]);
+    await release();
+    expect(order()).toEqual(IDS);
+    expect(arrangement.canUndo).toBe(false);
+  });
+});
+
+it.each([0, 1])('of two grips in one panel, grip %s drags the track', async (which) => {
+  const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
+  const adapter = makeFakeAdapter(48000, 'reorder');
+  render(
+    <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
+      <ClipInteractionProvider>
+        <Probe />
+        <WaveformRoot>
+          <WaveformTrackControls>
+            <TrackReorderGrip />
+            <TrackReorderGrip />
+          </WaveformTrackControls>
+          <WaveformTracks />
+        </WaveformRoot>
+      </ClipInteractionProvider>
+    </TestProvider>
+  );
+  await waitFor(() => expect(isReady).toBe(true));
+  await waitFor(() => {
+    const [first, second] = reorderSources(manager, 'a');
+    expect(first?.element).toBeTruthy();
+    expect(second?.element).toBe(first.element);
+    expect(second.handle).not.toBe(first.handle);
+  });
+  const source = reorderSources(manager, 'a')[which];
+  await act(async () => {
+    manager.actions.start({ source, coordinates: { x: 10, y: 5 } });
+  });
+  await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
+  await act(async () => manager.actions.move({ to: { x: 10, y: 5000 } }));
+  await act(async () => manager.actions.stop());
+  await waitFor(() => expect(arrangement.getTracks().map(({ id }) => id)).toEqual(['b', 'c', 'a']));
 });

@@ -19,6 +19,7 @@ import {
   type TrackContextValue,
   type TrackSlotWiring,
 } from '../components/trackContext';
+import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c', 'd'];
 /** Tops 0, 100, 400, 600; middles 50, 250, 500, 650. */
@@ -42,7 +43,6 @@ const Slot: React.FC<{ index: number }> = ({ index }) => {
   const wiring = useRef<TrackSlotWiring>({
     elementRef,
     setDragSource: () => {},
-    handleCount: { current: 0 },
     measureRows,
     previewDrop: (trackId, toIndex) => void previews.push(`${trackId}>${toIndex}`),
   }).current;
@@ -70,7 +70,7 @@ async function press(id: string, y: number, Mode: React.ElementType = React.Frag
     </Mode>
   );
   const view = render(slots(IDS));
-  const source = manager.registry.draggables.get(`track-reorder-${id}`)!;
+  const source = reorderSources(manager, id)[0];
   await waitFor(() => expect(source.element).toBeTruthy());
   return {
     manager,

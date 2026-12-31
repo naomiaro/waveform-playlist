@@ -921,8 +921,9 @@ interface EditorControlsContextValue {
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
   /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
-   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag integrations may call it, but
-   *  most consumers only ever READ trackDragPreview from useTrackReorderPreview(). */
+   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag
+   *  integrations may call it, but most consumers only ever READ trackDragPreview
+   *  from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -4936,7 +4937,7 @@ interface TrackReorderGripProps {
   dragLabel?: (trackName: string) => string;
 }
 
-/** `useTrackReorderHandle()`: for a drag grip of your own. Once per panel. */
+/** `useTrackReorderHandle()`: for a drag grip of your own. */
 interface TrackReorderHandle {
   /** Attach to the element the track is dragged by (a grip). */
   handleRef: (element: Element | null) => void;
@@ -4960,7 +4961,7 @@ function useTrackReorderHandle(): TrackReorderHandle;
 //   selected by it. A focus elsewhere is left alone.
 // - The track menu gives the focus back to its button when it closes on Escape or after a choice.
 // - Children that are false, 0 or '' draw empty panels; only null and undefined mean
-//   "the default panel". One reorder handle per panel.
+//   "the default panel".
 // - TrackRemoveButton places itself at the slot's top left, TrackReorderGrip at its right
 //   edge (the default panel makes room for the grip). DefaultTrackControls fills the
 //   slot: an element rendered BESIDE it in the flow is outside the visible slot, so a

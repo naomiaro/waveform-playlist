@@ -22,6 +22,20 @@ export function useFocusKeptThroughDrag(
   isDragSource: boolean
 ): void {
   const giveBackRef = useRef<(() => void) | null>(null);
+  const isGoneRef = useRef(false);
+
+  // Gone, or hidden by React: the drag ends with it, and the focus stays where it
+  // is when the element is shown again. In StrictMode's re-run it is back at once.
+  useEffect(() => {
+    isGoneRef.current = false;
+    return () => {
+      isGoneRef.current = true;
+      queueMicrotask(() => {
+        if (isGoneRef.current) giveBackRef.current = null;
+      });
+    };
+  }, []);
+
   useEffect(() => {
     if (!isDragSource) {
       giveBackRef.current?.();

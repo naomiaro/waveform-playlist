@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { use, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/react';
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
 import { Feedback } from '@dnd-kit/dom';
@@ -6,7 +6,6 @@ import { getFrameTransform } from '@dnd-kit/dom/utilities';
 import { trackDropIndex } from '@waveform-playlist/core';
 import type { TrackId } from '@waveform-playlist/core';
 import type { TrackReorderData } from '../utils/clipDragData';
-import { warnOnce } from '../components/partWarnings';
 import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
 import { useProviderGatedDragRefs } from '../ui/index';
 import { useFocusKeptThroughDrag } from '../ui/hooks/useFocusKeptThroughDrag';
@@ -50,8 +49,7 @@ function dropIndexOf(
  * draggable item in the ambient `DragDropProvider` (`ClipInteractionProvider`),
  * dragged by the element `handleRef` is attached to (#687; it replaces
  * `SortableTrackControls`). `<TrackReorderGrip />` is this hook with the
- * built-in grip; call it yourself for a grip of your own. Once per panel: two
- * calls for one track register the same draggable id twice.
+ * built-in grip; call it yourself for a grip of your own.
  *
  * The item that moves is the slot `<WaveformTrackControls>` draws around the
  * panel (the keyed element React reorders, #796), not an element of the
@@ -73,7 +71,9 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     [id, wiring]
   );
   const data: TrackReorderData = { kind: 'track-reorder', trackId: id, dropIndex };
-  const dragId = `track-reorder-${id}`;
+  // One per handle: views under one provider each have a handle of the track, and
+  // dnd-kit listens to the last draggable of an id only.
+  const dragId = `track-reorder-${id}-${useId()}`;
   const draggable = useDraggable({
     id: dragId,
     data,
@@ -100,29 +100,6 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     ref(wiring.elementRef.current);
     return () => ref(null);
   }, [ref, wiring]);
-
-  // One handle per panel: a second one registers the same draggable id again.
-  useEffect(() => {
-    if (!wiring) return undefined;
-    const { handleCount } = wiring;
-    handleCount.current += 1;
-    if (handleCount.current > 1) {
-      try {
-        if (process.env.NODE_ENV !== 'production') {
-          warnOnce(
-            'A track control panel has more than one reorder handle (<TrackReorderGrip /> or ' +
-              'useTrackReorderHandle()): each registers the track as the same draggable item. ' +
-              'Render one per panel.'
-          );
-        }
-      } catch {
-        // No `process` (no bundler): a production page.
-      }
-    }
-    return () => {
-      handleCount.current -= 1;
-    };
-  }, [wiring]);
 
   // The slot draws itself lifted (opaque, with a shadow) while it is dragged.
   useEffect(() => {

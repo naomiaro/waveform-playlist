@@ -7,15 +7,22 @@ const cancelDrag = (manager: DragManager) => {
   if (!manager.dragOperation.status.idle) manager.actions.stop({ canceled: true });
 };
 
+/** The renderers that stand in for a provider's own while a drag is cancelled. */
+const standIns = new WeakSet<DragManager['renderer']>();
+
 /**
  * Cancels the drag without waiting for React: dnd-kit ends one after the next render of
  * its provider, which has none while React hides it (`Activity`). The drag, and
  * the grabbing cursor over the page, would last until it is shown again.
+ * More than one part of the page can ask in one commit; the first one's stop holds.
  */
 export function cancelDragWithoutRender(manager: DragManager): void {
   const { renderer } = manager;
+  if (standIns.has(renderer)) return;
   const drawn = Promise.resolve();
-  manager.renderer = { rendering: drawn };
+  const standIn = { rendering: drawn };
+  standIns.add(standIn);
+  manager.renderer = standIn;
   cancelDrag(manager);
   // dnd-kit asks twice: now, and in its callback, which was added before this one.
   void drawn.then(() => {

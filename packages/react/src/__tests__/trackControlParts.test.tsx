@@ -45,6 +45,7 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import { publicApi as api } from './helpers/publicApi';
+import { reorderSources } from './helpers/reorderSources';
 import { ClipInteractionOptions, WaveformTracks } from '../index';
 import {
   WaveformRoot,
@@ -1257,36 +1258,13 @@ describe('<TrackReorderGrip />', () => {
   it("registers the track's slot as the item and the grip as its handle", async () => {
     const manager = mountWithManager([A, B]);
     await ready();
-    const source = manager.registry.draggables.get('track-reorder-b')!;
+    const source = reorderSources(manager, 'b')[0];
     expect(source).toBeDefined();
     expect(source.element).toBe(slotOf('b').parentElement);
     expect(source.element!.parentElement).toBe(slotOf('a').parentElement!.parentElement);
     expect(source.handle).toBe(
       within(slotOf('b')).getByRole('button', { name: /^Drag to reorder track / })
     );
-  });
-
-  it('a second handle in one panel warns once, and one handle does not', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const about = () =>
-      warn.mock.calls.filter((call) => String(call[0]).includes('more than one reorder handle'));
-    mount({ tracks: [A, B], controls: WITH_GRIP });
-    await ready();
-    expect(about()).toHaveLength(0);
-    await act(async () => cleanup());
-    mount({
-      tracks: [A, B],
-      controls: (
-        <WaveformTrackControls>
-          <DefaultTrackControls />
-          <TrackReorderGrip />
-          <TrackReorderGrip />
-        </WaveformTrackControls>
-      ),
-    });
-    await ready();
-    // Two tracks, one message.
-    expect(about()).toHaveLength(1);
   });
 
   it('the move buttons work while the track loads (A6)', async () => {

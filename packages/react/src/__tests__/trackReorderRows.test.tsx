@@ -19,6 +19,7 @@ import { useEditorControls, useTimeline } from '../contexts/providerContexts';
 import type { TrackReorderData } from '../utils/clipDragData';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
+import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c', 'd'];
 let controls: ReturnType<typeof useEditorControls>;
@@ -54,7 +55,7 @@ async function mount() {
   );
   const { rerender } = render(view());
   await waitFor(() => expect(isReady).toBe(true));
-  const sourceOf = (id: string) => manager.registry.draggables.get(`track-reorder-${id}`)!;
+  const sourceOf = (id: string) => reorderSources(manager, id)[0];
   await waitFor(() => expect(sourceOf('a')?.element).toBeTruthy());
   const slotOf = (id: string) => sourceOf(id).element as HTMLElement;
   const column = slotOf('a').parentElement!;

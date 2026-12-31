@@ -1392,7 +1392,6 @@ function MyGrip() {
 
 - The element that moves is the slot `<WaveformTrackControls>` draws around the panel, not an element of yours. The part draws it lifted (opaque, with a shadow) while it is dragged.
 - The drag is vertical only and skips clip collision and snapping. The track takes the place of the furthest row whose middle the pointer has reached.
-- Call it once per panel: two calls for one track register the same item twice. So not together with `<TrackReorderGrip />`.
 - `<MyGrip />` above is written beside the default panel, where it is outside the visible slot unless it positions itself (`position: absolute`); or put it inside your own panel.
 - For move buttons, `useTrack()` has `moveUp`, `moveDown`, `isFirst` and `isLast`.
 

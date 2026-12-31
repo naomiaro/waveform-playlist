@@ -237,7 +237,6 @@ function TrackControlsSlotImpl({
         else if (columnFocus.draggedTrackId === trackId) columnFocus.draggedTrackId = null;
         setDragSource(isSource);
       },
-      handleCount: { current: 0 },
       measureRows,
       previewDrop,
     }),
