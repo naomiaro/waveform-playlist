@@ -89,11 +89,11 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
     expect(source.data).toMatchObject({ kind: 'track-reorder', trackId: 't1' });
   });
 
-  it('tells the slot that it is not being dragged, and again when it goes', () => {
+  // The slot can have another handle, which is the one that is held.
+  it('says nothing to the slot while it is not the one that is held', () => {
     dragSource.length = 0;
     mountHandle();
-    expect(dragSource).toEqual([false]);
     cleanup();
-    expect(dragSource).toEqual([false, false]);
+    expect(dragSource).toEqual([]);
   });
 });

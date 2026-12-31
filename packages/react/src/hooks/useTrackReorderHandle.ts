@@ -101,10 +101,11 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     return () => ref(null);
   }, [ref, wiring]);
 
-  // The slot draws itself lifted (opaque, with a shadow) while it is dragged.
+  // The slot draws itself lifted (opaque, with a shadow) while it is dragged. Only
+  // the held handle says so: the slot can have others, which come and go.
   useEffect(() => {
-    if (!wiring) return undefined;
-    wiring.setDragSource(isDragSource);
+    if (!wiring || !isDragSource) return undefined;
+    wiring.setDragSource(true);
     return () => wiring.setDragSource(false);
   }, [isDragSource, wiring]);
 

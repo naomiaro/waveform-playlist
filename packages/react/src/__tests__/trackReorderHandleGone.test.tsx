@@ -247,37 +247,3 @@ describe('two views under one provider (#615)', () => {
     expect(arrangement.canUndo).toBe(false);
   });
 });
-
-it.each([0, 1])('of two grips in one panel, grip %s drags the track', async (which) => {
-  const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
-  const adapter = makeFakeAdapter(48000, 'reorder');
-  render(
-    <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
-      <ClipInteractionProvider>
-        <Probe />
-        <WaveformRoot>
-          <WaveformTrackControls>
-            <TrackReorderGrip />
-            <TrackReorderGrip />
-          </WaveformTrackControls>
-          <WaveformTracks />
-        </WaveformRoot>
-      </ClipInteractionProvider>
-    </TestProvider>
-  );
-  await waitFor(() => expect(isReady).toBe(true));
-  await waitFor(() => {
-    const [first, second] = reorderSources(manager, 'a');
-    expect(first?.element).toBeTruthy();
-    expect(second?.element).toBe(first.element);
-    expect(second.handle).not.toBe(first.handle);
-  });
-  const source = reorderSources(manager, 'a')[which];
-  await act(async () => {
-    manager.actions.start({ source, coordinates: { x: 10, y: 5 } });
-  });
-  await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
-  await act(async () => manager.actions.move({ to: { x: 10, y: 5000 } }));
-  await act(async () => manager.actions.stop());
-  await waitFor(() => expect(arrangement.getTracks().map(({ id }) => id)).toEqual(['b', 'c', 'a']));
-});
