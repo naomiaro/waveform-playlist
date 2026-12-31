@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
  * the audio, so the cache entries of an id describe the audio that was
  * registered when they were computed. Registering different audio under the id
  * must make the next `compute-fft` with the same parameters compute the new
- * audio, also when a computation of the old audio is still running.
+ * audio, also when a computation of the old audio is still running. That one,
+ * and one whose generation is aborted, stops at its next yield (#1031).
  *
  * Drives the real worker module as `worker-render-mapping.test.ts` does.
  */
@@ -222,7 +223,9 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
       expect(renderBrightestRed(clipId, fresh.cacheKey!, LONG_DURATION)).toBe(0);
     }
   );
+});
 
+describe('spectrogram worker — a computation nobody waits for any more (#1031)', () => {
   // 600,000 samples at fftSize 256 / hop 64 is 9,372 frames: 4 yields per
   // channel (at frames 2000, 4000, 6000, 8000) if run to completion.
   const MULTI_YIELD_DURATION = 600_000;
@@ -235,19 +238,19 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
     supersede: (clipId: string) => void;
   }>([
     {
-      name: 'single-channel replaced mid-computation',
+      name: 'single-channel replaced',
       channels: 1,
       mono: false,
       supersede: (clipId) => register(clipId, new Float32Array(MULTI_YIELD_DURATION)),
     },
     {
-      name: 'single-channel unregistered mid-computation',
+      name: 'single-channel unregistered',
       channels: 1,
       mono: false,
       supersede: (clipId) => unregister(clipId),
     },
     {
-      name: 'stereo mono-mix replaced mid-computation',
+      name: 'stereo mono-mix replaced',
       channels: 2,
       mono: true,
       supersede: (clipId) =>
@@ -257,7 +260,7 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
         ]),
     },
     {
-      name: 'stereo pool channelFilter replaced mid-computation',
+      name: 'stereo pool channelFilter replaced',
       channels: 2,
       mono: false,
       channelFilter: 0,
@@ -268,15 +271,21 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
         ]),
     },
     {
-      name: 'stereo multi-channel unregistered mid-computation',
+      name: 'stereo multi-channel unregistered',
       channels: 2,
       mono: false,
       supersede: (clipId) => unregister(clipId),
     },
     {
-      name: 'generation aborted mid-computation',
+      name: 'single-channel generation aborted',
       channels: 1,
       mono: false,
+      supersede: () => abortGeneration(),
+    },
+    {
+      name: 'stereo mono-mix generation aborted',
+      channels: 2,
+      mono: true,
       supersede: () => abortGeneration(),
     },
   ])(
