@@ -33,7 +33,7 @@ const fake = vi.hoisted(() => ({
   }>,
 }));
 
-/** Answers compute-fft and render-chunks the way the worker does. */
+/** Answers compute-fft, render-chunks and read-channel the way the worker does. */
 class RecordingWorker {
   private readonly record: WorkerRecord = { messages: [], terminated: false };
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -52,7 +52,14 @@ class RecordingWorker {
         ? { id: message.id, type: 'cache-key', cacheKey: `k${message.id}` }
         : message.type === 'render-chunks'
           ? { id: message.id, type: 'done' }
-          : null;
+          : message.type === 'read-channel'
+            ? {
+                id: message.id,
+                type: 'channel-audio',
+                channelData: new Float32Array(1),
+                sampleRate: 48000,
+              }
+            : null;
     if (reply) queueMicrotask(() => this.onmessage?.({ data: reply } as MessageEvent));
   }
 

@@ -7,6 +7,7 @@
  * 3. `compute-fft` — FFT with LRU caching, returns cache key (no rendering)
  * 4. `render-chunks` — render specific chunks from cached FFT data
  * 5. `abort-generation` — cancel stale FFT computations cooperatively
+ * 6. `read-channel` — hand back a copy of one channel of registered audio (for the pool's other workers)
  */
 
 import type {
@@ -233,6 +234,14 @@ interface UnregisterAudioDataMessage {
   clipId: string;
 }
 
+/** Asks for a copy of one channel of registered audio (the pool, for another worker). */
+interface ReadChannelRequest {
+  type: 'read-channel';
+  id: string;
+  clipId: string;
+  channelIndex: number;
+}
+
 interface AbortGenerationMessage {
   type: 'abort-generation';
   generation: number;
@@ -284,6 +293,7 @@ type WorkerMessage =
   | RenderChunksRequest
   | RegisterAudioDataMessage
   | UnregisterAudioDataMessage
+  | ReadChannelRequest
   | AbortGenerationMessage;
 
 type ComputeResponse =
@@ -291,6 +301,7 @@ type ComputeResponse =
   | { id: string; type: 'done' }
   | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
+  | { id: string; type: 'channel-audio'; channelData: Float32Array; sampleRate: number }
   | { id: string; type: 'error'; error: string };
 
 // --- Generation tracking ---
@@ -643,6 +654,31 @@ function renderSpectrogramToCanvas(specData: SpectrogramData, job: RenderJob): v
   }
 }
 
+// --- read-channel handler ---
+
+function handleReadChannel({ id, clipId, channelIndex }: ReadChannelRequest): void {
+  const worker = self as unknown as Worker;
+  try {
+    const registered = audioDataRegistry.get(clipId);
+    const channel = registered?.channelDataArrays[channelIndex];
+    if (!registered || !channel) {
+      throw new Error('no audio registered for channel ' + channelIndex + ' of "' + clipId + '"');
+    }
+    const channelData = channel.slice();
+    const response: ComputeResponse = {
+      id,
+      type: 'channel-audio',
+      channelData,
+      sampleRate: registered.sampleRate,
+    };
+    worker.postMessage(response, [channelData.buffer]);
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    const response: ComputeResponse = { id, type: 'error', error };
+    worker.postMessage(response);
+  }
+}
+
 // --- Async compute-fft handler ---
 
 async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
@@ -861,6 +897,11 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
           (err instanceof Error ? err.message : String(err))
       );
     }
+    return;
+  }
+
+  if (msg.type === 'read-channel') {
+    handleReadChannel(msg);
     return;
   }
 
