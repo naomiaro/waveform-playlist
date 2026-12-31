@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+//
+// A clip's drag lets go of undo and of its preview however it ends, with real
+// dnd-kit drags: also one that an app's listener cancels as it starts, and one
+// whose `dragend` never comes because an app's monitor throws. Under
+// `ClipInteractionProvider` and under an app's own provider with
+// `useClipDragHandlers`. A track's drag: trackReorderOwnProvider.test.tsx.
+import './jsdom-polyfills'; // must be first
+import React, { useState } from 'react';
+import { act, cleanup, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DragDropProvider, useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
+import { beatsAxis } from '@waveform-playlist/core';
+import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
+import { TrackReorderGrip } from '../components/TrackControlPieces';
+import { WaveformTrackControls } from '../components/TrackControlsColumn';
+import { WaveformClipHeaders, WaveformTracks } from '../components/TrackRows';
+import { WaveformRoot } from '../components/WaveformRoot';
+import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
+import {
+  useEditorControls,
+  useSelectedClipId,
+  useTimeline,
+  useTrimPreviewOptional,
+} from '../contexts/providerContexts';
+import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
+import { renderWithArrangement } from './helpers/arrangementProvider';
+import { clip, track } from './helpers/engineHarness';
+import { reorderSources } from './helpers/reorderSources';
+
+type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
+type Handlers = ReturnType<typeof useClipDragHandlers>;
+type Boundary = 'left' | 'right';
+let manager: Manager;
+let editor: ReturnType<typeof useEditorControls>;
+let trimPreview: ReturnType<typeof useTrimPreviewOptional>;
+let isReady = false;
+let selected: string | null;
+
+const Probe: React.FC = () => {
+  manager = useDragDropManager()!;
+  editor = useEditorControls();
+  trimPreview = useTrimPreviewOptional();
+  isReady = useTimeline().isReady;
+  selected = useSelectedClipId().selectedClipId;
+  return null;
+};
+const shown = () => trimPreview!.source.getSnapshot();
+
+type Wrapper = React.FC<React.PropsWithChildren>;
+/** `wire`: how the app hands the handlers on. */
+const ownProvider =
+  (wire: (handlers: Handlers) => Partial<Handlers>): Wrapper =>
+  ({ children }) => (
+    <ClipInteractionOptions enabled>
+      <DragDropProvider {...wire(useClipDragHandlers())}>{children}</DragDropProvider>
+    </ClipInteractionOptions>
+  );
+const eventOnly = (handlers: Handlers): Handlers => ({
+  onDragStart: (event) => handlers.onDragStart(event),
+  onDragMove: (event) => handlers.onDragMove(event),
+  onDragEnd: (event) => handlers.onDragEnd(event),
+});
+const PROVIDERS: [string, Wrapper][] = [
+  ['ClipInteractionProvider', ClipInteractionProvider as Wrapper],
+  ["an app's own provider", ownProvider((handlers) => handlers)],
+  ["an app's own provider that hands on the event alone", ownProvider(eventOnly)],
+];
+
+type MonitorHandlers = Parameters<typeof useDragDropMonitor>[0];
+/** Mounted before the view and inside the provider: it hears every event before the handlers do. */
+const Monitor: React.FC<{ of: MonitorHandlers }> = ({ of }) => {
+  const [handlers] = useState(() => of);
+  useDragDropMonitor(handlers);
+  return null;
+};
+
+async function mount(
+  Provider: Wrapper,
+  monitor: MonitorHandlers = {},
+  options: Parameters<typeof renderWithArrangement>[1] = {}
+) {
+  const view = renderWithArrangement(
+    [track('A', [clip('a1', 1, 2), clip('a2', 6, 2)]), track('B', [clip('b1', 1, 2)])],
+    {
+      ...options,
+      children: (
+        <Provider>
+          <Monitor of={monitor} />
+          <Probe />
+          <WaveformRoot>
+            <WaveformTrackControls>
+              <TrackReorderGrip />
+            </WaveformTrackControls>
+            <WaveformTracks>
+              <WaveformClipHeaders />
+            </WaveformTracks>
+          </WaveformRoot>
+        </Provider>
+      ),
+    }
+  );
+  await waitFor(() => expect(isReady).toBe(true));
+  const { arrangement } = view;
+  // One step, which undo has to be able to take back afterwards.
+  act(() => void arrangement.moveClip('b1', 1));
+  return Object.assign(view, {
+    times: () =>
+      arrangement
+        .getTracks()
+        .map(({ id, clips }) => [id, ...clips.map((c) => [c.id, c.start, c.duration])]),
+    calls: {
+      move: vi.spyOn(arrangement, 'moveClip'),
+      trim: vi.spyOn(arrangement, 'trimClip'),
+      reorder: vi.spyOn(arrangement, 'reorderTrack'),
+    },
+  });
+}
+type View = Awaited<ReturnType<typeof mount>>;
+
+const clipSource = (clipId: string, boundary?: Boundary) =>
+  [...manager.registry.draggables].find(({ data }) => {
+    const of = data as { clipId?: string; boundary?: Boundary };
+    return of.clipId === clipId && of.boundary === boundary;
+  });
+type Source = ReturnType<typeof clipSource>;
+
+async function press(find: () => Source) {
+  await waitFor(() => expect(find()?.element).toBeTruthy());
+  await act(async () => {
+    manager.actions.start({ source: find()!, coordinates: { x: 10, y: 5 } });
+  });
+}
+async function lift(find: () => Source) {
+  await press(find);
+  await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
+}
+const moveTo = (x: number, y = 5) => act(async () => manager.actions.move({ to: { x, y } }));
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+/** Undo acts, on the one step there is. */
+function expectUndoWorks({ arrangement }: View) {
+  expect(arrangement.canUndo).toBe(true);
+  act(() => editor.undo());
+  expect(arrangement.canUndo).toBe(false);
+}
+
+const page = document as unknown as Record<string, unknown>;
+const elements = Element.prototype as unknown as Record<string, unknown>;
+beforeEach(() => {
+  isReady = false;
+  selected = null;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  // What dnd-kit's drag asks for and jsdom lacks.
+  window.matchMedia ??= (() => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  page.getAnimations ??= () => [];
+  page.elementFromPoint ??= () => null;
+  elements.getAnimations ??= () => [];
+});
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+});
+
+const KINDS: [string, Boundary | undefined][] = [
+  ['a move', undefined],
+  ['a trim of the start', 'left'],
+  ['a trim of the end', 'right'],
+];
+
+describe.each(PROVIDERS)('under %s', (_where, Provider) => {
+  describe.each(KINDS)('%s', (_kind, boundary) => {
+    it('undo does nothing during it, and works after it', async () => {
+      const view = await mount(Provider);
+      await lift(() => clipSource('a1', boundary));
+      act(() => editor.undo());
+      expect(view.arrangement.canRedo).toBe(false);
+      await act(async () => manager.actions.stop({ canceled: true }));
+      expectUndoWorks(view);
+    });
+
+    it('cancelled by a listener as it starts: nothing of it is left', async () => {
+      let refuses = true;
+      const view = await mount(Provider, {
+        onDragStart: (_event, held) => {
+          if (refuses) held.actions.stop({ canceled: true });
+        },
+      });
+      const before = view.times();
+      await press(() => clipSource('a1', boundary));
+      await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+      expect(shown()).toBeNull();
+      expect(selected).toBeNull();
+      expect(view.times()).toEqual(before);
+      expectUndoWorks(view);
+
+      // The next ones change what they hold, and nothing else.
+      refuses = false;
+      const { move, trim, reorder } = view.calls;
+      const drop = async () => {
+        await act(async () => manager.actions.stop());
+        await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+      };
+      await lift(() => clipSource('a2'));
+      await moveTo(60);
+      await drop();
+      expect(move.mock.calls.map(([id]) => id)).toEqual(['a2']);
+      await lift(() => clipSource('b1', 'right'));
+      await moveTo(-10);
+      expect(shown()).toMatchObject({ clipId: 'b1' });
+      await drop();
+      expect(trim.mock.calls.map(([id, edge]) => [id, edge])).toEqual([['b1', 'right']]);
+      await lift(() => reorderSources(manager, 'A')[0]);
+      await moveTo(10, 5000);
+      await drop();
+      expect(reorder.mock.calls).toEqual([['A', 1]]);
+      expect(move).toHaveBeenCalledTimes(1);
+      expect(trim).toHaveBeenCalledTimes(1);
+      expect(shown()).toBeNull();
+    });
+
+    // dnd-kit never ends its own operation then: no other drag starts under that
+    // provider. The editor goes on.
+    it('its end lost to a monitor that throws: cancelled, and undo works', async () => {
+      const view = await mount(Provider, {
+        onDragEnd: () => {
+          throw new Error("the app's");
+        },
+      });
+      const before = view.times();
+      await lift(() => clipSource('a1', boundary));
+      await moveTo(30);
+      if (boundary) expect(shown()).toMatchObject({ clipId: 'a1' });
+      expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+      await settle();
+      expect(shown()).toBeNull();
+      expect(view.times()).toEqual(before);
+      // A change that would draw the preview of an open drag anew.
+      act(() => view.arrangement.setTrackVolume('B', 0.5));
+      expect(shown()).toBeNull();
+      expect(view.calls.move).not.toHaveBeenCalled();
+      expect(view.calls.trim).not.toHaveBeenCalled();
+      expectUndoWorks(view);
+    });
+  });
+
+  // Its preview is published two microtasks after the pointer's move.
+  it('a move that is previewed, let go right after the pointer moved', async () => {
+    const view = await mount(
+      Provider,
+      {
+        onDragEnd: () => {
+          throw new Error("the app's");
+        },
+      },
+      { timelineAxis: beatsAxis }
+    );
+    await lift(() => clipSource('a1'));
+    await moveTo(30);
+    expect(shown()).toMatchObject({ clipId: 'a1' });
+    expect(() =>
+      act(() => {
+        manager.actions.move({ to: { x: 40, y: 5 } });
+        manager.actions.stop();
+      })
+    ).toThrow("the app's");
+    await settle();
+    expect(shown()).toBeNull();
+    act(() => view.arrangement.setTrackVolume('B', 0.5));
+    expect(shown()).toBeNull();
+    expectUndoWorks(view);
+  });
+});
+
+describe("an app's onDragEnd that does not call the handler", () => {
+  it.each(KINDS)('%s: no preview is left, and undo works', async (_kind, boundary) => {
+    const view = await mount(ownProvider((handlers) => ({ ...handlers, onDragEnd: () => {} })));
+    await lift(() => clipSource('a1', boundary));
+    await moveTo(30);
+    await act(async () => manager.actions.stop());
+    expect(shown()).toBeNull();
+    expectUndoWorks(view);
+  });
+
+  it.each(KINDS)('%s: one that calls it later still commits', async (_kind, boundary) => {
+    let late = () => {};
+    const view = await mount(
+      ownProvider((handlers) => ({
+        ...handlers,
+        onDragEnd: (event) => {
+          late = () => handlers.onDragEnd(event);
+        },
+      }))
+    );
+    await lift(() => clipSource('a1', boundary));
+    await moveTo(30);
+    await act(async () => manager.actions.stop());
+    const { move, trim } = view.calls;
+    expect(move).not.toHaveBeenCalled();
+    act(() => late());
+    expect((boundary ? trim : move).mock.calls.map(([id]) => id)).toEqual(['a1']);
+    expect(view.arrangement.getTracks()[0].clips[0]).not.toMatchObject({ start: 1, duration: 2 });
+    expect(shown()).toBeNull();
+  });
+});

@@ -9,7 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup } from '@testing-library/react';
 import React from 'react';
 import { Feedback } from '@dnd-kit/dom';
-import { DragDropProvider, useDragDropManager, useDraggable } from '@dnd-kit/react';
+import {
+  DragDropProvider,
+  useDragDropManager,
+  useDragDropMonitor,
+  useDraggable,
+} from '@dnd-kit/react';
 import type { AnnotationData } from '@waveform-playlist/core';
 import {
   AnnotationIntegrationContext,
@@ -36,6 +41,9 @@ let manager: Manager;
 let controls: ReturnType<typeof usePlaybackControls>;
 let selected: string | null;
 
+/** An app's monitor inside the provider: it hears every event before the drag's handlers do. */
+let monitor: Parameters<typeof useDragDropMonitor>[0] = {};
+
 const NO_FEEDBACK = [Feedback.configure({ feedback: 'none' })];
 
 /** A box with the handle of its end. */
@@ -43,6 +51,7 @@ const Box: React.FC<
   Pick<AnnotationBoxIntegrationProps, 'annotationId' | 'editable' | 'tabIndex'>
 > = (props) => {
   manager = useDragDropManager()!;
+  useDragDropMonitor(monitor);
   const { ref } = useDraggable({
     id: `end-${props.annotationId}`,
     data: { annotationId: props.annotationId, edge: 'end' },
@@ -126,6 +135,7 @@ const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve
 
 const page = document as unknown as Record<string, unknown>;
 beforeEach(() => {
+  monitor = {};
   page.elementFromPoint ??= () => null;
   page.getAnimations ??= () => [];
   document.body.setPointerCapture ??= () => {};
@@ -275,6 +285,57 @@ describe.each([
     expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
   });
 
+  /** Escape is left alone: no edge is held any more. */
+  const expectNothingHeld = () => {
+    const late = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void document.body.dispatchEvent(late));
+    expect(late.defaultPrevented).toBe(false);
+  };
+
+  it('cancelled by a listener as it starts: nothing of it is left', async () => {
+    let refuses = true;
+    monitor = {
+      onDragStart: (_event, held) => {
+        if (refuses) held.actions.stop({ canceled: true });
+      },
+    };
+    const { store, preview } = await mount();
+    await press();
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    await release();
+    expect(isDragging()).toBe(false);
+    expect(preview()).toBeNull();
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    expectNothingHeld();
+
+    // The next one moves its own edge.
+    refuses = false;
+    await pointer('pointerdown', 100, 1, handle('b'));
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', 150, 1, document);
+    await release();
+    expect(ends(store.getAnnotations())).toEqual([
+      [1, 2],
+      [2, 3.5],
+    ]);
+  });
+
+  // As a cancel, also for a drag whose moves are in the store.
+  it('its end lost to a monitor that throws: what it moved goes back', async () => {
+    monitor = {
+      onDragEnd: () => {
+        throw new Error("the app's");
+      },
+    };
+    const { store, preview } = await hold();
+    expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+    await settle();
+    expect(preview()).toBeNull();
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+    expectNothingHeld();
+  });
+
   it('a second press after a cancelled one drags again', async () => {
     const { store } = await hold();
     escape(document.body);
@@ -358,4 +419,36 @@ describe.each([
     await pointer('pointerup', 150, 0, document);
     expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
   });
+});
+
+it("an app's own provider that calls onDragEnd later keeps what was moved", async () => {
+  let late = () => {};
+  const Late: React.FC = () => {
+    const { annotationStore, annotationPreview } = usePlaybackControls();
+    const handlers = useAnnotationDragHandlers({
+      store: annotationStore,
+      preview: annotationPreview,
+      axis: evenTime(useZoom().samplesPerPixel),
+      duration: Infinity,
+      linkEndpoints: true,
+    });
+    return (
+      <DragDropProvider
+        sensors={useDragSensors()}
+        {...handlers}
+        onDragEnd={(event) => {
+          late = () => handlers.onDragEnd(event);
+        }}
+      >
+        <Box annotationId="a" editable tabIndex={0} />
+      </DragDropProvider>
+    );
+  };
+  const { store } = await mountDragBench({ list: LIST, children: <Late /> });
+  await pointer('pointerdown', 100, 1, handle('a'));
+  await pointer('pointermove', 120, 1, document);
+  await pointer('pointermove', 150, 1, document);
+  await pointer('pointerup', 150, 0, document);
+  act(() => late());
+  expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
 });
