@@ -19,7 +19,7 @@ import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
 import { trackOfDragData, type TrackReorderData } from '../utils/clipDragData';
-import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
+import { dragPlugins } from '../utils/dragPlugins';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import {
   ClipInteractionOptions,
@@ -180,7 +180,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     >
       <DragDropProvider
         sensors={sensors}
-        plugins={withoutAccessibilityPlugin}
+        plugins={dragPlugins}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
         onDragEnd={handleDragEnd}
