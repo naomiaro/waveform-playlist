@@ -452,7 +452,7 @@ interface AudioClip {
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
   │   ├── hold.ts                       # createHold(): a counter of what is in progress; the drag guard's, and the scroll hold of both providers (internal ScrollHoldContext)
   │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
-  │   ├── dragOver.ts                   # when the drag of a clip, an annotation's edge or a track is over, whatever the app's own listeners do
+  │   ├── dragOver.ts                   # when the drag of a clip, an annotation's edge or a track is over, whatever the app's own listeners do, and which drag a late `onDragEnd` is of
   │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels the drag of a clip it changed (#848), and so does a zoom
   │   ├── DestroyAfterCommit.tsx        # inside ClipInteractionProvider's and the annotation boxes' DragDropProvider: one that leaves the page during a drag ends it after React's commit
   │   ├── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden

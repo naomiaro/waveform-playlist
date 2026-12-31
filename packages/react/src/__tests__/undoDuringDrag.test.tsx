@@ -115,6 +115,17 @@ describe('undo during a drag (#848)', () => {
     expect(startOf()).toBe(0);
   });
 
+  it('one event object may be used for more than one drag', async () => {
+    await mountWithOneStep();
+    const event = { canceled: true, operation: { source: CLIP_SOURCE } };
+    for (let i = 0; i < 2; i++) {
+      dispatch('onDragStart', event);
+      dispatch('onDragEnd', event);
+    }
+    act(() => editor.undo());
+    expect(startOf()).toBe(0);
+  });
+
   // One owner per drag: the held handle does that, under any provider
   // (trackReorderOwnProvider.test.tsx).
   it("the provider's handlers do nothing for the drag of a track", async () => {

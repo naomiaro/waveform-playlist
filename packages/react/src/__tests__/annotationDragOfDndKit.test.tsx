@@ -488,6 +488,19 @@ describe("an app's onDragEnd that calls the handler later, or not at all", () =>
     expect(warn).toHaveBeenCalledWith(LATE_WARNING);
   });
 
+  it('handled at once: a later call for it stores nothing, and says so', async () => {
+    const { late, now, store, warn } = await mountLate();
+    await hold('a');
+    manager.monitor.addEventListener('dragend', () => late[0]());
+    await pointer('pointerup', 150, 0, document);
+    expect(now()).toEqual(MOVED);
+    expect(warn).not.toHaveBeenCalled();
+    act(() => store.set(LIST));
+    act(() => late[0]());
+    expect(now()).toEqual(ends(LIST));
+    expect(warn).toHaveBeenCalledWith(LATE_WARNING);
+  });
+
   it('at another zoom, the same time', async () => {
     const { late, now, editor } = await mountLate();
     await drag('a');
@@ -551,9 +564,12 @@ describe("an app's onDragEnd that calls the handler later, or not at all", () =>
 
   // The moves are in the app's list already: only a cancel takes them back.
   it('without a preview: a release leaves what is stored, a cancel puts it back', async () => {
-    const { now } = await mountLate(false);
+    const { now, late, warn } = await mountLate(false);
     await drag('a');
     expect(now()).toEqual(MOVED);
+    act(() => late[0]());
+    expect(now()).toEqual(MOVED);
+    expect(warn).not.toHaveBeenCalled();
     await hold('b');
     await act(async () => manager.actions.stop({ canceled: true }));
     expect(now()).toEqual(MOVED);

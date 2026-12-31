@@ -185,6 +185,8 @@ function storeMove(
  * back every annotation it moved; so does every other end but a release: the app
  * removes the dragged annotation or gives it other times (those stay), the store
  * changes, the component unmounts.
+ * `onDragEnd` may be called later with the same event, until the next drag is released.
+ * Not called, a drag with a `preview` stores nothing; without one its moves are stored.
  * The edge snaps with the view's `snap` (`ClipInteractionOptions`,
  * `ClipInteractionProvider`) above the caller, as in the built-in boxes.
  *

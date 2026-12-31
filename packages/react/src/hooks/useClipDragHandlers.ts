@@ -172,6 +172,9 @@ function proposedTrimDelta({
  * hand on both of its arguments: without the second one the preview is one
  * pointer move behind (the release is not).
  *
+ * `onDragEnd` may be called later than dnd-kit does, with the same event: it commits
+ * that release, once, until the next drag is released. Not called, the clip stays as it was.
+ *
  * The returned handlers read the tracks from the arrangement when they run,
  * so they keep their identity and are safe to pass straight to
  * `DragDropProvider`.

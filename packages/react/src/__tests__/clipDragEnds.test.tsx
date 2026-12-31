@@ -22,10 +22,11 @@ import {
   useSelectedClipId,
   useTimeline,
   useTrimPreviewOptional,
+  useZoom,
 } from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { renderWithArrangement } from './helpers/arrangementProvider';
-import { clip, track } from './helpers/engineHarness';
+import { clip, RATE, track } from './helpers/engineHarness';
 import { reorderSources } from './helpers/reorderSources';
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
@@ -35,6 +36,7 @@ let manager: Manager;
 let editor: ReturnType<typeof useEditorControls>;
 let trimPreview: ReturnType<typeof useTrimPreviewOptional>;
 let isReady = false;
+let samplesPerPixel: number;
 let selected: string | null;
 
 const Probe: React.FC = () => {
@@ -42,6 +44,7 @@ const Probe: React.FC = () => {
   editor = useEditorControls();
   trimPreview = useTrimPreviewOptional();
   isReady = useTimeline().isReady;
+  samplesPerPixel = useZoom().samplesPerPixel;
   selected = useSelectedClipId().selectedClipId;
   return null;
 };
@@ -327,6 +330,7 @@ describe("an app's onDragEnd that does not call the handler", () => {
 });
 
 type EndEvent = Parameters<Handlers['onDragEnd']>[0];
+let latest: Handlers;
 /** An app that calls `onDragEnd` when it likes: `late` has one call for each release, in order. */
 async function mountLate(options: Parameters<typeof mount>[2] = {}, Inside = React.Fragment) {
   const late: ((changes?: Partial<EndEvent>) => void)[] = [];
@@ -337,7 +341,6 @@ async function mountLate(options: Parameters<typeof mount>[2] = {}, Inside = Rea
       onDragEnd: (event) => void late.push((changes) => latest.onDragEnd({ ...event, ...changes })),
     };
   });
-  let latest: Handlers;
   const view = await mount(
     ({ children }) => (
       <Provider>
@@ -397,6 +400,50 @@ describe("an app's onDragEnd that calls the handler later", () => {
     act(() => editor.zoomOut());
     act(() => view.late[0]());
     expect(view.times()).toEqual(expected);
+  });
+
+  it('a drag made after another zoom commits by that zoom', async () => {
+    const view = await mountLate();
+    act(() => editor.zoomOut());
+    await dragBy(clipSource, 'b1');
+    act(() => view.late[0]());
+    const [, delta] = view.calls.move.mock.lastCall!;
+    // `holdBy`: 30 px.
+    expect(delta).toBeCloseTo((30 * samplesPerPixel) / RATE, 6);
+  });
+
+  it('a move on even bars is held in seconds, wherever the clip is by then', async () => {
+    const view = await mountLate({ timelineAxis: beatsAxis });
+    act(() =>
+      view.arrangement.setMusicalTime({
+        tempos: [
+          { beat: 0, bpm: 120 },
+          { beat: 16, bpm: 60 },
+        ],
+        meters: [],
+      })
+    );
+    const start = () => view.arrangement.getTracks()[1].clips[0].start!;
+    const from = start();
+    await holdBy(clipSource, 'b1');
+    const released = shown()!.start! - from;
+    expect(released).toBeGreaterThan(0);
+    await act(async () => manager.actions.stop());
+    // To where a beat is twice as long.
+    act(() => void view.arrangement.moveClip('b1', 18));
+    act(() => view.late[0]());
+    expect(start()).toBeCloseTo(from + 18 + released, 6);
+  });
+
+  it('a release that was handled at once lets go of the one held before it', async () => {
+    const view = await mountLate();
+    await dragBy(clipSource, 'a1');
+    await holdBy(clipSource, 'b1');
+    manager.monitor.addEventListener('dragend', (event) => latest.onDragEnd(event));
+    await act(async () => manager.actions.stop());
+    expect(view.calls.move.mock.calls.map(([id]) => id)).toEqual(['b1']);
+    act(() => view.late[0]());
+    expect(view.calls.move).toHaveBeenCalledTimes(1);
   });
 
   it.each(KINDS)('%s: leaves the drag under way alone', async (_kind, boundary) => {

@@ -11,13 +11,13 @@ It is written to be followed mechanically, by a person or by a coding agent: sea
 
 ## From v20 to v21
 
-The breaking changes since v20.0.0, and the changes a page or a test can observe. They are not released yet: they are in the `next` builds (`npm install @dawcore/react@next`). One is breaking: the first entry, for an app that has a `DragDropProvider` of its own. v21 is the number of the release; `@dawcore/react` is 2.0.0 in it.
+The breaking changes since v20.0.0, and the changes a page or a test can observe. They are not released yet: they are in the `next` builds (`npm install @dawcore/react@next`). One is breaking: the first entry, for an app that reorders the tracks, or reads the drag of one, in a drag handler of its own. v21 is the number of the release; `@dawcore/react` is 2.0.0 in it.
 
 ## A reorder grip carries out its own drag, under your own `DragDropProvider` too
 
 **Packages:** `@dawcore/react`.
 
-`<TrackReorderGrip />` and `useTrackReorderHandle()` reorder the tracks themselves, under any `DragDropProvider`. In v20 `ClipInteractionProvider` did it, and an app with a provider of its own did it in its handlers. Under `ClipInteractionProvider` this entry changes nothing.
+`<TrackReorderGrip />` and `useTrackReorderHandle()` reorder the tracks themselves, under any `DragDropProvider`. In v20 `ClipInteractionProvider` did it, and an app with a provider of its own did it in its handlers. Under `ClipInteractionProvider` the grip works as it did, and this entry is for your `useDragDropMonitor` handlers below it: they get [another source](#a-handler-gets-another-source).
 
 | A track dragged by its grip, under a `DragDropProvider` of your own | In v20                                                                                  | Now                                       |
 | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -27,7 +27,9 @@ The breaking changes since v20.0.0, and the changes a page or a test can observe
 | Another order of the tracks during the drag                         | the drag goes on                                                                        | cancels the drag                          |
 | At the drop                                                         | the tracks stay as they were, unless your app reorders them                             | the tracks are reordered, one undo step   |
 
-The grip was a dnd-kit sortable and is a plain draggable now, so your handlers get another source:
+### A handler gets another source
+
+The grip was a dnd-kit sortable and is a plain draggable now. This holds for every handler that hears its drag: those of a `DragDropProvider` of your own, and those of `useDragDropMonitor` under either provider.
 
 | In a handler                      | In v20                                  | Now                                              |
 | --------------------------------- | --------------------------------------- | ------------------------------------------------ |
@@ -37,10 +39,10 @@ The grip was a dnd-kit sortable and is a plain draggable now, so your handlers g
 | `event.operation.source.data`     | `{ kind: 'track-reorder', trackId }`    | the same                                         |
 | `event.operation.target`          | the grip of the track under the pointer | never a grip                                     |
 
-**Find:** a `DragDropProvider` of your own with a grip below it, and handlers that reorder the tracks, whichever way they tell a track from a clip.
+**Find:** a `DragDropProvider` of your own with a grip below it, a `useDragDropMonitor` under either provider, and in both the handlers that reorder the tracks or read the source, whichever way they tell a track from a clip.
 
 ```bash
-grep -rnE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDragPreview|type === ['\"]track['\"]" src
+grep -rnE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDragPreview|type [!=]==? ['\"]track['\"]" src
 ```
 
 **Replace with:** nothing. Delete the reorder from your handlers:
@@ -70,7 +72,7 @@ grep -rnE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDr
 
 What a handler does that is left in place:
 
-- It reads `source.sortable.index`: it throws. In the provider's `onDragEnd` the error is reported and the grip reorders the tracks. In a handler of dnd-kit's `useDragDropMonitor` the drag is cancelled, and dnd-kit starts no other drag under that provider, so delete that one first.
+- It reads `source.sortable.index`: it throws. In the provider's `onDragEnd` the error is reported and the grip reorders the tracks. In a handler of dnd-kit's `useDragDropMonitor`, under `ClipInteractionProvider` too, the drag is cancelled, the tracks stay as they were, and dnd-kit starts no other drag under that provider, so delete that one first.
 - It works out a place of its own and has changed the order when it returns: its order stands, and the grip adds no reorder.
 - It leaves the tracks as they were, for a reason of its own: the grip reorders them. A drop cannot be refused. Refuse the drag before it starts:
 
@@ -85,20 +87,22 @@ What a handler does that is left in place:
 
 The [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here) says what your provider still passes.
 
-## The drag of a clip is over at its release, whatever your handlers do
+## The drag of a clip or an annotation's edge is over at its release, whatever your handlers do
 
 **Packages:** `@dawcore/react`.
 
-A move or a trim of a clip kept undo and redo from acting, and a trim kept its preview on the screen, until `onDragEnd` of `useClipDragHandlers()` was called. When that call did not come, both stayed. The library now lets go of them when dnd-kit ends the drag, under `ClipInteractionProvider` and under a `DragDropProvider` of your own.
+A move or a trim of a clip kept undo and redo from acting until `onDragEnd` of `useClipDragHandlers()` was called, and a trim, as an annotation's edge, kept its preview on the screen until its `onDragEnd` was. When that call did not come, all of it stayed. The library now lets go when dnd-kit ends the drag, under `ClipInteractionProvider` and under a `DragDropProvider` of your own.
 
-| During the drag of a clip                                                     | In v20                                                              | Now                                       |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
-| A listener of your app cancels it as it starts (`manager.actions.stop()`)     | undo and redo do nothing until the next drag of a clip ends         | undo works, and the drag selects no clip  |
-| A `useDragDropMonitor` handler of your app throws at the release              | undo and redo do nothing any more, and a trim's preview stays drawn | the drag is cancelled, and undo works     |
-| Your own `onDragEnd` does not call the library's                              | undo and redo do nothing, and a trim's preview stays drawn          | the clip stays as it was, and undo works  |
-| Your own `onDragEnd` calls the library's later (after a dialog of yours, say) | the preview stays drawn and undo does nothing until then            | both end at the release; the call commits |
+| In the drag of a clip                                                                                           | In v20                                                                                              | Now                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| A listener of your app, called before the library's handler, cancels it as it starts (`manager.actions.stop()`) | undo and redo do nothing until the next drag of a clip ends                                         | undo works; the drag selects no clip, a press still does                                             |
+| A `useDragDropMonitor` handler of your app throws at the release, before the library's handler is called        | undo and redo do nothing any more, and a trim's preview stays drawn                                 | the drag is cancelled, and undo works                                                                |
+| Your own `onDragEnd` does not call the library's                                                                | undo and redo do nothing, and a trim's preview stays drawn                                          | the clip stays as it was, and undo works                                                             |
+| Your own `onDragEnd` calls the library's later (after a dialog of yours, say)                                   | until then the preview stays drawn and undo does nothing; the call ends whichever drag is under way | both end at the release; the call commits that release, at any zoom, until the next drag is released |
 
-The edge of an annotation (`<WaveformAnnotationBoxes>`, `useAnnotationDragHandlers()`) had the first two as well: after a cancelled start the next press of Escape was taken for the drag, and after a throw the edge stayed where it had been dragged to. Now nothing is held, and the edge goes back.
+The edge of an annotation (`<WaveformAnnotationBoxes>`, `useAnnotationDragHandlers()`) goes by the same rule. In v20 the next press of Escape was taken for a drag that had been cancelled as it started, and after a throw, or without a call, the edge stayed drawn where it had been dragged to. A list that is given no `preview` holds the moves already when the edge is released, so there an edge stays where it was dragged to when your `onDragEnd` does not call the library's.
+
+A late call for any drag but the last one released, and a second call for one release, change nothing. They print a warning in development.
 
 A handler that throws in `useDragDropMonitor` still leaves dnd-kit's own operation open, so no other drag starts under that provider.
 

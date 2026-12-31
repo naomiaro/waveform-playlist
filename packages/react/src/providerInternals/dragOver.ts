@@ -70,7 +70,6 @@ export function createDragEnds(): DragEnds {
       const signal = signalOf(event);
       running = signal;
       onDragOver(event, (end) => {
-        running = undefined;
         if (signal) over.add(signal);
         if (end) over.add(end.operation);
         const commit = onOver(end);
