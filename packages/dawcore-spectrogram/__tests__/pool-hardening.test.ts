@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
-import {
+import { channelsGiven,
   trackingWorkerFactory,
   postedMessages,
   ackComputeFFTs,
@@ -144,6 +144,7 @@ describe('worker pool — hardening (review of #559)', () => {
       { ...stereoParams, clipId: 'surround-clip', channelDataArrays: surround },
       1
     );
+    await channelsGiven();
 
     const lateWorker = workers[2];
     const replayed = postedMessages(lateWorker)

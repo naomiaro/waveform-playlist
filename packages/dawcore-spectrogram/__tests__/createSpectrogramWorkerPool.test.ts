@@ -1,20 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
-
-function createMockNativeWorker() {
-  const worker = {
-    postMessage: vi.fn(),
-    terminate: vi.fn(),
-    onmessage: null as ((e: MessageEvent) => void) | null,
-    onerror: null as ((e: ErrorEvent) => void) | null,
-  };
-  return worker as unknown as Worker;
-}
-
-function respondToWorker(worker: unknown, data: Record<string, unknown>) {
-  const w = worker as { onmessage: ((e: { data: unknown }) => void) | null };
-  w.onmessage?.({ data } as MessageEvent);
-}
+import { channelsGiven, createMockNativeWorker, respondToWorker } from './helpers/poolTestUtils';
 
 describe('createSpectrogramWorkerPool', () => {
   describe('pool creation', () => {
@@ -110,6 +96,7 @@ describe('createSpectrogramWorkerPool', () => {
         },
         1
       );
+      await channelsGiven();
 
       for (const w of nativeWorkers) {
         const registerCall = findRegister(w);

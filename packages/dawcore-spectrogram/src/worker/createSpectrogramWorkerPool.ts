@@ -1,6 +1,7 @@
 import { parseSpectrogramCanvasId, shownValue } from '@waveform-playlist/core';
 import {
   createReportingWorker,
+  type PoolWorkerApi,
   type ReportingWorkerApi,
   SpectrogramAbortError,
   type SpectrogramWorkerApi,
@@ -34,13 +35,12 @@ function parseChannelFromCanvasId(canvasId: string): number {
  * The pool exposes the same `SpectrogramWorkerApi` interface, so it's
  * a drop-in replacement for a single worker in SpectrogramProvider.
  *
- * Each worker is given only the audio it can be asked to compute (#925, #1031):
- * worker 0 holds every channel of a registered clip (it serves both channel 0
- * and the mono mix), while worker k ≥ 1 receives channel k alone, at index 0
- * (`channelsForWorker`), lazily on the first non-mono `computeFFT` for that
- * clip so mono-only workloads never copy or retain channel k on worker k.
- * Registrations are kept for replay into both existing and lazily-created
- * workers. Canvases are routed to the worker for their channel. A multi-channel
+ * Each worker holds only the audio it is asked to compute (#925, #1031): worker
+ * 0 every channel of a registered clip (it computes channel 0 and the mono mix),
+ * worker k ≥ 1 channel k alone, at index 0, from the clip's first request that is
+ * not mono. That copy comes from worker 0, not from the arrays that were
+ * registered: Firefox empties what `getChannelData()` gave once the buffer is
+ * played. Canvases are routed to the worker for their channel. A multi-channel
  * computeFFT fans out one channel per worker, each asked for index 0; audio
  * sent with the request is cut to that one channel (`payloadForChannel`).
  *
@@ -61,18 +61,6 @@ function defaultPoolSize(): number {
 }
 
 /**
- * The audio worker `workerIndex` gets of a clip: worker 0 every channel (the
- * mono mix reads them all; its channel 0 stays at index 0), worker k ≥ 1
- * channel k alone, at index 0. Worker k computes nothing else, so a copy of
- * the other channels would be memory it never reads (#925). An empty list
- * (audio registered earlier, sent by reference) stays empty.
- */
-function channelsForWorker(channelDataArrays: Float32Array[], workerIndex: number): Float32Array[] {
-  if (workerIndex === 0 || channelDataArrays.length === 0) return channelDataArrays;
-  return [channelDataArrays[workerIndex]];
-}
-
-/**
  * The audio sent with a one-channel compute-fft to worker `channelIndex`:
  * that channel alone, at index 0, since the request computes nothing else
  * (worker 0 included). An empty list (audio registered earlier) stays empty.
@@ -82,6 +70,13 @@ function payloadForChannel(
   channelIndex: number
 ): Float32Array[] {
   return channelDataArrays.length === 0 ? [] : [channelDataArrays[channelIndex]];
+}
+
+/** The audio registered under an id. A new one each time the id is registered. */
+interface RegisteredClip {
+  readonly channelCount: number;
+  /** The workers k ≥ 1 that have been given their channel, or are about to be. */
+  readonly given: Map<number, Promise<void>>;
 }
 
 /**
@@ -106,26 +101,15 @@ export function createReportingWorkerPool(
     poolSize = MAX_POOL_CHANNELS;
   }
 
-  const workers: ReportingWorkerApi[] = [];
-  // Tracks which clipIds have been synced to each worker so workers k ≥ 1 only
-  // receive channel k on demand (first non-mono computeFFT) and still get
-  // updates/removals if that clip is later re-registered or unregistered.
-  const syncedClips: Set<string>[] = [];
+  const workers: PoolWorkerApi[] = [];
   let terminated = false;
-  // Registered clip audio, retained for lazy replay into workers k ≥ 1 and
-  // lazily-created workers. Holds references only — the underlying buffers
-  // are owned by the caller and copied per-transfer by the worker client.
-  const registeredAudio = new Map<
-    string,
-    { channelDataArrays: Float32Array[]; sampleRate: number }
-  >();
+  const registeredClips = new Map<string, RegisteredClip>();
 
   let failedAt = -1;
   try {
     for (let i = 0; i < poolSize; i++) {
       failedAt = i;
       workers.push(createReportingWorker(createWorker()));
-      syncedClips.push(new Set());
     }
     failedAt = -1;
   } catch (err) {
@@ -164,38 +148,39 @@ export function createReportingWorkerPool(
 
   /**
    * Return the worker owning `channelIndex`, growing the pool if needed.
-   * Registered clips are not eagerly replayed on growth; each worker k ≥ 1
-   * receives channel k lazily via `syncRegisteredAudio` on the first non-mono
-   * `computeFFT` for a clip, so mono-only clips never occupy memory on worker k.
+   * A new worker is given a clip's audio when it is asked to compute it (`giveChannel`).
    */
-  function ensureWorkerForChannel(channelIndex: number): ReportingWorkerApi {
+  function ensureWorkerForChannel(channelIndex: number): PoolWorkerApi {
     assertValidChannelIndex(channelIndex);
     if (terminated) {
       throw new Error('[dawcore-spectrogram] worker pool is terminated');
     }
     while (workers.length <= channelIndex) {
       workers.push(createReportingWorker(createWorker()));
-      syncedClips.push(new Set());
     }
     return workers[channelIndex];
   }
 
   /**
-   * Sync a registered clip's channel data to `workers[workerIndex]` on demand
-   * before computing it. Worker 0 is synced eagerly in `registerAudioData`,
-   * and here when it was created after that (a pool started with no worker);
-   * workers k ≥ 1 are synced here on the first non-mono `computeFFT` (#1031).
+   * Settles once worker `channelIndex` has its channel of the clip: worker 0 has
+   * every one, and the others get theirs from it the first time. Undefined when
+   * there is nothing to wait for.
    */
-  function syncRegisteredAudio(workerIndex: number, clipId: string): void {
-    const entry = registeredAudio.get(clipId);
-    if (!entry || entry.channelDataArrays.length <= workerIndex) return;
-    if (syncedClips[workerIndex].has(clipId)) return;
-    workers[workerIndex].registerAudioData(
-      clipId,
-      channelsForWorker(entry.channelDataArrays, workerIndex),
-      entry.sampleRate
-    );
-    syncedClips[workerIndex].add(clipId);
+  function giveChannel(channelIndex: number, clipId: string): Promise<void> | undefined {
+    const clip = registeredClips.get(clipId);
+    if (!clip || channelIndex === 0 || channelIndex >= clip.channelCount) return undefined;
+    const underWay = clip.given.get(channelIndex);
+    if (underWay) return underWay;
+    const worker = ensureWorkerForChannel(channelIndex);
+    const given = workers[0].readChannel(clipId, channelIndex).then((audio) => {
+      // Replaced or removed while it was read: as a computation of the old audio ends (#928).
+      if (registeredClips.get(clipId) !== clip) throw new SpectrogramAbortError();
+      worker.giveChannel(clipId, audio);
+    });
+    clip.given.set(channelIndex, given);
+    // The next request asks again.
+    given.catch(() => clip.given.delete(channelIndex));
+    return given;
   }
 
   return {
@@ -209,9 +194,7 @@ export function createReportingWorkerPool(
       // Channel count from the payload, falling back to pre-registered audio
       // (the client sends empty arrays for registered clips as an optimization).
       const channelCount =
-        params.channelDataArrays.length ||
-        registeredAudio.get(params.clipId)?.channelDataArrays.length ||
-        0;
+        params.channelDataArrays.length || registeredClips.get(params.clipId)?.channelCount || 0;
       if (channelCount === 0) {
         throw new Error(
           '[dawcore-spectrogram] computeFFT called with no channel data — ' +
@@ -221,9 +204,7 @@ export function createReportingWorkerPool(
 
       // Mono: single worker computes the mono mix (needs all channel data)
       if (params.mono) {
-        const worker = ensureWorkerForChannel(0);
-        syncRegisteredAudio(0, params.clipId);
-        return worker.computeFFT(params, generation);
+        return ensureWorkerForChannel(0).computeFFT(params, generation);
       }
 
       if (channelCount > MAX_POOL_CHANNELS) {
@@ -238,12 +219,15 @@ export function createReportingWorkerPool(
 
       // Multi-channel: fan out one channel per worker, growing the pool when
       // audio has more channels than workers. Each worker finds its channel at
-      // index 0 (registered: channelsForWorker; sent: payloadForChannel), so
-      // each is asked for channelFilter 0. async: a channel that cannot be sent
-      // rejects its own promise, and the ones under way are still waited for.
-      const promises = Array.from({ length: channelCount }, async (_, i) => {
+      // index 0 (registered: giveChannel; sent: payloadForChannel), so each is
+      // asked for channelFilter 0.
+      const channels = Array.from({ length: channelCount }, (_, i) => i);
+      // Asked of worker 0 before it starts to compute its own channel.
+      const given = channels.map((i) => giveChannel(i, params.clipId));
+      // async: a channel that fails rejects its own promise, and the others are waited for.
+      const promises = channels.map(async (i) => {
         const worker = ensureWorkerForChannel(i);
-        syncRegisteredAudio(i, params.clipId);
+        if (given[i]) await given[i];
         return worker.computeFFT(
           {
             ...params,
@@ -322,51 +306,30 @@ export function createReportingWorkerPool(
 
     registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void {
       if (terminated) return;
-      // Retained for lazy replay into workers k ≥ 1 on first non-mono computeFFT.
-      registeredAudio.set(clipId, { channelDataArrays, sampleRate });
-      // Worker 0 serves both mono mixes and channel 0, so keep it synced eagerly.
-      if (workers.length > 0) {
-        if (channelDataArrays.length > 0) {
-          workers[0].registerAudioData(clipId, channelsForWorker(channelDataArrays, 0), sampleRate);
-          syncedClips[0].add(clipId);
-        } else if (syncedClips[0].delete(clipId)) {
-          workers[0].unregisterAudioData(clipId);
-        }
+      const channelCount = channelDataArrays.length;
+      if (channelCount > 0) {
+        ensureWorkerForChannel(0).registerAudioData(clipId, channelDataArrays, sampleRate);
+      } else {
+        workers[0]?.unregisterAudioData(clipId);
       }
-      // Workers k ≥ 1 receive channel k lazily on the first non-mono computeFFT
-      // so mono-only workloads do not hold channel k (#1031). If worker i
-      // already holds this clip, replace its audio (or drop it when re-registered
-      // with fewer channels).
-      for (let i = 1; i < workers.length; i++) {
-        if (!syncedClips[i].has(clipId)) continue;
-        if (i < channelDataArrays.length) {
-          workers[i].registerAudioData(clipId, channelsForWorker(channelDataArrays, i), sampleRate);
-        } else {
-          syncedClips[i].delete(clipId);
-          workers[i].unregisterAudioData(clipId);
-        }
-      }
+      registeredClips.set(clipId, { channelCount, given: new Map() });
+      // What the others hold or have computed under this id is from other audio.
+      for (const w of workers.slice(1)) w.unregisterAudioData(clipId);
     },
 
     unregisterAudioData(clipId: string): void {
       if (terminated) return;
-      registeredAudio.delete(clipId);
-      for (let i = 0; i < workers.length; i++) {
-        syncedClips[i].delete(clipId);
-        workers[i].unregisterAudioData(clipId);
-      }
+      registeredClips.delete(clipId);
+      for (const w of workers) w.unregisterAudioData(clipId);
     },
 
     registeredAudioClipIds(): string[] {
-      return [...registeredAudio.keys()];
+      return [...registeredClips.keys()];
     },
 
     terminate(): void {
       terminated = true;
-      registeredAudio.clear();
-      for (const clips of syncedClips) {
-        clips.clear();
-      }
+      registeredClips.clear();
       for (const w of workers) {
         w.terminate();
       }
