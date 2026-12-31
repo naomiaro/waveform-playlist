@@ -1144,7 +1144,7 @@ interface EditorControlsContextValue {
    *  first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
   /** Internal wiring: the reorder handle publishes the live track-reorder drag
-   *  preview, and ClipInteractionProvider clears it with the drop. */
+   *  preview and clears it with the drop. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -1350,7 +1350,7 @@ Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must
 
 ## useTrackReorderHandle
 
-Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view. A handle that leaves the page during its drag cancels it, as Escape does.
+Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `DragDropProvider` above the view: `ClipInteractionProvider`, or [one of your own](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here). The handle carries the drag out under either: it selects the track, shows where it would land and reorders the tracks at the drop, as one undo step. Another order of the tracks meanwhile (a track added or removed, a reorder from code) cancels the drag, and undo and redo do nothing until it ends. A handle that leaves the page during its drag cancels it, as Escape does.
 
 ### Signature
 

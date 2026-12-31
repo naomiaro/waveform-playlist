@@ -95,7 +95,7 @@ function PlaylistWithDrag() {
 :::note Key Components
 
 - **`useDragSensors()`** — Configures pointer activation. A drag starts past 3 px (`mouseDistance`). Pass `{ touchOptimized: true }` for mobile (250ms touch delay, then the same 3 px). While a trim handle or an annotation's edge is held, the view does not scroll: neither with playback nor at its border. Call the hook below the provider; dnd-kit's own `PointerSensor` does not do this.
-- **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. A track-reorder drag is covered when `ClipInteractionProvider` handles it; an `onDragEnd` of your own for track reordering is not.
+- **`useClipDragHandlers()`** — Returns `onDragStart`, `onDragMove`, `onDragEnd` for clip movement and boundary trimming, on the provider's arrangement (it reads it from context, so the component must be under `WebAudioProvider`; it throws elsewhere). A move is one `arrangement.moveClip()` on drop; a trim is previewed in the view while it is dragged and is one `arrangement.trimClip()` on release, so the tracks change once per drag and not per pointer move. Each is one undo step, and one made while no engine is attached is kept. From a clip drag's start to its end (or the unmount of the component that holds the handlers), `useEditorControls().undo()` / `redo()` and the undo keys do nothing, so a drag in a `DragDropProvider` of your own is covered too. The handlers leave the drag of a track alone ([its grip carries it out](#track-reordering-needs-no-wiring-here)).
 - **`onDragMove`** — Pass it on as it is. A MIDI clip keeps its beats, so its length changes where the tempo does, and the view draws its move from this handler. If you wrap it, hand on both arguments, `(event, manager) => onDragMove(event, manager)`: with the event alone the clip is drawn one pointer move behind (the drop is right either way).
 - **`ClipCollisionModifier`** — Prevents clips from overlapping on the same track. Give it the arrangement: it reads the tracks and the tempo at every move, so a clip stops where `arrangement.moveClip()` puts it on the drop. A clip still loading is a neighbour too (where its length is known from a `duration` or peaks, else at its start). The arrangement stays the same object, so a memoised `modifiers` array is not rebuilt on every edit.
 - **Feedback plugin config is per-entity** — the clip components declare their own `@dnd-kit` Feedback settings (no drop animation on clip moves, no Feedback on trim handles) via `useDraggable({ plugins })`, so a plain `DragDropProvider` needs no `plugins` prop for them.
@@ -230,6 +230,17 @@ A clip drag setup has no annotation branch. `<WaveformAnnotationBoxes>` has its 
 Whether an edge can be dragged is the provider's `editable` option, and `linkEndpoints` decides whether it takes its neighbour along (see the [Annotations guide](/docs/react/guides/annotations)). The annotation drag takes two settings from the `ClipInteractionOptions` (or `ClipInteractionProvider`) above: `touchOptimized`, with which a touch on an edge handle must be held 250 ms, then moved more than 3 px, before the edge moves, and `snap`, the grid the edge lands on.
 
 `useAnnotationDragHandlers` stays exported for a row of boxes you draw yourself; that row needs a `DragDropProvider` of its own. The hook reads the same `snap`.
+
+## Track Reordering Needs No Wiring Here
+
+A [reorder grip](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip) (`<TrackReorderGrip />`, or your own element with [`useTrackReorderHandle()`](/docs/react/api/hooks#usetrackreorderhandle)) carries out its own drag under any `DragDropProvider`. It selects the track, shows where the track would land, keeps undo and redo from acting until the drag ends, cancels when the order of the tracks changes meanwhile, and reorders the tracks at the drop, as one undo step. Do not reorder them in your `onDragEnd`.
+
+Your provider still decides how the drag feels, with the two props of the Basic Setup:
+
+- `sensors={useDragSensors()}`: without it dnd-kit's own sensors start the drag, and those can miss the last move of a quick one. With `{ touchOptimized: true }` a finger holds the grip for 250 ms first.
+- `plugins={withoutAccessibility}`: dnd-kit's `Accessibility` plugin makes the grip, a button, a toggle (`aria-pressed`) and describes a keyboard drag on it.
+
+The `modifiers` are for the clips only: a grip has its own, which keeps the panel on a vertical line. Your handlers get the drag's events too: `event.operation.source.data` is `{ kind: 'track-reorder', trackId }`, with no `clipId`.
 
 ## Touch-Optimized Sensors
 

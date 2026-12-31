@@ -267,6 +267,41 @@ describe('an app that commits the reorder itself, as it had to', () => {
   });
 });
 
+describe('an onDragEnd written for the sortable of v20, which throws', () => {
+  const readSortable = (event: { operation: unknown }) => {
+    const { source } = event.operation as { source: { sortable: { index: number } } };
+    editor.reorderTrack('a', source.sortable.index);
+  };
+  const Inside: Wrapper = ({ children }) => (
+    <DragDropProvider onDragEnd={readSortable}>{children}</DragDropProvider>
+  );
+
+  // Not in `useDragDropMonitor`: dnd-kit calls that one with nothing around it, and
+  // a throw there leaves its drag operation running for good, whatever is dragged.
+  it('the drop still reorders, and undo works again', async () => {
+    const reported: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      event.preventDefault();
+      reported.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    const { order, drag, stop } = await mount({ Inside });
+    await drag();
+    try {
+      await stop();
+    } catch (thrown) {
+      reported.push(thrown);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+    expect(reported.map(String)).toEqual([expect.stringContaining('TypeError')]);
+    expect(order()).toEqual(['b', 'c', 'a']);
+    expect(preview).toBeNull();
+    act(() => editor.undo());
+    expect(order()).toEqual(IDS);
+  });
+});
+
 describe.each([
   ['', React.Fragment],
   [' in StrictMode', StrictMode],

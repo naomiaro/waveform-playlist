@@ -39,6 +39,58 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
 ```
 
+## A reorder grip carries out its own drag under your own `DragDropProvider`
+
+**Packages:** `@dawcore/react`.
+
+`<TrackReorderGrip />` and `useTrackReorderHandle()` reorder the tracks themselves, under any `DragDropProvider`. In v20.0 `ClipInteractionProvider` did it. Under `ClipInteractionProvider` this entry changes nothing.
+
+| A track dragged by its grip, under a `DragDropProvider` of your own | In v20.0                       | Now                                       |
+| ------------------------------------------------------------------- | ------------------------------ | ----------------------------------------- |
+| During the drag, `useTrackReorderPreview().trackDragPreview`        | `null`, unless your app set it | the dragged track and where it would land |
+| At the start                                                        | the drag selects nothing       | the drag selects the track                |
+| Undo and redo during the drag                                       | act                            | do nothing                                |
+| Another order of the tracks during the drag                         | the drag goes on               | cancels the drag                          |
+| At the drop                                                         | the tracks stay as they were   | the tracks are reordered, one undo step   |
+| `event.operation.source.sortable` in your handlers                  | the dnd-kit sortable           | `undefined`                               |
+
+**Find:** a `DragDropProvider` of your own with a grip below it, and handlers that reorder the tracks.
+
+```bash
+grep -rnwE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDragPreview" src
+```
+
+**Replace with:** nothing. Delete the reorder from your handlers:
+
+```tsx
+// Before
+<DragDropProvider
+  onDragOver={(event) => {
+    const { source } = event.operation;
+    if (source?.data.kind !== 'track-reorder') return;
+    setTrackDragPreview({ trackId: source.data.trackId, toIndex: source.sortable.index });
+  }}
+  onDragEnd={(event) => {
+    const { source } = event.operation;
+    if (source?.data.kind === 'track-reorder') {
+      setTrackDragPreview(null);
+      if (!event.canceled) reorderTrack(source.data.trackId, source.sortable.index);
+      return;
+    }
+    onClipDragEnd(event);
+  }}
+>
+
+// After
+<DragDropProvider onDragEnd={onClipDragEnd}>
+```
+
+A handler that is left in place does one of three things:
+
+- It reads `source.sortable.index`: it throws, since there is no sortable. In `onDragEnd` the error is reported and the grip reorders the tracks. In a handler of dnd-kit's `useDragDropMonitor` the error leaves the drag without an end, so delete that one first.
+- It works out a place of its own and changes the order before it returns: its order stands, and the grip adds no reorder.
+- It leaves the tracks as they were, for a reason of its own: the grip reorders them. The [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here) says what your provider still passes.
+
 ## From v19 to v20
 
 The breaking changes since v19.0.0, and the changes a page or a test can observe. v20 moves the five React packages into one, `@dawcore/react`. No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.

@@ -924,7 +924,7 @@ interface EditorControlsContextValue {
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
 
   /** INTERNAL wiring: the reorder handle publishes the live track-reorder drag
-   *  preview, and ClipInteractionProvider clears it with the drop. Custom drag
+   *  preview and clears it with the drop. Custom drag
    *  integrations may call it, but most consumers only ever READ trackDragPreview
    *  from useTrackReorderPreview(). */
   setTrackDragPreview: React.Dispatch<React.SetStateAction<TrackDragPreview | null>>;
@@ -4939,7 +4939,8 @@ interface DefaultTrackControlsProps {
 //                      SpectrogramProvider and nothing for a MIDI track; no props
 //   TrackReorderGrip   drag grip + move up/down buttons ("Drag to reorder track <track>",
 //                      "Move track up <track>", "Move track down <track>"); buttons work with
-//                      no setup, the drag needs ClipInteractionProvider; attribute
+//                      no setup, the drag needs a DragDropProvider above the view
+//                      (ClipInteractionProvider or the app's own, with no handler); attribute
 //                      data-track-reorder-grip
 // An app's text function that throws or returns no string falls back to the English
 // default (one development warning per piece and prop); one that returns an empty or
@@ -4981,7 +4982,11 @@ interface TrackReorderGripProps {
   dragLabel?: (trackName: string) => string;
 }
 
-/** `useTrackReorderHandle()`: for a drag grip of your own. */
+/**
+ * `useTrackReorderHandle()`: for a drag grip of your own. It carries the drag out under any
+ * DragDropProvider: selects the track, previews the drop, reorders at the release (one undo
+ * step). Undo and redo wait; another order of the tracks meanwhile cancels the drag.
+ */
 interface TrackReorderHandle {
   /** Attach to the element the track is dragged by (a grip). */
   handleRef: (element: Element | null) => void;

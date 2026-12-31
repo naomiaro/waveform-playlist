@@ -253,7 +253,7 @@ const TracksThatCanBeRemoved: React.FC<{
       createAdapter={createAdapter}
       samplesPerPixel={1024}
     >
-      {/* Handles a drag by the reorder grip. */}
+      {/* The reorder grip drags under it. */}
       <ClipInteractionProvider>
         <div style={{ padding: '1rem' }}>{children(remove)}</div>
       </ClipInteractionProvider>
@@ -285,7 +285,7 @@ export const TrackControlsWithRemoveAndReorder: Story = {
     docs: {
       description: {
         story:
-          "The default panel with one control of the story's own inside it (`useTrack()`), a remove button and a reorder grip beside it. A remove button and a grip are drawn by being rendered. The move buttons need nothing else; dragging by the grip is handled by the `ClipInteractionProvider` around the view.",
+          "The default panel with one control of the story's own inside it (`useTrack()`), a remove button and a reorder grip beside it. A remove button and a grip are drawn by being rendered. The move buttons need nothing else; dragging by the grip needs a `DragDropProvider` around the view, here `ClipInteractionProvider`.",
       },
     },
   },
