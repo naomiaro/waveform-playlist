@@ -1,0 +1,178 @@
+/**
+ * dawcore: a dragged track held near the edge of what is shown scrolls it
+ * (#1427), as in the React editor: the editor's own scroll area first, then the
+ * page. The rule is core's `scrollNearEdge`; its steps are compared with
+ * dnd-kit's in packages/react (`edgeScrollRule.test.ts`).
+ *
+ * Runs against the dawcore-native Vite example (see dawcore-spectrogram.spec.ts),
+ * basic.html, whose five rows are 100 px high.
+ */
+import { test, expect, type Page } from '@playwright/test';
+
+const BASE = process.env.DAWCORE_NATIVE_URL ?? 'http://localhost:5273';
+const WINDOW = { width: 1200, height: 420 };
+const NAMES = ['Kick', 'Claps', 'HiHat', 'Bass', 'Synth'];
+
+interface Editor extends HTMLElement {
+  tracks: Array<{ trackId: string; name: string }>;
+  arrangement: { sources: { getSnapshot(): { isLoading: boolean } } } | null;
+  trackReordering: boolean;
+}
+
+const order = (page: Page) =>
+  page.evaluate(() =>
+    (document.querySelector('daw-editor') as unknown as Editor).tracks.map((t) => t.name)
+  );
+
+/** How far the page and the editor's scroll area are scrolled. */
+const scrolled = (page: Page) =>
+  page.evaluate(() => ({
+    page: window.scrollY,
+    editor: document.querySelector('daw-editor')!.shadowRoot!.querySelector('.scroll-area')!
+      .scrollTop,
+  }));
+
+async function press(page: Page, name: string) {
+  const grip = page.locator('daw-editor .controls-row').nth(NAMES.indexOf(name));
+  const box = (await grip.locator('daw-track-grip').boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  return at;
+}
+
+/**
+ * What each of the next frames shows, read after it is drawn: the dragged row's
+ * top, and how far the rows are from their lanes.
+ */
+const framesOf = (page: Page, dragged: string, count: number) =>
+  page.evaluate(
+    async ({ dragged, count }) => {
+      const editor = document.querySelector('daw-editor') as unknown as Editor;
+      const root = editor.shadowRoot!;
+      const top = (selector: string, id: string) =>
+        root.querySelector(`${selector}[data-track-id="${id}"]`)!.getBoundingClientRect().top;
+      const frames = [];
+      for (let i = 0; i < count; i++) {
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        const others = editor.tracks.filter(({ name }) => name !== dragged);
+        const { trackId } = editor.tracks.find(({ name }) => name === dragged)!;
+        frames.push({
+          at: window.scrollY + root.querySelector('.scroll-area')!.scrollTop,
+          row: top('.controls-row', trackId),
+          apart: Math.max(
+            ...others.map((t) =>
+              Math.abs(top('.controls-row', t.trackId) - top('.track-row', t.trackId))
+            )
+          ),
+        });
+      }
+      return frames;
+    },
+    { dragged, count }
+  );
+
+test.describe(
+  'dawcore: a dragged track near the edge scrolls (#1427)',
+  { tag: '@webcomponents' },
+  () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize(WINDOW);
+      await page.goto(`${BASE}/basic.html`);
+      await page.evaluate(() => {
+        (document.querySelector('daw-editor') as unknown as Editor).trackReordering = true;
+        document.body.style.paddingBottom = '600px';
+      });
+      await page.waitForFunction((count) => {
+        const editor = document.querySelector('daw-editor') as unknown as Editor | null;
+        return (
+          editor?.tracks.length === count &&
+          editor.arrangement?.sources.getSnapshot().isLoading === false &&
+          editor.shadowRoot?.querySelectorAll('daw-track-controls').length === count
+        );
+      }, NAMES.length);
+    });
+
+    test('the page: down to a place that was below the window, and back up', async ({ page }) => {
+      const at = await press(page, 'Kick');
+      const { row } = (await framesOf(page, 'Kick', 1))[0];
+      const low = WINDOW.height - 6;
+      await page.mouse.move(at.x, low, { steps: 5 });
+
+      const frames = await framesOf(page, 'Kick', 12);
+      expect(frames[11].at).toBeGreaterThan(frames[0].at + 100);
+      for (const frame of frames) {
+        expect(frame.row).toBeCloseTo(row + low - at.y, 0);
+        expect(frame.apart).toBeLessThan(1);
+      }
+
+      await expect.poll(async () => (await scrolled(page)).page).toBeGreaterThan(350);
+      await page.mouse.move(at.x, 6, { steps: 5 });
+      await expect.poll(async () => (await scrolled(page)).page).toBe(0);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      expect(await order(page)).toEqual(NAMES);
+
+      // Again, and let go there.
+      await press(page, 'Kick');
+      await page.mouse.move(at.x, low, { steps: 5 });
+      await expect.poll(async () => (await scrolled(page)).page).toBeGreaterThan(350);
+      await page.mouse.up();
+      await expect.poll(() => order(page)).toEqual(['Claps', 'HiHat', 'Bass', 'Synth', 'Kick']);
+      const { page: left } = await scrolled(page);
+      await page.waitForTimeout(200);
+      expect((await scrolled(page)).page).toBe(left);
+    });
+
+    test('an editor that scrolls by itself: it scrolls to its end before the page does', async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        (document.querySelector('daw-editor') as HTMLElement).style.height = '260px';
+      });
+      const at = await press(page, 'Kick');
+      const area = (await page.locator('daw-editor .scroll-area').boundingBox())!;
+      const { row } = (await framesOf(page, 'Kick', 1))[0];
+      const low = area.y + area.height - 10;
+      await page.mouse.move(at.x, low, { steps: 5 });
+
+      const frames = await framesOf(page, 'Kick', 8);
+      expect(frames[7].at).toBeGreaterThan(frames[0].at + 50);
+      for (const frame of frames) {
+        expect(frame.row).toBeCloseTo(row + low - at.y, 0);
+        expect(frame.apart).toBeLessThan(1);
+      }
+      expect((await scrolled(page)).page).toBe(0);
+
+      const end = await page
+        .locator('daw-editor .scroll-area')
+        .evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(end).toBeGreaterThan(200);
+      await expect.poll(async () => (await scrolled(page)).editor).toBeCloseTo(end, 0);
+      await page.mouse.up();
+      await expect.poll(() => order(page)).toEqual(['Claps', 'HiHat', 'Bass', 'Synth', 'Kick']);
+    });
+
+    test('a grip pressed near the edge and moved away from it scrolls nothing', async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        // Room to put the row low in the window.
+        document.body.style.paddingTop = '300px';
+        const editor = document.querySelector('daw-editor')!;
+        const rows = editor.shadowRoot!.querySelectorAll('.controls-row');
+        const { top } = rows[2].getBoundingClientRect();
+        window.scrollBy(0, top - 355);
+      });
+      const { page: from } = await scrolled(page);
+      const at = await press(page, 'HiHat');
+      // Still in the lower fifth after the move.
+      expect(at.y - 20).toBeGreaterThan(WINDOW.height * 0.8);
+      await page.mouse.move(at.x, at.y - 20, { steps: 4 });
+      await page.waitForTimeout(200);
+      expect((await scrolled(page)).page).toBe(from);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+    });
+  }
+);

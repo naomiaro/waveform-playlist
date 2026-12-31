@@ -816,8 +816,9 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(typeof plugins).toBe('function');
       const used = (plugins as (defaults: Plugins) => Plugins)(defaultPreset.plugins);
       expect(used).not.toContain(Accessibility);
-      expect(used).toEqual(defaultPreset.plugins.filter((plugin) => plugin !== Accessibility));
-      expect(used.length).toBe(defaultPreset.plugins.length - 1);
+      // One has options (`edgeScrollRule.test.ts`): compare which plugins are there.
+      const names = used.map((entry) => (typeof entry === 'function' ? entry : entry.plugin));
+      expect(names).toEqual(defaultPreset.plugins.filter((plugin) => plugin !== Accessibility));
     });
 
     it('a toggle of continuous play or link endpoints renders no box', async () => {

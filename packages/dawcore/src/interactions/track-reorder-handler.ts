@@ -21,12 +21,13 @@
  * custom row takes part like a strip row; the transforms go on the wrapper.
  */
 
-import type { TrackId } from '@waveform-playlist/core';
+import type { EdgeScrollMoved, TrackId } from '@waveform-playlist/core';
 import type { DraggedTrack } from './drag-watch';
 import {
   applyTrackOrderPreview,
   computeTrackLayout,
   isPastDragThreshold,
+  scrollNearEdge,
   trackDragAnchorOffset,
   trackDropIndex,
 } from '@waveform-playlist/core';
@@ -41,6 +42,8 @@ export interface TrackReorderHost {
   reorderTrack(trackId: TrackId, toIndex: number): void;
   /** The drag of a track has started, from a press with this composed path. */
   _onTrackDragStart(trackId: TrackId, pressPath: readonly EventTarget[]): void;
+  /** Moves the controls column to where the scroll area has been scrolled to. */
+  _syncScroll(): void;
 }
 
 /** A press on a grip, from the pointerdown to its end; its drag may never start. */
@@ -72,6 +75,8 @@ interface RowsLayout {
 
 const SLIDE = 'transform 150ms ease';
 
+const NOT_MOVED: EdgeScrollMoved = { start: false, end: false };
+
 /** Draws a row or lane `y` px from its place. Written only when it differs: this runs on every frame. */
 function shift(el: HTMLElement, y: number): void {
   setStyle(el, 'transform', y === 0 ? '' : 'translateY(' + y + 'px)');
@@ -90,6 +95,9 @@ export class TrackReorderHandler {
   private _trackId: TrackId | null = null;
   /** The pointer's viewport y at its last move. */
   private _pointerY = 0;
+  /** Which ways it has moved since the press: near an edge it scrolls that way only. */
+  private _moved: EdgeScrollMoved = NOT_MOVED;
+  private _scrollArea: Element | null = null;
   /** From the pointer to the dragged row's top, and to the point that picks the target. */
   private _rowOffset = 0;
   private _anchorOffset = 0;
@@ -174,6 +182,7 @@ export class TrackReorderHandler {
       return;
     }
     this._pointerY = press.startY;
+    this._moved = NOT_MOVED;
     this._frame = requestAnimationFrame(this._onFrame);
     this._host._onTrackDragStart(press.trackId, press.path);
   }
@@ -198,6 +207,7 @@ export class TrackReorderHandler {
     // <details>) measures every row at zero, and one pixel of movement would
     // send the track to an end: refused (#484).
     if (!(rect.height > 0)) return false;
+    this._scrollArea = this._host.shadowRoot?.querySelector('.scroll-area') ?? null;
     this._rows = rows;
     this._trackId = trackId;
     this._fromIndex = from;
@@ -222,10 +232,13 @@ export class TrackReorderHandler {
     return { top: column.getBoundingClientRect().bottom - total, heights };
   }
 
-  /** Picks the target and draws the preview for the pointer's place and the rows as they are now. */
-  private _update(): void {
+  /**
+   * Picks the target and draws the preview for the pointer's place and the rows
+   * as they are now. False: the rows are not drawn.
+   */
+  private _update(): boolean {
     const layout = this._layout();
-    if (this._trackId === null || !layout) return;
+    if (this._trackId === null || !layout) return false;
     const { top, heights } = layout;
     const trackId = this._trackId;
     this._targetIndex = trackDropIndex(
@@ -264,16 +277,22 @@ export class TrackReorderHandler {
         }
       }
     }
+    return true;
   }
 
   /**
    * One update per frame while a track is dragged: a scroll, of the editor or
    * of anything around it, and a row that changes its height move the rows
    * with no pointer event. A scroll event does not leave the shadow tree it
-   * happens in, so there is no one place to listen for it.
+   * happens in, so there is no one place to listen for it. Near an edge the
+   * frame scrolls by itself, as the React editor does (core's `scrollNearEdge`).
    */
   private _onFrame = (): void => {
     this._frame = requestAnimationFrame(this._onFrame);
+    if (!this._update() || !this._scrollArea) return;
+    if (!scrollNearEdge(this._scrollArea, this._pointerY, this._moved)) return;
+    // The column follows the scroll event, which comes with the next frame.
+    this._host._syncScroll();
     this._update();
   };
 
@@ -311,6 +330,10 @@ export class TrackReorderHandler {
     const dy = e.clientY - press.startY;
     if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
     if (!this.isActive) return;
+    this._moved = {
+      start: this._moved.start || e.clientY < this._pointerY,
+      end: this._moved.end || e.clientY > this._pointerY,
+    };
     this._pointerY = e.clientY;
     this._update();
   };
@@ -347,6 +370,7 @@ export class TrackReorderHandler {
       lane?.removeAttribute('data-track-drag-source');
     }
     this._trackId = null;
+    this._scrollArea = null;
     this._rows = [];
   }
 }

@@ -1,9 +1,16 @@
-import { Accessibility } from '@dnd-kit/dom';
+import { Accessibility, AutoScroller } from '@dnd-kit/dom';
 import type { Plugins } from '@dnd-kit/abstract';
+import { EDGE_SCROLL_MAX_STEP, EDGE_SCROLL_ZONE } from '@waveform-playlist/core';
+
+/** The numbers `<daw-editor>` scrolls by near an edge (core's `scrollNearEdge`). */
+const EDGE_SCROLL = AutoScroller.configure({
+  acceleration: EDGE_SCROLL_MAX_STEP,
+  threshold: EDGE_SCROLL_ZONE,
+});
 
 /**
- * dnd-kit's default plugins without its `Accessibility` plugin, for the
- * library's drag providers (#1112). No package registers a keyboard sensor,
+ * dnd-kit's default plugins for the library's drag providers: its scroll near
+ * an edge with core's numbers, and no `Accessibility` plugin (#1112). No package registers a keyboard sensor,
  * and the plugin told every activator how to drag it with the keyboard
  * (Space and the arrow keys), made each one a button and a toggle
  * (`aria-pressed`) and set the deprecated `aria-grabbed`; a draggable with
@@ -15,5 +22,7 @@ import type { Plugins } from '@dnd-kit/abstract';
  * tree (the keyboard reaches the clip's or the annotation's box), the reorder
  * grip is a native button.
  */
-export const withoutAccessibilityPlugin = (defaults: Plugins): Plugins =>
-  defaults.filter((plugin) => plugin !== Accessibility);
+export const dragPlugins = (defaults: Plugins): Plugins =>
+  defaults
+    .filter((plugin) => plugin !== Accessibility)
+    .map((plugin) => (plugin === AutoScroller ? EDGE_SCROLL : plugin));

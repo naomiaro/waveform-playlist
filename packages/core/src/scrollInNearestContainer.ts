@@ -1,3 +1,4 @@
+import { drawnParent } from './drawnParent';
 import { isPositiveFinite } from './positiveFinite';
 
 export interface ScrollInNearestContainerOptions {
@@ -79,17 +80,10 @@ function distance(
 
 function nearestContainer(element: Element): Element | null {
   const { body, documentElement } = element.ownerDocument;
-  for (let el = parentOf(element); el; el = parentOf(el)) {
+  for (let el = drawnParent(element); el; el = drawnParent(el)) {
     // Their overflow is the page's.
     if (el === body || el === documentElement) return null;
     if (/auto|scroll|hidden/.test(getComputedStyle(el).overflowY)) return el;
   }
   return null;
-}
-
-/** The parent as drawn: through a slot, and from a shadow root to its host. */
-function parentOf(element: Element): Element | null {
-  if (element.assignedSlot) return element.assignedSlot;
-  const parent = element.parentNode;
-  return parent instanceof ShadowRoot ? parent.host : element.parentElement;
 }

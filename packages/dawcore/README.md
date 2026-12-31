@@ -907,6 +907,14 @@ When the page or the editor scrolls while a track is dragged by its grip, the dr
 
 **Replace with:** nothing to change in a page.
 
+### A track dragged to the edge scrolls
+
+A track that is dragged by its grip into the upper or lower fifth of what is shown scrolls it, faster towards the edge: the editor first, when it scrolls by itself, and then the page. In 0.0.42 neither moved, and a place outside the window was reached with the wheel or the move buttons. The scroll starts once the pointer has moved towards that edge.
+
+**Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
+
+**Replace with:** nothing; remove the page's own scroll, or both apply.
+
 ### From 0.0.41 to 0.0.42
 
 The changes since 0.0.41.
