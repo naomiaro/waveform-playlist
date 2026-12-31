@@ -423,34 +423,139 @@ describe.each([
   });
 });
 
-it("an app's own provider that calls onDragEnd later keeps what was moved", async () => {
-  let late = () => {};
-  const Late: React.FC = () => {
-    const { annotationStore, annotationPreview } = usePlaybackControls();
-    const handlers = useAnnotationDragHandlers({
-      store: annotationStore,
-      preview: annotationPreview,
-      axis: evenTime(useZoom().samplesPerPixel),
-      duration: Infinity,
-      linkEndpoints: true,
-    });
-    return (
-      <DragDropProvider
-        sensors={useDragSensors()}
-        {...handlers}
-        onDragEnd={(event) => {
-          late = () => handlers.onDragEnd(event);
-        }}
-      >
-        <Box annotationId="a" editable tabIndex={0} />
-      </DragDropProvider>
-    );
+describe("an app's onDragEnd that calls the handler later, or not at all", () => {
+  type Handlers = ReturnType<typeof useAnnotationDragHandlers>;
+  type EndEvent = Parameters<Handlers['onDragEnd']>[0];
+  const MOVED = [
+    [1, 2.5],
+    [2.5, 3],
+  ];
+
+  async function mountLate(hasPreview = true, list = LIST) {
+    const late: ((changes?: Partial<EndEvent>) => void)[] = [];
+    let latest: Handlers;
+    const Late: React.FC = () => {
+      const { annotationStore, annotationPreview } = usePlaybackControls();
+      const handlers = useAnnotationDragHandlers({
+        store: annotationStore,
+        preview: hasPreview ? annotationPreview : undefined,
+        axis: evenTime(useZoom().samplesPerPixel),
+        duration: Infinity,
+        linkEndpoints: true,
+      });
+      latest = handlers;
+      return (
+        <DragDropProvider
+          sensors={useDragSensors()}
+          {...handlers}
+          onDragEnd={(event) =>
+            void late.push((changes) => latest.onDragEnd({ ...event, ...changes }))
+          }
+        >
+          {list.map(({ id }) => (
+            <Box key={id} annotationId={id} editable tabIndex={0} />
+          ))}
+        </DragDropProvider>
+      );
+    };
+    const bench = await mountDragBench({ list, children: <Late /> });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return { ...bench, late, warn, now: () => ends(bench.store.getAnnotations()) };
+  }
+  const hold = async (id: string, to = 150) => {
+    await pointer('pointerdown', 100, 1, handle(id));
+    await pointer('pointermove', 120, 1, document);
+    await pointer('pointermove', to, 1, document);
+    expect(isDragging()).toBe(true);
   };
-  const { store } = await mountDragBench({ list: LIST, children: <Late /> });
-  await pointer('pointerdown', 100, 1, handle('a'));
-  await pointer('pointermove', 120, 1, document);
-  await pointer('pointermove', 150, 1, document);
-  await pointer('pointerup', 150, 0, document);
-  act(() => late());
-  expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
+  const drag = async (id: string) => {
+    await hold(id);
+    await pointer('pointerup', 150, 0, document);
+  };
+  const LATE_WARNING = expect.stringContaining('onDragEnd was called for a drag that');
+
+  it('the preview ends at the release; the call stores what was released, once', async () => {
+    const { late, now, preview, store, warn } = await mountLate();
+    await drag('a');
+    expect(preview()).toBeNull();
+    expect(now()).toEqual(ends(LIST));
+    act(() => late[0]());
+    expect(now()).toEqual(MOVED);
+    expect(warn).not.toHaveBeenCalled();
+    act(() => store.set(LIST));
+    act(() => late[0]());
+    expect(now()).toEqual(ends(LIST));
+    expect(warn).toHaveBeenCalledWith(LATE_WARNING);
+  });
+
+  it('at another zoom, the same time', async () => {
+    const { late, now, editor } = await mountLate();
+    await drag('a');
+    act(() => editor().zoomOut());
+    act(() => late[0]());
+    expect(now()).toEqual(MOVED);
+  });
+
+  it('called with a cancel: nothing is stored', async () => {
+    const { late, now, warn } = await mountLate();
+    await drag('a');
+    act(() => late[0]({ canceled: true }));
+    act(() => late[0]({ canceled: true }));
+    expect(now()).toEqual(ends(LIST));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('leaves the drag under way alone (a preview: %s)', async (hasPreview) => {
+    const { late, now, preview, shown } = await mountLate(hasPreview, [
+      ...LIST,
+      inBeats('c', 5, 6),
+    ]);
+    await drag('a');
+    await hold('c');
+    act(() => late[0]());
+    const during = [...MOVED, [5, 6.5]];
+    expect(ends(shown())).toEqual(during);
+    expect(now()).toEqual(hasPreview ? [...MOVED, [5, 6]] : during);
+    await pointer('pointermove', 170, 1, document);
+    expect(ends(shown())).toEqual([...MOVED, [5, 6.7]]);
+    await pointer('pointerup', 170, 0, document);
+    expect(preview()).toBeNull();
+    act(() => late[1]());
+    expect(now()).toEqual([...MOVED, [5, 6.7]]);
+  });
+
+  it('an older drag than the last one: nothing', async () => {
+    const { late, now, warn } = await mountLate();
+    await drag('a');
+    await drag('b');
+    act(() => late[0]());
+    expect(now()).toEqual(ends(LIST));
+    expect(warn).toHaveBeenCalledWith(LATE_WARNING);
+    act(() => late[1]());
+    expect(now()).toEqual([
+      [1, 2],
+      [2, 3.5],
+    ]);
+  });
+
+  it('the app gives the annotation other times first: they stay', async () => {
+    const { late, now, store } = await mountLate();
+    await drag('a');
+    act(() => store.set([inBeats('a', 0.25, 0.5), LIST[1]]));
+    act(() => late[0]());
+    expect(now()).toEqual([
+      [0.25, 0.5],
+      [2, 3],
+    ]);
+  });
+
+  // The moves are in the app's list already: only a cancel takes them back.
+  it('without a preview: a release leaves what is stored, a cancel puts it back', async () => {
+    const { now } = await mountLate(false);
+    await drag('a');
+    expect(now()).toEqual(MOVED);
+    await hold('b');
+    await act(async () => manager.actions.stop({ canceled: true }));
+    expect(now()).toEqual(MOVED);
+  });
 });

@@ -29,7 +29,7 @@ import {
   useTrimPreviewOptional,
 } from '../contexts/providerContexts';
 import { elementOfDrag, isCanceledRelease } from '../providerInternals/dragOutdated';
-import { isDragOver, onDragOver } from '../providerInternals/dragOver';
+import { createDragEnds, isDragOver } from '../providerInternals/dragOver';
 import type { TrimPreview } from '../providerInternals/useTrimPreview';
 
 interface UseClipDragHandlersOptions {
@@ -245,25 +245,46 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     endGuardRef.current?.();
     endGuardRef.current = null;
   }, []);
-  // A drag that is over holds neither undo nor its preview, also when `onDragEnd`
-  // was not called. An app may call it later: a trim is then committed as it was
-  // shown last (`trimDragRef` stays), a move by the drop's data.
-  const letGo = React.useCallback(() => {
-    endGuard();
-    if (trimDragRef.current || moveDragRef.current) preview?.publish(null);
-    moveDragRef.current = null;
-    lastPixelDeltaRef.current = null;
-  }, [endGuard, preview]);
+  /**
+   * The drag under way is over: it holds neither undo nor its preview. With what it
+   * commits: no frame shows the clip where it was before the drag, since the view reads
+   * the arrangement and the preview with `useSyncExternalStore`, whose updates React
+   * applies at once, together, even inside dnd-kit's `startTransition`. The preview goes
+   * also when the edit throws (a refusal): it would otherwise stay drawn.
+   */
+  const letGo = React.useCallback(
+    (commit?: () => void) => {
+      endGuard();
+      const isShown = trimDragRef.current !== null || moveDragRef.current?.previewed != null;
+      trimDragRef.current = null;
+      moveDragRef.current = null;
+      try {
+        commit?.();
+      } finally {
+        if (isShown) preview?.publish(null);
+      }
+    },
+    [endGuard, preview]
+  );
 
   // A drag whose component unmounts mid-drag may not get its dragend.
-  React.useEffect(() => letGo, [letGo]);
+  React.useEffect(() => () => letGo(), [letGo]);
+
+  // An app's own `onDragEnd` may call ours later, or not at all.
+  const [dragEnds] = React.useState(createDragEnds);
+  const commitOfRef = React.useRef<(event: DragEndEvent) => () => void>(() => () => {});
 
   const onDragStart = React.useCallback(
     (event: DragStartEvent) => {
       const data = event.operation.source?.data as ClipDragData | undefined;
       if (!data || data.kind === 'track-reorder' || isDragOver(event)) return;
       endGuard();
-      onDragOver(event, letGo);
+      dragEnds.watch(event, (end) => {
+        const isOpen = trimDragRef.current !== null || moveDragRef.current !== null;
+        const commit = end && isOpen ? commitOfRef.current(end) : null;
+        letGo();
+        return commit;
+      });
       endGuardRef.current = dragGuard?.begin() ?? null;
       trimDragRef.current = null;
       trimOrderRef.current = null;
@@ -297,7 +318,7 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
       };
       trimOrderRef.current = trimOrderFor(track, clip);
     },
-    [arrangement, dragGuard, endGuard, letGo]
+    [arrangement, dragGuard, dragEnds, endGuard, letGo]
   );
 
   /**
@@ -417,42 +438,13 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
     [previewTrim, previewMove]
   );
 
-  /** Ends a trim: one `trimClip` with the last preview's delta, the preview cleared with it. */
-  const commitTrim = React.useCallback(
-    (drag: TrimDrag, delta: number) => {
-      // No frame shows the clip where it was before the drag: dnd-kit calls
-      // this inside `startTransition`, but the view reads both the
-      // arrangement and the preview with `useSyncExternalStore`, whose
-      // updates React applies at once, together, even inside a transition.
-      // The preview is cleared also when the trim throws (a refusal): it would
-      // otherwise stay drawn until the next drag. An adapter that fails does
-      // not throw here: the trim stands and the provider reports the error.
-      try {
-        callPastAdapter(arrangement, () => arrangement.trimClip(drag.clipId, drag.boundary, delta));
-      } finally {
-        preview?.publish(null);
-      }
-    },
-    [arrangement, preview]
-  );
-
-  const onDragEnd = React.useCallback(
-    (event: DragEndEvent) => {
+  /**
+   * What the release `event` commits, in seconds: called now, or by a late `onDragEnd`
+   * at whatever zoom there is then.
+   */
+  const commitOf = React.useCallback(
+    (event: DragEndEvent): (() => void) => {
       const data = event.operation.source?.data as ClipDragData | undefined;
-      if (data?.kind === 'track-reorder') return;
-      endGuard();
-
-      const drag = trimDragRef.current;
-      const move = moveDragRef.current;
-      const isMovePreviewed = move !== null && move.previewed !== null;
-      const delta = lastBoundaryDeltaRef.current;
-      trimDragRef.current = null;
-      trimOrderRef.current = null;
-      moveDragRef.current = null;
-      lastBoundaryDeltaRef.current = 0;
-      lastPixelDeltaRef.current = null;
-      publishedRef.current = null;
-
       // Canceled (Escape, focus loss, unmount), or released where the page has
       // hidden the clip or before another zoom is drawn, as `<daw-editor>` and a
       // held key do: nothing was changed but the
@@ -462,55 +454,70 @@ export function useClipDragHandlers({ snapSamplePosition }: UseClipDragHandlersO
         !data ||
         isCanceledRelease(event, elementOfDrag(event), dragGuard, axis.samplesPerPixel)
       ) {
-        if (drag || isMovePreviewed) preview?.publish(null);
-        return;
+        return () => {};
       }
 
-      // A trim commits the clip captured at drag start (`drag`).
+      // A trim commits the clip captured at drag start (`drag`). An adapter that fails
+      // does not throw here, nor for a move: the edit stands and the provider reports
+      // the error (`onAdapterError`).
       if (data.boundary) {
-        if (drag) commitTrim(drag, delta);
-        return;
+        const drag = trimDragRef.current;
+        const delta = lastBoundaryDeltaRef.current;
+        if (!drag) return () => {};
+        return () =>
+          callPastAdapter(arrangement, () =>
+            arrangement.trimClip(drag.clipId, drag.boundary, delta)
+          );
       }
 
-      // Clip move: transform.x is modifier-constrained, cached as a plain
-      // object in the snapshot.
-      const tracks = arrangement.getTracks();
       // The clip and track picked up at drag start, never the clip the drop's
       // data names: the row can have changed under the drag (a clip arriving
       // earlier in it shifts every later clip's position). From the drop's
       // data only when the drag start was not seen (a custom wiring that
       // calls onDragEnd alone).
+      const move = moveDragRef.current;
       const clipId = move ? move.clipId : data.clipId;
-      const track = move
-        ? tracks.find((t) => t.id === move.trackId)
-        : trackOfDragData(tracks, data);
-      const clip = track && loadedClipsOf(track).find((c) => c.id === clipId);
-      if (!track) {
-        const named = move?.trackId ?? data.trackId;
-        console.warn(
-          `[waveform-playlist] The move was dropped: the clip's track is not there ` +
-            `(${named === undefined ? `row ${data.trackIndex}` : `track "${named}"`}). ` +
-            `The clip stays where it was.`
-        );
-      } else if (!clip) {
-        console.warn(
-          `[waveform-playlist] The move was dropped: track "${track.id}" has no clip "${clipId}".`
-        );
-      } else {
-        // As the trim: a change the playout adapter threw on stands, and the
-        // provider reports the error (`onAdapterError`).
-        // The preview goes with it, in one render, as a trim's does (`commitTrim`).
-        const moveDelta = moveDeltaSeconds(event.operation.transform.x, axis, clip.start);
-        try {
+      const find = () => {
+        const tracks = arrangement.getTracks();
+        const track = move
+          ? tracks.find((t) => t.id === move.trackId)
+          : trackOfDragData(tracks, data);
+        return { track, clip: track && loadedClipsOf(track).find((c) => c.id === clipId) };
+      };
+      // transform.x is modifier-constrained, cached as a plain object in the snapshot.
+      const start = find().clip?.start ?? 0;
+      const moveDelta = moveDeltaSeconds(event.operation.transform.x, axis, start);
+      return () => {
+        const { track, clip } = find();
+        if (!track) {
+          const named = move?.trackId ?? data.trackId;
+          console.warn(
+            `[waveform-playlist] The move was dropped: the clip's track is not there ` +
+              `(${named === undefined ? `row ${data.trackIndex}` : `track "${named}"`}). ` +
+              `The clip stays where it was.`
+          );
+        } else if (!clip) {
+          console.warn(
+            `[waveform-playlist] The move was dropped: track "${track.id}" has no clip "${clipId}".`
+          );
+        } else {
           callPastAdapter(arrangement, () => arrangement.moveClip(clipId, moveDelta));
-        } finally {
-          if (isMovePreviewed) preview?.publish(null);
         }
-        return;
-      }
-      if (isMovePreviewed) preview?.publish(null);
+      };
     },
-    [axis, arrangement, preview, commitTrim, endGuard, dragGuard]
+    [axis, arrangement, dragGuard]
+  );
+  React.useLayoutEffect(() => {
+    commitOfRef.current = commitOf;
+  }, [commitOf]);
+
+  const onDragEnd = React.useCallback(
+    (event: DragEndEvent) => {
+      const data = event.operation.source?.data as ClipDragData | undefined;
+      if (data?.kind === 'track-reorder' || !dragEnds.isNow(event)) return;
+      letGo(commitOf(event));
+    },
+    [commitOf, dragEnds, letGo]
   );
 
   return {

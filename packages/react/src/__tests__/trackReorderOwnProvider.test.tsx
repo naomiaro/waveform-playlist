@@ -384,9 +384,15 @@ describe('a drag that the app refuses in onBeforeDragStart', () => {
 describe("an app's monitor that throws at the end of a drag", () => {
   // dnd-kit calls it with nothing around it and never ends its own operation then:
   // no other drag starts under that provider. The editor goes on.
-  it('cancels the drag: no preview is left, and undo works', async () => {
-    const onDragEnd = () => {
-      throw new Error("the app's");
+  // The second reads what a handler of v20 did: it breaks under our provider too.
+  it.each<[string, React.ElementType, string]>([
+    ["an app's own provider", DragDropProvider, "the app's"],
+    ['ClipInteractionProvider', ClipInteractionProvider, 'index'],
+  ])('cancels the drag, under %s: no preview is left, and undo works', async (_p, Around, text) => {
+    const onDragEnd = (event: { operation: unknown }) => {
+      const { source } = event.operation as { source: { sortable: { index: number } } };
+      if (text === 'index') editor.reorderTrack('a', source.sortable.index);
+      throw new Error(text);
     };
     const Monitor: React.FC = () => {
       const [handlers] = useState(() => ({ onDragEnd }));
@@ -395,21 +401,22 @@ describe("an app's monitor that throws at the end of a drag", () => {
     };
     const view = await mount({
       Inside: ({ children }) => (
-        <DragDropProvider>
+        <Around>
           <Monitor />
           {children}
-        </DragDropProvider>
+        </Around>
       ),
     });
     act(() => void view.arrangement.moveClip('clip-c', 2));
     await view.drag();
-    expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+    expect(() => act(() => manager.actions.stop())).toThrow(text);
     // Some frames: the preview is looked for on each while the drag goes on.
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     expect(preview).toBeNull();
     expect(view.order()).toEqual(IDS);
+    expect(manager.dragOperation.status.dragging).toBe(true);
     expectUndoWorks(view);
   });
 });

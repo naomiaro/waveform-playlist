@@ -314,24 +314,196 @@ describe("an app's onDragEnd that does not call the handler", () => {
     expectUndoWorks(view);
   });
 
-  it.each(KINDS)('%s: one that calls it later still commits', async (_kind, boundary) => {
-    let late = () => {};
-    const view = await mount(
-      ownProvider((handlers) => ({
-        ...handlers,
-        onDragEnd: (event) => {
-          late = () => handlers.onDragEnd(event);
-        },
-      }))
-    );
-    await lift(() => clipSource('a1', boundary));
-    await moveTo(30);
-    await act(async () => manager.actions.stop());
-    const { move, trim } = view.calls;
-    expect(move).not.toHaveBeenCalled();
-    act(() => late());
-    expect((boundary ? trim : move).mock.calls.map(([id]) => id)).toEqual(['a1']);
-    expect(view.arrangement.getTracks()[0].clips[0]).not.toMatchObject({ start: 1, duration: 2 });
-    expect(shown()).toBeNull();
+  it.each(KINDS)('%s: called later with a cancel, nothing changes', async (_kind, boundary) => {
+    const view = await mountLate();
+    const before = view.times();
+    await dragBy(clipSource, 'a1', boundary);
+    act(() => view.late[0]({ canceled: true }));
+    expect(view.times()).toEqual(before);
+    expect(console.warn).not.toHaveBeenCalled();
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(before);
   });
+});
+
+type EndEvent = Parameters<Handlers['onDragEnd']>[0];
+/** An app that calls `onDragEnd` when it likes: `late` has one call for each release, in order. */
+async function mountLate(options: Parameters<typeof mount>[2] = {}, Inside = React.Fragment) {
+  const late: ((changes?: Partial<EndEvent>) => void)[] = [];
+  const Provider = ownProvider((handlers) => {
+    latest = handlers;
+    return {
+      ...handlers,
+      onDragEnd: (event) => void late.push((changes) => latest.onDragEnd({ ...event, ...changes })),
+    };
+  });
+  let latest: Handlers;
+  const view = await mount(
+    ({ children }) => (
+      <Provider>
+        {children}
+        <Inside />
+      </Provider>
+    ),
+    {},
+    options
+  );
+  vi.mocked(console.warn).mockClear();
+  return Object.assign(view, { late });
+}
+
+/** Holds a clip, or an edge of it, 30 px from where it was. */
+async function holdBy(find: typeof clipSource, clipId: string, boundary?: Boundary) {
+  await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+  await lift(() => find(clipId, boundary));
+  await moveTo(boundary === 'right' ? -20 : 40);
+}
+async function dragBy(find: typeof clipSource, clipId: string, boundary?: Boundary) {
+  await holdBy(find, clipId, boundary);
+  await act(async () => manager.actions.stop());
+}
+const LATE_WARNING = expect.stringContaining('onDragEnd was called for a drag that');
+
+describe("an app's onDragEnd that calls the handler later", () => {
+  /** What a call in dnd-kit's own `onDragEnd` makes of the same drag. */
+  async function timesAtOnce(boundary: Boundary | undefined) {
+    const view = await mount(ownProvider((handlers) => handlers));
+    await dragBy(clipSource, 'a1', boundary);
+    const times = view.times();
+    await act(async () => cleanup());
+    return times;
+  }
+
+  it.each(KINDS)('%s: commits what was released, once', async (_kind, boundary) => {
+    const expected = await timesAtOnce(boundary);
+    const view = await mountLate();
+    const before = view.times();
+    await dragBy(clipSource, 'a1', boundary);
+    expect(view.times()).toEqual(before);
+    expect(shown()).toBeNull();
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(expected);
+    expect(view.times()).not.toEqual(before);
+    expect(console.warn).not.toHaveBeenCalled();
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(expected);
+    expect(console.warn).toHaveBeenCalledWith(LATE_WARNING);
+  });
+
+  it.each(KINDS)('%s: at another zoom, the same seconds', async (_kind, boundary) => {
+    const expected = await timesAtOnce(boundary);
+    const view = await mountLate();
+    await dragBy(clipSource, 'a1', boundary);
+    act(() => editor.zoomOut());
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(expected);
+  });
+
+  it.each(KINDS)('%s: leaves the drag under way alone', async (_kind, boundary) => {
+    const view = await mountLate();
+    await dragBy(clipSource, 'a1', boundary);
+    await holdBy(clipSource, 'b1', 'right');
+    const held = shown();
+    expect(held).toMatchObject({ clipId: 'b1' });
+    act(() => view.late[0]());
+    const { move, trim } = view.calls;
+    expect([...move.mock.calls, ...trim.mock.calls].map(([id]) => id)).toEqual(['a1']);
+    expect(shown()).toEqual(held);
+    const { canRedo } = view.arrangement;
+    act(() => editor.undo());
+    expect(view.arrangement.canRedo).toBe(canRedo);
+    await act(async () => manager.actions.stop());
+    act(() => view.late[1]());
+    expect(trim.mock.lastCall?.[0]).toBe('b1');
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['a1', 'b1'])('an older drag than the last one (of %s): nothing', async (second) => {
+    const view = await mountLate();
+    const before = view.times();
+    await dragBy(clipSource, 'a1', 'left');
+    await dragBy(clipSource, second, 'right');
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(before);
+    expect(console.warn).toHaveBeenCalledWith(LATE_WARNING);
+    act(() => view.late[1]());
+    expect(view.calls.trim.mock.calls.map(([id, edge]) => [id, edge])).toEqual([[second, 'right']]);
+  });
+
+  it('an older drag, or one that was refused, leaves the drag under way alone', async () => {
+    const view = await mountLate();
+    const before = view.times();
+    // Refused before the handlers hear of it.
+    const stopListening = manager.monitor.addEventListener('dragstart', () => {
+      manager.actions.stop({ canceled: true });
+    });
+    const { registry } = manager.monitor as unknown as { registry: Map<string, Set<unknown>> };
+    const starts = registry.get('dragstart')!;
+    registry.set('dragstart', new Set([[...starts].pop(), ...starts]));
+    await press(() => clipSource('a1'));
+    await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+    stopListening();
+    expect(view.late).toHaveLength(1);
+    await dragBy(clipSource, 'a1');
+    await dragBy(clipSource, 'a2');
+    await holdBy(clipSource, 'b1', 'right');
+    const held = shown();
+    act(() => view.late[0]());
+    act(() => view.late[1]());
+    expect(view.times()).toEqual(before);
+    expect(shown()).toEqual(held);
+    act(() => editor.undo());
+    expect(view.times()).toEqual(before);
+  });
+
+  it('a monitor that throws after it: cancelled, and the later call does nothing', async () => {
+    let throws = false;
+    // Inline, so dnd-kit hears it after the provider's own handler.
+    const Inline: React.FC = () => {
+      const [, draw] = useState(0);
+      redraw = () => draw((n) => n + 1);
+      useDragDropMonitor({
+        onDragEnd: () => {
+          if (throws) throw new Error("the app's");
+        },
+      });
+      return null;
+    };
+    let redraw = () => {};
+    const view = await mountLate({}, Inline as typeof React.Fragment);
+    act(() => redraw());
+    const before = view.times();
+    await holdBy(clipSource, 'a1');
+    throws = true;
+    expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+    await settle();
+    expect(view.late).toHaveLength(1);
+    act(() => view.late[0]());
+    expect(view.times()).toEqual(before);
+    expectUndoWorks(view);
+  });
+});
+
+it('a handler that is called again for one release, at once and later, commits once', async () => {
+  let again = () => {};
+  const view = await mount(
+    ownProvider((handlers) => ({
+      ...handlers,
+      onDragEnd: (event) => {
+        handlers.onDragEnd(event);
+        handlers.onDragEnd(event);
+        again = () => handlers.onDragEnd(event);
+      },
+    }))
+  );
+  await dragBy(clipSource, 'a1');
+  expect(view.calls.move).toHaveBeenCalledTimes(1);
+  act(() => again());
+  expect(view.calls.move).toHaveBeenCalledTimes(1);
+});
+
+it('a move is committed by onDragEnd alone, without the other handlers', async () => {
+  const view = await mount(ownProvider(({ onDragEnd }) => ({ onDragEnd })));
+  await dragBy(clipSource, 'a1');
+  expect(view.calls.move.mock.calls.map(([id]) => id)).toEqual(['a1']);
 });

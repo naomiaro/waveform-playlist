@@ -106,6 +106,15 @@ describe('undo during a drag (#848)', () => {
     expect(arrangement.canRedo).toBe(true);
   });
 
+  it('a drag that starts while another has had no end takes its place', async () => {
+    await mountWithOneStep();
+    dispatch('onDragStart', { operation: { source: CLIP_SOURCE } });
+    dispatch('onDragStart', { operation: { source: CLIP_SOURCE } });
+    dispatch('onDragEnd', { canceled: true, operation: { source: CLIP_SOURCE } });
+    act(() => editor.undo());
+    expect(startOf()).toBe(0);
+  });
+
   // One owner per drag: the held handle does that, under any provider
   // (trackReorderOwnProvider.test.tsx).
   it("the provider's handlers do nothing for the drag of a track", async () => {

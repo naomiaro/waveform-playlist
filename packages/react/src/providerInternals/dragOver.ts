@@ -8,11 +8,14 @@ import type { DragEndEvent, DragStartEvent } from '@dnd-kit/abstract';
  */
 
 /** The manager that drags the event's source; an event an app or a test made up has none. */
-const managerOf = (event: DragStartEvent) => event.operation.source?.manager;
+const managerOf = (event: DragStartEvent | DragEndEvent) => event.operation.source?.manager;
+
+/** The signal of the operation its manager has: that of the event's drag, until another starts. */
+const signalOf = (event: DragStartEvent | DragEndEvent) =>
+  managerOf(event)?.dragOperation.controller?.signal;
 
 /** At `dragstart`: whether a listener before this one has cancelled the drag. Its end has been sent. */
-export const isDragOver = (event: DragStartEvent): boolean =>
-  managerOf(event)?.dragOperation.controller?.signal.aborted === true;
+export const isDragOver = (event: DragStartEvent): boolean => signalOf(event)?.aborted === true;
 
 /**
  * From `dragstart`: calls `onOver` once when the drag ends. With its `dragend`, after
@@ -25,7 +28,7 @@ export function onDragOver(
   onOver: (end: DragEndEvent | null) => void
 ): void {
   const manager = managerOf(event);
-  const signal = manager?.dragOperation.controller?.signal;
+  const signal = signalOf(event);
   if (!manager || !signal) return;
   const onAbort = () => {
     let isOver = false;
@@ -40,4 +43,67 @@ export function onDragOver(
     queueMicrotask(() => overWith(null));
   };
   signal.addEventListener('abort', onAbort, { once: true });
+}
+
+/** Which drag an `onDragEnd` is called for: an app may call it later than dnd-kit does. */
+export interface DragEnds {
+  /**
+   * From `dragstart`: calls `onOver` when the drag ends, as `onDragOver` does. What it
+   * returns commits the release, for an `onDragEnd` that comes later; null when there is
+   * nothing left to commit. It is held until the next drag is over.
+   */
+  watch(event: DragStartEvent, onOver: (end: DragEndEvent | null) => (() => void) | null): void;
+  /**
+   * At `onDragEnd`: whether the event ends its drag now. One of a drag that is over
+   * commits what is held of it, once, or nothing, and leaves the drag under way alone.
+   */
+  isNow(event: DragEndEvent): boolean;
+}
+
+export function createDragEnds(): DragEnds {
+  /** The operations of the ends that were heard, and the signals of the drags that are over. */
+  const over = new WeakSet<object>();
+  let running: AbortSignal | undefined;
+  let held: { operation: object; commit: () => void } | null = null;
+  return {
+    watch(event, onOver) {
+      const signal = signalOf(event);
+      running = signal;
+      onDragOver(event, (end) => {
+        running = undefined;
+        if (signal) over.add(signal);
+        if (end) over.add(end.operation);
+        const commit = onOver(end);
+        held = end && commit ? { operation: end.operation, commit } : null;
+      });
+    },
+    isNow(event) {
+      const { operation, canceled } = event;
+      if (held?.operation === operation) {
+        const { commit } = held;
+        held = null;
+        if (!canceled) commit();
+        return false;
+      }
+      // Made up, by a test for example: it is of whatever drag there is.
+      if (!managerOf(event)) return true;
+      const signal = signalOf(event);
+      const isHeldStill = running !== undefined && !running.aborted;
+      if (!isHeldStill && !over.has(operation) && !(signal && over.has(signal))) {
+        over.add(operation);
+        return true;
+      }
+      try {
+        if (process.env.NODE_ENV !== 'production' && !canceled) {
+          console.warn(
+            '[waveform-playlist] onDragEnd was called for a drag that is not the last one ' +
+              'released, or was committed already: it changes nothing.'
+          );
+        }
+      } catch {
+        // No `process` (no bundler): a production page.
+      }
+      return false;
+    },
+  };
 }
