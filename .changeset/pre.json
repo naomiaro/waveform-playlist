@@ -21,7 +21,10 @@
     "website": "0.0.0"
   },
   "changesets": [
+    "assumed-sample-rate",
+    "clip-without-source-warning",
     "prerelease-peer-ranges",
+    "regenerate-peaks-waits-for-the-rate",
     "spectrogram-worker-early-supersede",
     "transport-target-link"
   ]

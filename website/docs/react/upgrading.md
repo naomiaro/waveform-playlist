@@ -1,13 +1,43 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React package: every breaking change, and the changes a page or a test can observe, from v19 to v20, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React package: every breaking change, and the changes a page or a test can observe, from v20.0 to v20.1, from v19 to v20, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React package, and the changes a page or a test can observe, in four parts: [from v19 to v20](#from-v19-to-v20), [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). The parts before v20 use the package names of their releases: `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`, which v20 makes one package. Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React package, and the changes a page or a test can observe, in five parts: [from v20.0 to v20.1](#from-v200-to-v201), [from v19 to v20](#from-v19-to-v20), [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). The parts before v20 use the package names of their releases: `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`, which v20 makes one package. Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
+
+## From v20.0 to v20.1
+
+The changes since v20.0.0 that a page or a test can observe. They are not released yet: they are in the `next` builds (`npm install @dawcore/react@next`). None is breaking.
+
+## Before the adapter exists, the sample rate is that of the audio in the tracks
+
+**Packages:** `@dawcore/react`.
+
+`WebAudioProvider` without a `sampleRate` prop assumed 48000 until its first adapter existed. It now assumes the rate of the audio its tracks hold (the first loaded clip with an `audioBuffer`), and 48000 only when none holds any, as `<daw-editor>` does. Once the adapter exists its `AudioContext` gives the rate, as before.
+
+| Audio and pre-computed peaks (256 samples) at 44100, zoom 256, no adapter yet | In v20.0 | Now   |
+| ----------------------------------------------------------------------------- | -------- | ----- |
+| The clip                                                                      | blank    | drawn |
+| `useAudioSettings().sampleRate`                                               | 48000    | 44100 |
+| Pixels per second                                                             | 187.5    | 172.3 |
+
+When the adapter then runs at 48000, the timeline is drawn again at that rate, where it had been drawn for it from the start in v20.0. A change of the rate cancels a clip drag that is in progress, as a zoom does, so here the arrival of the adapter now does.
+
+**Find:** a provider without the prop whose tracks hold an `audioBuffer` your app decoded itself. Audio the provider loads from a `src` waits for the adapter, so its first load is not affected; a provider that is mounted again with an arrangement whose clips are already loaded draws at the rate of that audio before its new adapter exists.
+
+```bash
+grep -rnE "<WebAudioProvider|audioBuffer" src
+```
+
+**Replace with:** nothing, or the prop, to draw at a rate you know from the start:
+
+```tsx
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
+```
 
 ## From v19 to v20
 
@@ -3423,7 +3453,7 @@ A `createAdapter` of your own that returns an adapter with `setSoundFontCache` w
 
 **Packages:** `@waveform-playlist/browser`.
 
-`WebAudioProvider` builds a new engine when `createAdapter` is a new function, as `<daw-editor>` does for a new `adapter`; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and playback stops. In development the provider warns when the function is new on three renders in a row of the component that renders the provider; with `useToneAdapter`, an inline `effects` function does the same.
+`WebAudioProvider` builds a new engine when `createAdapter` is a new function; before, the function was read only when an engine was built for another reason. An arrow written inline in the JSX is a new function on every render, so each render disposes the engine and builds another, and a running play is interrupted until the new one is there. In development the provider warns when the function is new on three renders in a row of the component that renders the provider; with `useToneAdapter`, an inline `effects` function does the same.
 
 **Find:**
 

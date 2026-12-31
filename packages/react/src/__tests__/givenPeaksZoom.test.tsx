@@ -26,7 +26,12 @@ import {
   TEST_SAMPLE_RATE as RATE,
   type TestArrangementOptions,
 } from './helpers/arrangementProvider';
-import { useEditorControls, useTimeline, useZoom } from '../contexts/providerContexts';
+import {
+  useAudioSettings,
+  useEditorControls,
+  useTimeline,
+  useZoom,
+} from '../contexts/providerContexts';
 
 const LEVELS = [256, 512, 1024, 2048];
 
@@ -43,13 +48,13 @@ function peaks(scale: number, rate = RATE, channels = 1): WaveformData {
   });
 }
 
-function buffer(channels = 1): AudioBuffer {
+function buffer(channels = 1, rate = RATE): AudioBuffer {
   return {
-    length: RATE * 2,
+    length: rate * 2,
     duration: 2,
-    sampleRate: RATE,
+    sampleRate: rate,
     numberOfChannels: channels,
-    getChannelData: () => new Float32Array(RATE * 2),
+    getChannelData: () => new Float32Array(rate * 2),
   } as unknown as AudioBuffer;
 }
 
@@ -65,11 +70,17 @@ interface View {
   zoom: ReturnType<typeof useZoom>;
   controls: ReturnType<typeof useEditorControls>;
   timeline: ReturnType<typeof useTimeline>;
+  settings: ReturnType<typeof useAudioSettings>;
 }
 let renders: View[] = [];
 const latest = () => renders[renders.length - 1];
 const Probe: React.FC = () => {
-  renders.push({ zoom: useZoom(), controls: useEditorControls(), timeline: useTimeline() });
+  renders.push({
+    zoom: useZoom(),
+    controls: useEditorControls(),
+    timeline: useTimeline(),
+    settings: useAudioSettings(),
+  });
   return null;
 };
 
@@ -270,4 +281,93 @@ describe('the lanes of a clip follow its audio at every zoom (#1262)', () => {
       expect(loaded.peaks.data.map((row) => row.length)).toEqual([0, 0]);
     }
   );
+});
+
+// Until there is an adapter the view takes the rate of the audio it holds, as
+// `<daw-editor>` does (core's `assumedSampleRate`).
+describe('the rate assumed before an adapter', () => {
+  /** A provider whose adapter comes when the test says so. */
+  async function mountWaiting(
+    tracks: ArrangementTrack[],
+    { sampleRate, regeneratePeaks = false }: { sampleRate?: number; regeneratePeaks?: boolean } = {}
+  ) {
+    const arrangement = testArrangement(tracks);
+    let arrive!: (rate: number) => void;
+    const adapter = new Promise<ReturnType<typeof recordingAdapter>>((resolve) => {
+      arrive = (rate) => resolve(recordingAdapter(rate));
+    });
+    const createAdapter = () => adapter;
+    render(
+      <TestProvider
+        arrangement={arrangement}
+        createAdapter={createAdapter}
+        samplesPerPixel={256}
+        zoomLevels={LEVELS}
+        sampleRate={sampleRate}
+        regeneratePeaks={regeneratePeaks}
+      >
+        <Probe />
+      </TestProvider>
+    );
+    await act(async () => {});
+    return {
+      arrangement,
+      adapterArrives: async (rate: number) => {
+        await act(async () => arrive(rate));
+        await waitFor(() => expect(latest().timeline.isReady).toBe(true));
+      },
+    };
+  }
+  const at44100 = () =>
+    clip('a', { audioBuffer: buffer(1, 44100), waveformData: peaks(256, 44100) });
+  /** One second at 256 samples per pixel. */
+  const WIDTH = { 44100: 173, 48000: 188 };
+
+  it('audio and peaks at 44100 Hz are drawn at a zoom the peaks reach, and an adapter decides', async () => {
+    const { adapterArrives } = await mountWaiting([track('t', [at44100()])]);
+    expect(latest().settings.sampleRate).toBe(44100);
+    expect(lanes()).toEqual([WIDTH[44100]]);
+    await adapterArrives(48000);
+    expect(latest().settings.sampleRate).toBe(48000);
+    expect(lanes()).toEqual([0]); // too coarse at that rate
+  });
+
+  it('they stay with an adapter at their rate', async () => {
+    const { adapterArrives } = await mountWaiting([track('t', [at44100()])]);
+    await adapterArrives(44100);
+    expect(latest().settings.sampleRate).toBe(44100);
+    expect(lanes()).toEqual([WIDTH[44100]]);
+  });
+
+  it('the `sampleRate` prop comes before the audio', async () => {
+    const { adapterArrives } = await mountWaiting([track('t', [at44100()])], { sampleRate: 48000 });
+    expect(latest().settings.sampleRate).toBe(48000);
+    expect(lanes()).toEqual([0]);
+    await adapterArrives(44100);
+    expect(latest().settings.sampleRate).toBe(44100);
+    expect(lanes()).toEqual([WIDTH[44100]]);
+  });
+
+  it('48000 without audio, and it follows the tracks until the adapter is there', async () => {
+    const { arrangement, adapterArrives } = await mountWaiting([track('t', [])]);
+    expect(latest().settings.sampleRate).toBe(48000);
+    await act(async () => arrangement.addTrack(track('u', [at44100()])));
+    expect(latest().settings.sampleRate).toBe(44100);
+    expect(lanes(1)).toEqual([WIDTH[44100]]);
+    await act(async () => arrangement.removeTrack('u'));
+    expect(latest().settings.sampleRate).toBe(48000);
+    await adapterArrives(48000);
+    await act(async () => arrangement.addTrack(track('v', [at44100()])));
+    expect(latest().settings.sampleRate).toBe(48000);
+  });
+
+  it('it stays an assumed one: peaks at another rate wait for the adapter with regeneratePeaks', async () => {
+    const mixed = clip('a', { audioBuffer: buffer(), waveformData: peaks(256, 44100) });
+    const { adapterArrives } = await mountWaiting([track('t', [mixed])], { regeneratePeaks: true });
+    expect(latest().settings.sampleRate).toBe(48000);
+    expect(lanes()).toEqual([0]);
+    expect(jobs).toHaveLength(0);
+    await adapterArrives(48000);
+    expect(jobs).toHaveLength(1);
+  });
 });

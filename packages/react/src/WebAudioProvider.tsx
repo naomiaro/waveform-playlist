@@ -18,6 +18,7 @@ import {
 import {
   DEFAULT_ZOOM_LEVELS,
   isPlayingOrStarting,
+  warnClipsWithNothingToDraw,
   type AnnouncementText,
   type Announcer,
   type Fade,
@@ -315,7 +316,8 @@ export interface WebAudioProviderProps {
    *  new function identity builds nothing. */
   onAdapterError?: (error: Error) => void;
   /** The sample rate to draw with until the first adapter exists; from then on
-   *  the provider uses the rate of the adapter's `AudioContext`. Pre-computed
+   *  the provider uses the rate of the adapter's `AudioContext`. Without it, the
+   *  rate of the audio the tracks hold is assumed, else 48000. Pre-computed
    *  peaks (.dat files) are drawn at once when it matches their rate; peaks at
    *  another rate are drawn scaled to fill the clip. To ask the Tone.js engine
    *  for a rate, pass `sampleRate` to `useToneAdapter`. */
@@ -685,16 +687,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     }
   }, [setLoopRegion, selectionStartRef, selectionEndRef]);
 
-  // A loaded clip with nothing to draw from is almost always a wiring
-  // mistake. A clip still loading is not in `tracks`, so it is never reported.
+  // A clip still loading is not in `tracks`, so it is never reported.
+  const toldNothingToDrawRef = useRef<ReadonlySet<ClipId>>(undefined);
   useEffect(() => {
-    for (const track of tracks) {
-      for (const clip of track.clips) {
-        if (!clip.audioBuffer && !clip.waveformData && !clip.midiNotes) {
-          console.warn(`[waveform-playlist] Clip "${clip.id}" has no audio data or waveform data`);
-        }
-      }
-    }
+    toldNothingToDrawRef.current = warnClipsWithNothingToDraw(tracks, toldNothingToDrawRef.current);
   }, [tracks]);
 
   // Audio clock from the adapter's own AudioContext (#510 — replaces tone's

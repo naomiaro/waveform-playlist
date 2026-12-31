@@ -119,6 +119,13 @@ const DAWCORE_WARNINGS = [
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 
+/** Core's: the other bundles leave core out, as a dependency. */
+const CORE_WARNINGS = [
+  // givenPeaks: a clip with nothing to draw from
+  '" has no audio data or waveform data: it is drawn blank',
+];
+const CORE_ENTRIES = [join(pkgRoot, '../core/src/index.ts')];
+
 async function build_(entryPoints: string[], production: boolean) {
   return build({
     entryPoints,
@@ -158,6 +165,8 @@ describe('development warnings (#1033)', () => {
     expect(UI_WARNINGS.filter((text) => !ui.includes(text))).toEqual([]);
     const dawcore = await bundle(false, DAWCORE_ENTRIES);
     expect(DAWCORE_WARNINGS.filter((text) => !dawcore.includes(text))).toEqual([]);
+    const core = await bundle(false, CORE_ENTRIES);
+    expect(CORE_WARNINGS.filter((text) => !core.includes(text))).toEqual([]);
   });
 
   it('do not depend on a global `process` in a development bundle', async () => {
@@ -166,7 +175,7 @@ describe('development warnings (#1033)', () => {
     // switches the warnings off.
     const entries = [
       PROVIDER_ENTRIES,
-      [join(pkgRoot, '../core/src/index.ts')],
+      CORE_ENTRIES,
       [join(pkgRoot, '../engine/src/index.ts')],
       SPECTROGRAM_ENTRIES,
       UI_ENTRIES,
@@ -206,6 +215,8 @@ describe('development warnings (#1033)', () => {
     expect(UI_WARNINGS.filter((text) => ui.includes(text))).toEqual([]);
     const dawcore = await bundle(true, DAWCORE_ENTRIES);
     expect(DAWCORE_WARNINGS.filter((text) => dawcore.includes(text))).toEqual([]);
+    const core = await bundle(true, CORE_ENTRIES);
+    expect(CORE_WARNINGS.filter((text) => core.includes(text))).toEqual([]);
   });
 
   it('print nothing, and throw nothing, where there is no `process` at all (no bundler)', () => {

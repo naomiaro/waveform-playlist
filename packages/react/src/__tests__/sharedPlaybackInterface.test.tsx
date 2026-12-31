@@ -1606,6 +1606,37 @@ describe('review fixes', () => {
     expect(fakes[2].rate).toBe(0.75);
   });
 
+  it('audio at another sample rate changes no control (#827)', async () => {
+    const fakes: FakePlayout[] = [];
+    const createPlayout = () => {
+      const fake = createFakePlayout();
+      fakes.push(fake);
+      return fake as unknown as MediaElementPlayout;
+    };
+    const readers = makeReaders({ controls: usePlaybackControls, audio: useAudioSettings });
+    const other = WaveformData.create({
+      version: 2,
+      channels: 1,
+      sample_rate: 48000,
+      samples_per_pixel: 480,
+      bits: 8,
+      length: LENGTH,
+      data: new Array(LENGTH * 2).fill(0),
+    });
+    const ui = (track: typeof TRACK) => (
+      <MediaElementProvider track={track} createPlayout={createPlayout}>
+        {readers.children}
+      </MediaElementProvider>
+    );
+    const view = render(ui(TRACK));
+    await waitFor(() => expect(fakes[0]?.addTrack).toHaveBeenCalled());
+    const { controls } = readers.values;
+    view.rerender(ui({ source: 'other.mp3', waveformData: other, name: 'Other' }));
+    await waitFor(() => expect(fakes[1]?.addTrack).toHaveBeenCalled());
+    expect(readers.values.audio.sampleRate).toBe(48000);
+    expect(readers.values.controls).toBe(controls);
+  });
+
   it('a playbackRate that is not a number plays at 1, with one warning, and does not loop the provider (#954)', async () => {
     resetPlaybackRateWarnings();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -114,7 +114,7 @@ import {
   SELECTED_TRACK_LINE_WIDTH,
   shownValue,
   timeAxis,
-  DEFAULT_SAMPLE_RATE,
+  assumedSampleRate,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
   type NumberRule,
@@ -252,6 +252,7 @@ import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import {
   cancelPeaksInProgress,
+  forgetToldClips,
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
@@ -1292,26 +1293,16 @@ export class DawEditorElement
   }
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
-   * disconnect let it go), the rate of the audio the arrangement's clips hold,
-   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Audio the editor decodes is at the
+   * disconnect let it go), core's `assumedSampleRate`: the rate of the audio the
+   * arrangement's clips hold, else 48000. Audio the editor decodes is at the
    * context's rate; a buffer the app decoded itself can be at another, and its
    * clips are then drawn again when an adapter arrives (#1263).
    */
   get sampleRate(): number {
     return (
       this._externalAdapter?.audioContext.sampleRate ??
-      this._loadedClipSampleRate() ??
-      DEFAULT_SAMPLE_RATE
+      assumedSampleRate(this._arrangement.getTracks())
     );
-  }
-  private _loadedClipSampleRate(): number | null {
-    for (const track of this._arrangement.getTracks()) {
-      for (const clip of track.clips) {
-        const rate = isLoadingClip(clip) ? undefined : clip.audioBuffer?.sampleRate;
-        if (typeof rate === 'number') return rate;
-      }
-    }
-    return null;
   }
   /**
    * The editor's own arrangement (#848): the one owner of the tracks, the
@@ -1560,6 +1551,7 @@ export class DawEditorElement
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    forgetToldClips(this);
     this._drawTracks();
     this._notifyTrackControls();
     const isBoth = (t: ArrangementTrack) => trackKind(t) !== 'midi' && t.renderMode === 'both';
@@ -2067,7 +2059,8 @@ export class DawEditorElement
     () => this.regeneratePeaks,
     (clip, spp) => this._clipWidth(clip, spp),
     (...clip) => this._warnCoarsePeaks(...clip),
-    () => this._exactSpp
+    () => this._exactSpp,
+    () => this._externalAdapter !== null
   );
   /** The rate the drawn peaks were cut for: a new adapter's can differ (#1263). */
   private _peaksRate: number | null = null;
@@ -3762,6 +3755,9 @@ export class DawEditorElement
     // peaks it was making are made again at the next sync.
     this._peakPipeline.terminate();
     cancelPeaksInProgress(this);
+    // Whatever adapter comes next, or none, the next update cuts for its rate and
+    // asks for the peaks, also when it has the rate of the one let go.
+    this._peaksRate = null;
     this._endSpectrogramController();
     // Nothing is registered now: the connect's draw registers every part again.
     this._spectrogramParts = new Map();
@@ -6086,8 +6082,7 @@ export class DawEditorElement
    */
   private _drawTracks(): void {
     this._recomputeDuration();
-    // MIDI tracks have no AudioBuffer — skip them to avoid noisy
-    // "no AudioBuffer" warnings on every tracksVersion bump.
+    // Not the MIDI tracks: they have no audio to draw.
     const audioTracks = this._loadedAudioTracks();
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.

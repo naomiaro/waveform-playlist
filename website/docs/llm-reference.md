@@ -150,7 +150,8 @@ interface WebAudioProviderProps {
    *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
    *  by the provider. A throw from it is logged. Read when called. */
   onAdapterError?: (error: Error) => void;
-  /** The rate the view uses until the first adapter exists (default 48000):
+  /** The rate the view uses until the first adapter exists (default: that of the audio
+   *  the tracks hold, else 48000; core's assumedSampleRate):
    *  pre-computed peaks are drawn at once when it matches their rate, and
    *  placeholders are drawn at it; without it no placeholder is drawn until an
    *  adapter has been built. Afterwards the provider uses the rate of the
@@ -160,11 +161,12 @@ interface WebAudioProviderProps {
   /** REQUIRED. Makes the playout adapter of each engine; the provider owns and
    *  disposes it. May return a promise. The provider loads no engine of its own:
    *  for Tone.js pass `useToneAdapter()` (`@dawcore/react/tone-adapter`).
-   *  A NEW FUNCTION BUILDS A NEW ENGINE (playback stops): keep it stable (module
-   *  level, or useCallback); a function new on 3 renders in a row warns once in
-   *  development. Audio is decoded with the current adapter's AudioContext: an
-   *  adapter whose dispose() closes its context can fail a load still in flight
-   *  at a rebuild (arrangement.retry(src) starts it again). */
+   *  A NEW FUNCTION BUILDS A NEW ENGINE (a running play waits for it and goes on
+   *  at its position): keep it stable (module level, or useCallback); a function
+   *  new on 3 renders in a row warns once in development. Audio is decoded with
+   *  the current adapter's AudioContext: an adapter whose dispose() closes its
+   *  context can fail a load still in flight at a rebuild (arrangement.retry(src)
+   *  starts it again). */
   createAdapter: CreateAdapter;
   /** The words announced to a screen reader when something happened that is not
    *  where the focus is: an edit, an undo, a pause, a finished export, a failure
@@ -794,7 +796,8 @@ interface PlaybackRefsContextValue {
 ```typescript
 /**
  * What the provider was configured with that a view also reads (#768, #689).
- * Changes on a prop change (and once when the real sample rate is known),
+ * Changes on a prop change (and once when the real sample rate is known; until
+ * then the assumed one follows the audio in the tracks),
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,
@@ -849,8 +852,8 @@ interface ZoomContextValue {
 ```typescript
 /**
  * Where times and beats are drawn, under either provider: even time, or even bars
- * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a
- * tempo change. Pass it whole as the `axis` of a part, a modifier or a hook.
+ * with the provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom, on a tempo
+ * change and when the sample rate changes. Pass it whole as the `axis` of a part, a modifier or a hook.
  */
 function useTimelineAxis(): TimelineAxis; // core's, under "The timeline axis"
 ```
@@ -1373,14 +1376,24 @@ isLoadingClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingClip;
 isLoadingMidiClip(clip: TrackClip | LoadingClip | NewMidiClip): clip is LoadingMidiClip; // One whose notes are still to be loaded
 
 // Where a loading clip lies on the timeline, in seconds (#859). Its length comes from `duration`, else
-// from `waveformData` (the rest of the file after `offset`), the shorter of the two when both; end is
-// null when neither gives one (or they leave no usable length, or an end on the timeline or in the source
-// is at or past CLIP_TIME_LIMIT_SECONDS). Null for a start that is not usable or is at or past the limit.
+// from `waveformData` that can be used (the rest of the file after `offset`), the shorter of the two when
+// both; end is null when neither gives one (or they leave no usable length, or an end on the timeline or in
+// the source is at or past CLIP_TIME_LIMIT_SECONDS). Null for a start that is not usable or is at or past
+// the limit.
 interface LoadingClipSpan { start: number; end: number | null }
 loadingClipSpan(clip: LoadingClip): LoadingClipSpan | null;
-// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate that is not a finite
-// number above 0, or a duration that is not a finite number of 0 or more.
+// The seconds pre-computed peaks cover: undefined without peaks, for a sample_rate or a scale that is not a
+// finite number above 0, or a duration that is not a finite number of 0 or more.
 waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined;
+// A clip's waveformData when it can be drawn from: undefined without it and where waveformDataSeconds is.
+usableWaveformData(clip: Pick<AudioClip, 'waveformData'>): WaveformDataObject | undefined;
+// Development only: a console warning for each loaded clip with no audio, no usable waveformData and no notes.
+// Returns their ids; pass them back as `told` at the next call, and a clip is told of once while it has nothing.
+// In production it looks at no clip and returns `told`.
+warnClipsWithNothingToDraw(
+  tracks: readonly Pick<ClipTrack, 'clips'>[],
+  told?: ReadonlySet<ClipId>
+): ReadonlySet<ClipId>;
 
 // Punch-in replace over a track that can hold loading clips (rangeStart, rangeEnd in seconds).
 // Keeps the order of the list. A loading clip's tail left with less than a grid unit of its peaks after its
@@ -6817,7 +6830,12 @@ function isPositiveFinite(value: unknown): value is number;
 // elements, useRecording, WaveformViewInfoContext's fallback, webaudio-peaks).
 const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS: readonly number[]; // [256, 512, 1024, 2048, 4096, 8192], frozen
-const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own
+const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own, without audio to go by
+/**
+ * The rate both editors assume while they have no adapter: that of the first loaded clip with an
+ * audioBuffer, else DEFAULT_SAMPLE_RATE.
+ */
+function assumedSampleRate(tracks: readonly Pick<ArrangementTrack, 'clips'>[]): number;
 
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).

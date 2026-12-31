@@ -330,7 +330,8 @@ export interface PlaybackControlsContextValue {
 
 /**
  * What the provider was configured with that a view also reads (#768, #689).
- * Changes on a prop change (and once when the real sample rate is known),
+ * Changes on a prop change (and once when the real sample rate is known; until
+ * then the assumed one follows the audio in the tracks),
  * never during an interaction.
  *
  * The options that only affect how a view draws (row height, bar style,
@@ -801,7 +802,8 @@ export const useOptionalAnnouncer = (): Announcer | null => {
 
 /**
  * `{ sampleRate, mono }`: what the provider was
- * configured with that a view also reads. Re-renders on a prop change.
+ * configured with that a view also reads. Re-renders on a prop change, and
+ * when the sample rate changes (`AudioSettingsContextValue`).
  */
 export const useAudioSettings = () => useSlot(AudioSettingsContext, 'useAudioSettings', EITHER);
 
@@ -815,7 +817,8 @@ export const useZoom = () => useSlot(ZoomContext, 'useZoom', EITHER);
 /**
  * Where times and beats are drawn (core's `TimelineAxis`): `pixelAtSeconds`,
  * `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`. Even time, or even bars with the
- * provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom and on a tempo change.
+ * provider's `timelineAxis={beatsAxis}`. Re-renders on a zoom, on a tempo change
+ * and when the sample rate changes.
  */
 export const useTimelineAxis = () => useSlot(TimelineAxisContext, 'useTimelineAxis', EITHER);
 
