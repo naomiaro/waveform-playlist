@@ -304,6 +304,15 @@ function isGenerationStale(generation: number): boolean {
   return generation < latestGeneration;
 }
 
+/**
+ * Read after every yield, and nowhere else: messages arrive only while a
+ * computation yields, so one that passes its last check can be cached. A
+ * superseded one read audio that was replaced or removed while it ran (#928).
+ */
+function isComputationAborted(generation: number, computation: RunningComputation): boolean {
+  return isGenerationStale(generation) || computation.superseded;
+}
+
 function yieldToMessageQueue(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -316,7 +325,8 @@ async function computeFromChannelData(
   sampleRate: number,
   offsetSamples: number,
   durationSamples: number,
-  generation: number
+  generation: number,
+  computation: RunningComputation
 ): Promise<SpectrogramData | null> {
   const windowSize = config.fftSize ?? 2048;
   const zeroPaddingFactor = config.zeroPaddingFactor ?? 2;
@@ -337,10 +347,10 @@ async function computeFromChannelData(
   const dbBuf = new Float32Array(frequencyBinCount);
 
   for (let frame = 0; frame < frameCount; frame++) {
-    // Yield periodically to process abort messages
+    // Yield periodically to process abort and audio-replacement messages
     if (frame > 0 && frame % FRAMES_PER_YIELD === 0) {
       await yieldToMessageQueue();
-      if (isGenerationStale(generation)) return null;
+      if (isComputationAborted(generation, computation)) return null;
     }
 
     const start = offsetSamples + frame * hopSize;
@@ -376,7 +386,8 @@ async function computeMonoFromChannels(
   sampleRate: number,
   offsetSamples: number,
   durationSamples: number,
-  generation: number
+  generation: number,
+  computation: RunningComputation
 ): Promise<SpectrogramData | null> {
   if (channels.length === 1) {
     return computeFromChannelData(
@@ -385,7 +396,8 @@ async function computeMonoFromChannels(
       sampleRate,
       offsetSamples,
       durationSamples,
-      generation
+      generation,
+      computation
     );
   }
 
@@ -408,10 +420,10 @@ async function computeMonoFromChannels(
   const dbBuf = new Float32Array(frequencyBinCount);
 
   for (let frame = 0; frame < frameCount; frame++) {
-    // Yield periodically to process abort messages
+    // Yield periodically to process abort and audio-replacement messages
     if (frame > 0 && frame % FRAMES_PER_YIELD === 0) {
       await yieldToMessageQueue();
-      if (isGenerationStale(generation)) return null;
+      if (isComputationAborted(generation, computation)) return null;
     }
 
     const start = offsetSamples + frame * hopSize;
@@ -705,7 +717,8 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
           sampleRate,
           effectiveOffset,
           effectiveDuration,
-          generation
+          generation,
+          computation
         );
         if (result === null) {
           const response: ComputeResponse = { id, type: 'aborted' };
@@ -731,7 +744,8 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
           sampleRate,
           effectiveOffset,
           effectiveDuration,
-          generation
+          generation,
+          computation
         );
         if (result === null) {
           const response: ComputeResponse = { id, type: 'aborted' };
@@ -747,7 +761,8 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
             sampleRate,
             effectiveOffset,
             effectiveDuration,
-            generation
+            generation,
+            computation
           );
           if (result === null) {
             const response: ComputeResponse = { id, type: 'aborted' };
@@ -756,13 +771,6 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
           }
           spectrograms.push(result);
         }
-      }
-      if (computation.superseded) {
-        // The id's audio was replaced or removed while this ran: what it
-        // computed is not the id's audio any more (#928).
-        const response: ComputeResponse = { id, type: 'aborted' };
-        (self as unknown as Worker).postMessage(response);
-        return;
       }
       fftCache.set(cacheKey, {
         spectrograms,
