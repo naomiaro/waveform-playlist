@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import '../index';
 import { watchTree } from '../utils/tree-watch';
 
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -16,6 +17,8 @@ describe('watchTree', () => {
     const endFirst = watchTree(document, first);
     const endSecond = watchTree(document, second);
     expect(observe).toHaveBeenCalledTimes(1);
+    // Checked here: happy-dom's records have the old value without it.
+    expect(observe.mock.calls[0][1]).toMatchObject({ attributeOldValue: true });
 
     document.body.append(document.createElement('p'));
     await flush();
@@ -42,5 +45,20 @@ describe('watchTree', () => {
     await flush();
     expect(listener).toHaveBeenCalledTimes(1);
     end();
+  });
+
+  it.each([
+    '<daw-transport for="x"></daw-transport>',
+    '<daw-mute-button for="x"></daw-mute-button>',
+    '<daw-clip-controls for="x"></daw-clip-controls>',
+  ])('%s watches the page while it is in it', (markup) => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    const watchesOfPage = () => observe.mock.calls.filter(([root]) => root === document).length;
+    document.body.insertAdjacentHTML('beforeend', markup);
+    expect(watchesOfPage()).toBe(1);
+    document.body.firstElementChild!.remove();
+    // Nobody watches any more: the next listener starts a watch of its own.
+    watchTree(document, vi.fn())();
+    expect(watchesOfPage()).toBe(2);
   });
 });

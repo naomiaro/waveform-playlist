@@ -122,6 +122,17 @@ describe('TransportTargetController: which element is the target', () => {
     expect(input(probe).disabled).toBe(true);
   });
 
+  it('judges a custom element that comes later, once it is defined', async () => {
+    const { probe } = addProbe('later');
+    await settle(probe);
+    document.body.insertAdjacentHTML('beforeend', '<later-target id="later"></later-target>');
+    await settle(probe);
+    expect(input(probe).disabled).toBe(false);
+    customElements.define('later-target', class extends HTMLElement {});
+    await settle(probe);
+    expect(input(probe).disabled).toBe(true);
+  });
+
   it('a control moved to another transport follows that one only', async () => {
     addTarget('a', 100);
     const b = addTarget('b', 140);

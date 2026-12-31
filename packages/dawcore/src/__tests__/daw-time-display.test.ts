@@ -79,11 +79,13 @@ describe('daw-time-display', () => {
     expect(display.shadowRoot!.textContent).toBe('00:00:13');
   });
 
-  it('shows no time once its target has left the page', async () => {
+  it('shows no time once its target has left the page, and does not warn', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     fakeEditor.remove();
     await nextFrame();
     await display.updateComplete;
     expect(display.shadowRoot!.textContent).toBe('--:--:--');
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 

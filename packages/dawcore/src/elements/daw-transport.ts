@@ -66,12 +66,9 @@ export class DawTransportElement extends LitElement {
 
   private _awaitUpgrade(): void {
     const target = this._knownTarget;
-    const signal = this._connection?.signal;
-    if (!target || !signal || !targetUndetermined(target)) return;
+    if (!target || !targetUndetermined(target)) return;
     customElements.whenDefined(target.localName).then(
-      () => {
-        if (!signal.aborted && this._knownTarget === target) this._tell();
-      },
+      () => this._tell(),
       () => {
         // Not a valid element name: nothing will upgrade it.
       }
