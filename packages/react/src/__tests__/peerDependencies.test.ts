@@ -6,8 +6,9 @@
 // at exactly 13.1.0 while the sibling's release y pins the first at exactly
 // 12.0.1), which breaks `npm install` for downstream consumers with ERESOLVE.
 //
-// Cross-package peerDependencies must therefore use a RANGE (`workspace:^` or
-// `workspace:~`), never `workspace:*`.
+// Cross-package peerDependencies must therefore use a RANGE, never
+// `workspace:*`: sets written by hand, or `workspace:^` for a peer that gets
+// patches alone (the release skill, "Prereleases", says why not for others).
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -33,7 +34,7 @@ function findExactWorkspacePeerPins(): string[] {
 }
 
 describe('cross-package peerDependencies', () => {
-  it('never use `workspace:*` (use `workspace:^` so they publish as ranges)', () => {
+  it('never use `workspace:*` (a range, so that they do not publish as exact pins)', () => {
     expect(findExactWorkspacePeerPins()).toEqual([]);
   });
 });

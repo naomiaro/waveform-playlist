@@ -144,14 +144,19 @@ describe('workspaceVersions', () => {
 });
 
 describe('installSpecs', () => {
-  it("names the React package's workspace peers with a caret on the version in this commit", () => {
+  it("names the React package's peers in this repository with a caret on the version in this commit", () => {
     const specs = installSpecs('react');
-    const playout = manifest('playout').version;
-    expect(specs['@waveform-playlist/playout']).toBe(`@waveform-playlist/playout@^${playout}`);
-    const mep = manifest('media-element-playout').version;
-    expect(specs['@waveform-playlist/media-element-playout']).toBe(
-      `@waveform-playlist/media-element-playout@^${mep}`
-    );
+    const peers = manifest('react').peerDependencies;
+    for (const [name, dir] of [
+      ['@waveform-playlist/playout', 'playout'],
+      ['@waveform-playlist/media-element-playout', 'media-element-playout'],
+    ]) {
+      const version = manifest(dir).version;
+      // A floor raised before the peer is versioned keeps the range (hintRange).
+      const expected = satisfies(version, peers[name]) ? `^${version}` : peers[name];
+      expect(specs[name]).toBe(`${name}@${expected}`);
+    }
+    // `workspace:^`, as pnpm publishes it.
     expect(specs['@dawcore/wam']).toBe(`@dawcore/wam@^${manifest('dawcore-wam').version}`);
   });
 

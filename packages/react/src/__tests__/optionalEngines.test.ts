@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readRange } from '../../../../scripts/release/ranges.mjs';
 
 const pkg = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json'), 'utf8')
@@ -33,9 +34,15 @@ describe('optional playout engines (#510)', () => {
     }
   });
 
-  it('uses workspace:^ ranges for the sibling engine peers', () => {
+  it('writes the ranges on the sibling engine peers by hand', () => {
+    // Not `workspace:*`, an exact pin, and not `workspace:^` either: for a
+    // version run changesets reads that as a caret on the engine's version,
+    // which no prerelease of its next minor satisfies, and a minor of the
+    // engine then makes this package a major (release skill, "Prereleases").
+    // handWrittenPeerRanges.test.ts checks the sets themselves.
     const peers = pkg.peerDependencies ?? {};
-    expect(peers['@waveform-playlist/playout']).toBe('workspace:^');
-    expect(peers['@waveform-playlist/media-element-playout']).toBe('workspace:^');
+    for (const name of ['@waveform-playlist/playout', '@waveform-playlist/media-element-playout']) {
+      expect(readRange(peers[name]), name).not.toBeNull();
+    }
   });
 });
