@@ -129,7 +129,7 @@ export function setUp(clipStart: number, clipDuration = 8, options?: TransportOp
     now -= seconds;
     context.currentTime = now;
   };
-  return { transport, played, advanceTo, stall, hold, creep, rebase };
+  return { context, transport, played, advanceTo, stall, hold, creep, rebase };
 }
 
 /** The places in the clip that sound at a context time. The clips here hold

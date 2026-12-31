@@ -64,3 +64,69 @@ export function clipHandoverTime(context: {
   const ahead = currentTime + HANDOVER_SECONDS + (baseLatency || 0);
   return Math.ceil(ahead * sampleRate) / sampleRate;
 }
+
+/** A source as its context was told to play it. */
+export interface StartedSource {
+  readonly startsAt: number;
+  /** `Infinity`: it was not told to stop. */
+  readonly stopsAt: number;
+  /** How far into its clip it begins, in seconds. */
+  readonly elapsed: number;
+}
+
+/** Two context times closer than this are one: far less than a sample. */
+const SAME_TIME = 1e-6;
+
+/**
+ * Whether a source of a clip that an edit changed plays on to the handover. One
+ * that has not begun is stopped at once, or the beginning of a clip that is gone
+ * is heard for a moment. The exception carries on a sound: it begins mid-clip
+ * at the time another source of the track stops at, that of a loop's pass
+ * before or of an edit just before.
+ */
+export function playsToHandover(
+  source: StartedSource,
+  trackSources: readonly StartedSource[],
+  currentTime: number
+): boolean {
+  if (source.startsAt <= currentTime) return true;
+  return (
+    source.elapsed > SAME_TIME &&
+    trackSources.some(
+      (before) =>
+        before.startsAt < source.startsAt &&
+        Math.abs(before.stopsAt - source.startsAt) < SAME_TIME &&
+        playsToHandover(before, trackSources, currentTime)
+    )
+  );
+}
+
+/** Where a clip joins one pass of a play, in context times. */
+export interface ClipJoin {
+  /** When the clip's own start is heard in this pass; past for one it is inside of. */
+  readonly clipStartsAt: number;
+  /** When the pass begins, or now for the one that is heard. */
+  readonly passBegins: number;
+  /** When a loop goes back, if it does. */
+  readonly passEnds?: number;
+  readonly currentTime: number;
+  readonly handover: number;
+  /** The sources of the track that an edit has told to stop, at the handover or before. */
+  readonly leaving: readonly StartedSource[];
+}
+
+/**
+ * When the source of a clip that is new in a running play starts: when the last
+ * source it takes over from stops, and at the handover when the position is
+ * inside of the clip now. Else at the clip's own start, however near, so that
+ * its attack is heard, or at the wrap that brings the position into it.
+ */
+export function clipJoinTime(join: ClipJoin): number {
+  const { clipStartsAt, passBegins, passEnds = Infinity, currentTime, handover, leaving } = join;
+  const takesOverAt = leaving
+    .filter(({ startsAt }) => startsAt < passEnds - SAME_TIME)
+    .map(({ stopsAt }) => stopsAt);
+  const isInsideNow =
+    clipStartsAt < passBegins - SAME_TIME && passBegins <= currentTime + SAME_TIME;
+  return Math.max(clipStartsAt, passBegins, isInsideNow ? handover : passBegins, ...takesOverAt);
+}

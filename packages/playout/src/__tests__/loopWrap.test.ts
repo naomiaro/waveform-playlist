@@ -321,8 +321,9 @@ describe('ActiveSources', () => {
       },
     };
     const other = { stop: vi.fn() };
-    active.add(refuses as never);
-    active.add(other as never);
+    const times = { startsAt: 0, elapsed: 0, stopsAt: Infinity };
+    active.add(refuses as never, times);
+    active.add(other as never, times);
     active.stop(5, 'drums');
     expect(other.stop).toHaveBeenCalledWith(5);
     expect(active.size).toBe(2);

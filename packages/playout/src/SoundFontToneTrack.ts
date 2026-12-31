@@ -297,7 +297,7 @@ export class SoundFontToneTrack implements PlayableTrack {
 
     // Track active sources for stopAllSources()
     const stopTime = time + effectiveDuration + releaseVolEnv;
-    this.activeSources.add(source, stopTime);
+    this.activeSources.add(source, { startsAt: time, elapsed: 0, stopsAt: stopTime });
     source.onended = () => {
       this.activeSources.delete(source);
       try {

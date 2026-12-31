@@ -1,4 +1,4 @@
-import type { TrackId } from '@waveform-playlist/core';
+import type { StartedSource, TrackId } from '@waveform-playlist/core';
 
 /**
  * The buffer sources that are started and have not ended. They do not follow
@@ -10,35 +10,53 @@ import type { TrackId } from '@waveform-playlist/core';
  * ends several passes before the first of them is heard).
  */
 export class ActiveSources {
-  private stopTimes = new Map<AudioBufferSourceNode, number>();
+  private started = new Map<AudioBufferSourceNode, StartedSource>();
 
   get size(): number {
-    return this.stopTimes.size;
+    return this.started.size;
   }
 
-  /** `stopTime`: when the source was already told to stop, if it was. */
-  add(source: AudioBufferSourceNode, stopTime = Infinity): void {
-    this.stopTimes.set(source, stopTime);
+  /** What each source was told, for core's rules of a handover. */
+  get times(): readonly StartedSource[] {
+    return [...this.started.values()];
+  }
+
+  add(source: AudioBufferSourceNode, times: StartedSource): void {
+    this.started.set(source, times);
   }
 
   delete(source: AudioBufferSourceNode): void {
-    this.stopTimes.delete(source);
+    this.started.delete(source);
   }
 
   /** Stops every source at `when` (context time), or now, and forgets it, without one. */
   stop(when: number | undefined, trackId: TrackId): void {
-    for (const [source, stopTime] of [...this.stopTimes]) {
-      if (when !== undefined && stopTime <= when) continue;
-      try {
-        if (when === undefined) source.stop();
-        else source.stop(when);
-      } catch (err) {
-        console.warn(
-          '[waveform-playlist] Error stopping source on track "' + trackId + '": ' + String(err)
-        );
-      }
-      if (when !== undefined) this.stopTimes.set(source, when);
+    for (const source of [...this.started.keys()]) this.stopSource(source, when, trackId);
+  }
+
+  /** Stops each source at `when`, and at once one that `playsOn` refuses. */
+  handOver(when: number, playsOn: (times: StartedSource) => boolean, trackId: TrackId): void {
+    for (const [source, times] of [...this.started]) {
+      this.stopSource(source, playsOn(times) ? when : undefined, trackId);
     }
-    if (when === undefined) this.stopTimes.clear();
+  }
+
+  private stopSource(
+    source: AudioBufferSourceNode,
+    when: number | undefined,
+    trackId: TrackId
+  ): void {
+    const times = this.started.get(source);
+    if (!times || (when !== undefined && times.stopsAt <= when)) return;
+    try {
+      if (when === undefined) source.stop();
+      else source.stop(when);
+    } catch (err) {
+      console.warn(
+        '[waveform-playlist] Error stopping source on track "' + trackId + '": ' + String(err)
+      );
+    }
+    if (when === undefined) this.started.delete(source);
+    else this.started.set(source, { ...times, stopsAt: when });
   }
 }

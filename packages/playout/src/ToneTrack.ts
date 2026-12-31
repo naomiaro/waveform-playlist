@@ -2,14 +2,18 @@ import { Volume, Gain, ToneAudioNode, connect, getDestination, getContext } from
 import {
   Track,
   clipHandoverTime,
+  clipJoinTime,
   gainToDb,
   isSameClipSound,
+  playsToHandover,
   scheduleLiveClipFades,
   createPanStage,
+  type ClipJoin,
   type ClipSound,
   type DecidedPanLaw,
   type Fade,
   type PanStage,
+  type StartedSource,
   type TrackId,
 } from '@waveform-playlist/core';
 import { ActiveSources } from './activeSources';
@@ -174,7 +178,11 @@ export class ToneTrack {
       return;
     }
 
-    sources.add(source);
+    sources.add(source, {
+      startsAt: audioContextTime,
+      elapsed: offset - clipInfo.offset,
+      stopsAt: audioContextTime + duration,
+    });
     source.onended = () => {
       sources.delete(source);
       const isLeaving = this.leavingClips.has(scheduled);
@@ -309,6 +317,10 @@ export class ToneTrack {
    * so that neither a gap nor a delay is heard (core's `clipHandoverTime`).
    */
   replaceClips(newClips: ClipInfo[], newStartTime?: number): void {
+    // One reading of the clock places all of the new clips, and says which are
+    // started here and which by their event. It comes first: a loop that has
+    // wrapped since the last tick starts its pass here, with the track as it was.
+    const stretches = this.song.stretches();
     const before = this.scheduledClips.map((scheduled) => ({
       scheduled,
       sound: this.soundOf(scheduled.clipInfo),
@@ -330,20 +342,27 @@ export class ToneTrack {
       }
     }
 
-    // One reading of the clock places all of the new clips, and says which are
-    // started here and which by their event.
-    const stretches = this.song.stretches();
     const { currentTime, sampleRate, rawContext } = getContext();
     const { baseLatency } = rawContext as AudioContext;
     const handover = clipHandoverTime({ currentTime, sampleRate, baseLatency });
-    const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
-    const isTakingOver = gone.some(({ sources }) => sources.size > 0);
-    gone.forEach((scheduled) => this.letGo(scheduled, stretches.length > 0 ? handover : undefined));
+    const all = [...this.scheduledClips, ...this.leavingClips];
+    const times = all.flatMap(({ sources }) => sources.times);
+    const playsOn = (source: StartedSource) => playsToHandover(source, times, currentTime);
+    this.scheduledClips
+      .filter((scheduled) => !kept.has(scheduled))
+      .forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
+    this.leavingClips.forEach((scheduled) => {
+      scheduled.sources.handOver(handover, playsOn, this.id);
+      if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);
+    });
+    const leaving = [...this.leavingClips].flatMap(({ sources }) => sources.times);
 
     const added = toAdd.map((clipInfo) => this.addClip(clipInfo));
     for (const stretch of stretches) {
-      added.forEach((scheduled) => this.joinPlay(scheduled, stretch, handover, isTakingOver));
+      added.forEach((scheduled) =>
+        this.joinPlay(scheduled, stretch, { currentTime, handover, leaving })
+      );
     }
   }
 
@@ -352,8 +371,8 @@ export class ToneTrack {
     return { ...rest, audioBuffer: buffer, start: this.track.startTime + startTime };
   }
 
-  /** Takes a clip off the track: its sources stop at `when`, or now. */
-  private letGo(scheduled: ScheduledClip, when: number | undefined): void {
+  /** Takes a clip off the track; its sources are still to be stopped. */
+  private takeOff(scheduled: ScheduledClip): void {
     try {
       this.song.clear(scheduled.event);
     } catch (err) {
@@ -362,8 +381,6 @@ export class ToneTrack {
       );
     }
     this.leavingClips.add(scheduled);
-    if (when !== undefined && scheduled.sources.size > 0) scheduled.sources.stop(when, this.id);
-    else this.dropLeavingClip(scheduled);
   }
 
   /** Silences a clip that was to sound until the handover. */
@@ -382,22 +399,23 @@ export class ToneTrack {
     }
   }
 
-  /**
-   * A clip that was added while the Transport runs, for one stretch of the play.
-   * It starts at the handover, or at its own start when that is still to come
-   * and no clip sounds until the handover.
-   */
+  /** A clip that is new in a running play, for one stretch of it (core's `clipJoinTime`). */
   private joinPlay(
     scheduled: ScheduledClip,
     stretch: RunningStretch,
-    handover: number,
-    isTakingOver: boolean
+    exchange: Pick<ClipJoin, 'currentTime' | 'handover' | 'leaving'>
   ): void {
     const { scheduling, until } = stretch;
-    const isAhead = this.track.startTime + scheduled.clipInfo.startTime > stretch.audible;
-    const wait = isAhead && !isTakingOver ? 0 : Math.max(0, handover - stretch.time);
-    const time = stretch.time + wait;
-    const audible = stretch.audible + wait;
+    const clipStart = this.track.startTime + scheduled.clipInfo.startTime;
+    const clipStartsAt = stretch.time + clipStart - stretch.audible;
+    const time = clipJoinTime({
+      ...exchange,
+      clipStartsAt,
+      passBegins: stretch.time,
+      passEnds: until,
+    });
+    if (until !== undefined && time >= until) return; // the pass is over by then
+    const audible = stretch.audible + time - stretch.time;
     this.decideStart(scheduled, scheduling);
     if (!scheduled.leftToEvent) this.startClipAt(scheduled, audible, time);
     // Fades were prepared at play(), before this clip existed.

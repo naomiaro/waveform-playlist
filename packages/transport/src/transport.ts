@@ -616,8 +616,8 @@ export class Transport {
     return this._playing && !this._countingIn;
   }
 
-  /** Tracks changed: while playing, they go on from the position. */
-  private _restartTracks(trackIds: readonly TrackId[]): void {
+  /** The tracks were replaced: while playing, they go on from the position. */
+  private _restartTracks(): void {
     if (!this._isRolling()) return;
     // A timer held up for longer than the lookahead leaves the cursor behind
     // the position: the next tick would start again what is started here.
@@ -627,11 +627,7 @@ export class Transport {
       this._rescheduleFromHere();
       return;
     }
-    this._clipPlayer.restartTracks(
-      new Set(trackIds),
-      this.timeToTick(this._position()),
-      this._scheduler.scheduledTo
-    );
+    this._clipPlayer.startFrom(this.timeToTick(this._position()), this._scheduler.scheduledTo);
   }
 
   /** What is scheduled and not over: the pass that is heard, and one after each
@@ -714,7 +710,7 @@ export class Transport {
 
     this._applyMuteState();
     this._clipPlayer.setTracks(tracks, this._trackNodes);
-    this._restartTracks(tracks.map((track) => track.id));
+    this._restartTracks();
   }
 
   addTrack(track: PlayoutTrack): void {
@@ -733,8 +729,12 @@ export class Transport {
 
     this._tracks = [...this._tracks, track];
     this._applyMuteState();
+    // Before the clip player has the track: its clips join below, not here.
+    if (this._isRolling()) this._scheduler.advance(this._clock.getTime());
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
-    this._restartTracks([track.id]);
+    if (this._isRolling()) {
+      this._clipPlayer.replaceTrack(track.id, track, this._scheduledPasses());
+    }
   }
 
   removeTrack(trackId: TrackId): void {

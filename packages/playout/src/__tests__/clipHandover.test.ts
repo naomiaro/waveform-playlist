@@ -1,5 +1,5 @@
 import './helpers/realTone';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TonePlayout } from '../TonePlayout';
 import type { ClipInfo } from '../ToneTrack';
 import { newPage, type Page } from './helpers/song';
@@ -182,6 +182,8 @@ describe.each([0, 1, 2, 3])(
       expect(page.raw.currentTime).toBeLessThan(wrap);
       expect(page.raw.currentTime).toBeGreaterThan(wrap - 0.02);
       edit(clip(2, 5));
+      // Nothing is started for a pass that is over by the handover.
+      expect(sources()).toHaveLength(3);
       expectGapless(zero, 0.3, (time) => (time < wrap - 1e-9 ? 0 : -1));
     });
 
@@ -237,6 +239,39 @@ describe.each([0, 1, 2, 3])(
       expectGapless(zero, 0.1);
     });
 
+    it('a clip that has not begun is not heard once it is taken off the track', () => {
+      const zero = playing(3, clip(3.405, 1), clip(15, 1));
+      const at = zero + 3.405;
+      page.advance(at - page.raw.currentTime - 0.01);
+      expect(sources()).toHaveLength(1);
+      edit(clip(15, 1));
+      for (let time = page.raw.currentTime; time < at + 0.1; time += QUANTUM / 3) {
+        expect(heardAt(time)).toEqual([]);
+      }
+      expect(sources()[0].gain.outputs.size).toBe(0);
+    });
+
+    it('and is heard from its start where it is moved to', () => {
+      const zero = playing(3, clip(3.405, 1), clip(15, 1));
+      page.advance(zero + 3.405 - page.raw.currentTime - 0.01);
+      edit(clip(3.41, 1), clip(15, 1));
+      expect(sources()).toHaveLength(2);
+      expect(sources()[1].when).toBeCloseTo(zero + 3.41, 9);
+      expect(sources()[1].offset).toBe(3.41);
+      expect(heardAt(zero + 3.4075)).toEqual([]);
+    });
+
+    it('with the wrap of a loop due and not made yet: the next pass has the clip as it was', () => {
+      playout.setLoop(true, 2.5, 3.5);
+      const zero = playing(3, clip(2, 6));
+      page.advance(0.45);
+      const wrap = zero + 3.5;
+      // The timer is held up: the Transport has not come to the wrap.
+      page.raw.currentTime = wrap - 0.01;
+      edit(clip(2.4, 5.6));
+      expectGapless(zero, 0.3, (time) => (time < wrap - 1e-9 ? 0 : -1));
+    });
+
     it('a track that is built again during a play is on time', () => {
       const zero = playing(3, clip(2, 6));
       page.advance(0.4);
@@ -255,3 +290,69 @@ describe.each([0, 1, 2, 3])(
     });
   }
 );
+
+it('a clip that begins just before a wrap is heard up to it, whatever leaves the next pass', () => {
+  playout.setLoop(true, 2.5, 3.5);
+  const zero = playing(3, clip(3, 3, 5), clip(2, 1));
+  const wrap = zero + 3.5;
+  page.advance(wrap - 0.01 - page.raw.currentTime);
+  const before = sources().length;
+  playout.replaceTrackClips('t', ...fromFirst([clip(3, 3, 5), clip(3.495, 1)]));
+  expect(sources()).toHaveLength(before + 1);
+  expect(sources()[before].offset).toBeCloseTo(3.495, 9);
+  expect(sources()[before].when).toBeCloseTo(wrap - 0.005, 9);
+  expect(sources()[before].stop).toBeCloseTo(wrap, 9);
+});
+
+it('a clip that begins where the one it replaces ends of itself is heard from its start', () => {
+  const zero = playing(3, clip(2, 1.41), clip(20, 1));
+  page.advance(zero + 3.4 - page.raw.currentTime);
+  playout.replaceTrackClips('t', ...fromFirst([clip(3.41, 1), clip(20, 1)]));
+  expect(sources()).toHaveLength(2);
+  expect(sources()[1].offset).toBe(3.41);
+  expect(sources()[1].when).toBeCloseTo(zero + 3.41, 9);
+});
+
+it('a clip that begins exactly at the position loses nothing', () => {
+  const zero = playing(3, clip(20, 1));
+  page.advance(0.4);
+  const at = page.raw.currentTime - zero;
+  playout.replaceTrackClips('t', ...fromFirst([clip(at, 1), clip(20, 1)]));
+  expect(sources()).toHaveLength(1);
+  expect(sources()[0].offset).toBeCloseTo(at, 9);
+});
+
+it('is handed over further ahead on a context with large buffers', () => {
+  Object.assign(page.raw, { baseLatency: 0.1 });
+  playing(3, clip(2, 6));
+  page.advance(0.4);
+  playout.replaceTrackClips('t', ...fromFirst([clip(2, 5)]));
+  expect(sources()[1].when).toBeCloseTo(page.raw.currentTime + 0.12, 4);
+});
+
+describe('a clip that is on its way out', () => {
+  /** An edit, and then what `silence` does to the source that leaves. */
+  const leave = (silence: () => void) => {
+    playing(3, clip(2, 6));
+    page.advance(0.4);
+    playout.replaceTrackClips('t', ...fromFirst([clip(2, 5)]));
+    const [before] = sources();
+    const disconnect = vi.spyOn(before.gain, 'disconnect');
+    silence();
+    return disconnect;
+  };
+
+  it('is off the track at once when the play stops', () => {
+    const disconnect = leave(() => playout.pause());
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is forgotten when it has ended: a later stop does not touch it', () => {
+    const disconnect = leave(() => {
+      page.advance(0.1);
+      sources()[0].onended();
+      playout.pause();
+    });
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+});

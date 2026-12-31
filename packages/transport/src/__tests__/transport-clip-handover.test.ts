@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AudioClip, ClipTrack } from '@waveform-playlist/core';
-import { heardAt, RATE, setUp, trackWithClip } from './helpers/playing';
+import {
+  createClipFromSeconds,
+  createTrack,
+  type AudioClip,
+  type ClipTrack,
+} from '@waveform-playlist/core';
+import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
+import { NativePlayoutAdapter } from '../adapter';
+import { heardAt, mockContext, RATE, setUp, trackWithClip } from './helpers/playing';
 
 /**
  * An edit of a track that plays (#841), over a clock that goes on during the
@@ -120,6 +127,19 @@ describe('Transport: an edit of a track that plays', () => {
     expectGapless(played, now, 0.2, (time) => (time < 0.5 - 1e-9 ? 0 : -1));
   });
 
+  // One of these times has the wrap between the reading of the clock and the start.
+  it.each(Array.from({ length: 20 }, (_, i) => 0.48 + i / 1000))(
+    'with the wrap of a loop heard while the edit runs, from %d s',
+    (now) => {
+      const { transport, played, goTo, creep, edit } = playing(clip(2, 6));
+      transport.setLoopSeconds(true, 2.5, 3.5);
+      goTo(now);
+      creep();
+      edit(clip(2, 5));
+      expectGapless(played, now, 0.2, (time) => (time < 0.5 - 1e-9 ? 0 : -1));
+    }
+  );
+
   it('with the wrap of a loop still to be heard, a clip that is heard the same plays on', () => {
     const { transport, played, goTo, creep, edit } = playing(clip(2, 6));
     transport.setLoopSeconds(true, 2.5, 3.5);
@@ -226,5 +246,185 @@ describe('Transport: an edit of a track that plays', () => {
     edit(clip(2, 5));
     expect(played).toHaveLength(2);
     expect(played[1].end).toBeCloseTo(0.6, 6);
+  });
+
+  describe('two edits, with a wrap scheduled between them', () => {
+    it('leave a clip that is a new object each time in every pass', () => {
+      const { transport, played, advanceTo, edit } = playing(clip(2, 6));
+      transport.setLoopSeconds(true, 2.5, 3.5);
+      advanceTo(0.2);
+      edit(clip(2, 6), clip(15, 1));
+      advanceTo(0.4);
+      expect(played).toHaveLength(2);
+      edit(clip(2, 6), clip(15, 1), clip(17, 1));
+      expect(played).toHaveLength(2);
+      expectGapless(played, 0.4, 0.3, (time) => (time < 0.5 - 1e-9 ? 0 : -1));
+    });
+
+    it('through the engine and the adapter: a clip renamed, then another moved', () => {
+      const { context, played } = mockContext();
+      const audioBuffer = buffer as unknown as AudioBuffer;
+      const at = (start: number, duration: number) =>
+        createClipFromSeconds({ audioBuffer, start, offset: start, duration });
+      const list = createTrack({ name: 'A', kind: 'audio', clips: [at(2, 6), at(15, 1)] });
+      const arrangement = createArrangement({ tracks: [list] });
+      const adapter = new NativePlayoutAdapter(context as unknown as AudioContext);
+      const engine = new EditorEngine({ adapter, arrangement });
+      const [first, second] = list.clips;
+      const advanceBy = (ticks: number) => {
+        for (let tick = 0; tick < ticks; tick++) {
+          context.currentTime += 0.025;
+          vi.advanceTimersByTime(25);
+        }
+      };
+      engine.setLoopRegion(2.5, 3.5);
+      engine.setLoopEnabled(true);
+      engine.play(3);
+      advanceBy(4);
+      arrangement.updateTrack(list.id, (now) => ({
+        ...now,
+        clips: now.clips.map((c) => (c.id === first.id ? { ...c, name: 'renamed' } : c)),
+      }));
+      advanceBy(4);
+      engine.moveClip(second.id, 0.5);
+      advanceBy(8);
+      engine.moveClip(second.id, 0.5);
+      expectGapless(played, 0.4, 0.3, (time) => (time < 0.5 - 1e-9 ? 0 : -1));
+      engine.dispose();
+    });
+  });
+
+  describe('a clip that is scheduled and has not begun', () => {
+    it('is not heard once it is taken off the track', () => {
+      const { played, goTo, edit } = playing(clip(3.405, 1), clip(15, 1));
+      goTo(NOW);
+      expect(played).toHaveLength(1);
+      edit(clip(15, 1));
+      for (let time = NOW; time < 0.6; time += STEP) expect(heardAt(played, time)).toEqual([]);
+    });
+
+    it('is heard from its start where it is moved to', () => {
+      const { played, goTo, edit } = playing(clip(3.405, 1), clip(15, 1));
+      goTo(NOW);
+      edit(clip(3.41, 1), clip(15, 1));
+      expect(heardAt(played, 0.4075)).toEqual([]);
+      expect(played[1].start).toBeCloseTo(0.41, 5);
+      expect(played[1].offset).toBe(3.41);
+    });
+
+    it('and that begins mid-clip at the wrap of a loop, after a silence', () => {
+      // The clip ends before the loop does: nothing is heard until the wrap.
+      const { transport, played, goTo, edit } = playing(clip(2, 1.2));
+      transport.setLoopSeconds(true, 2.5, 3.5);
+      goTo(0.4902);
+      edit(clip(2, 1.1));
+      const [, , after] = played;
+      expect(after).toMatchObject({ offset: expect.closeTo(2.5, 6) });
+      expect(after.start).toBeCloseTo(0.5, 6);
+      expect(heardAt(played, 0.505)).toHaveLength(1);
+    });
+  });
+
+  it('a clip that begins just before a wrap is heard up to it, whatever leaves the next pass', () => {
+    const [kept, spansTheStart] = [clip(3, 3, 5), clip(2, 1)];
+    const { transport, played, goTo, edit } = playing(kept, spansTheStart);
+    transport.setLoopSeconds(true, 2.5, 3.5);
+    goTo(0.4902);
+    const before = played.length;
+    edit(kept, clip(3.495, 1));
+    expect(played).toHaveLength(before + 1);
+    expect(played[before]).toMatchObject({ offset: 3.495 });
+    expect(played[before].start).toBeCloseTo(0.495, 5);
+    expect(played[before].end).toBeCloseTo(0.5, 6);
+  });
+
+  it('a clip that begins exactly at the position loses nothing', () => {
+    const { played, goTo, edit } = playing(clip(15, 1));
+    goTo(0.4);
+    edit(clip(3.4, 1), clip(15, 1));
+    expect(played[0].offset).toBe(3.4);
+    expect(played[0].start).toBeCloseTo(0.4, 6);
+  });
+
+  it('is handed over further ahead on a context with large buffers', () => {
+    const { context, played, goTo, edit } = playing(clip(2, 6));
+    Object.assign(context, { baseLatency: 0.1 });
+    goTo(NOW);
+    edit(clip(2, 5));
+    expect(played[1].start).toBeCloseTo(NOW + 0.12, 4);
+    expectGapless(played, NOW, 0.2);
+  });
+
+  it('a clip with no beat of its own that is found at another tick is started again', () => {
+    const { played, goTo, edit } = playing(clip(2, 6));
+    goTo(NOW);
+    // The same seconds, on a beat half a tick away and more.
+    edit({ ...clip(2, 6), startBeat: 4 + 0.75 / 960 } as AudioClip);
+    expect(played).toHaveLength(2);
+  });
+
+  describe('a track that is added', () => {
+    const added = (...clips: AudioClip[]) => ({ ...track(...clips), id: 'added' });
+
+    it('is played once when the timer was held up: a clip that began meanwhile', () => {
+      const { transport, played, hold, stall, advanceTo } = playing(clip(15, 1));
+      advanceTo(0.2);
+      hold(0.5);
+      transport.addTrack(added(clip(3.6, 1)));
+      expect(played).toHaveLength(1);
+      expect(played[0].start).toBeCloseTo(0.72, 4);
+      stall(0.025);
+      expect(played).toHaveLength(1);
+    });
+
+    it('is silent while nothing plays', () => {
+      const { transport, played, advanceTo } = playing(clip(15, 1));
+      advanceTo(0.2);
+      transport.pause();
+      transport.addTrack(added(clip(2, 6)));
+      expect(played).toEqual([]);
+    });
+  });
+
+  describe('beside another track', () => {
+    const other = () => ({ ...track(clip(1, 7, 10)), id: 'other' });
+    const sounds = (played: Parameters<typeof heardAt>[0], time: number) =>
+      heardAt(played, time).sort((a, b) => a - b);
+
+    it('leaves the other one alone', () => {
+      const { transport, played, goTo, creep } = playing(clip(2, 6));
+      transport.stop();
+      transport.setTracks([track(clip(2, 6)), other()]);
+      played.length = 0;
+      transport.play(FROM);
+      goTo(NOW);
+      const [, second] = played;
+      creep();
+      transport.updateTrack('track', track(clip(2, 5)));
+      expect(played).toHaveLength(3);
+      expect(second.end).toBeCloseTo(second.start + 5, 6);
+    });
+
+    it.each([
+      ['with no loop', undefined],
+      ['with the wrap of a loop still to be heard', 0.5],
+    ])('a track that is added is on time and touches no other, %s', (_, wrap) => {
+      const { transport, played, goTo, creep } = playing(clip(2, 6));
+      if (wrap) transport.setLoopSeconds(true, 2.5, 3.5);
+      goTo(0.4502);
+      const before = played.map((sound) => ({ ...sound }));
+      creep();
+      transport.addTrack(other());
+      expect(played.slice(0, before.length)).toEqual(before);
+      const [added] = played.slice(before.length);
+      expect(added.start).toBeGreaterThan(0.4502 + 0.02);
+      for (let time = added.start + 1e-4; time < 0.7; time += STEP) {
+        const place = time - ZERO - (wrap && time > wrap - 1e-9 ? 1 : 0);
+        expect(sounds(played, time)).toEqual([
+          expect.closeTo(place, 5),
+          expect.closeTo(place + 10, 5),
+        ]);
+      }
+    });
   });
 });

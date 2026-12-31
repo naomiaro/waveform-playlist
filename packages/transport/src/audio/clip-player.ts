@@ -3,13 +3,17 @@ import {
   beatUnits,
   clipEndUnits,
   clipHandoverTime,
+  clipJoinTime,
   clipTimeUnits,
   isSameClipSound,
+  playsToHandover,
   scheduleLiveClipFades,
 } from '@waveform-playlist/core';
 import type {
   AudioClip,
+  ClipJoin,
   PlayoutTrack,
+  StartedSource,
   TrackClip,
   FadeType,
   ClipId,
@@ -63,6 +67,10 @@ interface ActiveSource {
   /** The clip's start in seconds when that is what places it (it has no
    *  `startBeat`): its tick is another one after a tempo change. */
   readonly startSeconds: number | null;
+  /** The context time it begins at. */
+  readonly startsAt: number;
+  /** How far into its clip it begins, in seconds. */
+  readonly elapsed: number;
   /** The context time its clip ends at. */
   readonly clipEndsAt: number;
   /** The context time a position jump, or an edit, has told it to stop at. */
@@ -88,6 +96,10 @@ type PlayableClip = AudioClip & { readonly audioBuffer: AudioBuffer };
 /** A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter. */
 function isPlayable(clip: TrackClip): clip is PlayableClip {
   return clip.duration > 0 && !!clip.audioBuffer && clip.midiNotes == null;
+}
+
+function startedSource({ startsAt, elapsed, clipEndsAt, stopsAt }: ActiveSource): StartedSource {
+  return { startsAt, elapsed, stopsAt: Math.min(clipEndsAt, stopsAt ?? Infinity) };
 }
 
 interface TrackClipState {
@@ -180,18 +192,20 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    * A track that changed while it plays. A clip that is heard the same as
    * before plays on: nothing of it is started again. The others are exchanged at
    * one time a little ahead, so that neither a gap nor a delay is heard (core's
-   * `clipHandoverTime`).
+   * `clipHandoverTime`). A track that is new in the play has only clips to start.
    */
   replaceTrack(trackId: TrackId, track: PlayoutTrack, passes: readonly ScheduledPass[]): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     const playable = track.clips.filter(isPlayable);
-    const handover = clipHandoverTime(this._audioContext);
+    const { currentTime, sampleRate, baseLatency } = this._audioContext;
+    const handover = clipHandoverTime({ currentTime, sampleRate, baseLatency });
+    const exchange = { currentTime, handover, leaving: [] as StartedSource[] };
     // What each clip that sounds is now; it has a source for each pass.
     const kept = new Map<TrackClip, TrackClip>();
     const taken = new Set<TrackClip>();
-    let isTakingOver = false;
-    for (const [source, info] of this._activeSources) {
-      if (info.trackId !== trackId) continue;
+    const sources = [...this._activeSources].filter(([, info]) => info.trackId === trackId);
+    const started = sources.map(([, info]) => startedSource(info));
+    for (const [source, info] of sources) {
       const { clip: before, isLeaving } = info;
       if (before && !isLeaving) {
         const same =
@@ -200,18 +214,21 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (same) {
           kept.set(before, same);
           taken.add(same);
+          // The next edit compares with the track as it is now.
+          this._activeSources.set(source, { ...info, clip: same });
           continue;
         }
       }
-      isTakingOver = true;
-      const leaving = { ...info, isLeaving: true };
-      this._activeSources.set(source, leaving);
-      this._stopSourceAt(source, leaving, handover);
+      if (!playsToHandover(startedSource(info), started, currentTime)) {
+        this._silenceSource(source, info);
+        continue;
+      }
+      const stopped = this._stopSourceAt(source, { ...info, isLeaving: true }, handover);
+      exchange.leaving.push(startedSource(stopped));
     }
     for (const pass of passes) {
-      if (pass.until !== undefined && pass.until <= handover) continue;
       for (const clip of playable) {
-        if (!taken.has(clip)) this._joinPass(trackId, clip, pass, handover, isTakingOver);
+        if (!taken.has(clip)) this._joinPass(trackId, clip, pass, exchange);
       }
     }
   }
@@ -225,27 +242,21 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     );
   }
 
-  /**
-   * Starts a clip that is new in a pass: at the handover, or at its own start
-   * when that is still to come and no clip sounds until the handover.
-   */
+  /** Starts a clip that is new in a pass (core's `clipJoinTime` says when). */
   private _joinPass(
     trackId: TrackId,
     clip: PlayableClip,
     { from, toTick, shift, until }: ScheduledPass,
-    handover: number,
-    isTakingOver: boolean
+    exchange: Pick<ClipJoin, 'currentTime' | 'handover' | 'leaving'>
   ): void {
     const tick = this._tickOf(clip);
     if (Math.round(tick) >= toTick) return; // generate() finds it
-    const startsAt = this._toAudioTime(this._tempoMap.ticksToSeconds(tick) - shift);
+    const clipStartsAt = this._toAudioTime(this._tempoMap.ticksToSeconds(tick) - shift);
     const passBegins = this._toAudioTime(from - shift);
-    const isAhead = startsAt >= passBegins;
-    const earliest = isAhead && !isTakingOver ? passBegins : Math.max(passBegins, handover);
-    const elapsed = Math.max(0, earliest - startsAt);
-    if (elapsed >= clip.duration) return;
-    const event = this._eventOf(trackId, clip, tick as Tick, elapsed);
-    this._start(event, startsAt + elapsed, until);
+    const joinsAt = clipJoinTime({ ...exchange, clipStartsAt, passBegins, passEnds: until });
+    if (until !== undefined && joinsAt >= until) return; // the pass is over by then
+    const event = this._eventOf(trackId, clip, tick as Tick, joinsAt - clipStartsAt);
+    this._start(event, joinsAt, until);
   }
 
   /** A clip from `elapsed` seconds in, which is at `tick`. */
@@ -390,6 +401,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
       gainNode,
       startTick: clip ? (Math.round(this._tickOf(clip)) as Tick) : null,
       startSeconds: clip && clip.startBeat == null ? clip.start : null,
+      startsAt: when,
+      elapsed: elapsedSeconds,
       clipEndsAt: when + durationSeconds,
       stopsAt: until,
     };
@@ -405,16 +418,14 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /**
-   * Plays tracks that changed during playback as they are now: what they had
+   * Plays tracks that were replaced during playback (`setTracks`): what they had
    * scheduled stops, and the clips that span `fromTick` (the position) or start
    * before `toTick` (how far the scheduler has got) are started.
    */
-  restartTracks(trackIds: ReadonlySet<TrackId>, fromTick: Tick, toTick: Tick): void {
-    for (const trackId of trackIds) this._silenceTrack(trackId);
-    this._startSpanning(fromTick, trackIds);
-    for (const event of this.generate(fromTick, toTick)) {
-      if (trackIds.has(event.trackId)) this.consume(event);
-    }
+  startFrom(fromTick: Tick, toTick: Tick): void {
+    this.silence();
+    this._startSpanning(fromTick);
+    for (const event of this.generate(fromTick, toTick)) this.consume(event);
   }
 
   /** The tick a clip sounds at, with its fraction: of its beat; one without a beat has the nearest
@@ -427,13 +438,12 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /** Starts, mid-clip, each clip that began before `newTick` and is not over. */
-  private _startSpanning(newTick: Tick, only?: ReadonlySet<TrackId>): void {
+  private _startSpanning(newTick: Tick): void {
     const now = this._tempoMap.ticksToSeconds(newTick);
     const nowUnits = clipTimeUnits(now);
 
     // Re-schedule mid-clip sources for clips that span the new position
     for (const [trackId, state] of this._tracks) {
-      if (only && !only.has(trackId)) continue;
       for (const clip of state.clips) {
         if (!isPlayable(clip)) continue;
 
@@ -466,11 +476,15 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     for (const [source, info] of this._activeSources) this._stopSourceAt(source, info, when);
   }
 
-  private _stopSourceAt(source: AudioBufferSourceNode, info: ActiveSource, when: number): void {
-    if (info.stopsAt !== undefined && info.stopsAt <= when) return;
-    const stopped = { ...info, stopsAt: when };
+  private _stopSourceAt(
+    source: AudioBufferSourceNode,
+    info: ActiveSource,
+    when: number
+  ): ActiveSource {
+    const stopped = { ...info, stopsAt: Math.min(when, info.stopsAt ?? Infinity) };
     this._activeSources.set(source, stopped);
-    this._applyEnd(source, stopped);
+    if (stopped.stopsAt !== info.stopsAt) this._applyEnd(source, stopped);
+    return stopped;
   }
 
   silence(): void {
