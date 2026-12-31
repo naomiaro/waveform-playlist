@@ -14,8 +14,16 @@ export const TIME_DISPLAY_FORMATS: readonly TimeDisplayFormat[] = [
   'seconds',
 ];
 
+export const DEFAULT_TIME_DISPLAY_FORMAT: TimeDisplayFormat = 'hh:mm:ss.sss';
+
 export function isTimeDisplayFormat(value: unknown): value is TimeDisplayFormat {
   return TIME_DISPLAY_FORMATS.includes(value as TimeDisplayFormat);
+}
+
+/** The format `target` shows times in; the default for one that does not say. */
+export function timeFormatOf(target: unknown): TimeDisplayFormat {
+  const format = (target as { timeFormat?: unknown } | null)?.timeFormat;
+  return isTimeDisplayFormat(format) ? format : DEFAULT_TIME_DISPLAY_FORMAT;
 }
 
 function clockFormat(totalSeconds: number, decimals: number): string {

@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { nextFrame } from './helpers/frames';
 import type { ReactiveControllerHost } from 'lit';
 import { ViewportController } from '../controllers/viewport-controller';
 import { probeListeners } from './helpers/listener-probe';
-
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 function makeHost(): ReactiveControllerHost & HTMLElement {
   const el = document.createElement('div');

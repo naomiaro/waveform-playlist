@@ -3,6 +3,7 @@ import {
   TIME_DISPLAY_FORMATS,
   isTimeDisplayFormat,
   formatDisplayTime,
+  timeFormatOf,
 } from '../utils/time-display-format';
 
 describe('time-display-format', () => {
@@ -15,6 +16,13 @@ describe('time-display-format', () => {
     expect(isTimeDisplayFormat('hh:mm:ss.uuu')).toBe(false);
     expect(isTimeDisplayFormat(undefined)).toBe(false);
     expect(isTimeDisplayFormat(3)).toBe(false);
+  });
+
+  it('timeFormatOf reads the format of a target, or the default', () => {
+    expect(timeFormatOf({ timeFormat: 'seconds' })).toBe('seconds');
+    expect(timeFormatOf({ timeFormat: 'mm:ss' })).toBe('hh:mm:ss.sss');
+    expect(timeFormatOf({})).toBe('hh:mm:ss.sss');
+    expect(timeFormatOf(null)).toBe('hh:mm:ss.sss');
   });
 
   it('formats hh:mm:ss.sss with zero padding and milliseconds', () => {

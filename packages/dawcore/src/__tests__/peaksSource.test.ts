@@ -27,6 +27,16 @@ describe('peaksSourceOf', () => {
     expect(peaksSourceOf({})).toBeUndefined();
   });
 
+  it.each([{ scale: 0 }, { sample_rate: NaN }, { duration: -1 }])(
+    'takes no waveformData whose numbers cannot be used: %o',
+    (change) => {
+      const audioBuffer = audio();
+      const waveformData = { ...data(), ...change };
+      expect(sourceOf({ waveformData, audioBuffer })).toBe(audioBuffer);
+      expect(sourceOf({ waveformData })).toBeUndefined();
+    }
+  );
+
   it("counts at the audio's rate, else at the peaks'", () => {
     const waveformData = data();
     expect(sourceRateOf(sourceOf({ waveformData }))).toBe(44100);

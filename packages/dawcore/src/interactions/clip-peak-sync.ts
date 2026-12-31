@@ -72,6 +72,11 @@ const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 /** The clips the page of each host was told of (core's `warnClipsWithNothingToDraw`). */
 const toldNothingToDraw = new WeakMap<ClipPeakSyncHost, ReadonlySet<ClipId>>();
 
+/** Another arrangement is played: its clips are told of, also under ids told of before. */
+export function forgetToldClips(host: ClipPeakSyncHost): void {
+  toldNothingToDraw.delete(host);
+}
+
 /** Cut one clip from its own peaks, its file or the worker's data at the current zoom. */
 function cachedCut(
   host: ClipPeakSyncHost,

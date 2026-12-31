@@ -229,7 +229,9 @@ import type {
   DawTimeFormatChangeDetail,
   LoadFilesResult,
 } from '../events';
+import { callListeners, reportThrown } from '../utils/listeners';
 import {
+  DEFAULT_TIME_DISPLAY_FORMAT,
   isTimeDisplayFormat,
   TIME_DISPLAY_FORMATS,
   type TimeDisplayFormat,
@@ -250,6 +252,7 @@ import { addRecordedClip } from '../interactions/recording-clip';
 import { splitAtPlayhead as performSplitAtPlayhead } from '../interactions/split-handler';
 import {
   cancelPeaksInProgress,
+  forgetToldClips,
   peakSlice,
   syncPeaksForChangedClips,
 } from '../interactions/clip-peak-sync';
@@ -622,7 +625,7 @@ export class DawEditorElement
   }
   private _samplesPerPixel = DEFAULT_SAMPLES_PER_PIXEL;
 
-  private _timeFormat: TimeDisplayFormat = 'hh:mm:ss.sss';
+  private _timeFormat: TimeDisplayFormat = DEFAULT_TIME_DISPLAY_FORMAT;
 
   /**
    * Time display format used by <daw-time-display> and (future, #463) the
@@ -1558,6 +1561,7 @@ export class DawEditorElement
     this._announcer = new LoadAnnouncer((event) => this.dispatchEvent(event));
     this._follow(this._arrangement);
     this._refreshLinkStates();
+    forgetToldClips(this);
     this._drawTracks();
     this._notifyTrackControls();
     const isBoth = (t: ArrangementTrack) => trackKind(t) !== 'midi' && t.renderMode === 'both';
@@ -2301,7 +2305,7 @@ export class DawEditorElement
   // --- The panel (interactions/clip-controls-host.ts) ---
   private _clipControlListeners = new Set<() => void>();
   private _notifyClipControls(): void {
-    for (const listener of [...this._clipControlListeners]) listener();
+    callListeners(this._clipControlListeners);
   }
   /** @internal */
   _subscribeClipControls(listener: () => void): () => void {
@@ -3697,8 +3701,7 @@ export class DawEditorElement
     try {
       this.arrangement = value as Arrangement | null;
     } catch (error) {
-      if (typeof reportError === 'function') reportError(error);
-      else console.error(error);
+      reportThrown(error);
     }
   }
   disconnectedCallback() {

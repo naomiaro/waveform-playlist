@@ -24,11 +24,17 @@ export function usableWaveformData(
  * no usable `waveformData` and no notes, almost always a wiring mistake. A
  * clip is told of once for as long as it has nothing: `told` is what the last
  * call returned. `tracks` are the loaded ones, without the clips still loading.
+ * In production it looks at no clip and returns `told`.
  */
 export function warnClipsWithNothingToDraw(
   tracks: readonly Pick<ClipTrack, 'clips'>[],
   told: ReadonlySet<ClipId> = new Set()
 ): ReadonlySet<ClipId> {
+  try {
+    if (process.env.NODE_ENV === 'production') return told;
+  } catch {
+    return told; // No `process` (no bundler): a production page.
+  }
   const ids = tracks.flatMap((track) =>
     track.clips
       .filter((clip) => !isMidiClip(clip) && !clip.audioBuffer && !usableWaveformData(clip))
@@ -36,6 +42,7 @@ export function warnClipsWithNothingToDraw(
   );
   for (const id of ids) {
     if (told.has(id)) continue;
+    // Tested again here: bundlers drop the text only with a guard around it.
     try {
       if (process.env.NODE_ENV !== 'production') {
         console.warn(

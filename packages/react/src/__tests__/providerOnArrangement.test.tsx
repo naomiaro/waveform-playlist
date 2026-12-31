@@ -687,6 +687,19 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     expect(told()).toEqual([text('a1'), text('b1'), text('b1')]);
   });
 
+  it('a clip of another arrangement is told of again, under the same id too (#827)', async () => {
+    const tracks = [track('A', [clip('a1', 0, 1)])];
+    const view = renderWithArrangement(tracks, { children: CHILDREN });
+    await ready();
+    const told = () =>
+      vi.mocked(console.warn).mock.calls.filter(([m]) => String(m).includes('"a1" has no audio'))
+        .length;
+    expect(told()).toBe(1);
+    act(() => view.update({ arrangement: testArrangement(tracks) }));
+    await ready();
+    expect(told()).toBe(2);
+  });
+
   it.each([false, true])(
     'preserves zoom on an empty timeline across rebuilds (batched: %s)',
     async (batched) => {

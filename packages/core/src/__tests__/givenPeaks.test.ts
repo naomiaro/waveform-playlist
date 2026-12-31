@@ -78,19 +78,30 @@ describe('warnClipsWithNothingToDraw', () => {
     expect(told()).toEqual([text('a'), text('b'), text('a')]);
   });
 
-  it('writes nothing in production, and answers the same', () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    expect([...warnClipsWithNothingToDraw([track(clip('a'))])]).toEqual(['a']);
-    expect(console.warn).not.toHaveBeenCalled();
-  });
+  describe('in production', () => {
+    /** A track that says when its clips are read. */
+    const unread = {
+      get clips(): never {
+        throw new Error('the clips were read');
+      },
+    };
+    const before = new Set(['before']);
 
-  it('writes nothing, and does not throw, on a page with no process', () => {
-    vi.stubGlobal('process', undefined);
-    try {
-      expect([...warnClipsWithNothingToDraw([track(clip('a'))])]).toEqual(['a']);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(console.warn).not.toHaveBeenCalled();
+    it('writes nothing, looks at no clip and returns what it was given', () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      expect(warnClipsWithNothingToDraw([unread], before)).toBe(before);
+      expect([...warnClipsWithNothingToDraw([unread])]).toEqual([]);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it('nor on a page with no process', () => {
+      vi.stubGlobal('process', undefined);
+      try {
+        expect(warnClipsWithNothingToDraw([unread], before)).toBe(before);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(console.warn).not.toHaveBeenCalled();
+    });
   });
 });
