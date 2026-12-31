@@ -8,6 +8,16 @@ export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
+/** The `@dawcore/*` packages that follow semver (#670). */
+const SEMVER_DAWCORE = ['@dawcore/react'];
+
+/**
+ * Whether a package is zerover: a `@dawcore/*` package stays at 0.0.x and only
+ * ever gets a patch, breaking changes included. `@dawcore/react` is the
+ * exception: it follows semver, and a breaking change there is a major.
+ */
+export const isZerover = (name) => name.startsWith('@dawcore/') && !SEMVER_DAWCORE.includes(name);
+
 /** Every package under packages/ that is not private: { name, dir, manifest }. */
 export function readPublicPackages() {
   return readdirSync(join(repoRoot, 'packages'), { withFileTypes: true })
@@ -36,8 +46,7 @@ export function readManifestAt(ref, dir) {
 
 /**
  * The packages ordered so that each comes after the packages of this
- * repository it depends on. A cycle (browser and annotations are each other's
- * peers) is broken where it is met.
+ * repository it depends on. A cycle is broken where it is met.
  */
 export function inDependencyOrder(packages) {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));

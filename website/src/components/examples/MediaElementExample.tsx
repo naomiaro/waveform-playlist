@@ -13,15 +13,15 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   MediaElementProvider,
   useMediaElementTrack,
   PlaybackRateSelect,
   MediaElementWaveformRoot,
-} from '@waveform-playlist/browser/media-element';
+} from '@dawcore/react/media-element';
 import { getGlobalAudioContext } from '@waveform-playlist/playout';
-import { PlayheadWithMarker } from '@waveform-playlist/ui-components';
+import { PlayheadWithMarker } from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 
 // Audio files with pre-computed peaks

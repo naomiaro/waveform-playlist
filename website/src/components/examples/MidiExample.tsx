@@ -21,7 +21,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
@@ -31,9 +31,9 @@ import {
   TrackRemoveButton,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import type { WaveformTheme } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import type { WaveformTheme } from '@dawcore/react/ui';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS, audioTrack, ignoreHeldEnter } from '@waveform-playlist/core';
 import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';

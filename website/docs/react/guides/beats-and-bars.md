@@ -9,12 +9,12 @@ Waveform Playlist can display a musical timescale with bar and beat markers inst
 
 ## Setup
 
-Wrap your playlist content with `BeatsAndBarsProvider` from `@waveform-playlist/ui-components`:
+Wrap your playlist content with `BeatsAndBarsProvider` from `@dawcore/react/ui`:
 
 ```tsx
-import { WebAudioProvider, WaveformEditor } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
+import { WebAudioProvider, WaveformEditor } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { BeatsAndBarsProvider } from '@dawcore/react/ui';
 
 const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -42,14 +42,10 @@ import {
   WaveformGrid,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  WaveformRoot,
-  WaveformTrackControls,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
+} from '@dawcore/react';
+import { WebAudioProvider, WaveformRoot, WaveformTrackControls } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { BeatsAndBarsProvider } from '@dawcore/react/ui';
 
 const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -75,7 +71,7 @@ The grid works in time mode too: with `scaleMode="temporal"`, or without a `Beat
 The tempos and time signatures belong to the arrangement. What plays, the timescale, the grid and the snap all go by them, so there is one place to set them:
 
 ```tsx
-import { useCreateArrangement, useMusicalTime } from '@waveform-playlist/browser/web-audio';
+import { useCreateArrangement, useMusicalTime } from '@dawcore/react/web-audio';
 
 const arrangement = useCreateArrangement(tracks, {
   musicalTime: {
@@ -94,8 +90,8 @@ arrangement.setMusicalTime({ ...arrangement.musicalTime, tempos: [{ beat: 0, bpm
 
 ```tsx
 import type { Arrangement } from '@waveform-playlist/engine';
-import { useIsPlaying } from '@waveform-playlist/browser';
-import { useMusicalTime } from '@waveform-playlist/browser/web-audio';
+import { useIsPlaying } from '@dawcore/react';
+import { useMusicalTime } from '@dawcore/react/web-audio';
 
 function TempoField({ arrangement }: { arrangement: Arrangement }) {
   const { tempos, meters } = useMusicalTime(arrangement);
@@ -113,7 +109,7 @@ function TempoField({ arrangement }: { arrangement: Arrangement }) {
 
 Under `MediaElementProvider`, which has no arrangement, give them to the provider: `<MediaElementProvider musicalTime={{ tempos: [{ beat: 0, bpm: 98 }], meters: [] }}>`. They say where the bars of the recording are and change nothing about how it plays. Annotations placed by beats [follow them](/docs/react/guides/annotations#beat-based-annotations-and-the-tempo) too.
 
-A view built from ui-components alone, with neither provider, gives them with `<MusicalTimeContext value={musicalTime}>` (`import { MusicalTimeContext } from '@waveform-playlist/ui-components'`). Keep the object while nothing changes. A value there, or in the `musicalTime` prop, that cannot be a song's is drawn as 120 bpm in 4/4, with a development warning that says what is wrong.
+A view built from the parts of `@dawcore/react/ui` alone, with neither provider, gives them with `<MusicalTimeContext value={musicalTime}>` (`import { MusicalTimeContext } from '@dawcore/react/ui'`). Keep the object while nothing changes. A value there, or in the `musicalTime` prop, that cannot be a song's is drawn as 120 bpm in 4/4, with a development warning that says what is wrong.
 
 ### Several Tempos and Time Signatures
 
@@ -186,9 +182,9 @@ import {
   WebAudioProvider,
   WaveformEditor,
   ClipInteractionProvider,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { BeatsAndBarsProvider } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { BeatsAndBarsProvider } from '@dawcore/react/ui';
 
 const createAdapter = useToneAdapter();
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -211,7 +207,7 @@ const createAdapter = useToneAdapter();
 
 A value that is not a `SnapTo` (a leftover boolean `snap` from plain JavaScript, for one) does not snap, and development builds warn. Each warning is printed once for the page.
 
-The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@waveform-playlist/browser'`).
+The same value snaps a selection drawn on the timeline, a click that seeks and the dragged edge of an annotation. For a view whose clips do not drag, or under `MediaElementProvider`, give it with `<ClipInteractionOptions snap="beat">` around the view (`import { ClipInteractionOptions } from '@dawcore/react'`).
 
 `snap` can also be a function, your own snap for all of these: it gets an absolute timeline position in samples and returns the snapped one; keep the function's identity stable (`useCallback`, `useMemo`). Left out, `snap` is inherited from a `ClipInteractionOptions` or `ClipInteractionProvider` above (`'off'` at the top), so a nested provider that must not snap says `snap="off"`.
 

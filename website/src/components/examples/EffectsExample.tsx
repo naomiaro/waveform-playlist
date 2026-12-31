@@ -19,7 +19,7 @@ import {
   WaveformPlayhead,
   WaveformViewOptions,
   useAnnounce,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   LoopButton,
@@ -40,24 +40,24 @@ import {
   useCreateArrangement,
   useArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import {
   ExportWavButton,
   useDynamicEffects,
   useTrackDynamicEffects,
   useExportWav,
-} from '@waveform-playlist/browser/tone';
+} from '@dawcore/react/tone';
 import {
   Controls,
   Header,
   ButtonGroup,
   BaseControlButton,
   stopUnavailableClicks,
-} from '@waveform-playlist/ui-components';
+} from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { EffectRack, TrackEffectControls } from '../effects';
-import type { UseTrackDynamicEffectsReturn } from '@waveform-playlist/browser/tone';
+import type { UseTrackDynamicEffectsReturn } from '@dawcore/react/tone';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge, LoadingBadgeFrame } from './LoadingBadge';
 import { FailedDropsAlert, useFailedDrops } from './FailedDrops';

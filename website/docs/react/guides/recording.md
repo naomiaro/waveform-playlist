@@ -9,22 +9,18 @@ Record audio directly from the microphone with level monitoring and waveform vis
 
 ## Installation
 
-Install the recording package:
+The recording hooks are an entry of `@dawcore/react`, `@dawcore/react/recording`. They record on the audio context of the Tone.js engine, so install the engine's two packages, which are optional peers of `@dawcore/react`:
 
 ```bash npm2yarn
-npm install @waveform-playlist/recording
+npm install @waveform-playlist/playout tone
 ```
 
 ## Basic Recording
 
 ```tsx
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { useRecording, useMicrophoneAccess } from '@waveform-playlist/recording';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { useRecording, useMicrophoneAccess } from '@dawcore/react/recording';
 
 function RecordButton() {
   const { requestAccess, stream } = useMicrophoneAccess();
@@ -70,7 +66,7 @@ function RecordingExample() {
 Request and manage microphone permissions:
 
 ```tsx
-import { useMicrophoneAccess } from '@waveform-playlist/recording';
+import { useMicrophoneAccess } from '@dawcore/react/recording';
 
 function MicrophoneSetup() {
   const { stream, isLoading, error, requestAccess, stopStream } = useMicrophoneAccess();
@@ -186,11 +182,7 @@ With `useMicrophoneAccess` alone, `hasLabels` is the same field, `requestAccess(
 The main hook for recording functionality. It requires a `MediaStream` from `useMicrophoneAccess`:
 
 ```tsx
-import {
-  useRecording,
-  useRecordingProgress,
-  useMicrophoneAccess,
-} from '@waveform-playlist/recording';
+import { useRecording, useRecordingProgress, useMicrophoneAccess } from '@dawcore/react/recording';
 
 function RecordingControls() {
   const { stream } = useMicrophoneAccess();
@@ -288,7 +280,7 @@ After recording stops, the `audioBuffer` from `useRecording` contains the full r
 ### Getting the AudioBuffer
 
 ```tsx
-import { useRecording, useMicrophoneAccess } from '@waveform-playlist/recording';
+import { useRecording, useMicrophoneAccess } from '@dawcore/react/recording';
 
 function RecordingWithDataAccess() {
   const { stream } = useMicrophoneAccess();
@@ -387,13 +379,13 @@ For WAV file export, use the `useExportWav` hook or `ExportWavButton` component 
 
 ### useMicrophoneLevel Hook
 
-`useMicrophoneLevel` returns a `meter`: a source of `{ levels, peakLevels, rmsLevels }` that changes about 60 times a second. The hook does not re-render when it changes. The simplest display is `<SegmentedVUMeter meter={meter} />` from `@waveform-playlist/ui-components`, which draws each value straight to the DOM.
+`useMicrophoneLevel` returns a `meter`: a source of `{ levels, peakLevels, rmsLevels }` that changes about 60 times a second. The hook does not re-render when it changes. The simplest display is `<SegmentedVUMeter meter={meter} />` from `@dawcore/react/ui`, which draws each value straight to the DOM.
 
 To build your own display from values in render, read the meter with `useMeterLevels`, which re-renders at most 10 times a second by default. Pass `channelCount: 2` to monitor stereo inputs:
 
 ```tsx
-import { useMicrophoneAccess, useMicrophoneLevel } from '@waveform-playlist/recording';
-import { useMeterLevels } from '@waveform-playlist/ui-components';
+import { useMicrophoneAccess, useMicrophoneLevel } from '@dawcore/react/recording';
+import { useMeterLevels } from '@dawcore/react/ui';
 
 function LevelMeter() {
   const { stream } = useMicrophoneAccess();
@@ -463,11 +455,11 @@ function ClippingIndicator({ stream }: { stream: MediaStream | null }) {
 
 ## Adding Recorded Audio to Playlist
 
-For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@waveform-playlist/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
+For multi-track recording with automatic track management, use the `useIntegratedRecording` hook from `@dawcore/react/recording`. It takes the arrangement that owns the tracks and the id of the track to record onto:
 
 ```tsx
-import { useArrangement, useSelectedTrackId } from '@waveform-playlist/browser/web-audio';
-import { useIntegratedRecording } from '@waveform-playlist/recording';
+import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
+import { useIntegratedRecording } from '@dawcore/react/recording';
 
 // Under <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
 // (createAdapter from useToneAdapter(), in the component that renders the provider)
@@ -566,7 +558,7 @@ By default the latency of the output is what the browser reports. That figure ca
 With Tone.js they are options of `useToneAdapter`:
 
 ```tsx
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 const [latencies, setLatencies] = useState<{ outputLatency?: number; roundTripLatency?: number }>(
   {}
@@ -629,12 +621,12 @@ import {
   WaveformTracks,
   WaveformSelection,
   WaveformPlayhead,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WaveformRoot,
   WaveformTrackControls,
   WaveformRecordingPreview,
-} from '@waveform-playlist/browser/web-audio';
+} from '@dawcore/react/web-audio';
 
 const { progress, recordingTrackId, recordingStartSample, recordingClipName, ... } =
   useIntegratedRecording(arrangement, selectedTrackId);
@@ -701,9 +693,9 @@ const handleOverdub = async () => {
 The other order is refused. **A take does not start while the playlist plays**, and a play that still waits for its engine or the audio context counts as playing: `play()` followed by `startRecording()` in one handler goes on playing and records nothing (`false`, and `error` says the playlist is playing). Paused playback is not playing: a take started there begins at the cursor. Show your record button as unavailable meanwhile, with `aria-disabled` so that it keeps focus:
 
 ```tsx
-import { useIsPlaying } from '@waveform-playlist/browser';
+import { useIsPlaying } from '@dawcore/react';
 import { ignoreHeldEnter } from '@waveform-playlist/core';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 
 const { isPlaying, isStarting, canPlay } = useIsPlaying();
 const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
@@ -740,7 +732,7 @@ Edges to know:
 - A take does not start before the playlist's first [ready](/docs/react/guides/loading-audio#ready): `startRecording()` resolves `false` with `Cannot start recording: the playlist is not ready yet. …`. The record button above is unavailable until then (`useIsPlaying().canPlay`).
 - An unmount or an `<Activity>` hide of the component that calls `useIntegratedRecording` ends the take: it is added to its track, and `isRecording` is `false` when the component is shown again.
 - Removing the take's track during a take as an undo step: the end of the take still clears its take mute, so undoing the removal after the take brings the track back with its own mute. Undone during the take, the track comes back muted until the take ends.
-- A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@waveform-playlist/ui-components` as its `ref`).
+- A mute control of your own that toggles from the reported value (`setMuted(!muted)`) during a take sets the track's own mute to false, because `muted` is true for the take: the track stays muted for the take and comes out of it unmuted. Make it unavailable while `isRecording`, as the built-in button is (`aria-disabled`, with `stopUnavailableClicks` from `@dawcore/react/ui` as its `ref`).
 - Only the built-in Mute button is unavailable. Solo, volume and pan stay available.
 
 ---
@@ -752,8 +744,8 @@ Recordings are captured as raw PCM audio using an AudioWorklet. After recording,
 Use the `ExportWavButton` component or the `useExportWav` hook to download recordings:
 
 ```tsx
-import { ExportWavButton } from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { ExportWavButton } from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 function RecordingWithExport() {
   const createAdapter = useToneAdapter();
@@ -770,8 +762,8 @@ function RecordingWithExport() {
 Or use the hook for more control:
 
 ```tsx
-import { useTimeline, useMixer } from '@waveform-playlist/browser/web-audio';
-import { useExportWav } from '@waveform-playlist/browser/tone';
+import { useTimeline, useMixer } from '@dawcore/react/web-audio';
+import { useExportWav } from '@dawcore/react/tone';
 
 function DownloadRecording() {
   const { tracks } = useTimeline();
@@ -824,23 +816,18 @@ This example uses `useIntegratedRecording` for automatic track management. Recor
 
 ```tsx
 import { useCallback } from 'react';
-import {
-  WaveformViewOptions,
-  PlayPauseButton,
-  StopButton,
-  useIsPlaying,
-} from '@waveform-playlist/browser';
+import { WaveformViewOptions, PlayPauseButton, StopButton, useIsPlaying } from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
   useEditorControls,
   useSelectedTrackId,
-} from '@waveform-playlist/browser/web-audio';
-import { ExportWavButton } from '@waveform-playlist/browser/tone';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { useIntegratedRecording, useRecordingProgress } from '@waveform-playlist/recording';
-import { SegmentedVUMeter, stopUnavailableClicks } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { ExportWavButton } from '@dawcore/react/tone';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { useIntegratedRecording, useRecordingProgress } from '@dawcore/react/recording';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@dawcore/react/ui';
 import { createTrack, type RecordingProgressSource } from '@waveform-playlist/core';
 import type { Arrangement } from '@waveform-playlist/engine';
 
@@ -948,7 +935,7 @@ Recording uses [AudioWorklets](https://developer.mozilla.org/en-US/docs/Web/API/
 
 ### How It Works
 
-The `@waveform-playlist/worklets` package (auto-installed with `@waveform-playlist/recording`) includes pre-built worklet files at:
+The `@waveform-playlist/worklets` package (a dependency of `@dawcore/react`, installed with it) includes pre-built worklet files at:
 
 ```
 node_modules/@waveform-playlist/worklets/dist/worklet/recording-processor.worklet.js

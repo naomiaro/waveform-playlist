@@ -3,7 +3,7 @@
 // `skipLibCheck: false` every declaration file, so an entry that names an
 // engine the app did not install fails or warns there. Run on the built
 // `dist` (the declaration bundler drops type imports nothing needs, so the
-// source graph says more than the package gives), by browser's build.
+// source graph says more than the package gives), by the React package's build.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,13 +17,13 @@ export const ENGINES = [
 ];
 
 /**
- * What `@waveform-playlist/browser`'s entries may name. `dynamic`: names it
- * may load with `import()` only (each followed by `.catch(`, so esbuild
- * leaves an uninstalled one to fail at run time); `types`: names its
- * declarations may import. An entry not listed is not checked (`tone`, which
- * is the Tone.js surface).
+ * What `@dawcore/react`'s entries may name. `dynamic`: names it may load with
+ * `import()` only (each followed by `.catch(`, so esbuild leaves an
+ * uninstalled one to fail at run time); `types`: names its declarations may
+ * import. An entry not listed is not checked: `tone`, which is the Tone.js
+ * surface, and `recording`, which records on playout's audio context.
  */
-export const BROWSER_RULES = {
+export const REACT_RULES = {
   index: { dynamic: [], types: [] },
   'web-audio': { dynamic: [], types: [] },
   'media-element': {
@@ -34,6 +34,9 @@ export const BROWSER_RULES = {
     dynamic: ['@waveform-playlist/playout'],
     types: ['@waveform-playlist/playout'],
   },
+  ui: { dynamic: [], types: [] },
+  annotations: { dynamic: [], types: [] },
+  spectrogram: { dynamic: [], types: [] },
 };
 
 const STATIC_RE = /(?:from|import)\s*["']([^"']+)["']/g;
@@ -158,18 +161,32 @@ export function sharedModuleProblems(distDir, marker) {
   return problems;
 }
 
-// `node scripts/build/entry-engines-check.mjs <dist>`: browser's build.
+/**
+ * The CommonJS files of `dist` that hold `import.meta`: Node cannot
+ * `require()` such a file. tsup's `cjs` output with `splitting: true` leaves
+ * `import.meta` as written unless the config replaces it.
+ */
+export function commonJsSyntaxProblems(distDir) {
+  return readdirSync(distDir)
+    .filter((name) => name.endsWith('.js'))
+    .filter((name) => /\bimport\.meta\b/.test(readFileSync(join(distDir, name), 'utf8')))
+    .sort()
+    .map((name) => `${name} is CommonJS and holds \`import.meta\`: require() cannot parse it`);
+}
+
+// `node scripts/build/entry-engines-check.mjs <dist>`: the React package's build.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dist = resolve(process.argv[2] ?? 'dist');
   const problems = [
-    ...entryEngineProblems(dist, BROWSER_RULES),
+    ...entryEngineProblems(dist, REACT_RULES),
     ...sharedModuleProblems(dist, CONTEXTS_MARKER),
+    ...commonJsSyntaxProblems(dist),
   ];
   if (problems.length > 0) {
     console.error('The entries of dist are not as built to be (#892):\n  ' + problems.join('\n  '));
     process.exit(1);
   }
   console.log(
-    'entry-engines-check: every entry names only its own engine; one copy of the contexts'
+    'entry-engines-check: every entry names only its own engine; one copy of the contexts; no `import.meta` in a CommonJS file'
   );
 }

@@ -16,13 +16,9 @@ The simplest possible setup with basic playback controls.
 [View Minimal Example](/examples/minimal)
 
 ```tsx
-import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MinimalExample() {
@@ -143,15 +139,15 @@ Host third-party [Web Audio Modules (WAM 2.0)](https://www.webaudiomodules.com/)
 [View WAM! Kick It Up a Notch](/examples/wam-effects)
 
 ```tsx
-import { WebAudioProvider, Waveform } from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WebAudioProvider, Waveform } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import type { Arrangement } from '@waveform-playlist/engine';
 import {
   useDynamicEffects,
   useActiveEffects,
   WamEffectGui,
   type UseDynamicEffectsReturn,
-} from '@waveform-playlist/browser/tone';
+} from '@dawcore/react/tone';
 
 const DELAY_URL = 'https://www.webaudiomodules.com/community/plugins/burns-audio/delay/index.js';
 
@@ -288,8 +284,8 @@ Your own `Tone.Loop`, `Tone.Sequence` and Transport events beside the clips, thr
 ### Keyboard Shortcuts
 
 ```tsx
-import { KeyboardShortcuts } from '@waveform-playlist/browser';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { KeyboardShortcuts } from '@dawcore/react';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 
 // Declarative — just enable the features you want
 const createAdapter = useToneAdapter();

@@ -29,7 +29,7 @@ export interface AnnotationFormat {
 
 /**
  * Configuration options passed to annotation action handlers.
- * Used by both browser and annotations packages.
+ * Used by the React providers and the annotations entry.
  */
 export interface AnnotationActionOptions {
   /** Whether annotation endpoints are linked (moving one endpoint moves the other) */

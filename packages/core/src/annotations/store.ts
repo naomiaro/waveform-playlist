@@ -108,7 +108,7 @@ function validateShape(list: readonly AnnotationData[]): void {
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
       throw invalid(
         `annotation "${String(id)}" needs numeric start and end (got ${typeof start} and ${typeof end}). ` +
-          'Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.'
+          'Parse text formats first, e.g. parseAeneas() from @dawcore/react/annotations.'
       );
     }
     if (isBadBeat(startBeat) || isBadBeat(endBeat)) {

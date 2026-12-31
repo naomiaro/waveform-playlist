@@ -18,15 +18,15 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   WaveformRoot,
   WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 import type { AudioTrackOptions } from '@waveform-playlist/core';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';

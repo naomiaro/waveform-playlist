@@ -18,32 +18,24 @@ export default defineConfig({
   // automatic JSX runtime (React 17+). A standalone copy would add the plugin
   // for Fast Refresh (see README.md).
   esbuild: { jsx: 'automatic' },
-  // The docs site browser's messages link, as its own build defines it
-  // (packages/browser/src/utils/docsUrl.ts).
-  define: docsBaseDefine('browser'),
+  // The docs site the React package's messages link, as its own build defines it
+  // (packages/react/src/utils/docsUrl.ts).
+  define: docsBaseDefine('react'),
   resolve: {
     // Source-aliased workspace packages import bare `react`/`styled-components`;
     // force a single copy so hooks/context work across the alias boundary
     // (otherwise: "Invalid hook call" from duplicate React).
     dedupe: ['react', 'react-dom', 'styled-components'],
     alias: {
-      // A subpath alias comes before the bare one, which would otherwise match
-      // `@waveform-playlist/browser/media-element` as a prefix.
-      '@waveform-playlist/browser/media-element': path.resolve(
-        repoRoot,
-        'packages/browser/src/media-element.ts'
-      ),
-      '@waveform-playlist/browser': path.resolve(repoRoot, 'packages/browser/src/index.tsx'),
+      // The folder, not a file: `@dawcore/react/media-element` is then `src/media-element.ts`
+      // and `@dawcore/react/ui` is `src/ui/index.tsx`, with no line per entry.
+      '@dawcore/react': path.resolve(repoRoot, 'packages/react/src'),
       '@waveform-playlist/media-element-playout': path.resolve(
         repoRoot,
         'packages/media-element-playout/src/index.ts'
       ),
       '@waveform-playlist/core': path.resolve(repoRoot, 'packages/core/src/index.ts'),
       '@waveform-playlist/engine': path.resolve(repoRoot, 'packages/engine/src/index.ts'),
-      '@waveform-playlist/ui-components': path.resolve(
-        repoRoot,
-        'packages/ui-components/src/index.tsx'
-      ),
     },
   },
   // Belt-and-suspenders: never try to pre-bundle the engines this path doesn't use.

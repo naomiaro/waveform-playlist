@@ -1,6 +1,6 @@
 /**
  * The SVG path data of a clip fade's drawing, which both editors draw:
- * React's `FadeOverlay` (ui-components) and `<daw-editor>`'s fade overlays.
+ * React's `FadeOverlay` and `<daw-editor>`'s fade overlays.
  */
 
 import { fadeGainAt } from './fades';

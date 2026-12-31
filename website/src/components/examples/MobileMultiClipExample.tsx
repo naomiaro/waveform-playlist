@@ -26,7 +26,7 @@ import {
   WaveformPlayhead,
   WaveformClipHeaders,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
@@ -37,8 +37,8 @@ import {
   WaveformTrackControls,
   useCreateArrangement,
   useArrangementSources,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { SourceLoadError } from './SourceLoadError';
 import { LoadingBadge } from './LoadingBadge';

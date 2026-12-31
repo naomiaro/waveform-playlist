@@ -14,7 +14,7 @@ All lack waveform visualization, which is valuable for stem separation, source e
 
 ## Product
 
-A configurable listening test application built on `@waveform-playlist/browser`. Researchers define tests in a YAML/JSON config, deploy as a static site or with an optional lightweight backend for collecting responses.
+A configurable listening test application built on `@dawcore/react`. Researchers define tests in a YAML/JSON config, deploy as a static site or with an optional lightweight backend for collecting responses.
 
 ## Differentiators
 
@@ -171,7 +171,7 @@ For remote/crowdsourced studies, a Cloudflare Worker collects results. Simple AP
 
 ## Waveform Integration
 
-The key feature competitors lack. Each test condition renders its waveform via `@waveform-playlist/browser`:
+The key feature competitors lack. Each test condition renders its waveform via `@dawcore/react`:
 
 - **MUSHRA** — Stacked waveforms for all conditions, synced playback, solo/switch between them
 - **Stem comparison** — Reference on top, conditions below, visual diff of what's missing/added
@@ -228,7 +228,7 @@ The key feature competitors lack. Each test condition renders its waveform via `
 
 ## Package Structure
 
-Could be a separate package or a standalone repo that depends on `@waveform-playlist/browser`:
+Could be a separate package or a standalone repo that depends on `@dawcore/react`:
 
 ```
 @waveform-playlist/listening-test

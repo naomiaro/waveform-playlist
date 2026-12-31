@@ -31,45 +31,41 @@ Waveform Playlist is published on two lines:
 | **Stable** | `latest`            | [naomiaro.github.io/waveform-playlist](https://naomiaro.github.io/waveform-playlist/)           | [`main`](https://github.com/naomiaro/waveform-playlist/tree/main) |
 | **Next**   | `next`: prereleases | [naomiaro.github.io/waveform-playlist/next](https://naomiaro.github.io/waveform-playlist/next/) | [`dev`](https://github.com/naomiaro/waveform-playlist/tree/dev)   |
 
-**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). To move a project from v16 to v17, from v17 to v18 or from v18 to v19, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
+**This README describes next**, the code on `dev`, and its links go to the next docs. The stable release's README is [on `main`](https://github.com/naomiaro/waveform-playlist/blob/main/README.md). The React packages are one package since v20, `@dawcore/react`; before it they were `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`. To move a project from v16 to v17, from v17 to v18, from v18 to v19 or from v19 to v20, see the [upgrade guide](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading).
 
 ## Install
 
 ```bash
-npm install @waveform-playlist/browser @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
+npm install @dawcore/react @waveform-playlist/playout @waveform-playlist/core tone @dnd-kit/react
 ```
 
 Next (prereleases):
 
 ```bash
-npm install @waveform-playlist/browser@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
+npm install @dawcore/react@next @waveform-playlist/playout@next @waveform-playlist/core@next tone @dnd-kit/react
 ```
 
-`tone`, `@waveform-playlist/playout` (the Tone.js engine) and `@dnd-kit/react` are peer dependencies of `browser`. So are `react`, `react-dom`, `styled-components`, `@dnd-kit/dom` and `@dnd-kit/abstract`, which npm 7 and later installs for you (Yarn does not). `@waveform-playlist/core` is listed because your own code imports from it.
+`tone`, `@waveform-playlist/playout` (the Tone.js engine) and `@dnd-kit/react` are peer dependencies of `@dawcore/react`. So are `react`, `react-dom`, `styled-components`, `@dnd-kit/dom` and `@dnd-kit/abstract`, which npm 7 and later installs for you (Yarn does not). `@waveform-playlist/core` is listed because your own code imports from it.
 
-**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. When next moves to a new major, a `latest` package beside `@next` ones can fail its own peer ranges (`browser` peers on the majors of its engines and add-ons, and `annotations` and `spectrogram` on the major of `browser`). The commands in the next docs carry the tag already.
+**On next, add `@next` to every `@waveform-playlist/*` and `@dawcore/*` package you install,** not only the ones above. When next moves to a new major, a `latest` package beside `@next` ones can fail its own peer ranges (`@dawcore/react` peers on the majors of its engines). The commands in the next docs carry the tag already.
 
 **React:** React 19 is required.
 
 Without the Tone.js engine (npm then installs neither `@waveform-playlist/playout` nor `tone`):
 
-- MediaElement playout: `npm install @waveform-playlist/browser @waveform-playlist/media-element-playout @dnd-kit/react`
-- Your own adapter: `npm install @waveform-playlist/browser @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
+- MediaElement playout: `npm install @dawcore/react @waveform-playlist/media-element-playout @dnd-kit/react`
+- Your own adapter: `npm install @dawcore/react @waveform-playlist/engine @dnd-kit/react` (`engine` for the `PlayoutAdapter` type), and pass `createAdapter` to the provider
 
-Each engine is imported by one entry only: `@waveform-playlist/browser/tone-adapter` (`useToneAdapter`) imports `@waveform-playlist/playout`, and `@waveform-playlist/browser/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
+An engine is imported only by the entries that use it: `@dawcore/react/tone-adapter` (`useToneAdapter`), `/tone` and `/recording` import `@waveform-playlist/playout`, and `@dawcore/react/media-element` imports `@waveform-playlist/media-element-playout`. An entry you do not import never asks a bundler for its engine ([#892](https://github.com/naomiaro/waveform-playlist/issues/892)); `WebAudioProvider` itself loads no engine, so its `createAdapter` prop is required.
 
-The optional packages are listed under [Packages](#packages); [Installation](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) has the setup for annotations, recording and spectrogram.
+Annotations, recording and spectrograms are entries of `@dawcore/react`: nothing more to install, except that an app that records needs `@waveform-playlist/playout` and `tone`. The entries and the other packages are listed under [Packages](#packages); [Installation](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) has the setup for each.
 
 ## Quick Start
 
 ```tsx
-import { PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {
@@ -97,7 +93,7 @@ function App() {
 - [**Getting Started**](https://naomiaro.github.io/waveform-playlist/next/docs/react/getting-started/installation) - Installation and basic usage
 - [**Guides**](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/loading-audio) - In-depth tutorials
 - [**API Reference**](https://naomiaro.github.io/waveform-playlist/next/docs/react/api/components) - Component and hook documentation
-- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, from v17 to v18 and from v18 to v19, one section per change
+- [**Upgrade guide**](https://naomiaro.github.io/waveform-playlist/docs/react/upgrading) - From v16 to v17, from v17 to v18, from v18 to v19 and from v19 to v20 (one React package), one section per change
 
 ## Community
 
@@ -126,7 +122,7 @@ function App() {
 | [Fades](https://naomiaro.github.io/waveform-playlist/next/examples/fades)                                         | Fade in/out with configurable curves                                                                                                                                              |
 | [Stereo](https://naomiaro.github.io/waveform-playlist/next/examples/stereo)                                       | Stereo waveform rendering and pan controls                                                                                                                                        |
 | [Spectrogram](https://naomiaro.github.io/waveform-playlist/next/examples/mir-spectrogram)                         | FFT-based spectrogram visualization                                                                                                                                               |
-| [Multiple Views](https://naomiaro.github.io/waveform-playlist/next/examples/multiple-views)                       | Two views under one provider: both follow playback and draw the spectrogram; one built from ui-components parts                                                                   |
+| [Multiple Views](https://naomiaro.github.io/waveform-playlist/next/examples/multiple-views)                       | Two views under one provider: both follow playback and draw the spectrogram; one built from `@dawcore/react/ui` parts                                                             |
 | [Media Element](https://naomiaro.github.io/waveform-playlist/next/examples/media-element)                         | HTMLMediaElement playout with playback rate; `?t=8` puts the first player's cursor at 8 seconds                                                                                   |
 | [Media Element Annotations](https://naomiaro.github.io/waveform-playlist/next/examples/media-element-annotations) | Time-synced annotations on streamed audio with pre-computed peaks                                                                                                                 |
 | [Styling](https://naomiaro.github.io/waveform-playlist/next/examples/styling)                                     | Bar width, gaps, rounded bars, gradients, and theme colors                                                                                                                        |
@@ -139,24 +135,34 @@ function App() {
 
 ## Packages
 
-| Package                             | Description                                             |
-| ----------------------------------- | ------------------------------------------------------- |
-| `@waveform-playlist/browser`        | Main React components, hooks, and context               |
-| `@waveform-playlist/core`           | Types, utilities, and clip/track creation               |
-| `@waveform-playlist/engine`         | Framework-agnostic timeline engine with pure operations |
-| `@waveform-playlist/ui-components`  | Styled UI components (buttons, sliders, etc.)           |
-| `@waveform-playlist/playout`        | Tone.js audio engine                                    |
-| `@waveform-playlist/webaudio-peaks` | Peak extraction from AudioBuffer or sample arrays       |
+| Package                             | Description                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| `@dawcore/react`                    | The React components, hooks and contexts: one package, imported by entry (below) |
+| `@waveform-playlist/core`           | Types, utilities, and clip/track creation                                        |
+| `@waveform-playlist/engine`         | Framework-agnostic timeline engine with pure operations                          |
+| `@waveform-playlist/playout`        | Tone.js audio engine                                                             |
+| `@waveform-playlist/webaudio-peaks` | Peak extraction from AudioBuffer or sample arrays                                |
+
+**The entries of `@dawcore/react`.** An entry is imported, never installed, and an app loads only the entries it imports:
+
+| Entry                          | What it exports                                                                                                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@dawcore/react`               | What works under either provider: the context hooks, the buttons and controls, the view parts, the shortcut hooks                                                      |
+| `@dawcore/react/web-audio`     | `WebAudioProvider`, `Waveform`, `WaveformRoot`, the arrangement hooks, the clip interaction parts                                                                      |
+| `@dawcore/react/media-element` | `MediaElementProvider`, `MediaElementWaveform` and its root: HTMLMediaElement playout with pitch-preserving playback rate                                              |
+| `@dawcore/react/tone-adapter`  | `useToneAdapter`: the Tone.js engine for `WebAudioProvider`                                                                                                            |
+| `@dawcore/react/tone`          | The effects hooks, `useExportWav`, `useOutputMeter`, the WAM pieces                                                                                                    |
+| `@dawcore/react/ui`            | Styled UI components driven by props (buttons, sliders, channels, `SegmentedVUMeter`) and the theme                                                                    |
+| `@dawcore/react/annotations`   | Time-synced text annotations with drag editing                                                                                                                         |
+| `@dawcore/react/recording`     | AudioWorklet recording with live waveform preview (requires [setup](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/recording#audioworklet-setup)) |
+| `@dawcore/react/spectrogram`   | React `SpectrogramProvider` + UI (menu items, settings modal). Computation/worker/orchestrator are imported from `@dawcore/spectrogram`.                               |
 
 **Optional packages:**
 
 | Package                                    | Description                                                                                                                                                                                                                                                                       |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@dawcore/midi`                            | `loadMidiTracks` and `addMidiTracks`: a `.mid` file as MIDI tracks for the arrangement, with its tempos, drawn as piano rolls and played with SoundFont or PolySynth, and the MIDI parser. Framework-agnostic; the web components use it too. Replaces `@waveform-playlist/midi`. |
-| `@waveform-playlist/annotations`           | Time-synced text annotations with drag editing                                                                                                                                                                                                                                    |
-| `@waveform-playlist/recording`             | AudioWorklet recording with live waveform preview (requires [setup](https://naomiaro.github.io/waveform-playlist/next/docs/react/guides/recording#audioworklet-setup))                                                                                                            |
-| `@waveform-playlist/worklets`              | Shared AudioWorklet processors for metering and recording, and the peaks worker (auto-installed with recording, browser and `@dawcore/components`)                                                                                                                                |
-| `@waveform-playlist/spectrogram`           | React `SpectrogramProvider` + UI (menu items, settings modal). Computation/worker/orchestrator are imported from `@dawcore/spectrogram`.                                                                                                                                          |
+| `@waveform-playlist/worklets`              | Shared AudioWorklet processors for metering and recording, and the peaks worker (auto-installed with `@dawcore/react` and `@dawcore/components`)                                                                                                                                  |
 | `@waveform-playlist/media-element-playout` | HTMLMediaElement-based playout with pitch-preserving playback rate                                                                                                                                                                                                                |
 
 ## Key Hooks
@@ -190,13 +196,13 @@ const { currentTime } = useCurrentTime();
 const { zoomIn, zoomOut } = useEditorControls();
 const { samplesPerPixel } = useZoom();
 
-// Master effects chain (from @waveform-playlist/browser/tone)
+// Master effects chain (from @dawcore/react/tone)
 const { masterEffects, toggleBypass, updateParameter } = useDynamicEffects();
 
-// WAV export (from @waveform-playlist/browser/tone)
+// WAV export (from @dawcore/react/tone)
 const { exportWav, isExporting, progress } = useExportWav();
 
-// Recording (from @waveform-playlist/recording): the take is added to the arrangement's track (one undo step)
+// Recording (from @dawcore/react/recording): the take is added to the arrangement's track (one undo step)
 const { startRecording, stopRecording, isRecording } = useIntegratedRecording(
   arrangement,
   selectedTrackId
@@ -289,7 +295,7 @@ browser warning and how the provider's gesture-safe startup avoids it (see its
 [README](examples/react-starter/README.md)).
 
 The **[media-element-player](examples/media-element-player/)** starter is a minimal React
-single-track player using only `@waveform-playlist/browser` + `@waveform-playlist/media-element-playout`
+single-track player using only `@dawcore/react` + `@waveform-playlist/media-element-playout`
 (no `@waveform-playlist/playout`, no `tone`) — see its [README](examples/media-element-player/README.md).
 
 **dawcore-native** example pages:

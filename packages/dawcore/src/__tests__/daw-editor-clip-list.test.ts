@@ -1,6 +1,6 @@
 /**
  * The clips of `<daw-editor>` as one keyboard list (#1113), as React's
- * `<WaveformTracks>` has them (browser's `clipList.test.tsx` and
+ * `<WaveformTracks>` has them (React's `clipList.test.tsx` and
  * `selectedClip.test.tsx`): the list, its keys, the selected clip, and the
  * panel linked to it.
  */

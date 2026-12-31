@@ -322,4 +322,4 @@ Consumers create an `OfflineAudioContext`, a separate `Transport` instance, and 
 
 ## Not Yet Supported
 
-- **Recording** — The transport handles playback only. Recording (mic capture, AudioWorklet, clip creation) is handled by `@waveform-playlist/recording` and dawcore's `RecordingController`, which use the AudioContext directly and don't depend on Tone.js Transport. `examples/dawcore-native/record.html` records through `<daw-editor>` on the context of its `NativePlayoutAdapter`.
+- **Recording** — The transport handles playback only. Recording (mic capture, AudioWorklet, clip creation) is handled by `@dawcore/react/recording` and dawcore's `RecordingController`, which use the AudioContext directly and don't depend on Tone.js Transport. `examples/dawcore-native/record.html` records through `<daw-editor>` on the context of its `NativePlayoutAdapter`.

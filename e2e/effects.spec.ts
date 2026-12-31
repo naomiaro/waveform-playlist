@@ -448,7 +448,7 @@ test.describe('Effects Example', { tag: ['@react', '@effects'] }, () => {
 
     // `webaudio-provider:ready` fires once per provider mount (#812), so it
     // cannot count engine builds any more; that an added track builds no
-    // engine is a unit test of the browser package (`engineLifetime.test.tsx`).
+    // engine is a unit test of the React package (`engineLifetime.test.tsx`).
     // Here: the added file gets its own track with an FX button, its clip
     // loads, and the playlist is ready with it.
     test('an added file gets a track with an FX button, and the playlist is ready with it', async ({

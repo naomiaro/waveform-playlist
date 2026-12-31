@@ -301,7 +301,7 @@ editor.addEventListener('daw-effect-add', (e) => console.log(e.detail));
 // also: daw-effect-remove, daw-effect-change, daw-effect-bypass, daw-effect-reorder
 ```
 
-Register custom effects with `registerEffect(type, definition)`; inspect built-ins with `getEffectDefinitions()`. Both are exports of `@waveform-playlist/core` (add it as a direct dependency), not of `@dawcore/components`. The registry is shared with the React effects hooks in `@waveform-playlist/browser/tone`, so one registration serves both. The definition types are `NativeEffectDefinition`, `NativeEffectInstance` and `EffectParamDef`, also from core.
+Register custom effects with `registerEffect(type, definition)`; inspect built-ins with `getEffectDefinitions()`. Both are exports of `@waveform-playlist/core` (add it as a direct dependency), not of `@dawcore/components`. The registry is shared with the React effects hooks in `@dawcore/react/tone`, so one registration serves both. The definition types are `NativeEffectDefinition`, `NativeEffectInstance` and `EffectParamDef`, also from core.
 
 An effect backed by an `AudioWorkletNode` needs its module added to every context it is created on — including the `OfflineAudioContext` that `exportAudio()` builds internally. Give the definition an async `prepare` hook; it runs once per context:
 
@@ -881,7 +881,40 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in three parts: [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/*` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.41 to 0.0.42
+
+The changes since 0.0.41.
+
+### The error for an annotation time that is not a number names `@dawcore/react/annotations`
+
+The message comes from `@waveform-playlist/core`, and from core 15.0.1 on its last sentence names the entry of the React package that has the parsers, where it named `@waveform-playlist/annotations`. A page gets it as a `TypeError` from `moveStartBoundary()` or `moveEndBoundary()` of a `<daw-annotation-track>` called with an amount that does not convert to a number (no argument, text that is not numeric, `NaN`).
+
+| With core 15.0.0                                                                    | With core 15.0.1                                                                |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `Parse text formats first, e.g. parseAeneas() from @waveform-playlist/annotations.` | `Parse text formats first, e.g. parseAeneas() from @dawcore/react/annotations.` |
+
+**Find**, in tests that quote the message:
+
+```bash
+grep -rnF --exclude-dir=node_modules "parseAeneas() from @waveform-playlist/annotations" .
+```
+
+**Replace with** `parseAeneas() from @dawcore/react/annotations`.
+
+### A take that splits a clip leaves the clip's fades on its outer edges
+
+A take recorded over the middle of a clip splits the clip in two. With core 15.0.0 each piece carried both of the clip's fades, so the two edges beside the take faded too. From core 15.0.1 on the first piece keeps the fade-in and the second the fade-out, as a split in the editor leaves them. A clip that a take only shortens keeps both fades, as it did.
+
+| A clip with a fade-in and a fade-out, a take over its middle | With core 15.0.0    | With core 15.0.1 |
+| ------------------------------------------------------------ | ------------------- | ---------------- |
+| The piece before the take                                    | `fadeIn`, `fadeOut` | `fadeIn`         |
+| The piece after the take                                     | `fadeIn`, `fadeOut` | `fadeOut`        |
+
+**Find:** tests that record over a clip with fades and read the pieces' `fadeIn` and `fadeOut` from `editor.tracks` or the arrangement.
+
+**Replace with:** nothing to change in a page; a test that expected a fade on an edge beside the take expects none.
 
 ### From 0.0.40 to 0.0.41
 
@@ -4573,7 +4606,7 @@ The package exported parts of `<daw-editor>`'s own wiring: the handlers and cont
 | `ExportAudioHost`                                                                                   | `editor.exportAudio(options)`                                                                                                                                                                                                                                                                |
 | `DawTransportButton`, `resolveTransportTarget`, `targetSupports`, `warnOnce`, `warnUnsupportedOnce` | `<daw-play-pause-button>`, `<daw-stop-button>` and `<daw-record-button>` inside `<daw-transport for>`; for a button of your own, call the editor's `togglePlayPause()`, `play()`, `pause()`, `stop()`                                                                                        |
 | `TIME_DISPLAY_FORMATS`, `isTimeDisplayFormat`, `formatDisplayTime`                                  | `<daw-time-display>` and `<daw-time-format>`, or `editor.timeFormat` (the type `TimeDisplayFormat` stays exported)                                                                                                                                                                           |
-| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@waveform-playlist/ui-components` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (that package needs `react`, `react-dom` and `styled-components`)                                                  |
+| `parseDisplayTime`                                                                                  | nothing in dawcore (it is removed); `parseTime` from `@dawcore/react/ui` reads text by the same rule, with `'hh:mm:ss.uuu'` for dawcore's `'hh:mm:ss.sss'` (`@dawcore/react` needs `react`, `react-dom`, `styled-components` and `@dnd-kit/*` as peers)                                      |
 | `isDomClip`                                                                                         | `clip.kind === 'dom'` on an entry of `editor.tracks[i].clips`                                                                                                                                                                                                                                |
 | `ANNOTATION_LANE_HEIGHT`                                                                            | the `height` attribute of `<daw-annotation-track>`: each lane is drawn at its own height, 32 px when none is set                                                                                                                                                                             |
 

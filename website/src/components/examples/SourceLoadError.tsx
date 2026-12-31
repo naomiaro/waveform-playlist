@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangementSources } from '@dawcore/react/web-audio';
 import type { Arrangement, ArrangementSourcesValue } from '@waveform-playlist/engine';
 
 export interface FailedSource {

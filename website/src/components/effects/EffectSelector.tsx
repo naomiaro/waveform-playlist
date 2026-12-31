@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import styled from 'styled-components';
-import type { EffectDefinition } from '@waveform-playlist/browser/tone';
-import { effectCategories } from '@waveform-playlist/browser/tone';
+import type { EffectDefinition } from '@dawcore/react/tone';
+import { effectCategories } from '@dawcore/react/tone';
 import { AddEffectButton } from './AddEffectButton';
 
 const SelectorContainer = styled.div`

@@ -5,7 +5,7 @@ const SPECTROGRAM = { tag: '@spectrogram' };
 
 /**
  * Two views under one provider (#803), on /examples/multiple-views: view 1
- * is composed from browser parts, view 2 is built from ui-components parts
+ * is composed from the view parts, view 2 is built from the ui entry's parts
  * and registers its scrolling element itself. View 2 is narrower, so "each
  * view centres the playhead in its own width" gives two different scroll
  * positions.

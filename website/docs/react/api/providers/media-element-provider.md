@@ -22,16 +22,13 @@ A simplified playlist provider for single-track playback using `HTMLAudioElement
 ## Import
 
 ```tsx
-import { MediaElementProvider } from '@waveform-playlist/browser/media-element';
+import { MediaElementProvider } from '@dawcore/react/media-element';
 ```
 
 ## Basic Usage
 
 ```tsx
-import {
-  MediaElementProvider,
-  MediaElementWaveform,
-} from '@waveform-playlist/browser/media-element';
+import { MediaElementProvider, MediaElementWaveform } from '@dawcore/react/media-element';
 
 <MediaElementProvider
   track={{
@@ -48,11 +45,8 @@ import {
 The options that only affect how the view draws (row height, bar style, playhead width) are not provider props. Set them with [`<WaveformViewOptions>`](/docs/react/api/components#waveformviewoptions), which may sit above several providers:
 
 ```tsx
-import { WaveformViewOptions } from '@waveform-playlist/browser';
-import {
-  MediaElementProvider,
-  MediaElementWaveform,
-} from '@waveform-playlist/browser/media-element';
+import { WaveformViewOptions } from '@dawcore/react';
+import { MediaElementProvider, MediaElementWaveform } from '@dawcore/react/media-element';
 
 <WaveformViewOptions waveHeight={100} barWidth={2} barGap={1}>
   <MediaElementProvider track={episodeOne}>
@@ -264,7 +258,7 @@ Called when the browser refuses to start a play, most often a play without a use
 | `useAnnotationOptions()` | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                                                                                                                                                                                                        |
 | `usePlaybackControls()`  | `play`, `pause`, `stop`, `seekTo`, `setSelection`, `setTimeFormat`, `setAutomaticScroll`, `getScrollContainers`, `registerScrollContainer`, `getViewNumber`, `setContinuousPlay`, `setAnnotationsEditable`, `setLinkEndpoints`, `annotationPreview`, `annotationStore`, `setActiveAnnotationId`, `playAnnotation` |
 | `usePlaybackRefs()`      | `currentTimeRef`, `visualTimeRef` (the same ref as `currentTimeRef` here: a media element reports the audible position), `registerFrameCallback`, `unregisterFrameCallback`                                                                                                                                       |
-| `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@waveform-playlist/ui-components` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                   |
+| `useAudioSettings()`     | `sampleRate`; `mono` is always `false`. The view options are not here: inside a root, `useWaveformViewInfo()` from `@dawcore/react/ui` has the resolved `waveHeight`, `barWidth`, `barGap`, `roundedBars` and `progressBarWidth`                                                                                  |
 | `useDisplaySettings()`   | `timeFormat` (default `'hh:mm:ss.uuu'`), `isAutomaticScroll`                                                                                                                                                                                                                                                      |
 | `useZoom()`              | `samplesPerPixel`; `canZoomIn` and `canZoomOut` are always `false`                                                                                                                                                                                                                                                |
 | `useTimelineAxis()`      | where times and beats are drawn: `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                                                                                                                                                                                 |
@@ -317,7 +311,7 @@ interface MediaElementTrackContextValue {
 
 ### Controls
 
-The library's `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (which draws nothing without `<AnnotationProvider>`) and `KeyboardShortcuts` work under this provider, and so do `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` of `@waveform-playlist/annotations`. `PlaybackRateSelect` works under this provider only. `<KeyboardShortcuts playback />` gives Space, Escape and 0 here, and its `additionalShortcuts` work; its `clipSplitting` and `undo` do nothing, as there are no clips to split and no edit history (`usePlaybackShortcuts()` works here too). The annotation keys belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act while one of them has focus, as under `WebAudioProvider`. The loop and zoom buttons, `MasterVolumeControl` and `ExportWavButton` do not work here: there is no loop and no zoom. See [Components](/docs/react/api/components#which-provider-each-control-needs).
+The library's `PlayPauseButton`, `StopButton`, `RewindButton`, `FastForwardButton`, `SkipBackwardButton`, `SkipForwardButton`, `ClearAllButton`, `AudioPosition`, `TimeFormatSelect`, `SelectionTimeInputs`, `AutomaticScrollCheckbox`, `AnnotationList` (which draws nothing without `<AnnotationProvider>`) and `KeyboardShortcuts` work under this provider, and so do `ContinuousPlayCheckbox`, `LinkEndpointsCheckbox`, `EditableCheckbox` and `DownloadAnnotationsButton` of `@dawcore/react/annotations`. `PlaybackRateSelect` works under this provider only. `<KeyboardShortcuts playback />` gives Space, Escape and 0 here, and its `additionalShortcuts` work; its `clipSplitting` and `undo` do nothing, as there are no clips to split and no edit history (`usePlaybackShortcuts()` works here too). The annotation keys belong to `<WaveformAnnotationBoxes />` and `<AnnotationList />` and act while one of them has focus, as under `WebAudioProvider`. The loop and zoom buttons, `MasterVolumeControl` and `ExportWavButton` do not work here: there is no loop and no zoom. See [Components](/docs/react/api/components#which-provider-each-control-needs).
 
 `playoutRef.current.outputNode` returns the native `GainNode` output — use it to bridge into Tone.js effect chains (see [guide](/docs/react/guides/media-element-playout#tonejs-effects)).
 

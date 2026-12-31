@@ -12,13 +12,9 @@ This guide walks you through creating a simple multitrack audio player.
 The simplest way to get started is an arrangement that names the audio files, and the provider that plays it:
 
 ```tsx
-import { WaveformViewOptions, PlayPauseButton, StopButton } from '@waveform-playlist/browser';
-import {
-  WebAudioProvider,
-  Waveform,
-  useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+import { WaveformViewOptions, PlayPauseButton, StopButton } from '@dawcore/react';
+import { WebAudioProvider, Waveform, useCreateArrangement } from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function App() {
@@ -104,13 +100,8 @@ The `<Waveform />` component renders:
 Pre-built button components connect to the playlist context:
 
 ```tsx
-import {
-  PlayPauseButton,
-  StopButton,
-  RewindButton,
-  FastForwardButton,
-} from '@waveform-playlist/browser';
-import { ZoomInButton, ZoomOutButton } from '@waveform-playlist/browser/web-audio';
+import { PlayPauseButton, StopButton, RewindButton, FastForwardButton } from '@dawcore/react';
+import { ZoomInButton, ZoomOutButton } from '@dawcore/react/web-audio';
 ```
 
 ## Loading Audio
@@ -118,7 +109,7 @@ import { ZoomInButton, ZoomOutButton } from '@waveform-playlist/browser/web-audi
 The arrangement fetches and decodes the files its tracks name, once the provider has its audio context. The playlist is drawn at once; each clip appears when its file has decoded (or at once as a placeholder when you give its `duration`), and Play starts working once every file has loaded or failed (see [Ready](/docs/react/guides/loading-audio#ready)):
 
 ```tsx
-import { useArrangement, useArrangementSources } from '@waveform-playlist/browser/web-audio';
+import { useArrangement, useArrangementSources } from '@dawcore/react/web-audio';
 
 const arrangement = useCreateArrangement(() => [
   audioTrack({ src: '/audio/vocals.mp3', name: 'Vocals' }),
@@ -140,8 +131,8 @@ See [Loading Audio](/docs/react/guides/loading-audio) for pre-computed peaks, dr
 ## Adding Volume and Position Display
 
 ```tsx
-import { AudioPosition } from '@waveform-playlist/browser';
-import { MasterVolumeControl } from '@waveform-playlist/browser/web-audio';
+import { AudioPosition } from '@dawcore/react';
+import { MasterVolumeControl } from '@dawcore/react/web-audio';
 
 function Controls() {
   return (
@@ -165,7 +156,7 @@ import {
   RewindButton,
   FastForwardButton,
   AudioPosition,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
@@ -173,8 +164,8 @@ import {
   ZoomOutButton,
   MasterVolumeControl,
   useCreateArrangement,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { audioTrack } from '@waveform-playlist/core';
 
 function MyEditor() {

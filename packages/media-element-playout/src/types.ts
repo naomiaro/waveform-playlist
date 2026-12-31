@@ -4,7 +4,7 @@ import type { TrackId } from '@waveform-playlist/core';
  * Common interface for playout engines.
  *
  * Both TonePlayout and MediaElementPlayout implement this interface,
- * allowing the browser package to work with either engine.
+ * allowing the React package to work with either engine.
  */
 export interface PlayoutEngine {
   // Lifecycle

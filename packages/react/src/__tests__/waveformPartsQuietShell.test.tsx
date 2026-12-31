@@ -1,0 +1,415 @@
+// @vitest-environment jsdom
+//
+// #685, step 1: the multitrack view is a root with parts as its children. A
+// render of the root alone (a press, a release) hands the parts the same
+// elements as before, so React skips them; each part follows only the
+// contexts it reads. A selected track does not render the root at all: the
+// tracks part and the controls part read it.
+//
+// Also here: two `AudioPosition`s under one provider each keep their own
+// frame callback (they used to share the id 'audio-position').
+import './jsdom-polyfills'; // must be first — sets globals the import graph needs
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import React from 'react';
+import WaveformData from 'waveform-data';
+
+const counts = vi.hoisted(() => ({
+  shell: 0,
+  scale: 0,
+  boxes: 0,
+  controls: 0,
+  track: 0,
+  // `TracksLayout` is rendered once by the tracks part and once by the
+  // track-controls part: their own renders, whatever the rows below do.
+  layout: 0,
+}));
+
+vi.mock('../ui/index', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../ui/index')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    WaveformFrame: (props: React.ComponentProps<typeof actual.WaveformFrame>) => {
+      counts.shell++;
+      return createElement(actual.WaveformFrame, props);
+    },
+    SmartScale: (props: React.ComponentProps<typeof actual.SmartScale>) => {
+      counts.scale++;
+      return createElement(actual.SmartScale, props);
+    },
+    // The pieces of a panel (two sliders each) stand for "this panel rendered":
+    // its frame takes no props and does not render again (#687).
+    Slider: (props: React.ComponentProps<typeof actual.Slider>) => {
+      counts.controls++;
+      return createElement(actual.Slider, props);
+    },
+    Track: (props: React.ComponentProps<typeof actual.Track>) => {
+      counts.track++;
+      return createElement(actual.Track, props);
+    },
+  };
+});
+
+vi.mock('../components/visualizationLayout', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/visualizationLayout')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    TracksLayout: (props: React.ComponentProps<typeof actual.TracksLayout>) => {
+      counts.layout++;
+      return createElement(actual.TracksLayout, props);
+    },
+  };
+});
+
+vi.mock('../components/AnnotationBoxes', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/AnnotationBoxes')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    AnnotationBoxes: (props: React.ComponentProps<typeof actual.AnnotationBoxes>) => {
+      counts.boxes++;
+      return createElement(actual.AnnotationBoxes, props);
+    },
+  };
+});
+
+import {
+  AnnotationIntegrationContext,
+  type AnnotationIntegration,
+} from '../AnnotationIntegrationContext';
+import { TestProvider } from './helpers/arrangementProvider';
+import {
+  useEditorControls,
+  useTimeline,
+  useSelectedTrackId,
+  IsPlayingContext,
+  PlaybackRefsContext,
+  CurrentTimeContext,
+  DisplaySettingsContext,
+  type PlaybackRefsContextValue,
+} from '../contexts/providerContexts';
+import { useTrack } from '../components/trackContext';
+import { ComposedWaveform } from './testCompositions';
+import { AudioPosition } from '../components/ContextualControls';
+import type { ClipTrack, AudioClip } from '@waveform-playlist/core';
+import { createAnnotationStore } from '@waveform-playlist/core';
+import type { PlayoutAdapter } from '@waveform-playlist/engine';
+
+if (typeof globalThis.requestAnimationFrame === 'undefined') {
+  globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
+    setTimeout(() => cb(performance.now()), 16) as unknown as number;
+  globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
+}
+
+const SAMPLE_RATE = 48000;
+
+function makeWaveformData(bins: number): WaveformData {
+  const data: number[] = [];
+  for (let i = 0; i < bins; i++) {
+    data.push(-(i % 100), i % 100);
+  }
+  return WaveformData.create({
+    version: 2,
+    channels: 1,
+    sample_rate: SAMPLE_RATE,
+    samples_per_pixel: 256,
+    bits: 16,
+    length: bins,
+    data,
+  });
+}
+
+function makeTrack(id: string): ClipTrack {
+  const clip = {
+    id: `${id}-clip`,
+    start: 0,
+    duration: 1,
+    offset: 0,
+    sourceDuration: 2,
+    gain: 1,
+    waveformData: makeWaveformData(400),
+  } as AudioClip;
+  return {
+    kind: 'audio',
+    id,
+    name: id,
+    clips: [clip],
+    muted: false,
+    soloed: false,
+    volume: 1,
+    pan: 0,
+  } satisfies ClipTrack;
+}
+
+function createFakeAdapter(): PlayoutAdapter {
+  return {
+    audioContext: {
+      currentTime: 0,
+      sampleRate: SAMPLE_RATE,
+      state: 'running',
+      outputLatency: 0,
+    } as unknown as AudioContext,
+    async init() {},
+    setTracks() {},
+    addTrack() {},
+    removeTrack() {},
+    updateTrack() {},
+    play() {},
+    pause() {},
+    stop() {},
+    seek() {},
+    getCurrentTime: () => 0,
+    isPlaying: () => false,
+    setMasterVolume() {},
+    setTrackVolume() {},
+    setTrackMute() {},
+    setTrackSolo() {},
+    setTrackPan() {},
+    setLoop() {},
+    dispose() {},
+  } as unknown as PlayoutAdapter;
+}
+
+let probe: {
+  editor: ReturnType<typeof useEditorControls>;
+  isReady: boolean;
+  selectedTrackId: string | null;
+};
+
+const ProbeChild: React.FC = () => {
+  probe = {
+    editor: useEditorControls(),
+    isReady: useTimeline().isReady,
+    selectedTrackId: useSelectedTrackId().selectedTrackId,
+  };
+  return null;
+};
+
+const ANNOTATION_STORE = createAnnotationStore([
+  { id: 'n1', start: 0, end: 0.5, lines: ['one'] },
+  { id: 'n2', start: 0.5, end: 1, lines: ['two'] },
+]);
+const TRACKS = [makeTrack('t1'), makeTrack('t2'), makeTrack('t3')];
+
+function resetCounts() {
+  counts.shell = 0;
+  counts.scale = 0;
+  counts.boxes = 0;
+  counts.controls = 0;
+  counts.track = 0;
+  counts.layout = 0;
+}
+
+const INTEGRATION = {
+  AnnotationBox: () => null,
+  AnnotationBoxesWrapper: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+} as unknown as AnnotationIntegration;
+
+async function mount(reset = true) {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  const adapter = createFakeAdapter();
+  const createAdapter = () => adapter;
+  // A new `<ComposedWaveform />` element on every call, with the same
+  // (no) props: what a parent's re-render hands it.
+  const ui = () => (
+    // The annotation components: without them the box part draws nothing
+    // (#686), and "the boxes did not render" below would say nothing.
+    <AnnotationIntegrationContext value={INTEGRATION}>
+      <TestProvider
+        tracks={TRACKS}
+        sampleRate={SAMPLE_RATE}
+        createAdapter={createAdapter}
+        annotationStore={ANNOTATION_STORE}
+      >
+        <ProbeChild />
+        <ComposedWaveform />
+      </TestProvider>
+    </AnnotationIntegrationContext>
+  );
+  const utils = render(ui());
+  await waitFor(() => expect(probe.isReady).toBe(true));
+  await act(async () => {});
+  if (reset) resetCounts();
+  return { rerenderSame: () => utils.rerender(ui()) };
+}
+
+/** The click overlay: the last, childless sibling above the track rows. */
+function clickOverlay(): HTMLElement {
+  let element: Element | null = document.querySelector('[data-track-row]');
+  while (element && element.parentElement) {
+    const last = element.parentElement.lastElementChild;
+    if (last && last !== element && !last.contains(element) && last.childElementCount === 0) {
+      return last as HTMLElement;
+    }
+    element = element.parentElement;
+  }
+  throw new Error('click overlay not found');
+}
+
+afterEach(async () => {
+  await act(async () => {
+    cleanup();
+  });
+  vi.restoreAllMocks();
+});
+
+describe('the root renders alone (#685)', () => {
+  it('the counters work: everything is mounted', async () => {
+    resetCounts();
+    await mount(false);
+    expect(document.querySelectorAll('[data-track-row]').length).toBe(3);
+    expect(counts.shell).toBeGreaterThan(0);
+    expect(counts.scale).toBeGreaterThan(0);
+    expect(counts.boxes).toBeGreaterThan(0);
+    expect(counts.controls).toBeGreaterThanOrEqual(3);
+    expect(counts.track).toBeGreaterThanOrEqual(3);
+  });
+
+  it('selecting a track from code renders at most the two rows involved, no control panel and not the root', async () => {
+    await mount();
+
+    await act(async () => {
+      probe.editor.setSelectedTrackId('t2');
+    });
+
+    expect(probe.selectedTrackId).toBe('t2');
+    expect(counts.track).toBeGreaterThan(0);
+    expect(counts.track).toBeLessThanOrEqual(2);
+    // The slot's background follows the selection, and so does `isSelected`
+    // in the track's context (#687): the pieces of the panel that becomes
+    // selected render (two sliders each), and of the one that stops being so.
+    expect(counts.controls).toBeLessThanOrEqual(4);
+    expect(counts.controls).toBeGreaterThan(0);
+    expect(counts.shell).toBe(0);
+    expect(counts.scale).toBe(0);
+    expect(counts.boxes).toBe(0);
+  });
+
+  it('a press and its release render the root, and neither the timescale nor the annotation row', async () => {
+    await mount();
+    // The first row is already under the pointer's track after this.
+    await act(async () => {
+      probe.editor.setSelectedTrackId('t1');
+    });
+    resetCounts();
+
+    const overlay = clickOverlay();
+    await act(async () => {
+      fireEvent.mouseDown(overlay, { button: 0, clientX: 10, clientY: 10 });
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, { button: 0, clientX: 10, clientY: 10 });
+    });
+
+    // The root follows its own "a drag is in progress" state.
+    expect(counts.shell).toBeGreaterThan(0);
+    expect(counts.scale).toBe(0);
+    expect(counts.boxes).toBe(0);
+    expect(counts.track).toBe(0);
+    expect(counts.controls).toBe(0);
+    // Not even the tracks part or the track-controls part themselves.
+    expect(counts.layout).toBe(0);
+  });
+
+  it('a render of the composing component with the same props renders the root and the tracks part, and no memoized part or row', async () => {
+    const { rerenderSame } = await mount();
+
+    await act(async () => {
+      rerenderSame();
+    });
+
+    // The root gets new children and the tracks part has children of its own,
+    // so neither can be skipped (nor the playhead, which is not memoized);
+    // the timescale, the annotation row and the track controls are memoized
+    // and are.
+    expect(counts.shell).toBe(1);
+    expect(counts.layout).toBe(1);
+    expect(counts.scale).toBe(0);
+    expect(counts.boxes).toBe(0);
+    expect(counts.controls).toBe(0);
+    expect(counts.track).toBe(0);
+  });
+});
+
+describe('only the root reads the timeline (#685)', () => {
+  it('a rebuild of the engine renders the root (ready, then not, then ready); neither the tracks part nor the track controls follow', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const adapter = createFakeAdapter();
+    const createAdapter = () => adapter;
+    let panelRenders = 0;
+    const Panel: React.FC = () => {
+      panelRenders++;
+      return <i data-custom-panel={useTrack().id} />;
+    };
+    // One element for the whole test: the component that composes the view
+    // does not render, only the provider gets a new `createAdapter` function
+    // (one that hands over the same adapter), which builds a new engine on
+    // the same arrangement.
+    const view = <ComposedWaveform trackControls={<Panel />} />;
+    const ui = (create: () => PlayoutAdapter = createAdapter) => (
+      <TestProvider tracks={TRACKS} sampleRate={SAMPLE_RATE} createAdapter={create}>
+        <ProbeChild />
+        {view}
+      </TestProvider>
+    );
+    const utils = render(ui());
+    await waitFor(() => expect(probe.isReady).toBe(true));
+    await act(async () => {});
+    expect(document.querySelectorAll('[data-custom-panel]').length).toBe(3);
+    resetCounts();
+    const calls = panelRenders;
+
+    await act(async () => {
+      utils.rerender(ui(() => adapter));
+    });
+    await waitFor(() => expect(probe.isReady).toBe(true));
+
+    // The timeline value changes with `isReady`, so its one reader renders.
+    expect(counts.shell).toBeGreaterThan(0);
+    // A rebuild changes no track and no mix: the mixer state stays the same
+    // object, so the controls part does not render at all. Reading the
+    // timeline value themselves, both parts would render with every one of
+    // the root's renders here.
+    expect(counts.layout).toBe(0);
+    expect(panelRenders - calls).toBe(0);
+    expect(counts.track).toBe(0);
+    expect(counts.scale).toBe(0);
+  });
+});
+
+describe('AudioPosition registers under its own id (#685)', () => {
+  it('two readouts under one provider keep one frame callback each', () => {
+    const registered = new Map<string, unknown>();
+    const refs: PlaybackRefsContextValue = {
+      currentTimeRef: { current: 0 },
+      visualTimeRef: { current: 0 },
+      registerFrameCallback: (id, cb) => {
+        registered.set(id, cb);
+      },
+      unregisterFrameCallback: (id) => {
+        registered.delete(id);
+      },
+    };
+
+    render(
+      <PlaybackRefsContext value={refs}>
+        <IsPlayingContext value={{ isPlaying: true, isStarting: false, canPlay: true }}>
+          <CurrentTimeContext value={{ currentTime: 0 }}>
+            <DisplaySettingsContext
+              value={{ timeFormat: 'hh:mm:ss.uuu', isAutomaticScroll: false }}
+            >
+              <AudioPosition />
+              <AudioPosition />
+            </DisplaySettingsContext>
+          </CurrentTimeContext>
+        </IsPlayingContext>
+      </PlaybackRefsContext>
+    );
+
+    expect(registered.size).toBe(2);
+  });
+});

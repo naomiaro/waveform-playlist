@@ -1,7 +1,7 @@
 import React from 'react';
 import styled from 'styled-components';
 import { FORCED_COLORS_QUERY } from '@waveform-playlist/core';
-import { stopUnavailableClicks } from '@waveform-playlist/ui-components';
+import { stopUnavailableClicks } from '@dawcore/react/ui';
 
 const Button = styled.button`
   padding: 8px 16px;

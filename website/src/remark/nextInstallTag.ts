@@ -3,13 +3,13 @@
  * block or inline code, our packages get the `@next` dist-tag, so a reader of
  * the next docs installs the prereleases those docs describe.
  *
- *   npm install @waveform-playlist/browser tone
- *   → npm install @waveform-playlist/browser@next tone
+ *   npm install @dawcore/react tone
+ *   → npm install @dawcore/react@next tone
  *
  * A command continued over several lines with a backslash is tagged on each
  * of them.
  *
- * The Markdown itself stays plain (`npm install @waveform-playlist/browser`)
+ * The Markdown itself stays plain (`npm install @dawcore/react`)
  * and the stable build leaves it alone. Registered in docusaurus.config.ts
  * only when DOCS_CHANNEL is `next`.
  * Test: node --test website/src/remark/nextInstallTag.test.ts
@@ -45,7 +45,7 @@ const VALUE_OPTIONS: Record<Manager, ReadonlySet<string>> = {
 };
 
 // A package of ours that names no version or tag yet. The lookahead keeps
-// `@waveform-playlist/browser@16` and subpaths like `@waveform-playlist/browser/tone`;
+// `@dawcore/react@16` and subpaths like `@dawcore/react/tone`;
 // the lookbehind keeps a name that is part of something else: a URL's path,
 // a `#ref`, the value of an assignment (`NAME=@dawcore/x`, a quoted
 // `"--opt=@dawcore/x"`).

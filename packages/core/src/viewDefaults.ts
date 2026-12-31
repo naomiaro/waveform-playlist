@@ -1,9 +1,9 @@
 /**
  * The view both editors start with when they are given none: the zoom, the
  * zoom levels it steps through, and the sample rate assumed before an audio
- * context gives the real one. Engine's `EditorEngine`, browser's providers,
- * dawcore's `<daw-editor>` and its inner elements, recording's `useRecording`,
- * ui-components' `WaveformViewInfoContext` fallback and webaudio-peaks'
+ * context gives the real one. Engine's `EditorEngine`, React's providers,
+ * `useRecording` and `WaveformViewInfoContext` fallback, dawcore's
+ * `<daw-editor>` and its inner elements, and webaudio-peaks'
  * `extractPeaksFromBuffer` read these.
  */
 

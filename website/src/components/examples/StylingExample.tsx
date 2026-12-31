@@ -21,12 +21,12 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   MediaElementProvider,
   MediaElementWaveformRoot,
-} from '@waveform-playlist/browser/media-element';
-import type { WaveformTheme } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/media-element';
+import type { WaveformTheme } from '@dawcore/react/ui';
 import type WaveformData from 'waveform-data';
 
 const Grid = styled.div`

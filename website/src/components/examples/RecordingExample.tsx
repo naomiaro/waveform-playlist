@@ -35,7 +35,7 @@ import {
   WaveformSelection,
   WaveformPlayhead,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   ClipInteractionProvider,
@@ -49,10 +49,10 @@ import {
   WaveformRecordingPreview,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import { ExportWavButton, useOutputMeter } from '@waveform-playlist/browser/tone';
-import { useIntegratedRecording } from '@waveform-playlist/recording';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import { ExportWavButton, useOutputMeter } from '@dawcore/react/tone';
+import { useIntegratedRecording } from '@dawcore/react/recording';
 
 // The width of the controls column: given to the controls part, and used by
 // the recording auto-scroll below.
@@ -61,7 +61,7 @@ import {
   RecordButton,
   MicrophoneSelector,
 } from './RecordingControls';
-import { SegmentedVUMeter, BaseControlButton } from '@waveform-playlist/ui-components';
+import { SegmentedVUMeter, BaseControlButton } from '@dawcore/react/ui';
 import { useDocusaurusTheme } from '../../hooks/useDocusaurusTheme';
 import { MicrophoneIcon, SpeakerHighIcon } from '@phosphor-icons/react';
 import { FileDropZone } from '../FileDropZone';

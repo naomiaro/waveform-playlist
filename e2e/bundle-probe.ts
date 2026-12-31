@@ -1,14 +1,14 @@
 /**
- * A blank page that runs code bundled from the packages' sources, with
- * browser's own React and esbuild. Everything in the bundle shares one Tone.js,
+ * A blank page that runs code bundled from the packages' sources, with the
+ * React package's own React and esbuild. Everything in the bundle shares one Tone.js,
  * and so its global context.
  */
 import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
 
 const PACKAGES = process.cwd() + '/packages';
-const browserDir = PACKAGES + '/browser';
-const { build } = createRequire(browserDir + '/package.json')('esbuild');
+const reactDir = PACKAGES + '/react';
+const { build } = createRequire(reactDir + '/package.json')('esbuild');
 
 const source = (name: string) => `${PACKAGES}/${name}/src/index.ts`;
 
@@ -23,22 +23,21 @@ interface ProbePage {
 
 const BLANK = '<!doctype html><body></body>';
 
-/** Opens the page on `baseURL` and runs `contents` (TSX, resolved from `packages/browser`). */
+/** Opens the page on `baseURL` and runs `contents` (TSX, resolved from `packages/react`). */
 export async function openBundleProbe(
   page: Page,
   baseURL: string | undefined,
   contents: string,
-  { html = BLANK, resolveDir = browserDir, search = '' }: ProbePage = {}
+  { html = BLANK, resolveDir = reactDir, search = '' }: ProbePage = {}
 ) {
   const bundle = await build({
     stdin: { resolveDir, contents, loader: 'tsx' },
     // For a page outside the packages.
-    nodePaths: [browserDir + '/node_modules'],
+    nodePaths: [reactDir + '/node_modules'],
     alias: {
       '@waveform-playlist/core': source('core'),
       '@waveform-playlist/engine': source('engine'),
       '@waveform-playlist/playout': source('playout'),
-      '@waveform-playlist/ui-components': `${PACKAGES}/ui-components/src/index.tsx`,
       '@waveform-playlist/worklets': source('worklets'),
       '@dawcore/components': source('dawcore'),
       '@dawcore/transport': source('transport'),

@@ -1,0 +1,155 @@
+{
+  "name": "@dawcore/react",
+  "version": "1.0.1-next.0",
+  "description": "React providers, components and hooks for multitrack audio editing with waveform-playlist: waveform views, annotations, recording and spectrograms",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./web-audio": {
+      "types": "./dist/web-audio.d.ts",
+      "import": "./dist/web-audio.mjs",
+      "require": "./dist/web-audio.js"
+    },
+    "./media-element": {
+      "types": "./dist/media-element.d.ts",
+      "import": "./dist/media-element.mjs",
+      "require": "./dist/media-element.js"
+    },
+    "./tone-adapter": {
+      "types": "./dist/tone-adapter.d.ts",
+      "import": "./dist/tone-adapter.mjs",
+      "require": "./dist/tone-adapter.js"
+    },
+    "./tone": {
+      "types": "./dist/tone.d.ts",
+      "import": "./dist/tone.mjs",
+      "require": "./dist/tone.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "import": "./dist/ui.mjs",
+      "require": "./dist/ui.js"
+    },
+    "./annotations": {
+      "types": "./dist/annotations.d.ts",
+      "import": "./dist/annotations.mjs",
+      "require": "./dist/annotations.js"
+    },
+    "./recording": {
+      "types": "./dist/recording.d.ts",
+      "import": "./dist/recording.mjs",
+      "require": "./dist/recording.js"
+    },
+    "./spectrogram": {
+      "types": "./dist/spectrogram.d.ts",
+      "import": "./dist/spectrogram.mjs",
+      "require": "./dist/spectrogram.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "pnpm typecheck && tsup && node ../../scripts/build/entry-engines-check.mjs dist",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build -o ../../website/static/storybook"
+  },
+  "keywords": [
+    "waveform",
+    "audio",
+    "react",
+    "components",
+    "waveform-playlist",
+    "audio-editor",
+    "multitrack",
+    "daw",
+    "annotations",
+    "recording",
+    "audioworklet",
+    "spectrogram",
+    "tonejs"
+  ],
+  "author": "Naomi Aro",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/naomiaro/waveform-playlist.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://naomiaro.github.io/waveform-playlist",
+  "bugs": {
+    "url": "https://github.com/naomiaro/waveform-playlist/issues"
+  },
+  "dependencies": {
+    "@dawcore/spectrogram": "workspace:*",
+    "@phosphor-icons/react": "^2.1.10",
+    "@waveform-playlist/core": "workspace:*",
+    "@waveform-playlist/engine": "workspace:*",
+    "@waveform-playlist/worklets": "workspace:*",
+    "waveform-data": "^4.5.2"
+  },
+  "peerDependencies": {
+    "@dawcore/wam": "workspace:^",
+    "@dnd-kit/abstract": "^0.5.0",
+    "@dnd-kit/dom": "^0.5.0",
+    "@dnd-kit/react": "^0.5.0",
+    "@waveform-playlist/media-element-playout": ">=15.0.1 <16.0.0-0 || >=15.0.2-0 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
+    "@waveform-playlist/playout": ">=15.0.1 <16.0.0-0 || >=15.0.2-0 <16.0.0-0 || >=15.1.0-0 <16.0.0-0 || >=16.0.0-0 <17.0.0-0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "styled-components": "^6.0.0",
+    "tone": "^15.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@dawcore/wam": {
+      "optional": true
+    },
+    "@waveform-playlist/media-element-playout": {
+      "optional": true
+    },
+    "@waveform-playlist/playout": {
+      "optional": true
+    },
+    "tone": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@dawcore/wam": "workspace:*",
+    "@dnd-kit/abstract": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/react": "^0.5.3",
+    "@dnd-kit/state": "^0.5.3",
+    "@storybook/addon-actions": "^9.0.8",
+    "@storybook/addon-docs": "^10.6.8",
+    "@storybook/addon-webpack5-compiler-swc": "^4.0.6",
+    "@storybook/react-webpack5": "^10.6.8",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@waveform-playlist/media-element-playout": "workspace:*",
+    "@waveform-playlist/playout": "workspace:*",
+    "esbuild": "^0.28.2",
+    "jsdom": "^28.1.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "storybook": "^10.6.8",
+    "styled-components": "^6.4.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}

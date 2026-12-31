@@ -7,7 +7,7 @@
 //   - rewrote a hand-written range on a package of this repository
 //     (the range did not admit that package's new prerelease)
 //   - gave a package a version that is not x.y.z-next.N
-//   - took a `@dawcore/*` package out of 0.0.x (zerover: patch only)
+//   - took a zerover package (`@dawcore/*` but the React package) out of 0.0.x
 //   - bumped a package npm has never seen: the workflow cannot publish a
 //     package's first version (it has no trusted publisher yet), and the
 //     packages after it would wait behind the failure
@@ -16,7 +16,7 @@
 // version run and the hand-written ranges set to their stable form ("From dev
 // to main" in the release skill). It then fails when:
 //
-//   - a package got a prerelease version, or a `@dawcore/*` package left 0.0.x
+//   - a package got a prerelease version, or a zerover package left 0.0.x
 //   - a hand-written range is not one set `>=floor <ceiling-0` on stable
 //     versions, or does not admit the version of the peer released beside it
 //   - a hand-written range differs from the last stable release (origin/main)
@@ -28,6 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { stableRangeProblems } from './ranges.mjs';
 import {
   isOnRegistry,
+  isZerover,
   isPrerelease,
   readManifestAt,
   readPublicPackages,
@@ -75,11 +76,11 @@ for (const { name, dir, manifest } of packages) {
         `${name}: ${before.version} -> ${manifest.version} is not a -next.N prerelease`
       );
     }
-    if (name.startsWith('@dawcore/') && !manifest.version.startsWith('0.0.')) {
+    if (isZerover(name) && !manifest.version.startsWith('0.0.')) {
       problems.push(
         `${name}: ${before.version} -> ${manifest.version} leaves 0.0.x` +
           (STABLE
-            ? ' (`@dawcore/*` only ever gets a patch)'
+            ? ' (a zerover package only ever gets a patch)'
             : ' (a peer range did not admit a prerelease)')
       );
     }

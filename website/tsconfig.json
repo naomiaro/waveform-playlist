@@ -5,27 +5,14 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": {
       "@site/*": ["./*"],
-      "@waveform-playlist/browser": ["../packages/browser/src"],
-      "@waveform-playlist/browser/*": ["../packages/browser/src/*"],
+      "@dawcore/react": ["../packages/react/src"],
+      "@dawcore/react/*": ["../packages/react/src/*"],
       "@waveform-playlist/core": ["../packages/core/src"],
       "@waveform-playlist/core/*": ["../packages/core/src/*"],
       "@waveform-playlist/playout": ["../packages/playout/src"],
-      "@waveform-playlist/playout/*": ["../packages/playout/src/*"],
-      "@waveform-playlist/ui-components": ["../packages/ui-components/src"],
-      "@waveform-playlist/ui-components/*": ["../packages/ui-components/src/*"],
-      "@waveform-playlist/annotations": ["../packages/annotations/src"],
-      "@waveform-playlist/annotations/*": ["../packages/annotations/src/*"],
-      "@waveform-playlist/spectrogram": ["../packages/spectrogram/src"],
-      "@waveform-playlist/spectrogram/*": ["../packages/spectrogram/src/*"],
-      "@waveform-playlist/recording": ["../packages/recording/src"],
-      "@waveform-playlist/recording/*": ["../packages/recording/src/*"]
+      "@waveform-playlist/playout/*": ["../packages/playout/src/*"]
     }
   },
-  "include": [
-    "src/**/*",
-    "src/types/**/*",
-    "../packages/ui-components/src/styled.d.ts",
-    "../packages/annotations/src/styled.d.ts"
-  ],
+  "include": ["src/**/*", "src/types/**/*", "../packages/react/src/ui/styled.d.ts"],
   "exclude": [".docusaurus", "build"]
 }

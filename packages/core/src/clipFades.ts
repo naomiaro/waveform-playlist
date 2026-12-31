@@ -4,7 +4,7 @@
  * One function for every player and every export: the native player
  * (`@dawcore/transport`'s ClipPlayer), the Tone player (playout's
  * ToneTrack), the media element player (MediaElementTrack) and the two
- * offline exports (dawcore's `exportAudio()`, browser's `useExportWav`). So
+ * offline exports (dawcore's `exportAudio()`, React's `useExportWav`). So
  * all of them place a clip's fades by the same code: the fade-in starts at
  * the clip's start, the fade-out ends at the clip's end, and a source that
  * starts part-way into the clip (a seek, a loop wrap, an export window)

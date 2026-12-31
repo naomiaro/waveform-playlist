@@ -5,15 +5,15 @@ waveform, transport, and **pitch-preserving playback speed** (0.5×–2×).
 
 The point of this example is the dependency list. It uses **only**:
 
-- `@waveform-playlist/browser`
+- `@dawcore/react`
 - `@waveform-playlist/media-element-playout`
 - `react`, `react-dom`, `styled-components`
 
 There is **no `@waveform-playlist/playout` and no `tone`** — the MediaElement
-playback path (`HTMLAudioElement`, no Web Audio graph) needs neither. As of
-v14 those engines are optional peer dependencies, so a MediaElement-only app
-never installs or bundles them. (`@dnd-kit/*` are required peers of `browser`
-for its editing path; they tree-shake out of a MediaElement-only bundle.)
+playback path (`HTMLAudioElement`, no Web Audio graph) needs neither. Those
+engines are optional peer dependencies of `@dawcore/react`, so a
+MediaElement-only app never installs or bundles them. (`@dnd-kit/*` are
+required peers of `@dawcore/react`, whichever provider an app uses.)
 
 ## Run it (in this repo)
 
@@ -33,14 +33,14 @@ so edits to the library are picked up without a rebuild. Audio + pre-computed
 - The library transport on the shared hooks: `PlayPauseButton`, `StopButton`,
   `AudioPosition`, and `PlaybackRateSelect` for the speed.
 - A preserve-pitch toggle (pitch-preserving rate control is the default).
-- The v14 `onError` prop surfacing init failures (e.g. a missing peer) in the UI.
+- The `onError` prop surfacing init failures (e.g. a missing peer) in the UI.
 
 ## Using it in your own app
 
 Install only what the MediaElement path needs:
 
 ```bash
-npm install @waveform-playlist/browser @waveform-playlist/media-element-playout \
+npm install @dawcore/react @waveform-playlist/media-element-playout \
   @dnd-kit/abstract @dnd-kit/dom @dnd-kit/react react react-dom styled-components
 ```
 

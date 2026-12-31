@@ -4,7 +4,7 @@
  * (`forced-color-adjust: none`) and takes core's pressed colours, also under
  * the pointer. The opt-out also keeps the ring in the theme's colour: a keyboard focus on a pressed
  * button rings it in core's `focusRing` colour, outside the button. The same
- * rules as React's `TrackControls/Button` (ui-components).
+ * rules as React's `TrackControls/Button`.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';

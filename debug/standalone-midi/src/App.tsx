@@ -11,15 +11,15 @@ import {
   AudioPosition,
   AutomaticScrollCheckbox,
   WaveformViewOptions,
-} from '@waveform-playlist/browser';
+} from '@dawcore/react';
 import {
   WebAudioProvider,
   Waveform,
   useCreateArrangement,
   useArrangementTracks,
-} from '@waveform-playlist/browser/web-audio';
-import { useToneAdapter } from '@waveform-playlist/browser/tone-adapter';
-import type { WaveformTheme } from '@waveform-playlist/ui-components';
+} from '@dawcore/react/web-audio';
+import { useToneAdapter } from '@dawcore/react/tone-adapter';
+import type { WaveformTheme } from '@dawcore/react/ui';
 import { addMidiTracks, loadMidiTracks } from '@dawcore/midi';
 import { SoundFontCache } from '@waveform-playlist/playout';
 

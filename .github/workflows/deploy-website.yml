@@ -6,8 +6,11 @@ name: Deploy Website
 #   dev  (the current work)                  ->  /waveform-playlist/next/
 #
 # A Pages deployment replaces the whole site, so a push to either branch
-# builds both. This file is the same on both branches; a change to it goes to
-# both, because a push runs the copy on the branch that was pushed.
+# builds both, and a push runs the copy of this file on the branch that was
+# pushed. So each copy has to build both checkouts. `dev`'s copy can be ahead
+# of `main`'s between releases (a release moves `main` to the release commit
+# on `dev`); a change `main`'s copy needs before the next release is committed
+# to `main` too and merged back into `dev`.
 
 on:
   push:
@@ -76,7 +79,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm --filter @waveform-playlist/ui-components build-storybook
+          # A filter that matches no package exits 0, so the file is checked.
+          pnpm --filter @dawcore/react build-storybook
+          test -f website/static/storybook/index.html
           pnpm --filter website build
 
       - name: Build next site
@@ -87,7 +92,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm --filter @waveform-playlist/ui-components build-storybook
+          # A filter that matches no package exits 0, so the file is checked.
+          pnpm --filter @dawcore/react build-storybook
+          test -f website/static/storybook/index.html
           pnpm --filter website build
 
       - name: Put the next site inside the stable one

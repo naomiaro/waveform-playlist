@@ -1,7 +1,7 @@
 /**
  * #1115: a track that leaves with the focus in its strip passes it to the same
  * control of the next track. React's twin is `focusAfterTrackRemoval.test.tsx`
- * in browser. A custom row (`slot="controls"`) is tested in Chromium only
+ * in `packages/react`. A custom row (`slot="controls"`) is tested in Chromium only
  * (`e2e/focus-after-removal.spec.ts`): happy-dom routes no event through a
  * manually assigned slot.
  */

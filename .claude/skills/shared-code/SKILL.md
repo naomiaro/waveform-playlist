@@ -1,6 +1,6 @@
 ---
 name: shared-code
-description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/browser, ui-components, annotations, recording, spectrogram; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; before asking the maintainer anything about how one editor should behave (the two always match, and the skill says which behaviour both get without asking); when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
+description: Use when writing, changing or fixing a rule in ANY package - a validation, a limit, a default, a formula, a parser, a fetch or timeout policy, a mapping of states to colours, a key binding, a table of names, an error message's condition, not a literal that only styles one view - before writing it, to put it in core (or engine, or the @dawcore/<feature> package of a feature that has one) from the first line and to find every existing copy; when adding or fixing behaviour in one of the two editors (React in packages/react; web components in packages/dawcore) that the other also has; when a bug is fixed on one side only; when a review or an issue says the two editors behave differently; before asking the maintainer anything about how one editor should behave (the two always match, and the skill says which behaviour both get without asking); when a design is about to offer "a copy in each package" as an option; and when a test file copies another package's tests.
 ---
 
 # Shared code: one implementation, in core by default
@@ -101,7 +101,7 @@ piece of state) and of root `CLAUDE.md`, "One Owner per Exported Name".
   shape, not on whether it goes to core.
 - **Every package, not only the two editors.** Copies can be in any package:
   transport, engine, playout, media-element-playout, `@dawcore/midi`,
-  `@dawcore/wam`, as well as browser, ui-components and dawcore. Search all
+  `@dawcore/wam`, as well as `@dawcore/react` and dawcore. Search all
   of `packages` ("How to find the twin" below) for the rule's condition, its
   message text and its literal.
 - **Copies found are moved in the same PR.** When a change touches a rule and
@@ -155,7 +155,7 @@ Before writing, and again in review of the final diff:
   literals for one state drift apart, and the editors stop matching.
 - **A default restated in a destructuring or a property initializer**
   (`waveHeight = 80` in a component's props, `waveHeight = 128` on a Lit
-  element's property): a public low-level part (ui-components' `Channel`, a
+  element's property): a public low-level part (the `ui` entry's `Channel`, a
   dawcore inner element such as `<daw-waveform>`) keeps its own copy of a
   default the editors resolve elsewhere. Grep the value next to the prop
   name in every package, and import core's constant there too.
@@ -170,16 +170,16 @@ Before writing, and again in review of the final diff:
 
 ## How to find the twin
 
-| React                                                                                                                                                                                                                                             | dawcore                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/browser/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts`                                                                                                                                                          | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts`                                                            |
-| `packages/browser/src/hooks/useAnnotationKeyboardControls.ts` (the keys of `WaveformAnnotationBoxes` and `AnnotationList`), `useAnnotationDragHandlers`; both editors' widget keys are core's `annotations/widgetKeys.ts` and `shortcutsFirst.ts` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `daw-annotation-list.ts`, `interactions/annotation-drag.ts` |
-| `packages/browser/src/hooks/useClipSplitting.ts`                                                                                                                                                                                                  | `packages/dawcore/src/interactions/split-handler.ts`                                                                 |
-| `packages/browser/src/hooks/useClipDragHandlers.ts`                                                                                                                                                                                               | `packages/dawcore/src/interactions/clip-pointer-handler.ts`                                                          |
-| `packages/browser/src/hooks/useExportWav.ts`                                                                                                                                                                                                      | `packages/dawcore/src/interactions/export-audio.ts`                                                                  |
-| `packages/browser/src/components/TrackControlPieces.tsx`                                                                                                                                                                                          | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements                                 |
-| `packages/recording/src/hooks/`                                                                                                                                                                                                                   | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts`                         |
-| `packages/spectrogram/src/` (React)                                                                                                                                                                                                               | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram`                       |
+| React                                                                                                                                                                                                                                           | dawcore                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/react/src/components/KeyboardShortcuts.tsx`, `hooks/usePlaybackShortcuts.ts`                                                                                                                                                          | `packages/dawcore/src/elements/daw-keyboard-shortcuts.ts`                                                            |
+| `packages/react/src/hooks/useAnnotationKeyboardControls.ts` (the keys of `WaveformAnnotationBoxes` and `AnnotationList`), `useAnnotationDragHandlers`; both editors' widget keys are core's `annotations/widgetKeys.ts` and `shortcutsFirst.ts` | `packages/dawcore/src/elements/daw-annotation-track.ts`, `daw-annotation-list.ts`, `interactions/annotation-drag.ts` |
+| `packages/react/src/hooks/useClipSplitting.ts`                                                                                                                                                                                                  | `packages/dawcore/src/interactions/split-handler.ts`                                                                 |
+| `packages/react/src/hooks/useClipDragHandlers.ts`                                                                                                                                                                                               | `packages/dawcore/src/interactions/clip-pointer-handler.ts`                                                          |
+| `packages/react/src/hooks/useExportWav.ts`                                                                                                                                                                                                      | `packages/dawcore/src/interactions/export-audio.ts`                                                                  |
+| `packages/react/src/components/TrackControlPieces.tsx`                                                                                                                                                                                          | `packages/dawcore/src/elements/daw-track-controls.ts` and the track control elements                                 |
+| `packages/react/src/recording/hooks/`                                                                                                                                                                                                           | `packages/dawcore/src/controllers/recording-controller.ts`, `interactions/recording-clip.ts`                         |
+| `packages/react/src/spectrogram/` (React)                                                                                                                                                                                                       | `packages/dawcore/src/controllers/spectrogram-controller.ts`; both over `@dawcore/spectrogram`                       |
 
 The table is a start, not the search. Search by what the code DOES, because
 the two sides name things differently:
@@ -196,7 +196,7 @@ matchesKeyBinding -e handleKeyboardEvent -- packages` lists every caller,
   - `git grep -n -F "isSafeInteger(ppqn" -- packages`
   - `git grep -n -F "forced-colors: active" -- packages`
   - `git grep -n -w clampToFullScale -- packages` (one helper copied into
-    dawcore's and ui-components' peak rendering)
+    dawcore's and the `ui` entry's peak rendering)
 
   A copy is often written another way (engine's `validPpqn` is
   `Number.isSafeInteger(value) && value >= 1`, which the first search misses;

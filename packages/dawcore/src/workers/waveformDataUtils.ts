@@ -1,6 +1,6 @@
 /**
  * Utilities for converting WaveformData to PeakData format.
- * Adapted from @waveform-playlist/browser waveformDataLoader.ts.
+ * Adapted from @dawcore/react waveformDataLoader.ts.
  */
 
 import WaveformData from 'waveform-data';

@@ -1,6 +1,6 @@
 // Shakespeare's Sonnet 1 in Aeneas format (string times), aligned to
 // /media/audio/sonnet.mp3. Shared by the annotation examples; pass each entry
-// through parseAeneas() from @waveform-playlist/annotations.
+// through parseAeneas() from @dawcore/react/annotations.
 export const sonnetNotes = [
   {
     "begin": "0.000",

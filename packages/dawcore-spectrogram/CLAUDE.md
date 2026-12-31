@@ -1,6 +1,6 @@
 # dawcore-spectrogram (`@dawcore/spectrogram`)
 
-**Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. Used by the dawcore Lit element layer via `<daw-spectrogram>` + `SpectrogramController`. The React Provider in `@waveform-playlist/spectrogram` consumes the worker + computation primitives only and keeps its own per-track tier pipeline; it does not use the orchestrator.
+**Purpose:** Framework-agnostic spectrogram computation, Web Worker, and viewport-aware rendering orchestrator. Used by the dawcore Lit element layer via `<daw-spectrogram>` + `SpectrogramController`. The React Provider in `@dawcore/react/spectrogram` consumes the worker + computation primitives only and keeps its own per-track tier pipeline; it does not use the orchestrator.
 
 **Build:** tsup, three entry blocks — main (CJS + ESM + DTS), `worker/spectrogram.worker` (ESM-only, no DTS), `orchestrator/index` (ESM + DTS) under `./orchestrator` subpath. `clean: true` only on the first block.
 

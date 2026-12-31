@@ -1,6 +1,6 @@
 import React from 'react';
 import styled from 'styled-components';
-import type { ActiveEffect, EffectParameter } from '@waveform-playlist/browser/tone';
+import type { ActiveEffect, EffectParameter } from '@dawcore/react/tone';
 import { EffectSlider } from './EffectSlider';
 
 const PanelContainer = styled.div`
