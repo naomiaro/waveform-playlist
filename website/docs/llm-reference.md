@@ -249,6 +249,29 @@ function clipHandoverTime(context: {
   readonly sampleRate: number;
   readonly baseLatency?: number;
 }): number;
+// Give clipHandoverTime the audio context itself: edits that follow each other closely get one time.
+
+// Whether an old source plays to the handover (else stop it at once: it has not begun), and when
+// a new clip starts in one pass of the play. All in context times.
+interface StartedSource {
+  readonly startsAt: number;
+  readonly stopsAt: number; // Infinity: it was not told to stop
+  readonly elapsed: number; // how far into its clip it begins, in seconds
+}
+interface ClipJoin {
+  readonly clipStartsAt: number; // when the clip's own start is heard in this pass
+  readonly passBegins: number; // now, for the pass that is heard
+  readonly passEnds?: number; // when a loop goes back
+  readonly currentTime: number;
+  readonly handover: number;
+  readonly leaving: readonly StartedSource[]; // the sources that an edit has told to stop
+}
+function playsToHandover(
+  source: StartedSource,
+  trackSources: readonly StartedSource[],
+  currentTime: number
+): boolean;
+function clipJoinTime(join: ClipJoin): number;
 // Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
 // pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.
 interface DrawnFade {
