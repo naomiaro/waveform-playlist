@@ -1,9 +1,9 @@
 /**
  * The peaks a clip was given (its `waveformData`): which can be used, and what
- * the page is told where they end (#1262).
+ * the page is told where they end (#1262) or are missing.
  */
 import { finestZoomOfPeaks, isPositiveFinite, waveformDataSeconds } from '@waveform-playlist/core';
-import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import type { AudioClip, ClipTrack, LoadingClip } from '@waveform-playlist/core';
 import type WaveformData from 'waveform-data';
 
 /** A clip's own `waveformData` when its numbers can be used, as in `<daw-editor>`. */
@@ -43,4 +43,31 @@ export function warnCoarsePeaks(
   } catch {
     // No `process` (no bundler): a production page.
   }
+}
+
+/**
+ * The loaded clips with nothing to draw from, almost always a wiring mistake:
+ * each is said once, in development, for as long as it has nothing. `told` is
+ * what the last call returned.
+ */
+export function warnClipsWithoutSource(
+  tracks: readonly ClipTrack[],
+  told: ReadonlySet<string>
+): ReadonlySet<string> {
+  const ids = tracks.flatMap((track) =>
+    track.clips
+      .filter((clip) => !clip.audioBuffer && !clip.midiNotes && !usableWaveformData(clip))
+      .map((clip) => clip.id)
+  );
+  for (const id of ids) {
+    if (told.has(id)) continue;
+    try {
+      if (process.env.NODE_ENV !== 'production') {
+        console.warn(`[waveform-playlist] Clip "${id}" has no audio data or waveform data`);
+      }
+    } catch {
+      // No `process` (no bundler): a production page.
+    }
+  }
+  return new Set(ids);
 }

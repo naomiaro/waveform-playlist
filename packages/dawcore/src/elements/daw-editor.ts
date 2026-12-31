@@ -6085,8 +6085,8 @@ export class DawEditorElement
    */
   private _drawTracks(): void {
     this._recomputeDuration();
-    // MIDI tracks have no AudioBuffer — skip them to avoid noisy
-    // "no AudioBuffer" warnings on every tracksVersion bump.
+    // Not the MIDI tracks: with no audio, each clip would be warned of as
+    // having nothing to draw from.
     const audioTracks = this._loadedAudioTracks();
     this._adoptLoadedClips(audioTracks);
     // Regenerate peaks for new or trimmed clips.

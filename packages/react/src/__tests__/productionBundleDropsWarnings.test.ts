@@ -70,6 +70,8 @@ const WARNINGS = [
   '" is blank at zooms finer than ',
   'or set regeneratePeaks to draw closer zooms',
   'It has no audio to draw them from: give it finer peaks',
+  // givenPeaks: a clip with nothing to draw from
+  '" has no audio data or waveform data',
   // useSelectedTrack
   'setSelectedClipId: no track holds clip "',
   // useSnapFunction
@@ -118,6 +120,8 @@ const DAWCORE_WARNINGS = [
   '" is blank at zooms finer than ',
   'or set regenerate-peaks to draw closer zooms',
   'It has no audio to draw them from: give it finer peaks',
+  // clip-peak-sync: a clip with nothing to draw from
+  'no audio data or waveform data for clip ',
 ];
 const DAWCORE_ENTRIES = [join(pkgRoot, '../dawcore/src/index.ts')];
 

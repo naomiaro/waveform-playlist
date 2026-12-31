@@ -661,6 +661,32 @@ describe('WebAudioProvider on an arrangement (#812)', () => {
     expect(noData.some((m) => m.includes('"LB"'))).toBe(false);
   });
 
+  it('a clip with nothing to draw from is told once, also when it is edited (#827)', async () => {
+    const told = () =>
+      vi
+        .mocked(console.warn)
+        .mock.calls.map(([message]) => String(message))
+        .filter((message) => message.includes('has no audio data'));
+    const text = (id: string) =>
+      `[waveform-playlist] Clip "${id}" has no audio data or waveform data`;
+    const view = renderWithArrangement([track('A', [clip('a1', 0, 1)])], { children: CHILDREN });
+    await ready();
+    expect(told()).toEqual([text('a1')]);
+
+    act(() => moveClipByDrag(0, 'a1', ONE_SECOND_PX));
+    expect(startOf(0, 'a1')).toBe(RATE);
+    // Peaks that cannot be used (no rate) are none, as in <daw-editor>.
+    const broken = { sample_rate: NaN, duration: 1, scale: 256, channels: 1 } as never;
+    act(() =>
+      view.arrangement.addTrack(track('B', [{ ...clip('b1', 0, 1), waveformData: broken }]))
+    );
+    expect(told()).toEqual([text('a1'), text('b1')]);
+    // One that went and is back is told again.
+    act(() => view.arrangement.removeTrack('B'));
+    act(() => view.arrangement.undo());
+    expect(told()).toEqual([text('a1'), text('b1'), text('b1')]);
+  });
+
   it.each([false, true])(
     'preserves zoom on an empty timeline across rebuilds (batched: %s)',
     async (batched) => {

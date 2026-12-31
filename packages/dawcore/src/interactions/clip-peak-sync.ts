@@ -68,6 +68,24 @@ const warnedFailures = new WeakMap<AudioBuffer, WeakSet<object>>();
 /** The generations in progress, by host and clip id. */
 const running = new WeakMap<ClipPeakSyncHost, Map<string, PeaksJob>>();
 
+/** The clips of each host that were told to have nothing to draw from, while they have nothing. */
+const toldWithoutSource = new WeakMap<ClipPeakSyncHost, ReadonlySet<string>>();
+
+/** In development: almost always a wiring mistake. */
+function warnNoSource(clipId: ClipId): void {
+  try {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn(
+        '[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ' +
+          clipId +
+          ' — waveform will be blank'
+      );
+    }
+  } catch {
+    // No `process` (no bundler): a production page.
+  }
+}
+
 /** Cut one clip from its own peaks, its file or the worker's data at the current zoom. */
 function cachedCut(
   host: ClipPeakSyncHost,
@@ -189,6 +207,9 @@ export function syncPeaksForChangedClips(
   const jobs = runningOf(host);
   const viewRate = host.effectiveSampleRate;
   const awaited = host._peaksFiles.awaitedAudio(tracks);
+  const told = toldWithoutSource.get(host);
+  const withoutSource = new Set<string>();
+  toldWithoutSource.set(host, withoutSource);
 
   for (const track of tracks) {
     for (const clip of track.clips) {
@@ -200,11 +221,8 @@ export function syncPeaksForChangedClips(
       const source = peaksSourceOf(clip);
       if (!source) {
         forgetClip(host, clip.id);
-        console.warn(
-          '[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip ' +
-            clip.id +
-            ' — waveform will be blank'
-        );
+        withoutSource.add(clip.id);
+        if (!told?.has(clip.id)) warnNoSource(clip.id);
         continue;
       }
       // The part of the source the clip plays, in the source's own samples:

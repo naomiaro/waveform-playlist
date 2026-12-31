@@ -34,6 +34,7 @@ import { reportRefusedPlay } from './utils/reportRefusedPlay';
 import { takeZoom } from './utils/axisSamples';
 import { drawnSamplesPerPixel } from './utils/samplesPerPixelProp';
 import { drawnAxisKind } from './utils/timelineAxisProp';
+import { warnClipsWithoutSource } from './utils/givenPeaks';
 import type { PanLaw, PeakData, ClipId } from '@waveform-playlist/core';
 import type { AnnotationStore } from '@waveform-playlist/core';
 import {
@@ -684,16 +685,10 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
     }
   }, [setLoopRegion, selectionStartRef, selectionEndRef]);
 
-  // A loaded clip with nothing to draw from is almost always a wiring
-  // mistake. A clip still loading is not in `tracks`, so it is never reported.
+  // A clip still loading is not in `tracks`, so it is never reported.
+  const clipsWithoutSourceRef = useRef<ReadonlySet<string>>(new Set());
   useEffect(() => {
-    for (const track of tracks) {
-      for (const clip of track.clips) {
-        if (!clip.audioBuffer && !clip.waveformData && !clip.midiNotes) {
-          console.warn(`[waveform-playlist] Clip "${clip.id}" has no audio data or waveform data`);
-        }
-      }
-    }
+    clipsWithoutSourceRef.current = warnClipsWithoutSource(tracks, clipsWithoutSourceRef.current);
   }, [tracks]);
 
   // Audio clock from the adapter's own AudioContext (#510 — replaces tone's
