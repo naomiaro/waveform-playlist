@@ -524,7 +524,6 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     orch.setColorMap('magma'); // of a page that is hidden
     await settle();
     await answer();
-    await answer();
     expect(draws()).toEqual(['a1:0', 'a1:0']);
     expect(asked).toHaveLength(0);
     limits[limits.length - 1]();
@@ -533,7 +532,6 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
 
     orch.setColorMap('viridis');
     await settle();
-    await answer();
     await answer();
     orch.setColorMap('magma'); // another look does not wait for it
     await settle();
