@@ -27,16 +27,20 @@ function isTime(value: number | null | undefined): boolean {
 
 /**
  * The length in seconds pre-computed peaks cover, or `undefined` when they are
- * missing or cannot be used: a sample rate that is not a finite number above 0,
- * or a duration that is not a finite number of 0 or more. `loadingClipSpan`
- * reads a loading clip's length with it, and React's placeholder records
- * decide with it whether a clip's `waveformData` can be drawn before its
- * audio loads.
+ * missing or cannot be used: a sample rate or a scale that is not a finite
+ * number above 0, or a duration that is not a finite number of 0 or more. The
+ * one rule for whether peaks can be used: `loadingClipSpan` reads a loading
+ * clip's length with it, and `usableWaveformData` asks it whether a clip can be
+ * drawn from its `waveformData`. Peaks that cannot be drawn give no length
+ * either.
  */
 export function waveformDataSeconds(data: WaveformDataObject | undefined): number | undefined {
   if (!data) return undefined;
   const ok =
-    isPositiveFinite(data.sample_rate) && Number.isFinite(data.duration) && data.duration >= 0;
+    isPositiveFinite(data.sample_rate) &&
+    isPositiveFinite(data.scale) &&
+    Number.isFinite(data.duration) &&
+    data.duration >= 0;
   return ok ? data.duration : undefined;
 }
 

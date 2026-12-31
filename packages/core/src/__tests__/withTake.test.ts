@@ -52,7 +52,7 @@ describe('withTake: the take owns its range (#579, #859)', () => {
       src: 'l.opus',
       start: 15.578131028451025,
       offset: 0.021211865125223994,
-      waveformData: { sample_rate: 48000, duration: 10.274555078474805 } as never,
+      waveformData: { sample_rate: 48000, scale: 256, duration: 10.274555078474805 } as never,
     };
     const take = {
       ...clip('take', 0, RATE),

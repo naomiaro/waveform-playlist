@@ -37,8 +37,9 @@ describe('placeholderPeaks with a time of null', () => {
 
 describe('placeholderPeaks with waveformData whose numbers cannot be used', () => {
   // Its `duration` places it, and its channels are not the drawing's (core's `usableWaveformData`).
+  // The data's own `duration`, 1 s, does not cut the clip's 2 s.
   it.each([{ scale: 0 }, { sample_rate: NaN }])('is a blank box of one lane: %o', (change) => {
-    const waveformData = { sample_rate: 48000, scale: 256, duration: 2, channels: 2, ...change };
+    const waveformData = { sample_rate: 48000, scale: 256, duration: 1, channels: 2, ...change };
     const record = placeholderPeaks(loading({ waveformData }), 'Track', OPTIONS);
     expect(record).toMatchObject({ startSample: 0, durationSamples: 96000 });
     expect(record?.peaks.length).toBe(0);

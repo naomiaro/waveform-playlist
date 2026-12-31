@@ -1,6 +1,5 @@
 /** The peaks a clip was given (its `waveformData`): whether they can be used, and a clip with nothing to draw from. */
 import { waveformDataSeconds } from './loadingClipSpan';
-import { isPositiveFinite } from './positiveFinite';
 import { isMidiClip } from './trackKind';
 import type { ClipId } from './ids';
 import type { AudioClip, ClipTrack, WaveformDataObject } from './types';
@@ -9,14 +8,14 @@ declare const process: { env: { NODE_ENV?: string } };
 
 /**
  * A clip's own `waveformData` when it can be drawn from: its sample rate and
- * its scale are finite numbers above 0, and its duration one of 0 or more.
+ * its scale are finite numbers above 0, and its duration one of 0 or more
+ * (`waveformDataSeconds`).
  */
 export function usableWaveformData(
   clip: Pick<AudioClip, 'waveformData'>
 ): WaveformDataObject | undefined {
   const data = clip.waveformData;
-  if (waveformDataSeconds(data) === undefined || !isPositiveFinite(data?.scale)) return undefined;
-  return data;
+  return waveformDataSeconds(data) === undefined ? undefined : data;
 }
 
 /**
