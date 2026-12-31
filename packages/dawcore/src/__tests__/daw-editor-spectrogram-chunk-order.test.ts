@@ -101,7 +101,7 @@ async function mounted(start: number) {
   const settled = async () => {
     await editor.updateComplete;
     await new Promise((resolve) => setTimeout(resolve, 60)); // the frame that registers
-    await tick(5);
+    await tick(20); // each lets a pass go on past one wait for an idle page
   };
   editor.arrangement.addTrack({
     ...createTrack({ name: 's', clips: [clip] }),

@@ -2,9 +2,7 @@
 // drawn that canvas.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
-import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 const canvas = (more: Partial<CanvasRegistration> = {}): CanvasRegistration => ({
   canvasId: 'one',

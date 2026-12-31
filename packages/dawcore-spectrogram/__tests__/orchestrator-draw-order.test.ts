@@ -4,9 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewportState } from '../src/orchestrator/SpectrogramOrchestrator';
 import { SpectrogramAbortError } from '../src/worker';
-import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 15));
+import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 /** 1000 px on screen from 0, and a buffer up to `bufferEnd`. */
 const showing = (bufferEndPx = 1000, from = 0): ViewportState => ({

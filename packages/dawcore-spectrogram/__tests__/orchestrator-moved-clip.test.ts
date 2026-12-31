@@ -3,9 +3,7 @@
 // on screen are drawn first.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasRegistration } from '../src/orchestrator/SpectrogramOrchestrator';
-import { makeOrchestratorWithMockPool } from './helpers/orchestratorTestUtils';
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 15));
+import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
 
 /** 1000 px of the timeline, and no buffer beside them. */
 const showing = (from: number) => ({

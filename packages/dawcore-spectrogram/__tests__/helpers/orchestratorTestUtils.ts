@@ -52,3 +52,13 @@ export function makeOrchestratorWithMockPool(
   (orch as any).pool = mockPool;
   return { orch, mockPool };
 }
+
+/**
+ * Lets a pass go on until it waits for something the test holds. In rounds, not
+ * in milliseconds: the pass sets a timer of 0 ms before each group off screen,
+ * and timers of one delay run in the order they were set, so each round lets it
+ * go one further however slow the machine is.
+ */
+export async function settle(rounds = 20): Promise<void> {
+  for (let i = 0; i < rounds; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+}
