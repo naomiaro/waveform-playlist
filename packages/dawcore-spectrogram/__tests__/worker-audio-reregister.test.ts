@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
  * the audio, so the cache entries of an id describe the audio that was
  * registered when they were computed. Registering different audio under the id
  * must make the next `compute-fft` with the same parameters compute the new
- * audio, also when a computation of the old audio is still running. That one,
- * and one whose generation is aborted, stops at its next yield (#1031).
+ * audio, also when a computation of the old audio is still running. That one
+ * stops at its next yield (#1031), as one whose generation is aborted does.
  *
  * Drives the real worker module as `worker-render-mapping.test.ts` does.
  */
@@ -213,7 +213,7 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
       expect(posted.find((m) => m.id === staleId)).toBeUndefined();
       replace(clipId);
 
-      // It computed the audio that was replaced: it answers as superseded,
+      // It was computing the audio that was replaced: it answers as superseded,
       // with no cache key for that audio.
       const stale = await responseTo(staleId);
       expect(stale.type).toBe('aborted');
@@ -225,7 +225,7 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
   );
 });
 
-describe('spectrogram worker — a computation nobody waits for any more (#1031)', () => {
+describe('spectrogram worker — a computation whose result is no longer wanted', () => {
   // 600,000 samples at fftSize 256 / hop 64 is 9,372 frames: 4 yields per
   // channel (at frames 2000, 4000, 6000, 8000) if run to completion.
   const MULTI_YIELD_DURATION = 600_000;
