@@ -27,6 +27,7 @@
     "regenerate-peaks-waits-for-the-rate",
     "spectrogram-lazy-worker-audio",
     "spectrogram-worker-early-supersede",
+    "track-reorder-drop-place",
     "transport-target-link"
   ]
 }
