@@ -147,6 +147,38 @@ describe('PeaksFiles', () => {
     }
   );
 
+  it.each([
+    { offset: NaN },
+    { offset: Infinity },
+    { offset: -1 },
+    { start: NaN },
+    { duration: Infinity },
+    { duration: 0 },
+  ])(
+    'a clip of unknown length has a blank preview, with no word of its zoom: %o',
+    async (times) => {
+      const clip = { ...loading('c', 2), ...times } as LoadingClip;
+      const { host, files } = hostWith([clip], peaksFile(1));
+      host.renderSamplesPerPixel = SCALE / 2; // finer than the file reaches
+      await files.request(clip, '/a.dat');
+      expect(files.preview('c')?.length).toBe(0);
+      host.renderSamplesPerPixel = 1024;
+      files.recut();
+      expect(files.preview('c')?.length).toBe(0);
+      expect(host._warnCoarsePeaks).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([undefined, null])(
+    'a duration of %s is not given: the file has the length',
+    async (none) => {
+      const clip = { ...loading('c'), offset: 0.25, duration: none } as unknown as LoadingClip;
+      const { files } = hostWith([clip], peaksFile(1));
+      await files.request(clip, '/a.dat');
+      expect(files.loadingSeconds(clip)).toBe(0.75);
+    }
+  );
+
   it('usable peaks of its own give the length of a clip with a file, or none past their end', async () => {
     const own = { ...loading('c'), duration: undefined, waveformData: peaksFile(1) } as LoadingClip;
     const past = { ...own, offset: 1.5 } as LoadingClip;

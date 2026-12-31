@@ -409,18 +409,17 @@ export class PeaksFiles {
   }
 
   /** A loading clip's preview at the current zoom and `mono`, cut from its data:
-   *  blank at a zoom the data does not reach. */
+   *  blank for a clip of unknown length, which has no box (its times can be
+   *  no numbers, which no cut takes), and at a zoom the data does not reach. */
   private _previewOf(clip: LoadingClip, data: WaveformData): Preview {
+    const duration = this.loadingSeconds(clip);
+    if (duration === null) return { peaks: BLANK_PEAKS, cutFor: clip };
     const { mono, renderSamplesPerPixel: samplesPerPixel, effectiveSampleRate } = this._host;
     if (!peaksReachZoom(data, samplesPerPixel, effectiveSampleRate)) {
       if (!this._host.regeneratePeaks) this._host._warnCoarsePeaks(data, clip.id, true);
       return { peaks: BLANK_PEAKS, cutFor: clip };
     }
-    const times = {
-      start: clip.start ?? 0,
-      offset: clip.offset ?? 0,
-      duration: this.loadingSeconds(clip) ?? 0,
-    };
+    const times = { start: clip.start ?? 0, offset: clip.offset ?? 0, duration };
     const { offsetSamples, durationSamples } = clipSourceSamples(times, data.sample_rate);
     const peaks = cutPeaks(
       data,
