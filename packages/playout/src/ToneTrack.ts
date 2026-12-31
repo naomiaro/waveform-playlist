@@ -178,17 +178,20 @@ export class ToneTrack {
       return;
     }
 
-    sources.add(source, {
-      startsAt: audioContextTime,
-      elapsed: offset - clipInfo.offset,
-      stopsAt: audioContextTime + duration,
-    });
+    // The event of a timer that was held up comes with a past time.
+    const startsAt = Math.max(audioContextTime, getContext().currentTime);
+    const elapsed = offset - clipInfo.offset;
+    sources.add(source, { startsAt, elapsed, stopsAt: startsAt + duration });
     source.onended = () => {
       sources.delete(source);
       const isLeaving = this.leavingClips.has(scheduled);
       // The gain node of a pass that has ended, or of a clip that is gone.
       if (isLeaving || scheduled.fadeGainNode !== fadeGainNode) fadeGainNode.disconnect();
-      if (isLeaving && sources.size === 0) this.leavingClips.delete(scheduled);
+      if (isLeaving && sources.size === 0) {
+        this.leavingClips.delete(scheduled);
+        // The one it got for the next pass, where nothing of it was started.
+        if (scheduled.fadeGainNode !== fadeGainNode) scheduled.fadeGainNode.disconnect();
+      }
     };
   }
 
@@ -344,13 +347,13 @@ export class ToneTrack {
 
     const { currentTime, rawContext } = getContext();
     const handover = clipHandoverTime(rawContext as AudioContext);
-    const all = [...this.scheduledClips, ...this.leavingClips];
-    const times = all.flatMap(({ sources }) => sources.times);
-    const playsOn = (source: StartedSource) => playsToHandover(source, times, currentTime);
     this.scheduledClips
       .filter((scheduled) => !kept.has(scheduled))
       .forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
+    // With those of an edit just before: they stop where its new ones begin.
+    const times = [...this.leavingClips].flatMap(({ sources }) => sources.times);
+    const playsOn = (source: StartedSource) => playsToHandover(source, times, currentTime);
     this.leavingClips.forEach((scheduled) => {
       scheduled.sources.handOver(handover, playsOn, this.id);
       if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);

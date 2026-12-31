@@ -325,6 +325,36 @@ describe('Transport: an edit of a track that plays', () => {
     });
   });
 
+  it('a clip deleted just before a wrap is not heard after it, whatever else plays up to there', () => {
+    // The one spans the loop's start, the other its end.
+    const [deleted, kept] = [clip(2, 1), clip(3.1, 6)];
+    const { transport, played, goTo, edit } = playing(deleted, kept);
+    transport.setLoopSeconds(true, 2.5, 3.5);
+    goTo(0.4902);
+    expect(heardAt(played, 0.501)).toEqual([expect.closeTo(2.501, 5)]);
+    edit(kept);
+    for (let time = 0.5; time < 0.6; time += STEP) expect(heardAt(played, time)).toEqual([]);
+  });
+
+  it('a deleted clip that begins where another one ends is not heard', () => {
+    const { played, goTo, edit } = playing(clip(2, 1.405), clip(3.405, 1), clip(15, 1));
+    goTo(0.3952);
+    expect(played).toHaveLength(2);
+    edit(clip(15, 1));
+    expect(heardAt(played, 0.404)).toHaveLength(1);
+    for (let time = 0.4051; time < 0.45; time += STEP) expect(heardAt(played, time)).toEqual([]);
+  });
+
+  it.each([4, 12, 15, 18])('edits %i ms apart leave no gap between them', (apart) => {
+    const { played, goTo, hold, edit } = playing(clip(2, 6));
+    goTo(NOW);
+    for (let i = 0; i < 40; i++) {
+      edit(clip(2, i % 2 ? 6 : 5));
+      hold(apart / 1000);
+    }
+    expectGapless(played, NOW, 0.04 * apart + 0.1);
+  });
+
   it('a clip that begins just before a wrap is heard up to it, whatever leaves the next pass', () => {
     const [kept, spansTheStart] = [clip(3, 3, 5), clip(2, 1)];
     const { transport, played, goTo, edit } = playing(kept, spansTheStart);

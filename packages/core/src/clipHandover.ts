@@ -96,24 +96,32 @@ const NOW_SECONDS = 1e-4;
  * Whether a source of a clip that an edit changed plays on to the handover. One
  * that has not begun is stopped at once, or the beginning of a clip that is gone
  * is heard for a moment. The exception carries on a sound: it begins mid-clip
- * at the time another source of the track stops at, that of a loop's pass
+ * at the time another source that leaves stops at, that of a loop's pass
  * before or of an edit just before.
+ *
+ * @param trackSources - The sources of the track that leave it: those of the
+ * clips this edit changes, and those an edit just before has told to stop. Not
+ * those of a clip that plays on: at the end of a loop they stop as well, and
+ * nothing of a deleted clip carries them on.
  */
 export function playsToHandover(
   source: StartedSource,
   trackSources: readonly StartedSource[],
   currentTime: number
 ): boolean {
-  if (source.startsAt <= currentTime) return true;
-  return (
-    source.elapsed > SAME_TIME &&
-    trackSources.some(
-      (before) =>
-        before.startsAt < source.startsAt &&
-        Math.abs(before.stopsAt - source.startsAt) < SAME_TIME &&
-        playsToHandover(before, trackSources, currentTime)
-    )
-  );
+  // Back from source to source, each once: with clips that overlap in a short
+  // loop there are many ways back.
+  const reached = new Set([source]);
+  for (const { startsAt, elapsed } of reached) {
+    if (startsAt <= currentTime) return true;
+    if (elapsed <= SAME_TIME) continue;
+    for (const before of trackSources) {
+      const isCarriedOn =
+        before.startsAt < startsAt && Math.abs(before.stopsAt - startsAt) < SAME_TIME;
+      if (isCarriedOn) reached.add(before);
+    }
+  }
+  return false;
 }
 
 /** Where a clip joins one pass of a play, in context times. */
@@ -134,7 +142,9 @@ export interface ClipJoin {
  * When the source of a clip that is new in a running play starts: when the last
  * source it takes over from stops, and at the handover when the position is
  * inside of the clip now. Else at the clip's own start, however near, so that
- * its attack is heard, or at the wrap that brings the position into it.
+ * its attack is heard, or at the wrap that brings the position into it. A start
+ * only a few milliseconds ahead can still reach the audio thread too late: the
+ * clip is then heard from its start and is that much late until it ends.
  */
 export function clipJoinTime(join: ClipJoin): number {
   const { clipStartsAt, passBegins, passEnds = Infinity, currentTime, handover, leaving } = join;

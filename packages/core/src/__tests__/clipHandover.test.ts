@@ -106,6 +106,23 @@ describe('playsToHandover', () => {
     expect(plays([source(10.1, 10.3, 0), source(10.3)])).toEqual([false, false]);
     expect(plays([source(9, 10.3), source(10.3, Infinity, 0)])).toEqual([true, false]);
   });
+
+  it('looks at each source once: clips that overlap in a short loop, many passes ahead', () => {
+    let readings = 0;
+    const list = Array.from({ length: 36 }, (_, i) => {
+      const startsAt = 10.1 + Math.floor(i / 3) / 100;
+      return {
+        get startsAt() {
+          readings++;
+          return startsAt;
+        },
+        stopsAt: startsAt + 0.01,
+        elapsed: 1,
+      };
+    });
+    expect(playsToHandover(list[35], list, 10)).toBe(false);
+    expect(readings).toBeLessThan(36 * 36 * 4);
+  });
 });
 
 describe('clipJoinTime', () => {

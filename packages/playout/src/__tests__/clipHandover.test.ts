@@ -356,3 +356,109 @@ describe('a clip that is on its way out', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a clip whose event came late sounds no longer than the pass it is in', () => {
+  // Its end is 10 ms before the end of the pass, or at it, or after it.
+  it.each([
+    ['loop', 3.49],
+    ['loop', 3.5],
+    ['loop', 3.6],
+    ['bounded play', 3.49],
+    ['bounded play', 3.5],
+  ])('a %s, a clip up to %d s', (kind, clipEnd) => {
+    if (kind === 'loop') playout.setLoop(true, 2.5, 3.5);
+    playout.addTrack({ clips: [clip(0, clipEnd - 3.2, 3.2)], track: { ...track, startTime: 3.2 } });
+    const zero = page.raw.currentTime + LOOKAHEAD - 3;
+    playout.play(undefined, 3, kind === 'loop' ? undefined : 0.5);
+    page.advance(0.1);
+    // The timer is held up until 50 ms after the clip's start.
+    page.raw.currentTime = zero + 3.25;
+    page.context.emit('tick');
+    expect(sources()).toHaveLength(1);
+    page.advance(0.2);
+    expect(heardAt(zero + 3.49)).toHaveLength(1);
+    expect(sources()[0].stop).toBeCloseTo(zero + 3.5, 9);
+  });
+
+  it('and an edit takes over from it when it ends, not when it was to end', () => {
+    playout.addTrack({ clips: [clip(0, 0.3, 3.2)], track: { ...track, startTime: 3.2 } });
+    const zero = page.raw.currentTime + LOOKAHEAD - 3;
+    playout.play(undefined, 3);
+    page.advance(0.1);
+    page.raw.currentTime = zero + 3.25;
+    page.context.emit('tick');
+    page.raw.currentTime = zero + 3.495;
+    playout.replaceTrackClips('t', ...fromFirst([clip(3.2, 0.29), clip(3.503, 1)]));
+    // It would be heard for 55 ms more: it stops at the handover.
+    const [before, after] = sources();
+    expect(after.when).toBe(before.stop);
+  });
+});
+
+describe('at the wrap of a loop that is about to be heard', () => {
+  it('a clip that is deleted is not heard after it, whatever else plays up to there', () => {
+    playout.setLoop(true, 2.5, 3.5);
+    // The one spans the loop's start, the other its end.
+    const [deleted, kept] = [clip(2, 1), clip(3.1, 6)];
+    const zero = playing(3.05, deleted, kept);
+    const wrap = zero + 3.5;
+    page.advance(wrap - 0.01 - page.raw.currentTime);
+    expect(heardAt(wrap + 0.001)).toEqual([expect.closeTo(2.501, 6)]);
+    playout.replaceTrackClips('t', ...fromFirst([kept]));
+    for (let time = wrap; time < wrap + 0.1; time += QUANTUM / 3) {
+      expect(heardAt(time)).toEqual([]);
+    }
+  });
+
+  it('a deleted clip that begins where another one ends is not heard', () => {
+    const zero = playing(3, clip(2, 1.405), clip(3.405, 1), clip(20, 1));
+    page.advance(zero + 3.395 - page.raw.currentTime);
+    expect(sources()).toHaveLength(2);
+    playout.replaceTrackClips('t', ...fromFirst([clip(20, 1)]));
+    expect(heardAt(zero + 3.404)).toHaveLength(1);
+    for (let time = zero + 3.4051; time < zero + 3.45; time += QUANTUM / 3) {
+      expect(heardAt(time)).toEqual([]);
+    }
+  });
+});
+
+it.each([4, 12, 15, 18])('edits %i ms apart leave no gap between them', (apart) => {
+  const zero = playing(3, clip(2, 6));
+  page.advance(0.4);
+  const from = page.raw.currentTime;
+  for (let i = 0; i < 40; i++) {
+    playout.replaceTrackClips('t', ...fromFirst([clip(2, i % 2 ? 6 : 5)]));
+    expectGapless(zero, 0.05);
+    page.raw.currentTime += apart / 1000;
+  }
+  for (let time = from; time < page.raw.currentTime + 0.1; time += QUANTUM / 3) {
+    expect(heardAt(time)).toEqual([expect.closeTo(time - zero, 6)]);
+  }
+});
+
+it('edits in a loop leave no gain node on the track', () => {
+  playout.setLoop(true, 2.5, 3.5);
+  playing(3, clip(2.7, 6));
+  const createGain = vi.spyOn(page.raw, 'createGain');
+  const ended = new Set<unknown>();
+  const endWhatIsOver = () => {
+    for (const source of sources()) {
+      if (ended.has(source) || source.stop > page.raw.currentTime) continue;
+      ended.add(source);
+      source.onended();
+    }
+  };
+  for (let i = 0; i < 80; i++) {
+    page.advance(0.04);
+    endWhatIsOver();
+    playout.replaceTrackClips('t', ...fromFirst([clip(2.7, i % 2 ? 6 : 5)]));
+  }
+  page.advance(0.05);
+  endWhatIsOver();
+  const connected = createGain.mock.results.filter(
+    ({ value }) => (value as { outputs: Set<unknown> }).outputs.size > 0
+  );
+  expect(createGain.mock.results.length).toBeGreaterThan(80);
+  // That of the pass that is heard, and of the next one once it is scheduled.
+  expect(connected.length).toBeLessThanOrEqual(2);
+});

@@ -203,9 +203,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     // What each clip that sounds is now; it has a source for each pass.
     const kept = new Map<TrackClip, TrackClip>();
     const taken = new Set<TrackClip>();
-    const sources = [...this._activeSources].filter(([, info]) => info.trackId === trackId);
-    const started = sources.map(([, info]) => startedSource(info));
-    for (const [source, info] of sources) {
+    // Those of the clips that changed, and of an edit just before.
+    const going: [AudioBufferSourceNode, ActiveSource][] = [];
+    for (const [source, info] of this._activeSources) {
+      if (info.trackId !== trackId) continue;
       const { clip: before, isLeaving } = info;
       if (before && !isLeaving) {
         const same =
@@ -219,6 +220,10 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
           continue;
         }
       }
+      going.push([source, info]);
+    }
+    const started = going.map(([, info]) => startedSource(info));
+    for (const [source, info] of going) {
       if (!playsToHandover(startedSource(info), started, currentTime)) {
         this._silenceSource(source, info);
         continue;
