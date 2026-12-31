@@ -53,7 +53,7 @@ function setup() {
 describe('SpectrogramOrchestrator: a clip that has moved (#1031)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('draws the chunks first that are on screen where the clip is now', async () => {
+  it('draws the chunks first that are on screen at the place the clip was moved to', async () => {
     const { orch, mockPool, clip, drawn } = setup();
     orch.setViewport(showing(0));
     await settle();

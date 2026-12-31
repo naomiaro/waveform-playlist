@@ -1,6 +1,6 @@
 // #1031: the chunks of a spectrogram that are on screen are drawn first, also
 // after its clip has moved. The clip keeps its canvases, so they have to say
-// where they are now, not where they were when they registered.
+// where the tracks have them, not where they were when they registered.
 //
 // The real editor, <daw-spectrogram> and orchestrator; only the worker pool is a fake.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

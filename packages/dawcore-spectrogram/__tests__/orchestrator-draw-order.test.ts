@@ -94,7 +94,10 @@ function setup(clips: Record<string, { left: number; chunks: number }>) {
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
   it('draws what is on screen of every track, then the buffer of every track, then the rest', async () => {
@@ -204,7 +207,7 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
   });
 
   it('a clip registered again is drawn again, also when its draw was under way', async () => {
-    const { orch, registerClip, answer, answerAll, draws, mockPool } = setup({
+    const { orch, registerClip, answer, answerAll, draws, events, mockPool } = setup({
       a1: { left: 0, chunks: 1 },
     });
     let drawn = () => {};
@@ -217,7 +220,9 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     registerClip('a1'); // other audio, while the old one is drawn
     drawn();
     await settle();
+    expect(events).toEqual([]); // what is on screen is of the old audio
     await answerAll();
+    expect(events).toEqual(['ready a']);
     expect(draws()).toEqual(['a1:0', 'a1:0']);
     registerClip('a1');
     await settle();
@@ -237,6 +242,122 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     await answer();
     await answerAll();
     expect(draws()).toEqual(['a1:0', 'b1:0', 'a2:0']);
+  });
+
+  it('so is one whose audio comes then', async () => {
+    const { orch, registerClip, answer, answerAll, draws } = setup({
+      a1: { left: 3000, chunks: 1 },
+      a2: { left: 6000, chunks: 1 },
+      b1: { left: 0, chunks: 1 },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    orch.unregisterClip('b1');
+    orch.setViewport(showing());
+    await settle(); // the FFT of a1 is under way
+    registerClip('b1');
+    await answer();
+    await answerAll();
+    expect(draws()).toEqual(['a1:0', 'b1:0', 'a2:0']);
+  });
+
+  it('a canvas that goes while it waits is not computed', async () => {
+    const { orch, answer, asked, mockPool } = setup({
+      a1: { left: 0, chunks: 1 },
+      b1: { left: 0, chunks: 1 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    orch.unregisterCanvas('b1-ch0-chunk0');
+    await answer();
+    expect(asked).toEqual([]);
+    expect(mockPool.computeFFT).toHaveBeenCalledTimes(1);
+  });
+
+  it('an FFT begun on screen goes on when a move takes it off', async () => {
+    const { orch, clips, aborts } = setup({
+      a1: { left: 0, chunks: 1 },
+      b1: { left: 5000, chunks: 1 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    const before = aborts();
+    [clips.a1.left, clips.b1.left] = [5000, 0];
+    orch.setViewport(showing());
+    expect(aborts()).toBe(before);
+  });
+
+  it('an FFT off screen whose canvas is gone stops for a canvas on screen', async () => {
+    const { orch, clips, aborts, answerAll, draws } = setup({
+      a1: { left: 5000, chunks: 1 },
+      b1: { left: 5000, chunks: 1 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    const before = aborts();
+    orch.unregisterCanvas('a1-ch0-chunk0');
+    clips.b1.left = 0;
+    orch.setViewport(showing());
+    expect(aborts()).toBe(before + 1);
+    await settle();
+    await answerAll();
+    expect(draws()).toEqual(['b1:0']);
+  });
+
+  it('a clip that a move brings on screen while the page is not idle is next', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    const { orch, clips, answer, aborts, draws } = setup({
+      a1: { left: 5000, chunks: 1 },
+      a2: { left: 5000, chunks: 1 },
+      b1: { left: 5000, chunks: 1 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    idle.shift()!();
+    await settle();
+    await answer(); // a1:0; the pass waits for an idle page to go on with a2
+    const before = aborts();
+    clips.b1.left = 0;
+    orch.setViewport(showing());
+    expect(aborts()).toBe(before); // nothing is computed that could be stopped
+    idle.shift()!();
+    await settle();
+    await answer();
+    expect(draws()).toEqual(['a1:0', 'b1:0']);
+  });
+
+  it('a new look ends the pass, at whatever moment it comes', async () => {
+    // Set by a listener of the event, between two draws.
+    const first = setup({ a1: { left: 0, chunks: 1 }, b1: { left: 0, chunks: 1 } });
+    let isLookNew = false;
+    first.orch.addEventListener('viewport-ready', (e) => {
+      if ((e as CustomEvent<{ trackId: string }>).detail.trackId !== 'a' || isLookNew) return;
+      isLookNew = true;
+      first.orch.setColorMap('magma');
+    });
+    first.orch.setViewport(showing());
+    await settle();
+    await first.answerAll();
+    const { calls } = first.mockPool.computeFFT.mock;
+    expect(calls.map(([{ clipId }, generation]) => [clipId, generation])).toEqual([
+      ['a1', 1],
+      ['a1', 2],
+      ['b1', 2],
+    ]);
+
+    // Set a few microtasks after a draw: that draw is of the old look.
+    for (let ticks = 0; ticks < 10; ticks++) {
+      const { orch, asked, answerAll, draws } = setup({ a1: { left: 0, chunks: 1 } });
+      orch.setViewport(showing());
+      await settle();
+      asked.shift()!.answer();
+      for (let i = 0; i < ticks; i++) await Promise.resolve();
+      const before = draws().length;
+      orch.setColorMap('magma');
+      await settle();
+      await answerAll();
+      expect(draws().length, `after ${ticks} microtasks`).toBe(before + 1);
+    }
   });
 
   it('one clip that fails stops no other, of its own track or another', async () => {

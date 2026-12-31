@@ -164,9 +164,9 @@ export class SpectrogramOrchestrator extends EventTarget {
   // where the last one was.
   protected done = new Set<CanvasEntry>();
   // Tracks which trackIds have already emitted `viewport-ready` for the
-  // current generation. Cleared on every generation bump (setViewport with a
+  // current look and view. Cleared when one of them changes (setViewport with a
   // real change, setConfig, setColorMap, setTrackSettings, setDevicePixelRatio)
-  // AND in dispose().
+  // AND in dispose(), not for a move.
   // Without this, every render — including those triggered by late
   // `registerCanvas` calls during track-by-track loading — would re-fire the
   // event for every track in the canvas map (N×N-ish ascending fan-in:
@@ -424,7 +424,6 @@ export class SpectrogramOrchestrator extends EventTarget {
    */
   protected abortPass(): void {
     this.generation += 1;
-    this.waiting.clear();
     this.drawing = null;
     this.pool.abortGeneration(this.generation);
   }
@@ -536,9 +535,7 @@ export class SpectrogramOrchestrator extends EventTarget {
   }
 
   protected markDone(canvases: readonly CanvasEntry[]): void {
-    for (const canvas of canvases) {
-      if (this.canvases.get(canvas.canvasId) === canvas) this.done.add(canvas);
-    }
+    for (const canvas of canvases) this.done.add(canvas);
   }
 
   /** The neighbouring chunks of one channel to draw next, and where they are. */

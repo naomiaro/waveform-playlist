@@ -339,7 +339,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
     unfinishedRef.current = nextUnfinished;
     if (clipsToRender.length === 0) return;
 
-    // The pixel a clip's box begins on in its view, now. A trim leaves the audio
+    // The pixel a clip's box begins on in its view, by the tracks of the latest
+    // render (a clip held to be moved is still at its old place there). A trim leaves the audio
     // where it is on the timeline: the part a view draws begins as much later or
     // earlier than the tracks' as it does in the audio.
     const clipLeft = ({ clipId, sampleRate, offsetSamples }: (typeof clipsToRender)[number]) => {
@@ -559,7 +560,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       };
 
       for (;;) {
-        if (isOver()) return;
         let next = nextDraw();
         if (next?.isOffScreen) {
           await new Promise<void>((resolve) => {
@@ -610,7 +610,8 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             );
           }
         }
-        if (waiting.size === 0 && !isOver()) {
+        if (isOver()) return;
+        if (waiting.size === 0) {
           jobs.delete(job);
           finish(item);
         }

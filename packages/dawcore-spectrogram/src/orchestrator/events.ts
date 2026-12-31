@@ -1,11 +1,13 @@
 import type { TrackId } from '@waveform-playlist/core';
 
 /**
- * `viewport-ready` fires at most once per `(generation, trackId)` pair after
- * the viewport-tier FFT completes. Generation bumps (setViewport with a real
- * change, setConfig, setColorMap, setDevicePixelRatio) reset the dispatched-set
- * so the event re-fires on the next render. The `generation` field lets
- * consumers correlate ready events to their own state.
+ * `viewport-ready` fires once per track when what is on screen of it is drawn;
+ * with nothing of it on screen, when its buffer is; with nothing there either,
+ * as soon as the drawing begins. It fires again after a change of the look or
+ * the view (setViewport with a real change, setConfig, setColorMap,
+ * setTrackSettings, setDevicePixelRatio), and not after a clip has moved.
+ * `generation` goes up with each of these, and also when a move restarts the
+ * drawing.
  */
 export interface ViewportReadyDetail {
   readonly trackId: TrackId;
