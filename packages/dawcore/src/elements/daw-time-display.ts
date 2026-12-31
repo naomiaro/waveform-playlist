@@ -1,7 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { TransportTargetController } from '../controllers/transport-target-controller';
-import { warnOnce } from '../utils/transport-capability';
+import { targetUndetermined, warnOnce } from '../utils/transport-capability';
 import { formatDisplayTime, timeFormatOf } from '../utils/time-display-format';
 import { themeVar } from '../styles/theme';
 
@@ -20,8 +20,9 @@ const NO_TIME = '--:--:--';
  */
 @customElement('daw-time-display')
 export class DawTimeDisplayElement extends LitElement {
-  /** The time last read from the target; null while there is none. */
+  /** The time last heard or read from `_timedTarget`; null while there is none. */
   private _time: number | null = null;
+  private _timedTarget: HTMLElement | null = null;
   @state() private _text = NO_TIME;
 
   static styles = css`
@@ -43,9 +44,14 @@ export class DawTimeDisplayElement extends LitElement {
     },
     onTarget: (target, cause) => {
       const time = (target as { currentTime?: unknown } | null)?.currentTime;
-      this._show(typeof time === 'number' ? time : null);
-      // No press can say it: a readout is not a control.
-      if (cause === 'connect' && this._link.require() && this._time === null) {
+      // A target without `currentTime` said its time in an event: that one stands.
+      const heard = target === this._timedTarget ? this._time : null;
+      this._show(typeof time === 'number' ? time : heard);
+      if (this._time !== null) return;
+      // No press can say what is wrong: a readout is not a control.
+      if (!target) {
+        if (cause === 'connect') this._link.require();
+      } else if (!targetUndetermined(target)) {
         warnOnce(
           this,
           '[dawcore] <daw-time-display>: its transport target has no currentTime. ' +
@@ -57,8 +63,10 @@ export class DawTimeDisplayElement extends LitElement {
 
   /** Only a text that differs asks for a redraw: most frames change none in a coarse format. */
   private _show(time: number | null) {
+    const { target } = this._link;
     this._time = time;
-    this._text = time === null ? NO_TIME : formatDisplayTime(time, timeFormatOf(this._link.target));
+    this._timedTarget = target;
+    this._text = time === null ? NO_TIME : formatDisplayTime(time, timeFormatOf(target));
   }
 
   render() {

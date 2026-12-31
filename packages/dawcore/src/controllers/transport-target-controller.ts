@@ -64,7 +64,6 @@ export class TransportTargetController implements ReactiveController {
    * says what is wrong if it stays so.
    */
   get supported(): boolean {
-    if (this._requires.length === 0) return true;
     const { target } = this;
     return targetUndetermined(target) || targetSupports(target, this._requires);
   }

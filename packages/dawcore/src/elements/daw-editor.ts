@@ -229,6 +229,7 @@ import type {
   DawTimeFormatChangeDetail,
   LoadFilesResult,
 } from '../events';
+import { reportThrown } from '../utils/listeners';
 import {
   DEFAULT_TIME_DISPLAY_FORMAT,
   isTimeDisplayFormat,
@@ -3698,8 +3699,7 @@ export class DawEditorElement
     try {
       this.arrangement = value as Arrangement | null;
     } catch (error) {
-      if (typeof reportError === 'function') reportError(error);
-      else console.error(error);
+      reportThrown(error);
     }
   }
   disconnectedCallback() {

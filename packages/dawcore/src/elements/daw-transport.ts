@@ -1,6 +1,7 @@
 import { LitElement } from 'lit';
 import type { PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { callListeners } from '../utils/listeners';
 import { targetUndetermined } from '../utils/transport-capability';
 import { watchTree } from '../utils/tree-watch';
 
@@ -58,7 +59,7 @@ export class DawTransportElement extends LitElement {
 
   private _checkTarget(): void {
     const { target } = this;
-    if (!this._connection || target === this._knownTarget) return;
+    if (target === this._knownTarget) return;
     this._knownTarget = target;
     this._tell();
     this._awaitUpgrade();
@@ -76,7 +77,7 @@ export class DawTransportElement extends LitElement {
   }
 
   private _tell(): void {
-    for (const listener of [...this._targetListeners]) listener();
+    callListeners(this._targetListeners);
   }
 }
 

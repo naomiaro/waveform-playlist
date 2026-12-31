@@ -25,6 +25,11 @@ async function open(page: Page): Promise<void> {
       '<daw-transport for="late"><daw-time-display></daw-time-display>' +
       '<daw-time-format></daw-time-format></daw-transport>';
   });
+  // Past the controls' first frame: a target that comes before it is no late one.
+  await expect(page.locator('daw-time-display')).toHaveText('--:--:--');
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  );
 }
 
 async function addEditor(page: Page, id: string, format: string): Promise<void> {

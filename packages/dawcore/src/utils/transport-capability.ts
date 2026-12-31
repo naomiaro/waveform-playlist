@@ -68,14 +68,15 @@ export function warnNoTargetOnce(element: Element): void {
   warnOnce(
     element,
     `[dawcore] <${element.tagName.toLowerCase()}> has no target. Check ` +
-      '<daw-transport for="..."> references a valid element id.'
+      '<daw-transport for="..."> references a valid element id. ' +
+      'An element that comes later is found.'
   );
 }
 
 /**
  * One-time console warning explaining why a control is disabled.
- * Delegates to {@link warnOnce} — an element that already triggered a
- * missing-target warn will not warn again here.
+ * Its own message for {@link warnOnce}: an element that said its target is
+ * missing still says this about one that comes later.
  */
 export function warnUnsupportedOnce(element: Element, methods: readonly string[]): void {
   warnOnce(

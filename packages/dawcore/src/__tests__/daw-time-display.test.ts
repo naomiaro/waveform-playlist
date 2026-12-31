@@ -31,6 +31,13 @@ describe('daw-time-display', () => {
     vi.restoreAllMocks();
   });
 
+  it('does not warn about a target that has a time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    document.querySelector('daw-transport')!.append(document.createElement('daw-time-display'));
+    await nextFrame();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('is a named timer, which is not live (read when asked for, not every frame)', () => {
     const span = display.shadowRoot!.querySelector('span')!;
     expect(span.getAttribute('role')).toBe('timer');
@@ -102,7 +109,9 @@ describe('daw-time-display without a target', () => {
     await nextFrame();
     await display.updateComplete;
     expect(display.shadowRoot!.textContent).toContain('--:--:--');
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls).toEqual([
+      [expect.stringContaining('<daw-time-display> has no target. Check')],
+    ]);
   });
 
   it('re-syncs timeFormat from the target on late recovery', async () => {
@@ -140,6 +149,77 @@ describe('daw-time-display without a target', () => {
     dispatchFrom(document.getElementById('mute')!, 'daw-timeupdate', { time: 1 });
     await display.updateComplete;
     expect(display.shadowRoot!.textContent).toBe('00:00:01.000');
+  });
+
+  describe('with a target that sends its time and has no currentTime', () => {
+    async function mountMute() {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<div id="mute"></div><daw-transport for="mute"><daw-time-display></daw-time-display></daw-transport>'
+      );
+      return {
+        warn: vi.spyOn(console, 'warn').mockImplementation(() => {}),
+        mute: document.getElementById('mute')!,
+        transport: document.querySelector('daw-transport')!,
+        display: document.querySelector('daw-time-display') as DawTimeDisplayElement,
+      };
+    }
+
+    it('keeps a time that came before the first frame, and does not warn', async () => {
+      const { warn, mute, display } = await mountMute();
+      dispatchFrom(mute, 'daw-timeupdate', { time: 5 });
+      await nextFrame();
+      await display.updateComplete;
+      expect(display.shadowRoot!.textContent).toBe('00:00:05.000');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('keeps its time when the transport moves in the page', async () => {
+      const { mute, transport, display } = await mountMute();
+      await nextFrame();
+      dispatchFrom(mute, 'daw-timeupdate', { time: 5 });
+      document.body.append(transport);
+      await nextFrame();
+      await display.updateComplete;
+      expect(display.shadowRoot!.textContent).toBe('00:00:05.000');
+    });
+
+    it('drops it for another target that has none', async () => {
+      const { mute, transport, display } = await mountMute();
+      dispatchFrom(mute, 'daw-timeupdate', { time: 5 });
+      document.body.insertAdjacentHTML('beforeend', '<div id="other"></div>');
+      transport.setAttribute('for', 'other');
+      await nextFrame();
+      await display.updateComplete;
+      expect(display.shadowRoot!.textContent).toBe('--:--:--');
+    });
+  });
+
+  it.each([
+    ['timed-target', { currentTime: 3 }, '00:00:03.000', 0],
+    ['timeless-target', {}, '--:--:--', 1],
+  ])('judges <%s> once it is defined', async (name, members, text, warnings) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<${name} id="${name}-1"></${name}><daw-transport for="${name}-1"><daw-time-display></daw-time-display></daw-transport>`
+    );
+    const display = document.querySelector('daw-time-display') as DawTimeDisplayElement;
+    await nextFrame();
+    expect(warn).not.toHaveBeenCalled();
+    customElements.define(
+      name,
+      class extends HTMLElement {
+        constructor() {
+          super();
+          Object.assign(this, members);
+        }
+      }
+    );
+    await nextFrame();
+    await display.updateComplete;
+    expect(display.shadowRoot!.textContent).toBe(text);
+    expect(warn).toHaveBeenCalledTimes(warnings);
   });
 
   it('does not warn when removed before the deferred initial sync', async () => {

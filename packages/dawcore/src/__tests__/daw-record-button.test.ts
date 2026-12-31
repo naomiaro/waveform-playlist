@@ -53,8 +53,6 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     vi.restoreAllMocks();
   });
 
-  /** Wait one real animation frame (button defers target work via rAF). */
-
   function mount(targetSetup: (el: HTMLElement) => void) {
     const fake = document.createElement('div');
     fake.id = 'fake-target';

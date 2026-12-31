@@ -1,3 +1,5 @@
+import { callListeners } from './listeners';
+
 /** Hears the element and `id` changes of one task, after it. */
 export type TreeListener = (records: readonly MutationRecord[]) => void;
 
@@ -10,9 +12,7 @@ const watches = new WeakMap<Node, TreeWatch>();
 
 function startWatch(root: Node): TreeWatch {
   const listeners = new Set<TreeListener>();
-  const observer = new MutationObserver((records) => {
-    for (const listener of [...listeners]) listener(records);
-  });
+  const observer = new MutationObserver((records) => callListeners(listeners, records));
   observer.observe(root, {
     childList: true,
     subtree: true,

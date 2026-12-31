@@ -104,6 +104,7 @@ describe('TransportTargetController: which element is the target', () => {
     const target = addTarget('ed', 100);
     const { probe } = addProbe('ed');
     await settle(probe);
+    expect(probe.told).toEqual([['ed', 'connect']]);
     probe.told.length = 0;
     addTarget('other', 1);
     target.remove();
@@ -131,6 +132,40 @@ describe('TransportTargetController: which element is the target', () => {
     customElements.define('later-target', class extends HTMLElement {});
     await settle(probe);
     expect(input(probe).disabled).toBe(true);
+  });
+
+  it('a target whose name can never be defined is no error', async () => {
+    const refusal = Promise.reject(new SyntaxError('not a valid custom element name'));
+    const then = vi.spyOn(refusal, 'then');
+    // Not a spy: one calls `then` on the promise it returns.
+    const { whenDefined } = customElements;
+    customElements.whenDefined = () => refusal;
+    document.body.insertAdjacentHTML('beforeend', '<font-face id="face"></font-face>');
+    const { probe } = addProbe('face');
+    await settle(probe);
+    customElements.whenDefined = whenDefined;
+    expect(then).toHaveBeenCalledTimes(1);
+    await expect(then.mock.results[0].value).resolves.toBeUndefined();
+  });
+
+  it('a control that throws is reported, and the others still follow', async () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const { transport, probe } = addProbe('ed');
+    const broken = new TargetProbe();
+    transport.prepend(broken);
+    await settle(probe);
+    const error = new Error('broken');
+    vi.spyOn(broken.told, 'push').mockImplementation(() => {
+      throw error;
+    });
+    transport.append(probe);
+    await settle(probe);
+    addTarget('ed', 120);
+    await settle(probe);
+    vi.unstubAllGlobals();
+    expect(report.mock.calls).toEqual([[error]]);
+    expect(input(probe).value).toBe('120');
   });
 
   it('a control moved to another transport follows that one only', async () => {
@@ -213,11 +248,32 @@ describe('TransportTargetController: a press that can do nothing', () => {
       el.shadowRoot!.querySelector<HTMLElement>('button, select')!.click();
       expect(warn.mock.calls).toEqual([
         [
-          `[dawcore] <${name}> has no target. Check <daw-transport for="..."> references a valid element id.`,
+          `[dawcore] <${name}> has no target. Check <daw-transport for="..."> references a valid element id. An element that comes later is found.`,
         ],
       ]);
     }
   );
+
+  it.each([' ', 'Enter'])('the key "%s" is a press', async (key) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { probe } = addProbe('nope');
+    await settle(probe);
+    press(probe, 'keydown', { key });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a pick with no press before it (an arrow key) says so as well', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    document.body.insertAdjacentHTML('beforeend', '<daw-time-format></daw-time-format>');
+    const el = document.querySelector('daw-time-format') as LitElement;
+    await settle(el);
+    const select = el.shadowRoot!.querySelector('select')!;
+    select.value = 'seconds';
+    select.dispatchEvent(new Event('change'));
+    await el.updateComplete;
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(select.value).toBe('hh:mm:ss.sss');
+  });
 
   it('names the missing methods once, and says nothing when the target can', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

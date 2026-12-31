@@ -18,7 +18,10 @@ describe('watchTree', () => {
     const endSecond = watchTree(document, second);
     expect(observe).toHaveBeenCalledTimes(1);
     // Checked here: happy-dom's records have the old value without it.
-    expect(observe.mock.calls[0][1]).toMatchObject({ attributeOldValue: true });
+    expect(observe.mock.calls[0][1]).toMatchObject({
+      attributeOldValue: true,
+      attributeFilter: ['id'],
+    });
 
     document.body.append(document.createElement('p'));
     await flush();
@@ -45,6 +48,55 @@ describe('watchTree', () => {
     await flush();
     expect(listener).toHaveBeenCalledTimes(1);
     end();
+  });
+
+  it('ending a listener twice leaves a later watch of the tree alone', () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    const endFirst = watchTree(document, vi.fn());
+    endFirst();
+    const endSecond = watchTree(document, vi.fn());
+    endFirst();
+    const endThird = watchTree(document, vi.fn());
+    expect(observe).toHaveBeenCalledTimes(2);
+    endSecond();
+    endThird();
+  });
+
+  it('a listener that throws is reported, and the others still hear', async () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const error = new Error('broken');
+    const other = vi.fn();
+    const ends = [
+      watchTree(document, () => {
+        throw error;
+      }),
+      watchTree(document, other),
+    ];
+    document.body.append(document.createElement('p'));
+    await flush();
+    vi.unstubAllGlobals();
+    ends.forEach((end) => end());
+    expect(report.mock.calls).toEqual([[error]]);
+    expect(other).toHaveBeenCalledTimes(1);
+  });
+
+  it('a listener added or ended by another one does not hear the same change', async () => {
+    const [added, ended] = [vi.fn(), vi.fn()];
+    const ends: (() => void)[] = [];
+    ends.push(
+      watchTree(document, () => {
+        if (ends.length === 2) ends.push(watchTree(document, added));
+        ends[1]();
+      })
+    );
+    ends.push(watchTree(document, ended));
+    document.body.append(document.createElement('p'));
+    await flush();
+    ends.forEach((end) => end());
+    expect(ends).toHaveLength(3);
+    expect(added).not.toHaveBeenCalled();
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it.each([
