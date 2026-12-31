@@ -1,0 +1,223 @@
+// @vitest-environment jsdom
+//
+// The rows a track-reorder drag picks its place among, from the real controls
+// column (#615): `TrackSlotWiring.measureRows` under a scale and in an iframe,
+// the slides of the panels, and their order in the DOM. The rule and the frames
+// of the drag: trackReorderDropPlace.test.tsx.
+import './jsdom-polyfills'; // must be first
+import React from 'react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DragDropProvider } from '@dnd-kit/react';
+import { DragDropManager } from '@dnd-kit/dom';
+import { TrackReorderGrip } from '../components/TrackControlPieces';
+import { WaveformTrackControls } from '../components/TrackControlsColumn';
+import { WaveformRoot } from '../components/WaveformRoot';
+import { WaveformTracks } from '../components/TrackRows';
+import { useEditorControls, useTimeline } from '../contexts/providerContexts';
+import type { TrackReorderData } from '../utils/clipDragData';
+import { testArrangement, TestProvider } from './helpers/arrangementProvider';
+import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
+
+const IDS = ['a', 'b', 'c', 'd'];
+let controls: ReturnType<typeof useEditorControls>;
+let trackIds: string[] = [];
+let isReady = false;
+
+const Probe: React.FC = () => {
+  controls = useEditorControls();
+  const timeline = useTimeline();
+  trackIds = timeline.tracks.map(({ id }) => id);
+  isReady = timeline.isReady;
+  return null;
+};
+
+async function mount() {
+  const manager = new DragDropManager();
+  const adapter = makeFakeAdapter(48000, 'reorder');
+  const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
+  render(
+    <DragDropProvider manager={manager}>
+      <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
+        <Probe />
+        <WaveformRoot>
+          <WaveformTrackControls>
+            <TrackReorderGrip />
+          </WaveformTrackControls>
+          <WaveformTracks />
+        </WaveformRoot>
+      </TestProvider>
+    </DragDropProvider>
+  );
+  await waitFor(() => expect(isReady).toBe(true));
+  const sourceOf = (id: string) => manager.registry.draggables.get(`track-reorder-${id}`)!;
+  await waitFor(() => expect(sourceOf('a')?.element).toBeTruthy());
+  const slotOf = (id: string) => sourceOf(id).element as HTMLElement;
+  const column = slotOf('a').parentElement!;
+  /** The rows' height in the layout, which jsdom does not work out. */
+  const rowHeight = parseFloat(getComputedStyle(slotOf('b')).top);
+  return {
+    manager,
+    arrangement,
+    column,
+    slotOf,
+    rowHeight,
+    dropIndex: (sourceOf('a').data as TrackReorderData).dropIndex,
+    domOrder: () => IDS.map((_, i) => IDS.find((id) => column.children[i] === slotOf(id))),
+    async drag(id: string, y: number) {
+      await act(async () => {
+        manager.actions.start({ source: sourceOf(id), coordinates: { x: 10, y } });
+      });
+      await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
+    },
+    moveTo: (y: number) => act(async () => manager.actions.move({ to: { x: 10, y } })),
+    stop: () => act(async () => manager.actions.stop({ canceled: true })),
+  };
+}
+
+/** The element's box in its viewport, and its height in the layout. */
+function drawAt(el: Element, top: number, height: number, layoutHeight: number) {
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 500, height));
+  Object.defineProperty(el, 'offsetHeight', { value: layoutHeight, configurable: true });
+  Object.defineProperty(el, 'offsetWidth', { value: 500, configurable: true });
+}
+
+beforeEach(() => {
+  isReady = false;
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  // What dnd-kit's drag asks for and jsdom lacks.
+  window.matchMedia ??= (() => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  document.getAnimations ??= () => [];
+  document.elementFromPoint ??= () => null;
+  Element.prototype.getAnimations ??= () => [];
+  globalThis.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+});
+afterEach(async () => {
+  await act(async () => cleanup());
+  vi.restoreAllMocks();
+});
+
+describe('where the rows are, for a track-reorder drag (#615)', () => {
+  /** The first y, from `top`, at which track a takes the next place, and the one after. */
+  function expectMiddles(dropIndex: TrackReorderData['dropIndex'], top: number, row: number) {
+    expect(dropIndex(top + row * 1.5 - 1)).toBe(0);
+    expect(dropIndex(top + row * 1.5)).toBe(1);
+    expect(dropIndex(top + row * 2.5 - 1)).toBe(1);
+    expect(dropIndex(top + row * 2.5)).toBe(2);
+  }
+
+  it('from the top of the column, wherever the page is scrolled to', async () => {
+    const { column, rowHeight, dropIndex } = await mount();
+    expect(rowHeight).toBeGreaterThan(0);
+    const total = rowHeight * IDS.length;
+    drawAt(column, 300, total, total);
+    expectMiddles(dropIndex, 300, rowHeight);
+    drawAt(column, -120, total, total);
+    expectMiddles(dropIndex, -120, rowHeight);
+  });
+
+  it.each([0.5, 1.5])('under a zoom or a scale of %s', async (scale) => {
+    const { column, rowHeight, dropIndex } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 300, total * scale, total);
+    expectMiddles(dropIndex, 300, rowHeight * scale);
+  });
+
+  it("in an iframe: dnd-kit's positions are counted in the page around it", async () => {
+    const { column, slotOf, rowHeight, dropIndex } = await mount();
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    // The slot as part of the iframe's document. Only as far as dnd-kit's
+    // `getFrameTransform` looks: jsdom's documents have an `AbortSignal` each,
+    // and dnd-kit's listeners do not take the other one's.
+    Object.defineProperty(slotOf('a'), 'ownerDocument', { value: frame.contentDocument });
+    const total = rowHeight * IDS.length;
+    drawAt(column, 40, total, total);
+    drawAt(frame, 250, 900, 900);
+    expectMiddles(dropIndex, 290, rowHeight);
+    // The iframe drawn at half its size.
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 250, 450));
+    expectMiddles(dropIndex, 270, rowHeight / 2);
+    frame.remove();
+  });
+});
+
+describe("the panels' slots during a track-reorder drag (#615)", () => {
+  const topOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).top);
+  const slides = (el: HTMLElement) => /\btop\b/.test(getComputedStyle(el).transition);
+
+  it('stay in the order of the tracks in the DOM, also when a track is removed meanwhile', async () => {
+    const { arrangement, column, slotOf, rowHeight, domOrder, drag, moveTo, stop } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 0, total, total);
+    await drag('b', rowHeight * 1.5);
+    await moveTo(rowHeight * 3.5);
+    // Drawn at the last place, and not moved in the DOM.
+    await waitFor(() => expect(topOf(slotOf('d'))).toBe(rowHeight * 2));
+    expect(domOrder()).toEqual(IDS);
+
+    act(() => arrangement.removeTrack('a'));
+    await stop();
+    await waitFor(() => expect(trackIds).toEqual(['b', 'c', 'd']));
+    const names = [...column.querySelectorAll('[data-track-controls]')].map((el) =>
+      el.getAttribute('data-track-controls')
+    );
+    expect(names).toEqual(['b', 'c', 'd']);
+  });
+
+  it('slide back after a cancel, except the one that was dragged', async () => {
+    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 0, total, total);
+    await drag('a', rowHeight / 2);
+    await moveTo(rowHeight * 1.6);
+    await waitFor(() => expect(topOf(slotOf('b'))).toBe(0));
+    expect(slides(slotOf('b'))).toBe(true);
+    await stop();
+    await waitFor(() => expect(topOf(slotOf('b'))).toBe(rowHeight));
+    expect([slides(slotOf('b')), slides(slotOf('a'))]).toEqual([true, false]);
+    await waitFor(() => expect(slides(slotOf('b'))).toBe(false));
+  });
+
+  // dnd-kit copies the slot's transition when it lifts it (#796).
+  it('a press ends the slide back, so that a lift after it finds no transition', async () => {
+    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 0, total, total);
+    await drag('a', rowHeight / 2);
+    await moveTo(rowHeight * 1.6);
+    await waitFor(() => expect(topOf(slotOf('b'))).toBe(0));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await stop();
+      expect(slides(slotOf('b'))).toBe(true);
+      fireEvent.pointerDown(slotOf('b'));
+      expect(slides(slotOf('b'))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('do not slide after a drop at another place', async () => {
+    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 0, total, total);
+    await drag('a', rowHeight / 2);
+    await moveTo(rowHeight * 1.6);
+    await waitFor(() => expect(topOf(slotOf('b'))).toBe(0));
+    // What the drop commits (ClipInteractionProvider).
+    act(() => {
+      controls.setTrackDragPreview(null);
+      controls.reorderTrack('a', 1);
+    });
+    expect(IDS.map((id) => slides(slotOf(id)))).toEqual([false, false, false, false]);
+    await stop();
+  });
+});

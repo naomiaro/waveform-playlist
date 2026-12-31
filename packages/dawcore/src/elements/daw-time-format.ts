@@ -1,32 +1,23 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
-import {
-  resolveTransportTarget,
-  targetSupports,
-  targetUndetermined,
-  warnNoTargetOnce,
-  warnUnsupportedOnce,
-} from '../utils/transport-capability';
-import {
-  TIME_DISPLAY_FORMATS,
-  isTimeDisplayFormat,
-  type TimeDisplayFormat,
-} from '../utils/time-display-format';
-import type { DawEvent } from '../events';
+import { customElement } from 'lit/decorators.js';
+import { TransportTargetController } from '../controllers/transport-target-controller';
+import { TIME_DISPLAY_FORMATS, timeFormatOf } from '../utils/time-display-format';
 import { themeVar } from '../styles/theme';
 import { FILLED_CONTROL_RING } from '../styles/track-button-look';
 
+interface TimeFormatTarget extends HTMLElement {
+  setTimeFormat?(format: string): void;
+}
+
 /**
- * Time format select for <daw-transport>. Sets the format ON the target
- * (`target.setTimeFormat(...)`) — the target owns the state (native-form
- * style), and every display/input syncs via the bubbled
+ * Time format select for <daw-transport>. The target owns the format: a pick
+ * asks for it (`target.setTimeFormat(...)`), and the select shows the target's
+ * `timeFormat`, read when it draws and again at the bubbled
  * `daw-time-format-change` event. Renders disabled when the target doesn't
  * implement setTimeFormat (duck-typed capability detection, #474).
  */
 @customElement('daw-time-format')
 export class DawTimeFormatElement extends LitElement {
-  @state() private _format: TimeDisplayFormat = 'hh:mm:ss.sss';
-
   static styles = css`
     select {
       cursor: pointer;
@@ -43,105 +34,37 @@ export class DawTimeFormatElement extends LitElement {
     }
   `;
 
-  private get target(): HTMLElement | null {
-    return resolveTransportTarget(this);
-  }
-
-  /**
-   * False when the target doesn't implement setTimeFormat. An undetermined
-   * target (missing, or a not-yet-upgraded custom element) gets the benefit
-   * of the doubt and stays enabled — interaction-time resolution warns if
-   * it's still unusable.
-   */
-  private get _targetSupported(): boolean {
-    const target = this.target;
-    if (targetUndetermined(target)) return true;
-    return targetSupports(target, ['setTimeFormat']);
-  }
-
-  private _onFormatChange = (e: Event) => {
-    if (e.target !== this.target) return;
-    const detail = (e as DawEvent<'daw-time-format-change'>).detail;
-    if (isTimeDisplayFormat(detail.format)) {
-      this._format = detail.format;
-    }
-  };
-
-  private _onPointerEnter = () => {
-    // A target that became resolvable since the last render should
-    // re-evaluate before the click lands.
-    this.requestUpdate();
-  };
-
-  private _onPointerDown = () => {
-    const target = this.target;
-    if (!target) {
-      warnNoTargetOnce(this);
-      return;
-    }
-    if (!this._targetSupported) {
-      warnUnsupportedOnce(this, ['setTimeFormat']);
-    }
-  };
-
-  /** The listeners of this connection, aborted in disconnectedCallback. */
-  private _listeners: AbortController | null = null;
-
-  connectedCallback() {
-    super.connectedCallback();
-    this._listeners?.abort();
-    this._listeners = new AbortController();
-    const { signal } = this._listeners;
-    document.addEventListener('daw-time-format-change', this._onFormatChange, { signal });
-    this.addEventListener('pointerdown', this._onPointerDown, { signal });
-    this.addEventListener('pointerenter', this._onPointerEnter, { signal });
-    // Defer until the transport target has upgraded, then sync + re-render.
-    requestAnimationFrame(() => {
-      if (!this.isConnected) return;
-      const target = this.target as (HTMLElement & { timeFormat?: unknown }) | null;
-      if (target && isTimeDisplayFormat(target.timeFormat)) {
-        this._format = target.timeFormat;
-      }
-      this.requestUpdate();
-    });
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this._listeners?.abort();
-    this._listeners = null;
-  }
+  private readonly _link = new TransportTargetController(this, {
+    requires: ['setTimeFormat'],
+    on: { 'daw-time-format-change': () => this.requestUpdate() },
+  });
 
   protected updated() {
     // <option selected> attribute toggles stop working once the user has
     // picked an option (HTML selectedness dirtiness) — sync the IDL value
-    // imperatively so programmatic format changes always reflect.
+    // imperatively so the select always shows the target's format.
     const select = this.shadowRoot?.querySelector('select');
-    if (select && select.value !== this._format) {
-      select.value = this._format;
-    }
+    const format = timeFormatOf(this._link.target);
+    if (select && select.value !== format) select.value = format;
   }
 
   private _onSelectChange(e: Event) {
-    const value = (e.target as HTMLSelectElement).value as TimeDisplayFormat;
-    const target = this.target as (HTMLElement & { setTimeFormat?: (f: string) => void }) | null;
-    if (!target) {
-      // Stale-render race guard: the target can vanish between render and change.
-      warnNoTargetOnce(this);
-      return;
-    }
-    target.setTimeFormat?.(value);
+    const target = this._link.require() as TimeFormatTarget | null;
+    target?.setTimeFormat?.((e.target as HTMLSelectElement).value);
+    // A pick the target did not take, or that had no target, goes back.
+    this.requestUpdate();
   }
 
   render() {
+    const format = timeFormatOf(this._link.target);
     return html`
       <select
         aria-label="Time format"
-        ?disabled=${!this._targetSupported}
+        ?disabled=${!this._link.supported}
         @change=${this._onSelectChange}
       >
         ${TIME_DISPLAY_FORMATS.map(
-          (f) => html`<option value=${f} ?selected=${f === this._format}>${f}</option>`
+          (f) => html`<option value=${f} ?selected=${f === format}>${f}</option>`
         )}
       </select>
     `;

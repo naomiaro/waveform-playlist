@@ -27,6 +27,7 @@ import {
   applyTrackOrderPreview,
   computeTrackLayout,
   createEdgeScroll,
+  drawnScaleY,
   isPastDragThreshold,
   trackDragAnchorOffset,
   trackDropIndex,
@@ -71,19 +72,35 @@ interface DragRow {
 interface RowsLayout {
   /** The first row's top (viewport y). */
   readonly top: number;
+  /** Pixels of the viewport in a CSS pixel of the editor (a `zoom` or a scale around it). */
+  readonly scale: number;
+  /** In CSS pixels, as a `translateY()` is. */
   readonly heights: readonly number[];
 }
 
-const SLIDE = 'transform 150ms ease';
+const SLIDE_DURATION = '150ms';
 
-/** Draws a row or lane `y` px from its place. Written only when it differs: this runs on every frame. */
+/**
+ * A row that slides measures 99.99997 for its 100, and a shift that differs by
+ * that starts the slide again: heights in the steps browsers lay out in.
+ */
+const inLayoutSteps = (height: number) => Math.round(height * 64) / 64;
+
+/** Draws a row or lane `y` px from its place. */
 function shift(el: HTMLElement, y: number): void {
   setStyle(el, 'transform', y === 0 ? '' : 'translateY(' + y + 'px)');
 }
 
+/** Whether changes of its place slide. In two longhands: `transition` reads back in another form. */
+function slides(el: HTMLElement, isAnimated: boolean): void {
+  setStyle(el, 'transitionProperty', isAnimated ? 'transform' : '');
+  setStyle(el, 'transitionDuration', isAnimated ? SLIDE_DURATION : '');
+}
+
+/** Written only when it differs: this runs on every frame. */
 function setStyle(
   el: HTMLElement,
-  name: 'transform' | 'transition' | 'zIndex' | 'position',
+  name: 'transform' | 'transitionProperty' | 'transitionDuration' | 'zIndex',
   value: string
 ): void {
   if (el.style[name] !== value) el.style[name] = value;
@@ -96,7 +113,7 @@ export class TrackReorderHandler {
   private _pointerY = 0;
   /** Null for a drag that does not scroll near an edge. */
   private _edgeScroll: EdgeScroll | null = null;
-  /** From the pointer to the dragged row's top, and to the point that picks the target. */
+  /** From the pointer to the dragged row's top, and to the point that picks the target (viewport). */
   private _rowOffset = 0;
   private _anchorOffset = 0;
   private _isAnimated = false;
@@ -243,11 +260,15 @@ export class TrackReorderHandler {
    * they have no box.
    */
   private _layout(): RowsLayout | null {
-    const heights = this._rows.map(({ row }) => row.getBoundingClientRect().height);
     const column = this._rows[this._fromIndex]?.row.parentElement;
-    if (!column || !(heights[this._fromIndex] > 0)) return null;
+    if (!column) return null;
+    const scale = drawnScaleY(column);
+    const heights = this._rows.map(({ row }) =>
+      inLayoutSteps(row.getBoundingClientRect().height / scale)
+    );
+    if (!(heights[this._fromIndex] > 0)) return null;
     const total = heights.reduce((sum, height) => sum + height, 0);
-    return { top: column.getBoundingClientRect().bottom - total, heights };
+    return { top: column.getBoundingClientRect().bottom - total * scale, scale, heights };
   }
 
   /**
@@ -257,12 +278,12 @@ export class TrackReorderHandler {
   private _update(): boolean {
     const layout = this._layout();
     if (this._trackId === null || !layout) return false;
-    const { top, heights } = layout;
+    const { top, scale, heights } = layout;
     const trackId = this._trackId;
     this._targetIndex = trackDropIndex(
       heights,
       this._fromIndex,
-      this._pointerY + this._anchorOffset - top
+      (this._pointerY + this._anchorOffset - top) / scale
     );
 
     const heightById = new Map(this._rows.map(({ id }, i) => [id, heights[i]]));
@@ -275,24 +296,21 @@ export class TrackReorderHandler {
     const shown = topsOf(
       applyTrackOrderPreview(this._rows, { trackId, toIndex: this._targetIndex })
     );
-    const slide = this._isAnimated ? SLIDE : '';
     for (const { id, row, lane } of this._rows) {
       const homeTop = home.get(id) ?? 0;
       const toPlace = (shown.get(id) ?? 0) - homeTop;
       const isDragged = id === trackId;
       // The dragged row follows the pointer, and does not animate (it would
       // lag); its lane goes to its place, as the others do.
-      shift(row, isDragged ? this._pointerY + this._rowOffset - (top + homeTop) : toPlace);
-      if (!isDragged) setStyle(row, 'transition', slide);
+      shift(row, isDragged ? (this._pointerY + this._rowOffset - top) / scale - homeTop : toPlace);
+      if (!isDragged) slides(row, this._isAnimated);
       if (lane) {
         shift(lane, toPlace);
-        setStyle(lane, 'transition', slide);
+        slides(lane, this._isAnimated);
       }
       if (isDragged) {
-        for (const el of lane ? [row, lane] : [row]) {
-          setStyle(el, 'zIndex', '10');
-          setStyle(el, 'position', 'relative');
-        }
+        // Over the others, which are positioned too (the editor's stylesheet).
+        for (const el of lane ? [row, lane] : [row]) setStyle(el, 'zIndex', '10');
       }
     }
     return true;
@@ -377,9 +395,8 @@ export class TrackReorderHandler {
     for (const { row, lane } of this._rows) {
       for (const el of lane ? [row, lane] : [row]) {
         shift(el, 0);
-        setStyle(el, 'transition', '');
+        slides(el, false);
         setStyle(el, 'zIndex', '');
-        setStyle(el, 'position', '');
       }
       lane?.removeAttribute('data-track-drag-source');
     }

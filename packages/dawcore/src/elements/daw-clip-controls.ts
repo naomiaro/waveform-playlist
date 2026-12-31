@@ -22,6 +22,7 @@ import {
 } from '../styles/track-button-look';
 import { whenEditorDefined } from '../utils/host-editor';
 import { warnOnce } from '../utils/transport-capability';
+import { watchTree } from '../utils/tree-watch';
 
 const STEPS: readonly ClipStepAction[] = [
   'moveEarlier',
@@ -106,14 +107,8 @@ export class DawClipControlsElement extends LitElement {
     this._connection = new AbortController();
     const { signal } = this._connection;
     // The editor can come after this element, be replaced, or get its id later.
-    const watch = new MutationObserver(() => this._relink());
-    watch.observe(this.getRootNode(), {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['id'],
-    });
-    signal.addEventListener('abort', () => watch.disconnect());
+    const unwatch = watchTree(this.getRootNode(), () => this._relink());
+    signal.addEventListener('abort', unwatch);
     if (!customElements.get('daw-editor')) whenEditorDefined(signal, () => this._relink());
     this._relink();
   }

@@ -116,6 +116,7 @@ waveform-playlist/
   - `annotations/formatTime.ts` — `formatAnnotationTime(seconds)`: the time both annotation lists print (React's `AnnotationText` and the `formatTime` of its custom rows, dawcore's `<daw-annotation-list>`), `formatRulerTime(seconds, 3)`
   - `annotations/widgetKeys.ts` — the keys of the two annotation widgets of both editors, the lane (a `listbox`) and the list (a `grid`), which act only while focus is in one of them: `annotationWidgetAction` (the action a key press means, or `null`), `annotationIndexAfter` (where a navigation key moves the Tab stop), `annotationRowKey` (F2 / Escape in a list row), `annotationFocusAfterChange` (focus after a rename or a removal), `annotationBoxName` (a box's accessible name), `DEFAULT_ANNOTATION_WIDGET_LABEL`, `AnnotationWidgetState`
   - `dragThreshold.ts`, `mainButton.ts`, `touchHold.ts`, `timelinePointer.ts` — the start of a drag in both editors: how far a press moves first (`isPastDragThreshold`), which `mousedown` is a press (`isMainButtonPress`, for the React parts that follow mouse events), how long a finger holds with the touch option (`TOUCH_HOLD_DELAY`, `leavesTouchHold`, `TOUCH_HOLD_ACTION`) and when the held item moves (`movesHeldItem`), and where a snapped press or drag on the timeline is (`timelinePointerPosition`)
+  - `drawnScale.ts` — `drawnScaleY(element)`: pixels of the viewport in a CSS pixel of an element (a `zoom` or a scale around it)
   - `trackReorder.ts` — the geometry of a track reorder drag in both editors: `trackDropIndex` (the index a drop gives), `trackDragAnchorOffset`, `applyTrackOrderPreview` and `computeTrackLayout` (where every row is drawn during and after it)
   - `edgeScroll.ts` — the scroll of the page, or of a box around what is dragged, while the pointer is near its top or bottom edge: `createEdgeScroll`, and the two numbers the React editor gives dnd-kit; `drawnParent.ts` (internal) is the parent of an element as drawn, through slots and shadow roots, and says whose overflow is the page's
   - `clipBoundaryLook.ts` — the widths of a clip's trim handle, with and without the touch option, and of the line it draws, in both editors
@@ -483,7 +484,7 @@ interface AudioClip {
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
-  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit sortable)
+  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit draggable; publishes the preview)
   │   ├── useTrimPreviewView.ts         # What the clip view and the root read of the trim preview: the previewed clip's drawing record, the stepped width past the end
   │   ├── useWaveformDataCache.ts       # Web worker peak generation per AudioBuffer (lookup + version counter)
   │   └── useZoomControls.ts            # Zoom state (owned by the hook, handed to the engine)
@@ -807,7 +808,7 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   - `<daw-track>`, `<daw-audio-clip>`, `<daw-midi-clip>`, `<daw-midi-file>` — Declarative data elements (children in the light DOM). A `<daw-track>`'s `slot="controls"` content replaces its strip in the controls column (#484): the editor's shadow root uses manual slot assignment (`interactions/controls-rows.ts`: `hasControlsContent`, `assignEditorSlots`, redone after each render), and track elements nested in a `<daw-track>` link to it.
   - `<daw-waveform>` — Chunked canvas rendering with dirty pixel tracking
   - `<daw-playhead>`, `<daw-ruler>`, `<daw-selection>` — Visual overlays. `<daw-ruler>` draws core's time or beats ruler for the visible chunks only (`visibleStart`/`visibleEnd`, from the editor)
-  - `<daw-transport>`, `<daw-play-pause-button>`, `<daw-stop-button>`, `<daw-record-button>` — Transport controls (find target via `for` attribute); the buttons follow the target's playback through `controllers/transport-state-controller.ts`
+  - `<daw-transport>`, `<daw-play-pause-button>`, `<daw-stop-button>`, `<daw-record-button>` — Transport controls (find target via `for` attribute, every control through `controllers/transport-target-controller.ts`); the buttons follow the target's playback through `controllers/transport-state-controller.ts`
   - `<daw-track-controls>` — The strip of one track, made of the eight track elements below (linked by `trackId` + `editor`; the grip and move buttons only with `track-reordering`). Height-responsive via CSS container queries: on short rows the pan slider drops first, then the volume slider (name + M/S always visible). Requires an explicit height (the editor sets one per track row).
   - `<daw-mute-button>`, `<daw-solo-button>`, `<daw-volume-slider>`, `<daw-pan-slider>` — One track's control, anywhere on the page (#485): linked by `for` (a `<daw-track>` DOM id), `trackId` + `editor`, or by nesting in a `<daw-track>` (#484), re-resolved on every change that can move the link; draw the editor's state of the track, change it with `editor.updateTrack`. Files: `elements/track-linked-element.ts` (the base of all eight: linking, following, words), `track-control-element.ts` (the mix controls' word, spoken name and `updateTrack`), `track-button-element.ts`, `track-slider-element.ts`, one file per element, `track-control-strings.ts` (`DawTrackControlStrings`, English defaults, the resolver behind `editor.trackControlStrings`).
   - `<daw-track-name>`, `<daw-remove-track-button>`, `<daw-move-track-button>`, `<daw-track-grip>` — The strip's other parts, anywhere on the page (#484), linked like the mix controls: the track's name, and buttons that call `editor.removeTrack` / `editor.reorderTrack` or start the editor's reorder drag (a grip anywhere on the page drags its row by the pointer's movement). Files: `elements/track-action-button-element.ts` (the buttons' base: content slot, spoken name from `trackControlStrings`, enabled state re-read at the click), one file per element; `interactions/track-control-host.ts` (the internal channel the eight elements read and act through).
@@ -959,7 +960,7 @@ WebAudioProvider (Split Contexts for Performance; everything below derived from 
     │   └─→ tracks (loaded clips), peaksDataArray (with placeholder records), duration, isReady
     ├─→ MixerContext (every mute, solo, volume or pan change; tracks added, removed, renamed or reordered)
     │   └─→ trackStates, masterVolume
-    └─→ TrackReorderPreviewContext (every drag-over of a track reorder)
+    └─→ TrackReorderPreviewContext (each new drop place of a track reorder)
         └─→ trackDragPreview
     ↓
 ├─→ Primitive Components (subscribe to relevant contexts only)
@@ -1064,7 +1065,7 @@ Rendered by `WebAudioProvider` only, blocked by `MediaElementProvider` (18, eigh
     - Also when tracks are added, removed, renamed or reordered
 
 21. **TrackReorderPreviewContext** (`useTrackReorderPreview()`) - The live track-reorder drag
-    - Changes on every drag-over of a track reorder
+    - Changes with each new drop place of a track reorder
 
 22. **TrimPreviewContext** (internal, not exported) - The clip trim drag in progress: a source the drag handlers write on every pointer move; only the dragged clip's view and the root (for the width) subscribe. The value never changes
 
@@ -1272,7 +1273,7 @@ export interface MixerContextValue {
   masterVolume: number;
 }
 
-// 4e. Live track-reorder drag - changes on every drag-over
+// 4e. Live track-reorder drag - changes with each new drop place
 export interface TrackReorderPreviewContextValue {
   trackDragPreview: TrackDragPreview | null;
 }

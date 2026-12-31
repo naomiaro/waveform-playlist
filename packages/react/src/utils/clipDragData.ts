@@ -20,14 +20,14 @@ export function trackOfDragData<T extends { id: string }>(
   return data.trackIndex === undefined ? undefined : tracks[data.trackIndex];
 }
 
-/** The `data` of the sortable item: `ClipInteractionProvider` tells it from a clip by its kind. */
+/** The `data` of the item: `ClipInteractionProvider` tells it from a clip by its kind. */
 export interface TrackReorderData {
   kind: 'track-reorder';
   trackId: TrackId;
   /**
-   * The index the track gets when it is dropped with the pointer at this
-   * viewport y; null when the rows are not in the page. The release asks it:
-   * the sortable's own index is a frame or more behind the pointer.
+   * The index the track gets when it is dropped with the pointer at this y (of
+   * dnd-kit's `position`); null when the rows are not in the page. The preview
+   * asks it on every frame, and the drop at the release.
    */
   dropIndex: (pointerY: number) => number | null;
 }

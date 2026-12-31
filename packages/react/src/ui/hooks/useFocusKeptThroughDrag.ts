@@ -8,7 +8,7 @@ import { holdFocus } from '@waveform-playlist/core';
  * the placeholder with it at the end of a drag, dropped or cancelled. Taken
  * out of the document for a moment, the element loses the focus of what is in
  * it, to `<body>`. React does not put it back, since it did not make the move.
- * Browser's `useTrackReorderHandle` does the same for a dragged track.
+ * `useTrackReorderHandle` does the same for a dragged track, which React moves.
  *
  * Give it the element dnd-kit moves and the draggable's `isDragSource`, which
  * ends after dnd-kit's last move. The focus goes back only when it is nowhere

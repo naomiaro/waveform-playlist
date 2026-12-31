@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 //
-// Which place a track-reorder drag drops at (#615): core's `trackDropIndex`
-// over the rows as they are on each frame, with the real dnd-kit manager and
-// its sorting plugin. dnd-kit's own collisions missed a drag made of one move,
-// and did not look again after a scroll.
+// Which place a track-reorder drag drops at, and the preview of it (#615):
+// core's `trackDropIndex` over the rows as they are on each frame, with the real
+// dnd-kit manager. dnd-kit's own collisions missed a drag made of one move, and
+// did not look again after a scroll. The rows of the real column:
+// trackReorderRows.test.tsx.
 import './jsdom-polyfills'; // must be first
 import React, { useRef } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
-import { isSortable } from '@dnd-kit/react/sortable';
 import { DragDropManager } from '@dnd-kit/dom';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
 import type { TrackReorderData } from '../utils/clipDragData';
@@ -26,7 +26,11 @@ const HEIGHTS = [100, 300, 200, 100];
 let scrolled = 0;
 let isInPage = true;
 
-const measureRows = () => (isInPage ? { top: -scrolled, ids: IDS, heights: HEIGHTS } : null);
+const measureRows = () =>
+  isInPage ? { top: -scrolled, scale: 1, ids: IDS, heights: HEIGHTS } : null;
+
+/** What the drag has told the view to show: `a>1`, or `a>null` for its end. */
+const previews: string[] = [];
 
 const Grip: React.FC = () => {
   const { handleRef } = useTrackReorderHandle();
@@ -40,6 +44,7 @@ const Slot: React.FC<{ index: number }> = ({ index }) => {
     setDragSource: () => {},
     handleCount: { current: 0 },
     measureRows,
+    previewDrop: (trackId, toIndex) => void previews.push(`${trackId}>${toIndex}`),
   }).current;
   return (
     <div ref={elementRef} data-slot={IDS[index]}>
@@ -52,35 +57,45 @@ const Slot: React.FC<{ index: number }> = ({ index }) => {
   );
 };
 
-/** A drag of track `id`, pressed at `y`. */
-async function drag(id: string, y: number) {
+/** A press on the grip of track `id`, at `y`: dnd-kit is asked to start the drag. */
+async function press(id: string, y: number) {
   const manager = new DragDropManager();
-  render(
+  const slots = (ids: readonly string[]) => (
     <DragDropProvider manager={manager}>
-      {IDS.map((slot, index) => (
-        <Slot key={slot} index={index} />
+      {ids.map((slot) => (
+        <Slot key={slot} index={IDS.indexOf(slot)} />
       ))}
     </DragDropProvider>
   );
+  const view = render(slots(IDS));
   const source = manager.registry.draggables.get(`track-reorder-${id}`)!;
   await waitFor(() => expect(source.element).toBeTruthy());
-  await act(async () => {
-    await manager.actions.start({ source, coordinates: { x: 10, y } });
-  });
-  await waitFor(() => expect(manager.dragOperation.status.dragging).toBe(true));
   return {
+    manager,
+    /** Takes the slot of the track out, and leaves the provider. */
+    removeSlot: () => act(() => view.rerender(slots(IDS.filter((slot) => slot !== id)))),
+    start: () => act(async () => manager.actions.start({ source, coordinates: { x: 10, y } })),
     moveTo: (to: number) => act(async () => manager.actions.move({ to: { x: 10, y: to } })),
-    place: () => (isSortable(source) ? source.sortable.index : null),
     dropIndex: (source.data as TrackReorderData).dropIndex,
-    stop: () => act(async () => manager.actions.stop({ canceled: true })),
+    stop: (canceled = false) => act(async () => manager.actions.stop({ canceled })),
   };
 }
 
+/** A drag of track `id`, pressed at `y`. */
+async function drag(id: string, y: number) {
+  const pressed = await press(id, y);
+  await pressed.start();
+  await waitFor(() => expect(pressed.manager.dragOperation.status.dragging).toBe(true));
+  return pressed;
+}
+
 const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 150)));
+const shown = () => previews[previews.length - 1];
 
 beforeEach(() => {
   scrolled = 0;
   isInPage = true;
+  previews.length = 0;
   // What dnd-kit's drag asks for and jsdom lacks.
   window.matchMedia ??= (() => ({
     matches: false,
@@ -96,37 +111,53 @@ beforeEach(() => {
     disconnect() {}
   } as unknown as typeof IntersectionObserver;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('the place of a track-reorder drag (#615)', () => {
   it('one move past the middle of a taller row takes its place, and back again', async () => {
-    const { moveTo, place, stop } = await drag('a', 50);
+    const { moveTo, stop } = await drag('a', 50);
+    await waitFor(() => expect(shown()).toBe('a>0'));
     await moveTo(280);
-    await waitFor(() => expect(place()).toBe(1));
+    await waitFor(() => expect(shown()).toBe('a>1'));
     await moveTo(520);
-    await waitFor(() => expect(place()).toBe(2));
+    await waitFor(() => expect(shown()).toBe('a>2'));
     await moveTo(60);
-    await waitFor(() => expect(place()).toBe(0));
+    await waitFor(() => expect(shown()).toBe('a>0'));
     await stop();
   });
 
   it('short of the middle it keeps its place', async () => {
-    const { moveTo, place, stop } = await drag('a', 50);
+    const { moveTo, stop } = await drag('a', 50);
     await moveTo(240);
     await settled();
-    expect(place()).toBe(0);
+    // Told once: the frames in which nothing changes set no state.
+    expect(previews).toEqual(['a>0']);
     await stop();
   });
 
   it('a scroll with the pointer held still moves the place', async () => {
-    const { moveTo, place, stop } = await drag('a', 50);
+    const { moveTo, stop } = await drag('a', 50);
     await moveTo(110);
     await settled();
-    expect(place()).toBe(0);
+    expect(shown()).toBe('a>0');
     scrolled = 200;
-    await waitFor(() => expect(place()).toBe(1));
+    await waitFor(() => expect(shown()).toBe('a>1'));
     scrolled = 0;
-    await waitFor(() => expect(place()).toBe(0));
+    await waitFor(() => expect(shown()).toBe('a>0'));
+    await stop();
+  });
+
+  it('rows with no box to measure keep the last place', async () => {
+    const { moveTo, stop } = await drag('a', 50);
+    await moveTo(280);
+    await waitFor(() => expect(shown()).toBe('a>1'));
+    isInPage = false;
+    await moveTo(520);
+    await settled();
+    expect(shown()).toBe('a>1');
     await stop();
   });
 
@@ -138,5 +169,59 @@ describe('the place of a track-reorder drag (#615)', () => {
     isInPage = false;
     expect(dropIndex(10)).toBeNull();
     await stop();
+  });
+
+  it('nothing is shown before dnd-kit has lifted the slot', async () => {
+    const { manager, start, stop } = await press('a', 50);
+    // dnd-kit lifts a slot after the render that follows the start.
+    let draw = () => {};
+    vi.spyOn(manager.renderer, 'rendering', 'get').mockReturnValue(
+      new Promise<void>((resolve) => {
+        draw = resolve;
+      })
+    );
+    await start();
+    await settled();
+    expect(manager.dragOperation.status.dragging).toBe(false);
+    expect(previews).toEqual([]);
+    await act(async () => draw());
+    await waitFor(() => expect(previews).toEqual(['a>0']));
+    await stop();
+  });
+
+  it.each([
+    { how: 'dropped', canceled: false },
+    { how: 'cancelled', canceled: true },
+  ])('$how: no preview comes after the end, which dnd-kit is slow to finish', async (end) => {
+    const { manager, moveTo, stop } = await drag('a', 50);
+    await moveTo(280);
+    await waitFor(() => expect(shown()).toBe('a>1'));
+    let draw = () => {};
+    vi.spyOn(manager.renderer, 'rendering', 'get').mockReturnValue(
+      new Promise<void>((resolve) => {
+        draw = resolve;
+      })
+    );
+    await stop(end.canceled);
+    expect(manager.dragOperation.status.idle).toBe(false);
+    previews.length = 0;
+    scrolled = 300;
+    await settled();
+    expect(previews).toEqual([]);
+    await act(async () => draw());
+    await waitFor(() => expect(previews).toEqual(['a>null']));
+  });
+
+  it('a slot that is removed during its drag ends the preview and asks for no more frames', async () => {
+    const { removeSlot } = await drag('a', 50);
+    await waitFor(() => expect(shown()).toBe('a>0'));
+    removeSlot();
+    expect(shown()).toBe('a>null');
+    const count = previews.length;
+    const asked = vi.spyOn(window, 'requestAnimationFrame');
+    scrolled = 300;
+    await settled();
+    expect(previews).toHaveLength(count);
+    expect(asked).not.toHaveBeenCalled();
   });
 });

@@ -69,14 +69,15 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
   });
 
   /**
-   * Regression guard for a @dnd-kit/react sortable-plugin DOM-corruption bug
-   * (see browser/CLAUDE.md "Track Reordering"): its Feedback and
-   * OptimisticSortingPlugin plugins splice React-owned DOM nodes
-   * (insertAdjacentElement / replaceWith) outside React's reconciler during
-   * a drag. That desyncs React's fiber tree from the true DOM for the
-   * track-controls column — the underlying data (and the canvas track area,
-   * which isn't wrapped by useSortable) keeps reordering correctly, but the
-   * panel's own DOM order gets stuck, so the *name* silently stops following
+   * Regression guard for DOM corruption by dnd-kit: its Feedback plugin (with
+   * a placeholder) and a sortable's OptimisticSortingPlugin splice
+   * React-owned DOM nodes (insertAdjacentElement / replaceWith) outside
+   * React's reconciler during a drag; the reorder handle uses neither (see
+   * packages/react/notes/track-controls-and-reorder.md, "Track Reordering").
+   * They desynced React's fiber tree from the true DOM for the
+   * track-controls column — the underlying data (and the canvas track area)
+   * kept reordering correctly, but the
+   * panel's own DOM order got stuck, so the *name* silently stopped following
    * its track on every later reorder (drag OR button) for the rest of the
    * session. Only a real, ground-truth DOM order check across BOTH the
    * canvas (`data-track-id`) and the panel (name span) — before, after a
@@ -132,10 +133,8 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     await page.waitForTimeout(300);
 
     // Mid-drag, after the track took the next place: the dragged row must
-    // still be visible. OptimisticSortingPlugin's insertAdjacentElement
-    // splice force-dismisses dnd-kit's top-layer popover (eventlessly), and
-    // a dismissed [popover] element is UA-hidden (display: none) — the
-    // dragPopoverHealer run by useTrackReorderHandle must have re-shown it.
+    // still be visible, in dnd-kit's top-layer popover: one that is dismissed
+    // is hidden by the browser (display: none).
     const midDrag = await page.evaluate(() => {
       const el = document.querySelector('[data-dnd-dragging]');
       if (!el) return null;
@@ -152,6 +151,8 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     // The dragged element is the slot, and the slot draws the lifted look
     // itself: a shadow drawn inside it would be clipped by its overflow (#796).
     expect(midDrag?.boxShadow).not.toBe('none');
+    // The preview is drawn; the panels are not moved in the DOM (#615).
+    expect((await readState()).names).toEqual(before.names);
 
     // Slot-snap preview: after crossing the boundary the WAVEFORM column
     // already shows the previewed order (rect-top order of the row wrappers),
@@ -235,138 +236,147 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
   // #796: a slot lifted soon after another track is dropped stays where it
   // is. With the slots' `top` transition still on after the drop, dnd-kit
   // copied it into the lifted slot, which then flew in from ~400 px away.
-  test('a track lifted right after another is dropped stays under the pointer', async ({
-    page,
-  }) => {
-    const grips = page.locator('button[aria-label^="Drag to reorder track "]');
-    // Keep every pointer position out of dnd-kit's auto-scroll bands (the top
-    // and bottom 20% of the viewport).
-    await grips.nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    const boxes: { x: number; y: number; width: number; height: number }[] = [];
-    await expect(async () => {
-      boxes.length = 0;
-      for (const i of [0, 1, 2]) {
-        const box = await grips.nth(i).boundingBox();
-        expect(box).toBeTruthy();
-        boxes.push(box!);
-      }
-    }).toPass({ timeout: 5000 });
-    const center = (box: { x: number; y: number; width: number; height: number }) => ({
-      x: box.x + box.width / 2,
-      y: box.y + box.height / 2,
-    });
-    const [g0, g1, g2] = boxes.map(center);
-    const waveformOrder = () =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('[data-track-row]')]
-          .map((el) => ({
-            id: el.getAttribute('data-track-id'),
-            top: el.getBoundingClientRect().top,
-          }))
-          .sort((a, b) => a.top - b.top)
-          .map((row) => row.id)
-      );
-    const before = await waveformOrder();
-    const liftedId = await grips
-      .nth(2)
-      .evaluate((el) => el.closest('[data-track-controls]')!.getAttribute('data-track-controls')!);
-    const homeTop = await page.evaluate(
-      (id) =>
-        document
-          .querySelector(`[data-track-controls="${id}"]`)!
-          .parentElement!.getBoundingClientRect().top,
-      liftedId
-    );
-
-    // For 200 ms after a drop the layout keeps its `top` transitions on
-    // (`useTrailingActive` in WaveformRoot). How soon after the drop the page
-    // lifts a slot depends on the machine's load (70 to 800 ms), so hold that
-    // window open: its timer runs out after the test.
-    await page.evaluate(() => {
-      const LAYOUT_WINDOW_MS = 200;
-      const w = window as unknown as LiftWindow;
-      w.__heldTimers = 0;
-      const setTimer = window.setTimeout.bind(window) as (...args: unknown[]) => number;
-      window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
-        if (delay !== LAYOUT_WINDOW_MS) return setTimer(handler, delay, ...args);
-        w.__heldTimers += 1;
-        return setTimer(handler, 120_000, ...args);
-      }) as typeof window.setTimeout;
-    });
-
-    // Drag the first track onto the second and drop it.
-    await page.mouse.move(g0.x, g0.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 15; i++) {
-      await page.mouse.move(g0.x, g0.y + ((g1.y - g0.y) * i) / 15);
-      await page.waitForTimeout(60);
-    }
-    await page.mouse.up();
-
-    // dnd-kit ignores a press while it still finishes the drop.
-    await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
-    await expect
-      .poll(() => page.evaluate(() => (window as unknown as LiftWindow).__heldTimers), {
-        message:
-          'no timer was held open: LAYOUT_WINDOW_MS must equal the delay WaveformRoot passes to useTrailingActive',
-      })
-      .toBeGreaterThan(0);
-
-    // Lift the third track, sampling its slot on every frame from before the
-    // press until the test has moved it.
-    await page.evaluate((id) => {
-      const w = window as unknown as LiftWindow;
-      w.__liftSamples = [];
-      w.__sampleLift = true;
-      const frame = () => {
-        const slot = document.querySelector(`[data-track-controls="${id}"]`)?.parentElement;
-        const row = document.querySelector('[data-track-row]');
-        if (slot && row) {
-          w.__liftSamples.push({
-            top: slot.getBoundingClientRect().top,
-            dragging: slot.hasAttribute('data-dnd-dragging'),
-            layoutAnimates: getComputedStyle(row).transitionProperty.includes('top'),
-          });
+  // After a cancel the panels that gave way slide back, so the one that is
+  // lifted then has the transition on.
+  for (const end of ['dropped', 'cancelled'] as const) {
+    test(`a track lifted right after another is ${end} stays under the pointer`, async ({
+      page,
+    }) => {
+      const grips = page.locator('button[aria-label^="Drag to reorder track "]');
+      // Keep every pointer position out of dnd-kit's auto-scroll bands (the top
+      // and bottom 20% of the viewport).
+      await grips.nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const boxes: { x: number; y: number; width: number; height: number }[] = [];
+      await expect(async () => {
+        boxes.length = 0;
+        for (const i of [0, 1, 2]) {
+          const box = await grips.nth(i).boundingBox();
+          expect(box).toBeTruthy();
+          boxes.push(box!);
         }
-        if (w.__sampleLift) requestAnimationFrame(frame);
-      };
-      frame();
-    }, liftedId);
-    await page.mouse.move(g2.x, g2.y);
-    await page.mouse.down();
-    for (let i = 1; i <= 4; i++) {
-      await page.mouse.move(g2.x, g2.y + i * 3);
-      await page.waitForTimeout(30);
-    }
-    // The press lifts the slot once it has moved a few pixels.
-    await expect(
-      page.locator('[data-dnd-dragging]').locator(`[data-track-controls="${liftedId}"]`)
-    ).toHaveCount(1);
-    const samples = await page.evaluate(() => {
-      const w = window as unknown as LiftWindow;
-      w.__sampleLift = false;
-      return w.__liftSamples;
-    });
-    await page.keyboard.press('Escape');
-    await page.mouse.up();
+      }).toPass({ timeout: 5000 });
+      const center = (box: { x: number; y: number; width: number; height: number }) => ({
+        x: box.x + box.width / 2,
+        y: box.y + box.height / 2,
+      });
+      const [g0, g1, g2] = boxes.map(center);
+      const waveformOrder = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('[data-track-row]')]
+            .map((el) => ({
+              id: el.getAttribute('data-track-id'),
+              top: el.getBoundingClientRect().top,
+            }))
+            .sort((a, b) => a.top - b.top)
+            .map((row) => row.id)
+        );
+      const before = await waveformOrder();
+      const liftedId = await grips
+        .nth(2)
+        .evaluate(
+          (el) => el.closest('[data-track-controls]')!.getAttribute('data-track-controls')!
+        );
+      const homeTop = await page.evaluate(
+        (id) =>
+          document
+            .querySelector(`[data-track-controls="${id}"]`)!
+            .parentElement!.getBoundingClientRect().top,
+        liftedId
+      );
 
-    // The first drag moved its track (else no layout window followed it) ...
-    await expect(async () => {
-      const after = await waveformOrder();
-      expect(after.slice(0, 2)).toEqual([before[1], before[0]]);
-    }).toPass({ timeout: 5000 });
-    // ... the layout still animated in the last frame before the lift (else
-    // this would pass for nothing) ...
-    const liftedAt = samples.findIndex((sample) => sample.dragging);
-    expect(liftedAt).toBeGreaterThan(0);
-    expect(samples[liftedAt - 1].layoutAnimates).toBe(true);
-    // ... and the slot never left its place by more than the few pixels it was
-    // moved.
-    const farthest = Math.max(
-      ...samples.slice(liftedAt).map((sample) => Math.abs(sample.top - homeTop))
-    );
-    expect(farthest).toBeLessThan(40);
-  });
+      // For 200 ms after a drop the layout keeps its `top` transitions on
+      // (`useTrailingActive` in WaveformRoot). How soon after the drop the page
+      // lifts a slot depends on the machine's load (70 to 800 ms), so hold that
+      // window open: its timer runs out after the test.
+      await page.evaluate(() => {
+        const LAYOUT_WINDOW_MS = 200;
+        const w = window as unknown as LiftWindow;
+        w.__heldTimers = 0;
+        const setTimer = window.setTimeout.bind(window) as (...args: unknown[]) => number;
+        window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+          if (delay !== LAYOUT_WINDOW_MS) return setTimer(handler, delay, ...args);
+          w.__heldTimers += 1;
+          return setTimer(handler, 120_000, ...args);
+        }) as typeof window.setTimeout;
+      });
+
+      // Drag the first track onto the second and end the drag.
+      await page.mouse.move(g0.x, g0.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 15; i++) {
+        await page.mouse.move(g0.x, g0.y + ((g1.y - g0.y) * i) / 15);
+        await page.waitForTimeout(60);
+      }
+      if (end === 'cancelled') await page.keyboard.press('Escape');
+      await page.mouse.up();
+
+      // dnd-kit ignores a press while it still finishes the drop.
+      await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as LiftWindow).__heldTimers), {
+          message:
+            'no timer was held open: LAYOUT_WINDOW_MS must equal the delay WaveformRoot passes to useTrailingActive',
+        })
+        .toBeGreaterThan(0);
+
+      // Lift the third track, sampling its slot on every frame from before the
+      // press until the test has moved it.
+      await page.evaluate((id) => {
+        const w = window as unknown as LiftWindow;
+        w.__liftSamples = [];
+        w.__sampleLift = true;
+        const frame = () => {
+          const slot = document.querySelector(`[data-track-controls="${id}"]`)?.parentElement;
+          const row = document.querySelector('[data-track-row]');
+          if (slot && row) {
+            w.__liftSamples.push({
+              top: slot.getBoundingClientRect().top,
+              dragging: slot.hasAttribute('data-dnd-dragging'),
+              layoutAnimates: getComputedStyle(row).transitionProperty.includes('top'),
+            });
+          }
+          if (w.__sampleLift) requestAnimationFrame(frame);
+        };
+        frame();
+      }, liftedId);
+      await page.mouse.move(g2.x, g2.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 4; i++) {
+        await page.mouse.move(g2.x, g2.y + i * 3);
+        await page.waitForTimeout(30);
+      }
+      // The press lifts the slot once it has moved a few pixels.
+      await expect(
+        page.locator('[data-dnd-dragging]').locator(`[data-track-controls="${liftedId}"]`)
+      ).toHaveCount(1);
+      const samples = await page.evaluate(() => {
+        const w = window as unknown as LiftWindow;
+        w.__sampleLift = false;
+        return w.__liftSamples;
+      });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+
+      // The first drag ended as meant ...
+      await expect(async () => {
+        const after = await waveformOrder();
+        expect(after.slice(0, 2)).toEqual(
+          end === 'dropped' ? [before[1], before[0]] : [before[0], before[1]]
+        );
+      }).toPass({ timeout: 5000 });
+      // ... the layout still animated in the last frame before the lift (else
+      // this would pass for nothing) ...
+      const liftedAt = samples.findIndex((sample) => sample.dragging);
+      expect(liftedAt).toBeGreaterThan(0);
+      expect(samples[liftedAt - 1].layoutAnimates).toBe(true);
+      // ... and the slot never left its place by more than the few pixels it was
+      // moved.
+      const farthest = Math.max(
+        ...samples.slice(liftedAt).map((sample) => Math.abs(sample.top - homeTop))
+      );
+      expect(farthest).toBeLessThan(40);
+    });
+  }
 
   // #615: the place is the one core's rule gives for the rows as they are, in
   // both editors (dawcore-track-reorder-preview.spec.ts). dnd-kit's collisions
@@ -384,6 +394,29 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
       await expect
         .poll(async () => (await rowsByTop(page)).map((row) => row.id).indexOf(ids[0]))
         .toBe(to);
+    });
+  }
+
+  // The pointer is counted in pixels of the page, and the rows' heights in the
+  // editor's own.
+  for (const css of ['zoom: 0.5', 'zoom: 1.5', 'transform: scale(0.5)']) {
+    test(`under \`${css}\` around the editor, a track drops two rows down`, async ({ page }) => {
+      // Two rows at 1.5 from the middle would end where dnd-kit scrolls the page.
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      const drawnBefore = (await rowsByTop(page))[0].height;
+      await page.evaluate((style) => {
+        const root = document.querySelector('[data-track-row]')!.closest('main')!;
+        root.style.cssText += style;
+      }, css);
+      const { ids, grip, rowHeight } = await grabFirstTrack(page);
+      expect(rowHeight / drawnBefore).toBeCloseTo(parseFloat(/[\d.]+/.exec(css)![0]), 1);
+      await page.mouse.move(grip.x, grip.y + rowHeight * 2.05, { steps: 6 });
+      const preview = [ids[1], ids[2], ids[0]];
+      const shown = async () => (await rowsByTop(page)).slice(0, 3).map((row) => row.id);
+      await expect.poll(shown).toEqual(preview);
+      await page.mouse.up();
+      await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+      expect(await shown()).toEqual(preview);
     });
   }
 

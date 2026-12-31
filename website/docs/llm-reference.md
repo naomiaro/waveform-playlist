@@ -1046,7 +1046,7 @@ interface MixerContextValue {
 ### useTrackReorderPreview()
 
 ```typescript
-/** The live track-reorder drag (#768). Changes on every drag-over. */
+/** The live track-reorder drag (#768). Changes with each new drop place. */
 interface TrackReorderPreviewContextValue {
   /** Non-null while a track-reorder drag is live: the dragged track and the
    *  index it would drop at. Both playlist columns derive their display
@@ -1616,7 +1616,7 @@ Removed (#812) from `@dawcore/react/tone`: `useAudioTracks`, `useDynamicTracks`,
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `trackDropIndex`, `trackDragAnchorOffset`, `applyTrackOrderPreview`, `computeTrackLayout`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@dawcore/react` (the main entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `drawnScaleY`, `trackDropIndex`, `trackDragAnchorOffset`, `applyTrackOrderPreview`, `computeTrackLayout`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@dawcore/react` (the main entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -2002,7 +2002,12 @@ function isClickRange(range: StoredSelection): boolean;
 const DRAG_THRESHOLD = 3;
 /** True when a press that has moved `delta` CSS pixels, either way, is a drag. */
 function isPastDragThreshold(delta: number): boolean;
-/** The geometry of a track reorder drag. Both editors use it. */
+/** Pixels of the viewport in a CSS pixel of the element, up and down (a `zoom` or a scale on it
+ *  or around it); 1 for an element with no box. */
+function drawnScaleY(element: Element): number;
+
+/** The geometry of a track reorder drag. Both editors use it, but for `trackDragAnchorOffset`,
+ *  which is `<daw-editor>`'s: its grip may be outside the row. */
 /** The index a drop gives: the place of the furthest row whose middle the anchor has
  *  reached. `heights` and `fromIndex` are in the order before the drag; `anchorY` is from
  *  the top of the first row. */

@@ -279,48 +279,6 @@ describe('ClipInteractionProvider', () => {
   });
 });
 
-describe('ClipInteractionProvider: the track-reorder preview', () => {
-  it("publishes the sortable's index on each drag-over and clears it at the end", () => {
-    // Until #796 the provider also ignored drag-overs outside a drag: one came
-    // after the dragend of a canceled drag. It came from the slot remount
-    // that dragend ran, which is gone.
-    const previews: unknown[] = [];
-    const setTrackDragPreview = vi.fn((update: unknown) => {
-      previews.push(typeof update === 'function' ? (update as (p: null) => unknown)(null) : update);
-    });
-    contextValue = {
-      samplesPerPixel: 1000,
-      sampleRate: SAMPLE_RATE,
-      tracks: makeTracks(),
-    };
-    editorControls.setTrackDragPreview.mockImplementation(setTrackDragPreview);
-    render(
-      <ClipInteractionProvider>
-        <div />
-      </ClipInteractionProvider>
-    );
-    const event = (index: number, canceled = false) => ({
-      canceled,
-      operation: {
-        source: {
-          data: { kind: 'track-reorder', trackId: 't1' },
-          sortable: { index, initialIndex: 0 },
-        },
-      },
-    });
-    const over = dndProps.onDragOver as (e: unknown) => void;
-    const start = dndProps.onDragStart as (e: unknown) => void;
-    const end = dndProps.onDragEnd as (e: unknown) => void;
-
-    start(event(0));
-    over(event(1));
-    expect(previews).toEqual([{ trackId: 't1', toIndex: 1 }]);
-
-    end(event(1, true));
-    expect(previews).toEqual([{ trackId: 't1', toIndex: 1 }, null]);
-  });
-});
-
 describe('useKeyboardShortcuts', () => {
   const keydownRegistrations = (spy: { mock: { calls: unknown[][] } }) =>
     spy.mock.calls.filter(([type]) => type === 'keydown').length;

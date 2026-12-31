@@ -62,22 +62,21 @@ export function warnOnce(element: Element, message: string): void {
  * One-time canonical warning for a control whose transport target is missing.
  * Every no-target site uses this single sentence so the message-keyed
  * {@link warnOnce} dedup collapses pointerdown-time and click-time warns into
- * one warning total. An optional suffix appends extra element-specific
- * context after the canonical text (still one message key per suffix).
+ * one warning total.
  */
-export function warnNoTargetOnce(element: Element, suffix?: string): void {
+export function warnNoTargetOnce(element: Element): void {
   warnOnce(
     element,
     `[dawcore] <${element.tagName.toLowerCase()}> has no target. Check ` +
-      '<daw-transport for="..."> references a valid element id.' +
-      (suffix ?? '')
+      '<daw-transport for="..."> references a valid element id. ' +
+      'An element that comes later is found.'
   );
 }
 
 /**
  * One-time console warning explaining why a control is disabled.
- * Delegates to {@link warnOnce} — an element that already triggered a
- * missing-target warn will not warn again here.
+ * Its own message for {@link warnOnce}: an element that said its target is
+ * missing still says this about one that comes later.
  */
 export function warnUnsupportedOnce(element: Element, methods: readonly string[]): void {
   warnOnce(

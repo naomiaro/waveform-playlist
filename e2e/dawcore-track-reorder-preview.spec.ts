@@ -163,6 +163,23 @@ test.describe('dawcore: the preview of a track reorder (#615)', { tag: '@webcomp
     });
   }
 
+  // Pointers and boxes are counted in pixels of the page, a shift in the editor's own.
+  for (const css of ['zoom: 0.5', 'zoom: 1.5', 'transform: scale(0.5)']) {
+    test(`under \`${css}\` the rows are where the drop puts them too`, async ({ page }) => {
+      const scale = parseFloat(/[\d.]+/.exec(css)![0]);
+      await page.setViewportSize({ width: 1200, height: 1600 });
+      await page.evaluate((style) => {
+        document.querySelector('daw-editor')!.parentElement!.style.cssText += `;${style}`;
+      }, css);
+      const at = await press(page, 'Kick');
+      const before = await places(page);
+      expect(before.HiHat.lane - before.Claps.lane).toBeCloseTo(300 * scale, 1);
+      await page.mouse.move(at.x, at.y + 300 * scale, { steps: 8 });
+      expect((await places(page)).Kick.row).toBeCloseTo(before.Kick.row + 300 * scale, 1);
+      await expectDropWherePreviewed(page, 'Kick', ['Claps', 'Kick', 'HiHat', 'Bass', 'Synth']);
+    });
+  }
+
   test('a row that gets another height during the drag: the preview is laid out again', async ({
     page,
   }) => {
