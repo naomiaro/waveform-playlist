@@ -1616,7 +1616,7 @@ Removed (#812) from `@dawcore/react/tone`: `useAudioTracks`, `useDynamicTracks`,
 
 ## Annotation Store
 
-_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@dawcore/react` (the main entry)_
+_`createAnnotationStore`, `updateAnnotationsIfValid`, the list-rule functions, `updateAnnotationBoundaries`, `moveAnnotationEdge`, the edge-drag functions, `applyAnnotationBounds`, `createAnnotationLookup`, `resumesAnnotationPlay`, `annotationPlayEnd`, `isSelectionPlay`, `storedSelection`, `newSelectionPlayEnd`, `selectionOrCursorPlay`, `createPlayback`, `playTransition`, `shownPhase`, `isPlayingOrStarting`, `isClickRange`, `DRAG_THRESHOLD`, `isPastDragThreshold`, `trackDropIndex`, `trackDragAnchorOffset`, `applyTrackOrderPreview`, `computeTrackLayout`, `TOUCH_HOLD_DELAY`, `TOUCH_HOLD_TOLERANCE`, `TOUCH_HOLD_ACTION`, `leavesTouchHold`, `movesHeldItem`, `timelinePointerPosition`, `isMainButtonPress`, `isContextMenuClick` and the types from `@waveform-playlist/core`; the two hooks from `@dawcore/react` (the main entry)_
 
 Both providers take the store as their `annotationStore` prop (#867). It is the one owner of the annotations: the provider, the boxes, the list, the keyboard shortcuts and the app read it, and every change is a call to `set` or `update`.
 
@@ -2002,6 +2002,28 @@ function isClickRange(range: StoredSelection): boolean;
 const DRAG_THRESHOLD = 3;
 /** True when a press that has moved `delta` CSS pixels, either way, is a drag. */
 function isPastDragThreshold(delta: number): boolean;
+/** The geometry of a track reorder drag. Both editors use it. */
+/** The index a drop gives: the place of the furthest row whose middle the anchor has
+ *  reached. `heights` and `fromIndex` are in the order before the drag; `anchorY` is from
+ *  the top of the first row. */
+function trackDropIndex(heights: readonly number[], fromIndex: number, anchorY: number): number;
+/** How far the anchor is from the pointer: 0 for a press in the dragged row, else the way
+ *  to the row's centre. */
+function trackDragAnchorOffset(pressY: number, rowTop: number, rowHeight: number): number;
+/** The tracks with the previewed one at `toIndex`; the same array when nothing moves. */
+function applyTrackOrderPreview<T extends { readonly id: string }>(
+  tracks: readonly T[],
+  preview: { readonly trackId: TrackId; readonly toIndex: number } | null
+): readonly T[];
+interface TrackLayout {
+  topById: Map<string, number>;
+  totalHeight: number;
+}
+/** The rows one below the other in the given order. */
+function computeTrackLayout(
+  orderedIds: readonly TrackId[],
+  heightById: ReadonlyMap<string, number>
+): TrackLayout;
 /** Touch-optimized drags (`touchOptimized`, `<daw-editor touch-optimized>`): how long a
  *  finger holds a clip header, a trim handle, an annotation's edge or a grip before it
  *  drags it (ms), and how far it may move meanwhile (CSS px). */

@@ -42,6 +42,7 @@ const Slot: React.FC = () => {
     elementRef,
     setDragSource: (value: boolean) => void dragSource.push(value),
     handleCount: { current: 0 },
+    measureRows: () => null,
   }).current;
   return (
     <div ref={elementRef} data-slot="">
@@ -81,6 +82,18 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
     expect(manager.registry.plugins.get(SortableKeyboardPlugin)).toBeDefined();
   });
 
+  it("no collision of dnd-kit's picks the place: the handle does (#615)", () => {
+    const manager = mountSortable();
+    const droppable = manager.registry.droppables.get('track-reorder-t1')!;
+    // The pointer is in the slot's box, where the default detector finds one.
+    droppable.shape = {
+      containsPoint: () => true,
+      center: { x: 0, y: 40 },
+    } as unknown as typeof droppable.shape;
+    const { dragOperation } = manager;
+    expect(droppable.collisionDetector({ droppable, dragOperation })).toBeNull();
+  });
+
   it("the item that is dragged is the slot's element, and the grip is its handle", async () => {
     const manager = mountSortable();
     const source = manager.registry.draggables.get('track-reorder-t1')!;
@@ -89,7 +102,7 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
       expect(source.element).toBe(document.querySelector('[data-slot]'));
       expect(source.handle).toBe(document.querySelector('button'));
     });
-    expect(source.data).toEqual({ kind: 'track-reorder', trackId: 't1' });
+    expect(source.data).toMatchObject({ kind: 'track-reorder', trackId: 't1' });
   });
 
   it('one handle under StrictMode is still one handle: no warning', () => {

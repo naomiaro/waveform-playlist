@@ -11,15 +11,13 @@ import {
   useEditorControls,
   useAnnotationEdgeEnd,
 } from '../contexts/providerContexts';
-import {
-  applyTrackOrderPreview,
-  computeTrackLayout,
-  trackIdAtOffset,
-} from '../utils/trackOrderPreview';
+import { trackIdAtOffset } from '../utils/trackOrderPreview';
 import { useTrailingActive } from '../hooks/useTrailingActive';
 import { useRecordingLayout } from '../hooks/useRecordingLayout';
 import { useTrimPreviewExtent } from '../hooks/useTrimPreviewView';
 import {
+  applyTrackOrderPreview,
+  computeTrackLayout,
   DEFAULT_EDITOR_LABEL,
   trackKind,
   trackSpectrogramConfig,

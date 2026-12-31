@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 /**
  * The name of the track whose control panel a button is in: the element that
@@ -17,6 +17,27 @@ interface LiftWindow {
   __heldTimers: number;
   __liftSamples: { top: number; dragging: boolean; layoutAnimates: boolean }[];
   __sampleLift: boolean;
+}
+
+/** The waveform rows from the top down. */
+const rowsByTop = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-track-row]')]
+      .map((el) => ({ id: el.getAttribute('data-track-id'), box: el.getBoundingClientRect() }))
+      .sort((a, b) => a.box.top - b.box.top)
+      .map(({ id, box }) => ({ id, height: box.height }))
+  );
+
+/** Presses the first track's grip, in the middle of the viewport (no auto-scroll there). */
+async function grabFirstTrack(page: Page) {
+  const button = page.locator('button[aria-label^="Drag to reorder track "]').first();
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const rows = await rowsByTop(page);
+  const box = (await button.boundingBox())!;
+  const grip = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  return { ids: rows.map((row) => row.id), grip, rowHeight: rows[0].height };
 }
 
 test.describe('Track Reordering', { tag: '@react' }, () => {
@@ -95,12 +116,9 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     const box0 = g0 as { x: number; y: number; width: number; height: number };
     const box1 = g1 as { x: number; y: number; width: number; height: number };
 
-    // Slow, granular real-mouse drag to grip 1's exact vertical center (the
-    // calibrated one-slot distance). @dnd-kit/react's collision detector
-    // samples position on animation frames — a couple of coarse
-    // page.mouse.move(..., {steps}) calls fired back-to-back can outrun that
-    // sampling and never register a collision; many discrete moves with a
-    // short wait after each reliably crosses the boundary.
+    // A slow real-mouse drag to grip 1's vertical center: the grip is in the
+    // middle of its row, and a row gives its place when the pointer reaches
+    // its middle (#615).
     const startY = box0.y + box0.height / 2;
     const endY = box1.y + box1.height / 2;
     await page.mouse.move(box0.x + box0.width / 2, startY);
@@ -113,7 +131,7 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     }
     await page.waitForTimeout(300);
 
-    // Mid-drag, after crossing the collision boundary: the dragged row must
+    // Mid-drag, after the track took the next place: the dragged row must
     // still be visible. OptimisticSortingPlugin's insertAdjacentElement
     // splice force-dismisses dnd-kit's top-layer popover (eventlessly), and
     // a dismissed [popover] element is UA-hidden (display: none) — the
@@ -348,6 +366,44 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
       ...samples.slice(liftedAt).map((sample) => Math.abs(sample.top - homeTop))
     );
     expect(farthest).toBeLessThan(40);
+  });
+
+  // #615: the place is the one core's rule gives for the rows as they are, in
+  // both editors (dawcore-track-reorder-preview.spec.ts). dnd-kit's collisions
+  // missed a drag made of one move, and looked at the slots again only when the
+  // pointer moved.
+  for (const { rows, to } of [
+    { rows: 1.2, to: 1 },
+    { rows: 2.4, to: 2 },
+  ]) {
+    test(`a drag of one move, ${rows} rows down, drops the track ${to} down`, async ({ page }) => {
+      const { ids, grip, rowHeight } = await grabFirstTrack(page);
+      await page.mouse.move(grip.x, grip.y + rowHeight * rows);
+      await expect(page.locator('[data-dnd-dragging]')).toHaveCount(1);
+      await page.mouse.up();
+      await expect
+        .poll(async () => (await rowsByTop(page)).map((row) => row.id).indexOf(ids[0]))
+        .toBe(to);
+    });
+  }
+
+  test('a scroll with the pointer held still moves the place, and the panel stays under it', async ({
+    page,
+  }) => {
+    const { ids, grip, rowHeight } = await grabFirstTrack(page);
+    await page.mouse.move(grip.x, grip.y + 10);
+    const slot = page.locator('[data-dnd-dragging]');
+    await expect(slot).toHaveCount(1);
+    const before = (await slot.boundingBox())!;
+    await page.mouse.wheel(0, Math.round(rowHeight * 1.2));
+    const preview = [ids[1], ids[0], ids[2]];
+    await expect
+      .poll(async () => (await rowsByTop(page)).slice(0, 3).map((row) => row.id))
+      .toEqual(preview);
+    expect(Math.abs((await slot.boundingBox())!.y - before.y)).toBeLessThan(2);
+    await page.mouse.up();
+    await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+    expect((await rowsByTop(page)).slice(0, 3).map((row) => row.id)).toEqual(preview);
   });
 
   test('Escape mid-drag reverts the preview in both columns', async ({ page }) => {

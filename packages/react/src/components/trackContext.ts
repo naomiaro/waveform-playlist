@@ -154,6 +154,19 @@ export interface TrackSlotWiring {
   setDragSource: (isDragSource: boolean) => void;
   /** How many reorder handles are mounted in the slot (one is right). */
   handleCount: { current: number };
+  /**
+   * The rows of the column without a drag's preview, as they are when it is
+   * called; null when the column is not in the page.
+   */
+  measureRows: () => ReorderRows | null;
+}
+
+/** Internal: the rows a reorder drag picks its place among. */
+export interface ReorderRows {
+  /** The first row's top (viewport y). */
+  readonly top: number;
+  readonly ids: readonly TrackId[];
+  readonly heights: readonly number[];
 }
 
 export const TrackSlotWiringContext = createContext<TrackSlotWiring | null>(null);

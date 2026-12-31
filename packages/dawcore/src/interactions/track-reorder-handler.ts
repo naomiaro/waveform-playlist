@@ -8,7 +8,14 @@
  * The target follows the pointer's MOVEMENT (#484): a grip may be anywhere
  * on the page, so the dragged row's anchor (the press point when it lies in
  * the row, else the row's centre) moves by the pointer's dy and is compared
- * with the other rows' midpoints.
+ * with the other rows' midpoints (core's `trackDropIndex`, the React editor's
+ * rule too).
+ *
+ * The preview is the layout of the new order (core's `computeTrackLayout`), so
+ * every row and lane is drawn where the drop puts it, whatever their heights.
+ * It is worked out from the page as it is on each move and each frame of the
+ * drag: a scroll or a row that changes its height leaves the dragged row under
+ * the pointer and the target on the row that is there (#615).
  *
  * The rows are the editor's `.controls-row` wrappers (`data-track-id`), so a
  * custom row takes part like a strip row; the transforms go on the wrapper.
@@ -16,7 +23,13 @@
 
 import type { TrackId } from '@waveform-playlist/core';
 import type { DraggedTrack } from './drag-watch';
-import { isPastDragThreshold } from '@waveform-playlist/core';
+import {
+  applyTrackOrderPreview,
+  computeTrackLayout,
+  isPastDragThreshold,
+  trackDragAnchorOffset,
+  trackDropIndex,
+} from '@waveform-playlist/core';
 import { listenForPress } from './press-listeners';
 import { TouchHold, waitsForHold } from './touch-hold';
 
@@ -43,20 +56,46 @@ interface GripPress {
   readonly hold: TouchHold | null;
 }
 
-interface RowInfo {
-  el: HTMLElement;
-  top: number;
-  height: number;
-  trackId: TrackId;
+/** A track in the drag: its row and its lane of the timeline (null: not found). */
+interface DragRow {
+  readonly id: TrackId;
+  readonly row: HTMLElement;
+  readonly lane: HTMLElement | null;
+}
+
+/** The rows as they are without the drag's shifts. */
+interface RowsLayout {
+  /** The first row's top (viewport y). */
+  readonly top: number;
+  readonly heights: readonly number[];
+}
+
+const SLIDE = 'transform 150ms ease';
+
+/** Draws a row or lane `y` px from its place. Written only when it differs: this runs on every frame. */
+function shift(el: HTMLElement, y: number): void {
+  setStyle(el, 'transform', y === 0 ? '' : 'translateY(' + y + 'px)');
+}
+
+function setStyle(
+  el: HTMLElement,
+  name: 'transform' | 'transition' | 'zIndex' | 'position',
+  value: string
+): void {
+  if (el.style[name] !== value) el.style[name] = value;
 }
 
 export class TrackReorderHandler {
   private _host: TrackReorderHost;
   private _trackId: TrackId | null = null;
-  /** The point of the dragged row that moves with the pointer (viewport y at the press). */
-  private _anchorY = 0;
-  private _rows: RowInfo[] = [];
-  private _lanes: (RowInfo | null)[] = []; // aligned with _rows indices; null = lane not found
+  /** The pointer's viewport y at its last move. */
+  private _pointerY = 0;
+  /** From the pointer to the dragged row's top, and to the point that picks the target. */
+  private _rowOffset = 0;
+  private _anchorOffset = 0;
+  private _isAnimated = false;
+  private _frame: number | null = null;
+  private _rows: readonly DragRow[] = [];
   private _fromIndex = 0;
   private _targetIndex = 0;
 
@@ -130,75 +169,118 @@ export class TrackReorderHandler {
   private _startDrag(): void {
     const press = this._press;
     if (!press) return;
-    if (this._measure(press)) this._host._onTrackDragStart(press.trackId, press.path);
-    else this._endPress();
+    if (!this._measure(press)) {
+      this._endPress();
+      return;
+    }
+    this._pointerY = press.startY;
+    this._frame = requestAnimationFrame(this._onFrame);
+    this._host._onTrackDragStart(press.trackId, press.path);
   }
 
-  /** The rows and lanes as they are when the drag starts. False: nothing to drag. */
+  /** The rows and lanes of the drag, and where its row was pressed. False: nothing to drag. */
   private _measure({ trackId, startY }: GripPress): boolean {
     const column = this._host.shadowRoot?.querySelector('.controls-column');
     if (!column) return false;
+    const timeline = this._host.shadowRoot?.querySelector('.timeline');
+    const lanes = timeline ? ([...timeline.querySelectorAll('.track-row')] as HTMLElement[]) : [];
     // The editor's `.controls-row` wrappers: a strip row and a custom row
     // (a track's `slot="controls"` content) are the same thing to a drag.
-    const rows = [...column.querySelectorAll('.controls-row')] as HTMLElement[];
-    this._rows = rows.map((el) => {
-      const rect = el.getBoundingClientRect();
-      return {
-        el,
-        top: rect.top,
-        height: rect.height,
-        trackId: el.dataset.trackId ?? '',
-      };
+    const rows = ([...column.querySelectorAll('.controls-row')] as HTMLElement[]).map((row) => {
+      const id = row.dataset.trackId ?? '';
+      const lane = lanes.find((l) => l.getAttribute('data-track-id') === id) ?? null;
+      return { id, row, lane };
     });
-    this._fromIndex = this._rows.findIndex((r) => r.trackId === trackId);
+    const from = rows.findIndex((r) => r.id === trackId);
+    if (from === -1) return false;
+    const rect = rows[from].row.getBoundingClientRect();
     // A row with no box (an editor with no layout: display: none, a closed
     // <details>) measures every row at zero, and one pixel of movement would
     // send the track to an end: refused (#484).
-    if (this._fromIndex === -1 || !(this._rows[this._fromIndex].height > 0)) {
-      this._rows = [];
-      return false;
-    }
+    if (!(rect.height > 0)) return false;
+    this._rows = rows;
     this._trackId = trackId;
-    this._targetIndex = this._fromIndex;
-    const dragged = this._rows[this._fromIndex];
-    const inRow = startY >= dragged.top && startY <= dragged.top + dragged.height;
-    this._anchorY = inRow ? startY : dragged.top + dragged.height / 2;
-
-    // Waveform-lane parity (drag-preview spec): snapshot the shadow timeline's
-    // .track-row lanes by trackId. Transform-only mirroring: the lanes' DOM
-    // order does not change during the drag; the release is one reorderTrack.
-    const timeline = this._host.shadowRoot?.querySelector('.timeline');
-    const laneEls = timeline ? ([...timeline.querySelectorAll('.track-row')] as HTMLElement[]) : [];
-    this._lanes = this._rows.map((r) => {
-      const el = laneEls.find((l) => l.getAttribute('data-track-id') === r.trackId) ?? null;
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      return { el, top: rect.top, height: rect.height, trackId: r.trackId };
-    });
-
-    const draggedLane = this._lanes[this._fromIndex];
-    if (draggedLane) {
-      draggedLane.el.setAttribute('data-track-drag-source', '');
-      draggedLane.el.style.zIndex = '10';
-      draggedLane.el.style.position = 'relative';
-    }
-    if (!TrackReorderHandler._reducedMotion()) {
-      // Displaced rows and ALL lanes animate; the dragged CONTROLS row does not
-      // (it pixel-follows the pointer, a transition would make it lag).
-      for (let i = 0; i < this._rows.length; i++) {
-        if (i !== this._fromIndex) this._rows[i].el.style.transition = 'transform 150ms ease';
-        const lane = this._lanes[i];
-        if (lane) lane.el.style.transition = 'transform 150ms ease';
-      }
-    }
-
+    this._fromIndex = from;
+    this._targetIndex = from;
+    this._rowOffset = rect.top - startY;
+    this._anchorOffset = trackDragAnchorOffset(startY, rect.top, rect.height);
+    this._isAnimated = !TrackReorderHandler._reducedMotion();
+    rows[from].lane?.setAttribute('data-track-drag-source', '');
     return true;
   }
+
+  /**
+   * The rows without the drag's shifts: they are the last children of the
+   * column, whose box no shift changes and which scrolls with them. Null while
+   * they have no box.
+   */
+  private _layout(): RowsLayout | null {
+    const heights = this._rows.map(({ row }) => row.getBoundingClientRect().height);
+    const column = this._rows[this._fromIndex]?.row.parentElement;
+    if (!column || !(heights[this._fromIndex] > 0)) return null;
+    const total = heights.reduce((sum, height) => sum + height, 0);
+    return { top: column.getBoundingClientRect().bottom - total, heights };
+  }
+
+  /** Picks the target and draws the preview for the pointer's place and the rows as they are now. */
+  private _update(): void {
+    const layout = this._layout();
+    if (this._trackId === null || !layout) return;
+    const { top, heights } = layout;
+    const trackId = this._trackId;
+    this._targetIndex = trackDropIndex(
+      heights,
+      this._fromIndex,
+      this._pointerY + this._anchorOffset - top
+    );
+
+    const heightById = new Map(this._rows.map(({ id }, i) => [id, heights[i]]));
+    const topsOf = (rows: readonly DragRow[]) =>
+      computeTrackLayout(
+        rows.map(({ id }) => id),
+        heightById
+      ).topById;
+    const home = topsOf(this._rows);
+    const shown = topsOf(
+      applyTrackOrderPreview(this._rows, { trackId, toIndex: this._targetIndex })
+    );
+    const slide = this._isAnimated ? SLIDE : '';
+    for (const { id, row, lane } of this._rows) {
+      const homeTop = home.get(id) ?? 0;
+      const toPlace = (shown.get(id) ?? 0) - homeTop;
+      const isDragged = id === trackId;
+      // The dragged row follows the pointer, and does not animate (it would
+      // lag); its lane goes to its place, as the others do.
+      shift(row, isDragged ? this._pointerY + this._rowOffset - (top + homeTop) : toPlace);
+      if (!isDragged) setStyle(row, 'transition', slide);
+      if (lane) {
+        shift(lane, toPlace);
+        setStyle(lane, 'transition', slide);
+      }
+      if (isDragged) {
+        for (const el of lane ? [row, lane] : [row]) {
+          setStyle(el, 'zIndex', '10');
+          setStyle(el, 'position', 'relative');
+        }
+      }
+    }
+  }
+
+  /**
+   * One update per frame while a track is dragged: a scroll, of the editor or
+   * of anything around it, and a row that changes its height move the rows
+   * with no pointer event. A scroll event does not leave the shadow tree it
+   * happens in, so there is no one place to listen for it.
+   */
+  private _onFrame = (): void => {
+    this._frame = requestAnimationFrame(this._onFrame);
+    this._update();
+  };
 
   /** The dragged track and the order of the rows when its drag started (#848), or null. */
   get draggedTrack(): DraggedTrack | null {
     if (this._trackId === null) return null;
-    return { trackId: this._trackId, order: this._rows.map((r) => r.trackId) };
+    return { trackId: this._trackId, order: this._rows.map((r) => r.id) };
   }
 
   /** True while a track is dragged: not for a press that has not moved or held far enough. */
@@ -229,64 +311,14 @@ export class TrackReorderHandler {
     const dy = e.clientY - press.startY;
     if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
     if (!this.isActive) return;
-    const dragged = this._rows[this._fromIndex];
-    dragged.el.style.transform = 'translateY(' + dy + 'px)';
-    dragged.el.style.zIndex = '10';
-    dragged.el.style.position = 'relative';
-
-    // Target slot: the anchor, moved by dy, crossing another row's midpoint claims its slot.
-    const y = this._anchorY + dy;
-    let target = this._fromIndex;
-    for (let i = 0; i < this._rows.length; i++) {
-      if (i === this._fromIndex) continue;
-      const mid = this._rows[i].top + this._rows[i].height / 2;
-      if (i < this._fromIndex && y < mid) {
-        target = i;
-        break;
-      }
-      if (i > this._fromIndex && y > mid) {
-        target = i;
-      }
-    }
-    this._targetIndex = target;
-
-    // Shift displaced rows out of the way.
-    for (let i = 0; i < this._rows.length; i++) {
-      if (i === this._fromIndex) continue;
-      const row = this._rows[i];
-      let shift = 0;
-      if (i > this._fromIndex && i <= target) shift = -dragged.height;
-      else if (i < this._fromIndex && i >= target) shift = dragged.height;
-      row.el.style.transform = shift === 0 ? '' : 'translateY(' + shift + 'px)';
-    }
-
-    // Mirror the preview onto the waveform lanes.
-    const draggedLaneInfo = this._lanes[this._fromIndex];
-    for (let i = 0; i < this._lanes.length; i++) {
-      const lane = this._lanes[i];
-      if (!lane || !draggedLaneInfo) continue;
-      if (i === this._fromIndex) {
-        // Slot-snap the dragged lane to the target slot (not pixel-follow).
-        let offset = 0;
-        const targetLane = this._lanes[target];
-        if (targetLane && target > this._fromIndex) {
-          offset =
-            targetLane.top + targetLane.height - (draggedLaneInfo.top + draggedLaneInfo.height);
-        } else if (targetLane && target < this._fromIndex) {
-          offset = targetLane.top - draggedLaneInfo.top;
-        }
-        lane.el.style.transform = offset === 0 ? '' : 'translateY(' + offset + 'px)';
-        continue;
-      }
-      let laneShift = 0;
-      if (i > this._fromIndex && i <= target) laneShift = -draggedLaneInfo.height;
-      else if (i < this._fromIndex && i >= target) laneShift = draggedLaneInfo.height;
-      lane.el.style.transform = laneShift === 0 ? '' : 'translateY(' + laneShift + 'px)';
-    }
+    this._pointerY = e.clientY;
+    this._update();
   };
 
   private _onPointerUp = (e: PointerEvent): void => {
     if (e.pointerId !== this._press?.pointerId) return;
+    // A scroll since the last frame.
+    this._update();
     const trackId = this._trackId;
     const target = this._targetIndex;
     const from = this._fromIndex;
@@ -303,21 +335,17 @@ export class TrackReorderHandler {
 
   private _cleanup(): void {
     this._endPress();
-    for (const row of this._rows) {
-      row.el.style.transform = '';
-      row.el.style.zIndex = '';
-      row.el.style.position = '';
-      row.el.style.transition = '';
+    if (this._frame !== null) cancelAnimationFrame(this._frame);
+    this._frame = null;
+    for (const { row, lane } of this._rows) {
+      for (const el of lane ? [row, lane] : [row]) {
+        shift(el, 0);
+        setStyle(el, 'transition', '');
+        setStyle(el, 'zIndex', '');
+        setStyle(el, 'position', '');
+      }
+      lane?.removeAttribute('data-track-drag-source');
     }
-    for (const lane of this._lanes) {
-      if (!lane) continue;
-      lane.el.style.transform = '';
-      lane.el.style.transition = '';
-      lane.el.style.zIndex = '';
-      lane.el.style.position = '';
-      lane.el.removeAttribute('data-track-drag-source');
-    }
-    this._lanes = [];
     this._trackId = null;
     this._rows = [];
   }

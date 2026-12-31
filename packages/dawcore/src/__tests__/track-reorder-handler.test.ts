@@ -1,41 +1,57 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TrackReorderHandler, type TrackReorderHost } from '../interactions/track-reorder-handler';
 import { DRAG_THRESHOLD } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
-function makeRow(trackId: string, top: number, height: number): HTMLElement {
-  const el = document.createElement('div');
-  el.className = 'controls-row';
-  el.dataset.trackId = trackId;
-  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+/** How far the mocked page has been scrolled. */
+let scrolled = 0;
+/** The height of the annotation lanes' spacers above the rows. */
+let spacers = 0;
+beforeEach(() => {
+  scrolled = 0;
+  spacers = 0;
+});
+
+const rectAt = (top: number, height: number, width: number): DOMRect =>
+  ({
     top,
     height,
     bottom: top + height,
     left: 0,
-    right: 100,
-    width: 100,
+    right: width,
+    width,
     x: 0,
     y: top,
     toJSON: () => ({}),
-  } as DOMRect);
+  }) as DOMRect;
+
+/** The `y` of an element's `translateY(…px)`; happy-dom lays nothing out. */
+const shiftOf = (el: HTMLElement) =>
+  Number(/^translateY\((.+)px\)$/.exec(el.style.transform)?.[1] ?? 0);
+
+/** The heights a test has given a row or lane since it was made. */
+const heights = new WeakMap<Element, number>();
+
+/** An element drawn at `top` when nothing is scrolled, shifted by its own transform. */
+function makeBox(top: number, height: number, width: number): HTMLElement {
+  const el = document.createElement('div');
+  vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() =>
+    rectAt(top - scrolled + shiftOf(el), heights.get(el) ?? height, width)
+  );
+  return el;
+}
+
+function makeRow(trackId: string, top: number, height: number): HTMLElement {
+  const el = makeBox(top, height, 100);
+  el.className = 'controls-row';
+  el.dataset.trackId = trackId;
   return el;
 }
 
 function makeLane(trackId: string, top: number, height: number): HTMLElement {
-  const el = document.createElement('div');
+  const el = makeBox(top, height, 500);
   el.className = 'track-row';
   el.setAttribute('data-track-id', trackId);
-  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
-    top,
-    height,
-    bottom: top + height,
-    left: 0,
-    right: 500,
-    width: 500,
-    x: 0,
-    y: top,
-    toJSON: () => ({}),
-  } as DOMRect);
   return el;
 }
 
@@ -43,6 +59,12 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
   const column = document.createElement('div');
   column.className = 'controls-column';
   rows.forEach((r) => column.appendChild(r));
+  // The rows fill the column from its top, 0, or from under the annotation
+  // lanes' spacers, whatever their transforms are.
+  vi.spyOn(column, 'getBoundingClientRect').mockImplementation(() => {
+    const height = rows.reduce((sum, row) => sum + row.getBoundingClientRect().height, 0);
+    return rectAt(-scrolled, spacers + height, 100);
+  });
   const timeline = document.createElement('div');
   timeline.className = 'timeline';
   lanes.forEach((l) => timeline.appendChild(l));
@@ -121,25 +143,25 @@ describe('TrackReorderHandler', () => {
 describe('lane preview parity', () => {
   it('shifts displaced lanes and slot-snaps the dragged lane on pointermove', () => {
     const rows = [makeRow('a', 0, 80), makeRow('b', 80, 80), makeRow('c', 160, 80)];
-    const lanes = [makeLane('a', 0, 120), makeLane('b', 120, 120), makeLane('c', 240, 120)];
+    const lanes = [makeLane('a', 0, 80), makeLane('b', 80, 80), makeLane('c', 160, 80)];
     const host = makeHost(rows, lanes);
     const handler = new TrackReorderHandler(host);
     const grip = document.createElement('div');
     handler.onGrab('a', new PointerEvent('pointerdown', { pointerId: 1, clientY: 40 }), grip);
-    // past row b's midpoint (rows drive collision, at 120)
+    // past row b's midpoint, at 120
     grip.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 130 }));
-    // displaced lane b shifts up by dragged LANE height (120, not row height 80)
-    expect(lanes[1].style.transform).toBe('translateY(-120px)');
+    expect(lanes[1].style.transform).toBe('translateY(-80px)');
     expect(lanes[2].style.transform).toBe('');
-    // dragged lane slot-snaps to lane b's slot: (120 + 120) - (0 + 120) = 120
-    expect(lanes[0].style.transform).toBe('translateY(120px)');
+    // The dragged lane goes to its new place; its row follows the pointer.
+    expect(lanes[0].style.transform).toBe('translateY(80px)');
+    expect(rows[0].style.transform).toBe('translateY(90px)');
     expect(lanes[0].getAttribute('data-track-drag-source')).not.toBeNull();
     expect(lanes[0].style.zIndex).toBe('10');
   });
 
   it('cleanup on pointerup clears all lane styles and the emphasis attribute', () => {
     const rows = [makeRow('a', 0, 80), makeRow('b', 80, 80)];
-    const lanes = [makeLane('a', 0, 100), makeLane('b', 100, 100)];
+    const lanes = [makeLane('a', 0, 80), makeLane('b', 80, 80)];
     const host = makeHost(rows, lanes);
     const handler = new TrackReorderHandler(host);
     const grip = document.createElement('div');
@@ -356,5 +378,146 @@ describe('TrackReorderHandler: a press is a drag past the threshold (#1264)', ()
     expect(host._onTrackDragStart).toHaveBeenCalledTimes(1);
     grip.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientY: 18 }));
     expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+  });
+});
+
+describe('TrackReorderHandler: the preview is the layout the drop gives (#615)', () => {
+  const IDS = ['a', 'b', 'c', 'd'];
+
+  /** Rows and lanes of these heights, and a grip that holds a drag of row `from`. */
+  function grab(rowHeights: readonly number[], from: number) {
+    const tops = rowHeights.map((_, i) =>
+      rowHeights.slice(0, i).reduce((sum, h) => sum + h, spacers)
+    );
+    const rows = rowHeights.map((h, i) => makeRow(IDS[i], tops[i], h));
+    const lanes = rowHeights.map((h, i) => makeLane(IDS[i], tops[i], h));
+    const host = makeHost(rows, lanes);
+    const handler = new TrackReorderHandler(host);
+    const grip = document.createElement('button');
+    const downY = tops[from] + rowHeights[from] / 2;
+    handler.onGrab(
+      IDS[from],
+      new PointerEvent('pointerdown', { pointerId: 1, clientY: downY }),
+      grip
+    );
+    const send = (type: string, dy: number) =>
+      grip.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientY: downY + dy }));
+    return { rows, lanes, host, handler, tops, downY, send };
+  }
+
+  const topOf = (el: HTMLElement) => el.getBoundingClientRect().top;
+
+  it.each([
+    { name: 'a tall row down past a short one', rowHeights: [300, 100, 200, 100], from: 0, to: 1 },
+    { name: 'a short row down past a tall one', rowHeights: [100, 300, 200, 100], from: 0, to: 1 },
+    { name: 'down to the end', rowHeights: [100, 300, 200, 150], from: 0, to: 3 },
+    { name: 'a tall row up past a short one', rowHeights: [100, 100, 300, 200], from: 2, to: 1 },
+    { name: 'a short row up past a tall one', rowHeights: [100, 300, 100, 200], from: 2, to: 1 },
+    { name: 'up to the start', rowHeights: [200, 300, 100, 150], from: 3, to: 0 },
+  ])('$name', ({ rowHeights, from, to }) => {
+    const { rows, lanes, host, tops, downY, send } = grab(rowHeights, from);
+    const pastMiddle = tops[to] + rowHeights[to] / 2 + Math.sign(to - from);
+    const dy = pastMiddle - downY;
+    send('pointermove', dy);
+
+    // The rows one below the other in the order of the drop.
+    const order = rowHeights.map((_, i) => i).filter((i) => i !== from);
+    order.splice(to, 0, from);
+    const dropped = new Map<number, number>();
+    order.reduce((top, i) => (dropped.set(i, top), top + rowHeights[i]), 0);
+    for (const i of order) {
+      expect([IDS[i], topOf(lanes[i])]).toEqual([IDS[i], dropped.get(i)]);
+      // The dragged row is at the pointer instead.
+      expect([IDS[i], topOf(rows[i])]).toEqual([
+        IDS[i],
+        i === from ? tops[from] + dy : dropped.get(i),
+      ]);
+    }
+
+    send('pointerup', dy);
+    expect(host.reorderTrack).toHaveBeenCalledWith(IDS[from], to);
+  });
+
+  it('annotation lanes above the rows are not part of the order', () => {
+    spacers = 60;
+    const { rows, lanes, host, send } = grab([100, 300, 200, 100], 0);
+    // Short of b's middle by 1 px, then on it.
+    send('pointermove', 199);
+    expect(lanes.map(topOf)).toEqual([60, 160, 460, 660]);
+    expect(topOf(rows[0])).toBe(60 + 199);
+    send('pointermove', 200);
+    expect(lanes.map(topOf)).toEqual([360, 60, 460, 660]);
+    expect(topOf(rows[0])).toBe(60 + 200);
+    send('pointerup', 200);
+    expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+  });
+
+  describe('the rows move with no pointer event', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const frame = () => vi.advanceTimersToNextFrame();
+
+    it('a scroll: the row stays under the pointer and the target is the row that is there', () => {
+      const { rows, lanes, host, downY, send } = grab([100, 300, 200, 100], 0);
+      send('pointermove', 60);
+      expect(topOf(rows[0])).toBe(60);
+      // The pointer, at 110, is now over what was at 310: past b's middle.
+      scrolled = 200;
+      frame();
+      expect(topOf(rows[0])).toBe(60);
+      expect(lanes.map(topOf)).toEqual([300 - 200, -200, 400 - 200, 600 - 200]);
+      expect(topOf(rows[1])).toBe(-200);
+      expect(downY + 60 + scrolled).toBe(310);
+      send('pointerup', 60);
+      expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+    });
+
+    it('a scroll after the last frame counts at the release', () => {
+      const { host, send } = grab([100, 300, 200, 100], 0);
+      send('pointermove', 60);
+      scrolled = 200;
+      send('pointerup', 60);
+      expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+    });
+
+    it('a row that changes its height: the rows and lanes are placed again', () => {
+      const { rows, lanes, send } = grab([100, 100, 100, 100], 0);
+      send('pointermove', 110);
+      expect(topOf(lanes[0])).toBe(100);
+      // The editor draws a new height as a new `style`, without the shift.
+      for (const el of [rows[1], lanes[1]]) {
+        heights.set(el, 200);
+        el.style.cssText = 'height: 200px;';
+      }
+      frame();
+      // Its middle is at 200 now, and the pointer at 160: not passed any more.
+      expect([rows[1], lanes[1], lanes[0]].map(shiftOf)).toEqual([0, 0, 0]);
+      expect(rows[1].style.transition).not.toBe('');
+      send('pointermove', 151);
+      expect([rows[1], lanes[1], lanes[0]].map(shiftOf)).toEqual([-100, -100, 200]);
+    });
+
+    it('an editor that loses its boxes mid-drag keeps the last target', () => {
+      const { rows, host, send } = grab([100, 100, 100, 100], 0);
+      send('pointermove', 110);
+      for (const row of rows) heights.set(row, 0);
+      frame();
+      send('pointerup', 110);
+      expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+    });
+
+    it.each(['pointerup', 'pointercancel'])('no frame is asked for after %s', (type) => {
+      const { send } = grab([100, 100, 100, 100], 0);
+      send('pointermove', 110);
+      expect(vi.getTimerCount()).toBe(1);
+      frame();
+      expect(vi.getTimerCount()).toBe(1);
+      send(type, 110);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });

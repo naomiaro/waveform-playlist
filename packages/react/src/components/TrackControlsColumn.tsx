@@ -1,4 +1,4 @@
-import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type {
   DecidedPanLaw,
@@ -35,6 +35,7 @@ import {
   TrackContext,
   TrackControlsSharedContext,
   TrackSlotWiringContext,
+  type ReorderRows,
   type TrackContextValue,
   type TrackControlsShared,
   type TrackSlotWiring,
@@ -92,6 +93,8 @@ interface TrackControlsSlotProps {
   template: ReactNode;
   /** The column's own, the same for its whole life. */
   columnFocus: ColumnFocus;
+  /** Stable too: `TrackSlotWiring.measureRows`. */
+  measureRows: TrackSlotWiring['measureRows'];
 }
 
 /**
@@ -129,6 +132,7 @@ function TrackControlsSlotImpl({
   animate,
   template,
   columnFocus,
+  measureRows,
 }: TrackControlsSlotProps) {
   const {
     setTrackMute,
@@ -233,8 +237,9 @@ function TrackControlsSlotImpl({
         setDragSource(isSource);
       },
       handleCount: { current: 0 },
+      measureRows,
     }),
-    [columnFocus, trackId]
+    [columnFocus, trackId, measureRows]
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
@@ -348,6 +353,20 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   const columnRef = useRef<HTMLDivElement>(null);
   const viewIdentity = use(WaveformViewIdentityContext);
 
+  // For the reorder handles: the committed order and heights, read when a drag
+  // asks, so the slots' wiring does not change with them.
+  const rowsRef = useRef({ tracks, trackHeightById });
+  rowsRef.current = { tracks, trackHeightById };
+  const measureRows = useCallback((): ReorderRows | null => {
+    if (!columnRef.current) return null;
+    const ids = rowsRef.current.tracks.map(({ id }) => id);
+    return {
+      top: columnRef.current.getBoundingClientRect().top,
+      ids,
+      heights: ids.map((id) => rowsRef.current.trackHeightById.get(id) ?? 0),
+    };
+  }, []);
+
   // `null` and `undefined` both mean "not given".
   const template = useStableTemplate(children ?? DEFAULT_TEMPLATE);
 
@@ -410,6 +429,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
               animate={animateTrackLayout && dragSourceTrackId !== null}
               template={template}
               columnFocus={columnFocus}
+              measureRows={measureRows}
             />
           );
         })}

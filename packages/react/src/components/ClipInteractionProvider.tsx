@@ -17,7 +17,7 @@ import { useSnapFunction } from '../hooks/useSnapFunction';
 import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
-import { trackOfDragData } from '../utils/clipDragData';
+import { trackOfDragData, type TrackReorderData } from '../utils/clipDragData';
 import { withoutAccessibilityPlugin } from '../utils/dragPlugins';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import {
@@ -160,7 +160,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   // flow through to the existing move/trim handler unchanged.
   const handleDragEnd = React.useCallback(
     (event: Parameters<typeof onDragEnd>[0]) => {
-      const data = event.operation.source?.data as { kind?: string; trackId?: TrackId } | undefined;
+      const data = event.operation.source?.data as Partial<TrackReorderData> | undefined;
       if (data?.kind === 'track-reorder') {
         endReorderGuard();
         const sortable = (
@@ -168,9 +168,12 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
             sortable?: { index: number; initialIndex: number };
           }
         ).sortable;
-        const trackId = data.trackId;
+        const { trackId, dropIndex } = data;
+        // Where the pointer is now: the sortable's index is where it was some
+        // frames ago, so a quick release would drop the track short of it.
+        const toIndex = dropIndex?.(event.operation.position.current.y) ?? sortable?.index ?? null;
         const moves =
-          !event.canceled && trackId && sortable && sortable.index !== sortable.initialIndex;
+          !event.canceled && trackId && toIndex !== null && toIndex !== sortable?.initialIndex;
         // ONE commit for the reorder and the cleared preview. dnd-kit calls
         // this inside `startTransition`, where clearing the preview would be
         // a transition update while the reorder (the arrangement, read with
@@ -180,7 +183,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         // `useTrackReorderHandle`).
         flushSync(() => {
           setTrackDragPreview(null);
-          if (moves) reorderTrack(trackId, sortable.index);
+          if (moves) reorderTrack(trackId, toIndex);
         });
         return;
       }

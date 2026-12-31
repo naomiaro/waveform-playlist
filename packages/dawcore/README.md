@@ -881,7 +881,31 @@ Set the adapter before tracks load. The provided context is used for decoding, p
 
 ## Upgrading
 
-Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in four parts: [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
+Changes to `@dawcore/components` a page can observe, each with what to search for and what to write instead, in five parts: [from 0.0.42 to 0.0.43](#from-0042-to-0043), [from 0.0.41 to 0.0.42](#from-0041-to-0042), [from 0.0.40 to 0.0.41](#from-0040-to-0041), [from 0.0.39 to 0.0.40](#from-0039-to-0040) and [from 0.0.38 to 0.0.39](#from-0038-to-0039). Coming from an older version, apply its part first. `@dawcore/components` is versioned `0.0.x`, so these come in patch releases.
+
+### From 0.0.42 to 0.0.43
+
+The changes since 0.0.42.
+
+### Install `@waveform-playlist/core` 15.1
+
+`@dawcore/components` imports names that core 15.0 does not have (the geometry of a track reorder), so the editor does not load with core 15.0.
+
+**Find** the version in `package.json`: `"@waveform-playlist/core"`.
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^15.1.0
+```
+
+### A dragged track follows a scroll
+
+When the page or the editor scrolls while a track is dragged by its grip, the dragged row stays under the pointer, and the place it would be dropped at follows the rows that moved under it, also while the pointer is held still. In 0.0.42 the row left the pointer by the distance scrolled and the place stayed where it was. The track also takes the place of a row when the pointer reaches that row's middle; in 0.0.42 it had to be past it.
+
+**Find:** tests that scroll during such a drag and read the order of the tracks after the drop.
+
+**Replace with:** nothing to change in a page.
 
 ### From 0.0.41 to 0.0.42
 
