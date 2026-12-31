@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { nextFrame } from './helpers/frames';
 import { probeListeners } from './helpers/listener-probe';
 import '../index';
 import type { DawTimeFormatElement } from '../elements/daw-time-format';
-
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
 describe('daw-time-format', () => {
   let fakeEditor: HTMLElement & { setTimeFormat?: (f: string) => void };
@@ -56,6 +55,15 @@ describe('daw-time-format', () => {
     expect(select.value).toBe('hh:mm:ss');
   });
 
+  it('shows the format of its target, not the pick, when the target does not take it', async () => {
+    fakeEditor.setTimeFormat = () => {};
+    const select = element.shadowRoot!.querySelector('select')!;
+    select.value = 'seconds';
+    select.dispatchEvent(new Event('change'));
+    await element.updateComplete;
+    expect(select.value).toBe('hh:mm:ss');
+  });
+
   it('calls target.setTimeFormat on change', () => {
     const select = element.shadowRoot!.querySelector('select')!;
     select.value = 'seconds';
@@ -64,13 +72,7 @@ describe('daw-time-format', () => {
   });
 
   it('follows daw-time-format-change events from the target (programmatic sync)', async () => {
-    fakeEditor.dispatchEvent(
-      new CustomEvent('daw-time-format-change', {
-        bubbles: true,
-        composed: true,
-        detail: { format: 'seconds' },
-      })
-    );
+    fakeEditor.setTimeFormat!('seconds');
     await element.updateComplete;
     expect(element.shadowRoot!.querySelector('select')!.value).toBe('seconds');
   });
@@ -80,22 +82,10 @@ describe('daw-time-format', () => {
     // simulate a user pick, then two programmatic round-trips
     select.value = 'seconds';
     select.dispatchEvent(new Event('change'));
-    fakeEditor.dispatchEvent(
-      new CustomEvent('daw-time-format-change', {
-        bubbles: true,
-        composed: true,
-        detail: { format: 'hh:mm:ss' },
-      })
-    );
+    fakeEditor.setTimeFormat!('hh:mm:ss');
     await element.updateComplete;
     expect(select.value).toBe('hh:mm:ss');
-    fakeEditor.dispatchEvent(
-      new CustomEvent('daw-time-format-change', {
-        bubbles: true,
-        composed: true,
-        detail: { format: 'seconds' },
-      })
-    );
+    fakeEditor.setTimeFormat!('seconds');
     await element.updateComplete;
     expect(select.value).toBe('seconds');
   });

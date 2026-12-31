@@ -69,9 +69,9 @@ function readCaptured(
  *   without one, set `recording`.
  *
  * The target is resolved again before every render of the host (`hostUpdate`;
- * `DawTransportButton` renders one frame after it connects, on `pointerenter`
- * and on `focusin`: `<daw-transport for>` may resolve later, and the editor may
- * upgrade after the control, #573; and before each event of a press). A new
+ * `TransportTargetController` asks for one when the target changes or upgrades,
+ * one frame after the control connects, on `pointerenter` and on `focusin`, #573;
+ * and before each event of a press). A new
  * target starts from its own `isPlaying`, `isPaused` and `isRecording`. A
  * duck-typed target without `isPaused` cannot say it is paused: a reconnect of
  * the control keeps "paused", a swap reads such a target as stopped.

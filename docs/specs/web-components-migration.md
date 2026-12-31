@@ -857,7 +857,7 @@ player.moveEffect(effectId: string, newIndex: number): void // not implemented (
 | `<daw-zoom-out>`            |      Yes       |       No       |                                                                     |
 | `<daw-clip-controls>`       |      Yes       |       No       | Its own `for`, in a `<daw-transport>` or not; a player has no clips |
 
-The record button is unavailable (`aria-disabled="true"`, `:state(unavailable)`) and the time-format control disables its select when the resolved target lacks a required method; both with a `<daw-player>` target. A `pointerdown` on the unsupported control host logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
+The record button is unavailable (`aria-disabled="true"`, `:state(unavailable)`) and the time-format control disables its select when the resolved target lacks a required method; both with a `<daw-player>` target. A press on the unsupported control logs a console warning once per control for that message. #474 tracks tests and an example with a real player, and whether to add time-format support to the player.
 
 ---
 
