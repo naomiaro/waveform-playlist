@@ -264,7 +264,7 @@ The words announced to a screen reader when something happened that is not where
 
 **Type:** `number`
 
-The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Without the prop it assumes the rate of the audio its tracks hold until then (the first loaded clip with an `audioBuffer`), or 48000 when none holds any, as `<daw-editor>` does; `useAudioSettings().sampleRate` is that rate, and it can change as clips are added or removed. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
 Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
@@ -710,7 +710,8 @@ interface WebAudioProviderProps {
   announcementText?: Partial<AnnouncementText>;
 
   // Advanced
-  /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
+  /** The sample rate to draw with until the first adapter exists; without it, that of the audio
+   *  the tracks hold, else 48000. Pre-computed peaks (.dat) render
    *  instantly when they match; peaks at another rate are drawn scaled to the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
 }

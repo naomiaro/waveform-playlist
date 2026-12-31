@@ -150,7 +150,8 @@ interface WebAudioProviderProps {
    *  throw, and the report comes before the outer call returns. Not for a refused change (it throws and changes nothing); never onError. Logged
    *  by the provider. A throw from it is logged. Read when called. */
   onAdapterError?: (error: Error) => void;
-  /** The rate the view uses until the first adapter exists (default 48000):
+  /** The rate the view uses until the first adapter exists (default: that of the audio
+   *  the tracks hold, else 48000; core's assumedSampleRate):
    *  pre-computed peaks are drawn at once when it matches their rate, and
    *  placeholders are drawn at it; without it no placeholder is drawn until an
    *  adapter has been built. Afterwards the provider uses the rate of the
@@ -6789,7 +6790,12 @@ function isPositiveFinite(value: unknown): value is number;
 // elements, useRecording, WaveformViewInfoContext's fallback, webaudio-peaks).
 const DEFAULT_SAMPLES_PER_PIXEL = 1024;
 const DEFAULT_ZOOM_LEVELS: readonly number[]; // [256, 512, 1024, 2048, 4096, 8192], frozen
-const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own
+const DEFAULT_SAMPLE_RATE = 48000; // assumed until an audio context gives its own, without audio to go by
+/**
+ * The rate both editors assume while they have no adapter: that of the first loaded clip with an
+ * audioBuffer, else DEFAULT_SAMPLE_RATE.
+ */
+function assumedSampleRate(tracks: readonly Pick<ArrangementTrack, 'clips'>[]): number;
 
 /**
  * Inclusive indices of the chunks that intersect [visibleStart, visibleEnd).

@@ -776,6 +776,19 @@ describe('<daw-editor>: given peaks on a clip that has audio (#1262)', () => {
     }
   );
 
+  // As React's `givenPeaksZoom.test.tsx`, "the rate assumed before an adapter".
+  it('audio and peaks at 44100 Hz are drawn with no adapter, and one at 48000 Hz decides', async () => {
+    quiet();
+    const clip = both({ rate: 44100, scale: 256 }, makeAudioBuffer(2, 44100));
+    const { editor } = await mountClips([clip], { adapter: null, samplesPerPixel: 256 });
+    expect(editor.sampleRate).toBe(44100);
+    expectFull(editor, clip.id);
+    editor.adapter = makeFakeAdapter({ sampleRate: 48000 }).adapter;
+    await settled(editor);
+    expect(editor.sampleRate).toBe(48000);
+    expectBlank(editor, clip.id);
+  });
+
   it('on, moved in the page before the worker is done: the next adapter asks again', async () => {
     quiet();
     const clip = both({ rate: 44100, scale: 64 });

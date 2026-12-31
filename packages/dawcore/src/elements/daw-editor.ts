@@ -114,7 +114,7 @@ import {
   SELECTED_TRACK_LINE_WIDTH,
   shownValue,
   timeAxis,
-  DEFAULT_SAMPLE_RATE,
+  assumedSampleRate,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
   type NumberRule,
@@ -1292,26 +1292,16 @@ export class DawEditorElement
   }
   /**
    * Sample rate: the adapter's AudioContext rate. Without an adapter (after a
-   * disconnect let it go), the rate of the audio the arrangement's clips hold,
-   * else core's `DEFAULT_SAMPLE_RATE`, 48000. Audio the editor decodes is at the
+   * disconnect let it go), core's `assumedSampleRate`: the rate of the audio the
+   * arrangement's clips hold, else 48000. Audio the editor decodes is at the
    * context's rate; a buffer the app decoded itself can be at another, and its
    * clips are then drawn again when an adapter arrives (#1263).
    */
   get sampleRate(): number {
     return (
       this._externalAdapter?.audioContext.sampleRate ??
-      this._loadedClipSampleRate() ??
-      DEFAULT_SAMPLE_RATE
+      assumedSampleRate(this._arrangement.getTracks())
     );
-  }
-  private _loadedClipSampleRate(): number | null {
-    for (const track of this._arrangement.getTracks()) {
-      for (const clip of track.clips) {
-        const rate = isLoadingClip(clip) ? undefined : clip.audioBuffer?.sampleRate;
-        if (typeof rate === 'number') return rate;
-      }
-    }
-    return null;
   }
   /**
    * The editor's own arrangement (#848): the one owner of the tracks, the

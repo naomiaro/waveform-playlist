@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createMidiClip } from '../midiClip';
+import { createClipFromSeconds } from '../types';
 import {
+  assumedSampleRate,
   DEFAULT_SAMPLE_RATE,
   DEFAULT_SAMPLES_PER_PIXEL,
   DEFAULT_ZOOM_LEVELS,
@@ -15,5 +18,34 @@ describe('the view defaults both editors start with', () => {
 
   it('the levels cannot be changed by a reader', () => {
     expect(Object.isFrozen(DEFAULT_ZOOM_LEVELS)).toBe(true);
+  });
+});
+
+describe('assumedSampleRate', () => {
+  const audio = (sampleRate: number) =>
+    createClipFromSeconds({
+      audioBuffer: { sampleRate, duration: 1, length: sampleRate } as AudioBuffer,
+      start: 0,
+    });
+  const loading = { id: 'l', src: '/a.wav', start: 0, offset: 0, gain: 1 };
+  const midi = createMidiClip({
+    midiNotes: [{ midi: 60, name: 'C4', startBeat: 0, durationBeats: 1, velocity: 1 }],
+    startBeat: 0,
+  });
+
+  it('is the rate of the first clip that holds audio, on any track', () => {
+    expect(assumedSampleRate([{ clips: [audio(44100), audio(96000)] }])).toBe(44100);
+    expect(
+      assumedSampleRate([
+        { clips: [] },
+        { clips: [loading, midi, audio(96000)] },
+        { clips: [audio(44100)] },
+      ])
+    ).toBe(96000);
+  });
+
+  it('is the default without any audio', () => {
+    expect(assumedSampleRate([])).toBe(DEFAULT_SAMPLE_RATE);
+    expect(assumedSampleRate([{ clips: [loading, midi] }])).toBe(DEFAULT_SAMPLE_RATE);
   });
 });
