@@ -4,7 +4,7 @@
  * that comes free is drawn while the edge is held, and the release changes nothing.
  * In a clip wide enough for two canvases a channel, the second is never blank either.
  * A zoom while a clip is held, at an edge or to move it, cancels the drag.
- * The canvases on screen are drawn first, where the clip is now (#1031).
+ * The canvases on screen are drawn first, also after a trim or a move (#1031).
  *
  * The clip has a burst of noise every second. Each frame reads the clip's
  * canvases back. The React half runs on a fixture page of the dawcore-native
@@ -418,11 +418,13 @@ for (const editor of EDITORS) {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x - 5, y);
+      await page.evaluate(() => {
+        (window as unknown as { draws: number[][] }).draws.length = 0;
+      });
       await page.mouse.move(x - 1500, y);
-      await drawsSettled(page);
       // The clip is at 180 px now: its first two canvases are on screen, and no other.
-      const last = (await draws(page)).filter((chunks) => chunks.includes(0)).pop();
-      expect(last).toEqual([0, 1]);
+      const last = async () => (await draws(page)).filter((chunks) => chunks.includes(0)).pop();
+      await expect.poll(last).toEqual([0, 1]);
       await page.mouse.up();
     });
 
