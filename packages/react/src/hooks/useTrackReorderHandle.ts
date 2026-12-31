@@ -1,4 +1,4 @@
-import { use, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { use, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useDraggable } from '@dnd-kit/react';
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
 import { Feedback } from '@dnd-kit/dom';
@@ -6,6 +6,7 @@ import { getFrameTransform } from '@dnd-kit/dom/utilities';
 import { trackDropIndex } from '@waveform-playlist/core';
 import type { TrackId } from '@waveform-playlist/core';
 import type { TrackReorderData } from '../utils/clipDragData';
+import { destroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
 import { useProviderGatedDragRefs } from '../ui/index';
 import { useFocusKeptThroughDrag } from '../ui/hooks/useFocusKeptThroughDrag';
@@ -29,34 +30,35 @@ export interface TrackReorderHandle {
 const MOVE_PLUGINS = [Feedback.configure({ feedback: 'move', dropAnimation: null })];
 
 /** Core's rule for the drop place, as in `<daw-editor>`. */
-function dropIndexOf(
-  trackId: TrackId,
-  pointerY: number,
-  wiring: TrackSlotWiring | null
-): number | null {
-  const rows = wiring?.measureRows();
+function dropIndexOf(trackId: TrackId, pointerY: number, wiring: TrackSlotWiring): number | null {
+  const rows = wiring.measureRows();
   const from = rows ? rows.ids.indexOf(trackId) : -1;
   if (!rows || from === -1) return null;
   // dnd-kit counts the pointer from the top of its own page, a view drawn into
   // an iframe included; the rows are measured in the document they are in.
-  const frame = getFrameTransform(wiring?.elementRef.current ?? undefined);
+  const frame = getFrameTransform(wiring.elementRef.current ?? undefined);
   const viewportY = (pointerY - frame.y) / frame.scaleY;
   return trackDropIndex(rows.heights, from, (viewportY - rows.top) / rows.scale);
 }
 
 /**
  * Makes the track whose control panel the caller is part of a vertically
- * draggable item in the ambient `DragDropProvider` (`ClipInteractionProvider`),
- * dragged by the element `handleRef` is attached to (#687; it replaces
- * `SortableTrackControls`). `<TrackReorderGrip />` is this hook with the
- * built-in grip; call it yourself for a grip of your own.
+ * draggable item in the `DragDropProvider` around it, dragged by the element
+ * `handleRef` is attached to (#687; it replaces `SortableTrackControls`).
+ * `<TrackReorderGrip />` is this hook with the built-in grip; call it yourself
+ * for a grip of your own.
+ *
+ * The handle carries the drag out: it selects the track, shows where it would
+ * land and reorders the tracks at the drop, as one undo step. So the provider can
+ * be `ClipInteractionProvider` or a `DragDropProvider` of the app's own, which
+ * needs no handler for it. With no provider nothing drags.
  *
  * The item that moves is the slot `<WaveformTrackControls>` draws around the
  * panel (the keyed element React reorders, #796), not an element of the
  * caller. The per-source modifiers REPLACE the
  * provider's clip modifiers for this operation, so track drags are
- * vertical-only and skip clip collision and snap. Data kind 'track-reorder'
- * is the discriminator the shared drag handlers branch on.
+ * vertical-only and skip clip collision and snap. By the data kind
+ * 'track-reorder' the clip handlers leave the drag alone.
  *
  * Not a dnd-kit sortable: the place is core's rule over the rows as they are
  * (#615), and a sortable's plugin moves the nodes in the DOM during the drag,
@@ -66,11 +68,7 @@ function dropIndexOf(
 export function useTrackReorderHandle(): TrackReorderHandle {
   const { id } = useTrack();
   const wiring = use(TrackSlotWiringContext);
-  const dropIndex = useCallback(
-    (pointerY: number) => dropIndexOf(id, pointerY, wiring),
-    [id, wiring]
-  );
-  const data: TrackReorderData = { kind: 'track-reorder', trackId: id, dropIndex };
+  const data: TrackReorderData = { kind: 'track-reorder', trackId: id };
   // One per handle: views under one provider each have a handle of the track, and
   // dnd-kit listens to the last draggable of an id only.
   const dragId = `track-reorder-${id}-${useId()}`;
@@ -82,7 +80,7 @@ export function useTrackReorderHandle(): TrackReorderHandle {
   });
   const { isDragSource, draggable: item } = draggable;
   // The slot and the grip reach dnd-kit only under a DragDropProvider: with
-  // none (a panel with no ClipInteractionProvider, where the grip's buttons
+  // none (the grip's buttons
   // still move the track), they would register with dnd-kit's default
   // manager and get its keyboard instructions and `aria-pressed` (#1112).
   const gate = useProviderGatedDragRefs();
@@ -123,7 +121,7 @@ export function useTrackReorderHandle(): TrackReorderHandle {
       frame = requestAnimationFrame(look);
       const { status, position } = manager.dragOperation;
       if (!status.dragging) return;
-      const index = dropIndex(position.current.y);
+      const index = dropIndexOf(id, position.current.y, wiring);
       if (index === null || index === shown) return;
       shown = index;
       wiring.previewDrop(id, index);
@@ -137,7 +135,27 @@ export function useTrackReorderHandle(): TrackReorderHandle {
       unsubscribe();
       wiring.previewDrop(id, null);
     };
-  }, [dropIndex, id, isDragSource, item, wiring]);
+  }, [id, isDragSource, item, wiring]);
+
+  // The held handle carries the drag out, under any `DragDropProvider`. The end is
+  // heard for the length of the drag only, whatever becomes of the handle, and
+  // after the handlers of the provider and of `useDragDropMonitor`, which listen
+  // since their mount: an app's own reorder there comes first, and stands.
+  useEffect(() => {
+    const manager = item.manager;
+    if (!wiring || !manager) return undefined;
+    const { monitor } = manager;
+    return monitor.addEventListener('dragstart', ({ operation }) => {
+      if (operation.source?.id !== dragId) return;
+      destroyAfterCommit(manager);
+      const end = wiring.beginDrag(id, () => manager.actions.stop({ canceled: true }));
+      const stopListening = monitor.addEventListener('dragend', (event) => {
+        stopListening();
+        const { y } = event.operation.position.current;
+        end(event.canceled ? null : dropIndexOf(id, y, wiring));
+      });
+    });
+  }, [dragId, id, item, wiring]);
 
   // A handle that leaves the page during its drag, or is hidden by React, cancels
   // it, as a grip of <daw-editor> does. After the commit: the cancel has React

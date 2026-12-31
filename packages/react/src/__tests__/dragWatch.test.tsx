@@ -17,9 +17,13 @@ vi.mock('../workers/peaksWorker', () => ({
 
 import { act, cleanup } from '@testing-library/react';
 import React from 'react';
-import { useDragDropManager, useDraggable } from '@dnd-kit/react';
+import { useDragDropManager } from '@dnd-kit/react';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
+import { TrackReorderGrip } from '../components/TrackControlPieces';
+import { WaveformTrackControls } from '../components/TrackControlsColumn';
+import { WaveformTracks } from '../components/TrackRows';
 import { WaveformEditor } from '../components/Waveform';
+import { WaveformRoot } from '../components/WaveformRoot';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import {
@@ -30,6 +34,7 @@ import {
   useZoom,
 } from '../contexts/providerContexts';
 import { clip, fakeBuffer, fakeLoads, flush, loading, track, RATE } from './helpers/engineHarness';
+import { reorderSources } from './helpers/reorderSources';
 import { dragChanged, dragSnapshot } from '../providerInternals/DragWatch';
 import { beatsAxis } from '@waveform-playlist/core';
 import { createArrangement } from '@waveform-playlist/engine';
@@ -466,20 +471,21 @@ describe('an outside change cancels a React drag (#848)', () => {
   });
 
   it('a zoom during a track reorder leaves it', async () => {
-    const Grip: React.FC = () => {
-      const { ref } = useDraggable({ id: 'grip', data: { kind: 'track-reorder', trackId: 'A' } });
-      return <div ref={ref} />;
-    };
     renderWithArrangement([track('A', [clip('c', 2, 1)]), track('B', [clip('d', 0, 1)])], {
       children: (
         <ClipInteractionProvider>
           <Probe />
-          <Grip />
+          <WaveformRoot>
+            <WaveformTrackControls>
+              <TrackReorderGrip />
+            </WaveformTrackControls>
+            <WaveformTracks />
+          </WaveformRoot>
         </ClipInteractionProvider>
       ),
     });
     await act(flush);
-    await startDrag('grip');
+    await startDrag(String(reorderSources(manager!, 'A')[0].id));
     await act(async () => {
       zoom.zoomOut();
       await flush();
@@ -542,13 +548,10 @@ describe('dragChanged (#848)', () => {
   const arrangementOf = () =>
     createArrangement({ tracks: [track('A', [clip('c', 2, 1)]), track('B', [clip('d', 0, 1)])] });
 
-  it('a reorder during a track drag is a change; a mixer change is not', () => {
-    const arrangement = arrangementOf();
-    const snapshot = dragSnapshot(arrangement, { kind: 'track-reorder', trackId: 'A' })!;
-    arrangement.setTrackVolume('B', 0.5);
-    expect(dragChanged(arrangement, snapshot)).toBe(false);
-    arrangement.reorderTrack('B', 0);
-    expect(dragChanged(arrangement, snapshot)).toBe(true);
+  // Its handle does that: trackReorderOwnProvider.test.tsx, "is cancelled by".
+  it('the drag of a track is not watched here', () => {
+    const data = { kind: 'track-reorder', trackId: 'A' };
+    expect(dragSnapshot(arrangementOf(), data)).toBeNull();
   });
 
   it('an edit of another clip is not a change for a clip drag', () => {
@@ -578,7 +581,6 @@ describe("dragSnapshot finds the clip's track by the id in the data", () => {
   it('a row index that is out of date still watches the clip of the named track', () => {
     const data = { clipId: 'x', trackId: 'upper', trackIndex: 0 };
     expect(dragSnapshot(reordered(), data)).toMatchObject({
-      kind: 'clip',
       trackId: 'upper',
       start: 0,
     });

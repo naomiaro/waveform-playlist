@@ -25,7 +25,12 @@ vi.mock('../hooks/useDragSensors', () => ({ useDragSensors: () => [] }));
 import { act, cleanup, waitFor } from '@testing-library/react';
 import React, { startTransition } from 'react';
 import type { Arrangement } from '@waveform-playlist/engine';
-import { useArrangement, useEditorControls, useTimeline } from '../contexts/providerContexts';
+import {
+  useArrangement,
+  useEditorControls,
+  useSelectedTrackId,
+  useTimeline,
+} from '../contexts/providerContexts';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { clip, track } from './helpers/engineHarness';
@@ -33,18 +38,18 @@ import { clip, track } from './helpers/engineHarness';
 let editor: ReturnType<typeof useEditorControls>;
 let arrangement: Arrangement;
 let ready = false;
+let selected: string | null = null;
 
 const Probe: React.FC = () => {
   editor = useEditorControls();
   arrangement = useArrangement();
   ready = useTimeline().isReady;
+  selected = useSelectedTrackId().selectedTrackId;
   return null;
 };
 
 const CLIP_SOURCE = { data: { clipId: 'a1', trackIndex: 0, clipIndex: 0 } };
-const REORDER_SOURCE = {
-  data: { kind: 'track-reorder', trackId: 'A', dropIndex: () => 0 },
-};
+const REORDER_SOURCE = { data: { kind: 'track-reorder', trackId: 'A' } };
 
 function dispatch(name: 'onDragStart' | 'onDragEnd', event: unknown) {
   const handler = captured.dnd[name] as (event: never) => void;
@@ -101,16 +106,21 @@ describe('undo during a drag (#848)', () => {
     expect(arrangement.canRedo).toBe(true);
   });
 
-  it('undo and redo do nothing during a track-reorder drag', async () => {
+  // One owner per drag: the held handle does that, under any provider
+  // (trackReorderOwnProvider.test.tsx).
+  it("the provider's handlers do nothing for the drag of a track", async () => {
     await mountWithOneStep();
     dispatch('onDragStart', { operation: { source: REORDER_SOURCE } });
-
-    act(() => editor.undo());
-    expect(startOf()).toBe(4800);
-
-    dispatch('onDragEnd', { canceled: true, operation: { source: REORDER_SOURCE } });
+    expect(selected).toBeNull();
     act(() => editor.undo());
     expect(startOf()).toBe(0);
+    act(() => editor.redo());
+    dispatch('onDragEnd', {
+      canceled: false,
+      operation: { source: REORDER_SOURCE, position: { current: { x: 0, y: 5000 } } },
+    });
+    expect(arrangement.getTracks().map(({ id }) => id)).toEqual(['A', 'B']);
+    expect(startOf()).toBe(4800);
   });
 
   it('undo works again when the drag provider unmounts mid-drag', async () => {

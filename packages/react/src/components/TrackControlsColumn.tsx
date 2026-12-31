@@ -30,6 +30,7 @@ import {
 } from './FocusAfterTrackRemoval';
 import { DefaultTrackControls } from './DefaultTrackControls';
 import { ControlSlot, SelectedTrackMark, TracksLayout } from './visualizationLayout';
+import { useTrackReorderDrag } from '../providerInternals/useTrackReorderDrag';
 import { useStableTemplate } from '../utils/stableTemplate';
 import {
   TrackContext,
@@ -97,6 +98,8 @@ interface TrackControlsSlotProps {
   measureRows: TrackSlotWiring['measureRows'];
   /** Stable too: `TrackSlotWiring.previewDrop`. */
   previewDrop: TrackSlotWiring['previewDrop'];
+  /** Stable too: `TrackSlotWiring.beginDrag`. */
+  beginDrag: TrackSlotWiring['beginDrag'];
 }
 
 /**
@@ -136,6 +139,7 @@ function TrackControlsSlotImpl({
   columnFocus,
   measureRows,
   previewDrop,
+  beginDrag,
 }: TrackControlsSlotProps) {
   const {
     setTrackMute,
@@ -239,8 +243,9 @@ function TrackControlsSlotImpl({
       },
       measureRows,
       previewDrop,
+      beginDrag,
     }),
-    [columnFocus, trackId, measureRows, previewDrop]
+    [columnFocus, trackId, measureRows, previewDrop, beginDrag]
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
@@ -379,6 +384,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
       }),
     [setTrackDragPreview]
   );
+  const beginDrag = useTrackReorderDrag();
 
   // The panels that give way to the dragged one slide with their rows, and back
   // when the drag leaves the tracks in the order it found them (Escape, or a
@@ -464,6 +470,7 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
               columnFocus={columnFocus}
               measureRows={measureRows}
               previewDrop={previewDrop}
+              beginDrag={beginDrag}
             />
           );
         })}

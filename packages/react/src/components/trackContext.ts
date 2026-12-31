@@ -17,6 +17,7 @@ import type {
   TrackId,
 } from '@waveform-playlist/core';
 import type { MixerChangeOptions } from '@waveform-playlist/engine';
+import type { BeginTrackDrag } from '../providerInternals/useTrackReorderDrag';
 import type { TrackMenuItem } from '../ui/index';
 
 /** What `useTrack()` returns: one track's identity, mixer state and bound actions. */
@@ -159,6 +160,8 @@ export interface TrackSlotWiring {
   measureRows: () => ReorderRows | null;
   /** Shows the track where the drag would drop it; null ends that. */
   previewDrop: (trackId: TrackId, toIndex: number | null) => void;
+  /** What the drag does to the editor, from its start to its end. */
+  beginDrag: BeginTrackDrag;
 }
 
 /** Internal: the rows a reorder drag picks its place among. */
