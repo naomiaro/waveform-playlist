@@ -162,7 +162,8 @@ test.describe('React: undo during a track drag (#906)', { tag: '@react' }, () =>
     await page.mouse.move(from0.x, from0.y);
     await page.mouse.down();
     await page.waitForTimeout(50);
-    await glide(page, from0, { x: from0.x, y: g1.y + g1.height / 2 }, TRACK_DRAG);
+    // A pixel past the middle of track 1: WebKit's pointer is on whole pixels.
+    await glide(page, from0, { x: from0.x, y: g1.y + g1.height / 2 + 1 }, TRACK_DRAG);
     await page.waitForTimeout(300);
     await page.mouse.up();
     await expect.poll(names).toEqual([before[1], before[0], ...before.slice(2)]);

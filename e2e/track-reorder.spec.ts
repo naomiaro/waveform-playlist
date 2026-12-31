@@ -119,9 +119,9 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
 
     // A slow real-mouse drag to grip 1's vertical center: the grip is in the
     // middle of its row, and a row gives its place when the pointer reaches
-    // its middle (#615).
+    // its middle (#615). A pixel further: WebKit's pointer is on whole pixels.
     const startY = box0.y + box0.height / 2;
-    const endY = box1.y + box1.height / 2;
+    const endY = box1.y + box1.height / 2 + 1;
     await page.mouse.move(box0.x + box0.width / 2, startY);
     await page.mouse.down();
     await page.waitForTimeout(50);
@@ -300,11 +300,12 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
         }) as typeof window.setTimeout;
       });
 
-      // Drag the first track onto the second and end the drag.
+      // Drag the first track onto the second, a pixel past its middle (WebKit's
+      // pointer is on whole pixels), and end the drag.
       await page.mouse.move(g0.x, g0.y);
       await page.mouse.down();
       for (let i = 1; i <= 15; i++) {
-        await page.mouse.move(g0.x, g0.y + ((g1.y - g0.y) * i) / 15);
+        await page.mouse.move(g0.x, g0.y + ((g1.y + 1 - g0.y) * i) / 15);
         await page.waitForTimeout(60);
       }
       if (end === 'cancelled') await page.keyboard.press('Escape');
@@ -469,7 +470,8 @@ test.describe('Track Reordering', { tag: '@react' }, () => {
     const box0 = g0 as { x: number; y: number; width: number; height: number };
     const box1 = g1 as { x: number; y: number; width: number; height: number };
     const startY = box0.y + box0.height / 2;
-    const endY = box1.y + box1.height / 2;
+    // A pixel past the middle: WebKit's pointer is on whole pixels.
+    const endY = box1.y + box1.height / 2 + 1;
     await page.mouse.move(box0.x + box0.width / 2, startY);
     await page.mouse.down();
     for (let i = 1; i <= 15; i++) {

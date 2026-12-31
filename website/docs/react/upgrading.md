@@ -1,63 +1,46 @@
 ---
 sidebar_position: 3
-description: 'Upgrade guide for the Waveform Playlist React package: every breaking change, and the changes a page or a test can observe, from v20.0 to v20.1, from v19 to v20, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
+description: 'Upgrade guide for the Waveform Playlist React package: every breaking change, and the changes a page or a test can observe, from v20 to v21, from v19 to v20, from v18 to v19, from v17 to v18, and from v16 to v17, with its before/after'
 ---
 
 # Upgrading
 
-This page lists every breaking change of the React package, and the changes a page or a test can observe, in five parts: [from v20.0 to v20.1](#from-v200-to-v201), [from v19 to v20](#from-v19-to-v20), [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). The parts before v20 use the package names of their releases: `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`, which v20 makes one package. Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
+This page lists every breaking change of the React package, and the changes a page or a test can observe, in five parts: [from v20 to v21](#from-v20-to-v21), [from v19 to v20](#from-v19-to-v20), [from v18 to v19](#from-v18-to-v19), [from v17 to v18](#from-v17-to-v18) and [from v16 to v17](#from-v16-to-v17). The parts before v20 use the package names of their releases: `@waveform-playlist/browser`, `ui-components`, `annotations`, `recording` and `spectrogram`, which v20 makes one package. Each part lists its changes in the order you should apply them. Coming from an older version, apply its part first, then the newer ones in order. Each entry says what changed, how to find affected code, and what to replace it with.
 
 It is written to be followed mechanically, by a person or by a coding agent: search for the pattern under **Find**, apply the change under **Replace with**.
 
-## From v20.0 to v20.1
+## From v20 to v21
 
-The changes since v20.0.0 that a page or a test can observe. They are not released yet: they are in the `next` builds (`npm install @dawcore/react@next`). None is breaking.
+The breaking changes since v20.0.0, and the changes a page or a test can observe. They are not released yet: they are in the `next` builds (`npm install @dawcore/react@next`). One is breaking: the first entry, for an app that has a `DragDropProvider` of its own. v21 is the number of the release; `@dawcore/react` is 2.0.0 in it.
 
-## Before the adapter exists, the sample rate is that of the audio in the tracks
-
-**Packages:** `@dawcore/react`.
-
-`WebAudioProvider` without a `sampleRate` prop assumed 48000 until its first adapter existed. It now assumes the rate of the audio its tracks hold (the first loaded clip with an `audioBuffer`), and 48000 only when none holds any, as `<daw-editor>` does. Once the adapter exists its `AudioContext` gives the rate, as before.
-
-| Audio and pre-computed peaks (256 samples) at 44100, zoom 256, no adapter yet | In v20.0 | Now   |
-| ----------------------------------------------------------------------------- | -------- | ----- |
-| The clip                                                                      | blank    | drawn |
-| `useAudioSettings().sampleRate`                                               | 48000    | 44100 |
-| Pixels per second                                                             | 187.5    | 172.3 |
-
-When the adapter then runs at 48000, the timeline is drawn again at that rate, where it had been drawn for it from the start in v20.0. A change of the rate cancels a clip drag that is in progress, as a zoom does, so here the arrival of the adapter now does.
-
-**Find:** a provider without the prop whose tracks hold an `audioBuffer` your app decoded itself. Audio the provider loads from a `src` waits for the adapter, so its first load is not affected; a provider that is mounted again with an arrangement whose clips are already loaded draws at the rate of that audio before its new adapter exists.
-
-```bash
-grep -rnE "<WebAudioProvider|audioBuffer" src
-```
-
-**Replace with:** nothing, or the prop, to draw at a rate you know from the start:
-
-```tsx
-<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
-```
-
-## A reorder grip carries out its own drag under your own `DragDropProvider`
+## A reorder grip carries out its own drag, under your own `DragDropProvider` too
 
 **Packages:** `@dawcore/react`.
 
-`<TrackReorderGrip />` and `useTrackReorderHandle()` reorder the tracks themselves, under any `DragDropProvider`. In v20.0 `ClipInteractionProvider` did it. Under `ClipInteractionProvider` this entry changes nothing.
+`<TrackReorderGrip />` and `useTrackReorderHandle()` reorder the tracks themselves, under any `DragDropProvider`. In v20 `ClipInteractionProvider` did it, and an app with a provider of its own did it in its handlers. Under `ClipInteractionProvider` this entry changes nothing.
 
-| A track dragged by its grip, under a `DragDropProvider` of your own | In v20.0                       | Now                                       |
-| ------------------------------------------------------------------- | ------------------------------ | ----------------------------------------- |
-| During the drag, `useTrackReorderPreview().trackDragPreview`        | `null`, unless your app set it | the dragged track and where it would land |
-| At the start                                                        | the drag selects nothing       | the drag selects the track                |
-| Undo and redo during the drag                                       | act                            | do nothing                                |
-| Another order of the tracks during the drag                         | the drag goes on               | cancels the drag                          |
-| At the drop                                                         | the tracks stay as they were   | the tracks are reordered, one undo step   |
-| `event.operation.source.sortable` in your handlers                  | the dnd-kit sortable           | `undefined`                               |
+| A track dragged by its grip, under a `DragDropProvider` of your own | In v20                                                                                  | Now                                       |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------- |
+| At the start                                                        | a press that focuses the grip selects the track; a touch, and a mouse in Safari, do not | the drag selects the track                |
+| During the drag, `useTrackReorderPreview().trackDragPreview`        | `null`, unless your app sets it                                                         | the dragged track and where it would land |
+| Undo and redo during the drag                                       | act                                                                                     | do nothing                                |
+| Another order of the tracks during the drag                         | the drag goes on                                                                        | cancels the drag                          |
+| At the drop                                                         | the tracks stay as they were, unless your app reorders them                             | the tracks are reordered, one undo step   |
 
-**Find:** a `DragDropProvider` of your own with a grip below it, and handlers that reorder the tracks.
+The grip was a dnd-kit sortable and is a plain draggable now, so your handlers get another source:
+
+| In a handler                      | In v20                                  | Now                                              |
+| --------------------------------- | --------------------------------------- | ------------------------------------------------ |
+| `event.operation.source.sortable` | its `index` and `initialIndex`          | `undefined`                                      |
+| `event.operation.source.type`     | `'track'`                               | `undefined`                                      |
+| `event.operation.source.id`       | `track-reorder-<track id>`              | the same with an ending of its own for each grip |
+| `event.operation.source.data`     | `{ kind: 'track-reorder', trackId }`    | the same                                         |
+| `event.operation.target`          | the grip of the track under the pointer | never a grip                                     |
+
+**Find:** a `DragDropProvider` of your own with a grip below it, and handlers that reorder the tracks, whichever way they tell a track from a clip.
 
 ```bash
-grep -rnwE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDragPreview" src
+grep -rnE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackDragPreview|type === ['\"]track['\"]" src
 ```
 
 **Replace with:** nothing. Delete the reorder from your handlers:
@@ -67,12 +50,12 @@ grep -rnwE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackD
 <DragDropProvider
   onDragOver={(event) => {
     const { source } = event.operation;
-    if (source?.data.kind !== 'track-reorder') return;
+    if (source?.type !== 'track') return;
     setTrackDragPreview({ trackId: source.data.trackId, toIndex: source.sortable.index });
   }}
   onDragEnd={(event) => {
     const { source } = event.operation;
-    if (source?.data.kind === 'track-reorder') {
+    if (source?.type === 'track') {
       setTrackDragPreview(null);
       if (!event.canceled) reorderTrack(source.data.trackId, source.sortable.index);
       return;
@@ -85,11 +68,48 @@ grep -rnwE "DragDropProvider|useDragDropMonitor|track-reorder|sortable|setTrackD
 <DragDropProvider onDragEnd={onClipDragEnd}>
 ```
 
-A handler that is left in place does one of three things:
+What a handler does that is left in place:
 
-- It reads `source.sortable.index`: it throws, since there is no sortable. In `onDragEnd` the error is reported and the grip reorders the tracks. In a handler of dnd-kit's `useDragDropMonitor` the error leaves the drag without an end, so delete that one first.
-- It works out a place of its own and changes the order before it returns: its order stands, and the grip adds no reorder.
-- It leaves the tracks as they were, for a reason of its own: the grip reorders them. The [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here) says what your provider still passes.
+- It reads `source.sortable.index`: it throws. In the provider's `onDragEnd` the error is reported and the grip reorders the tracks. In a handler of dnd-kit's `useDragDropMonitor` the drag is cancelled, and dnd-kit starts no other drag under that provider, so delete that one first.
+- It works out a place of its own and has changed the order when it returns: its order stands, and the grip adds no reorder.
+- It leaves the tracks as they were, for a reason of its own: the grip reorders them. A drop cannot be refused. Refuse the drag before it starts:
+
+```tsx
+<DragDropProvider
+  onBeforeDragStart={(event) => {
+    const { data } = event.operation.source ?? {};
+    if (data?.kind === 'track-reorder' && isLocked(data.trackId)) event.preventDefault();
+  }}
+>
+```
+
+The [Custom Drag Setup guide](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here) says what your provider still passes.
+
+## Before the adapter exists, the sample rate is that of the audio in the tracks
+
+**Packages:** `@dawcore/react`.
+
+`WebAudioProvider` without a `sampleRate` prop assumed 48000 until its first adapter existed. It now assumes the rate of the audio its tracks hold (the first loaded clip with an `audioBuffer`), and 48000 only when none holds any, as `<daw-editor>` does. Once the adapter exists its `AudioContext` gives the rate, as before.
+
+| Audio and pre-computed peaks (256 samples) at 44100, zoom 256, no adapter yet | In v20 | Now   |
+| ----------------------------------------------------------------------------- | ------ | ----- |
+| The clip                                                                      | blank  | drawn |
+| `useAudioSettings().sampleRate`                                               | 48000  | 44100 |
+| Pixels per second                                                             | 187.5  | 172.3 |
+
+When the adapter then runs at 48000, the timeline is drawn again at that rate, where it had been drawn for it from the start in v20. A change of the rate cancels a clip drag that is in progress, as a zoom does, so here the arrival of the adapter now does.
+
+**Find:** a provider without the prop whose tracks hold an `audioBuffer` your app decoded itself. Audio the provider loads from a `src` waits for the adapter, so its first load is not affected; a provider that is mounted again with an arrangement whose clips are already loaded draws at the rate of that audio before its new adapter exists.
+
+```bash
+grep -rnE "<WebAudioProvider|audioBuffer" src
+```
+
+**Replace with:** nothing, or the prop, to draw at a rate you know from the start:
+
+```tsx
+<WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
+```
 
 ## From v19 to v20
 

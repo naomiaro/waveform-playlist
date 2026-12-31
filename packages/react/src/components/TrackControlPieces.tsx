@@ -412,8 +412,8 @@ export interface TrackReorderGripProps {
  * A drag grip with a move-up and a move-down button, at the right edge of the
  * track's slot. Each label function that throws or returns no string, or an
  * empty or blank one, gives its default. The buttons work with no other setup; dragging needs a
- * `ClipInteractionProvider` above the view. The default panel makes room for
- * it. A click on the grip or a button selects the track, as on every control of
+ * `DragDropProvider` above the view: `ClipInteractionProvider`, or one of the
+ * app's own, with no handler for it. The default panel makes room for it. A click on the grip or a button selects the track, as on every control of
  * the panel, and so does a drag.
  */
 export const TrackReorderGrip: React.FC<TrackReorderGripProps> = ({

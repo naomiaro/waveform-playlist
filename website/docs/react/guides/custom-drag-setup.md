@@ -235,6 +235,17 @@ Whether an edge can be dragged is the provider's `editable` option, and `linkEnd
 
 A [reorder grip](/docs/react/guides/track-management#a-remove-button-and-a-reorder-grip) (`<TrackReorderGrip />`, or your own element with [`useTrackReorderHandle()`](/docs/react/api/hooks#usetrackreorderhandle)) carries out its own drag under any `DragDropProvider`. It selects the track, shows where the track would land, keeps undo and redo from acting until the drag ends, cancels when the order of the tracks changes meanwhile, and reorders the tracks at the drop, as one undo step. Do not reorder them in your `onDragEnd`.
 
+A drop cannot be refused, but a drag can, before it starts. Nothing is selected then:
+
+```tsx
+<DragDropProvider
+  onBeforeDragStart={(event) => {
+    const { data } = event.operation.source ?? {};
+    if (data?.kind === 'track-reorder' && isLocked(data.trackId)) event.preventDefault();
+  }}
+>
+```
+
 Your provider still decides how the drag feels, with the two props of the Basic Setup:
 
 - `sensors={useDragSensors()}`: without it dnd-kit's own sensors start the drag, and those can miss the last move of a quick one. With `{ touchOptimized: true }` a finger holds the grip for 250 ms first.

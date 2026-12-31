@@ -194,9 +194,13 @@ describe.each<[string, Setup]>([
     ['cancelled', true, ['a', 'c', 'b']],
   ])('nothing of a drag is left once it is %s', async (_end, canceled, after) => {
     const { arrangement, order, drag, stop } = await mount(setup);
+    const { registry } = manager.monitor as unknown as { registry: Map<string, Set<unknown>> };
+    const listeners = () => registry.get('dragend')?.size ?? 0;
+    const before = listeners();
     await drag('a');
     await stop(canceled);
     await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+    expect(listeners()).toBe(before);
     await drag('b');
     // The first drag's watch would find another order than its own.
     await act(async () => arrangement.setTrackVolume('b', 0.5));
