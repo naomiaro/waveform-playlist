@@ -45,6 +45,7 @@ vi.mock('../components/visualizationLayout', async (importOriginal) => {
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import { publicApi as api } from './helpers/publicApi';
+import { reorderSources } from './helpers/reorderSources';
 import { ClipInteractionOptions, WaveformTracks } from '../index';
 import {
   WaveformRoot,
@@ -1254,71 +1255,16 @@ describe('<TrackReorderGrip />', () => {
 
   // #796: the registered element is the keyed slot (the parent of the
   // element that holds the panel), a sibling of the other tracks' slots.
-  it("registers the track's slot as the sortable item and the grip as its handle", async () => {
+  it("registers the track's slot as the item and the grip as its handle", async () => {
     const manager = mountWithManager([A, B]);
     await ready();
-    const source = manager.registry.draggables.get('track-reorder-b')!;
+    const source = reorderSources(manager, 'b')[0];
     expect(source).toBeDefined();
     expect(source.element).toBe(slotOf('b').parentElement);
     expect(source.element!.parentElement).toBe(slotOf('a').parentElement!.parentElement);
     expect(source.handle).toBe(
       within(slotOf('b')).getByRole('button', { name: /^Drag to reorder track / })
     );
-  });
-
-  // #796: dnd-kit's OptimisticSortingPlugin moves the dragged item's element
-  // next to the element of the item it is dragged over
-  // (`targetElement.insertAdjacentElement(position, sourceElement)`), outside
-  // React. When the registered element was one level inside the keyed slot,
-  // that put A's panel into B's slot, and the reorders after it left the
-  // panels where they were (names stayed, tracks moved).
-  it("the sorting plugin's DOM move during a drag leaves each panel in its own slot", async () => {
-    const manager = mountWithManager([A, B]);
-    await ready();
-    const elementOf = (id: string) =>
-      manager.registry.draggables.get(`track-reorder-${id}`)!.element!;
-    const panelOrder = () =>
-      [...document.querySelectorAll('[data-track-controls]')].map((el) =>
-        el.getAttribute('data-track-controls')
-      );
-    const eachInItsOwnSlot = () =>
-      [...document.querySelectorAll('[data-track-controls]')].every(
-        (el) => el.parentElement === elementOf(el.getAttribute('data-track-controls')!)
-      );
-
-    // A dragged over B: what `reorder()` does (A's new index 1, B's 0: 'afterend').
-    elementOf('b').insertAdjacentElement('afterend', elementOf('a'));
-    // The drop commits the reorder, then a move-up button puts A back.
-    act(() => probe.controls.reorderTrack('a', 1));
-    expect(probe.trackIds).toEqual(['b', 'a']);
-    expect(panelOrder()).toEqual(['b', 'a']);
-    act(() => probe.controls.reorderTrack('a', 0));
-    expect(probe.trackIds).toEqual(['a', 'b']);
-    expect(panelOrder()).toEqual(['a', 'b']);
-    expect(eachInItsOwnSlot()).toBe(true);
-  });
-
-  it('a second handle in one panel warns once, and one handle does not', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const about = () =>
-      warn.mock.calls.filter((call) => String(call[0]).includes('more than one reorder handle'));
-    mount({ tracks: [A, B], controls: WITH_GRIP });
-    await ready();
-    expect(about()).toHaveLength(0);
-    await act(async () => cleanup());
-    mount({
-      tracks: [A, B],
-      controls: (
-        <WaveformTrackControls>
-          <DefaultTrackControls />
-          <TrackReorderGrip />
-          <TrackReorderGrip />
-        </WaveformTrackControls>
-      ),
-    });
-    await ready();
-    // Two tracks, one message.
-    expect(about()).toHaveLength(1);
   });
 
   it('the move buttons work while the track loads (A6)', async () => {

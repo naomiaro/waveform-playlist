@@ -54,8 +54,6 @@ const WARNINGS = [
   'The track control prop',
   // useAnnouncer: the same of announcementText
   'announcementText.',
-  // useTrackReorderHandle
-  'has more than one reorder handle',
   // useArrangementEditing
   'takes a track id since the track controls became parts',
   // arrangementIdentity

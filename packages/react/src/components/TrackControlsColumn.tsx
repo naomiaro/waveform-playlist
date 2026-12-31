@@ -1,5 +1,5 @@
-import React, { use, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isToggleInput, shownTrackName } from '@waveform-playlist/core';
+import React, { use, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { drawnScaleY, isToggleInput, shownTrackName } from '@waveform-playlist/core';
 import type {
   DecidedPanLaw,
   PanLaw,
@@ -35,6 +35,7 @@ import {
   TrackContext,
   TrackControlsSharedContext,
   TrackSlotWiringContext,
+  type ReorderRows,
   type TrackContextValue,
   type TrackControlsShared,
   type TrackSlotWiring,
@@ -92,6 +93,10 @@ interface TrackControlsSlotProps {
   template: ReactNode;
   /** The column's own, the same for its whole life. */
   columnFocus: ColumnFocus;
+  /** Stable too: `TrackSlotWiring.measureRows`. */
+  measureRows: TrackSlotWiring['measureRows'];
+  /** Stable too: `TrackSlotWiring.previewDrop`. */
+  previewDrop: TrackSlotWiring['previewDrop'];
 }
 
 /**
@@ -129,6 +134,8 @@ function TrackControlsSlotImpl({
   animate,
   template,
   columnFocus,
+  measureRows,
+  previewDrop,
 }: TrackControlsSlotProps) {
   const {
     setTrackMute,
@@ -218,10 +225,8 @@ function TrackControlsSlotImpl({
   );
 
   // For a reorder handle inside the panel (`useTrackReorderHandle`): the
-  // slot's own element, the node React keys and reorders, is the sortable
-  // item. dnd-kit's sorting plugin moves the dragged item next to the item it
-  // is dragged over; an element one level inside the keyed slot was moved
-  // into the other slot, where React never looked for it again (#796).
+  // slot's own element, the node React keys and reorders, is the item
+  // that is dragged (#796).
   const elementRef = useRef<HTMLDivElement | null>(null);
   const [isDragSource, setDragSource] = useState(false);
   const wiring = useMemo<TrackSlotWiring>(
@@ -232,9 +237,10 @@ function TrackControlsSlotImpl({
         else if (columnFocus.draggedTrackId === trackId) columnFocus.draggedTrackId = null;
         setDragSource(isSource);
       },
-      handleCount: { current: 0 },
+      measureRows,
+      previewDrop,
     }),
-    [columnFocus, trackId]
+    [columnFocus, trackId, measureRows, previewDrop]
   );
 
   // A press focuses the button it lands on and then clicks: the click finds
@@ -348,6 +354,46 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
   const columnRef = useRef<HTMLDivElement>(null);
   const viewIdentity = use(WaveformViewIdentityContext);
 
+  // For the reorder handles: the committed order and heights, read when a drag
+  // asks, so the slots' wiring does not change with them.
+  const rowsRef = useRef({ tracks, trackHeightById });
+  rowsRef.current = { tracks, trackHeightById };
+  const measureRows = useCallback((): ReorderRows | null => {
+    const column = columnRef.current;
+    if (!column) return null;
+    const ids = rowsRef.current.tracks.map(({ id }) => id);
+    return {
+      top: column.getBoundingClientRect().top,
+      scale: drawnScaleY(column),
+      ids,
+      heights: ids.map((id) => rowsRef.current.trackHeightById.get(id) ?? 0),
+    };
+  }, []);
+
+  const { setTrackDragPreview } = useEditorControls();
+  const previewDrop = useCallback(
+    (trackId: TrackId, toIndex: number | null) =>
+      setTrackDragPreview((shown) => {
+        if (toIndex !== null) return { trackId, toIndex };
+        return shown?.trackId === trackId ? null : shown;
+      }),
+    [setTrackDragPreview]
+  );
+
+  // The panels that give way to the dragged one slide with their rows, and back
+  // when the drag leaves the tracks in the order it found them (Escape, or a
+  // drop at the track's own place). After a drop at another place nothing moves.
+  const [lastDrag, setLastDrag] = useState<{ trackId: TrackId; order: string } | null>(null);
+  const order = tracks.map(({ id }) => id).join('\n');
+  if (
+    dragSourceTrackId !== null &&
+    (lastDrag?.trackId !== dragSourceTrackId || lastDrag.order !== order)
+  ) {
+    setLastDrag({ trackId: dragSourceTrackId, order });
+  }
+  const slides = (trackId: TrackId) =>
+    animateTrackLayout && lastDrag?.order === order && lastDrag.trackId !== trackId;
+
   // `null` and `undefined` both mean "not given".
   const template = useStableTemplate(children ?? DEFAULT_TEMPLATE);
 
@@ -372,7 +418,12 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
 
   return (
     <TrackControlsSharedContext value={shared}>
-      <TracksLayout ref={columnRef} $height={trackLayout.totalHeight}>
+      <TracksLayout
+        ref={columnRef}
+        $height={trackLayout.totalHeight}
+        // A press may lift a panel that is still sliding back.
+        onPointerDownCapture={() => setLastDrag(null)}
+      >
         {tracks.map((track, trackIndex) => {
           // One entry per track, also while its audio loads (#812): a
           // change made then is kept.
@@ -398,18 +449,21 @@ function WaveformTrackControlsImpl({ children }: WaveformTrackControlsProps) {
               isRecording={track.id === recordingTrackId}
               height={trackHeightById.get(track.id) ?? 0}
               top={trackLayout.topById.get(track.id) ?? 0}
-              // `top` is animated only while a drag preview is live, not in the
-              // 200 ms after it that the waveform rows keep (#796). dnd-kit
-              // copies a slot's computed `transition` when it lifts it, and
-              // the slot's own applies again when dnd-kit releases it: a `top`
-              // transition on at either moment animated between the slot's
-              // column position and dnd-kit's viewport one (a released slot
-              // appeared ~300 px away; a slot lifted soon after a drop flew in
-              // from ~400 px). On a cancel the slots still glide back:
-              // dnd-kit animates each sortable whose index it resets.
-              animate={animateTrackLayout && dragSourceTrackId !== null}
+              // `top` is animated while a drag preview is live and, for the
+              // panels that slide back, in the 200 ms after it that the
+              // waveform rows keep, or up to a press in the column. Never for
+              // the slot that was dragged, nor after a drop at another place
+              // (#796): dnd-kit copies a slot's
+              // computed `transition` when it lifts it, and the slot's own
+              // applies again when dnd-kit releases it: a `top` transition on
+              // at either moment animated between the slot's column position
+              // and dnd-kit's viewport one (a released slot appeared ~300 px
+              // away; a slot lifted soon after a drop flew in from ~400 px).
+              animate={slides(track.id)}
               template={template}
               columnFocus={columnFocus}
+              measureRows={measureRows}
+              previewDrop={previewDrop}
             />
           );
         })}

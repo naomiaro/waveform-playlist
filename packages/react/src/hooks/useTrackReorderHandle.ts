@@ -1,13 +1,16 @@
-import { use, useEffect } from 'react';
-import { useSortable } from '@dnd-kit/react/sortable';
+import { use, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useDraggable } from '@dnd-kit/react';
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers';
 import { Feedback } from '@dnd-kit/dom';
-import type { Plugins } from '@dnd-kit/abstract';
-import { holdFocus } from '@waveform-playlist/core';
-import { createDragPopoverHealer } from '../utils/dragPopoverHealer';
-import { warnOnce } from '../components/partWarnings';
+import { getFrameTransform } from '@dnd-kit/dom/utilities';
+import { trackDropIndex } from '@waveform-playlist/core';
+import type { TrackId } from '@waveform-playlist/core';
+import type { TrackReorderData } from '../utils/clipDragData';
+import { cancelDragWithoutRender } from '../providerInternals/useClipDragsOfView';
 import { useProviderGatedDragRefs } from '../ui/index';
+import { useFocusKeptThroughDrag } from '../ui/hooks/useFocusKeptThroughDrag';
 import { TrackSlotWiringContext, useTrack } from '../components/trackContext';
+import type { TrackSlotWiring } from '../components/trackContext';
 
 export interface TrackReorderHandle {
   /** Attach to the element the track is dragged by (a grip). */
@@ -20,16 +23,33 @@ export interface TrackReorderHandle {
 // dnd-kit's default drop animation animated the lifted slot from where it was
 // to where it was, and the slot hung at the pointer for ~250 ms before
 // jumping into place (measured on #796, on dev and on the branch alike).
-const MOVE_FEEDBACK = Feedback.configure({ feedback: 'move', dropAnimation: null });
-const withMoveFeedback = (defaults: Plugins): Plugins => [...defaults, MOVE_FEEDBACK];
+// 'move', not the default: that one puts a placeholder into the DOM and
+// replaces it with the slot at the end, on nodes that React owns and orders.
+// Not 'none', as the boundary trims have: the slot would stay where it is.
+const MOVE_PLUGINS = [Feedback.configure({ feedback: 'move', dropAnimation: null })];
+
+/** Core's rule for the drop place, as in `<daw-editor>`. */
+function dropIndexOf(
+  trackId: TrackId,
+  pointerY: number,
+  wiring: TrackSlotWiring | null
+): number | null {
+  const rows = wiring?.measureRows();
+  const from = rows ? rows.ids.indexOf(trackId) : -1;
+  if (!rows || from === -1) return null;
+  // dnd-kit counts the pointer from the top of its own page, a view drawn into
+  // an iframe included; the rows are measured in the document they are in.
+  const frame = getFrameTransform(wiring?.elementRef.current ?? undefined);
+  const viewportY = (pointerY - frame.y) / frame.scaleY;
+  return trackDropIndex(rows.heights, from, (viewportY - rows.top) / rows.scale);
+}
 
 /**
- * Makes the track whose control panel the caller is part of a vertical
- * sortable item in the ambient `DragDropProvider` (`ClipInteractionProvider`),
+ * Makes the track whose control panel the caller is part of a vertically
+ * draggable item in the ambient `DragDropProvider` (`ClipInteractionProvider`),
  * dragged by the element `handleRef` is attached to (#687; it replaces
  * `SortableTrackControls`). `<TrackReorderGrip />` is this hook with the
- * built-in grip; call it yourself for a grip of your own. Once per panel: two
- * calls for one track register the same sortable id twice.
+ * built-in grip; call it yourself for a grip of your own.
  *
  * The item that moves is the slot `<WaveformTrackControls>` draws around the
  * panel (the keyed element React reorders, #796), not an element of the
@@ -37,65 +57,40 @@ const withMoveFeedback = (defaults: Plugins): Plugins => [...defaults, MOVE_FEED
  * provider's clip modifiers for this operation, so track drags are
  * vertical-only and skip clip collision and snap. Data kind 'track-reorder'
  * is the discriminator the shared drag handlers branch on.
+ *
+ * Not a dnd-kit sortable: the place is core's rule over the rows as they are
+ * (#615), and a sortable's plugin moves the nodes in the DOM during the drag,
+ * outside React, which left them in another order than the tracks when a track
+ * was removed meanwhile.
  */
 export function useTrackReorderHandle(): TrackReorderHandle {
-  const { id, index } = useTrack();
+  const { id } = useTrack();
   const wiring = use(TrackSlotWiringContext);
-  const sortable = useSortable({
-    id: `track-reorder-${id}`,
-    index,
-    group: 'playlist-tracks',
-    type: 'track',
-    accept: ['track'],
-    data: { kind: 'track-reorder', trackId: id },
+  const dropIndex = useCallback(
+    (pointerY: number) => dropIndexOf(id, pointerY, wiring),
+    [id, wiring]
+  );
+  const data: TrackReorderData = { kind: 'track-reorder', trackId: id, dropIndex };
+  // One per handle: views under one provider each have a handle of the track, and
+  // dnd-kit listens to the last draggable of an id only.
+  const dragId = `track-reorder-${id}-${useId()}`;
+  const draggable = useDraggable({
+    id: dragId,
+    data,
     modifiers: [RestrictToVerticalAxis],
-    // Per-entity Feedback config (@dnd-kit 0.5+ moved `feedback` out of the
-    // hook options into `plugins`). The FUNCTION form extends the sortable's
-    // default plugins — a bare array would silently drop
-    // OptimisticSortingPlugin, which drives the live `sortable.index` that
-    // drag-commit reads (covered by trackReorderHandleFeedbackPlugins.test).
-    //
-    // feedback: 'move' (NOT 'none' — see below) disables the Feedback
-    // plugin's placeholder/clone splicing for this sortable while KEEPING its
-    // dragOperation.shape computation alive. That plugin does raw,
-    // React-bypassing DOM surgery on ANY pointer movement during an activated
-    // drag (insertAdjacentElement to splice in a placeholder, then
-    // `placeholder.replaceWith(element)` on drop) — confirmed via
-    // MutationObserver instrumentation to relocate the React-owned row 6
-    // times during a single one-slot drag, leaving its final parent/sibling
-    // different from what React's fiber tree still believes. (Measured when
-    // the registered element was one level inside the keyed slot, before
-    // #796; not re-run with the slot itself.) The placeholder splice is created only when
-    // `feedback !== 'move'` (@dnd-kit/dom Feedback.ts) — 'move' keeps the
-    // dragged element in the live DOM (no clone/placeholder) while still
-    // running the *unconditional* `dragOperation.shape = ...` assignment.
-    // `feedback: 'none'` looked like the boundary-trim precedent (Clip.tsx /
-    // AnnotationBox.tsx) but is wrong here: 'none' bails out of Feedback's
-    // render function BEFORE dragOperation.shape is ever set, and shape is
-    // the ONLY input CollisionObserver.computeCollisions() checks — with
-    // 'none', collision (and therefore sortable.index) never updates, so
-    // drag-based reordering silently never commits. Boundary trims don't hit
-    // this because they're plain useDraggable (no collision-based commit) —
-    // sortables need shape. `isDragSource` is a reactive signal, unaffected
-    // either way. OptimisticSortingPlugin still moves the element during the
-    // drag (`insertAdjacentElement` next to the item it is dragged over);
-    // that is safe only because the element is the keyed slot (#796, below).
-    // See browser/notes/track-controls-and-reorder.md "Track Reordering".
-    plugins: withMoveFeedback,
+    plugins: MOVE_PLUGINS,
   });
-  const { isDragSource } = sortable;
+  const { isDragSource, draggable: item } = draggable;
   // The slot and the grip reach dnd-kit only under a DragDropProvider: with
   // none (a panel with no ClipInteractionProvider, where the grip's buttons
   // still move the track), they would register with dnd-kit's default
   // manager and get its keyboard instructions and `aria-pressed` (#1112).
   const gate = useProviderGatedDragRefs();
-  const ref = gate(sortable.ref);
-  const handleRef = gate(sortable.handleRef);
+  const ref = gate(draggable.ref);
+  const handleRef = gate(draggable.handleRef);
 
-  // The sortable item is the slot's element, which the part owns: the keyed
-  // `ControlSlot`, so that the sorting plugin's moves are moves of the nodes
-  // React reorders. An element inside it was moved into the neighbouring
-  // slot, and React's next reorder left it there (#796). It is handed to
+  // The item is the slot's element, which the part owns: the keyed
+  // `ControlSlot`, the node React orders (#796). It is handed to
   // dnd-kit here, after the commit that mounted it. Not in a layout
   // effect: a child's layout effects run before React attaches its parent's
   // ref, so the slot's element would still be null on the first mount (tried:
@@ -106,58 +101,66 @@ export function useTrackReorderHandle(): TrackReorderHandle {
     return () => ref(null);
   }, [ref, wiring]);
 
-  // One handle per panel: a second one registers the same sortable id again.
+  // The slot draws itself lifted (opaque, with a shadow) while it is dragged. Only
+  // the held handle says so: the slot can have others, which come and go.
   useEffect(() => {
-    if (!wiring) return undefined;
-    const { handleCount } = wiring;
-    handleCount.current += 1;
-    if (handleCount.current > 1) {
-      try {
-        if (process.env.NODE_ENV !== 'production') {
-          warnOnce(
-            'A track control panel has more than one reorder handle (<TrackReorderGrip /> or ' +
-              'useTrackReorderHandle()): each registers the track as the same sortable item. ' +
-              'Render one per panel.'
-          );
-        }
-      } catch {
-        // No `process` (no bundler): a production page.
-      }
-    }
-    return () => {
-      handleCount.current -= 1;
-    };
-  }, [wiring]);
-
-  // The slot draws itself lifted (opaque, with a shadow) while it is dragged.
-  useEffect(() => {
-    if (!wiring) return undefined;
-    wiring.setDragSource(isDragSource);
+    if (!wiring || !isDragSource) return undefined;
+    wiring.setDragSource(true);
     return () => wiring.setDragSource(false);
   }, [isDragSource, wiring]);
 
-  // The sorting plugin moves the slot in the DOM, outside React, so what has
-  // the focus in it (the grip, pressed) loses it to <body>. It goes back when
-  // the drag is over, dropped or cancelled, as in <daw-editor>, whose rows keep
-  // their place in the DOM until the drop (#1256).
+  // The preview: the place under the pointer, looked for on every frame of the
+  // drag, since a scroll (dnd-kit's own at the edge of the page included) moves
+  // the rows with no pointer event (#615). From the frame after dnd-kit has
+  // lifted the slot, which copies the slot's transition, up to the release:
+  // dnd-kit is still `dragging` for some renders after `dragend`, and a preview
+  // set then would stay.
   useEffect(() => {
-    const element = wiring?.elementRef.current;
-    if (!isDragSource || !element) return undefined;
-    return holdFocus(element.ownerDocument, (el) => el === element) ?? undefined;
-  }, [isDragSource, wiring]);
+    const manager = item.manager;
+    if (!wiring || !isDragSource || !manager) return undefined;
+    let shown: number | null = null;
+    const look = () => {
+      frame = requestAnimationFrame(look);
+      const { status, position } = manager.dragOperation;
+      if (!status.dragging) return;
+      const index = dropIndex(position.current.y);
+      if (index === null || index === shown) return;
+      shown = index;
+      wiring.previewDrop(id, index);
+    };
+    let frame = requestAnimationFrame(look);
+    const unsubscribe = manager.monitor.addEventListener('dragend', () =>
+      cancelAnimationFrame(frame)
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      unsubscribe();
+      wiring.previewDrop(id, null);
+    };
+  }, [dropIndex, id, isDragSource, item, wiring]);
 
-  // `feedback: 'move'` opts out of dnd-kit's placeholder — and with it the
-  // plugin's own popover-recovery MutationObserver, which is only created
-  // when a placeholder exists. OptimisticSortingPlugin's mid-drag
-  // insertAdjacentElement splices force-dismiss the top-layer popover
-  // (eventlessly, per spec), leaving the dragged row UA-hidden
-  // (`[popover]:not(:popover-open) { display: none }`) for the rest of the
-  // drag. Run our own healer while this row is the drag source.
-  useEffect(() => {
-    const element = wiring?.elementRef.current;
-    if (!isDragSource || !element) return undefined;
-    return createDragPopoverHealer(element);
-  }, [isDragSource, wiring]);
+  // A handle that leaves the page during its drag, or is hidden by React, cancels
+  // it, as a grip of <daw-editor> does. After the commit: the cancel has React
+  // render at once, and StrictMode takes a slot it has moved out and back in
+  // within one commit.
+  const isGoneRef = useRef(false);
+  useLayoutEffect(() => {
+    const manager = item.manager;
+    isGoneRef.current = false;
+    if (!manager) return undefined;
+    return () => {
+      isGoneRef.current = true;
+      queueMicrotask(() => {
+        if (!isGoneRef.current || manager.dragOperation.source?.id !== dragId) return;
+        cancelDragWithoutRender(manager);
+      });
+    };
+  }, [dragId, item]);
+
+  // React's reorder at the drop moves the slot of a track that goes down, and a
+  // node that is moved loses the focus in it (the grip, pressed) to <body>. It
+  // goes back when the drag is over, as in <daw-editor> (#1256).
+  useFocusKeptThroughDrag(wiring?.elementRef, isDragSource);
 
   return { handleRef, isDragSource };
 }

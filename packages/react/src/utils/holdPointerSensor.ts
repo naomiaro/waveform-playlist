@@ -10,7 +10,10 @@ export function isAlongTimeline(data: unknown): boolean {
   return typeof data === 'object' && data !== null && ('clipId' in data || 'annotationId' in data);
 }
 
-/** dnd-kit's own work on a dragged track: its new place is known a few turns after a move. */
+/**
+ * An app's own sortable (`useSortable`, with the sensors of `useDragSensors`): dnd-kit
+ * knows its new place a few turns after a move. A track of ours is a plain draggable.
+ */
 const isSortable = (source: Draggable) => 'sortable' in source;
 
 /** dnd-kit's plugins answer a move in a chain of promises, each behind the render before it. */
@@ -128,7 +131,7 @@ export class HoldPointerSensor extends PointerSensor {
 
   /**
    * The last move of the press, to where it is released, at once. Returns whether
-   * dnd-kit needs time before the end: the drag has not begun yet, or a track
+   * dnd-kit needs time before the end: the drag has not begun yet, or a sortable
    * looks for its new place.
    */
   private moveToRelease(event: PointerEvent, source: Draggable): boolean {
@@ -139,7 +142,7 @@ export class HoldPointerSensor extends PointerSensor {
     if (canceled && !status.idle) return false;
 
     if (status.dragging) {
-      // dnd-kit looks at no move of a track until its last change of places is drawn.
+      // dnd-kit looks at no move of a sortable until its last change of places is drawn.
       if (isSortable(source) && collisionObserver.isDisabled()) return true;
       const { x, y } = getEventCoordinates(event);
       const frame = getFrameTransform(source.element);
@@ -162,7 +165,7 @@ export class HoldPointerSensor extends PointerSensor {
     return isSortable(source);
   }
 
-  /** dnd-kit has started the drag, or given a track its new place: it does each after a render. */
+  /** dnd-kit has started the drag, or given a sortable its new place: it does each after a render. */
   private async settled(): Promise<void> {
     for (let i = 0; i < RENDERS_PER_TURN; i++) await this.manager.renderer.rendering;
   }

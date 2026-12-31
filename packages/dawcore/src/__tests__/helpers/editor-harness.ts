@@ -304,8 +304,9 @@ export function stubTimelineWidth(width = 100_000): void {
 /**
  * Give the editor's control rows (the `.controls-row` wrappers) a box: happy-dom
  * measures every element at zero, and a reorder grab whose row has no box
- * is refused (#484). Row i of its column is `height` tall at `i * height`;
- * every other element measures as before. `vi.restoreAllMocks()` undoes it.
+ * is refused (#484). Row i of its column is `height` tall at `i * height`, and
+ * the column is as tall as its rows; every other element measures as before.
+ * `vi.restoreAllMocks()` undoes it.
  */
 export function stubTrackRowRects(height = 40): void {
   const measure = Element.prototype.getBoundingClientRect;
@@ -314,21 +315,13 @@ export function stubTrackRowRects(height = 40): void {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: Element
   ): DOMRect {
-    if (!this.classList?.contains('controls-row')) return measure.call(this);
+    const isColumn = this.classList?.contains('controls-column');
+    if (!isColumn && !this.classList?.contains('controls-row')) return measure.call(this);
     const column = this.closest('.controls-column');
     const rows = column ? [...column.querySelectorAll('.controls-row')] : [this];
-    const top = Math.max(0, rows.indexOf(this)) * height;
-    return {
-      top,
-      height,
-      bottom: top + height,
-      left: 0,
-      right: 100,
-      width: 100,
-      x: 0,
-      y: top,
-      toJSON: () => ({}),
-    } as DOMRect;
+    return isColumn
+      ? new DOMRect(0, 0, 100, rows.length * height)
+      : new DOMRect(0, Math.max(0, rows.indexOf(this)) * height, 100, height);
   });
 }
 

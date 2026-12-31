@@ -148,6 +148,8 @@ export { selectedTrackAfterAbsence } from './selectedTrackAbsence';
 export { stopUnavailablePresses } from './heldPress';
 export * from './toggleInput';
 export * from './sliderTouch';
+export { drawnScaleY } from './drawnScale';
+export * from './trackReorder';
 export { holdFocus } from './holdFocus';
 export { isElementShown } from './elementShown';
 export { scrollInNearestContainer } from './scrollInNearestContainer';
