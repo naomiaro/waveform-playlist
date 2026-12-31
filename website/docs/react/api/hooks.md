@@ -107,10 +107,10 @@ These hooks read the nearest playlist provider. Each one returns a group of fiel
 | [`useAnnotationOptions()`](#useannotationoptions) | `editable`, `linkEndpoints`, `continuousPlay`, `shortcuts`                                                                  | one of the three options changing value (a toggle, or a field of the `annotationList` prop taking a value the option does not have), or `annotationList.shortcuts` changing its content |
 | [`usePlaybackControls()`](#useplaybackcontrols)   | `play`, `pause`, `stop`, `seekTo`, `setSelection`, the annotation store, and the annotation, scroll and time-format setters | a new `annotationStore` prop                                                                                                                                                            |
 | [`usePlaybackRefs()`](#useplaybackrefs)           | `currentTimeRef`, `visualTimeRef`, `registerFrameCallback`, `unregisterFrameCallback`                                       | never                                                                                                                                                                                   |
-| [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change                                                                                                                                                                  |
+| [`useAudioSettings()`](#useaudiosettings)         | `sampleRate`, `mono`                                                                                                        | a provider prop change; before the first adapter also the audio in the tracks, and then the adapter's own rate                                                                          |
 | [`useDisplaySettings()`](#usedisplaysettings)     | `timeFormat`, `isAutomaticScroll`                                                                                           | the user changing either setting                                                                                                                                                        |
 | [`useZoom()`](#usezoom)                           | `samplesPerPixel`, `canZoomIn`, `canZoomOut`                                                                                | a zoom                                                                                                                                                                                  |
-| [`useTimelineAxis()`](#usetimelineaxis)           | `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                            | a zoom; a tempo change                                                                                                                                                                  |
+| [`useTimelineAxis()`](#usetimelineaxis)           | `pixelAtSeconds`, `secondsAtPixel`, `pixelAtBeat`, `beatAtPixel`                                                            | a zoom; a tempo change; a new `sampleRate` in `useAudioSettings()`                                                                                                                      |
 | [`useAnnounce()`](#useannounce)                   | a function that says a message to a screen reader                                                                           | never                                                                                                                                                                                   |
 
 **`WebAudioProvider` only:**
@@ -144,7 +144,7 @@ Upgrading? The [upgrade guide](../upgrading.md#one-set-of-hooks-and-controls-for
 
 ### useAudioSettings
 
-What the provider was configured with that a view also reads. The value changes on a provider prop change (and once when the real sample rate is known), not on a settings click, and never during an interaction.
+What the provider was configured with that a view also reads. The value changes on a provider prop change (and once when the real sample rate is known; until then the assumed one follows the audio in the tracks), not on a settings click, and never during an interaction.
 
 ```typescript
 function useAudioSettings(): AudioSettingsContextValue;
@@ -1143,8 +1143,8 @@ interface EditorControlsContextValue {
    *  arrangement. `toIndex` is an integer: one outside the order is the
    *  first or the last place, anything else throws a `TypeError`. */
   reorderTrack: (trackId: TrackId, toIndex: number) => void;
-  /** Internal wiring for ClipInteractionProvider: publishes/clears the live
-   *  track-reorder drag preview. */
+  /** Internal wiring: the reorder handle publishes the live track-reorder drag
+   *  preview, and ClipInteractionProvider clears it with the drop. */
   setTrackDragPreview: Dispatch<SetStateAction<TrackDragPreview | null>>;
 
   setSelectedTrackId: (trackId: TrackId | null) => void;
@@ -1350,7 +1350,7 @@ Outside the children of `<WaveformTrackControls>` the hook throws `useTrack must
 
 ## useTrackReorderHandle
 
-Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view.
+Makes the track whose control panel the caller is part of draggable by an element of your own, to reorder the tracks. `<TrackReorderGrip />` is this hook with the built-in grip. Only among the children of `<WaveformTrackControls>`, and the drag needs a `ClipInteractionProvider` above the view. A handle that leaves the page during its drag cancels it, as Escape does.
 
 ### Signature
 
@@ -1392,7 +1392,6 @@ function MyGrip() {
 
 - The element that moves is the slot `<WaveformTrackControls>` draws around the panel, not an element of yours. The part draws it lifted (opaque, with a shadow) while it is dragged.
 - The drag is vertical only and skips clip collision and snapping. The track takes the place of the furthest row whose middle the pointer has reached.
-- Call it once per panel: two calls for one track register the same item twice. So not together with `<TrackReorderGrip />`.
 - `<MyGrip />` above is written beside the default panel, where it is outside the visible slot unless it positions itself (`position: absolute`); or put it inside your own panel.
 - For move buttons, `useTrack()` has `moveUp`, `moveDown`, `isFirst` and `isLast`.
 

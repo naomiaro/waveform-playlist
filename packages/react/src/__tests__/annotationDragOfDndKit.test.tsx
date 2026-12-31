@@ -311,3 +311,51 @@ it('a lane that an `Activity` hides leaves nothing held after the release', asyn
   await act(async () => show('visible'));
   expect(ends(store.getAnnotations())).toEqual(ends(LIST));
 });
+
+describe.each([
+  ['', React.Fragment],
+  [' in StrictMode', React.StrictMode],
+])('a lane that leaves the page with an edge held%s (#615)', (_name, Mode) => {
+  let show!: (shows: 'one' | 'another' | 'none') => void;
+  const Page: React.FC = () => {
+    const [shows, setShows] = React.useState<'one' | 'another' | 'none'>('one');
+    show = setShows;
+    return shows === 'none' ? null : <Lane key={shows} />;
+  };
+
+  it.each(['none', 'another'] as const)('%s in its place: React reports nothing', async (shows) => {
+    const { store, preview } = await mountDragBench({
+      list: LIST,
+      children: (
+        <Mode>
+          <Page />
+        </Mode>
+      ),
+    });
+    const hold = async () => {
+      await pointer('pointerdown', 100, 1, handle('a'));
+      await pointer('pointermove', 120, 1, document);
+      await pointer('pointermove', 150, 1, document);
+      expect(isDragging()).toBe(true);
+      expect(preview()).not.toBeNull();
+    };
+    await hold();
+    const held = manager;
+    const canceled: boolean[] = [];
+    held.monitor.addEventListener('dragend', (event) => void canceled.push(event.canceled));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await act(async () => show(shows));
+    expect(error.mock.calls.map(([message]) => message)).toEqual([]);
+    expect(canceled).toEqual([true]);
+    expect(held.registry.plugins.values).toEqual([]);
+    expect(preview()).toBeNull();
+    await pointer('pointerup', 150, 0, document);
+    expect(ends(store.getAnnotations())).toEqual(ends(LIST));
+
+    if (shows === 'none') return;
+    await hold();
+    await pointer('pointerup', 150, 0, document);
+    expect(ends(store.getAnnotations())[0]).toEqual([1, 2.5]);
+  });
+});

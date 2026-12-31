@@ -3,7 +3,7 @@ import { drawnScaleY } from '../drawnScale';
 
 /** An element of this height in the layout, drawn at this height on the screen. */
 const drawn = (offsetHeight: number, height: number) =>
-  ({ offsetHeight, getBoundingClientRect: () => ({ height }) }) as unknown as Element;
+  ({ offsetHeight, getBoundingClientRect: () => ({ height }) }) as unknown as HTMLElement;
 
 describe('drawnScaleY', () => {
   it.each([

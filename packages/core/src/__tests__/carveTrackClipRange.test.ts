@@ -95,7 +95,7 @@ describe('carveTrackClipRange: loading clips are carved beside loaded ones (#859
   });
 
   it('a tail whose length came from peaks keeps no duration (the rest of the file)', () => {
-    const peaks = { sample_rate: 8000, duration: 10 } as LoadingClip['waveformData'];
+    const peaks = { sample_rate: 8000, scale: 256, duration: 10 } as LoadingClip['waveformData'];
     expect(carve([loading({ id: 'p', start: 3, waveformData: peaks })])).toEqual([
       loading({ id: 'p', start: 4, offset: 1, waveformData: peaks }),
     ]);
@@ -183,7 +183,7 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
   });
 
   it('a tail whose end came from the peaks does not end past where the clip ended', () => {
-    const waveformData = { sample_rate: 48000, duration: 8.428461279720068 } as never;
+    const waveformData = { sample_rate: 48000, scale: 256, duration: 8.428461279720068 } as never;
     const shapes: LoadingClip[] = [
       { id: 'L', src: 'x', start: 436.47893448360264, waveformData },
       { id: 'L', src: 'x', start: 436.47893448360264, waveformData, duration: null as never },
@@ -203,7 +203,7 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
       src: 'x',
       start: 8.413898226686507,
       offset: 0.843250069090136,
-      waveformData: { sample_rate: 48000, duration: 38.69274117949263 } as never,
+      waveformData: { sample_rate: 48000, scale: 256, duration: 38.69274117949263 } as never,
     };
     const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
     const pieces = carveList([clip], 9.803998159367914, 11.913553984197845) as LoadingClip[];
@@ -221,7 +221,11 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
     for (let i = 0; i < 60000; i++) {
       const start = half(random() * 60);
       const offset = half(random() * 2);
-      const waveformData = { sample_rate: 48000, duration: half(offset + 6 + random() * 40) };
+      const waveformData = {
+        sample_rate: 48000,
+        scale: 256,
+        duration: half(offset + 6 + random() * 40),
+      };
       const clip: LoadingClip = {
         id: 'L',
         src: 'x',
@@ -250,7 +254,11 @@ describe('the head kept of a carved loading clip ends where the range starts (#9
     for (let i = 0; i < 5000; i++) {
       const start = random() * 7200;
       const offset = i % 2 ? random() * 2 : 0;
-      const waveformData = { sample_rate: 48000, duration: offset + 6 + random() * 10 } as never;
+      const waveformData = {
+        sample_rate: 48000,
+        scale: 256,
+        duration: offset + 6 + random() * 10,
+      } as never;
       const clip: LoadingClip = { id: 'L', src: 'x', start, offset, waveformData };
       const oldEnd = clipTimeUnits(loadingClipSpan(clip)!.end!);
       const rangeStart = start + 0.5 + random() * 2;
@@ -293,7 +301,7 @@ describe('a tail with less than a grid unit of its peaks left is dropped (#1067)
   // units before the clip's end, so the tail, counted again from its start
   // and offset on the grid, has less than a unit of the peaks left: a clip of
   // unknown length. The carve drops it and names it in `dropped`.
-  const waveformData = { sample_rate: 48000, duration: 10.274555078474805 } as never;
+  const waveformData = { sample_rate: 48000, scale: 256, duration: 10.274555078474805 } as never;
   const at = { start: 15.578131028451025, offset: 0.021211865125223994, waveformData };
   const rangeStart = 18.515633475818287;
   const rangeEnd = 25.83147423823696;
@@ -345,7 +353,11 @@ describe('a tail with less than a grid unit of its peaks left is dropped (#1067)
     for (let i = 0; i < 20000; i++) {
       const start = random() * 50;
       const offset = random() * 3;
-      const waveformData = { sample_rate: 48000, duration: offset + 1 + random() * 20 } as never;
+      const waveformData = {
+        sample_rate: 48000,
+        scale: 256,
+        duration: offset + 1 + random() * 20,
+      } as never;
       const extra = [{}, { duration: null as never }, { duration: 100 }][i % 3];
       const clip: LoadingClip = { id: 'L', src: 'x', start, offset, waveformData, ...extra };
       const span = loadingClipSpan(clip)!;
@@ -393,7 +405,7 @@ describe('carveTrackClipRange: a tail id that is free (#1119)', () => {
       id: 'X',
       start: 0.5661378698889166,
       offset: 1.0236433413811028,
-      waveformData: { sample_rate: 48000, duration: 2.4575054751194543 } as never,
+      waveformData: { sample_rate: 48000, scale: 256, duration: 2.4575054751194543 } as never,
     });
     const taken = 'X-carve-564480000';
     const holder = loaded(taken, 10, 1);

@@ -81,7 +81,7 @@ The prop is required: without it (or with a value that is not an object) the pro
 
 Keep one arrangement for the life of the playlist. A new `arrangement` object is a new playlist: everything below the provider mounts again, with a new engine. Playback stops, and the zoom, the selection, the loop, the master volume and the scroll position start from their initial values. A development build says so once with a console warning.
 
-A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. The new engine plays every tempo and time signature of the arrangement (`arrangement.musicalTime`; `useMusicalTime(arrangement)` in a component). `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
+A track change (added, removed, replaced, all tracks set) never builds a new engine: the engine follows the arrangement. An engine is built when the provider mounts, when the `createAdapter` function changes identity (`useToneAdapter` returns a new one only when its `effects` option changes) and when `zoomLevels` changes content. A running play waits for the new engine and goes on at its position. The new engine plays every tempo and time signature of the arrangement (`arrangement.musicalTime`; `useMusicalTime(arrangement)` in a component). `sampleRate` is read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it.
 
 Audio starts loading when the provider has its first adapter: nothing is fetched before. See [Loading Audio](/docs/react/guides/loading-audio).
 
@@ -235,7 +235,7 @@ It changes the drawing, not the sound. Bars average the channels' lowest and hig
 **Type:** `boolean`
 **Default:** `false`
 
-Whether peaks are generated from the audio of a clip that has pre-computed ones (`waveformData`). Off, such a clip is drawn only from those, and nothing is generated: scaled to the clip when their sample rate is not the view's, and blank, with one console warning, at a zoom finer than they reach. On, a worker generates peaks from the audio once that has loaded, where they are needed: they replace peaks at another rate, and they are drawn at the zooms that peaks at the view's rate do not reach. Until they are ready, or when the clip has no audio, the pre-computed ones are drawn where they reach. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Generating Peaks Beside Pre-computed Ones](/docs/react/guides/loading-audio#generating-peaks-beside-pre-computed-ones).
+Whether peaks are generated from the audio of a clip that has pre-computed ones (`waveformData`). Off, such a clip is drawn only from those, and nothing is generated: scaled to the clip when their sample rate is not the view's, and blank, with one console warning, at a zoom finer than they reach. On, a worker generates peaks from the audio once that has loaded, where they are needed: they replace peaks at another rate, and they are drawn at the zooms that peaks at the view's rate do not reach. Until they are ready, or when the clip has no audio, the pre-computed ones are drawn where they reach. Peaks to replace ones at another rate are generated only once the adapter is there, since its sample rate decides whether they are needed. It can be changed while the provider is mounted. `<daw-editor>` has the same option as `regenerate-peaks`. See [Generating Peaks Beside Pre-computed Ones](/docs/react/guides/loading-audio#generating-peaks-beside-pre-computed-ones).
 
 #### `zoomLevels`
 
@@ -264,7 +264,7 @@ The words announced to a screen reader when something happened that is not where
 
 **Type:** `number`
 
-The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
+The sample rate the provider draws with until the first adapter exists; from then on it uses the rate of the adapter's `AudioContext`. Without the prop it assumes the rate of the audio its tracks hold until then (the first loaded clip with an `audioBuffer`), or 48000 when none holds any, as `<daw-editor>` does; `useAudioSettings().sampleRate` is that rate, and it can change as clips are added or removed. Pre-computed peaks (`.dat` files) are drawn from the file when their rate matches; peaks at another rate are drawn scaled to the clip (see [`regeneratePeaks`](#regeneratepeaks)). Read when the provider mounts; a later change is not followed until a new `arrangement` object remounts it. Without it, no placeholder is drawn until the first adapter exists.
 
 Placeholders for clips that are still loading are drawn only once the provider has a rate: from mount at this prop's rate, otherwise from the first adapter on. When the first adapter's context runs at another rate, they are drawn again at that one. Without the prop, and with an adapter that can never be built, no placeholder is drawn.
 
@@ -549,7 +549,7 @@ interface EditorControlsContextValue {
 
 ### Audio settings (useAudioSettings)
 
-Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known), not on a settings click.
+Either provider. What the provider was configured with that a view also reads. Changes on a prop change (and once when the real sample rate is known; until then the assumed one follows the audio in the tracks), not on a settings click.
 
 ```typescript
 interface AudioSettingsContextValue {
@@ -710,7 +710,8 @@ interface WebAudioProviderProps {
   announcementText?: Partial<AnnouncementText>;
 
   // Advanced
-  /** The sample rate to draw with until the first adapter exists. Pre-computed peaks (.dat) render
+  /** The sample rate to draw with until the first adapter exists; without it, that of the audio
+   *  the tracks hold, else 48000. Pre-computed peaks (.dat) render
    *  instantly when they match; peaks at another rate are drawn scaled to the clip. Read on mount (a new `arrangement` object remounts the provider). */
   sampleRate?: number;
 }

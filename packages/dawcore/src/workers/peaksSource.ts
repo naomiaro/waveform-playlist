@@ -6,8 +6,8 @@
  * at a zoom is `PeakPipeline`'s, as `derivePeaks` has it in the React editor.
  */
 import type WaveformData from 'waveform-data';
-import { isPositiveFinite, waveformDataSeconds } from '@waveform-playlist/core';
-import type { AudioClip, LoadingClip } from '@waveform-playlist/core';
+import { usableWaveformData } from '@waveform-playlist/core';
+import type { AudioClip } from '@waveform-playlist/core';
 
 /** A clip's own peaks, and its audio when it has that too. */
 export interface OwnPeaks {
@@ -38,15 +38,6 @@ export function sourceRateOf(source: PeaksSource): number {
     : source.sampleRate;
 }
 
-/** A clip's `waveformData` when its numbers can be used (core's `waveformDataSeconds`). */
-export function usableWaveformData(
-  clip: Pick<AudioClip | LoadingClip, 'waveformData'>
-): WaveformData | undefined {
-  const data = clip.waveformData ?? undefined;
-  if (waveformDataSeconds(data) === undefined || !isPositiveFinite(data?.scale)) return undefined;
-  return data as unknown as WaveformData;
-}
-
 /** The source of each `waveformData`, alone and with each audio. */
 const alone = new WeakMap<WaveformData, OwnPeaks>();
 const withAudio = new WeakMap<WaveformData, WeakMap<AudioBuffer, OwnPeaks>>();
@@ -60,7 +51,7 @@ export function peaksSourceOf(
   clip: Pick<AudioClip, 'audioBuffer' | 'waveformData'>
 ): PeaksSource | undefined {
   const audioBuffer = clip.audioBuffer ?? undefined;
-  const waveformData = usableWaveformData(clip);
+  const waveformData = usableWaveformData(clip) as WaveformData | undefined;
   if (!waveformData) return audioBuffer;
   if (!audioBuffer) {
     const known = alone.get(waveformData) ?? { waveformData };

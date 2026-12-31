@@ -194,7 +194,7 @@ describe('a take is an edit of the arrangement (#812)', () => {
       src: '/l.wav',
       start: 0.007087933891452848,
       offset: 0.1042700563557446,
-      waveformData: { sample_rate: RATE, duration: 0.11851545999268359 } as never,
+      waveformData: { sample_rate: RATE, scale: 256, duration: 0.11851545999268359 } as never,
     };
     act(() => arrangement.updateTrack('track-1', (t) => ({ ...t, clips: [loading] })));
     changes.length = 0;

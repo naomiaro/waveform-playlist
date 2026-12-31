@@ -13,11 +13,13 @@ import { DragDropManager } from '@dnd-kit/dom';
 import { TrackReorderGrip } from '../components/TrackControlPieces';
 import { WaveformTrackControls } from '../components/TrackControlsColumn';
 import { WaveformRoot } from '../components/WaveformRoot';
+import { WaveformViewOptions } from '../index';
 import { WaveformTracks } from '../components/TrackRows';
 import { useEditorControls, useTimeline } from '../contexts/providerContexts';
 import type { TrackReorderData } from '../utils/clipDragData';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
+import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c', 'd'];
 let controls: ReturnType<typeof useEditorControls>;
@@ -36,21 +38,24 @@ async function mount() {
   const manager = new DragDropManager();
   const adapter = makeFakeAdapter(48000, 'reorder');
   const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
-  render(
+  const view = (waveHeight?: number) => (
     <DragDropProvider manager={manager}>
       <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
         <Probe />
-        <WaveformRoot>
-          <WaveformTrackControls>
-            <TrackReorderGrip />
-          </WaveformTrackControls>
-          <WaveformTracks />
-        </WaveformRoot>
+        <WaveformViewOptions waveHeight={waveHeight}>
+          <WaveformRoot>
+            <WaveformTrackControls>
+              <TrackReorderGrip />
+            </WaveformTrackControls>
+            <WaveformTracks />
+          </WaveformRoot>
+        </WaveformViewOptions>
       </TestProvider>
     </DragDropProvider>
   );
+  const { rerender } = render(view());
   await waitFor(() => expect(isReady).toBe(true));
-  const sourceOf = (id: string) => manager.registry.draggables.get(`track-reorder-${id}`)!;
+  const sourceOf = (id: string) => reorderSources(manager, id)[0];
   await waitFor(() => expect(sourceOf('a')?.element).toBeTruthy());
   const slotOf = (id: string) => sourceOf(id).element as HTMLElement;
   const column = slotOf('a').parentElement!;
@@ -62,6 +67,7 @@ async function mount() {
     column,
     slotOf,
     rowHeight,
+    setWaveHeight: (height: number) => act(async () => rerender(view(height))),
     dropIndex: (sourceOf('a').data as TrackReorderData).dropIndex,
     domOrder: () => IDS.map((_, i) => IDS.find((id) => column.children[i] === slotOf(id))),
     async drag(id: string, y: number) {
@@ -218,6 +224,48 @@ describe("the panels' slots during a track-reorder drag (#615)", () => {
       controls.reorderTrack('a', 1);
     });
     expect(IDS.map((id) => slides(slotOf(id)))).toEqual([false, false, false, false]);
+    await stop();
+  });
+});
+
+describe('the rows of a drag are the ones on the page now (#615)', () => {
+  const topOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).top);
+
+  it('a second drag starts from the order the first one left', async () => {
+    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const total = rowHeight * IDS.length;
+    drawAt(column, 0, total, total);
+    await drag('a', rowHeight / 2);
+    await moveTo(rowHeight * 3.6);
+    await waitFor(() => expect(topOf(slotOf('d'))).toBe(rowHeight * 2));
+    // What the drop commits (ClipInteractionProvider).
+    act(() => {
+      controls.setTrackDragPreview(null);
+      controls.reorderTrack('a', 3);
+    });
+    await stop();
+    await waitFor(() => expect(trackIds).toEqual(['b', 'c', 'd', 'a']));
+
+    // a, in the last row now, up past the middle of the third. From its first
+    // place, the first row, the pointer has passed the second one only.
+    await drag('a', rowHeight * 3.5);
+    await moveTo(rowHeight * 2.4);
+    await waitFor(() => expect(topOf(slotOf('d'))).toBe(rowHeight * 3));
+    expect(['b', 'c'].map((id) => topOf(slotOf(id)))).toEqual([0, rowHeight]);
+    await stop();
+  });
+
+  it('a drag after the rows have changed their height', async () => {
+    const { column, slotOf, rowHeight, setWaveHeight, drag, moveTo, stop } = await mount();
+    await setWaveHeight(300);
+    const tall = topOf(slotOf('b'));
+    expect(tall).toBeGreaterThan(rowHeight * 2);
+    drawAt(column, 0, tall * IDS.length, tall * IDS.length);
+    await drag('a', tall / 2);
+    // Past the middle of b, and by the old heights past every row.
+    await moveTo(tall * 1.6);
+    await waitFor(() => expect(topOf(slotOf('b'))).toBe(0));
+    expect(['c', 'd'].map((id) => topOf(slotOf(id)))).toEqual([tall * 2, tall * 3]);
     await stop();
   });
 });

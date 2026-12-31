@@ -18,12 +18,13 @@ import {
   type Arrangement,
   type PlayoutAdapter,
 } from '@waveform-playlist/engine';
-import { DEFAULT_SAMPLE_RATE } from '@waveform-playlist/core';
+import { assumedSampleRate } from '@waveform-playlist/core';
 import type { Timebase } from '@waveform-playlist/core';
 import type { CreateAdapter } from '../playout/createAdapter';
 import type { PlayoutAdapterSource } from '../contexts/providerContexts';
 import { docsUrl } from '../utils/docsUrl';
 import { deferred, type Deferred } from '../utils/deferred';
+import { useArrangementTracks } from '../hooks/useArrangementTracks';
 import { useAdapterSource } from './useAdapterSource';
 import { useNextPlayer } from './useNextPlayer';
 
@@ -76,7 +77,8 @@ export interface EngineLifetime {
   /** True while an assigned engine is current: false from the start of each
    *  build until its engine is assigned, and after a cleanup disposed it. */
   isEngineAttached: boolean;
-  /** The `sampleRate` prop or 48000 until the first adapter exists, then the adapter's. */
+  /** The `sampleRate` prop, or core's `assumedSampleRate` of the tracks, until the
+   *  first adapter exists, then the adapter's. */
   sampleRate: number;
   /** True from mount with the `sampleRate` prop, else from the first adapter on. */
   isSampleRateKnown: boolean;
@@ -182,15 +184,18 @@ function reportBuildFailure(
   onError?.(error instanceof Error ? error : new Error(String(error)));
 }
 
-/** The provider's rate: the prop or 48000 until an adapter says otherwise (B1b). */
-function useKnownSampleRate(sampleRateProp: number | undefined) {
-  const [sampleRate, setSampleRateState] = useState(() => sampleRateProp ?? DEFAULT_SAMPLE_RATE);
-  const [isSampleRateKnown, setIsSampleRateKnown] = useState(() => sampleRateProp !== undefined);
-  const setSampleRate = useCallback((rate: number) => {
-    setSampleRateState(rate);
-    setIsSampleRateKnown(true);
-  }, []);
-  return { sampleRate, isSampleRateKnown, setSampleRate };
+/**
+ * The provider's rate: the prop's until an adapter says otherwise (B1b). Without
+ * either it is assumed from the tracks at each render, and not stored.
+ */
+function useKnownSampleRate(arrangement: Arrangement, sampleRateProp: number | undefined) {
+  const [known, setSampleRate] = useState(sampleRateProp);
+  const tracks = useArrangementTracks(arrangement);
+  return {
+    sampleRate: known ?? assumedSampleRate(tracks),
+    isSampleRateKnown: known !== undefined,
+    setSampleRate,
+  };
 }
 
 /**
@@ -291,7 +296,10 @@ export function useEngineLifetime(options: UseEngineLifetimeOptions): EngineLife
   }, [audioTimebase]);
   const adapterRef = useRef<PlayoutAdapter | null>(null);
   const [isEngineAttached, setIsEngineAttached] = useState(false);
-  const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(sampleRateProp);
+  const { sampleRate, isSampleRateKnown, setSampleRate } = useKnownSampleRate(
+    arrangement,
+    sampleRateProp
+  );
   const onDecodeContext = useDecodeContext(arrangement, adapterRef);
   const waiting = useNextPlayer(engineRef);
   const adapters = useAdapterSource(adapterRef);

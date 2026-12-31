@@ -23,6 +23,7 @@ import type {
 } from '@waveform-playlist/core';
 import { EditorEngine, attachDecodeContext, createArrangement, findClipOverlap } from '../index';
 import type { Arrangement, ArrangementChangeInfo, LoadSource } from '../index';
+import { trackClipSpans } from '../operations/clipOperations';
 import { sampleClip, toSamples } from './helpers/samples';
 
 const RATE = 48000;
@@ -159,7 +160,7 @@ describe('a track whose clips overlap is refused where it enters', () => {
   });
 
   it('two loading clips of known length', () => {
-    const peaks = { sample_rate: 8000, duration: 3 } as WaveformDataObject;
+    const peaks = { sample_rate: 8000, scale: 256, duration: 3 } as WaveformDataObject;
     expect(() =>
       createArrangement({
         tracks: [track('A', [loading('L1', 0, { waveformData: peaks }), loading('L2', 2)])],
@@ -179,7 +180,7 @@ describe('a track whose clips overlap is refused where it enters', () => {
   it('a clip whose length cannot be told still holds its start (#859 review)', () => {
     // Peaks shorter than the offset leave no length; until the review the clip
     // was invisible here and only failed when its audio came.
-    const peaks = { sample_rate: 8000, duration: 1 } as WaveformDataObject;
+    const peaks = { sample_rate: 8000, scale: 256, duration: 1 } as WaveformDataObject;
     expect(() =>
       createArrangement({
         tracks: [
@@ -191,6 +192,22 @@ describe('a track whose clips overlap is refused where it enters', () => {
       })
     ).toThrow('clip "a1" overlaps clip "L"');
   });
+
+  it.each([{ scale: 0 }, { sample_rate: NaN }])(
+    'a loading clip whose peaks cannot be used is as long as its duration: %o',
+    (change) => {
+      const peaks = { sample_rate: 48000, scale: 256, duration: 1, ...change };
+      const L = loading('L', 0, { duration: 2, waveformData: peaks as WaveformDataObject });
+      const [span] = trackClipSpans([L]);
+      expect([span.start, span.duration]).toEqual([0, 2]);
+      expect(() =>
+        createArrangement({ tracks: [track('A', [L, clip('a1', 1.5 * SECOND)])] })
+      ).toThrow('clip "L" overlaps clip "a1"');
+      expect(() =>
+        createArrangement({ tracks: [track('A', [L, clip('a1', 2 * SECOND)])] })
+      ).not.toThrow();
+    }
+  );
 
   it('a clip after the start of a clip of unknown length is accepted (the arrival is cut)', () => {
     expect(() =>
@@ -215,7 +232,7 @@ describe('a clip whose audio arrives is cut where the next clip starts', () => {
   });
 
   it('peaks that were shorter than the decoded audio', async () => {
-    const peaks = { sample_rate: 8000, duration: 1 } as WaveformDataObject;
+    const peaks = { sample_rate: 8000, scale: 256, duration: 1 } as WaveformDataObject;
     const { arrangement, loads } = await loadingSetup([
       track('A', [loading('P', 1, { waveformData: peaks }), clip('a2', 2 * SECOND)]),
     ]);
@@ -555,7 +572,11 @@ describe("updateTrack's removedClips: the clips an update removed, reported with
   // A loading clip whose length comes from its peaks, and a take whose range
   // ends two grid units before the clip's end: the tail the carve would keep
   // has less than a unit of the peaks left, and the carve drops it.
-  const waveformData = { sample_rate: 48000, duration: 10.274555078474805 } as WaveformDataObject;
+  const waveformData = {
+    sample_rate: 48000,
+    scale: 256,
+    duration: 10.274555078474805,
+  } as WaveformDataObject;
   const peaksClip = () =>
     loading('L', 15.578131028451025, { offset: 0.021211865125223994, waveformData });
   const RANGE_START = 18.515633475818287;

@@ -152,8 +152,6 @@ export const TrackControlsSharedContext = createContext<TrackControlsShared | nu
 export interface TrackSlotWiring {
   elementRef: RefObject<HTMLDivElement | null>;
   setDragSource: (isDragSource: boolean) => void;
-  /** How many reorder handles are mounted in the slot (one is right). */
-  handleCount: { current: number };
   /**
    * The rows of the column without a drag's preview, as they are when it is
    * called; null when the column is not in the page.

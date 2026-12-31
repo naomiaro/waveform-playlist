@@ -14,6 +14,7 @@ import {
 } from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useSnapFunction } from '../hooks/useSnapFunction';
+import { DestroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { DragWatch } from '../providerInternals/DragWatch';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
@@ -187,6 +188,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
       >
         {/* An outside change to what is dragged cancels the drag (#848). */}
         <DragWatch />
+        <DestroyAfterCommit />
         {children}
       </DragDropProvider>
     </ClipInteractionOptions>

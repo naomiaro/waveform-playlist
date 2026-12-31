@@ -619,7 +619,7 @@ Core orchestrator. Attributes:
 | `clip-label`            | string  | `'Clips'`        | The spoken name of the list of clips, which is there with `interactive-clips`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `file-drop`             | boolean | `false`          | Accept audio files dropped onto the editor (not while the editor is inside another `<daw-editor>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `mono`                  | boolean | `false`          | Merge stereo to mono display. Its bars average the channels' lowest and highest values, while the line at 2 samples per pixel and closer is their true mix, so channels that cancel each other show bars, and a flat line there.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `regenerate-peaks`      | boolean | `false`          | Whether peaks are generated from the audio of a clip that has pre-computed ones (`peaks-src`, or its own `waveformData`). Off, the clip is drawn only from those: scaled to the clip when they are at another sample rate than the adapter's `AudioContext`, and blank at a zoom finer than they reach (one console warning names the clip). On, generated ones replace peaks at another rate once they are ready, and serve the zooms that peaks at the context's rate do not reach. Property: `regeneratePeaks`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `regenerate-peaks`      | boolean | `false`          | Whether peaks are generated from the audio of a clip that has pre-computed ones (`peaks-src`, or its own `waveformData`). Off, the clip is drawn only from those: scaled to the clip when they are at another sample rate than the adapter's `AudioContext`, and blank at a zoom finer than they reach (one console warning names the clip). On, generated ones replace peaks at another rate once they are ready, and serve the zooms that peaks at the context's rate do not reach. Until an `adapter` is set the context's rate is not known, and nothing is generated for the rate. Property: `regeneratePeaks`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `bar-width` / `bar-gap` | number  | `1` / `0`        | Waveform bar rendering style. At 2 samples per pixel and closer the waveform is a line, not bars                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `rounded-bars`          | boolean | `false`          | Pill-shaped bar caps (radius `bar-width / 2`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `gain-scaled-waveforms` | boolean | `false`          | Draw each clip's waveform scaled by its `gain` (clamped to the channel height) instead of at source level                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (the geometry of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -914,6 +914,70 @@ A track that is dragged by the grip in its row into the upper or lower fifth of 
 **Find:** `track-reordering` on a page that scrolls the page or the editor itself during such a drag.
 
 **Replace with:** nothing; remove the page's own scroll, or both apply.
+
+### The warning about a clip with nothing to draw has another text, and is written once
+
+A loaded clip with no audio and no usable `waveformData` is drawn blank, and the console says so. The text now comes from `@waveform-playlist/core`, the same in both editors. It is written once for as long as the clip has nothing, and only in development; in 0.0.42 it was written again on each change of the tracks, in production too.
+
+| In 0.0.42                                                                                                   | Now                                                                                     |
+| ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `[dawcore] syncPeaksForChangedClips: no audio data or waveform data for clip <id> — waveform will be blank` | `[waveform-playlist] Clip "<id>" has no audio data or waveform data: it is drawn blank` |
+
+**Find**, in tests and log filters that quote the message:
+
+```bash
+grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
+```
+
+**Replace with** `has no audio data or waveform data`. Nothing to change in a page.
+
+### A loading clip with an unusable time is drawn with no box
+
+This is about clips an app builds itself, in the tracks it gives to an arrangement or changes with `updateTrack()`.
+
+A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more. In 0.0.42 such a clip had a box when it had a `duration` and no usable `waveformData` of its own. One with a peaks file (`peaks-src`) and no `duration` had a box too, for a wrong `start` or a negative `offset`. The audio of such a clip was refused when it arrived, and still is.
+
+A `duration` of `Infinity` gives no box either, where it gave one without an end. On a clip with a peaks file, a `duration` of 0, below 0 or `NaN` gives none, where it took the length of the file.
+
+**Find** times that are written as such values, or as the negative of something (a time your code works out has to be checked where it is worked out):
+
+```bash
+grep -rnE --exclude-dir=node_modules "(start|offset|duration)['\"]?: *(-|NaN|Infinity|Number\.(NaN|NEGATIVE_INFINITY|POSITIVE_INFINITY))|duration['\"]?: *0(\.0*)?([^.0-9]|$)" .
+```
+
+**Replace with:** a `start` and an `offset` of 0 or more, and no `duration` until it is known. The clip's peaks then give the length.
+
+### Peaks with no valid `scale` give a loading clip no length
+
+A loading clip whose `waveformData` has a `scale` that is not a finite number above 0 holds its whole `duration` on its track: no other clip can overlap that place. In 0.0.42 it held no more than the length of the data. With no `duration` it holds only its start, where it held the length of the data. `<daw-editor>` never drew such data, and the box of a clip with a `duration` is as long as it was.
+
+**Find:** `waveformData` that your code makes itself, rather than with `waveform-data`.
+
+```bash
+grep -rnE --exclude-dir=node_modules "sample_rate['\"]?:" .
+```
+
+**Replace with:** data made with `WaveformData.create()` from `waveform-data`, or a clip with a `duration` and no `waveformData`. An object with the numbers alone cannot be drawn, whatever its `scale`.
+
+### With `regenerate-peaks` and no adapter, peaks at another rate wait for the adapter
+
+With `regenerate-peaks` on, peaks generated from the audio replace a clip's pre-computed ones when those are at another sample rate than the adapter's `AudioContext`. Before an `adapter` was set, `<daw-editor>` compared them with the rate of the audio instead, or with 48000. It read the whole audio at once, also when the adapter that came then had the rate of the peaks and they were drawn after all. Now it waits for the adapter, as the React editor does.
+
+| `regenerate-peaks` on, peaks at another rate than the audio, no `adapter` yet | 0.0.42                               | Now                                                                                             |
+| ----------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| At a zoom the peaks reach                                                     | generated peaks, once they are ready | the pre-computed ones, scaled                                                                   |
+| At a zoom they reach at their own rate, and not at the assumed one            | generated peaks, once they are ready | blank until the adapter is set (44100 Hz peaks of 256 samples, 48000 assumed: zooms 256 to 278) |
+| At a finer zoom                                                               | generated peaks, once they are ready | the same                                                                                        |
+
+A clip without pre-computed peaks is drawn from its audio with or without an adapter, as before. Once peaks are generated for it, the other clips of the same audio are drawn from them too, without waiting for the adapter.
+
+**Find:** an editor with `regenerate-peaks` that gets its `adapter` after its clips, or never, also one moved in the page (the move lets go of its adapter):
+
+```bash
+grep -rnE "regenerate-peaks|regeneratePeaks" src
+```
+
+**Replace with:** set `editor.adapter` before the clips, and in the same step as a move. For an editor that gets no adapter, leave the pre-computed peaks out of its clips to have them drawn from the audio.
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 

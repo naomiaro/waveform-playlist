@@ -6,24 +6,22 @@
 // not be a dnd-kit sortable, whose plugin moves the slots in the DOM (#615).
 // (The hook was the component SortableTrackControls until #687.)
 import './jsdom-polyfills'; // must be first
-import React, { StrictMode, useRef } from 'react';
+import React, { useRef } from 'react';
 import { render, cleanup, waitFor } from '@testing-library/react';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager, Feedback } from '@dnd-kit/dom';
 import { OptimisticSortingPlugin } from '@dnd-kit/dom/sortable';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
-import { resetPartWarnings } from '../components/partWarnings';
 import {
   TrackContext,
   TrackSlotWiringContext,
   type TrackContextValue,
 } from '../components/trackContext';
+import { reorderSources } from './helpers/reorderSources';
 
 afterEach(() => {
   cleanup();
-  resetPartWarnings();
-  vi.restoreAllMocks();
 });
 
 const TRACK = { id: 't1', index: 0 } as TrackContextValue;
@@ -39,7 +37,6 @@ const Slot: React.FC = () => {
   const wiring = useRef({
     elementRef,
     setDragSource: (value: boolean) => void dragSource.push(value),
-    handleCount: { current: 0 },
     measureRows: () => null,
     previewDrop: () => {},
   }).current;
@@ -67,7 +64,7 @@ function mountHandle() {
 describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)', () => {
   it('registers the slot with feedback: "move"', () => {
     const manager = mountHandle();
-    const source = manager.registry.draggables.get('track-reorder-t1');
+    const source = reorderSources(manager, 't1')[0];
     expect(source).toBeDefined();
     expect(source!.pluginConfig(Feedback)?.feedback).toBe('move');
     // No drop animation (#796): with 'move' it had no placeholder to fly
@@ -83,7 +80,7 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
 
   it("the item that is dragged is the slot's element, and the grip is its handle", async () => {
     const manager = mountHandle();
-    const source = manager.registry.draggables.get('track-reorder-t1')!;
+    const source = reorderSources(manager, 't1')[0];
     // Handed to dnd-kit once the provider is known to hold the manager (#1112).
     await waitFor(() => {
       expect(source.element).toBe(document.querySelector('[data-slot]'));
@@ -92,27 +89,11 @@ describe('useTrackReorderHandle per-entity Feedback plugin config (@dnd-kit 0.5)
     expect(source.data).toMatchObject({ kind: 'track-reorder', trackId: 't1' });
   });
 
-  it('one handle under StrictMode is still one handle: no warning', () => {
-    // StrictMode runs the effect, its cleanup and the effect again; a count
-    // that the cleanup did not give back would stand at two.
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    render(
-      <StrictMode>
-        <DragDropProvider manager={new DragDropManager()}>
-          <Slot />
-        </DragDropProvider>
-      </StrictMode>
-    );
-    expect(
-      warn.mock.calls.filter((call) => String(call[0]).includes('more than one reorder handle'))
-    ).toHaveLength(0);
-  });
-
-  it('tells the slot that it is not being dragged, and again when it goes', () => {
+  // The slot can have another handle, which is the one that is held.
+  it('says nothing to the slot while it is not the one that is held', () => {
     dragSource.length = 0;
     mountHandle();
-    expect(dragSource).toEqual([false]);
     cleanup();
-    expect(dragSource).toEqual([false, false]);
+    expect(dragSource).toEqual([]);
   });
 });

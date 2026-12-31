@@ -61,10 +61,17 @@ type ComputeResponse =
   | { id: string; type: 'done' }
   | { id: string; type: 'shown' }
   | { id: string; type: 'aborted' }
+  | ({ id: string; type: 'channel-audio' } & ChannelAudio)
   | { id: string; type: 'error'; error: string };
 
+/** One channel of a clip's registered audio: a copy, the receiver's to give away. */
+interface ChannelAudio {
+  channelData: Float32Array;
+  sampleRate: number;
+}
+
 /** Union of all values that worker resolve callbacks receive. */
-type PendingResolveValue = { cacheKey: string } | void;
+type PendingResolveValue = { cacheKey: string } | ChannelAudio | void;
 
 interface PendingEntry {
   resolve: (value: PendingResolveValue) => void;
@@ -120,9 +127,17 @@ export interface ReportingWorkerApi extends SpectrogramWorkerApi {
   ): Promise<void>;
 }
 
+/** What the pool asks of each of its workers beyond that. */
+export interface PoolWorkerApi extends ReportingWorkerApi {
+  /** A copy of one channel of the audio registered under the id. */
+  readChannel(clipId: string, channelIndex: number): Promise<ChannelAudio>;
+  /** `registerAudioData` with one channel that is handed over, not copied. */
+  giveChannel(clipId: string, audio: ChannelAudio): void;
+}
+
 let idCounter = 0;
 
-export function createReportingWorker(worker: Worker): ReportingWorkerApi {
+export function createReportingWorker(worker: Worker): PoolWorkerApi {
   const pending = new Map<string, PendingEntry>();
   const shownCallbacks = new Map<string, () => void>();
 
@@ -150,6 +165,9 @@ export function createReportingWorker(worker: Worker): ReportingWorkerApi {
           break;
         case 'cache-key':
           entry.resolve({ cacheKey: msg.cacheKey });
+          break;
+        case 'channel-audio':
+          entry.resolve({ channelData: msg.channelData, sampleRate: msg.sampleRate });
           break;
         case 'done':
           entry.resolve(undefined);
@@ -183,6 +201,15 @@ export function createReportingWorker(worker: Worker): ReportingWorkerApi {
         (e.data ? JSON.stringify(e.data) : 'no data')
     );
   };
+
+  /** The arrays go to the worker: the caller has none of them afterwards. */
+  function transferAudio(clipId: string, channelDataArrays: Float32Array[], sampleRate: number) {
+    worker.postMessage(
+      { type: 'register-audio-data', clipId, channelDataArrays, sampleRate },
+      channelDataArrays.map((arr) => arr.buffer)
+    );
+    registeredClipIds.add(clipId);
+  }
 
   return {
     computeFFT(params: SpectrogramWorkerFFTParams, generation = 0): Promise<{ cacheKey: string }> {
@@ -273,13 +300,22 @@ export function createReportingWorker(worker: Worker): ReportingWorkerApi {
 
     registerAudioData(clipId: string, channelDataArrays: Float32Array[], sampleRate: number): void {
       if (terminated) return;
-      const transferableArrays = channelDataArrays.map((arr) => arr.slice());
-      const transferables = transferableArrays.map((arr) => arr.buffer);
-      worker.postMessage(
-        { type: 'register-audio-data', clipId, channelDataArrays: transferableArrays, sampleRate },
-        transferables
-      );
-      registeredClipIds.add(clipId);
+      const copies = channelDataArrays.map((arr) => arr.slice());
+      transferAudio(clipId, copies, sampleRate);
+    },
+
+    giveChannel(clipId: string, { channelData, sampleRate }: ChannelAudio): void {
+      if (terminated) return;
+      transferAudio(clipId, [channelData], sampleRate);
+    },
+
+    readChannel(clipId: string, channelIndex: number): Promise<ChannelAudio> {
+      if (terminated) return Promise.reject(new Error('Worker terminated'));
+      const id = String(++idCounter);
+      return new Promise<ChannelAudio>((resolve, reject) => {
+        addPending(pending, id, resolve, reject);
+        worker.postMessage({ type: 'read-channel', id, clipId, channelIndex });
+      });
     },
 
     unregisterAudioData(clipId: string): void {

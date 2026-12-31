@@ -41,7 +41,8 @@ export function scrollInNearestContainer(
   const box = element.getBoundingClientRect();
   const around = container.getBoundingClientRect();
   // A transform or `zoom` changes the boxes and not the lengths of the container.
-  const scale = drawnScaleY(container);
+  // An SVG element has no `offsetHeight`, and so the scale 1.
+  const scale = drawnScaleY(container as HTMLElement);
   const start = (box.top - around.top) / scale - container.clientTop;
   const by = distance(block, start, box.height / scale, container.clientHeight);
   const follows = keepFocusInView && holdsFocus(element);

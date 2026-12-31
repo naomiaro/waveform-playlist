@@ -27,14 +27,17 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { GENERATED_PEAKS_SCALE, wantsGeneratedPeaks } from '@waveform-playlist/core';
-import type { ClipTrack } from '@waveform-playlist/core';
+import {
+  GENERATED_PEAKS_SCALE,
+  usableWaveformData,
+  wantsGeneratedPeaks,
+} from '@waveform-playlist/core';
+import type { ClipTrack, WaveformDataObject } from '@waveform-playlist/core';
 import {
   MAX_PEAK_GENERATION_ATTEMPTS,
   peakGenerationFailureText,
 } from '@waveform-playlist/worklets';
 import type WaveformData from 'waveform-data';
-import { usableWaveformData } from '../utils/givenPeaks';
 import { createPeaksWorker, type PeaksWorkerApi } from '../workers/peaksWorker';
 
 export interface UseWaveformDataCacheReturn {
@@ -48,7 +51,7 @@ function buffersNeedingGeneration(
   tracks: readonly ClipTrack[],
   hasGenerated: (audioBuffer: AudioBuffer) => boolean,
   /** Whether a clip with these peaks of its own needs the worker's too. */
-  wantsGenerated: (own: WaveformData | undefined) => boolean,
+  wantsGenerated: (own: WaveformDataObject | undefined) => boolean,
   inflight: WeakMap<AudioBuffer, Promise<void>>,
   failures: WeakMap<AudioBuffer, number>
 ): Set<AudioBuffer> {
@@ -107,7 +110,7 @@ export function useWaveformDataCache(
 
   /** Whether a clip with these peaks of its own needs the worker's at this zoom too. */
   const wantsGenerated = useCallback(
-    (own: WaveformData | undefined) =>
+    (own: WaveformDataObject | undefined) =>
       wantsGeneratedPeaks(own, {
         samplesPerPixel,
         viewRate: viewRate ?? own?.sample_rate ?? 0,

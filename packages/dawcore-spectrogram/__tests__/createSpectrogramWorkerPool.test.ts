@@ -1,20 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createSpectrogramWorkerPool } from '../src/worker/createSpectrogramWorkerPool';
-
-function createMockNativeWorker() {
-  const worker = {
-    postMessage: vi.fn(),
-    terminate: vi.fn(),
-    onmessage: null as ((e: MessageEvent) => void) | null,
-    onerror: null as ((e: ErrorEvent) => void) | null,
-  };
-  return worker as unknown as Worker;
-}
-
-function respondToWorker(worker: unknown, data: Record<string, unknown>) {
-  const w = worker as { onmessage: ((e: { data: unknown }) => void) | null };
-  w.onmessage?.({ data } as MessageEvent);
-}
+import { channelsGiven, createMockNativeWorker, respondToWorker } from './helpers/poolTestUtils';
 
 describe('createSpectrogramWorkerPool', () => {
   describe('pool creation', () => {
@@ -76,7 +62,7 @@ describe('createSpectrogramWorkerPool', () => {
       expect(pool.registeredAudioClipIds()).toEqual([]);
     });
 
-    it('broadcasts registerAudioData to every worker that can compute one of the clip channels', () => {
+    it('delivers registerAudioData eagerly to worker 0 and lazily to workers k >= 1 on non-mono computeFFT', async () => {
       const nativeWorkers: ReturnType<typeof createMockNativeWorker>[] = [];
       const pool = createSpectrogramWorkerPool(() => {
         const w = createMockNativeWorker();
@@ -84,19 +70,50 @@ describe('createSpectrogramWorkerPool', () => {
         return w;
       }, 3);
 
-      // A 3-channel clip reaches all 3 workers (worker k computes channel k).
+      // Registration reaches worker 0 eagerly (it serves mono mixes and ch0);
+      // workers 1 and 2 wait until a non-mono computeFFT actually needs them (#1031).
       const data = [new Float32Array(100), new Float32Array(100), new Float32Array(100)];
       pool.registerAudioData('clip1', data, 44100);
 
-      for (const w of nativeWorkers) {
-        const calls = (w as unknown as { postMessage: ReturnType<typeof vi.fn> }).postMessage.mock
-          .calls;
-        const registerCall = calls.find(
+      const findRegister = (w: ReturnType<typeof createMockNativeWorker>) =>
+        (w as unknown as { postMessage: ReturnType<typeof vi.fn> }).postMessage.mock.calls.find(
           (c: unknown[]) => (c[0] as { type: string }).type === 'register-audio-data'
         );
+
+      expect(findRegister(nativeWorkers[0])).toBeTruthy();
+      expect(findRegister(nativeWorkers[1])).toBeUndefined();
+      expect(findRegister(nativeWorkers[2])).toBeUndefined();
+
+      const promise = pool.computeFFT(
+        {
+          clipId: 'clip1',
+          channelDataArrays: [],
+          config: {},
+          sampleRate: 44100,
+          offsetSamples: 0,
+          durationSamples: 100,
+          mono: false,
+        },
+        1
+      );
+      await channelsGiven();
+
+      for (const w of nativeWorkers) {
+        const registerCall = findRegister(w);
         expect(registerCall).toBeTruthy();
         expect((registerCall![0] as { clipId: string }).clipId).toBe('clip1');
+        const computeCall = (
+          w as unknown as { postMessage: ReturnType<typeof vi.fn> }
+        ).postMessage.mock.calls.find(
+          (c: unknown[]) => (c[0] as { type: string }).type === 'compute-fft'
+        );
+        respondToWorker(w, {
+          id: (computeCall![0] as { id: number }).id,
+          type: 'cache-key',
+          cacheKey: 'k',
+        });
       }
+      await promise;
     });
 
     it('broadcasts unregisterAudioData to all workers', () => {
