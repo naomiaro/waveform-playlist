@@ -208,6 +208,25 @@ test.describe(
       await page.mouse.up();
     });
 
+    test('a page written from right to left, with the names at the right', async ({ page }) => {
+      await page.evaluate(() => {
+        document.documentElement.dir = 'rtl';
+        (document.querySelector('daw-editor') as HTMLElement).style.height = '260px';
+      });
+      const at = await press(page, 'Kick');
+      const area = (await page.locator('daw-editor .scroll-area').boundingBox())!;
+      expect(at.x).toBeGreaterThan(area.x + area.width);
+      const low = area.y + area.height - 10;
+      await page.mouse.move(at.x, low, { steps: 5 });
+      await expect.poll(async () => (await scrolled(page)).editor).toBeGreaterThan(50);
+      const { editor: from } = await scrolled(page);
+      await page.mouse.move(area.x + area.width / 2, low, { steps: 5 });
+      await expect.poll(async () => (await scrolled(page)).editor).toBeGreaterThan(from + 50);
+      expect((await scrolled(page)).page).toBe(0);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+    });
+
     test('a pane narrower than the track names: the pane, not the page', async ({ page }) => {
       const low = await page.evaluate((height) => {
         const editor = document.querySelector('daw-editor') as HTMLElement;

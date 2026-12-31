@@ -101,6 +101,17 @@ describe('InstantScroll', () => {
     expect(inlineOf(smooth)).toBe('smooth');
   });
 
+  it('what the app sets between the starts of two drags stays', async () => {
+    const [first, second] = [await makeManager(), await makeManager()];
+    await start(first);
+    smooth.style.setProperty('scroll-behavior', 'smooth', 'important');
+    await start(second);
+    expect(inlineOf(smooth)).toBe('smooth !important');
+    await stop(first);
+    await stop(second);
+    expect(inlineOf(smooth)).toBe('smooth !important');
+  });
+
   it('a drag that has ended does not end the hold of another one', async () => {
     const [first, second] = [await makeManager(), await makeManager()];
     await start(first);

@@ -219,16 +219,20 @@ export class TrackReorderHandler {
     return createEdgeScroll(area, pointer, { shownPart: () => this._shownPart(area) });
   }
 
-  /** The track names and the ruler are beside the scroll area, and part of what is dragged over. */
+  /**
+   * The track names and the ruler are beside the scroll area, and part of what is
+   * dragged over. The names are at its right on a page from right to left.
+   */
   private _shownPart(area: Element): EdgeScrollBox {
     const boxOf = (selector: string) =>
       this._host.shadowRoot?.querySelector(selector)?.getBoundingClientRect();
     const { top, bottom, left, right } = area.getBoundingClientRect();
+    const names = boxOf('.controls-column');
     return {
       top: boxOf('.ruler-viewport')?.top ?? top,
       bottom,
-      left: boxOf('.controls-column')?.left ?? left,
-      right,
+      left: Math.min(left, names?.left ?? left),
+      right: Math.max(right, names?.right ?? right),
     };
   }
 

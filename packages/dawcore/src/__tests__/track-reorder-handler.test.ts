@@ -67,7 +67,10 @@ function makeLane(trackId: string, top: number, height: number): HTMLElement {
 /** The editor's scroll area and ruler, for a test that has them. */
 let scrollArea: HTMLElement | null = null;
 let ruler: HTMLElement | null = null;
+/** Where the track names start: at the right of the lanes on a page from right to left. */
+let namesLeft = 0;
 afterEach(() => {
+  namesLeft = 0;
   ruler = null;
   vi.unstubAllGlobals();
   scrollArea?.remove();
@@ -82,7 +85,8 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
   // The rows fill the column from its top, 0, or from under the annotation
   // lanes' spacers, whatever their transforms are.
   vi.spyOn(column, 'getBoundingClientRect').mockImplementation(() => {
-    return rectAt(-scrolled, spacers * scale + drawnHeight(), 100);
+    const rect = rectAt(-scrolled, spacers * scale + drawnHeight(), 100);
+    return { ...rect, left: namesLeft, right: namesLeft + 100 };
   });
   Object.defineProperty(column, 'offsetHeight', { get: () => spacers + drawnHeight() / scale });
   const timeline = document.createElement('div');
@@ -663,6 +667,18 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
           return scrolled > before;
         });
         expect(scrolls).toEqual([true, true, true, true, false, true, false]);
+      });
+
+      it('over the names at the right of the lanes, on a page from right to left', () => {
+        namesLeft = 600;
+        const { send } = grabInArea(0);
+        const scrolls = [650, 350, 750, 650, 50].map((clientX) => {
+          const before = scrolled;
+          send('pointermove', AREA - 50, clientX);
+          frame();
+          return scrolled > before;
+        });
+        expect(scrolls).toEqual([true, true, false, true, false]);
       });
 
       it('the page, where a pinch zoom shows the names and not the lanes', () => {
