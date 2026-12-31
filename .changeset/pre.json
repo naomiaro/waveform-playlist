@@ -20,5 +20,7 @@
     "@waveform-playlist/worklets": "14.0.1",
     "website": "0.0.0"
   },
-  "changesets": []
+  "changesets": [
+    "prerelease-peer-ranges"
+  ]
 }
