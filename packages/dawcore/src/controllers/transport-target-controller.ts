@@ -93,6 +93,7 @@ export class TransportTargetController implements ReactiveController {
         { signal }
       );
     }
+    // Upgraded by now: the package entry defines <daw-transport> before its controls.
     const transport = this._host.closest('daw-transport') as DawTransportElement | null;
     transport?._subscribeTarget?.(() => this._handOver('change'), signal);
     // The target can come after the control in the page, and upgrade after it.
