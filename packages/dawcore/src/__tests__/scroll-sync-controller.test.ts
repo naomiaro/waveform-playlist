@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { nextFrame } from './helpers/frames';
 import { ScrollSyncController } from '../controllers/scroll-sync-controller';
 import { probeListeners } from './helpers/listener-probe';
-
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 function makeHost() {
   const el = document.createElement('div');

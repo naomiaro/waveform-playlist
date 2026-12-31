@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { nextFrame } from './helpers/frames';
 import { FORCED_COLORS_QUERY, FORCED_SYSTEM_COLORS } from '@waveform-playlist/core';
 import { installCustomStates, unavailable } from './helpers/unavailable';
 
@@ -51,9 +52,6 @@ describe('daw-record-button capability detection (#474 foundation)', () => {
     document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
-
-  /** Wait one real animation frame (button defers target work via rAF). */
-  const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 
   function mount(targetSetup: (el: HTMLElement) => void) {
     const fake = document.createElement('div');

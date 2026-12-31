@@ -1,23 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { driveFrames, type HandDrivenFrames } from './helpers/frames';
 import { PlaybackAnimationController } from '../controllers/playback-animation-controller';
 
 describe('PlaybackAnimationController', () => {
-  let rafCallbacks: Array<(time: number) => void>;
+  let frames: HandDrivenFrames;
 
   beforeEach(() => {
-    rafCallbacks = [];
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((cb: (time: number) => void) => {
-        rafCallbacks.push(cb);
-        return rafCallbacks.length;
-      })
-    );
-    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    frames = driveFrames();
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   function makeHost() {
@@ -38,7 +31,7 @@ describe('PlaybackAnimationController', () => {
     });
 
     controller.start(() => 1.5);
-    rafCallbacks[0](16);
+    frames.step(16);
 
     expect(setPosition).toHaveBeenCalledWith(150);
     expect(dispatchEvent).toHaveBeenCalledTimes(1);
@@ -58,8 +51,8 @@ describe('PlaybackAnimationController', () => {
       controller.start(() => 5);
       return 9;
     });
-    rafCallbacks[0](16);
-    rafCallbacks[1](32);
+    frames.step(16);
+    frames.step(32);
     // The stop's own, and the new loop's: never the 9.
     expect(dispatchEvent.mock.calls.map(([event]) => event.detail.time)).toEqual([2, 5]);
   });
@@ -84,7 +77,7 @@ describe('PlaybackAnimationController', () => {
       controller.stop(0);
       return 9.99;
     });
-    rafCallbacks[0](16);
+    frames.step(16);
 
     // Exactly one dispatch: the settle event from stop(0), never a trailing
     // one from the frame wrapper using the stale return value (9.99).
@@ -107,7 +100,7 @@ describe('PlaybackAnimationController', () => {
     });
 
     controller.start(() => 2);
-    rafCallbacks[0](16);
+    frames.step(16);
     dispatchEvent.mockClear();
     setPosition.mockClear();
 

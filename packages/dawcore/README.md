@@ -800,11 +800,11 @@ Render-less child of `<daw-editor>`. Boolean attributes: `playback`, `splitting`
 
 ### `<daw-time-display>`
 
-Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id">` (resolves its target the same way the transport buttons do). Reads the target's `currentTime` / `timeFormat` and stays in sync via bubbled `daw-timeupdate` / `daw-time-format-change` events. `role="timer"`, which is not live: the time is read when asked for, not every frame.
+Formatted playback-time readout. Must be inside a `<daw-transport for="editor-id">` (resolves its target the same way the transport buttons do). Shows the target's `currentTime` in the target's `timeFormat`, and follows its bubbled `daw-timeupdate` / `daw-time-format-change` events. With no target it shows `--:--:--`. `role="timer"`, which is not live: the time is read when asked for, not every frame.
 
 ### `<daw-time-format>`
 
-`<select>` that sets the time format on the transport target (`target.setTimeFormat(...)`) — the target owns the state, every display/select syncs via `daw-time-format-change`. Renders disabled when the target doesn't implement `setTimeFormat`.
+`<select>` that sets the time format on the transport target (`target.setTimeFormat(...)`) — the target owns the format, and every display and select reads its `timeFormat`, again at each `daw-time-format-change`. A format the target does not take goes back in the select. Renders disabled when the target doesn't implement `setTimeFormat`.
 
 ### `<daw-player>`
 
@@ -906,6 +906,37 @@ When the page or the editor scrolls while a track is dragged by its grip, the dr
 **Find:** tests that scroll during such a drag and read the order of the tracks after the drop.
 
 **Replace with:** nothing to change in a page.
+
+### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
+
+They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.
+
+**Find:** a class or object of your own that sends the event.
+
+```bash
+grep -rn --exclude-dir=node_modules "daw-time-format-change" .
+```
+
+**Replace with:** the property, set before the event is sent.
+
+```javascript
+// Before
+setTimeFormat(format) {
+  this.dispatchEvent(
+    new CustomEvent('daw-time-format-change', { bubbles: true, detail: { format } })
+  );
+}
+
+// After
+timeFormat = 'hh:mm:ss.sss';
+
+setTimeFormat(format) {
+  this.timeFormat = format;
+  this.dispatchEvent(
+    new CustomEvent('daw-time-format-change', { bubbles: true, detail: { format } })
+  );
+}
+```
 
 ### From 0.0.41 to 0.0.42
 

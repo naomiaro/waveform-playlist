@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { driveFrames, type HandDrivenFrames } from './helpers/frames';
 import '../index';
 import type { DawEditorElement } from '../elements/daw-editor';
 
@@ -33,14 +34,10 @@ function makeMockAdapter() {
 
 describe('daw-editor daw-timeupdate', () => {
   let editor: DawEditorElement;
-  let rafCallbacks: FrameRequestCallback[];
+  let frames: HandDrivenFrames;
 
   /** Run all currently queued animation frames (one "frame"). */
-  const stepFrame = () => {
-    const cbs = rafCallbacks;
-    rafCallbacks = [];
-    cbs.forEach((cb) => cb(performance.now()));
-  };
+  const stepFrame = () => frames.step();
 
   beforeEach(async () => {
     editor = document.createElement('daw-editor') as DawEditorElement;
@@ -52,23 +49,7 @@ describe('daw-editor daw-timeupdate', () => {
     });
     await editor.updateComplete;
     // Mock RAF only AFTER setup — connectedCallback paths defer via real RAF.
-    rafCallbacks = [];
-    let nextRafId = 1;
-    const rafIds = new Map<number, FrameRequestCallback>();
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
-      const id = nextRafId++;
-      rafIds.set(id, cb);
-      rafCallbacks.push(cb);
-      return id;
-    });
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id: number) => {
-      const cb = rafIds.get(id);
-      if (cb) {
-        rafIds.delete(id);
-        const idx = rafCallbacks.indexOf(cb);
-        if (idx !== -1) rafCallbacks.splice(idx, 1);
-      }
-    });
+    frames = driveFrames();
   });
 
   afterEach(() => {
