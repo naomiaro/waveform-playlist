@@ -887,6 +887,18 @@ Changes to `@dawcore/components` a page can observe, each with what to search fo
 
 The changes since 0.0.42.
 
+### Install `@waveform-playlist/core` 15.1
+
+`@dawcore/components` imports a name that core 15.0 does not have (`assumedSampleRate`), so the editor does not load with core 15.0.
+
+**Find** the version in `package.json`: `"@waveform-playlist/core"`.
+
+**Replace with:**
+
+```bash
+npm install @dawcore/components @waveform-playlist/core@^15.1.0
+```
+
 ### With `regenerate-peaks` and no adapter, peaks at another rate wait for the adapter
 
 With `regenerate-peaks` on, peaks generated from the audio replace a clip's pre-computed ones when those are at another sample rate than the adapter's `AudioContext`. Before an `adapter` was set, `<daw-editor>` compared them with the rate of the audio instead, or with 48000. It read the whole audio at once, also when the adapter that came then had the rate of the peaks and they were drawn after all. Now it waits for the adapter, as the React editor does.
