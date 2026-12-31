@@ -304,6 +304,11 @@ function isGenerationStale(generation: number): boolean {
   return generation < latestGeneration;
 }
 
+/**
+ * Read after every yield, and nowhere else: messages arrive only while a
+ * computation yields, so one that passes its last check can be cached. A
+ * superseded one read audio that was replaced or removed while it ran (#928).
+ */
 function isComputationAborted(generation: number, computation: RunningComputation): boolean {
   return isGenerationStale(generation) || computation.superseded;
 }
@@ -766,13 +771,6 @@ async function handleComputeFFT(msg: ComputeFFTRequest): Promise<void> {
           }
           spectrograms.push(result);
         }
-      }
-      if (computation.superseded) {
-        // The id's audio was replaced or removed while this ran: what it
-        // computed is not the id's audio any more (#928).
-        const response: ComputeResponse = { id, type: 'aborted' };
-        (self as unknown as Worker).postMessage(response);
-        return;
       }
       fftCache.set(cacheKey, {
         spectrograms,

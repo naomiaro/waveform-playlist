@@ -28,6 +28,8 @@ const FFT_CONFIG = { fftSize: 256, zeroPaddingFactor: 1 };
 const CANVAS_WIDTH = 10;
 
 let requestCounter = 0;
+/** The worker's generation only goes up, so each request names the current one. */
+let generation = 0;
 
 function makeMockCanvas(captured: { img: CapturedImage | null }): unknown {
   const ctx = {
@@ -79,6 +81,11 @@ function unregister(clipId: string): void {
   handler({ data: { type: 'unregister-audio-data', clipId } });
 }
 
+function abortGeneration(): void {
+  generation += 1;
+  handler({ data: { type: 'abort-generation', generation } });
+}
+
 /** Sends a `compute-fft` that reads the registered audio; returns its request id. */
 function sendCompute(
   clipId: string,
@@ -91,7 +98,7 @@ function sendCompute(
     data: {
       type: 'compute-fft',
       id,
-      generation: 0,
+      generation,
       clipId,
       channelDataArrays: [], // empty: use the registered audio
       config: FFT_CONFIG,
@@ -124,7 +131,7 @@ function renderBrightestRed(clipId: string, cacheKey: string, durationSamples: n
     data: {
       type: 'render-chunks',
       id: renderId,
-      generation: 0,
+      generation,
       cacheKey,
       canvasIds: [canvasId],
       canvasWidths: [CANVAS_WIDTH],
@@ -265,6 +272,12 @@ describe('spectrogram worker — new audio under a registered id (#928)', () => 
       channels: 2,
       mono: false,
       supersede: (clipId) => unregister(clipId),
+    },
+    {
+      name: 'generation aborted mid-computation',
+      channels: 1,
+      mono: false,
+      supersede: () => abortGeneration(),
     },
   ])(
     'a superseded computation stops at its first yield instead of computing remaining frames ($name)',

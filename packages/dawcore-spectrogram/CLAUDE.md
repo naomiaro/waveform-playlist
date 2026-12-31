@@ -66,7 +66,7 @@ The worker asks a canvas for its 2d context once, at the first draw, and keeps i
 
 ## Generation-Based Abort
 
-Stale FFT requests are cancelled via `abortGeneration(generation)` to the pool. Workers check `latestGeneration` and whether the computation was superseded between yields, returning `null` when either triggers. A computation whose clip's audio was registered again or unregistered while it ran is aborted too, at an unchanged generation ("Worker Pool Architecture"). `SpectrogramAbortError` is thrown via `instanceof`; consumers catch silently.
+Stale FFT requests are cancelled via `abortGeneration(generation)` to the pool. After every yield a worker checks whether the computation's generation is stale (`latestGeneration`) or its audio was superseded, and returns `null` when either holds. A computation whose clip's audio was registered again or unregistered while it ran is aborted too, at an unchanged generation ("Worker Pool Architecture"). `SpectrogramAbortError` is thrown via `instanceof`; consumers catch silently.
 
 ## Lazy Per-Batch FFT
 
