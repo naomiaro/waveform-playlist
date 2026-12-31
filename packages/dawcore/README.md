@@ -915,6 +915,18 @@ A track that is dragged by the grip in its row into the upper or lower fifth of 
 
 **Replace with:** nothing; remove the page's own scroll, or both apply.
 
+### `daw-spectrogram-ready` comes when the part on screen is drawn
+
+The parts of the spectrograms on screen, of every track, are drawn before any part off screen. `daw-spectrogram-ready` comes for a track when what is on screen of it is drawn. In 0.0.42 it came when everything up to one and a half screens beside the view was drawn too, one track after the other. A track with nothing on screen still waits for that wider part.
+
+**Find** listeners that take the event as "the wider part is drawn", for a screenshot after a scroll, for example:
+
+```bash
+grep -rn --exclude-dir=node_modules "daw-spectrogram-ready" .
+```
+
+**Replace with:** scroll first, then wait for the event that follows the scroll.
+
 ### The warning about a clip with nothing to draw has another text, and is written once
 
 A loaded clip with no audio and no usable `waveformData` is drawn blank, and the console says so. The text now comes from `@waveform-playlist/core`, the same in both editors. It is written once for as long as the clip has nothing, and only in development; in 0.0.42 it was written again on each change of the tracks, in production too.

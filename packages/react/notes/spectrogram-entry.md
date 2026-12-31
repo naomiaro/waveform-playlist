@@ -76,9 +76,13 @@ For details on `createSpectrogramWorkerPool`, generation-based abort, lazy per-b
 
 **Tiers:**
 
-- **Phase 1a (viewport):** Chunks intersecting exact scroll viewport — fast first paint (~1.5s cold, ~80ms cached)
-- **Phase 1b (buffer):** Chunks in 1.5× overscan but outside viewport — prevents black chunks on scroll
-- **Phase 2 (remaining):** Off-screen chunks via `requestIdleCallback` background batches
+- **Viewport:** Chunks intersecting exact scroll viewport — fast first paint (~1.5s cold, ~80ms cached)
+- **Buffer:** Chunks in 1.5× overscan but outside viewport — prevents black chunks on scroll
+- **Remaining:** Off-screen chunks, each group after a `requestIdleCallback`
+
+**The tiers are over all the clips of all tracks, and what is next is looked up before each draw** (`nextDraw` in the provider), from where the clips are and what the views show at that moment (`placesRef`, the scrolling element): what is on screen of the last track comes before the overscan of the first, and a clip moved onto the screen during a pass is next. Neither a move nor a scroll starts a new pass for this. The rule is `classifyViewport` of `@dawcore/spectrogram`, which the orchestrator of `<daw-editor>` uses too; `classifyChunkTiers` calls it. While a clip is held to be moved, it counts at the place it has in the tracks. An FFT under way for a chunk off screen is finished here, and stopped in `<daw-editor>`, whose clips keep canvases over their whole length; the view here mounts none past the overscan. Tests: "the order over all clips" in `unfinishedPass.test.tsx`.
+
+**The channels of a clip are matched by chunk number** (`chunksOfChannels`, `indicesOfChunks`): they register one after the other, so one can have more canvases than another, or the same in another order.
 
 **Contiguous grouping (critical):** Buffer indices may map to non-contiguous chunk numbers (e.g., indices `[0,3,4,5]` → chunks `[10,14,15,11]`). Always use `groupContiguousIndices()` before `computeFFTForChunks()` — without it, min-to-max spanning computes a huge FFT range (96K frames / 4.5s instead of 16K / 700ms per group).
 

@@ -155,7 +155,7 @@ track.setAttribute('render-mode', 'spectrogram');
 
 ### `daw-spectrogram-ready` event
 
-Fires (bubbling, composed) when the viewport-tier FFT completes for a track. Useful for E2E tests and screenshot tooling.
+Fires (bubbling, composed) for a track when the part of its spectrogram on screen is drawn. When nothing of the track is on screen, it waits for the part up to one and a half screens beside the view; with nothing there either, it fires as soon as the drawing begins. It fires again after a scroll, a zoom or a change of the settings, and not after a clip is moved. Useful for E2E tests and screenshot tooling.
 
 ```javascript
 editor.addEventListener('daw-spectrogram-ready', (e) => {

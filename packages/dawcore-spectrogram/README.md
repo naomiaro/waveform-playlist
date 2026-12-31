@@ -57,7 +57,9 @@ orchestrator.registerCanvas({ ...registration, canvas: newCanvas, onDrawn: () =>
 
 The orchestrator renders in three tiers (what `setViewport` calls visible first, then its buffer range, then the rest during idle time), aborts stale work when the viewport, config, or color map changes, and groups contiguous chunks so non-adjacent regions never trigger one oversized FFT.
 
-`globalPixelOffset` of a registration is where the canvas starts on the timeline. For a clip that can move, make it a getter that gives the place it has now, and call `setViewport` after a move, also with the same range: nothing drawn is drawn again, and a canvas that came on screen while it waited is drawn first.
+`globalPixelOffset` of a registration is where the canvas starts on the timeline. For a clip that can move, make it a getter that gives the place it has now, and call `setViewport` after a move, also with the same range: what is drawn is not drawn again, and a canvas that came on screen while it waited is next. The registration object is kept and read again before each draw, so give every canvas an object of its own. The bounds of the viewport can be getters too.
+
+What is on screen of every track is drawn first, then the buffer of every track, then the rest. `viewport-ready` comes once per track, when what is on screen of it is drawn, or its buffer when nothing of it is on screen.
 
 ## Entry Points
 
