@@ -261,7 +261,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
       durationSamples: number;
       /** The clip's stretches on even bars, in samples of the buffer. */
       segments: readonly ClipSegment[] | undefined;
-      /** The pixel its box begins on. */
+      /** The pixel its box begins on in this view. */
       clipLeft: number;
       monoFlag: boolean;
       colorMap: ColorMapValue;
@@ -296,7 +296,6 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             peaksChannels: clip.waveformData?.channels,
           }) === 1;
         const sourceRange = clipSourceSamples(clip, clip.audioBuffer.sampleRate);
-        const clipLeft = axis.clipBox(clip).left;
         for (const [key, view] of views) {
           // The part of the buffer this view draws the clip for, in the
           // buffer's own samples: a view draws a trim being dragged before the
@@ -305,6 +304,11 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             sourceRange,
             registeredClipRange(view.channels, canvasRangesRef.current)
           );
+          // A trim leaves the audio where it is on the timeline: the part a view
+          // draws begins as much later or earlier than the tracks' as it does in
+          // the audio.
+          const later = (offsetSamples - sourceRange.offsetSamples) / clip.audioBuffer.sampleRate;
+          const drawnClip = { start: clip.start + later, duration: clip.duration };
           clipsToRender.push({
             clipId: clip.id,
             viewKey: key,
@@ -316,7 +320,7 @@ export const SpectrogramProvider: React.FC<SpectrogramProviderProps> = ({
             offsetSamples,
             durationSamples,
             segments,
-            clipLeft,
+            clipLeft: axis.clipBox(drawnClip).left,
             monoFlag,
             colorMap: cm,
           });
