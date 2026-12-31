@@ -915,6 +915,18 @@ grep -rnF --exclude-dir=node_modules "syncPeaksForChangedClips: no audio data" .
 
 **Replace with** `has no audio data or waveform data`. Nothing to change in a page.
 
+### A loading clip with an unusable time is drawn with no box
+
+A clip that is still loading has no box when its `start` or `offset` is not a finite number of 0 or more, or its `duration` is not one above 0. In 0.0.42 a wrong `offset` beside a `duration` still gave a box, and a `duration` of 0 took the length of the peaks file. Peaks with no valid sample rate, duration or scale no longer shorten the place a loading clip with a `duration` holds on its track.
+
+**Find:** loading clips an app builds itself, in the tracks it gives to an arrangement: a `duration: 0` that stands for "not known yet".
+
+```bash
+grep -rnE --exclude-dir=node_modules "duration: *0[,} ]" .
+```
+
+**Replace with:** leave `duration` out until it is known. The peaks then give the length.
+
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
 They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.
