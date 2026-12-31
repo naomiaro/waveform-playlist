@@ -87,20 +87,20 @@ describe('SpectrogramOrchestrator: a clip that has moved (#1031)', () => {
 
   it('begins again for a chunk of the buffer too', async () => {
     const { orch, mockPool, clip } = setup();
-    // The FFT of chunk 1, just past the screen, is under way.
+    // The FFT of chunks 1 and 2, just past the screen, is under way.
     mockPool.computeFFT
       .mockResolvedValueOnce({ cacheKey: 'k' })
       .mockImplementation(() => new Promise(() => {}));
-    orch.setViewport({ ...showing(0), bufferEndPx: 2000 });
+    orch.setViewport({ ...showing(0), bufferEndPx: 3000 });
     await settle();
     const aborts = mockPool.abortGeneration.mock.calls.length;
 
     clip.left = -1000;
-    orch.setViewport({ ...showing(0), bufferEndPx: 2000 });
+    orch.setViewport({ ...showing(0), bufferEndPx: 3000 });
     expect(mockPool.abortGeneration).toHaveBeenCalledTimes(aborts + 1);
   });
 
-  it('draws that chunk first then', async () => {
+  it('draws that chunk first then, and none a second time', async () => {
     const { orch, mockPool, clip, drawn } = setup();
     let release = () => {};
     mockPool.computeFFT
@@ -114,7 +114,7 @@ describe('SpectrogramOrchestrator: a clip that has moved (#1031)', () => {
     orch.setViewport(showing(0));
     release();
     await settle();
-    expect(drawn()).toEqual([[0], [2], [0, 1], [3, 4, 5]]);
+    expect(drawn()).toEqual([[0], [2], [1], [3, 4, 5]]);
   });
 
   it('draws nothing again for a move once its chunks are drawn', async () => {

@@ -3907,12 +3907,19 @@ export class DawEditorElement
     // After the sync: the browser scrolls to the control that gets the focus.
     if (this.shadowRoot) this._focusAfterRemoval.drawn(this.shadowRoot, this._returnFocus);
     // On every update: a scroll, a resize and a zoom change what is on screen,
-    // and so does a clip that has moved. The orchestrator compares.
-    const { attached, scrollLeft, containerWidth, visibleStart, visibleEnd } = this._viewport;
-    if (attached) {
+    // and so does a clip that has moved. The orchestrator compares: what is on
+    // screen is read as it is then, so only a scroll that moves the buffer on
+    // draws again.
+    const viewport = this._viewport;
+    const { containerWidth, visibleStart, visibleEnd } = viewport;
+    if (viewport.attached) {
       this._spectrogramController?.setViewport({
-        visibleStartPx: scrollLeft,
-        visibleEndPx: scrollLeft + containerWidth,
+        get visibleStartPx() {
+          return viewport.liveScrollLeft;
+        },
+        get visibleEndPx() {
+          return viewport.liveScrollLeft + containerWidth;
+        },
         bufferStartPx: visibleStart,
         bufferEndPx: visibleEnd,
         samplesPerPixel: this._exactSpp,

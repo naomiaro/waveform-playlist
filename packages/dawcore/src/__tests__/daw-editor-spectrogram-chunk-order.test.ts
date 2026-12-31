@@ -84,13 +84,14 @@ async function mounted(start: number) {
     },
   });
   // What is on screen, which happy-dom does not lay out.
-  const screen = { from: start * 100 + 50 };
+  const from = start * 100 + 50;
+  const screen = { scrollLeft: from, updated: from };
   Object.defineProperties(editor._viewport, {
-    attached: { value: true },
-    scrollLeft: { get: () => screen.from },
+    _scrollContainer: { value: screen, writable: true },
     containerWidth: { value: 900 },
-    visibleStart: { get: () => Math.max(0, screen.from - 1350) },
-    visibleEnd: { get: () => screen.from + 2250 },
+    // Of the last scroll of 100 px or more, as the controller has them.
+    visibleStart: { get: () => Math.max(0, screen.updated - 1350) },
+    visibleEnd: { get: () => screen.updated + 2250 },
   });
   const clip = createClipFromSeconds({
     start,
@@ -109,9 +110,13 @@ async function mounted(start: number) {
   return {
     settled,
     async scrollTo(px: number) {
-      screen.from = px;
+      screen.scrollLeft = screen.updated = px;
       editor.requestUpdate();
       await settled();
+    },
+    /** A scroll of less than 100 px, for which the editor does not update. */
+    scrollALittle(px: number) {
+      screen.scrollLeft += px;
     },
     async moveTo(seconds: number) {
       editor.arrangement.moveClip(
@@ -158,6 +163,19 @@ describe('<daw-editor>: the chunks of a spectrogram on screen are drawn first (#
     await settled();
     expect(chunks()[0]).toEqual([3]);
   });
+});
+
+it('<daw-editor>: a chunk a small scroll brought on screen is on screen (#1031)', async () => {
+  const release: Array<() => void> = [];
+  pool.computeFFT = () => new Promise((resolve) => release.push(resolve));
+  const { settled, scrollALittle, chunks } = await mounted(50);
+  await vi.waitFor(() => expect(release).toHaveLength(1));
+  scrollALittle(99); // chunk 1 is 50 px past the screen, which is 900 px wide
+  release[0]();
+  await settled();
+  release[1]();
+  await settled();
+  expect(chunks()).toEqual([[0], [1]]); // without chunk 2 of the buffer
 });
 
 describe('<daw-spectrogram>: a registered canvas says where it is (#1031)', () => {

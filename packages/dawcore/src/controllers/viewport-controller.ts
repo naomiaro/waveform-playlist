@@ -45,6 +45,12 @@ export class ViewportController implements ReactiveController {
     return this._lastScrollLeft;
   }
 
+  /** The scroll container's scrollLeft now, which `scrollLeft` can be up to the
+   *  threshold behind. Reading it can lay out the page. */
+  get liveScrollLeft(): number {
+    return this._scrollContainer?.scrollLeft ?? this._lastScrollLeft;
+  }
+
   /** True between attaching a scroll container and `hostDisconnected`:
    *  `visibleStart` and `visibleEnd` are then measured, not the initial range. */
   get attached(): boolean {

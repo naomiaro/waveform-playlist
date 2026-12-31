@@ -155,7 +155,7 @@ describe('SpectrogramOrchestrator: onDrawn', () => {
     await settle();
     draws[0].finish();
     await settle();
-    expect(draws.map(({ ids }) => ids)).toEqual([['one'], ['one', 'two']]);
+    expect(draws.map(({ ids }) => ids)).toEqual([['one'], ['two']]);
     expect(ready).not.toHaveBeenCalled();
     draws[1].finish();
     await settle();
