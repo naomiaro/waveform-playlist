@@ -109,6 +109,7 @@ import { KeyboardShortcuts } from '../components/KeyboardShortcuts';
 import { usePlaybackShortcuts } from '../hooks/usePlaybackShortcuts';
 import { resetPartWarnings } from '../components/partWarnings';
 import { WaveformExtentContext } from '../components/waveformLayoutContext';
+import { InstantScroll } from '../utils/instantScroll';
 
 if (typeof globalThis.requestAnimationFrame === 'undefined') {
   globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
@@ -816,8 +817,10 @@ describe.each<Kind>(['WebAudioProvider', 'MediaElementProvider'])(
       expect(typeof plugins).toBe('function');
       const used = (plugins as (defaults: Plugins) => Plugins)(defaultPreset.plugins);
       expect(used).not.toContain(Accessibility);
-      expect(used).toEqual(defaultPreset.plugins.filter((plugin) => plugin !== Accessibility));
-      expect(used.length).toBe(defaultPreset.plugins.length - 1);
+      // One has options (`edgeScrollRule.test.ts`): compare which plugins are there.
+      const names = used.map((entry) => (typeof entry === 'function' ? entry : entry.plugin));
+      const kept = defaultPreset.plugins.filter((plugin) => plugin !== Accessibility);
+      expect(names).toEqual([...kept, InstantScroll]);
     });
 
     it('a toggle of continuous play or link endpoints renders no box', async () => {

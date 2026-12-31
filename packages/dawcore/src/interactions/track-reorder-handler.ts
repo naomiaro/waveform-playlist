@@ -21,11 +21,17 @@
  * custom row takes part like a strip row; the transforms go on the wrapper.
  */
 
-import type { TrackId } from '@waveform-playlist/core';
+import type {
+  EdgeScroll,
+  EdgeScrollBox,
+  EdgeScrollPointer,
+  TrackId,
+} from '@waveform-playlist/core';
 import type { DraggedTrack } from './drag-watch';
 import {
   applyTrackOrderPreview,
   computeTrackLayout,
+  createEdgeScroll,
   drawnScaleY,
   isPastDragThreshold,
   trackDragAnchorOffset,
@@ -42,12 +48,15 @@ export interface TrackReorderHost {
   reorderTrack(trackId: TrackId, toIndex: number): void;
   /** The drag of a track has started, from a press with this composed path. */
   _onTrackDragStart(trackId: TrackId, pressPath: readonly EventTarget[]): void;
+  /** Moves the controls column to where the scroll area has been scrolled to. */
+  _syncScroll(): void;
 }
 
 /** A press on a grip, from the pointerdown to its end; its drag may never start. */
 interface GripPress {
   readonly trackId: TrackId;
   readonly pointerId: number;
+  readonly startX: number;
   readonly startY: number;
   readonly gripEl: HTMLElement;
   readonly path: readonly EventTarget[];
@@ -107,6 +116,8 @@ export class TrackReorderHandler {
   private _trackId: TrackId | null = null;
   /** The pointer's viewport y at its last move. */
   private _pointerY = 0;
+  /** Null for a drag that does not scroll near an edge. */
+  private _edgeScroll: EdgeScroll | null = null;
   /** From the pointer to the dragged row's top, and to the point that picks the target (viewport). */
   private _rowOffset = 0;
   private _anchorOffset = 0;
@@ -142,6 +153,7 @@ export class TrackReorderHandler {
     this._press = {
       trackId,
       pointerId,
+      startX: e.clientX,
       startY: e.clientY,
       gripEl,
       path: e.composedPath(),
@@ -191,8 +203,37 @@ export class TrackReorderHandler {
       return;
     }
     this._pointerY = press.startY;
+    this._edgeScroll = this._makeEdgeScroll({ x: press.startX, y: press.startY });
     this._frame = requestAnimationFrame(this._onFrame);
     this._host._onTrackDragStart(press.trackId, press.path);
+  }
+
+  /**
+   * A grip above or below the dragged row, which may be anywhere on the page,
+   * moves the track by how far the pointer goes: near an edge it scrolls nothing
+   * (a trim neither).
+   */
+  private _makeEdgeScroll(pointer: EdgeScrollPointer): EdgeScroll | null {
+    const area = this._host.shadowRoot?.querySelector('.scroll-area');
+    if (!area || this._anchorOffset !== 0) return null;
+    return createEdgeScroll(area, pointer, { shownPart: () => this._shownPart(area) });
+  }
+
+  /**
+   * The track names and the ruler are beside the scroll area, and part of what is
+   * dragged over. The names are at its right on a page from right to left.
+   */
+  private _shownPart(area: Element): EdgeScrollBox {
+    const boxOf = (selector: string) =>
+      this._host.shadowRoot?.querySelector(selector)?.getBoundingClientRect();
+    const { top, bottom, left, right } = area.getBoundingClientRect();
+    const names = boxOf('.controls-column');
+    return {
+      top: boxOf('.ruler-viewport')?.top ?? top,
+      bottom,
+      left: Math.min(left, names?.left ?? left),
+      right: Math.max(right, names?.right ?? right),
+    };
   }
 
   /** The rows and lanes of the drag, and where its row was pressed. False: nothing to drag. */
@@ -243,10 +284,13 @@ export class TrackReorderHandler {
     return { top: column.getBoundingClientRect().bottom - total * scale, scale, heights };
   }
 
-  /** Picks the target and draws the preview for the pointer's place and the rows as they are now. */
-  private _update(): void {
+  /**
+   * Picks the target and draws the preview for the pointer's place and the rows
+   * as they are now. False: the rows are not drawn.
+   */
+  private _update(): boolean {
     const layout = this._layout();
-    if (this._trackId === null || !layout) return;
+    if (this._trackId === null || !layout) return false;
     const { top, scale, heights } = layout;
     const trackId = this._trackId;
     this._targetIndex = trackDropIndex(
@@ -282,16 +326,21 @@ export class TrackReorderHandler {
         for (const el of lane ? [row, lane] : [row]) setStyle(el, 'zIndex', '10');
       }
     }
+    return true;
   }
 
   /**
    * One update per frame while a track is dragged: a scroll, of the editor or
    * of anything around it, and a row that changes its height move the rows
    * with no pointer event. A scroll event does not leave the shadow tree it
-   * happens in, so there is no one place to listen for it.
+   * happens in, so there is no one place to listen for it. Near an edge the
+   * frame scrolls by itself, as the React editor does (core's `createEdgeScroll`).
    */
   private _onFrame = (): void => {
     this._frame = requestAnimationFrame(this._onFrame);
+    if (!this._update() || !this._edgeScroll?.step()) return;
+    // The column follows the scroll event, which comes with the next frame.
+    this._host._syncScroll();
     this._update();
   };
 
@@ -330,6 +379,7 @@ export class TrackReorderHandler {
     if (!this.isActive && isPastDragThreshold(dy)) this._startDrag();
     if (!this.isActive) return;
     this._pointerY = e.clientY;
+    this._edgeScroll?.move({ x: e.clientX, y: e.clientY });
     this._update();
   };
 
@@ -364,6 +414,7 @@ export class TrackReorderHandler {
       lane?.removeAttribute('data-track-drag-source');
     }
     this._trackId = null;
+    this._edgeScroll = null;
     this._rows = [];
   }
 }

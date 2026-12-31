@@ -7738,6 +7738,10 @@ export class DawEditorElement
     );
     if (isInRow) this.selectedTrackId = trackId;
   }
+  /** @internal */
+  _syncScroll(): void {
+    this._scrollSync.sync();
+  }
 
   /** The box the clip and its mixed-rate peaks share (#1279), at the zoom that is
    *  drawn, or on even time at another one that peaks are cut for. */

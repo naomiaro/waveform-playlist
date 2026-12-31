@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { TrackReorderHandler, type TrackReorderHost } from '../interactions/track-reorder-handler';
-import { DRAG_THRESHOLD } from '@waveform-playlist/core';
+import { DRAG_THRESHOLD, EDGE_SCROLL_STEP } from '@waveform-playlist/core';
 import { probeListeners } from './helpers/listener-probe';
 
 /** How far the mocked page has been scrolled. */
@@ -64,6 +64,19 @@ function makeLane(trackId: string, top: number, height: number): HTMLElement {
   return el;
 }
 
+/** The editor's scroll area and ruler, for a test that has them. */
+let scrollArea: HTMLElement | null = null;
+let ruler: HTMLElement | null = null;
+/** Where the track names start: at the right of the lanes on a page from right to left. */
+let namesLeft = 0;
+afterEach(() => {
+  namesLeft = 0;
+  ruler = null;
+  vi.unstubAllGlobals();
+  scrollArea?.remove();
+  scrollArea = null;
+});
+
 function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderHost {
   const column = document.createElement('div');
   column.className = 'controls-column';
@@ -72,7 +85,8 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
   // The rows fill the column from its top, 0, or from under the annotation
   // lanes' spacers, whatever their transforms are.
   vi.spyOn(column, 'getBoundingClientRect').mockImplementation(() => {
-    return rectAt(-scrolled, spacers * scale + drawnHeight(), 100);
+    const rect = rectAt(-scrolled, spacers * scale + drawnHeight(), 100);
+    return { ...rect, left: namesLeft, right: namesLeft + 100 };
   });
   Object.defineProperty(column, 'offsetHeight', { get: () => spacers + drawnHeight() / scale });
   const timeline = document.createElement('div');
@@ -83,9 +97,15 @@ function makeHost(rows: HTMLElement[], lanes: HTMLElement[] = []): TrackReorderH
     touchOptimized: false,
     reorderTrack: vi.fn(),
     _onTrackDragStart: vi.fn(),
+    _syncScroll: vi.fn(),
     shadowRoot: {
       querySelector: (sel: string) =>
-        sel === '.controls-column' ? column : sel === '.timeline' ? timeline : null,
+        ({
+          '.controls-column': column,
+          '.timeline': timeline,
+          '.scroll-area': scrollArea,
+          '.ruler-viewport': ruler,
+        })[sel] ?? null,
     } as unknown as ShadowRoot,
   };
 }
@@ -394,8 +414,12 @@ describe('TrackReorderHandler: a press is a drag past the threshold (#1264)', ()
 describe('TrackReorderHandler: the preview is the layout the drop gives (#615)', () => {
   const IDS = ['a', 'b', 'c', 'd'];
 
-  /** Rows and lanes of these heights, and a grip that holds a drag of row `from`. */
-  function grab(rowHeights: readonly number[], from: number, drawn = 1) {
+  /** Rows and lanes of these heights, and a grip that holds a drag of row `from`, pressed in its middle or at `pressY`. */
+  function grab(
+    rowHeights: readonly number[],
+    from: number,
+    { drawn = 1, pressY }: { drawn?: number; pressY?: number } = {}
+  ) {
     const tops = rowHeights.map((_, i) =>
       rowHeights.slice(0, i).reduce((sum, h) => sum + h, spacers)
     );
@@ -404,14 +428,14 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
     const host = makeHost(rows, lanes);
     const handler = new TrackReorderHandler(host);
     const grip = document.createElement('button');
-    const downY = (tops[from] + rowHeights[from] / 2) * drawn;
+    const downY = pressY ?? (tops[from] + rowHeights[from] / 2) * drawn;
     handler.onGrab(
       IDS[from],
       new PointerEvent('pointerdown', { pointerId: 1, clientY: downY }),
       grip
     );
-    const send = (type: string, dy: number) =>
-      grip.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientY: downY + dy }));
+    const send = (type: string, dy: number, clientX = 0) =>
+      grip.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX, clientY: downY + dy }));
     return { rows, lanes, host, handler, tops, downY, send };
   }
 
@@ -464,7 +488,7 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
 
   it.each([0.5, 1.5])('in an editor drawn at a scale of %s', (drawn) => {
     scale = drawn;
-    const { rows, lanes, host, send } = grab([100, 300, 200, 100], 0, scale);
+    const { rows, lanes, host, send } = grab([100, 300, 200, 100], 0, { drawn: scale });
     // Short of b's middle by 1 px of the viewport, then on it.
     send('pointermove', 200 * scale - 1);
     expect(lanes.map(shiftOf)).toEqual([0, 0, 0, 0]);
@@ -521,6 +545,166 @@ describe('TrackReorderHandler: the preview is the layout the drop gives (#615)',
       expect(downY + 60 + scrolled).toBe(310);
       send('pointerup', 60);
       expect(host.reorderTrack).toHaveBeenCalledWith('a', 1);
+    });
+
+    describe('held near the edge of the scroll area (#1427)', () => {
+      const AREA = 400;
+      /** The rows of `grab` in a scroll area from y 0 to `height`, which scrolls them. */
+      function grabInArea(from: number, height = AREA, pressY?: number) {
+        scrollArea = document.createElement('div');
+        scrollArea.style.overflowY = 'auto';
+        vi.spyOn(scrollArea, 'getBoundingClientRect').mockReturnValue({
+          ...rectAt(0, height, 500),
+          left: 100,
+          right: 600,
+        });
+        Object.defineProperty(scrollArea, 'clientHeight', { value: height });
+        Object.defineProperty(scrollArea, 'scrollHeight', { value: 900 });
+        Object.defineProperty(scrollArea, 'scrollTop', {
+          get: () => scrolled,
+          set: (top: number) => {
+            scrolled = top;
+          },
+        });
+        document.body.append(scrollArea);
+        // A window around it all: what is out of it is over what it was over last.
+        vi.stubGlobal('visualViewport', {
+          offsetTop: -100,
+          offsetLeft: -100,
+          width: 1000,
+          height: 1000,
+        });
+        return grab([100, 300, 200, 300], from, { pressY });
+      }
+
+      it('it scrolls every frame, the row stays under the pointer and the target follows', () => {
+        const { rows, host, send } = grabInArea(0);
+        send('pointermove', AREA - 50);
+        expect(scrolled).toBe(0);
+        frame();
+        expect(scrolled).toBe(EDGE_SCROLL_STEP);
+        // Drawn for the new place in the same frame, the column too.
+        expect(host._syncScroll).toHaveBeenCalledTimes(1);
+        expect(topOf(rows[0])).toBe(AREA - 50);
+        for (let i = 0; i < 9; i++) frame();
+        expect(scrolled).toBe(250);
+        send('pointerup', AREA - 50);
+        // The pointer is over what is at 650: past c's middle, 500, not d's, 750.
+        expect(host.reorderTrack).toHaveBeenCalledWith('a', 2);
+        frame();
+        expect(scrolled).toBe(250);
+      });
+
+      /** How far each move scrolls in the frame after it. */
+      const scrolledBy = (send: (type: string, dy: number) => void, moves: readonly number[]) =>
+        moves.map((dy) => {
+          const before = scrolled;
+          send('pointermove', dy);
+          frame();
+          return Math.sign(scrolled - before);
+        });
+
+      it('down: once the pointer has moved down, also when it then moves back up', () => {
+        // The lower zone starts at 240, and the press is at 250.
+        const { send } = grabInArea(1, 300);
+        expect(scrolledBy(send, [-5, -4, -6])).toEqual([0, 1, 1]);
+      });
+
+      it('up: once the pointer has moved up, also when it then moves back down', () => {
+        // The upper zone ends at 60. The row is drawn from -100 to 200.
+        scrolled = 200;
+        const { send } = grabInArea(1, 300, 50);
+        expect(scrolledBy(send, [5, 4, 6])).toEqual([0, -1, -1]);
+      });
+
+      it('the next drag starts anew', () => {
+        const { send, handler } = grabInArea(1, 300);
+        expect(scrolledBy(send, [-5, -4])).toEqual([0, 1]);
+        handler.cancel();
+        scrolled = 0;
+        const grip = document.createElement('button');
+        const at = (type: string, clientY: number) =>
+          grip.dispatchEvent(new PointerEvent(type, { pointerId: 2, clientY }));
+        handler.onGrab('b', new PointerEvent('pointerdown', { pointerId: 2, clientY: 250 }), grip);
+        at('pointermove', 245);
+        frame();
+        expect(scrolled).toBe(0);
+      });
+
+      it.each([
+        ['under the scroll area', 600],
+        ['over another row, near the lower edge', 370],
+      ])('a grip outside its row scrolls nothing: %s', (_, pressY) => {
+        const { host, send } = grabInArea(0, AREA, pressY);
+        send('pointermove', 12);
+        for (let i = 0; i < 5; i++) frame();
+        expect(scrolled).toBe(0);
+        send('pointerup', 12);
+        expect(host.reorderTrack).not.toHaveBeenCalled();
+      });
+
+      it('straight up over the ruler above it, not above that', () => {
+        ruler = document.createElement('div');
+        vi.spyOn(ruler, 'getBoundingClientRect').mockReturnValue(rectAt(-30, 30, 500));
+        scrolled = 200;
+        // Row b, drawn from -100 to 200, is pressed at 150: no frame sees the pointer in between.
+        const { send } = grabInArea(1, AREA, 150);
+        send('pointermove', -190);
+        frame();
+        expect(scrolled).toBe(200);
+        // The ruler's top edge.
+        send('pointermove', -180);
+        frame();
+        expect(scrolled).toBe(200 - EDGE_SCROLL_STEP);
+      });
+
+      it('over the names or the lanes, not beside the editor', () => {
+        const { send } = grabInArea(0);
+        const scrolls = [0, 100, 350, 600, 700, 350, -20].map((clientX) => {
+          const before = scrolled;
+          send('pointermove', AREA - 50, clientX);
+          frame();
+          return scrolled > before;
+        });
+        expect(scrolls).toEqual([true, true, true, true, false, true, false]);
+      });
+
+      it('over the names at the right of the lanes, on a page from right to left', () => {
+        namesLeft = 600;
+        const { send } = grabInArea(0);
+        const scrolls = [650, 350, 750, 650, 50].map((clientX) => {
+          const before = scrolled;
+          send('pointermove', AREA - 50, clientX);
+          frame();
+          return scrolled > before;
+        });
+        expect(scrolls).toEqual([true, true, false, true, false]);
+      });
+
+      it('the page, where a pinch zoom shows the names and not the lanes', () => {
+        const { send } = grabInArea(0);
+        // The lanes start at 100.
+        vi.stubGlobal('visualViewport', { offsetTop: 0, offsetLeft: 0, width: 80, height: 300 });
+        const page = document.scrollingElement!;
+        const scrollTo = vi.spyOn(page, 'scrollTo').mockImplementation(() => {});
+        vi.spyOn(page, 'scrollHeight', 'get').mockReturnValue(5000);
+        // The upper part of the lanes' lower zone, and the window's lower edge.
+        send('pointermove', 250, 20);
+        frame();
+        expect(scrollTo).toHaveBeenCalledExactlyOnceWith({
+          top: EDGE_SCROLL_STEP,
+          behavior: 'instant',
+        });
+        expect(scrolled).toBe(0);
+      });
+
+      it('an editor that has lost its boxes scrolls nothing', () => {
+        const { rows, send } = grabInArea(0);
+        send('pointermove', AREA - 50);
+        for (const row of rows) heights.set(row, 0);
+        frame();
+        expect(scrolled).toBe(0);
+      });
     });
 
     it('a scroll after the last frame counts at the release', () => {

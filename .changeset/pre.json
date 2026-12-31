@@ -28,6 +28,7 @@
     "spectrogram-lazy-worker-audio",
     "spectrogram-worker-early-supersede",
     "track-reorder-drop-place",
+    "track-reorder-edge-scroll",
     "transport-target-link"
   ]
 }

@@ -109,6 +109,14 @@ describe('trackDragAnchorOffset', () => {
     expect(trackDragAnchorOffset(180, 100, 80)).toBe(0);
   });
 
+  it('a press on the first or last pixel of a row between two pixels: in it', () => {
+    // WebKit gives the whole part of the place.
+    expect(trackDragAnchorOffset(114, 114.75, 100)).toBe(0);
+    expect(trackDragAnchorOffset(215, 114.75, 100)).toBe(0);
+    expect(trackDragAnchorOffset(113, 114.75, 100)).not.toBe(0);
+    expect(trackDragAnchorOffset(216, 114.75, 100)).not.toBe(0);
+  });
+
   it('a press above or below the row: the way to its centre', () => {
     expect(trackDragAnchorOffset(20, 100, 80)).toBe(120);
     expect(trackDragAnchorOffset(300, 100, 80)).toBe(-160);
