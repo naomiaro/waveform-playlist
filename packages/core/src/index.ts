@@ -90,6 +90,7 @@ export * from './selectionPlay';
 export * from './playback';
 export * from './announcements';
 export * from './needsResume';
+export * from './askToPlay';
 export * from './contextMenuClick';
 export * from './panStage';
 export * from './panLaw';

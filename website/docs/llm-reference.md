@@ -7274,6 +7274,15 @@ function shownValue(value: unknown): string;
  *  closed. Not only `suspended`: WebKit says `interrupted`, before a click too. */
 function needsResume(context: { readonly state: string }): boolean;
 
+/** Asks the browser whether it lets this audio element play now: play() and pause() in one task,
+ *  with the sound on (muted and volume 0 are put back before it returns). Rejects with the browser's
+ *  NotAllowedError when it refuses (mostly no user gesture), resolves for anything else. For a start
+ *  that waits for an AudioContext: without a gesture its resume() stays pending. Give it a paused
+ *  element; it is paused afterwards and sends 'play' and 'pause' when it was allowed. */
+function askToPlay(
+  element: Pick<HTMLMediaElement, 'muted' | 'volume' | 'play' | 'pause'>
+): Promise<void>;
+
 /** True for a tempo a song can have: a number of quarter notes per minute from 1 to 1000. */
 function isValidTempo(bpm: unknown): boolean;
 
