@@ -467,7 +467,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
     expect(first).not.toHaveBeenCalled();
   });
 
-  it('a canvas replaced meanwhile ends the pass at once, before React draws again', async () => {
+  it('a canvas replaced meanwhile is not drawn with the one before, also before React draws again', async () => {
     const { finish, held } = await mountHeld();
     const second = vi.fn();
     await act(async () => {
@@ -483,7 +483,7 @@ describe('SpectrogramProvider calls onDrawn', () => {
       held.shift()!();
       for (let i = 0; i < 20; i++) await Promise.resolve();
       // The new canvas of channel 1 would be drawn from the part of the old one.
-      expect(fake.renderChunks).toHaveLength(1);
+      expect(fake.renderChunks.slice(1)).toEqual([{ canvasIds: ['c1-ch1-chunk1'] }]);
     });
     expect(second).not.toHaveBeenCalled();
     await finish();

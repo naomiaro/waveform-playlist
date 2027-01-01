@@ -1,14 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   extractChunkNumber,
-  chunksOfChannels,
-  indicesOfChunks,
   groupContiguousIndices,
   classifyChunkTiers,
   computeChunkSampleRange,
   resolveRenderMode,
   buildConfigKey,
-  mapsDiffer,
   type ChannelChunkInfo,
 } from '../spectrogram-helpers';
 import type { SpectrogramConfig } from '@waveform-playlist/core';
@@ -242,49 +239,8 @@ describe('buildConfigKey', () => {
   });
 });
 
-describe('mapsDiffer', () => {
-  const map = (entries: [string, string][]) => new Map(entries);
-
-  it('returns false for equal maps', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['a', '1']]))).toBe(false);
-  });
-
-  it('returns true when sizes differ', () => {
-    expect(
-      mapsDiffer(
-        map([['a', '1']]),
-        map([
-          ['a', '1'],
-          ['b', '2'],
-        ])
-      )
-    ).toBe(true);
-  });
-
-  it('returns true when a value differs', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['a', '2']]))).toBe(true);
-  });
-
-  it('returns true when keys differ at equal size', () => {
-    expect(mapsDiffer(map([['a', '1']]), map([['b', '1']]))).toBe(true);
-  });
-});
-
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe('the chunks of a clip over its channels', () => {
-  it('are those of every channel, each once', () => {
-    const chunks = chunksOfChannels([channelInfo([0, 1]), channelInfo([2, 1], [440, 1000])]);
-    expect(chunks.canvasIds.map(extractChunkNumber)).toEqual([0, 1, 2]);
-    expect(chunks.canvasWidths).toEqual([1000, 1000, 440]);
-  });
-
-  it('are found in a channel by number: it can have fewer, or another order (#562)', () => {
-    expect(indicesOfChunks(channelInfo([0, 1]), [0, 1, 2, 3])).toEqual([0, 1]);
-    expect(indicesOfChunks(channelInfo([3, 1, 0]), [0, 1, 2])).toEqual([2, 1]);
-  });
 });
 
 describe('computeChunkSampleRange for a clip drawn in stretches', () => {

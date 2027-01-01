@@ -349,7 +349,7 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
     view.rerender(ui()); // pass A waits on c1's FFT
     await act(async () => {});
     const replaced = fake.requests[0];
-    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    fake.timeline = { tracks: tracks({ t1: 1024, t2: 2048 }), isReady: true };
     view.rerender(ui()); // pass B replaces A; B asks for c1's FFT too
     await act(async () => {});
     await act(async () => replaced.fail(new Error('boom'))); // A's error: not logged
@@ -607,7 +607,7 @@ describe('SpectrogramProvider: the order over all clips', () => {
     expect(drawn()).toEqual(['c1:0', 'c2:0', 'c1:3']);
   });
 
-  it('a pass that a new canvas has ended is not taken up again by a scroll', async () => {
+  it('a canvas that registers and a scroll in one task stop an FFT off screen once', async () => {
     await mountChunks(950, [
       ['c1', 0],
       ['c1', 3],
@@ -620,7 +620,71 @@ describe('SpectrogramProvider: the order over all clips', () => {
       fake.integration!.registerSpectrogramCanvas(registration('c1', 4));
       document.dispatchEvent(new Event('scroll'));
     });
-    expect(fake.aborted.length).toBe(aborts + 1); // that of the next pass
+    expect(fake.aborted.length).toBe(aborts + 1);
+  });
+
+  it('a canvas that registers during an FFT starts nothing again, and what is drawn stays drawn', async () => {
+    await mountChunks(5000, [
+      ['c1', 0],
+      ['c1', 1],
+    ]);
+    await answer(); // c1:0; the FFT of c1:1 is under way
+    const aborts = fake.aborted.length;
+    await act(async () => {
+      fake.integration!.registerSpectrogramCanvas(registration('c1', 2));
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 0));
+    });
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c1:1', 'c1:2', 'c2:0']);
+    expect(fake.asked).toHaveLength(4);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it('nor does one that is released', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+      ['c2', 1],
+    ]);
+    const aborts = fake.aborted.length;
+    await act(async () => fake.integration!.unregisterSpectrogramCanvas('c2-ch0-chunk0'));
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:1']);
+    expect(fake.asked).toHaveLength(2);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it("a track's new look leaves the FFT of another track alone", async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const aborts = fake.aborted.length;
+    fake.timeline = { tracks: tracks({ t1: 2048, t2: 1024 }), isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0', 'c2:0']);
+    expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it('a clip that is on a track of another look is drawn again, with the canvases it has', async () => {
+    const view = await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    await settle();
+    fake.renders = [];
+    const [t1, t2] = tracks({ t1: 2048, t2: 1024 });
+    fake.timeline = { tracks: [t1, t2], isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c2:0']);
+    fake.renders = [];
+    const moved = { ...t2, clips: [...t2.clips, ...t1.clips] };
+    fake.timeline = { tracks: [{ ...t1, clips: [] }, moved], isReady: true };
+    view.rerender(ui());
+    await settle();
+    expect(drawn()).toEqual(['c1:0']);
   });
 
   it('what comes next is looked up when the page is idle, in the pass still current', async () => {
@@ -640,7 +704,7 @@ describe('SpectrogramProvider: the order over all clips', () => {
 
     const asked = fake.asked.length; // the pass waits again
     await act(async () => {
-      fake.integration!.registerSpectrogramCanvas(registration('c2', 3)); // a new pass
+      fake.integration!.registerSpectrogramCanvas(registration('c2', 3));
       idle.shift()!();
     });
     expect(new Set(fake.askedGenerations.slice(asked)).size).toBe(1);
@@ -692,13 +756,15 @@ describe('SpectrogramProvider: the order over all clips', () => {
 
   it('a pass replaced during a draw asks for nothing more', async () => {
     fake.holdRenders = true;
-    await mountChunks(0, [
+    const view = await mountChunks(0, [
       ['c1', 0],
       ['c1', 1],
     ]);
     await answer(); // the draw of c1:0 is held
     const replaced = fake.askedGenerations[fake.askedGenerations.length - 1];
-    await act(async () => fake.integration!.registerSpectrogramCanvas(registration('c2', 0)));
+    fake.ratio = 2;
+    view.rerender(ui());
+    await act(async () => {});
     const asked = fake.askedGenerations.length;
     fake.holdRenders = false;
     await act(async () => fake.heldRenders.shift()!.resolve());

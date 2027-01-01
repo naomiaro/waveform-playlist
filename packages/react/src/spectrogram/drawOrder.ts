@@ -11,9 +11,9 @@ type Tier = (typeof TIERS)[number];
 
 /** A clip of a view that is drawn. */
 export interface DrawJob {
-  /** Its chunks over all channels, and the indices of those not begun. */
+  /** Its chunks over all channels, and whether one of them is still to be begun. */
   readonly chunks: ChannelChunkInfo;
-  readonly waiting: Set<number>;
+  readonly isWaiting: (index: number) => boolean;
   /** The pixel its box begins on now. */
   readonly left: () => number;
   /** The scrolling element of its view: one function for all the clips of a view. */
@@ -53,7 +53,7 @@ export class DrawOrder<J extends DrawJob> {
   private look: Look<J> | null = null;
 
   constructor(
-    private readonly jobs: ReadonlySet<J>,
+    private readonly jobs: readonly J[],
     private readonly places: () => unknown
   ) {}
 
@@ -62,7 +62,7 @@ export class DrawOrder<J extends DrawJob> {
     const { queue } = this.lookAround();
     for (; queue.length > 0; queue.shift()) {
       const { job, tier, group: indices } = queue[0];
-      const waiting = indices.filter((index) => job.waiting.has(index));
+      const waiting = indices.filter(job.isWaiting);
       if (waiting.length === 0) continue;
       return { job, tier, group: groupContiguousIndices(job.chunks, waiting)[0] };
     }
@@ -81,20 +81,13 @@ export class DrawOrder<J extends DrawJob> {
     });
   }
 
-  /** Puts a draw that was stopped back among those that wait. */
-  putBack({ job, group }: Draw<J>): void {
-    for (const index of group) job.waiting.add(index);
-    this.look = null;
-  }
-
   private lookAround(): Look<J> {
     const places = this.places();
     const last = this.look;
     if (last && last.places === places && isUnscrolled(last.metrics)) return last;
 
-    const jobs = [...this.jobs];
     const metrics: Metrics = new Map();
-    const placed = jobs.map((job) => {
+    const placed = this.jobs.map((job) => {
       if (!metrics.has(job.container)) metrics.set(job.container, metricsOf(job.container));
       const tiers = classifyChunkTiers(job.chunks, job.left(), metrics.get(job.container)!);
       return { job, tiers };

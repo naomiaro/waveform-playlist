@@ -239,7 +239,7 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     registerCanvas('b1', 0);
     await answer();
     await answerAll();
-    expect(draws()).toEqual(['a1:0', 'b1:0', 'a2:0']);
+    expect(draws()).toEqual(['b1:0', 'a1:0', 'a2:0']);
   });
 
   it('so is one whose audio comes then', async () => {
@@ -255,7 +255,7 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     registerClip('b1');
     await answer();
     await answerAll();
-    expect(draws()).toEqual(['a1:0', 'b1:0', 'a2:0']);
+    expect(draws()).toEqual(['b1:0', 'a1:0', 'a2:0']);
   });
 
   it('a canvas that goes while it waits is not computed', async () => {
@@ -304,7 +304,7 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     expect(draws()).toEqual(['b1:0']);
   });
 
-  it('a clip that a move brings on screen while the page is not idle is next', async () => {
+  it('a clip that a move brings on screen does not wait for an idle page', async () => {
     const idle: Array<() => void> = [];
     vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
     const { orch, clips, answer, aborts, draws } = setup({
@@ -321,10 +321,48 @@ describe('SpectrogramOrchestrator: the order over all clips (#1031)', () => {
     clips.b1.left = 0;
     orch.setViewport(showing());
     expect(aborts()).toBe(before); // nothing is computed that could be stopped
-    idle.shift()!();
     await settle();
     await answer();
     expect(draws()).toEqual(['a1:0', 'b1:0']);
+  });
+
+  it('nor does a canvas that registers on screen, and one that is not on screen does', async () => {
+    const idle: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+    const { orch, registerCanvas, answer, asked, draws } = setup({
+      a1: { left: 5000, chunks: 1 },
+      b1: { left: 0, chunks: 0 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    registerCanvas('b1', 3);
+    await settle();
+    expect(asked).toEqual([]);
+    registerCanvas('b1', 0);
+    await settle();
+    await answer();
+    expect(draws()).toEqual(['b1:0']);
+  });
+
+  it('canvases that register on screen stop the work off screen, once', async () => {
+    const { orch, registerCanvas, answer, answerAll, aborts, draws } = setup({
+      a1: { left: 0, chunks: 4 },
+      b1: { left: 0, chunks: 0 },
+      c1: { left: 0, chunks: 0 },
+    });
+    orch.setViewport(showing());
+    await settle();
+    await answer(); // a1:0; the FFT of the rest of a1 is under way
+    const before = aborts();
+    registerCanvas('b1', 3); // off screen: the FFT goes on
+    await settle();
+    expect(aborts()).toBe(before);
+    registerCanvas('b1', 0);
+    registerCanvas('c1', 0);
+    await settle();
+    expect(aborts()).toBe(before + 1);
+    await answerAll();
+    expect(draws()).toEqual(['a1:0', 'b1:0', 'c1:0', 'a1:1 a1:2 a1:3', 'b1:3']);
   });
 
   it('a new look ends the pass, at whatever moment it comes', async () => {

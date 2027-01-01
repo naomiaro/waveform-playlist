@@ -8,6 +8,7 @@ import {
   type ColorMapValue,
   type RenderMode,
   type ClipSegment,
+  type SpectrogramCanvasRegistration,
 } from '@waveform-playlist/core';
 import {
   classifyViewport,
@@ -30,6 +31,13 @@ export interface ChannelChunkInfo {
   canvasIds: string[];
   canvasWidths: number[];
 }
+
+export const infoOf = (
+  canvases: readonly Pick<SpectrogramCanvasRegistration, 'canvasId' | 'widthPx'>[]
+): ChannelChunkInfo => ({
+  canvasIds: canvases.map(({ canvasId }) => canvasId),
+  canvasWidths: canvases.map(({ widthPx }) => widthPx),
+});
 
 /** Chunk indices grouped by their relationship to the current scroll viewport. */
 export interface ChunkTiers {
@@ -59,33 +67,6 @@ export function extractChunkNumber(canvasId: string): number {
     return 0;
   }
   return parsed.chunkIndex;
-}
-
-/**
- * The chunks of a clip that at least one channel has a canvas for, each once.
- * Channels register one after the other, so one can have more than the first.
- */
-export function chunksOfChannels(channels: readonly ChannelChunkInfo[]): ChannelChunkInfo {
-  const byChunk = new Map(
-    channels.flatMap(({ canvasIds, canvasWidths }) =>
-      canvasIds.map((id, i) => [extractChunkNumber(id), { id, width: canvasWidths[i] }] as const)
-    )
-  );
-  const chunks = [...byChunk.values()];
-  return { canvasIds: chunks.map(({ id }) => id), canvasWidths: chunks.map(({ width }) => width) };
-}
-
-/**
- * Where a channel has the canvases of some chunks, leaving out those it has
- * none for (#562). By chunk number: the channels of a clip can have their
- * canvases in different orders.
- */
-export function indicesOfChunks(
-  channelInfo: { canvasIds: string[] },
-  chunks: readonly number[]
-): number[] {
-  const own = channelInfo.canvasIds.map(extractChunkNumber);
-  return chunks.map((chunk) => own.indexOf(chunk)).filter((index) => index >= 0);
 }
 
 /**
@@ -226,56 +207,17 @@ export function buildConfigKey(params: {
 }
 
 /**
- * Whether two key maps differ — different size, or any key present in `current`
- * whose value doesn't match `prev`. Used to detect config/FFT changes between
- * effect runs.
- */
-export function mapsDiffer(prev: Map<string, string>, current: Map<string, string>): boolean {
-  if (current.size !== prev.size) return true;
-  for (const [key, value] of current) {
-    if (prev.get(key) !== value) return true;
-  }
-  return false;
-}
-
-/** The range of the audio a canvas registered with (`SpectrogramCanvasRegistration`). */
-export interface RegisteredAudioRange {
-  offsetSamples?: number;
-  durationSamples?: number;
-  segments?: readonly ClipSegment[];
-}
-
-/**
- * The range a clip's canvases registered with: that of the first canvas that
- * gave one (all canvases of a clip are drawn for the same range; a new range
- * registers new canvases). `undefined` when none gave one.
- */
-export function registeredClipRange(
-  perClip: ReadonlyMap<number, ChannelChunkInfo> | undefined,
-  rangeByCanvasId: ReadonlyMap<string, RegisteredAudioRange>
-): RegisteredAudioRange | undefined {
-  if (!perClip) return undefined;
-  for (const channelInfo of perClip.values()) {
-    for (const canvasId of channelInfo.canvasIds) {
-      const range = rangeByCanvasId.get(canvasId);
-      if (range) return range;
-    }
-  }
-  return undefined;
-}
-
-/**
- * The range to draw a clip for: what its canvases registered with (the view
- * may draw a clip the tracks do not have yet, a trim being dragged), field by
- * field, else the clip's own.
+ * The range to draw a canvas for: what it registered with (the view may draw a
+ * clip the tracks do not have yet, a trim being dragged), field by field, else
+ * the clip's own.
  */
 export function resolveClipRange(
   clip: { offsetSamples: number; durationSamples: number },
-  registered: RegisteredAudioRange | undefined
+  registered: Pick<SpectrogramCanvasRegistration, 'offsetSamples' | 'durationSamples' | 'segments'>
 ): { offsetSamples: number; durationSamples: number; segments?: readonly ClipSegment[] } {
   return {
-    offsetSamples: registered?.offsetSamples ?? clip.offsetSamples,
-    durationSamples: registered?.durationSamples ?? clip.durationSamples,
-    segments: registered?.segments,
+    offsetSamples: registered.offsetSamples ?? clip.offsetSamples,
+    durationSamples: registered.durationSamples ?? clip.durationSamples,
+    segments: registered.segments,
   };
 }

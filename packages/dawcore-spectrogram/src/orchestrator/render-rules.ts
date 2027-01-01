@@ -32,7 +32,8 @@ export function clipErrorAction(error: unknown, passIsCurrent: boolean): ClipErr
  * keep its own chunks on screen waiting. Anything else is soon there: stopped at
  * each step of a scroll, it would never be drawn.
  *
- * One rule for both editors, asked after a scroll and after a clip has moved.
+ * One rule for both editors, asked after a scroll, after a clip has moved and
+ * after canvases have registered.
  */
 export function drawHoldsUpScreen(draw: {
   /** A chunk it draws is on screen now. */

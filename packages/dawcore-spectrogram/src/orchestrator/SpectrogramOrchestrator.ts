@@ -175,6 +175,9 @@ export class SpectrogramOrchestrator extends EventTarget {
   protected waiting = new Set<CanvasEntry>();
   protected drawing: readonly CanvasEntry[] | null = null;
   protected onShown: (() => void) | null = null;
+  // Ends the wait for an idle page.
+  protected wake: (() => void) | null = null;
+  protected isLookQueued = false;
   // Worked out when first asked for after a change of a place, of what is
   // registered or of the bounds: for every draw anew it would grow with the
   // square of the canvases.
@@ -397,8 +400,7 @@ export class SpectrogramOrchestrator extends EventTarget {
       this.viewportValues = values;
       this.readyDispatched.clear();
     }
-    const isHeldUp = this.isScreenHeldUp();
-    if (isHeldUp) this.abortPass();
+    const isHeldUp = this.putScreenFirst();
     if (isHeldUp || !isSameRange) this.scheduleRender();
     // Elements that follow a move of their own can do so just after this call.
     this.look = null;
@@ -488,6 +490,17 @@ export class SpectrogramOrchestrator extends EventTarget {
     });
   }
 
+  /**
+   * After a change of what is on screen: stops the draw under way, which is true
+   * then, or the wait for an idle page.
+   */
+  protected putScreenFirst(): boolean {
+    const isHeldUp = this.isScreenHeldUp();
+    if (isHeldUp) this.abortPass();
+    else if (this.wake && this.nextGroup()?.tier !== 'remaining') this.wake();
+    return isHeldUp;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -517,6 +530,13 @@ export class SpectrogramOrchestrator extends EventTarget {
     if (!this.viewport) return;
     if (this.renderInFlight) {
       this.renderQueued = true;
+      // Once for all the canvases that register in one task.
+      if (this.isLookQueued) return;
+      this.isLookQueued = true;
+      queueMicrotask(() => {
+        this.isLookQueued = false;
+        this.putScreenFirst();
+      });
       return;
     }
     this.renderInFlight = true;
@@ -882,11 +902,13 @@ export class SpectrogramOrchestrator extends EventTarget {
 
   protected yieldUntilIdle(): Promise<void> {
     return new Promise((resolve) => {
-      if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(() => resolve());
-      } else {
-        setTimeout(resolve, 0);
-      }
+      this.wake = () => {
+        this.wake = null;
+        resolve();
+      };
+      const { wake } = this;
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(wake);
+      else setTimeout(wake, 0);
     });
   }
 }

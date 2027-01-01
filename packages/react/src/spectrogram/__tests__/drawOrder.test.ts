@@ -8,27 +8,32 @@ const container = () => screen;
 function makeJob(left: number, chunks: number) {
   const place = vi.fn(() => left);
   const ids = Array.from({ length: chunks }, (_, i) => `c-ch0-chunk${i}`);
+  const waiting = new Set(ids.keys());
   const job: DrawJob = {
     chunks: { canvasIds: ids, canvasWidths: ids.map(() => 1000) },
-    waiting: new Set(ids.keys()),
+    isWaiting: (index) => waiting.has(index),
     left: place,
     container,
   };
-  return { job, place };
+  return { job, place, waiting };
 }
 
-const begin = (order: DrawOrder<DrawJob>) => {
+type Made = ReturnType<typeof makeJob>;
+const begin = (order: DrawOrder<DrawJob>, made: Made[]) => {
   const draw = order.next()!;
-  for (const index of draw.group) draw.job.waiting.delete(index);
-  return draw;
+  const { waiting } = made.find(({ job }) => job === draw.job)!;
+  for (const index of draw.group) waiting.delete(index);
 };
 
 describe('DrawOrder (#1031)', () => {
   it('looks where the clips are once for each change, not for each draw', () => {
     const made = Array.from({ length: 40 }, () => makeJob(0, 1));
     let places = {};
-    const order = new DrawOrder(new Set(made.map(({ job }) => job)), () => places);
-    for (let i = 0; i < 40; i++) begin(order);
+    const order = new DrawOrder(
+      made.map(({ job }) => job),
+      () => places
+    );
+    for (let i = 0; i < 40; i++) begin(order, made);
     expect(order.next()).toBeNull();
     expect(made.every(({ place }) => place.mock.calls.length === 1)).toBe(true);
     places = {};
@@ -36,18 +41,9 @@ describe('DrawOrder (#1031)', () => {
     expect(made.every(({ place }) => place.mock.calls.length === 2)).toBe(true);
   });
 
-  it('a draw that was put back is next again', () => {
-    const { job } = makeJob(0, 1);
-    const order = new DrawOrder(new Set([job]), () => null);
-    const draw = begin(order);
-    expect(order.next()).toBeNull();
-    order.putBack(draw);
-    expect(order.next()).toEqual(draw);
-  });
-
   it('a draw of what is on screen holds it up only when it reaches past the overscan', () => {
     const { job } = makeJob(0, 4);
-    const order = new DrawOrder(new Set([job]), () => null);
+    const order = new DrawOrder([job], () => null);
     const draw = (group: number[]) => ({ job, group, tier: 'viewportIndices' as const });
     expect(order.holdsUpScreen(draw([0, 1, 2]))).toBe(false);
     expect(order.holdsUpScreen(draw([0, 1, 2, 3]))).toBe(true);
