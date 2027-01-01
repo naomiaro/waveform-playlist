@@ -2,6 +2,7 @@
 // what comes on screen while a pass runs is next. The worker pool is a fake whose
 // FFTs the test answers one by one.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isSameBounds } from '../src/orchestrator/draw-order';
 import type { ViewportState } from '../src/orchestrator/registrations';
 import { SpectrogramAbortError } from '../src/worker';
 import { makeOrchestratorWithMockPool, settle } from './helpers/orchestratorTestUtils';
@@ -841,6 +842,40 @@ it('what is on screen is looked up once for each change, not for each draw (#103
   expect(draws()).toHaveLength(40);
   expect(reads).toBeLessThan(200); // 40 draws of 40 canvases
 });
+
+it('a scroll with nothing under way looks nothing up (#1031)', async () => {
+  const idle: Array<() => void> = [];
+  vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+  const { orch, clips, answer } = setup({ a1: { left: 0, chunks: 2 } });
+  let from = 0;
+  const view: ViewportState = {
+    ...showing(),
+    get visibleStartPx() {
+      return from;
+    },
+  };
+  orch.setViewport(view);
+  await settle();
+  await answer(); // a1:0; then a1:1, for which the pass waits for an idle page
+  idle.shift()!();
+  await settle();
+  await answer();
+  const left = vi.fn(() => 0);
+  Object.defineProperty(clips.a1, 'left', { get: left });
+  from = 90;
+  orch.setViewport(view);
+  await settle();
+  expect(left).not.toHaveBeenCalled();
+});
+
+it.each(['visibleStartPx', 'visibleEndPx', 'bufferStartPx', 'bufferEndPx'] as const)(
+  'bounds with another %s are others',
+  (key) => {
+    const bounds = { visibleStartPx: 1, visibleEndPx: 2, bufferStartPx: 3, bufferEndPx: 4 };
+    expect(isSameBounds(bounds, { ...bounds })).toBe(true);
+    expect(isSameBounds(bounds, { ...bounds, [key]: 9 })).toBe(false);
+  }
+);
 
 it('a canvas that goes while it is drawn is not kept (#1031)', async () => {
   const { orch, answer } = setup({ a1: { left: 0, chunks: 1 }, b1: { left: 0, chunks: 1 } });
