@@ -50,7 +50,10 @@ export interface DragEnds {
   /**
    * From `dragstart`: calls `onOver` when the drag ends, as `onDragOver` does. What it
    * returns commits the release, for an `onDragEnd` that comes later; null when there is
-   * nothing left to commit. It is held until the next drag is over.
+   * nothing left to commit. It is held until the next drag is released; one that is
+   * cancelled, or whose end is lost to a listener that threw, leaves it. One that we drop
+   * ourselves (let go before a zoom is drawn, or while it is hidden) is a release to
+   * dnd-kit, and replaces it.
    */
   watch(event: DragStartEvent, onOver: (end: DragEndEvent | null) => (() => void) | null): void;
   /**
@@ -60,20 +63,25 @@ export interface DragEnds {
   isNow(event: DragEndEvent): boolean;
 }
 
+/**
+ * The operations of the ends that were heard, and the signals of the drags that are over.
+ * One for every hook: a component that is mounted anew gets the events of the one before.
+ */
+const over = new WeakSet<object>();
+
 export function createDragEnds(): DragEnds {
-  /** The operations of the ends that were heard, and the signals of the drags that are over. */
-  const over = new WeakSet<object>();
-  let running: AbortSignal | undefined;
+  let hasHeardStart = false;
   let held: { operation: object; commit: () => void } | null = null;
   return {
     watch(event, onOver) {
       const signal = signalOf(event);
-      running = signal;
+      // A made-up start has no signal, and its end will have none either.
+      if (signal) hasHeardStart = true;
       onDragOver(event, (end) => {
         if (signal) over.add(signal);
         if (end) over.add(end.operation);
         const commit = onOver(end);
-        held = end && commit ? { operation: end.operation, commit } : null;
+        if (end && !end.canceled) held = commit ? { operation: end.operation, commit } : null;
       });
     },
     isNow(event) {
@@ -87,8 +95,10 @@ export function createDragEnds(): DragEnds {
       // Made up, by a test for example: it is of whatever drag there is.
       if (!managerOf(event)) return true;
       const signal = signalOf(event);
-      const isHeldStill = running !== undefined && !running.aborted;
-      if (!isHeldStill && !over.has(operation) && !(signal && over.has(signal))) {
+      // dnd-kit has aborted the signal at an end, and keeps it until all have heard of it.
+      // A hook that heard no start (`onDragEnd` wired alone) takes an end as it comes.
+      const isEnding = !hasHeardStart || signal?.aborted === true;
+      if (isEnding && !over.has(operation) && !(signal && over.has(signal))) {
         over.add(operation);
         return true;
       }

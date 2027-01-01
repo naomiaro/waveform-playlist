@@ -509,6 +509,38 @@ describe("an app's onDragEnd that calls the handler later, or not at all", () =>
     expect(now()).toEqual(MOVED);
   });
 
+  it('a drag made after another zoom is stored too', async () => {
+    const { late, now, editor } = await mountLate();
+    act(() => editor().zoomOut());
+    await drag('a');
+    act(() => late[0]());
+    expect(now()[0][1]).toBeGreaterThan(2);
+  });
+
+  it('a next drag that is cancelled leaves it', async () => {
+    const { late, now, warn } = await mountLate();
+    await drag('a');
+    await hold('b');
+    await act(async () => manager.actions.stop({ canceled: true }));
+    act(() => late[0]());
+    expect(now()).toEqual(MOVED);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('so does one whose end a monitor lost', async () => {
+    const { late, now, warn } = await mountLate();
+    await drag('a');
+    await hold('b');
+    manager.monitor.addEventListener('dragend', () => {
+      throw new Error("the app's");
+    });
+    expect(() => act(() => manager.actions.stop())).toThrow("the app's");
+    await settle();
+    act(() => late[0]());
+    expect(now()).toEqual(MOVED);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('called with a cancel: nothing is stored', async () => {
     const { late, now, warn } = await mountLate();
     await drag('a');
