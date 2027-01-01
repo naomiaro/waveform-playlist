@@ -189,6 +189,7 @@ waveform-playlist/
   - `keyboard.ts` — `KeyboardShortcut` type, `handleKeyboardEvent()` (matches event to shortcut array)
   - `shortcuts.ts` — the built-in key bindings of both editors (`DEFAULT_*_SHORTCUTS`), `bindShortcuts`, `remapBindings`, `remapUndoBindings`, the shortcut map types
   - `clipFades.ts` — `scheduleClipFades(param, schedule)`, `ClipFadeSchedule`: a clip's fade envelope on its gain `AudioParam` for one start of its source (curve types, a start mid-clip, the fade-out at the clip's own end, a clip played at a `rate`); `scheduleLiveClipFades(param, context, schedule, clipLabel)`: the same for a player on a live context. The offline exports (dawcore's `exportAudio()`, React's `useExportWav`) call the first; the players (transport's `ClipPlayer`, playout's `ToneTrack`, `MediaElementTrack`) call the second
+  - `clipHandover.ts` — `isSameClipSound(a, b)`, `clipHandoverTime(context)`, `playsToHandover(…)`, `clipJoinTime(join)`: an edit of a track that plays, for transport's `ClipPlayer` and playout's `ToneTrack`: which clips play on, and when the sources of the others are exchanged
   - `fadeTypes.ts` — `FADE_TYPES`, `isFadeType`: the four fade curve types; `DEFAULT_FADE_TYPE`: the curve of a fade with no type (logarithmic), read by every player, the export and the fade drawing; `fadeProblem`: the one rule of a playable clip fade, which the arrangement (so both editors) and the media element player apply (#489)
   - `spectrogramSettings.ts` — `trackSpectrogramConfig`: a track's own spectrogram config over the shared one, for both editors
   - `trackView.ts` — `changeTrackView`: a change of how a track is drawn, for both editors; `isSameTrackView`, for the engine's history
@@ -452,9 +453,11 @@ interface AudioClip {
   │   ├── dragGuard.ts                  # WebAudioProvider: the drags in progress (a counter), during which undo and redo do nothing (internal DragGuardContext)
   │   ├── hold.ts                       # createHold(): a counter of what is in progress; the drag guard's, and the scroll hold of both providers (internal ScrollHoldContext)
   │   ├── dragOutdated.ts               # a zoom, and a release where the page has hidden what is held, cancel a held clip, clip key or annotation edge
-  │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels a drag whose subject it changed (#848); a zoom cancels a clip drag
+  │   ├── dragOver.ts                   # when the drag of a clip, an annotation's edge or a track is over, whatever the app's own listeners do, and which drag a late `onDragEnd` is of
+  │   ├── DragWatch.tsx                 # inside ClipInteractionProvider: a change to the arrangement made elsewhere cancels the drag of a clip it changed (#848), and so does a zoom
   │   ├── DestroyAfterCommit.tsx        # inside ClipInteractionProvider's and the annotation boxes' DragDropProvider: one that leaves the page during a drag ends it after React's commit
-  │   └── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
+  │   ├── useClipDragsOfView.ts         # in the tracks part: a clip drag ends when its view stops editing, or is removed or hidden
+  │   └── useTrackReorderDrag.ts        # in the controls column: what the drag of a track does from its start to its end, for the reorder handle that is held
   ├── hooks/                            # Custom hooks
   │   ├── useAnimationFrameLoop.ts      # Shared rAF loop for providers
   │   ├── useAnnotationDragHandlers.ts  # Annotation drag logic
@@ -486,7 +489,7 @@ interface AudioClip {
   │   ├── useStoredAnnotations.ts       # The annotations of an AnnotationStore (useSyncExternalStore)
   │   ├── useTimeFormat.ts              # Time formatting
   │   ├── useTrackDynamicEffects.ts     # Per-track effects
-  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit draggable; publishes the preview)
+  │   ├── useTrackReorderHandle.ts      # Reorder drag handle for the track whose panel the caller is in (dnd-kit draggable under any DragDropProvider; publishes the preview and carries out the drop)
   │   ├── useTrimPreviewView.ts         # What the clip view and the root read of the trim preview: the previewed clip's drawing record, the stepped width past the end
   │   ├── useWaveformDataCache.ts       # Web worker peak generation per AudioBuffer (lookup + version counter)
   │   └── useZoomControls.ts            # Zoom state (owned by the hook, handed to the engine)

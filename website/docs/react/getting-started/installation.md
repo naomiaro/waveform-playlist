@@ -102,10 +102,11 @@ npm install @waveform-playlist/playout tone
 Use `useIntegratedRecording` inside a `WebAudioProvider` to combine mic access, recording, and track management:
 
 ```tsx
+import { useIsPlaying } from '@dawcore/react';
 import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
 import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { useIntegratedRecording } from '@dawcore/react/recording';
-import { SegmentedVUMeter } from '@dawcore/react/ui';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@dawcore/react/ui';
 
 function RecordingControls() {
   const arrangement = useArrangement();
@@ -113,11 +114,18 @@ function RecordingControls() {
   // The take is added to the arrangement's track: one undo step
   const { isRecording, meter, startRecording, stopRecording, requestMicAccess } =
     useIntegratedRecording(arrangement, selectedTrackId);
+  // A take starts at rest, once the playlist is ready
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
   return (
     <>
       <button onClick={requestMicAccess}>Enable Mic</button>
-      <button onClick={isRecording ? stopRecording : () => startRecording()}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={isRecording ? stopRecording : () => startRecording()}
+      >
         {isRecording ? 'Stop' : 'Record'}
       </button>
       <SegmentedVUMeter meter={meter} />

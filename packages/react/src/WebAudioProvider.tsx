@@ -487,8 +487,8 @@ const ProviderOnArrangement: React.FC<ProviderOnArrangementProps> = (props) => {
   });
   // Live track-reorder drag preview (view-level only; see the "Track
   // Reordering" section of packages/react/notes/track-controls-and-reorder.md).
-  // Set by the reorder handle while its track is dragged; ClipInteractionProvider
-  // clears it in the commit of the drop.
+  // Set by the reorder handle while its track is dragged, and cleared in the
+  // commit of the drop (`useTrackReorderDrag`).
   // The committed order is untouched until drop.
   const [trackDragPreview, setTrackDragPreview] = useState<TrackDragPreview | null>(null);
 

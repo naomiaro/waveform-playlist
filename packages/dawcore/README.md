@@ -993,6 +993,20 @@ grep -rnE "regenerate-peaks|regeneratePeaks" src
 
 **Replace with:** set `editor.adapter` before the clips, and in the same step as a move. For an editor that gets no adapter, leave the pre-computed peaks out of its clips to have them drawn from the audio.
 
+### A track removed during a play is heard about 20 ms longer
+
+What sounds of it plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
+
+The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
+
+**Find:** tests that expect silence in the same step as the removal, and an adapter of your own with `connectTrackEffects`.
+
+```bash
+grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffects" .
+```
+
+**Replace with:** nothing in a page with one of the two adapters.
+
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 
 They took it from the `detail.format` of `daw-time-format-change`. The event now only tells them to read the target again. `<daw-editor>` has `timeFormat`, so a page with an editor changes nothing. An element of your own that a `<daw-transport for>` names needs the property as well as the event: without it both show `hh:mm:ss.sss`.

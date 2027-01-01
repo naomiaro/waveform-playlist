@@ -217,6 +217,47 @@ test.describe('Custom Drag Setup Example', { tag: '@react' }, () => {
     await expect(page.locator(HANDLE)).toHaveCount(0);
   });
 
+  // The page's provider has handlers for the clips only: the grip carries out its
+  // own drag.
+  for (const end of ['dropped', 'cancelled'] as const) {
+    test(`a track dragged by its grip past the next one is ${end}`, async ({ page }) => {
+      const names = () => page.locator('[data-track-name]').allTextContents();
+      /** The waveform rows from the top down. */
+      const rows = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('[data-track-row]')]
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+            .map((row) => row.getAttribute('data-track-id'))
+        );
+      expect(await names()).toEqual(['Kick', 'Claps', 'Bass']);
+      const [kick, claps, bass] = await rows();
+      const grip = page.getByRole('button', { name: 'Drag to reorder track Kick' });
+      // The middle of the viewport: dnd-kit scrolls the page near its edges.
+      await grip.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const { x, y, width, height } = await box(grip);
+      const rowHeight = (await box(page.locator('[data-track-row]').first())).height;
+      const from = { x: x + width / 2, y: y + height / 2 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x, from.y + rowHeight * 1.2, { steps: 8 });
+      await expect.poll(rows).toEqual([claps, kick, bass]);
+      if (end === 'cancelled') await page.keyboard.press('Escape');
+      await page.mouse.up();
+
+      const isDropped = end === 'dropped';
+      await expect(page.locator('[data-dnd-dragging]')).toHaveCount(0);
+      await expect
+        .poll(names)
+        .toEqual(isDropped ? ['Claps', 'Kick', 'Bass'] : ['Kick', 'Claps', 'Bass']);
+      await expect.poll(rows).toEqual(isDropped ? [claps, kick, bass] : [kick, claps, bass]);
+      await expect(page.locator('[data-track-drag-source]')).toHaveCount(0);
+      // The drag has selected the track.
+      const selected = page.locator('[role="group"][aria-current="true"]');
+      await expect(selected).toHaveCount(1);
+      await expect(selected).toHaveAccessibleName('Kick');
+    });
+  }
+
   test('after a clip is moved, playback starts and time advances', async ({ page }) => {
     const before = await geometry(clip(page, 1));
     await dragHeader(page, 1, -60);

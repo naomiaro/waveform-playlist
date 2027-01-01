@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DragDropProvider } from '@dnd-kit/react';
 import { DragDropManager } from '@dnd-kit/dom';
 import { useTrackReorderHandle } from '../hooks/useTrackReorderHandle';
-import type { TrackReorderData } from '../utils/clipDragData';
 import {
   TrackContext,
   TrackSlotWiringContext,
@@ -32,6 +31,8 @@ const measureRows = () =>
 
 /** What the drag has told the view to show: `a>1`, or `a>null` for its end. */
 const previews: string[] = [];
+/** What the end of the drag asks for: the index of the drop, or null. */
+const ends: (number | null)[] = [];
 
 const Grip: React.FC = () => {
   const { handleRef } = useTrackReorderHandle();
@@ -45,6 +46,7 @@ const Slot: React.FC<{ index: number }> = ({ index }) => {
     setDragSource: () => {},
     measureRows,
     previewDrop: (trackId, toIndex) => void previews.push(`${trackId}>${toIndex}`),
+    beginDrag: () => (toIndex) => void ends.push(toIndex),
   }).current;
   return (
     <div ref={elementRef} data-slot={IDS[index]}>
@@ -80,7 +82,13 @@ async function press(id: string, y: number, Mode: React.ElementType = React.Frag
     order: (ids: readonly string[]) => act(async () => view.rerender(slots(ids))),
     start: () => act(async () => manager.actions.start({ source, coordinates: { x: 10, y } })),
     moveTo: (to: number) => act(async () => manager.actions.move({ to: { x: 10, y: to } })),
-    dropIndex: (source.data as TrackReorderData).dropIndex,
+    /** Moved and let go before the next frame. */
+    dropAt: (to: number) =>
+      act(async () => {
+        manager.actions.move({ to: { x: 10, y: to } });
+        await Promise.resolve();
+        manager.actions.stop();
+      }),
     stop: (canceled = false) => act(async () => manager.actions.stop({ canceled })),
   };
 }
@@ -100,6 +108,7 @@ beforeEach(() => {
   scrolled = 0;
   isInPage = true;
   previews.length = 0;
+  ends.length = 0;
   // What dnd-kit's drag asks for and jsdom lacks.
   window.matchMedia ??= (() => ({
     matches: false,
@@ -165,14 +174,27 @@ describe('the place of a track-reorder drag (#615)', () => {
     await stop();
   });
 
-  it('the release can ask for the place with no frame in between', async () => {
-    const { dropIndex, stop } = await drag('d', 650);
-    expect(dropIndex(650)).toBe(3);
-    expect(dropIndex(499)).toBe(2);
-    expect(dropIndex(10)).toBe(0);
+  it.each([
+    [650, 3],
+    [499, 2],
+    [10, 0],
+  ])('released at %s with no frame in between, the drop is at %s', async (y, index) => {
+    const { dropAt } = await drag('d', 650);
+    await dropAt(y);
+    expect(ends).toEqual([index]);
+  });
+
+  it('released with no box to measure, or cancelled, it drops nowhere', async () => {
+    const first = await drag('d', 650);
     isInPage = false;
-    expect(dropIndex(10)).toBeNull();
-    await stop();
+    await first.dropAt(10);
+    expect(ends).toEqual([null]);
+    cleanup();
+    isInPage = true;
+    const second = await drag('d', 650);
+    await second.moveTo(10);
+    await second.stop(true);
+    expect(ends).toEqual([null, null]);
   });
 
   it('nothing is shown before dnd-kit has lifted the slot', async () => {
@@ -232,13 +254,11 @@ describe('the place of a track-reorder drag (#615)', () => {
   // The handle cancels its drag when it leaves the page, and StrictMode runs the
   // effects of a slot that React has moved again: gone and back, in one commit.
   it('goes on in StrictMode when React moves the slot', async () => {
-    const { manager, order, stop } = await drag('a', 50, StrictMode);
-    const ends: boolean[] = [];
-    manager.monitor.addEventListener('dragend', ({ canceled }) => void ends.push(canceled));
+    const { order, stop } = await drag('a', 50, StrictMode);
     await order(['b', 'a', 'c', 'd']);
     await order(['c', 'b', 'd', 'a']);
     expect(ends).toEqual([]);
     await stop();
-    expect(ends).toEqual([false]);
+    expect(ends).toEqual([0]);
   });
 });
