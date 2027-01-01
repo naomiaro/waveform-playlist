@@ -2,6 +2,9 @@ import type { Tick, SchedulerEvent, SchedulerListener } from '../types';
 import type { TempoMap } from '@waveform-playlist/core';
 import { MeterMap } from '../timeline/meter-map';
 
+/** Context times closer than this are one: a rounding apart, far less than a sample. */
+const SAME_TIME = 1e-6;
+
 export interface MetronomeEvent extends SchedulerEvent {
   isAccent: boolean;
   buffer: AudioBuffer;
@@ -16,8 +19,8 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
   private _enabled = false;
   private _accentBuffer: AudioBuffer | null = null;
   private _normalBuffer: AudioBuffer | null = null;
-  /** Each click that is scheduled or sounds, with its tick. */
-  private _activeSources: Map<AudioBufferSourceNode, Tick> = new Map();
+  /** Each click that is scheduled or sounds, with its tick and its context time. */
+  private _activeSources: Map<AudioBufferSourceNode, { tick: Tick; startsAt: number }> = new Map();
 
   constructor(
     audioContext: AudioContext,
@@ -97,7 +100,7 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
     source.buffer = event.buffer;
     source.connect(this._destination);
 
-    this._activeSources.set(source, event.tick);
+    this._activeSources.set(source, { tick: event.tick, startsAt: when });
     source.addEventListener('ended', () => {
       this._activeSources.delete(source);
       try {
@@ -123,8 +126,18 @@ export class MetronomePlayer implements SchedulerListener<MetronomeEvent> {
   /** Drops the clicks at `tick` or later: the scheduler's cursor has gone back
    *  there, and finds them again if playback gets that far. */
   dropFrom(tick: Tick): void {
-    for (const [source, clickTick] of this._activeSources) {
-      if (clickTick >= tick) this._silenceSource(source);
+    for (const [source, click] of this._activeSources) {
+      if (click.tick >= tick) this._silenceSource(source);
+    }
+  }
+
+  /**
+   * Drops the clicks of the passes after the loop's wrap at the context time `when`.
+   * @internal
+   */
+  undoJump(when: number): void {
+    for (const [source, { startsAt }] of this._activeSources) {
+      if (startsAt > when - SAME_TIME) this._silenceSource(source);
     }
   }
 

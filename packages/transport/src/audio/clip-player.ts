@@ -93,6 +93,9 @@ export interface ScheduledPass {
   readonly until?: number;
 }
 
+/** Context times closer than this are one: a rounding apart, far less than a sample. */
+const SAME_TIME = 1e-6;
+
 type PlayableClip = AudioClip & { readonly audioBuffer: AudioBuffer };
 
 /** A MIDI clip's source is its notes, not a buffer (#1096), as in the Tone adapter. */
@@ -212,11 +215,16 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    * one time a little ahead, so that neither a gap nor a delay is heard (core's
    * `clipHandoverTime`). A track that is new in the play has only clips to start.
    */
-  replaceTrack(trackId: TrackId, track: PlayoutTrack, passes: readonly ScheduledPass[]): void {
+  replaceTrack(
+    trackId: TrackId,
+    track: PlayoutTrack,
+    passes: readonly ScheduledPass[],
+    sharedHandover?: number
+  ): void {
     this._tracks.set(trackId, { track, clips: track.clips });
     const playable = track.clips.filter(isPlayable);
     const { currentTime } = this._audioContext;
-    const handover = clipHandoverTime(this._audioContext);
+    const handover = sharedHandover ?? clipHandoverTime(this._audioContext);
     const exchange = { currentTime, handover, leaving: [] as StartedSource[] };
     // What each clip that sounds is now; it has a source for each pass.
     const kept = new Map<TrackClip, TrackClip>();
@@ -260,6 +268,26 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
         if (!taken.has(clip)) this._joinPass(trackId, clip, pass, exchange);
       }
     }
+  }
+
+  /**
+   * All tracks are replaced while they play, each with nodes of its own: what
+   * sounds plays into the old nodes to one time a little ahead, and every new
+   * track takes over there.
+   * @internal
+   */
+  replaceTracks(
+    tracks: readonly PlayoutTrack[],
+    trackNodes: Map<TrackId, TrackNode>,
+    passes: readonly ScheduledPass[]
+  ): void {
+    const handover = clipHandoverTime(this._audioContext);
+    for (const [trackId, { track }] of [...this._tracks]) {
+      this.replaceTrack(trackId, { ...track, clips: [] }, [], handover);
+    }
+    this._tracks.clear();
+    this._trackNodes = trackNodes;
+    for (const track of tracks) this.replaceTrack(track.id, track, passes, handover);
   }
 
   /** Whether a clip is heard as another, and the scheduler finds both at one tick. */
@@ -449,14 +477,22 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
   }
 
   /**
-   * Plays tracks that were replaced during playback (`setTracks`): what they had
-   * scheduled stops, and the clips that span `fromTick` (the position) or start
-   * before `toTick` (how far the scheduler has got) are started.
+   * Takes back the wrap of a loop that is scheduled for the context time `when`,
+   * and the ones after it: what was to stop there sounds on, and what the passes
+   * after it start is dropped.
+   * @internal
    */
-  startFrom(fromTick: Tick, toTick: Tick): void {
-    this.silence();
-    this._startSpanning(fromTick);
-    for (const event of this.generate(fromTick, toTick)) this.consume(event);
+  undoJump(when: number): void {
+    for (const [source, info] of this._activeSources) {
+      // A jump tells all that is scheduled by then to stop: the rest is later.
+      if (!(info.stopsAt !== undefined && info.stopsAt < when + SAME_TIME)) {
+        this._silenceSource(source, info);
+      } else if (info.stopsAt > when - SAME_TIME) {
+        const playsOn = { ...info, stopsAt: undefined };
+        this._activeSources.set(source, playsOn);
+        this._applyEnd(source, playsOn);
+      }
+    }
   }
 
   /** The tick a clip sounds at, with its fraction: of its beat; one without a beat has the nearest

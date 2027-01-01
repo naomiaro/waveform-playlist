@@ -3,6 +3,7 @@ import {
   TempoMap,
   isPositiveFinite,
   beatUnits,
+  clipHandoverTime,
   tempoProblem,
   meterEntriesProblem,
   meterProblem,
@@ -477,21 +478,23 @@ export class Transport {
       this._endPlay();
       return;
     }
+    const isRolling = this._isRolling();
+    // An end in the pass that is heard: the loop does not go back.
+    if (isRolling && end !== undefined && this._wraps.some((wrap) => end <= wrap.end)) {
+      this._undoWraps();
+    }
     this._setEndTime(end);
-    if (!this._isRolling()) return;
-    if (this._isWrapUnheard()) {
-      // Two passes are scheduled, and the end is in the one that is heard.
-      this._rescheduleFromHere();
-      return;
-    }
-    if (end !== undefined) {
-      const endTick = this.timeToTick(end);
-      this._scheduler.rewindTo(endTick);
-      this._clipPlayer.dropFrom(endTick);
-      this._metronomePlayer.dropFrom(endTick);
-    }
+    if (!isRolling) return;
+    if (end !== undefined) this._dropFrom(this.timeToTick(end));
     // The old end may be nearer than the next timer tick.
     this._scheduler.advance(this._clock.getTime());
+  }
+
+  /** Drops what is scheduled from `tick` on, which playback has not reached. */
+  private _dropFrom(tick: Tick): void {
+    this._scheduler.rewindTo(tick);
+    this._clipPlayer.dropFrom(tick);
+    this._metronomePlayer.dropFrom(tick);
   }
 
   /** A bounded play has come to its end. */
@@ -604,6 +607,24 @@ export class Transport {
     return seconds;
   }
 
+  /** Takes back the wraps that are scheduled and not heard: the pass that is
+   *  heard plays on, and what comes after it is dropped. Returns the context time
+   *  of the first one, `Infinity` when there is none. */
+  private _undoWraps(): number {
+    const time = this._clock.getTime();
+    const [first] = this._unheardWraps(time);
+    if (!first) return Infinity;
+    const shift = this._unheardSeconds(time);
+    const when = this._clock.toAudioTime(first.end - shift);
+    // First: the players read the time of a play's end from the clock.
+    this._clock.shift(shift);
+    this._wraps = [];
+    this._clipPlayer.undoJump(when);
+    this._metronomePlayer.undoJump(when);
+    this._scheduler.resumeAt(this.timeToTick(first.end));
+    return when;
+  }
+
   /** Drops everything scheduled, the wraps that have not been heard included,
    *  and schedules again from the position, moved by `shiftSeconds`. Returns the
    *  position it schedules from. */
@@ -625,20 +646,6 @@ export class Transport {
    *  waiting for the bar that ends it. */
   private _isRolling(): boolean {
     return this._playing && !this._countingIn;
-  }
-
-  /** The tracks were replaced: while playing, they go on from the position. */
-  private _restartTracks(): void {
-    if (!this._isRolling()) return;
-    // A timer held up for longer than the lookahead leaves the cursor behind
-    // the position: the next tick would start again what is started here.
-    this._scheduler.advance(this._clock.getTime());
-    if (this._isWrapUnheard()) {
-      // Two passes are scheduled, the end of this one and the start of the next.
-      this._rescheduleFromHere();
-      return;
-    }
-    this._clipPlayer.startFrom(this.timeToTick(this._position()), this._scheduler.scheduledTo);
   }
 
   /** What is scheduled and not over: the pass that is heard, and one after each
@@ -690,38 +697,43 @@ export class Transport {
 
   // --- Tracks ---
 
+  /**
+   * Replaces every track, and the nodes of each. While they play, what sounds
+   * is heard until the new tracks take over, all at one time some 20 ms ahead,
+   * and the old nodes go then. What sounds of a track that has or had an effects
+   * chain of its own is silent at once, as in `removeTrack()`.
+   */
   setTracks(tracks: readonly PlayoutTrack[]): void {
-    // What plays is connected to the nodes that go away.
-    this._clipPlayer.silence();
-    // Dispose existing track nodes
-    for (const node of this._trackNodes.values()) {
-      node.dispose();
-    }
-    this._trackNodes.clear();
-    this._soloedTrackIds.clear();
-    this._mutedTrackIds.clear();
-
-    this._tracks = tracks;
-
-    // Create track nodes
+    // First: a volume or pan the browser refuses throws here, and what plays goes on.
+    const trackNodes = new Map<TrackId, TrackNode>();
     for (const track of tracks) {
       const trackNode = new TrackNode(track.id, this._audioContext, trackPanLaw(track));
       trackNode.setVolume(track.volume);
       trackNode.setPan(track.pan);
       trackNode.connectOutput(this._masterNode.input);
-      this._trackNodes.set(track.id, trackNode);
-
-      if (track.muted) {
-        this._mutedTrackIds.add(track.id);
-      }
-      if (track.soloed) {
-        this._soloedTrackIds.add(track.id);
-      }
+      trackNodes.set(track.id, trackNode);
     }
 
+    const isRolling = this._isRolling();
+    // A timer held up for longer than the lookahead leaves the cursor behind
+    // the position: the next tick would start again what is started here.
+    if (isRolling) this._scheduler.advance(this._clock.getTime());
+    const replaced = [...this._trackNodes.values()];
+    for (const node of replaced) {
+      if (node.hadEffects) this._clipPlayer.silenceTrack(node.id);
+    }
+    this._trackNodes = trackNodes;
+    this._tracks = tracks;
+    this._mutedTrackIds = new Set(tracks.filter((t) => t.muted).map((t) => t.id));
+    this._soloedTrackIds = new Set(tracks.filter((t) => t.soloed).map((t) => t.id));
+
     this._applyMuteState();
-    this._clipPlayer.setTracks(tracks, this._trackNodes);
-    this._restartTracks();
+    if (isRolling) {
+      this._clipPlayer.replaceTracks(tracks, this._trackNodes, this._scheduledPasses());
+    } else {
+      this._clipPlayer.setTracks(tracks, this._trackNodes);
+    }
+    for (const node of replaced) this._clipPlayer.whenSilent(node, () => node.dispose());
   }
 
   addTrack(track: PlayoutTrack): void {
@@ -802,7 +814,7 @@ export class Transport {
       this._clipPlayer.updateTrack(trackId, track);
       return;
     }
-    // As in `_restartTracks`: the cursor may be behind the position.
+    // As in `setTracks`: the cursor may be behind the position.
     this._scheduler.advance(this._clock.getTime());
     this._clipPlayer.replaceTrack(trackId, track, this._scheduledPasses());
   }
@@ -877,16 +889,37 @@ export class Transport {
   setLoop(enabled: boolean, startTick: Tick, endTick: Tick): void {
     // Validate here so the error names this method, not the scheduler's.
     assertValidLoopRange('Transport.setLoop', enabled, startTick, endTick, 'tick');
+    const before = this._scheduler.loop;
     this._scheduler.setLoop(enabled, startTick, endTick);
-    this._followLoopChange();
+    const loop = this._scheduler.loop;
+    if (loop?.start !== before?.start || loop?.end !== before?.end) this._followLoopChange();
     this._emit('loop');
   }
 
   /** What is scheduled no longer fits a changed loop when the next pass has
-   *  been scheduled already, or events after the loop's new end have. */
+   *  been scheduled already, or events after the loop's new end have. What is
+   *  heard plays on; only what comes after it is scheduled anew. */
   private _followLoopChange(): void {
     if (!this._isRolling()) return;
-    if (this._isWrapUnheard() || this._isLoopEndPassedUnheard()) this._rescheduleFromHere();
+    const undoneAt = this._undoWraps();
+    const newEnd = this._isLoopEndPassedUnheard() ? this._scheduler.loop : null;
+    const endsAt = newEnd ? this._clock.toAudioTime(this.tickToTime(newEnd.end)) : Infinity;
+    // Too near for the sources to reach the audio thread in time, or for one
+    // that an edit has just replaced: all begin again, together.
+    if (Math.min(undoneAt, endsAt) <= clipHandoverTime(this._audioContext)) {
+      // The bar that ends a count-in is ahead already, and stays where it is.
+      if (!this._isHeld()) {
+        this._clock.stop();
+        this._clock.start(startLead(this._audioContext));
+      }
+      this._rescheduleFromHere();
+      return;
+    }
+    if (newEnd) {
+      this._dropFrom(newEnd.end);
+      this._scheduler.resumeAt(newEnd.end);
+    }
+    this._scheduler.advance(this._clock.getTime());
   }
 
   /** The position is before the loop's end and what is scheduled runs past it:

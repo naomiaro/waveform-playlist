@@ -193,6 +193,16 @@ export class Scheduler<T extends SchedulerEvent> {
     this._rightEdge = Math.min(this._rightEdge, Math.round(tick));
   }
 
+  /**
+   * Puts the cursor at `tick`, which playback has not reached: the events up to
+   * there stand. At the loop's end the next advance() wraps.
+   * @internal
+   */
+  resumeAt(tick: Tick): void {
+    this._rightEdge = Math.round(tick);
+    this._wrapDue = this._loopEnabled && this._rightEdge === this._loopEnd;
+  }
+
   /** Reset scheduling cursor. Takes seconds (from Clock), converts to integer
    *  ticks — secondsToTicks rounds once here; the cursor is always whole ticks. */
   reset(timeSeconds: number): void {

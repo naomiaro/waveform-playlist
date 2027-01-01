@@ -164,6 +164,8 @@ grep -rnwE "removeTrack|trackEffects" src
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
 
+A change of every track during playback (an Undo that brings a track back or takes one away, an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+
 **Find:** an app that plays with a `NativePlayoutAdapter`, and its tests that expect the playback time to have moved by exactly the time since the call:
 
 ```bash

@@ -250,7 +250,7 @@ describe('ClipPlayer', () => {
     expect(ctx.createBufferSource).toHaveBeenCalledTimes(1);
   });
 
-  it('starts anew from a position, and setTracks() stops a track that is gone', () => {
+  it('setTracks() stops a track that is gone', () => {
     const player = new ClipPlayer(ctx, tempoMap, (t) => t);
     const other = { ...makeTrack([makeClip({ id: 'other' })]), id: 'track-2' };
     const nodes = new Map([
@@ -262,14 +262,9 @@ describe('ClipPlayer', () => {
     const sources = () => (ctx.createBufferSource as any).mock.results.map((r: any) => r.value);
     expect(sources()).toHaveLength(2);
 
-    player.startFrom(0 as Tick, 384 as Tick);
-    expect(sources()).toHaveLength(4);
-    expect(sources()[0].stop).toHaveBeenCalled();
-    expect(sources()[1].stop).toHaveBeenCalled();
-
     player.setTracks([makeTrack([makeClip()])], nodes);
-    expect(sources()[2].stop).not.toHaveBeenCalled();
-    expect(sources()[3].stop).toHaveBeenCalled();
+    expect(sources()[0].stop).not.toHaveBeenCalled();
+    expect(sources()[1].stop).toHaveBeenCalled();
   });
 
   describe('what a jump stops', () => {

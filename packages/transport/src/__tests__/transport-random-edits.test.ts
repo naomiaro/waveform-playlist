@@ -119,8 +119,18 @@ function playAndEdit(seed: number, isFresh: boolean): number {
     const position = transport.getCurrentTime();
     if (random() < 0.45) {
       clips = deliver(randomEdit(random, clips, position, make));
-      transport.updateTrack('track', trackOf(clips));
+      if (random() < 0.2) transport.setTracks([trackOf(clips)]);
+      else transport.updateTrack('track', trackOf(clips));
       editedAt = now;
+    }
+    if (random() < 0.1) {
+      const start = Math.max(0, position - random());
+      const end = position + 0.005 + random() * 0.5;
+      const isOn = random() < 0.7;
+      transport.setLoopSeconds(isOn, start, end);
+      loopEnds = isOn ? [start, end] : [];
+      // Close to a wrap all begins again, as far ahead as a play.
+      editedAt = now + LEAD;
     }
     const edges = [...loopEnds, ...clips.flatMap((c) => [c.start, c.start + c.duration])];
     if (now < LEAD - EDGE) expect([position, placesHeard(played, now)]).toEqual([from, []]);

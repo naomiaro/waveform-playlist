@@ -999,6 +999,8 @@ grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffec
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The transport's `countIn` events come when they did.
 
+A change of every track during playback (an Undo that brings a track back or takes one away, an `arrangement.setTracks()`) no longer stops the clips and starts them again "now", which left a few milliseconds of silence and could put tracks apart. The tracks are exchanged at one time, about 20 ms later; what sounds of a track with effects is silent until then. Nor does a loop or an end that is changed shortly before the loop goes back.
+
 **Find:** tests that expect the position to have moved by exactly the time since the call, and code that starts a sound of its own together with `play()`:
 
 ```bash

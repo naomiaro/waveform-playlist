@@ -664,7 +664,6 @@ describe('Transport: an edit of a track that plays', () => {
       ['a pause', ({ transport }) => transport.pause()],
       ['a stop', ({ transport }) => transport.stop()],
       ['a seek', ({ transport }) => transport.seek(10)],
-      ['another list of tracks', ({ transport }) => transport.setTracks([])],
       ['the end of the transport', ({ transport }) => transport.dispose()],
     ])('%s silences it at once', (_, silence) => {
       const all = move();
