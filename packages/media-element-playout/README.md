@@ -160,15 +160,20 @@ The same `on()/off()` and `resume()`/`load()` methods exist on `MediaElementTrac
 for power users. Event names and payloads are typed via `MediaElementTrackEvents`.
 
 With an `audioContext` that has to be resumed, a `play()` first asks the browser
-whether the element may play (core's `askToPlay`), since without a user gesture
-`AudioContext.resume()` stays pending and never fails. `on('play')` and
-`on('pause')` leave the events of that question out. Listeners on an
-`HTMLAudioElement` of your own get them: a `play` and a `pause`, often with a
-`playing` or `waiting` between them, before the real `play`, and two `volumechange`
-events when it is muted, two when it is at volume 0 and four when it is both. Its
-sound is on for the question only, and nothing is heard of it.
+whether it may play, since without a user gesture `AudioContext.resume()` stays
+pending and never fails. A play that may not is refused at once, as without an
+`audioContext`: also on an element that has no source yet, or whose source failed.
 
-The answer is about the element with its sound on, and the context is not asked. So
+It asks with a new, empty audio element (a `play()` and a `pause()` in one task).
+Where that may not play, it asks the player's own (core's `askToPlay`): in WebKit
+an element that a click has played before may play without another click. That
+one then sends a `play` and a `pause`, often with a `playing` or `waiting` between
+them, before the real `play`. `on('play')` and `on('pause')` leave the two out;
+listeners on an `HTMLAudioElement` of your own get them. It is asked with its
+sound on, so one that is muted or at volume 0 also sends two `volumechange` events
+(four when it is both), in every browser. Nothing is heard of it.
+
+The answer is about an element with its sound on, and the context is not asked. So
 with a context that is suspended:
 
 - **An element of your own that a click has played before (WebKit):** the element may
@@ -178,12 +183,18 @@ with a context that is suspended:
   resumed again without one, but a new element may not play with its sound on. The
   play is refused, though a muted element could have played. Start it in a click.
 
-An element that has not begun to load is asked when it does (its `loadstart`), so a
-`play()` on an element of your own with no source yet is refused once it has one.
+When such an element of your own (WebKit, played by a click before, and no click
+now) is asked, `on('play')` and `on('pause')` can be wrong about your page's calls
+made in the same moment. A `play()` and `pause()` of the page just before stand for
+the question's, and stay untold when the element is then given another source,
+which has ended that play. After a `load()`, or a new `src`, of the page just before,
+the question's two are heard. The question is also put when your page plays the
+element itself while the context is suspended.
 
-When your page plays such an element itself just before the player's `play()`, and
-gives it another source before the events have come, `on('play')` and `on('pause')`
-can leave out the page's play, which the new source has ended.
+`setMuted(true)` silences a player with an `audioContext` at its output too, since
+WebKit goes on sending the sound of a muted element to the context for seconds. An
+element that your page mutes itself (`element.muted = true`) is followed. The gain of
+`outputNode` is 0 meanwhile; `track.volume` keeps its value.
 
 ## Generating Peaks
 

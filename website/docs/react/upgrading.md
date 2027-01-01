@@ -43,7 +43,7 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 
 **Packages:** `@waveform-playlist/media-element-playout` (`MediaElementProvider`), `@waveform-playlist/core`.
 
-`MediaElementProvider` with an `audioContext`, started without a user gesture (`play()` from an effect), showed Pause with nothing playing, did not call `onPlayRefused`, and the first press of the button only paused. The browser leaves the context's `resume()` pending then. The player now asks the browser first, with a `play()` and a `pause()` on the audio element in one task, when the context has to be resumed. Needs `@waveform-playlist/media-element-playout` from the same release: `@dawcore/react` also accepts an older one, which does not ask.
+`MediaElementProvider` with an `audioContext`, started without a user gesture (`play()` from an effect), showed Pause with nothing playing, did not call `onPlayRefused`, and the first press of the button only paused. The browser leaves the context's `resume()` pending then. The player now asks the browser first, with a `play()` and a `pause()` on a new, empty audio element in one task, when the context has to be resumed. Where that may not play it asks its own element the same way. Needs `@waveform-playlist/media-element-playout` from the same release: `@dawcore/react` also accepts an older one, which does not ask.
 
 | `play()` with no user gesture and a suspended context | In v20.0 | Now                             |
 | ----------------------------------------------------- | -------- | ------------------------------- |
@@ -51,9 +51,9 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 | `onPlayRefused`, the player's `on('playrejected')`    | not sent | the browser's `NotAllowedError` |
 | The first press of `PlayPauseButton`                  | pauses   | plays                           |
 
-It asks for the element with its sound on. In WebKit that refuses one play that started in v20.0: a new muted player, played without a click, whose context was resumed by a click before and suspended since. Start such a player in a click.
+It asks with the sound on. In WebKit that refuses one play that started in v20.0: a new muted player, played without a click, whose context was resumed by a click before and suspended since. Start such a player in a click.
 
-**Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. The element gets a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`, and two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both. The player's own `on('play')` and `on('pause')` do not send them.
+**Find:** listeners on the audio element itself, where the player has an `audioContext` (`getTrack(id).element`, or an `HTMLAudioElement` you gave `@waveform-playlist/media-element-playout`), also set as properties (`onplay`), and tests that count its `play()` calls. With no recent click the element itself is asked: it gets two `volumechange` events when it is muted, two when it is at volume 0 and four when it is both, and in WebKit, when a click has played it before, a `play` and a `pause`, often with a `playing` or `waiting` between them, before the real `play`. The player's own `on('play')` and `on('pause')` do not send those. A test that replaces `Audio` or `HTMLMediaElement.prototype.play` also sees the `play()` of the new element.
 
 ```bash
 grep -rnE "addEventListener\(['\"](play|playing|pause|volumechange)['\"]|\.on(play|playing|pause|volumechange) *=|spyOn\(.*['\"](play|pause)['\"]|\.play\)\.(not\.)?toHaveBeenCalled|onPlayRefused" src
