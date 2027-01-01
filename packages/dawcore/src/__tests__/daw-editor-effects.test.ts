@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
+import { createTrack } from '@waveform-playlist/core';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
 import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
@@ -300,6 +302,27 @@ describe('<daw-track> effects API', () => {
 
     expect(editor.trackEffects(track.trackId)).toEqual([]);
     expect(input.disconnect).toHaveBeenCalled();
+    expect(adapter.transport.disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it("removing an element whose id is a track of the app's by now disconnects its chain", async () => {
+    const element = await appendTrack();
+    const own = editor.arrangement;
+    const app = createArrangement({ tracks: [] });
+    editor.arrangement = app;
+    await flush();
+    own.removeTrack(element.trackId);
+    app.addTrack({ ...createTrack({ name: 'app', clips: [] }), id: element.trackId });
+    await flush();
+    editor.addTrackEffect(element.trackId, 'native-gain');
+    adapter.transport.disconnectTrackEffects.mockClear();
+
+    element.remove();
+    await flush();
+
+    expect(app.getTracks().map((t) => t.id)).toEqual([element.trackId]);
+    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledTimes(1);
+    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledWith(element.trackId);
   });
 
   it('disconnecting the editor disconnects the master chain', () => {

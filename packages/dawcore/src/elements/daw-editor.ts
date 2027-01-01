@@ -4323,7 +4323,6 @@ export class DawEditorElement
       this._announcer.forget(trackId, clipIds);
     }
     this._peaksFiles.forget(clipIds);
-    const disposeChain = this._effectsManager?.takeTrackChain(trackId);
     // Clean up per-clip data before removing the track
     if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
@@ -4349,15 +4348,16 @@ export class DawEditorElement
     // The engine follows (incremental removal, playback goes on).
     const during = 'track "' + trackId + '" was removed';
     const played = this._arrangement;
-    if (arrangementTrack) {
-      try {
+    const disposeChain = this._effectsManager?.takeTrackChain(trackId);
+    try {
+      if (arrangementTrack) {
         this._callPastAdapter(holder, during, () =>
           holder.removeTrack(trackId, isPageTrack && !asEdit ? { undoable: false } : undefined)
         );
-      } finally {
-        disposeChain?.(holds(this._arrangement));
       }
-    } else disposeChain?.(holds(this._arrangement));
+    } finally {
+      disposeChain?.(holds(this._arrangement));
+    }
     if (!arrangementTrack && detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       holder.removeTrack(trackId, { undoable: false });
