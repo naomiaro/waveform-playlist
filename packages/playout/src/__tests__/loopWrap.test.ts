@@ -210,12 +210,16 @@ describe('a loop pass is heard to its end', () => {
     const note = (time: number, duration: number) =>
       timed({ midi: 60, name: 'C4', time, duration, velocity: 1 });
     playout.addSoundFontTrack({
-      clips: [{ notes: [note(1.9, 5), note(1.95, 0.4)], startTime: 0, duration: 30 }],
+      // The last one ends when the wrap is scheduled and not heard yet.
+      clips: [
+        { notes: [note(1.9, 5), note(1.95, 0.4), note(1.96, 0.58)], startTime: 0, duration: 30 },
+      ],
       track: { ...track, id: 'sf' },
       soundFontCache,
     });
     const start = looping();
-    const [long, short] = page.raw.sources;
+    const [long, short, last] = page.raw.sources;
+    expect(last.stop).toBeCloseTo(start + 0.55, 6);
     expect(long.stop).toBeCloseTo(start + 0.6, 6);
     expect(short.stop).toBeCloseTo(start + 0.36, 6);
     playout.stop();
@@ -321,8 +325,9 @@ describe('ActiveSources', () => {
       },
     };
     const other = { stop: vi.fn() };
-    active.add(refuses as never);
-    active.add(other as never);
+    const times = { startsAt: 0, elapsed: 0, stopsAt: Infinity };
+    active.add(refuses as never, times);
+    active.add(other as never, times);
     active.stop(5, 'drums');
     expect(other.stop).toHaveBeenCalledWith(5);
     expect(active.size).toBe(2);

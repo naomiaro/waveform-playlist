@@ -37,7 +37,7 @@ import {
   type GridSubdivision,
   type QuantizeOptions,
 } from './timeline/quantize';
-import { ClipPlayer } from './audio/clip-player';
+import { ClipPlayer, type ScheduledPass } from './audio/clip-player';
 import { MetronomePlayer } from './audio/metronome-player';
 import { CountInPlayer } from './audio/count-in-player';
 import {
@@ -616,8 +616,8 @@ export class Transport {
     return this._playing && !this._countingIn;
   }
 
-  /** Tracks changed: while playing, they go on from the position. */
-  private _restartTracks(trackIds: readonly TrackId[]): void {
+  /** The tracks were replaced: while playing, they go on from the position. */
+  private _restartTracks(): void {
     if (!this._isRolling()) return;
     // A timer held up for longer than the lookahead leaves the cursor behind
     // the position: the next tick would start again what is started here.
@@ -627,11 +627,23 @@ export class Transport {
       this._rescheduleFromHere();
       return;
     }
-    this._clipPlayer.restartTracks(
-      new Set(trackIds),
-      this.timeToTick(this._position()),
-      this._scheduler.scheduledTo
-    );
+    this._clipPlayer.startFrom(this.timeToTick(this._position()), this._scheduler.scheduledTo);
+  }
+
+  /** What is scheduled and not over: the pass that is heard, and one after each
+   *  wrap that is not heard yet. */
+  private _scheduledPasses(): ScheduledPass[] {
+    const passes: ScheduledPass[] = [];
+    const wraps = this._unheardWraps(this._clock.getTime());
+    let from = this._position();
+    let shift = wraps.reduce((sum, wrap) => sum + wrap.end - wrap.start, 0);
+    for (const { start, end } of wraps) {
+      const until = this._clock.toAudioTime(end - shift);
+      passes.push({ from, toTick: this.timeToTick(end), shift, until });
+      from = start;
+      shift -= end - start;
+    }
+    return [...passes, { from, toTick: this._scheduler.scheduledTo, shift: 0 }];
   }
 
   /** Current position in whole AudioContext frames (the clock's native unit
@@ -698,7 +710,7 @@ export class Transport {
 
     this._applyMuteState();
     this._clipPlayer.setTracks(tracks, this._trackNodes);
-    this._restartTracks(tracks.map((track) => track.id));
+    this._restartTracks();
   }
 
   addTrack(track: PlayoutTrack): void {
@@ -717,21 +729,37 @@ export class Transport {
 
     this._tracks = [...this._tracks, track];
     this._applyMuteState();
+    // Before the clip player has the track: its clips join below, not here.
+    if (this._isRolling()) this._scheduler.advance(this._clock.getTime());
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
-    this._restartTracks([track.id]);
+    if (this._isRolling()) {
+      this._clipPlayer.replaceTrack(track.id, track, this._scheduledPasses());
+    }
   }
 
+  /**
+   * Removes a track. For what sounds of it that is the same edit as an update
+   * that takes all its clips: it is heard until the others take over, some 20
+   * ms, and the track's nodes go then. One that has or had an effects chain of
+   * its own is silent at once: the chain can be taken apart before or after this
+   * call, and the rest would be heard without it.
+   */
   removeTrack(trackId: TrackId): void {
     const node = this._trackNodes.get(trackId);
-    if (node) {
-      node.dispose();
-      this._trackNodes.delete(trackId);
+    const track = this._tracks.find((t) => t.id === trackId);
+    if (node?.hadEffects) {
+      this._clipPlayer.silenceTrack(trackId);
+    } else if (track && this._isRolling()) {
+      this._scheduler.advance(this._clock.getTime());
+      this._clipPlayer.replaceTrack(trackId, { ...track, clips: [] }, []);
     }
+    this._trackNodes.delete(trackId);
     this._soloedTrackIds.delete(trackId);
     this._mutedTrackIds.delete(trackId);
     this._tracks = this._tracks.filter((t) => t.id !== trackId);
     this._applyMuteState();
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
+    if (node) this._clipPlayer.whenSilent(node, () => node.dispose());
   }
 
   updateTrack(trackId: TrackId, track: PlayoutTrack): void {
@@ -759,8 +787,13 @@ export class Transport {
     }
 
     this._applyMuteState();
-    this._clipPlayer.updateTrack(trackId, track);
-    this._restartTracks([trackId]);
+    if (!this._isRolling()) {
+      this._clipPlayer.updateTrack(trackId, track);
+      return;
+    }
+    // As in `_restartTracks`: the cursor may be behind the position.
+    this._scheduler.advance(this._clock.getTime());
+    this._clipPlayer.replaceTrack(trackId, track, this._scheduledPasses());
   }
 
   // --- Track Controls ---

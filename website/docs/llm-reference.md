@@ -231,6 +231,47 @@ function clipFadeLengths(
   fadeIn: Fade | null | undefined,
   fadeOut: Fade | null | undefined
 ): ClipFadeLengths; // { readonly fadeIn: number; readonly fadeOut: number }
+// An edit of a track that plays, for a player with a source per clip: whether two audio clips are heard
+// as one (audio, place, gain, fades), so that nothing of the clip is started again, and the context
+// time a little ahead at which to stop() the old sources of the others and start() the new ones.
+interface ClipSound {
+  readonly audioBuffer?: AudioBuffer;
+  readonly start: number;
+  readonly offset: number;
+  readonly duration: number;
+  readonly gain: number;
+  readonly fadeIn?: Fade;
+  readonly fadeOut?: Fade;
+}
+function isSameClipSound(a: ClipSound, b: ClipSound): boolean;
+function clipHandoverTime(context: {
+  readonly currentTime: number;
+  readonly sampleRate: number;
+  readonly baseLatency?: number;
+}): number;
+// Give clipHandoverTime the audio context itself: edits that follow each other closely get one time.
+
+// Whether an old source plays to the handover (else stop it at once: it has not begun), and when
+// a new clip starts in one pass of the play. All in context times.
+interface StartedSource {
+  readonly startsAt: number;
+  readonly stopsAt: number; // Infinity: it was not told to stop
+  readonly elapsed: number; // how far into its clip it begins, in seconds
+}
+interface ClipJoin {
+  readonly clipStartsAt: number; // when the clip's own start is heard in this pass
+  readonly passBegins: number; // now, for the pass that is heard
+  readonly passEnds?: number; // when a loop goes back
+  readonly currentTime: number;
+  readonly handover: number;
+  readonly leaving: readonly StartedSource[]; // the sources that an edit has told to stop
+}
+function playsToHandover(
+  source: StartedSource,
+  trackSources: readonly StartedSource[], // only those that leave the track, now or by an edit just before; [] in an edit that only removes the clip
+  currentTime: number
+): boolean;
+function clipJoinTime(join: ClipJoin): number;
 // Where a clip's fades are drawn, in both editors: whole pixels, 0 for none. On even bars `xAt` is the
 // pixel of a part (0 to 1) of the fade's time, for fadeCurvePaths.
 interface DrawnFade {

@@ -16,6 +16,11 @@ const mockGainNode = {
 
 const mockContext = {
   rawContext: {
+    // The clock of Tone's context is that of the native one.
+    get currentTime(): number {
+      return mockContext.currentTime;
+    },
+    sampleRate: 48000,
     createGain: vi.fn(() => ({ ...mockGainNode })),
     createBufferSource: vi.fn(() => ({
       buffer: null,
@@ -290,7 +295,7 @@ describe('ToneTrack', () => {
       expect(song.schedule).toHaveBeenCalledTimes(1);
     });
 
-    it('reschedules all clips when newStartTime changes', () => {
+    it('when newStartTime changes, reschedules the clips that are elsewhere now', () => {
       const buf = makeBuffer();
       const clip1 = makeClipInfo({ buffer: buf, startTime: 0, duration: 1 });
       const clip2 = makeClipInfo({ buffer: buf, startTime: 2, duration: 1 });
@@ -306,7 +311,7 @@ describe('ToneTrack', () => {
 
       // Move clip1 left: track.startTime shifts from 0 to -1
       // clip1 relative startTime stays 0, clip2 becomes 3
-      // Without the fix, clip1 would be "kept" (same relStart=0) with stale Transport event
+      // clip1 is not "kept" for its relative start: its event is at the old place.
       track.replaceClips(
         [
           makeClipInfo({ buffer: buf, startTime: 0, duration: 1 }),
@@ -315,9 +320,9 @@ describe('ToneTrack', () => {
         -1
       );
 
-      // Both old clips cleared, both new clips scheduled
-      expect(song.clear).toHaveBeenCalledTimes(2);
-      expect(song.schedule).toHaveBeenCalledTimes(2);
+      // clip2 is where it was: it keeps its event.
+      expect(song.clear).toHaveBeenCalledTimes(1);
+      expect(song.schedule.mock.calls).toEqual([[-1, expect.any(Function)]]);
     });
 
     it('does not force reschedule when newStartTime is the same', () => {
@@ -672,12 +677,12 @@ describe('ToneTrack', () => {
         }),
       ]);
 
-      // The new clip is started mid-clip inside its fade-in window (0.9 s
-      // in: the transport position less the look-ahead) — without the
-      // envelope it plays at full gain until the next play().
+      // The new clip is started mid-clip inside its fade-in window (0.92 s
+      // in: the transport position less the look-ahead, at the handover) —
+      // without the envelope it plays at full gain until the next play().
       const [value, time] = param.setValueAtTime.mock.lastCall!;
-      expect(value).toBeCloseTo(0.9, 9);
-      expect(time).toBe(0);
+      expect(value).toBeCloseTo(0.92, 9);
+      expect(time).toBeCloseTo(0.02, 9);
       const [end, endTime] = param.linearRampToValueAtTime.mock.lastCall!;
       expect(end).toBe(1);
       expect(endTime).toBeCloseTo(0.1, 9);

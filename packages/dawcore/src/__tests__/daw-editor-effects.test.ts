@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, vi, beforeEach, afterEach } from 'vitest';
+import { createArrangement } from '@waveform-playlist/engine';
+import { createTrack } from '@waveform-playlist/core';
 import type { DawEditorElement } from '../elements/daw-editor';
 import type { DawTrackElement } from '../elements/daw-track';
 import { installSpecs } from '../../../../scripts/build/install-specs.mjs';
@@ -272,14 +274,55 @@ describe('<daw-track> effects API', () => {
     expect(transport.connectTrackOutput).not.toHaveBeenCalled();
   });
 
-  it('removing the track disposes its chain and disconnects the transport hook', async () => {
+  it('removing the track disposes its chain, and asks nothing of a track that is gone', async () => {
     const track = await appendTrack();
     track.addEffect('native-gain');
+    const { connectTrackEffects, disconnectTrackEffects } = adapter.transport;
+    const [, input] = connectTrackEffects.mock.calls.slice(-1)[0];
+    input.disconnect.mockClear();
 
     track.remove();
     await flush();
 
-    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledWith(track.trackId);
+    expect(input.disconnect).toHaveBeenCalled();
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it('removing a track that no arrangement holds any more disposes the chain made since', async () => {
+    const track = await appendTrack();
+    editor.arrangement.removeTrack(track.trackId);
+    await flush();
+    track.addEffect('native-gain');
+    expect(editor.trackEffects(track.trackId)).toHaveLength(1);
+    const [, input] = adapter.transport.connectTrackEffects.mock.calls.slice(-1)[0];
+    input.disconnect.mockClear();
+
+    track.remove();
+    await flush();
+
+    expect(editor.trackEffects(track.trackId)).toEqual([]);
+    expect(input.disconnect).toHaveBeenCalled();
+    expect(adapter.transport.disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it("removing an element whose id is a track of the app's by now disconnects its chain", async () => {
+    const element = await appendTrack();
+    const own = editor.arrangement;
+    const app = createArrangement({ tracks: [] });
+    editor.arrangement = app;
+    await flush();
+    own.removeTrack(element.trackId);
+    app.addTrack({ ...createTrack({ name: 'app', clips: [] }), id: element.trackId });
+    await flush();
+    editor.addTrackEffect(element.trackId, 'native-gain');
+    adapter.transport.disconnectTrackEffects.mockClear();
+
+    element.remove();
+    await flush();
+
+    expect(app.getTracks().map((t) => t.id)).toEqual([element.trackId]);
+    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledTimes(1);
+    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledWith(element.trackId);
   });
 
   it('disconnecting the editor disconnects the master chain', () => {
