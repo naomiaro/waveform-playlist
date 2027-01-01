@@ -20,8 +20,9 @@ export interface Played {
   onended?: () => void;
 }
 
-interface MockNode {
+export interface MockNode {
   outputs: Set<MockNode>;
+  disconnect?: (to?: MockNode) => void;
 }
 
 const leadsTo = (node: MockNode, end: MockNode, seen = new Set<MockNode>()): boolean => {
@@ -30,7 +31,10 @@ const leadsTo = (node: MockNode, end: MockNode, seen = new Set<MockNode>()): boo
   return [...(node.outputs ?? [])].some((next) => !seen.has(next) && leadsTo(next, end, seen));
 };
 
-export function mockContext(): { context: { currentTime: number }; played: Played[] } {
+export function mockContext(): {
+  context: { currentTime: number; createGain: () => MockNode };
+  played: Played[];
+} {
   const played: Played[] = [];
   const param = () => ({
     value: 1,

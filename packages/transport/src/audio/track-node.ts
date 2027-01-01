@@ -100,10 +100,19 @@ export class TrackNode {
     this._effects = null;
   }
 
+  /** @internal */
+  get hasEffects(): boolean {
+    return this._effects !== null;
+  }
+
   dispose(): void {
     // The chain's return edge would otherwise keep feeding (and retaining)
     // this dead track's volume node.
-    this._releaseEffectsReturn();
+    try {
+      this._effects?.output.disconnect(this._volumeNode);
+    } catch {
+      // The chain's owner may take it apart as soon as the track is removed.
+    }
     this._effects = null;
     for (const node of [this._inputNode, this._volumeNode, this._muteNode]) {
       try {

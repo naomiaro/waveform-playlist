@@ -2,6 +2,7 @@ import type { TrackId } from '@waveform-playlist/core';
 import { EffectsChainController } from './effects-chain-controller';
 import { loadWamModule, loadFaustModule } from './optional-modules';
 import {
+  clipHandoverTime,
   createEffectInstance,
   ensureEffectPrepared,
   getEffectDefinitions,
@@ -13,6 +14,9 @@ import './effect-registry'; // registers the native-* built-ins
 import type { EffectChainItem, EffectState, SerializedEffectEntry } from './types';
 
 const PREFIX = '[waveform-playlist] ';
+
+/** After the handover, so that the adapter has let go of the chain by then. */
+const CHAIN_RELEASE_MARGIN_SECONDS = 0.05;
 
 /** The transport surface the effects system needs — satisfied by @dawcore/transport's Transport. */
 export interface EffectsTransportLike {
@@ -26,6 +30,7 @@ export interface EffectsTransportLike {
 }
 
 interface AdapterLike {
+  isPlaying?(): boolean;
   audioContext?: AudioContext;
   transport?: EffectsTransportLike;
 }
@@ -70,6 +75,8 @@ export class EffectsManager {
   private _masterTarget: EventTarget;
   private _masterChain: EffectsChainController | null = null;
   private _trackChains = new Map<string, EffectsChainController>();
+  /** The chains of removed tracks, which may still sound. */
+  private _leavingChains = new Set<EffectsChainController>();
   /** Tracks whose chain the adapter refused at the last try, with its reason: warned about once per reason. */
   private _unconnected = new Map<TrackId, string>();
   /** Per-chain restore ownership — a newer setEffectsState supersedes a stale in-flight one. */
@@ -254,35 +261,103 @@ export class EffectsManager {
     }
   }
 
-  disposeTrackChain(trackId: TrackId): void {
+  /**
+   * Before a track is removed. While nothing plays its chain is disposed here.
+   * During a play what sounds of the track must not be heard without it: the
+   * chain stays connected, takes no effect any more and is returned, for
+   * `disposeTakenChain()` once the track is out of the adapter.
+   */
+  takeTrackChain(trackId: TrackId): EffectsChainController | undefined {
+    if (!this._getAdapter()?.isPlaying?.()) {
+      this.disposeTrackChain(trackId);
+      return undefined;
+    }
+    return this._takeChain(trackId);
+  }
+
+  private _takeChain(trackId: TrackId): EffectsChainController | undefined {
     const chain = this._trackChains.get(trackId);
-    if (!chain) return;
+    if (!chain) return undefined;
     this._trackChains.delete(trackId);
     this._unconnected.delete(trackId);
     for (const entry of chain.entries) {
       this._destroyGui(entry.id);
     }
-    try {
-      this._getAdapter()?.transport?.disconnectTrackEffects(trackId);
-    } catch (err) {
-      console.warn(PREFIX + 'EffectsManager: error disconnecting track output: ' + String(err));
+    chain.close();
+    this._leavingChains.add(chain);
+    return chain;
+  }
+
+  /**
+   * Disposes a chain that was taken from a track. An adapter lets a removed
+   * track sound to the handover (core's `clipHandoverTime`), and the chain
+   * stays until that has passed. On a context that does not run nothing of it is
+   * heard: neither then nor later. A track that is there all the same
+   * (`isHeld`) loses the chain at once, and plays without it.
+   */
+  disposeTakenChain(trackId: TrackId, chain: EffectsChainController, isHeld: boolean): void {
+    const context = this._getAdapter()?.audioContext;
+    if (isHeld || !context) {
+      this._disconnectChain(trackId, chain);
+      return;
     }
+    const silentAt = clipHandoverTime(context) + CHAIN_RELEASE_MARGIN_SECONDS;
+    const disposeWhenSilent = (): void => {
+      const left = silentAt - context.currentTime;
+      if (left > 0 && context.state === 'running') {
+        setTimeout(disposeWhenSilent, left * 1000);
+      } else {
+        this._disposeLeavingChain(chain);
+      }
+    };
+    disposeWhenSilent();
+  }
+
+  /** Disposes the chain of a track at once, and connects what stays of the track directly. */
+  disposeTrackChain(trackId: TrackId): void {
+    const chain = this._takeChain(trackId);
+    if (chain) this._disconnectChain(trackId, chain);
+  }
+
+  private _disconnectChain(trackId: TrackId, chain: EffectsChainController): void {
+    // Not when the track has another one by now, which took its place.
+    if (!this._trackChains.has(trackId)) {
+      try {
+        this._getAdapter()?.transport?.disconnectTrackEffects(trackId);
+      } catch (err) {
+        console.warn(PREFIX + 'EffectsManager: error disconnecting track output: ' + String(err));
+      }
+    }
+    this._disposeLeavingChain(chain);
+  }
+
+  private _disposeLeavingChain(chain: EffectsChainController): void {
+    this._leavingChains.delete(chain);
     chain.dispose();
   }
 
-  disposeAll(): void {
+  /**
+   * `isAdapterGoing`: the adapter is disposed right after. What still plays on it
+   * is then cut off with the chains, and never heard without them.
+   */
+  disposeAll(isAdapterGoing = false): void {
+    const isCutOff = isAdapterGoing && !!this._getAdapter()?.isPlaying?.();
     this._transportBridge?.dispose();
     this._transportBridge = null;
     this._wamNodes.clear();
     for (const trackId of [...this._trackChains.keys()]) {
-      this.disposeTrackChain(trackId);
+      if (isCutOff) this._takeChain(trackId);
+      else this.disposeTrackChain(trackId);
+    }
+    for (const chain of [...this._leavingChains]) {
+      this._disposeLeavingChain(chain);
     }
     if (this._masterChain) {
       for (const entry of this._masterChain.entries) {
         this._destroyGui(entry.id);
       }
       try {
-        this._getAdapter()?.transport?.disconnectMasterOutput();
+        if (!isCutOff) this._getAdapter()?.transport?.disconnectMasterOutput();
       } catch (err) {
         console.warn(PREFIX + 'EffectsManager: error disconnecting master output: ' + String(err));
       }

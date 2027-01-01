@@ -8,6 +8,7 @@ import {
 import { createArrangement, EditorEngine } from '@waveform-playlist/engine';
 import { NativePlayoutAdapter } from '../adapter';
 import { TrackNode } from '../audio/track-node';
+import type { Transport } from '../transport';
 import { heardAt, mockContext, RATE, setUp, trackWithClip } from './helpers/playing';
 
 /**
@@ -177,6 +178,16 @@ describe('Transport: an edit of a track that plays', () => {
     hold(0.6);
     edit(clip(2, 5));
     expectGapless(played, 0.7002, 0.1, () => -1);
+  });
+
+  it('just before the wrap of a loop: a trim, then another clip is deleted, leave no gap', () => {
+    const { transport, played, goTo, hold, edit } = playing(clip(2, 6), clip(15, 1));
+    transport.setLoopSeconds(true, 2.5, 3.5);
+    goTo(0.4);
+    hold(0.095);
+    edit(clip(2, 5), clip(15, 1));
+    edit(clip(2, 5));
+    expectGapless(played, 0.495, 0.1, (time) => (time < 0.5 ? 0 : -1));
   });
 
   it('two clips that are the same: each plays once', () => {
@@ -430,7 +441,7 @@ describe('Transport: an edit of a track that plays', () => {
     expectGapless(played, NOW, 0.1);
   });
 
-  describe('a track that is removed right after its clip has moved to another', () => {
+  describe('a track that is removed', () => {
     const added = (...clips: AudioClip[]) => ({ ...track(...clips), id: 'to' });
     const move = () => {
       const all = playing(clip(2, 6), clip(1, 7));
@@ -444,34 +455,210 @@ describe('Transport: an edit of a track that plays', () => {
       return { ...all, moved, removed, after };
     };
 
-    it('the clip sounds until the other track takes over, what was left stops at once', () => {
+    it('right after its clip has moved to another: all that sounds plays until that one takes over', () => {
       const { transport, goTo, moved, removed, after } = move();
       const other = { ...added(clip(15, 1)), id: 'other' };
       transport.addTrack(other);
       expect(moved.isConnected()).toBe(true);
       expect(moved.end).toBeGreaterThan(NOW + 0.02);
       expect(after.start).toBeCloseTo(moved.end, 9);
-      expect(removed.end).toBeCloseTo(NOW, 9);
+      expect(removed.end).toBeCloseTo(moved.end, 9);
       goTo(0.45);
       const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
       moved.onended?.();
       after.onended?.();
+      const early = disposed.mock.calls.length;
+      removed.onended?.();
       const ids = disposed.mock.contexts.map((node) => (node as TrackNode).id);
       disposed.mockRestore();
+      expect(early).toBe(0);
       expect(ids).toEqual(['track']);
       expect(moved.isConnected()).toBe(false);
     });
 
-    it('a track that no clip has left is gone at once, and one of its id later stays', () => {
+    it.each<[string, (transport: Transport) => void]>([
+      [
+        'its clip copied to a track without one, then removed',
+        (transport) => {
+          transport.updateTrack('to', added(clip(2, 6)));
+          transport.removeTrack('track');
+        },
+      ],
+      [
+        'removed, then a track with its clip added',
+        (transport) => {
+          transport.removeTrack('track');
+          transport.addTrack({ ...added(clip(2, 6)), id: 'copy' });
+        },
+      ],
+      [
+        'a track with its clip added, then removed',
+        (transport) => {
+          transport.addTrack({ ...added(clip(2, 6)), id: 'copy' });
+          transport.removeTrack('track');
+        },
+      ],
+      [
+        'removed and added again',
+        (transport) => {
+          transport.removeTrack('track');
+          transport.addTrack(track(clip(2, 6)));
+        },
+      ],
+    ])('and replaced, %s: no gap', (_, replace) => {
+      const { transport, played, goTo } = playing(clip(2, 6));
+      transport.addTrack(added());
+      goTo(NOW);
+      replace(transport);
+      expect(played).toHaveLength(2);
+      const [before, after] = played;
+      expect(before.isConnected()).toBe(true);
+      expect(after.start).toBeCloseTo(before.end, 9);
+      expectGapless(played, NOW, 0.1);
+      // The one that is gone is disposed when it is silent, and only that.
+      goTo(0.45);
+      const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
+      before.onended?.();
+      const times = disposed.mock.calls.length;
+      disposed.mockRestore();
+      expect(times).toBe(1);
+      expect(after.isConnected()).toBe(true);
+    });
+
+    it.each(['the old one goes first', 'the new one comes first'])(
+      'and replaced just before the wrap of a loop, %s: neither a gap nor both at once',
+      (order) => {
+        const { transport, played, goTo, hold } = playing(clip(2, 6));
+        transport.setLoopSeconds(true, 2.5, 3.5);
+        goTo(0.4);
+        hold(0.095);
+        const calls = [
+          () => transport.removeTrack('track'),
+          () => transport.addTrack(added(clip(2, 6))),
+        ];
+        if (order.includes('new')) calls.reverse();
+        calls.forEach((call) => call());
+        expectGapless(played, 0.495, 0.1, (time) => (time < 0.5 ? 0 : -1));
+      }
+    );
+
+    it('and replaced when the timer was held up over the wrap of a loop: no gap from then on', () => {
+      const { transport, played, goTo, hold } = playing(clip(2, 6));
+      transport.setLoopSeconds(true, 2.5, 3.5);
+      goTo(0.2);
+      hold(0.35);
+      transport.removeTrack('track');
+      transport.addTrack(added(clip(2, 6)));
+      expectGapless(played, 0.55, 0.1, () => -1);
+    });
+
+    it('and added again: a clip that is about to begin is heard from its start', () => {
+      const clips = [clip(2, 6), clip(NOW + 3.01, 1, 10)];
+      const { transport, played, goTo } = playing(...clips);
+      goTo(NOW);
+      transport.removeTrack('track');
+      transport.addTrack(track(...clips));
+      const last = played[played.length - 1];
+      expect(last.start).toBeCloseTo(NOW + 0.01, 4);
+      expect(last.end).toBeCloseTo(last.start + 1, 6);
+    });
+
+    it('in a count-in: nothing of the others is heard early', () => {
+      const { transport, played, goTo } = playing(clip(2, 6));
+      transport.stop();
+      transport.addTrack(added(clip(0.5, 1, 10)));
+      transport.setCountIn(true);
+      transport.setCountInMode('always');
+      const click = buffer as unknown as AudioBuffer;
+      transport.setMetronomeClickSounds(click, click);
+      transport.play(0);
+      // The clock counts from 0 in the count-in, past where the clip begins.
+      goTo(1);
+      expect(transport.isCountingIn()).toBe(true);
+      const ofTheOther = () => played.filter(({ offset }) => offset >= 10);
+      transport.removeTrack('track');
+      expect(ofTheOther()).toHaveLength(0);
+    });
+
+    it('is as loud as it was, whatever it was given with', () => {
+      const { transport, goTo } = playing(clip(2, 6));
+      transport.setTrackVolume('track', 0.1);
+      transport.setTrackMute('track', true);
+      goTo(NOW);
+      const told = (['setVolume', 'setPan', 'setMute'] as const).map((name) =>
+        vi.spyOn(TrackNode.prototype, name)
+      );
+      transport.removeTrack('track');
+      const calls = told.flatMap((spy) => spy.mock.calls);
+      told.forEach((spy) => spy.mockRestore());
+      expect(calls).toEqual([]);
+    });
+
+    it('is gone at once when nothing plays, and one of its id later stays', () => {
       const { transport, goTo } = playing(clip(2, 6));
       goTo(NOW);
+      transport.pause();
       const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
       transport.removeTrack('track');
-      expect(disposed).toHaveBeenCalledTimes(1);
+      const atOnce = disposed.mock.calls.length;
       transport.addTrack(track(clip(2, 6)));
+      transport.play();
       transport.pause();
-      expect(disposed).toHaveBeenCalledTimes(1);
+      const later = disposed.mock.calls.length;
       disposed.mockRestore();
+      expect([atOnce, later]).toEqual([1, 1]);
+    });
+
+    describe('with effects', () => {
+      const setUpEffects = () => {
+        const all = playing(clip(2, 6));
+        const chain = all.context.createGain();
+        const node = chain as unknown as AudioNode;
+        const connect = () => all.transport.connectTrackEffects('track', node, node);
+        connect();
+        all.goTo(NOW);
+        return { ...all, chain, connect, faders: chain.outputs };
+      };
+
+      it('is heard through them to the end', () => {
+        const { transport, played, faders, goTo } = setUpEffects();
+        transport.removeTrack('track');
+        transport.addTrack(added(clip(15, 1)));
+        expect(faders.size).toBe(1);
+        expect(played[0].isConnected()).toBe(true);
+        faders.forEach((fader) => fader.outputs.clear());
+        // No other way out than through the chain.
+        expect(played[0].isConnected()).toBe(false);
+        goTo(0.45);
+        played[0].onended?.();
+        expect(faders.size).toBe(0);
+      });
+
+      it('and added again: they are not there twice', () => {
+        const { transport, played, connect, faders } = setUpEffects();
+        transport.removeTrack('track');
+        transport.addTrack(track(clip(2, 6)));
+        connect();
+        expect(faders.size).toBe(1);
+        expect(played[0].end).toBeCloseTo(NOW, 9);
+        expect(played[1].isConnected()).toBe(true);
+      });
+
+      it('and they are taken apart at once: silent, with no warning', () => {
+        const { transport, played, chain, goTo } = setUpEffects();
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        transport.removeTrack('track');
+        chain.outputs.clear();
+        chain.disconnect = () => {
+          throw new Error('not connected');
+        };
+        expect(played[0].isConnected()).toBe(false);
+        goTo(0.45);
+        played[0].onended?.();
+        const warnings = warned.mock.calls;
+        warned.mockRestore();
+        expect(warnings).toEqual([]);
+      });
     });
 
     it.each<[string, (all: ReturnType<typeof move>) => void]>([
@@ -480,14 +667,16 @@ describe('Transport: an edit of a track that plays', () => {
       ['a seek', ({ transport }) => transport.seek(10)],
       ['another list of tracks', ({ transport }) => transport.setTracks([])],
       ['the end of the transport', ({ transport }) => transport.dispose()],
-      ['a track of the same id', ({ transport }) => transport.addTrack(track(clip(15, 1)))],
     ])('%s silences it at once', (_, silence) => {
       const all = move();
       const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
       silence(all);
+      // A source that was stopped ends, too.
+      all.moved.onended?.();
       const ids = disposed.mock.contexts.map((node) => (node as TrackNode).id);
       disposed.mockRestore();
       expect(all.moved.end).toBeCloseTo(NOW, 9);
+      expect(all.removed.end).toBeCloseTo(NOW, 9);
       expect(ids.filter((id) => id === 'track')).toHaveLength(1);
     });
   });

@@ -198,8 +198,12 @@ export class EffectsChainController {
     this._rebuild();
   }
 
+  /** Takes no effect any more, as after `dispose()`, and sounds on until that. */
+  close(): void {
+    this._disposed = true;
+  }
+
   dispose(): void {
-    if (this._disposed) return;
     this._disposed = true;
     this._severOwnEdges();
     for (const entry of this._entries) {

@@ -367,6 +367,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         buildPlayout(tracks);
         return;
       }
+      playout.silenceRemovedTracks();
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
       const oldTrackIds = new Set(playout.heldTrackIds());

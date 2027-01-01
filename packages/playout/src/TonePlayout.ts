@@ -32,7 +32,7 @@ export interface TonePlayoutOptions {
 
 export class TonePlayout {
   private tracks: Map<TrackId, PlayableTrack> = new Map();
-  /** Removed tracks with a clip that sounds until another track takes over from it. */
+  /** Removed tracks that sound until the others take over. */
   private readonly retiredTracks = new Set<ToneTrack>();
   private masterVolume: Volume;
   private _masterTap: Gain;
@@ -96,9 +96,10 @@ export class TonePlayout {
       ...trackOptions,
       destination: this.masterVolume,
     };
-    // One of this id that still sounds would share its effects chain.
+    // A removed one of this id that still sounds would share its effects with
+    // this one. One without effects sounds until this one takes over.
     this.retiredTracks.forEach((retired) => {
-      if (retired.id === trackOptions.track.id) retired.stopAllSources();
+      if (retired.id === trackOptions.track.id && retired.hasEffects) retired.stopAllSources();
     });
     const toneTrack = new ToneTrack(optionsWithDestination);
     this.tracks.set(toneTrack.id, toneTrack);
@@ -146,18 +147,22 @@ export class TonePlayout {
   }
 
   /**
-   * Removes a track. The others sound again when it was the last one soloed. A
-   * clip that was just moved to another track is heard until that takes over,
-   * some 20 ms, and the track is disposed then.
+   * Removes a track. The others sound again when it was the last one soloed.
+   * For what sounds of an audio track that is the same edit as
+   * `replaceTrackClips(trackId, [])`: it is heard, through the track's effects,
+   * until the others take over, some 20 ms, and the track is disposed then. An
+   * effects chain of your own is taken apart after this call, not before it:
+   * `disconnectTrackEffects` would let the rest be heard without it.
    */
   removeTrack(trackId: TrackId): void {
     const wasSoloed = this.soloedTracks.has(trackId);
     const removed = this.tracks.get(trackId);
-    if (removed && 'retire' in removed) {
+    if (removed && 'whenSilent' in removed) {
       const track = removed as ToneTrack;
+      track.replaceClips([]);
       this.tracks.delete(trackId);
       this.retiredTracks.add(track);
-      track.retire(() => {
+      track.whenSilent(() => {
         this.retiredTracks.delete(track);
         track.dispose();
       });
@@ -177,6 +182,15 @@ export class TonePlayout {
     this.tracks.delete(trackId);
     this.manualMuteState.delete(trackId);
     this.soloedTracks.delete(trackId);
+  }
+
+  /**
+   * Silences the removed tracks that still sound, for a caller that starts all
+   * the others again at once.
+   * @internal
+   */
+  silenceRemovedTracks(): void {
+    this.retiredTracks.forEach((track) => track.stopAllSources());
   }
 
   /**
@@ -332,7 +346,7 @@ export class TonePlayout {
   stop(): void {
     this.haltTransport('stop');
     // Stop all native sources explicitly
-    this.retiredTracks.forEach((track) => track.stopAllSources());
+    this.silenceRemovedTracks();
     this.tracks.forEach((track) => {
       try {
         track.stopAllSources();

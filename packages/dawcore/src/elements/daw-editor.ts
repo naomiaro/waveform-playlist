@@ -3718,7 +3718,7 @@ export class DawEditorElement
     // The listeners of this connection go, and its waits end: a track's
     // load wait resolves (the track is kept and loads after a reparent).
     this._connection.abort(abortError('<daw-editor> was disconnected'));
-    this._effectsManager?.disposeAll();
+    this._effectsManager?.disposeAll(this._engine !== null);
     this._effectsManager = null;
     this._clips.cancel();
     // Before the engine is disposed: every pointer interaction ends here. A
@@ -4323,7 +4323,8 @@ export class DawEditorElement
       this._announcer.forget(trackId, clipIds);
     }
     this._peaksFiles.forget(clipIds);
-    this._effectsManager?.disposeTrackChain(trackId);
+    const effects = this._effectsManager;
+    const chain = effects?.takeTrackChain(trackId);
     // Clean up per-clip data before removing the track
     if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
@@ -4372,6 +4373,7 @@ export class DawEditorElement
       // with its element (#848, #990).
       for (const id of unheld) this._releaseElementClipId(id);
     }
+    if (chain) effects?.disposeTakenChain(trackId, chain, holds(this._arrangement));
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
     // and the controls linked to it are told. An id `setTracks` dropped stays

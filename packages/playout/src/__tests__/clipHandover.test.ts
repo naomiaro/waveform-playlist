@@ -126,6 +126,17 @@ describe.each([0, 1, 2, 3])(
       }
     });
 
+    it('just before the wrap of a loop: a trim, then another clip is deleted, leave no gap', () => {
+      playout.setLoop(true, 2.5, 3.5);
+      const zero = playing(3, clip(2, 6), clip(15, 1));
+      page.advance(0.55);
+      const wrap = zero + 3.5;
+      page.raw.currentTime = wrap - 0.012;
+      edit(clip(2, 5), clip(15, 1));
+      edit(clip(2, 5));
+      expectGapless(zero, 0.1, (time) => (time < wrap ? 0 : -1));
+    });
+
     it('two clips that are the same: each plays once', () => {
       playing(3, clip(2, 6), clip(2, 6));
       page.advance(0.4);
@@ -465,4 +476,50 @@ it('edits in a loop leave no gain node on the track', () => {
   expect(createGain.mock.results.length).toBeGreaterThan(80);
   // That of the pass that is heard, and of the next one once it is scheduled.
   expect(connected.length).toBeLessThanOrEqual(2);
+});
+
+describe('a track that is removed while it plays through an effects chain of the app', () => {
+  type Node = { outputs: Set<unknown>; disconnect(to?: unknown): void };
+  const removed = () => {
+    playing(3, clip(2, 6));
+    const chain = page.raw.createGain() as Node;
+    const connect = () => playout.connectTrackEffects('t', chain as never, chain as never);
+    connect();
+    page.advance(0.4);
+    playout.removeTrack('t');
+    const [source] = sources();
+    return { chain, connect, source };
+  };
+
+  it('is heard through it until the handover, and lets go of it then', () => {
+    const { chain, source } = removed();
+    const [input] = [...source.gain.outputs] as Node[];
+    expect([...input.outputs]).toEqual([chain]);
+    expect(chain.outputs.size).toBe(1);
+    expect(source.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
+    page.advance(0.05);
+    source.onended();
+    expect(chain.outputs.size).toBe(0);
+  });
+
+  it('and is added again: one of the two has the chain', () => {
+    const { chain, connect, source } = removed();
+    playout.addTrack({ clips: [clip(2, 6)], track });
+    connect();
+    expect(source.stop).toBe(page.raw.currentTime);
+    expect(chain.outputs.size).toBe(1);
+  });
+
+  it('and the app takes the chain apart at once: no warning', () => {
+    const { chain, source } = removed();
+    chain.disconnect();
+    chain.disconnect = (to) => {
+      if (to) throw new Error('not connected');
+    };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    source.onended();
+    const warnings = warned.mock.calls;
+    warned.mockRestore();
+    expect(warnings).toEqual([]);
+  });
 });

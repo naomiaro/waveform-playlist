@@ -81,7 +81,7 @@ export class ToneTrack {
   private scheduledClips: ScheduledClip[];
   /** Clips an edit took off the track, whose sources sound until the handover. */
   private readonly leavingClips = new Set<ScheduledClip>();
-  /** Set by `retire()`: what is left to do once the last of those is silent. */
+  /** What is left to do once the last of those is silent (`whenSilent()`). */
   private onSilent?: () => void;
   private readonly song = songTempo();
   /** Pre-fader summing point: clip sources → inputGain → [effects] → volume. */
@@ -349,14 +349,18 @@ export class ToneTrack {
 
     const { currentTime, rawContext } = getContext();
     const handover = clipHandoverTime(rawContext as AudioContext);
-    this.scheduledClips
-      .filter((scheduled) => !kept.has(scheduled))
-      .forEach((scheduled) => this.takeOff(scheduled));
+    const gone = this.scheduledClips.filter((scheduled) => !kept.has(scheduled));
+    gone.forEach((scheduled) => this.takeOff(scheduled));
     this.scheduledClips = [...kept];
     // With those of an edit just before: they stop where its new ones begin.
     const times = [...this.leavingClips].flatMap(({ sources }) => sources.times);
-    const playsOn = (source: StartedSource) => playsToHandover(source, times, currentTime);
+    // Where no clip of this track takes over, one of another may, at the wrap of
+    // a loop: nothing is carried on past it.
+    const isOnlyRemoved = (scheduled: ScheduledClip) =>
+      toAdd.length === 0 && gone.includes(scheduled);
     this.leavingClips.forEach((scheduled) => {
+      const carriers = isOnlyRemoved(scheduled) ? [] : times;
+      const playsOn = (source: StartedSource) => playsToHandover(source, carriers, currentTime);
       scheduled.sources.handOver(handover, playsOn, this.id);
       if (scheduled.sources.size === 0) this.dropLeavingClip(scheduled);
     });
@@ -409,17 +413,12 @@ export class ToneTrack {
   }
 
   /**
-   * Stop the track, but for a clip that an edit just before has taken off it: it
-   * sounds until another track takes over from it. `onSilent` is called when
-   * nothing sounds, which can be at once, and disposes the track.
+   * Calls `run` when nothing sounds of a track whose clips are all off it, which can be at once.
+   * @internal
    */
-  retire(onSilent: () => void): void {
-    this.scheduledClips.forEach((scheduled) => {
-      this.takeOff(scheduled);
-      this.dropLeavingClip(scheduled);
-    });
-    if (this.leavingClips.size === 0) onSilent();
-    else this.onSilent = onSilent;
+  whenSilent(run: () => void): void {
+    if (this.leavingClips.size === 0) run();
+    else this.onSilent = run;
   }
 
   /** A clip that is new in a running play, for one stretch of it (core's `clipJoinTime`). */
@@ -621,6 +620,11 @@ export class ToneTrack {
     this.inputGain.connect(this.volumeNode);
   }
 
+  /** @internal */
+  get hasEffects(): boolean {
+    return this._hasClosureEffects || this._effectsChain !== null;
+  }
+
   /** Targeted disconnect of the chain's return edge (output → volume); a
    *  consumer may have disposed its chain first, so failures only warn. */
   private _releaseEffectsChain(): void {
@@ -675,7 +679,12 @@ export class ToneTrack {
 
     // Drop an external chain's return edge so it stops feeding (and
     // retaining) this track's dead volume node.
-    this._releaseEffectsChain();
+    try {
+      this._effectsChain?.output.disconnect(this._faderNativeInput);
+    } catch {
+      // The chain's owner may take it apart as soon as the track is removed.
+    }
+    this._effectsChain = null;
     try {
       this.inputGain.dispose();
     } catch (err) {

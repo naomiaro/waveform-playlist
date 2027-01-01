@@ -1,7 +1,7 @@
 import type { FakeAudioNode } from './helpers/realTone';
 import './helpers/realTone';
 import { describe, expect, it, vi } from 'vitest';
-import { createToneAdapter } from '../TonePlayoutAdapter';
+import { createToneAdapter, type ToneAdapter } from '../TonePlayoutAdapter';
 import { ToneTrack } from '../ToneTrack';
 import { newPage } from './helpers/song';
 
@@ -93,7 +93,7 @@ describe('a track while the song plays', () => {
     }
   );
 
-  describe('that is removed right after its clip has moved to another', () => {
+  describe('that is removed', () => {
     const [from, stays, later] = [trackAt('from', 2), trackAt('stays', 1), trackAt('later', 3.41)];
     const to = { ...trackAt('to', 0), clips: from.clips };
     const isHeard = (node: unknown, seen = new Set<unknown>()): boolean => {
@@ -116,18 +116,20 @@ describe('a track while the song plays', () => {
       return { ...all, moved, removed, after };
     };
 
-    it('the clip sounds until the other track takes over, what was left stops at once', async () => {
+    it('right after its clip has moved to another: all that sounds plays until that one takes over', async () => {
       const { page, adapter, sources, moved, removed, after } = await move();
       expect(moved.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
       expect(after.when).toBe(moved.stop);
       expect(isHeard(moved.gain)).toBe(true);
-      expect(removed.stop).toBe(page.raw.currentTime);
-      // Nor is a clip of it started that was still to come.
+      expect(removed.stop).toBe(moved.stop);
+      // A clip of it that was still to come is not started.
       page.advance(0.015);
       expect(sources).toHaveLength(3);
       const outputs = [...moved.gain.outputs] as (typeof moved.gain)[];
       page.advance(0.05);
       moved.onended();
+      expect(isHeard(removed.gain)).toBe(true);
+      removed.onended();
       expect(isHeard(moved.gain)).toBe(false);
       // The nodes of the track are gone, too.
       expect(outputs.map((node) => isHeard(node))).toEqual([false]);
@@ -152,36 +154,155 @@ describe('a track while the song plays', () => {
       expect(isHeard(second.gain)).toBe(true);
     });
 
-    it.each([
-      ['with a clip that plays', from],
-      ['with none', emptied(from)],
-    ])('a track %s that no clip has left is gone at once', async (_, track) => {
-      const { page, adapter } = await setUp(from);
-      const dispose = vi.spyOn(ToneTrack.prototype, 'dispose');
+    const copy = { ...trackAt('copy', 0), clips: from.clips };
+    it.each<[string, (adapter: ToneAdapter) => void]>([
+      [
+        'its clip copied to a track without one, then removed',
+        (adapter) => {
+          adapter.updateTrack!('to', to);
+          adapter.removeTrack!('from');
+        },
+      ],
+      [
+        'removed, then a track with its clip added',
+        (adapter) => {
+          adapter.removeTrack!('from');
+          adapter.addTrack!(copy);
+        },
+      ],
+      [
+        'a track with its clip added, then removed',
+        (adapter) => {
+          adapter.addTrack!(copy);
+          adapter.removeTrack!('from');
+        },
+      ],
+      [
+        'removed and added again',
+        (adapter) => {
+          adapter.removeTrack!('from');
+          adapter.addTrack!(from);
+        },
+      ],
+    ])('and replaced, %s: no gap', async (_, replace) => {
+      const { page, adapter, sources } = await setUp(from, emptied(to));
       adapter.play(3);
       page.advance(0.4);
-      adapter.updateTrack!('from', from);
-      if (track.clips.length === 0) {
-        adapter.updateTrack!('from', track);
-        page.advance(0.1);
-        page.raw.sources.forEach((source) => source.onended());
-      }
+      replace(adapter);
+      expect(sources).toHaveLength(2);
+      const [before, after] = sources;
+      expect(before.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
+      expect(isHeard(before.gain)).toBe(true);
+      expect(after.when).toBe(before.stop);
+      expect(after.offset - after.when).toBeCloseTo(before.offset - before.when, 9);
+      // The one that is gone takes nothing of the other with it.
+      page.advance(0.05);
+      before.onended();
+      expect(isHeard(before.gain)).toBe(false);
+      expect(isHeard(after.gain)).toBe(true);
+    });
+
+    it('is as loud as it was, whatever it was given with', async () => {
+      const { page, adapter } = await setUp(from, stays);
+      adapter.setTrackVolume('from', 0.1);
+      adapter.setTrackMute('from', true);
+      adapter.play(3);
+      page.advance(0.4);
+      const told = (['setVolume', 'setPan', 'setMute'] as const).map((name) =>
+        vi.spyOn(ToneTrack.prototype, name)
+      );
       adapter.removeTrack!('from');
-      expect(dispose).toHaveBeenCalledTimes(1);
+      const ids = told.flatMap((spy) => spy.mock.contexts.map((track) => (track as ToneTrack).id));
+      told.forEach((spy) => spy.mockRestore());
+      expect(ids).not.toContain('from');
+    });
+
+    it('is gone at once when nothing of it sounds', async () => {
+      const { adapter } = await setUp(from);
+      const dispose = vi.spyOn(ToneTrack.prototype, 'dispose');
+      adapter.removeTrack!('from');
+      const times = dispose.mock.calls.length;
       dispose.mockRestore();
+      expect(times).toBe(1);
+    });
+
+    it.each(['the old one goes first', 'the new one comes first'])(
+      'and replaced just before the wrap of a loop, %s: neither a gap nor both at once',
+      async (order) => {
+        const { page, adapter, sources } = await setUp(from);
+        adapter.setLoop(true, 2.5, 3.5);
+        adapter.play(3);
+        const wrap = page.raw.currentTime + 0.1 + 0.5;
+        // The wrap is due, and not made yet.
+        page.advance(0.45);
+        page.raw.currentTime = wrap - 0.005;
+        const calls = [() => adapter.removeTrack!('from'), () => adapter.addTrack!(copy)];
+        if (order.includes('new')) calls.reverse();
+        calls.forEach((call) => call());
+        const heardAt = (time: number) =>
+          sources
+            .filter(({ when, stop, gain }) => when <= time && time < stop && gain.outputs.size > 0)
+            .map(({ when, offset }) => offset + time - when);
+        for (let time = wrap - 0.004; time < wrap + 0.1; time += 0.0011) {
+          const place = time < wrap ? 3.5 + time - wrap : 2.5 + time - wrap;
+          expect(heardAt(time)).toEqual([expect.closeTo(place, 6)]);
+        }
+      }
+    );
+
+    describe('with effects', () => {
+      const setUpEffects = async () => {
+        const heard: string[] = [];
+        const page = await newPage();
+        let made = 0;
+        const adapter = createToneAdapter({
+          trackEffects: (id) => (input, fader) => {
+            const name = id + ' ' + ++made;
+            heard.push(name);
+            input.connect(fader);
+            return () => void heard.splice(heard.indexOf(name), 1);
+          },
+        });
+        await adapter.init();
+        adapter.setTracks([from, emptied(to)]);
+        adapter.play(3);
+        page.advance(0.4);
+        return { page, adapter, sources: page.raw.sources, heard };
+      };
+
+      it('is heard through them to the end', async () => {
+        const { page, adapter, sources, heard } = await setUpEffects();
+        adapter.removeTrack!('from');
+        adapter.addTrack!(stays);
+        expect(heard).toEqual(['from 1', 'stays 2']);
+        page.advance(0.05);
+        sources[0].onended();
+        expect(heard).toEqual(['stays 2']);
+      });
+
+      it('and added again: they are not there twice', async () => {
+        const { page, adapter, sources, heard } = await setUpEffects();
+        adapter.removeTrack!('from');
+        adapter.addTrack!(from);
+        expect(heard).toEqual(['from 2']);
+        expect(sources[0].stop).toBe(page.raw.currentTime);
+        expect(isHeard(sources[1].gain)).toBe(true);
+      });
     });
 
     it.each<[string, (all: Awaited<ReturnType<typeof move>>) => void]>([
       ['a pause', ({ adapter }) => adapter.pause()],
       ['a stop', ({ adapter }) => adapter.stop()],
       ['another play', ({ adapter }) => adapter.play(20)],
+      ['a seek', ({ adapter }) => adapter.seek(20)],
       ['the end of the adapter', ({ adapter }) => adapter.dispose()],
-      ['a track of the same id', ({ adapter }) => adapter.addTrack!(from)],
+      ['another list of tracks', ({ adapter }) => adapter.setTracks([to])],
     ])('%s silences it at once', async (_, silence) => {
       const all = await move();
       const [input] = [...all.moved.gain.outputs];
       silence(all);
       expect(all.moved.stop).toBe(all.page.raw.currentTime);
+      expect(all.removed.stop).toBe(all.page.raw.currentTime);
       expect(isHeard(input)).toBe(false);
     });
 

@@ -714,8 +714,7 @@ export class Transport {
   }
 
   addTrack(track: PlayoutTrack): void {
-    // A removed one of this id that still sounds would share its effects chain.
-    this._clipPlayer.silenceTrack(track.id);
+    this._clipPlayer.silenceRemovedWithEffects(track.id);
     const trackNode = new TrackNode(track.id, this._audioContext, trackPanLaw(track));
     trackNode.setVolume(track.volume);
     trackNode.setPan(track.pan);
@@ -739,15 +738,27 @@ export class Transport {
     }
   }
 
+  /**
+   * Removes a track. For what sounds of it that is the same edit as an update
+   * that takes all its clips: it is heard, through the track's effects, until the
+   * others take over, some 20 ms, and the track's nodes go then. An effects
+   * chain of your own is taken apart after this call, not before it:
+   * `disconnectTrackEffects` would let the rest be heard without it.
+   */
   removeTrack(trackId: TrackId): void {
     const node = this._trackNodes.get(trackId);
+    const track = this._tracks.find((t) => t.id === trackId);
+    if (track && this._isRolling()) {
+      this._scheduler.advance(this._clock.getTime());
+      this._clipPlayer.replaceTrack(trackId, { ...track, clips: [] }, []);
+    }
     this._trackNodes.delete(trackId);
     this._soloedTrackIds.delete(trackId);
     this._mutedTrackIds.delete(trackId);
     this._tracks = this._tracks.filter((t) => t.id !== trackId);
     this._applyMuteState();
     this._clipPlayer.setTracks(this._tracks, this._trackNodes);
-    if (node) this._clipPlayer.whenSilent(trackId, () => node.dispose());
+    if (node) this._clipPlayer.whenSilent(node, () => node.dispose());
   }
 
   updateTrack(trackId: TrackId, track: PlayoutTrack): void {

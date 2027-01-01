@@ -6,7 +6,12 @@ import type { Mock } from 'vitest';
 import { createArrangement } from '@waveform-playlist/engine';
 import type { TakePhase } from '@waveform-playlist/engine';
 import type { ArrangementTrack, PlayoutTrack } from '@waveform-playlist/core';
-import { audioTrack, createTrack, createValueSource } from '@waveform-playlist/core';
+import {
+  audioTrack,
+  createTrack,
+  createValueSource,
+  registerEffect,
+} from '@waveform-playlist/core';
 import { makeAudioBuffer, makeFakeAdapter, mountEditor, tick } from './helpers/editor-harness';
 
 beforeAll(async () => {
@@ -326,5 +331,150 @@ describe('the effects chains are connected again', () => {
     const { source: phase } = createValueSource<TakePhase>('recording');
     arrangement.addTake({ trackId: 'a', phase, captureStart: () => null, stop: async () => {} })();
     expect(connectTrackEffects).not.toHaveBeenCalled();
+  });
+});
+
+describe('a track with effects that is removed during a play', () => {
+  afterEach(() => vi.useRealTimers());
+
+  async function playing() {
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const made = await editorOf(arrangement);
+    const { adapter, connectTrackEffects } = made;
+    adapter.isPlaying = () => true;
+    const context = Object.assign(adapter.audioContext, {
+      currentTime: 5,
+      sampleRate: 48000,
+      state: 'running',
+    }) as unknown as { currentTime: number; state: string };
+    vi.useFakeTimers();
+    const goOn = (seconds: number) => {
+      context.currentTime += seconds;
+      vi.advanceTimersByTime(seconds * 1000);
+    };
+    // What goes in no longer comes out once the chain is taken apart.
+    const input = connectTrackEffects.mock.calls.slice(-1)[0][1] as { disconnect: Mock };
+    input.disconnect.mockClear();
+    const isWhole = () => input.disconnect.mock.calls.length === 0;
+    const { disconnectTrackEffects } = (adapter as Editor).transport;
+    return { ...made, arrangement, context, input, goOn, isWhole, disconnectTrackEffects };
+  }
+
+  it('is heard through them until the others have taken over', async () => {
+    const all = await playing();
+    const { editor, adapter, context, input, goOn, isWhole, disconnectTrackEffects } = all;
+    // The removal takes the main thread a while.
+    const remove = adapter.removeTrack.getMockImplementation()!;
+    adapter.removeTrack.mockImplementation((id: string) => {
+      context.currentTime += 0.08;
+      remove(id);
+    });
+    editor.removeTrack('a');
+    expect(adapter.removeTrack).toHaveBeenCalledWith('a');
+    expect(editor.trackEffects('a')).toEqual([]);
+    goOn(0.021);
+    expect(isWhole()).toBe(true);
+    // The clock of the context may stay behind that of the timers.
+    vi.advanceTimersByTime(500);
+    expect(isWhole()).toBe(true);
+    goOn(0.2);
+    expect(isWhole()).toBe(false);
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+    editor.remove();
+    expect(input.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('and brought back by an Undo at once: without them, and nothing takes it apart later', async () => {
+    const { editor, arrangement, connected, goOn, isWhole, disconnectTrackEffects } =
+      await playing();
+    editor.removeTrack('a');
+    arrangement.undo();
+    expect(connected()).toEqual([]);
+    editor.addTrackEffect('a', 'native-gain');
+    goOn(0.2);
+    expect(isWhole()).toBe(false);
+    expect(connected()).toEqual(['a']);
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it('and brought back by a listener of the removal: it plays without them', async () => {
+    const { editor, adapter, arrangement, isWhole, disconnectTrackEffects } = await playing();
+    adapter.removeTrack.mockImplementation(() => {});
+    const stop = arrangement.subscribe(() => {
+      stop();
+      arrangement.undo();
+    });
+    editor.removeTrack('a');
+    expect(arrangement.getTracks()).toHaveLength(2);
+    expect(disconnectTrackEffects).toHaveBeenCalledWith('a');
+    expect(isWhole()).toBe(false);
+  });
+
+  it('and brought back by a listener that gives it others: it keeps those', async () => {
+    const { editor, arrangement, connected, isWhole, disconnectTrackEffects } = await playing();
+    const stop = arrangement.subscribe(() => {
+      stop();
+      arrangement.undo();
+      editor.addTrackEffect('a', 'native-gain');
+    });
+    editor.removeTrack('a');
+    expect(connected()).toEqual(['a']);
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+    expect(isWhole()).toBe(false);
+  });
+
+  it.each<[string, (all: Awaited<ReturnType<typeof playing>>) => void]>([
+    ['the context does not run', ({ context }) => (context.state = 'suspended')],
+    ['nothing plays', ({ adapter }) => (adapter.isPlaying = () => false)],
+  ])('they are taken apart at once when %s', async (_, change) => {
+    const all = await playing();
+    change(all);
+    all.editor.removeTrack('a');
+    expect(all.isWhole()).toBe(false);
+  });
+
+  it('they go with the editor', async () => {
+    const { editor, isWhole } = await playing();
+    editor.removeTrack('a');
+    editor.remove();
+    expect(isWhole()).toBe(false);
+  });
+
+  it('an editor that is removed is cut off, and not heard without its effects', async () => {
+    const { editor, adapter, isWhole, disconnectTrackEffects } = await playing();
+    const { disconnectMasterOutput } = (adapter as Editor).transport;
+    editor.addEffect('native-gain');
+    editor.remove();
+    expect(isWhole()).toBe(false);
+    expect(adapter.dispose).toHaveBeenCalled();
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+    expect(disconnectMasterOutput).not.toHaveBeenCalled();
+  });
+
+  it('an editor that is given another adapter plays on without them', async () => {
+    const { editor, isWhole, disconnectTrackEffects } = await playing();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    editor.adapter = effectsAdapter().adapter;
+    expect(isWhole()).toBe(false);
+    expect(disconnectTrackEffects).toHaveBeenCalledWith('a');
+  });
+
+  it('a plugin that is ready only now is not put into them', async () => {
+    const { editor } = await playing();
+    let ready = () => {};
+    const create = vi.fn();
+    registerEffect('slow', {
+      label: 'Slow',
+      defaults: {},
+      params: {},
+      prepare: () => new Promise<void>((resolve) => (ready = resolve)),
+      create,
+    } as never);
+    const saved = [{ kind: 'native', type: 'slow', params: {}, bypassed: false }];
+    const restored = editor.setTrackEffectsState('a', saved);
+    editor.removeTrack('a');
+    ready();
+    await restored;
+    expect(create).not.toHaveBeenCalled();
   });
 });
