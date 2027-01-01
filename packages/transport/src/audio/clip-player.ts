@@ -214,6 +214,8 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
    * before plays on: nothing of it is started again. The others are exchanged at
    * one time a little ahead, so that neither a gap nor a delay is heard (core's
    * `clipHandoverTime`). A track that is new in the play has only clips to start.
+   * `sharedHandover`: the time that several tracks are exchanged at.
+   * @internal
    */
   replaceTrack(
     trackId: TrackId,

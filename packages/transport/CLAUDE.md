@@ -192,6 +192,8 @@ Parallel to TempoMap, stores time signature entries at tick positions. Each entr
 
 ## Audio Layer
 
+**The players and the scheduler are exported, and what needs the transport's private values is marked `@internal` there** (`ClipPlayer.replaceTrack`, `replaceTracks` and `undoJump`, `MetronomePlayer.undoJump`, `Scheduler.resumeAt`, `TrackNode.hadEffects`): they stay in the `.d.ts`, and are no API. Root `CLAUDE.md`, "Which low-level parts are exported".
+
 ### TrackNode Signal Chain
 
 ```
