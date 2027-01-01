@@ -46,6 +46,8 @@ export class FakeAudio extends EventTarget {
   volume: number;
   muted: boolean;
   preload: string;
+  /** The page it belongs to, which makes others. */
+  ownerDocument: { createElement(name: 'audio'): FakeAudio };
   /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error: unknown;
   /** A click has played it before, so it may play without one (WebKit). */

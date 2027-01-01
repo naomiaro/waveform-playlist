@@ -156,6 +156,13 @@ describe('a start the browser refuses while its AudioContext stays pending', () 
     });
   });
 
+  it('waits at the end of the audio when asked to play from there', () => {
+    // Any `play()` moves an element at its end to 0, the question's too.
+    const { playout, element } = setup({ isUnlocked: true });
+    playout.play(0, element.duration);
+    expect([playout.getCurrentTime(), element.currentTime]).toEqual([120, 120]);
+  });
+
   it('of a source that has failed, in a click: is that failure', async () => {
     const element = new FakeAudio('bad.mp3');
     const { playout, events, answer, errors } = setup({ element });

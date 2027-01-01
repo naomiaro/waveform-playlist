@@ -24,22 +24,29 @@ afterEach(() => {
 
 describe('whom it asks', () => {
   it('only a new element, which is paused after, where that may play', async () => {
-    const { play, question } = setup();
+    const { element, play, question } = setup();
     FakeAudio.isRefusing = false;
-    const made: FakeAudio[] = [];
-    vi.stubGlobal(
-      'Audio',
-      class extends FakeAudio {
-        constructor() {
-          super();
-          made.push(this);
-        }
-      }
-    );
+    const made = new FakeAudio();
+    const createElement = vi.spyOn(element.ownerDocument, 'createElement').mockReturnValue(made);
+    const playMade = vi.spyOn(made, 'play');
     await question.ask();
     expect(play).not.toHaveBeenCalled();
-    expect(made.map(({ paused }) => paused)).toEqual([true]);
+    expect(createElement.mock.calls).toEqual([['audio']]);
+    expect([playMade.mock.calls.length, made.paused]).toEqual([1, true]);
     expect(question.takes('play')).toBe(false);
+  });
+
+  // A popup that has had no click: this window's own elements may play.
+  it('a new element of the page that the element belongs to', async () => {
+    const { element, question } = setup({ isUnlocked: false });
+    FakeAudio.isRefusing = false;
+    const refused = () =>
+      Promise.reject(Object.assign(new Error('no click'), { name: 'NotAllowedError' }));
+    const made = new FakeAudio();
+    vi.spyOn(made, 'play').mockImplementation(refused);
+    vi.spyOn(element, 'play').mockImplementation(refused);
+    vi.spyOn(element.ownerDocument, 'createElement').mockReturnValue(made);
+    await expect(question.ask()).rejects.toMatchObject({ name: 'NotAllowedError' });
   });
 
   it('the element too where a new one is refused, and believes it', async () => {
@@ -61,11 +68,10 @@ describe('the events it takes', () => {
     const { question } = setup();
     void question.ask();
     void question.ask();
-    const events = ['pause', 'play', 'play', 'pause', 'play', 'pause', 'play', 'pause'] as const;
+    const events = ['pause', 'play', 'pause', 'play', 'pause', 'play', 'pause'] as const;
     expect(events.map((event) => question.takes(event))).toEqual([
       false,
       true,
-      false,
       true,
       true,
       true,
@@ -136,12 +142,48 @@ describe('the events it takes', () => {
     element.networkState = 2;
     void question.ask();
     expect(question.takes('play')).toBe(true);
-    // That was not its own, then: the two of an early one come together.
+    // That was not its own, then, if the element plays: the two of an early one come together.
+    element.paused = false;
     expect(question.handleLoadStart()).toBe(true);
     expect((['pause', 'play', 'pause'] as const).map((event) => question.takes(event))).toEqual([
       false,
       true,
       true,
     ]);
+  });
+
+  // Run in WebKit: an element with no source is empty while the `pause` is still
+  // to come. A `load()` then, or a `src` that is taken away in the same task,
+  // removes it with neither `emptied` nor `loadstart`.
+  describe('of a question whose pause a load has removed without a word', () => {
+    const lost = () => {
+      const { element, question } = setup();
+      element.networkState = 0;
+      void question.ask();
+      expect(question.takes('play')).toBe(true);
+      return { element, question };
+    };
+
+    it('end at the next loadstart, and no play is told of', () => {
+      const { question } = lost();
+      expect(question.handleLoadStart()).toBe(false);
+      expect(question.takes('play')).toBe(false);
+    });
+
+    it('end at the next play, which is another', () => {
+      const { element, question } = lost();
+      element.paused = false;
+      expect(question.takes('play')).toBe(false);
+      expect(question.handleLoadStart()).toBe(false);
+      expect(question.takes('pause')).toBe(false);
+    });
+
+    it('end at the next play, which can be that of a question after it', () => {
+      const { question } = lost();
+      void question.ask();
+      expect(question.takes('play')).toBe(true);
+      expect(question.takes('pause')).toBe(true);
+      expect(question.takes('play')).toBe(false);
+    });
   });
 });

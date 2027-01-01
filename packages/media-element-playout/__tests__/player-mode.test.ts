@@ -15,6 +15,7 @@ import { MediaElementTrack } from '../src/MediaElementTrack';
 let created: MockAudioElement[] = [];
 
 class MockAudioElement extends EventTarget {
+  ownerDocument = { createElement: () => new MockAudioElement() };
   preload = '';
   playbackRate = 1;
   volume = 1;

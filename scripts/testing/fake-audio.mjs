@@ -17,7 +17,7 @@ export class FakeAudio extends EventTarget {
   static seekingDelay = 0;
   /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
   static isRunning = false;
-  /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
+  /** After a pause the clock settles this much back, never past where it ran from, with no event (WebKit: up to 0.2 s). */
   static settling = 0;
   /** A load answers the plays of audio that had loaded only after its `emptied` (WebKit). */
   static isAnsweringLate = false;
@@ -39,6 +39,8 @@ export class FakeAudio extends EventTarget {
   /** Waits for data: the clock stands. */
   isStalled = false;
   _time = 0;
+  /** Where the clock has run from: the last seek or `play()`. */
+  _from = 0;
   _since = null;
   _tasks = 0;
   /** When the last `play` or `pause` arrives: the next one comes after it. */
@@ -58,6 +60,8 @@ export class FakeAudio extends EventTarget {
   _volume = 1;
   _muted = false;
   preload = '';
+  /** The page it belongs to, which makes others. */
+  ownerDocument = { createElement: () => new FakeAudio() };
   /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error = null;
   /** A click has played it before, so it may play without one (WebKit). */
@@ -132,6 +136,7 @@ export class FakeAudio extends EventTarget {
       return;
     }
     this._time = FakeAudio.rounded(Math.max(0, Math.min(time, this.duration || Infinity)));
+    this._from = this._time;
     this.seeking = true;
     this._run();
     const load = this._tasks;
@@ -280,6 +285,7 @@ export class FakeAudio extends EventTarget {
     if (isRefused) return Promise.reject(new DOMException('no', 'NotAllowedError'));
     if (this.paused && this.currentTime >= this.duration) this.currentTime = 0;
     if (this.paused) {
+      this._from = this.currentTime;
       // A running clock has gone on by then; one that a test moves jumps.
       const { isRunning, lag } = FakeAudio;
       const jump = () => {
@@ -308,7 +314,9 @@ export class FakeAudio extends EventTarget {
     const at = this._time;
     if (FakeAudio.settling > 0) {
       setTimeout(() => {
-        if (this.paused && this._time === at) this._time = Math.max(0, at - FakeAudio.settling);
+        // Never to before the place it ran from (run in Chromium, Firefox and WebKit).
+        const from = Math.min(at, this._from);
+        if (this.paused && this._time === at) this._time = Math.max(from, at - FakeAudio.settling);
       }, 20);
     }
   }

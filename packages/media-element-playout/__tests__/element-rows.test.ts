@@ -88,7 +88,7 @@ function setup(first: Source, isUnlocked: boolean) {
   let isOfQuestion = false;
   /** The events of questions that are on their way, each with the load it was sent after. */
   let asked: { load: number; isHeard: boolean }[] = [];
-  /** The load that has not said `emptied` yet is the playout's. */
+  /** The next `emptied` is taken for that of a load of the playout's own. */
   const loads = { isOwn: false };
   const inOrder = element._inOrder.bind(element);
   element._inOrder = (name, before, delay) => {
@@ -111,19 +111,33 @@ function setup(first: Source, isUnlocked: boolean) {
       isOfQuestion = false;
     });
   }
-  // What hiding a question costs. A `play` and `pause` of the page that are on
-  // their way when it is put stand for the question's. When a load then removes
-  // the question's own, as many real ones stay untold, and no more.
+  // What hiding a question costs. The first `play` and `pause` to come stand for
+  // the question's. When a load removes those, as many real ones stay untold, and
+  // no more, until the playout knows of the load.
+  const isRemoved = ({ load }: { load: number }) => load !== element._tasks;
+  const forgive = () => {
+    const untold = heard.sent.length - heard.told.length;
+    const removed = asked.filter(isRemoved);
+    if (untold <= 0 || untold > removed.length) return;
+    heard.sent = heard.sent.slice(0, heard.told.length);
+    const used = removed.slice(0, untold);
+    asked = asked.filter((event) => !used.includes(event));
+  };
+  /** The playout expects no event any more that a load has removed. */
+  const forget = () => {
+    forgive();
+    asked = asked.filter((event) => !isRemoved(event));
+  };
   element.addEventListener('emptied', () => {
-    const untold = heard.sent.slice(heard.told.length);
-    const removed = asked.filter(({ load }) => load !== element._tasks);
-    if (untold.length <= removed.length) heard.sent = heard.sent.slice(0, heard.told.length);
-    asked = asked.filter((event) => !removed.includes(event));
     // Those of a question put after a load of the page, and before this event of
     // it, are heard: it could be a later load, which had removed them.
-    if (!loads.isOwn) for (const event of asked) event.isHeard = true;
+    if (!loads.isOwn) {
+      forget();
+      for (const event of asked) event.isHeard = true;
+    }
     loads.isOwn = false;
   });
+  element.addEventListener('loadstart', forget);
   playout.setOnPlaybackComplete(() => void heard.complete++);
   playout.on('play', () => heard.starts.push(playout.getCurrentTime()));
   const answer = (isRefused: boolean) => {
@@ -133,7 +147,7 @@ function setup(first: Source, isUnlocked: boolean) {
       else wait.resolve();
     }
   };
-  return { playout, element, context, heard, answer, loads };
+  return { playout, element, context, heard, answer, loads, forget, forgive };
 }
 
 type Mode = 'rest' | 'wait' | 'run';
@@ -147,6 +161,8 @@ function createModel() {
     isKnown: true,
     /** The page moved it as it ran: the playout may say the time it had noted, a rounding away. */
     isRounded: false,
+    /** How far the clock can be off: each pause can settle it back. */
+    slack: 0.3,
     end: null as number | null,
     rate: 1,
     isSuspended: false,
@@ -166,7 +182,10 @@ function createModel() {
   // At its end an element plays from 0.
   const start = (from: number, end: number | null) =>
     be(m.isSuspended ? 'wait' : 'run', from >= LENGTH && !m.isSuspended ? 0 : from, end);
-  const rest = (at: number, end: number | null) => be('rest', at, end);
+  const rest = (at: number, end: number | null) => {
+    if (m.mode === 'run') m.slack += 0.15;
+    be('rest', at, end);
+  };
   const ownStart = (from: number, end: number | null) => {
     start(from, end);
     m.isPlayOfLoad = m.isLoading;
@@ -248,6 +267,7 @@ const STEPS: Record<string, Step> = {
     skip: (m) => m.isPageElement,
     real: (r) => {
       r.playout.setSource({ source: `own-${sources++}.mp3` });
+      r.forget();
       r.loads.isOwn = true;
     },
     model: (o) => {
@@ -262,6 +282,21 @@ const STEPS: Record<string, Step> = {
     skip: isRunning,
     real: (r) => void r.element.play().catch(() => {}),
     model: (o) => o.outsidePlay(),
+  },
+  /**
+   * Both in one task: it never runs. A play that waits for the context goes on
+   * waiting, and a paused bounded play keeps its end.
+   */
+  outsidePlayPause: {
+    skip: isRunning,
+    real: (r) => {
+      r.element.play().catch(() => {});
+      r.element.pause();
+    },
+    model: (o) => {
+      // Any `play()` moves an element at its end to 0.
+      if (o.m.at >= LENGTH) o.move(0);
+    },
   },
   outsidePause: {
     skip: isSilent,
@@ -284,17 +319,11 @@ const STEPS: Record<string, Step> = {
     model: (o, _t, u) => void (o.m.rate = u),
   },
   outsideLoad: {
-    real: (r) => {
-      r.element.load();
-      r.loads.isOwn = false;
-    },
+    real: (r) => r.element.load(),
     model: (o) => o.loadAgain(),
   },
   outsideSource: {
-    real: (r) => {
-      r.element.src = `page-${sources++}.mp3`;
-      r.loads.isOwn = false;
-    },
+    real: (r) => void (r.element.src = `page-${sources++}.mp3`),
     model: (o) => o.load(),
   },
   // The browser's.
@@ -361,6 +390,7 @@ const TOGETHER = [
   ['suspend', 'play', 'source', 'play'],
   ['suspend', 'source', 'play', 'outsideLoad', 'outsidePlay'],
   ['suspend', 'source', 'play', 'answer', 'outsideLoad', 'outsidePlay'],
+  ['suspend', 'source', 'play', 'outsideSource', 'outsidePlayPause'],
   ['suspend', 'outsidePlay', 'playRefused'],
   ['rate', 'outsideSource', 'outsideLoad'],
   ['outsideRate', 'outsideLoad', 'outsideLoad', 'playBounded'],
@@ -447,6 +477,7 @@ async function run(seed: number) {
   const compare = () => {
     comparePlays();
     const where = `seed ${seed}: ${done.join(', ')}`;
+    real.forgive();
     expect(heard.told, where).toEqual(heard.sent);
     expect(element.paused, where).toBe(m.mode !== 'run');
     expect(playout.playbackRate, where).toBe(m.rate);
@@ -454,8 +485,10 @@ async function run(seed: number) {
     const now = playout.getCurrentTime();
     if (m.isKnown && m.isRounded) expect(Math.abs(now - m.at), where).toBeLessThan(1e-6);
     else if (m.isKnown) expect(now, where).toBe(m.at);
-    else expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(0.3);
+    else expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(m.slack);
     m.at = now;
+    // A silent element is not read again: what it has settled back shows at the next play.
+    if (m.mode === 'run') m.slack = 0.3;
     m.isKnown = m.mode !== 'run';
     m.isRounded = false;
   };
@@ -470,7 +503,6 @@ async function run(seed: number) {
       if (random() < 0.1) {
         done.push('bad source');
         element.src = `bad-${sources++}.mp3`;
-        real.loads.isOwn = false;
         STEPS.playRefused.real(real, 1, 0);
       }
       if (random() < 0.3) {
@@ -489,6 +521,7 @@ async function run(seed: number) {
     real.answer(false);
     playout.stop();
     await vi.advanceTimersByTimeAsync(100);
+    real.forgive();
     expect(heard.told, `seed ${seed}: ${done.join(', ')}`).toEqual(heard.sent);
     heard.complete = 0;
   }

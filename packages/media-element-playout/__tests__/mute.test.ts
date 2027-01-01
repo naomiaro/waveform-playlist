@@ -78,6 +78,12 @@ describe('a muted player with an AudioContext', () => {
     expect(level()).toBe(0.3);
   });
 
+  it('has its volume at the gain alone, at once: the element stays at full volume', () => {
+    const { playout, element, level } = setup();
+    playout.setMasterVolume(0.3);
+    expect([level(), element.volume]).toEqual([0.3, 1]);
+  });
+
   it('is silent from the start with an element that is muted already', () => {
     const element = new FakeAudio('a.mp3');
     element.muted = true;
