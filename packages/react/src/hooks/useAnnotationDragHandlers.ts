@@ -223,7 +223,12 @@ export function useAnnotationDragHandlers({
   const edgeSnap = useViewEdgeSnap(axis);
   const dragRef = React.useRef<DragState | null>(null);
   // An app's own `onDragEnd` may call ours later, or not at all.
-  const [dragEnds] = React.useState(createDragEnds);
+  const [dragEnds] = React.useState(() =>
+    createDragEnds(
+      ({ annotationId }) =>
+        storeRef.current?.getAnnotations().some(({ id }) => id === annotationId) ?? false
+    )
+  );
   const endOfRef = React.useRef<(event: DragEndEvent) => ReleasedEdge | null>(() => null);
 
   // Read through refs so the handlers keep their identity for the whole drag. The

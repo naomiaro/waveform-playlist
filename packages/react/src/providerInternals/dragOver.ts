@@ -64,16 +64,32 @@ export interface DragEnds {
 }
 
 /**
- * The operations of the ends that were heard, and the signals of the drags that are over.
- * One for every hook: a component that is mounted anew gets the events of the one before.
+ * The operations and signals of the drags that are over, added after every handler has
+ * had its `dragend`. One for every hook: a component that is mounted anew gets the
+ * events of the one before.
  */
 const over = new WeakSet<object>();
 
-export function createDragEnds(): DragEnds {
+/**
+ * One per hook. `isOwnData`: whether the data of a draggable is of one the hook drags. An
+ * app may hand every event of its provider to several hooks: a drag that is not the
+ * hook's own leaves what it holds, and is not warned about.
+ */
+export function createDragEnds(isOwnData: (data: Record<string, unknown>) => boolean): DragEnds {
+  const isOwn = (event: DragStartEvent | DragEndEvent) => {
+    const data = event.operation.source?.data;
+    return data != null && isOwnData(data);
+  };
+  /** The ends this hook took: another one may still have to hear of them. */
+  const taken = new WeakSet<object>();
   let hasHeardStart = false;
   let held: { operation: object; commit: () => void } | null = null;
   return {
     watch(event, onOver) {
+      if (!isOwn(event)) {
+        onDragOver(event, onOver);
+        return;
+      }
       const signal = signalOf(event);
       // A made-up start has no signal, and its end will have none either.
       if (signal) hasHeardStart = true;
@@ -94,12 +110,14 @@ export function createDragEnds(): DragEnds {
       }
       // Made up, by a test for example: it is of whatever drag there is.
       if (!managerOf(event)) return true;
+      if (!isOwn(event)) return false;
       const signal = signalOf(event);
       // dnd-kit has aborted the signal at an end, and keeps it until all have heard of it.
       // A hook that heard no start (`onDragEnd` wired alone) takes an end as it comes.
       const isEnding = !hasHeardStart || signal?.aborted === true;
-      if (isEnding && !over.has(operation) && !(signal && over.has(signal))) {
-        over.add(operation);
+      const isKnown = taken.has(operation) || over.has(operation);
+      if (isEnding && !isKnown && !(signal && over.has(signal))) {
+        taken.add(operation);
         return true;
       }
       try {

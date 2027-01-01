@@ -9,8 +9,14 @@ import './jsdom-polyfills'; // must be first
 import React, { useState } from 'react';
 import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DragDropProvider, useDragDropManager, useDragDropMonitor } from '@dnd-kit/react';
-import { beatsAxis } from '@waveform-playlist/core';
+import {
+  DragDropProvider,
+  useDragDropManager,
+  useDragDropMonitor,
+  useDraggable,
+} from '@dnd-kit/react';
+import { Feedback } from '@dnd-kit/dom';
+import { beatsAxis, createAnnotationStore } from '@waveform-playlist/core';
 import { ClipInteractionProvider } from '../components/ClipInteractionProvider';
 import { TrackReorderGrip } from '../components/TrackControlPieces';
 import { WaveformTrackControls } from '../components/TrackControlsColumn';
@@ -19,14 +25,17 @@ import { WaveformRoot } from '../components/WaveformRoot';
 import { ClipInteractionOptions } from '../contexts/ClipInteractionContext';
 import {
   useEditorControls,
+  usePlaybackControls,
   useSelectedClipId,
   useTimeline,
   useTrimPreviewOptional,
   useZoom,
 } from '../contexts/providerContexts';
+import { useAnnotationDragHandlers } from '../hooks/useAnnotationDragHandlers';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { renderWithArrangement } from './helpers/arrangementProvider';
 import { clip, RATE, track } from './helpers/engineHarness';
+import { evenTime } from './helpers/evenTime';
 import { reorderSources } from './helpers/reorderSources';
 
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
@@ -689,3 +698,173 @@ it.each(KINDS)(
     expect([...move.mock.calls, ...trim.mock.calls].map(([id]) => id)).toEqual(['a1']);
   }
 );
+
+describe("an app's provider that hands every event to both hooks", () => {
+  const EDGE = 'edge';
+  const Edge: React.FC = () => {
+    const { ref } = useDraggable({
+      id: EDGE,
+      data: { annotationId: 'a', edge: 'end' },
+      plugins: [Feedback.configure({ feedback: 'none' })],
+    });
+    return <div ref={ref} />;
+  };
+  const edgeSource = () => [...manager.registry.draggables].find(({ id }) => id === EDGE);
+  type Order = 'clips first' | 'annotations first';
+  type Case = [Order, string, Boundary | typeof EDGE | undefined, boolean];
+  const WHAT: [string, Boundary | typeof EDGE | undefined, boolean][] = [
+    ...KINDS.map(([name, boundary]) => [name, boundary, true] as [string, typeof boundary, true]),
+    ['an edge', EDGE, true],
+    ['an edge without a preview', EDGE, false],
+  ];
+  const CASES = (['clips first', 'annotations first'] as const).flatMap((order) =>
+    WHAT.map((what): Case => [order, ...what])
+  );
+
+  /** `late` has one call for each release, when the app keeps them. */
+  async function mountBoth(
+    order: Order,
+    hasPreview: boolean,
+    { isLate = false, isStrict = false, otherId = 'c' } = {}
+  ) {
+    const note = (id: string, start: number) => ({ id, start, end: start + 1, lines: [id] });
+    const store = createAnnotationStore([note('a', 1), note('b', 4)]);
+    // Another list of the app's: by default it does not hold the edge that is dragged.
+    const otherStore = createAnnotationStore([note(otherId, 1)]);
+    const late: (() => void)[] = [];
+    const Both: Wrapper = ({ children }) => {
+      const clips = useClipDragHandlers();
+      const { annotationPreview } = usePlaybackControls();
+      const options = {
+        preview: hasPreview ? annotationPreview : undefined,
+        axis: evenTime(useZoom().samplesPerPixel),
+        duration: Infinity,
+        linkEndpoints: true,
+      };
+      const others = useAnnotationDragHandlers({ ...options, store: otherStore });
+      const annotations = useAnnotationDragHandlers({ ...options, store });
+      const all = [clips, others, annotations];
+      if (order === 'annotations first') all.reverse();
+      const end = (event: EndEvent) => all.forEach(({ onDragEnd }) => onDragEnd(event));
+      return (
+        <ClipInteractionOptions enabled>
+          <DragDropProvider
+            onDragStart={(...args) => all.forEach(({ onDragStart }) => onDragStart(...args))}
+            onDragMove={(...args) => all.forEach(({ onDragMove }) => onDragMove(...args))}
+            onDragEnd={(event) => (isLate ? void late.push(() => end(event)) : end(event))}
+          >
+            <Edge />
+            {children}
+          </DragDropProvider>
+        </ClipInteractionOptions>
+      );
+    };
+    const view = await mount(
+      isStrict
+        ? (props) => (
+            <React.StrictMode>
+              <Both {...props} />
+            </React.StrictMode>
+          )
+        : Both
+    );
+    vi.mocked(console.warn).mockClear();
+    const { move, trim } = view.calls;
+    return Object.assign(view, {
+      late,
+      otherStore,
+      /** What was stored, and how often. */
+      stored: () => [
+        ...[...move.mock.calls, ...trim.mock.calls].map(([id]) => id),
+        ...(store.getAnnotations()[0].end > 2 ? [EDGE] : []),
+      ],
+    });
+  }
+  const hold = async (what: Case[2]) => {
+    if (what !== EDGE) return holdBy(clipSource, 'a1', what);
+    await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+    await lift(edgeSource);
+    await moveTo(40);
+  };
+  const release = () => act(async () => manager.actions.stop());
+  const named = (what: Case[2]) => (what === EDGE ? EDGE : 'a1');
+
+  it.each(CASES)('%s: %s is stored', async (order, _name, what, hasPreview) => {
+    const view = await mountBoth(order, hasPreview);
+    await hold(what);
+    await release();
+    expect(view.stored()).toEqual([named(what)]);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(CASES)('%s, in StrictMode: %s is stored', async (order, _name, what, hasPreview) => {
+    const view = await mountBoth(order, hasPreview, { isStrict: true });
+    await hold(what);
+    await release();
+    expect(view.stored()).toEqual([named(what)]);
+  });
+
+  it.each(CASES)('%s, later: %s is stored, once', async (order, _name, what, hasPreview) => {
+    const view = await mountBoth(order, hasPreview, { isLate: true });
+    await hold(what);
+    await release();
+    act(() => view.late[0]());
+    expect(view.stored()).toEqual([named(what)]);
+    expect(console.warn).not.toHaveBeenCalled();
+    await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+    act(() => view.late[0]());
+    expect(view.stored()).toEqual([named(what)]);
+  });
+
+  it.each(CASES)(
+    '%s: %s is held while one of the other kind is released',
+    async (order, _name, what, hasPreview) => {
+      const view = await mountBoth(order, hasPreview, { isLate: true });
+      await hold(what);
+      await release();
+      await hold(what === EDGE ? undefined : EDGE);
+      act(() => view.late[0]());
+      expect(view.stored()).toEqual([named(what)]);
+      await release();
+      act(() => view.late[1]());
+      expect(view.stored().sort()).toEqual(['a1', EDGE]);
+      expect(console.warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(CASES)(
+    '%s: %s is stored after one of the other kind was released',
+    async (order, _name, what, hasPreview) => {
+      const view = await mountBoth(order, hasPreview, { isLate: true });
+      await hold(what);
+      await release();
+      await hold(what === EDGE ? undefined : EDGE);
+      await release();
+      act(() => view.late[0]());
+      expect(view.stored()).toContain(named(what));
+      expect(console.warn).not.toHaveBeenCalled();
+    }
+  );
+
+  // Each hook takes the end for itself.
+  it('two lists that hold the same annotation: both store it', async () => {
+    const view = await mountBoth('clips first', false, { otherId: 'a' });
+    await hold(EDGE);
+    await release();
+    expect(view.stored()).toEqual([EDGE]);
+    expect(view.otherStore.getAnnotations()[0].end).toBeGreaterThan(2);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['clips first', 'annotations first'] as const)(
+    '%s: undo does nothing while an edge is held, and works after it',
+    async (order) => {
+      const view = await mountBoth(order, true);
+      await hold(EDGE);
+      act(() => editor.undo());
+      expect(view.arrangement.canUndo).toBe(true);
+      await release();
+      expectUndoWorks(view);
+    }
+  );
+});
