@@ -765,17 +765,13 @@ export class SpectrogramOrchestrator extends EventTarget {
     }
   }
 
-  protected yieldUntilIdle(): Promise<void> {
-    return new Promise((resolve) => {
-      const wake = () => {
-        // Also called when the page is idle after the wait has been ended.
-        if (this.wake === wake) this.wake = null;
-        resolve();
-      };
-      this.wake = wake;
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(wake);
-      else setTimeout(wake, 0);
+  protected async yieldUntilIdle(): Promise<void> {
+    await new Promise<void>((resolve) => {
+      this.wake = resolve;
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve());
+      else setTimeout(resolve, 0);
     });
+    this.wake = null;
   }
 }
 

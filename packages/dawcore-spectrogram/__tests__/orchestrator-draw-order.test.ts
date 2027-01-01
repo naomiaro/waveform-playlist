@@ -846,7 +846,7 @@ it('what is on screen is looked up once for each change, not for each draw (#103
 it('a scroll with nothing under way looks nothing up (#1031)', async () => {
   const idle: Array<() => void> = [];
   vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
-  const { orch, clips, answer } = setup({ a1: { left: 0, chunks: 2 } });
+  const { orch, answer } = setup({ a1: { left: 0, chunks: 2 } });
   let from = 0;
   const view: ViewportState = {
     ...showing(),
@@ -860,12 +860,11 @@ it('a scroll with nothing under way looks nothing up (#1031)', async () => {
   idle.shift()!();
   await settle();
   await answer();
-  const left = vi.fn(() => 0);
-  Object.defineProperty(clips.a1, 'left', { get: left });
+  const lookAround = vi.spyOn(orch as unknown as { lookAround(): unknown }, 'lookAround');
   from = 90;
   orch.setViewport(view);
   await settle();
-  expect(left).not.toHaveBeenCalled();
+  expect(lookAround).not.toHaveBeenCalled();
 });
 
 it.each(['visibleStartPx', 'visibleEndPx', 'bufferStartPx', 'bufferEndPx'] as const)(
