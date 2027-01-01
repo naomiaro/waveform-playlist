@@ -529,17 +529,6 @@ export class ClipPlayer implements SchedulerListener<ClipEvent> {
     }
   }
 
-  /**
-   * Before a track of this id is added: a removed one that still sounds would
-   * share its effects chain with it, and is silent from now on. One without
-   * effects sounds until the new one takes over.
-   */
-  silenceRemovedWithEffects(trackId: TrackId): void {
-    for (const [source, info] of this._activeSources) {
-      if (info.trackId === trackId && info.trackNode.hasEffects) this._silenceSource(source, info);
-    }
-  }
-
   private _silenceSource(source: AudioBufferSourceNode, info: ActiveSource): void {
     try {
       source.stop();

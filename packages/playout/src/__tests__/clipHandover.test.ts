@@ -479,47 +479,19 @@ it('edits in a loop leave no gain node on the track', () => {
 });
 
 describe('a track that is removed while it plays through an effects chain of the app', () => {
-  type Node = { outputs: Set<unknown>; disconnect(to?: unknown): void };
-  const removed = () => {
-    playing(3, clip(2, 6));
-    const chain = page.raw.createGain() as Node;
-    const connect = () => playout.connectTrackEffects('t', chain as never, chain as never);
-    connect();
+  it.each([
+    ['removed alone', false],
+    ['the chain disconnected before', true],
+  ])('%s: is silent at once, a clip on its way out included', (_, isDisconnected) => {
+    playing(3, clip(2, 6), clip(1, 7));
+    const chain = page.raw.createGain() as { outputs: Set<unknown> };
+    playout.connectTrackEffects('t', chain as never, chain as never);
     page.advance(0.4);
+    playout.replaceTrackClips('t', [clip(2, 6)], 0);
+    if (isDisconnected) playout.disconnectTrackEffects('t');
     playout.removeTrack('t');
-    const [source] = sources();
-    return { chain, connect, source };
-  };
-
-  it('is heard through it until the handover, and lets go of it then', () => {
-    const { chain, source } = removed();
-    const [input] = [...source.gain.outputs] as Node[];
-    expect([...input.outputs]).toEqual([chain]);
-    expect(chain.outputs.size).toBe(1);
-    expect(source.stop).toBeGreaterThan(page.raw.currentTime + 0.009);
-    page.advance(0.05);
-    source.onended();
+    const now = page.raw.currentTime;
+    expect(sources().map(({ stop }) => stop)).toEqual([now, now]);
     expect(chain.outputs.size).toBe(0);
-  });
-
-  it('and is added again: one of the two has the chain', () => {
-    const { chain, connect, source } = removed();
-    playout.addTrack({ clips: [clip(2, 6)], track });
-    connect();
-    expect(source.stop).toBe(page.raw.currentTime);
-    expect(chain.outputs.size).toBe(1);
-  });
-
-  it('and the app takes the chain apart at once: no warning', () => {
-    const { chain, source } = removed();
-    chain.disconnect();
-    chain.disconnect = (to) => {
-      if (to) throw new Error('not connected');
-    };
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    source.onended();
-    const warnings = warned.mock.calls;
-    warned.mockRestore();
-    expect(warnings).toEqual([]);
   });
 });

@@ -224,24 +224,6 @@ describe('EffectsChainController', () => {
     expect(b.instance.dispose).toHaveBeenCalledTimes(1);
     expect(chain.entries).toHaveLength(0);
   });
-
-  it('closed, it takes no effect any more and keeps those it has', () => {
-    const chain = new EffectsChainController(mockAudioContext());
-    const a = makeItem();
-    chain.add(a);
-
-    chain.close();
-
-    expect(() => chain.add(makeItem())).toThrow('chain is disposed');
-    expect(chain.entries).toHaveLength(1);
-    expect(a.instance.dispose).not.toHaveBeenCalled();
-  });
-
-  it('disposed, it takes no effect any more', () => {
-    const chain = new EffectsChainController(mockAudioContext());
-    chain.dispose();
-    expect(() => chain.add(makeItem())).toThrow('chain is disposed');
-  });
 });
 
 describe('serialize placeholders (audit wave 3)', () => {

@@ -573,6 +573,20 @@ describe('Transport: an edit of a track that plays', () => {
       expect(last.end).toBeCloseTo(last.start + 1, 6);
     });
 
+    it('and a pause before the others take over: silent, and its nodes go', () => {
+      const { transport, played, goTo } = playing(clip(2, 6));
+      goTo(NOW);
+      const disposed = vi.spyOn(TrackNode.prototype, 'dispose');
+      transport.removeTrack('track');
+      const early = disposed.mock.calls.length;
+      transport.pause();
+      const times = disposed.mock.calls.length;
+      disposed.mockRestore();
+      expect(early).toBe(0);
+      expect(times).toBe(1);
+      expect(played[0].end).toBeCloseTo(NOW, 9);
+    });
+
     it('in a count-in: nothing of the others is heard early', () => {
       const { transport, played, goTo } = playing(clip(2, 6));
       transport.stop();
@@ -619,56 +633,28 @@ describe('Transport: an edit of a track that plays', () => {
       expect([atOnce, later]).toEqual([1, 1]);
     });
 
-    describe('with effects', () => {
-      const setUpEffects = () => {
-        const all = playing(clip(2, 6));
-        const chain = all.context.createGain();
-        const node = chain as unknown as AudioNode;
-        const connect = () => all.transport.connectTrackEffects('track', node, node);
-        connect();
-        all.goTo(NOW);
-        return { ...all, chain, connect, faders: chain.outputs };
-      };
-
-      it('is heard through them to the end', () => {
-        const { transport, played, faders, goTo } = setUpEffects();
-        transport.removeTrack('track');
-        transport.addTrack(added(clip(15, 1)));
-        expect(faders.size).toBe(1);
-        expect(played[0].isConnected()).toBe(true);
-        faders.forEach((fader) => fader.outputs.clear());
-        // No other way out than through the chain.
-        expect(played[0].isConnected()).toBe(false);
-        goTo(0.45);
-        played[0].onended?.();
-        expect(faders.size).toBe(0);
+    it.each([
+      ['with effects', false],
+      ['with effects that were disconnected before', true],
+    ])('%s: is silent at once, a clip on its way out included', (_, isDisconnected) => {
+      const { transport, played, context, goTo, edit } = playing(clip(2, 6), clip(1, 7));
+      const chain = context.createGain();
+      const node = chain as unknown as AudioNode;
+      transport.connectTrackEffects('track', node, node);
+      goTo(NOW);
+      edit(clip(2, 6));
+      if (isDisconnected) transport.disconnectTrackEffects('track');
+      const wasHeard: boolean[] = [];
+      const dispose = vi.spyOn(TrackNode.prototype, 'dispose').mockImplementationOnce(() => {
+        wasHeard.push(...played.map((sound) => sound.end > NOW + 1e-9));
       });
-
-      it('and added again: they are not there twice', () => {
-        const { transport, played, connect, faders } = setUpEffects();
-        transport.removeTrack('track');
-        transport.addTrack(track(clip(2, 6)));
-        connect();
-        expect(faders.size).toBe(1);
-        expect(played[0].end).toBeCloseTo(NOW, 9);
-        expect(played[1].isConnected()).toBe(true);
-      });
-
-      it('and they are taken apart at once: silent, with no warning', () => {
-        const { transport, played, chain, goTo } = setUpEffects();
-        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        transport.removeTrack('track');
-        chain.outputs.clear();
-        chain.disconnect = () => {
-          throw new Error('not connected');
-        };
-        expect(played[0].isConnected()).toBe(false);
-        goTo(0.45);
-        played[0].onended?.();
-        const warnings = warned.mock.calls;
-        warned.mockRestore();
-        expect(warnings).toEqual([]);
-      });
+      transport.removeTrack('track');
+      const times = dispose.mock.calls.length;
+      dispose.mockRestore();
+      expect(times).toBe(1);
+      expect(wasHeard).toEqual([false, false]);
+      transport.addTrack(track(clip(2, 6)));
+      expect(played[2].isConnected()).toBe(true);
     });
 
     it.each<[string, (all: ReturnType<typeof move>) => void]>([

@@ -889,7 +889,7 @@ The changes since 0.0.42.
 
 ### Install `@waveform-playlist/core` 15.1
 
-`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, `clipHandoverTime`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
+`@dawcore/components` imports names that core 15.0 does not have (`usableWaveformData`, `warnClipsWithNothingToDraw`, `assumedSampleRate`, `createEdgeScroll`, and `trackDropIndex` and the other functions of a track reorder), so the editor does not load with core 15.0.
 
 **Find** the version in `package.json`: `"@waveform-playlist/core"`.
 
@@ -981,25 +981,17 @@ grep -rnE "regenerate-peaks|regeneratePeaks" src
 
 ### A track removed during a play is heard about 20 ms longer
 
-What sounds of it plays on to one time about 20 ms ahead, through its effects, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. Its effects, WAM and Faust plugins included, are disposed once it is silent, and the editor does not call `disconnectTrackEffects` for it during a play. A pause, a stop and a seek still silence it at once. A track with effects that is added again under its own id within those 20 ms is silent until the new one sounds.
+What sounds of it plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In 0.0.42 it stopped at once. A track that has effects, or had some, still does, and so does every track at a pause, a stop and a seek.
 
-**Find:** an effects chain of your own that is taken off before its track is removed, and tests that expect silence, or a disposed plugin, in the same step as the removal.
+The effects of a removed track are disposed after the track has left the adapter, and the editor does not call `disconnectTrackEffects` for it any more. An adapter of your own drops the chain with the track.
+
+**Find:** tests that expect silence in the same step as the removal, and an adapter of your own with `connectTrackEffects`.
 
 ```bash
-grep -rn --exclude-dir=node_modules "disconnectTrackEffects" .
+grep -rnE --exclude-dir=node_modules "removeTrack|(connect|disconnect)TrackEffects" .
 ```
 
-**Replace with:** the removal alone; take your own nodes apart after it. Before it, the track's last 20 ms are heard without the effects.
-
-```javascript
-// Before
-adapter.transport.disconnectTrackEffects(trackId);
-editor.removeTrack(trackId);
-
-// After
-editor.removeTrack(trackId);
-setTimeout(() => reverbNode.disconnect(), 100);
-```
+**Replace with:** nothing in a page with one of the two adapters.
 
 ### `<daw-time-format>` and `<daw-time-display>` read the format from `target.timeFormat`
 

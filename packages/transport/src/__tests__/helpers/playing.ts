@@ -20,9 +20,8 @@ export interface Played {
   onended?: () => void;
 }
 
-export interface MockNode {
+interface MockNode {
   outputs: Set<MockNode>;
-  disconnect?: (to?: MockNode) => void;
 }
 
 const leadsTo = (node: MockNode, end: MockNode, seen = new Set<MockNode>()): boolean => {

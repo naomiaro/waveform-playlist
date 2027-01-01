@@ -43,17 +43,17 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 
 **Packages:** `@waveform-playlist/playout`.
 
-With `useToneAdapter`, what sounds of a track that is removed plays on to one time about 20 ms ahead, through its effects, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. The cleanup function its `trackEffects` returned is called then, no longer in the same step as the removal. A pause, a stop and a seek still silence the track at once.
+With `useToneAdapter`, what sounds of a removed track plays on to one time about 20 ms ahead, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. A track for which `trackEffects` gives a function still does, and so does every track at a pause, a stop and a seek.
 
-An audio track that loses its last clip keeps its effects, so `trackEffects` is not called again when it gets a clip.
+An audio track that loses its last clip keeps its effects: `trackEffects` is not called again when it gets a clip.
 
-**Find:** a `trackEffects` function that returns a cleanup, and tests that expect the cleanup in the same step as the removal, or a second call for a track that was empty.
+**Find:** tests that expect silence in the same step as the removal, or a second call of `trackEffects` for a track that was empty.
 
 ```bash
-grep -rnw "trackEffects" src
+grep -rnwE "removeTrack|trackEffects" src
 ```
 
-**Replace with:** nothing in an app; in a test, wait for the cleanup.
+**Replace with:** nothing in an app.
 
 ## From v19 to v20
 

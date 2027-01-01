@@ -2,7 +2,7 @@ import type { FakeAudioNode } from './helpers/realTone';
 import './helpers/realTone';
 import { describe, expect, it, vi } from 'vitest';
 import { createToneAdapter, type ToneAdapter } from '../TonePlayoutAdapter';
-import { ToneTrack } from '../ToneTrack';
+import { ToneTrack, type TrackEffectsFunction } from '../ToneTrack';
 import { newPage } from './helpers/song';
 
 /** Real Tone.js at its own 120 bpm. */
@@ -250,44 +250,31 @@ describe('a track while the song plays', () => {
       }
     );
 
-    describe('with effects', () => {
-      const setUpEffects = async () => {
-        const heard: string[] = [];
-        const page = await newPage();
-        let made = 0;
-        const adapter = createToneAdapter({
-          trackEffects: (id) => (input, fader) => {
-            const name = id + ' ' + ++made;
-            heard.push(name);
-            input.connect(fader);
-            return () => void heard.splice(heard.indexOf(name), 1);
-          },
-        });
-        await adapter.init();
-        adapter.setTracks([from, emptied(to)]);
-        adapter.play(3);
-        page.advance(0.4);
-        return { page, adapter, sources: page.raw.sources, heard };
-      };
-
-      it('is heard through them to the end', async () => {
-        const { page, adapter, sources, heard } = await setUpEffects();
-        adapter.removeTrack!('from');
-        adapter.addTrack!(stays);
-        expect(heard).toEqual(['from 1', 'stays 2']);
-        page.advance(0.05);
-        sources[0].onended();
-        expect(heard).toEqual(['stays 2']);
+    it.each<[string, TrackEffectsFunction]>([
+      ['effects', (input, fader) => void input.connect(fader)],
+      ['an effects function that connects nothing yet', () => {}],
+    ])('with %s: is silent at once, before its cleanup runs', async (_, connect) => {
+      const page = await newPage();
+      const stops: number[][] = [];
+      const { sources } = page.raw;
+      const adapter = createToneAdapter({
+        trackEffects: (id) => (input, fader, isOffline) => {
+          connect(input, fader, isOffline);
+          return () => void (id === 'from' && stops.push(sources.map(({ stop }) => stop)));
+        },
       });
-
-      it('and added again: they are not there twice', async () => {
-        const { page, adapter, sources, heard } = await setUpEffects();
-        adapter.removeTrack!('from');
-        adapter.addTrack!(from);
-        expect(heard).toEqual(['from 2']);
-        expect(sources[0].stop).toBe(page.raw.currentTime);
-        expect(isHeard(sources[1].gain)).toBe(true);
-      });
+      await adapter.init();
+      adapter.setTracks([{ ...from, clips: [...from.clips, ...stays.clips] }, emptied(to)]);
+      adapter.play(3);
+      page.advance(0.4);
+      // One clip is on its way out.
+      adapter.updateTrack!('from', from);
+      adapter.removeTrack!('from');
+      const now = page.raw.currentTime;
+      expect(stops).toEqual([[now, now]]);
+      adapter.addTrack!(from);
+      expect(sources).toHaveLength(3);
+      expect(sources[2].stop).toBe(Infinity);
     });
 
     it.each<[string, (all: Awaited<ReturnType<typeof move>>) => void]>([

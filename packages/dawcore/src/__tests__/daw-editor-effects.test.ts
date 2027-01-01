@@ -272,14 +272,34 @@ describe('<daw-track> effects API', () => {
     expect(transport.connectTrackOutput).not.toHaveBeenCalled();
   });
 
-  it('removing the track disposes its chain and disconnects the transport hook', async () => {
+  it('removing the track disposes its chain, and asks nothing of a track that is gone', async () => {
     const track = await appendTrack();
     track.addEffect('native-gain');
+    const { connectTrackEffects, disconnectTrackEffects } = adapter.transport;
+    const [, input] = connectTrackEffects.mock.calls.slice(-1)[0];
+    input.disconnect.mockClear();
 
     track.remove();
     await flush();
 
-    expect(adapter.transport.disconnectTrackEffects).toHaveBeenCalledWith(track.trackId);
+    expect(input.disconnect).toHaveBeenCalled();
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it('removing a track that no arrangement holds any more disposes the chain made since', async () => {
+    const track = await appendTrack();
+    editor.arrangement.removeTrack(track.trackId);
+    await flush();
+    track.addEffect('native-gain');
+    expect(editor.trackEffects(track.trackId)).toHaveLength(1);
+    const [, input] = adapter.transport.connectTrackEffects.mock.calls.slice(-1)[0];
+    input.disconnect.mockClear();
+
+    track.remove();
+    await flush();
+
+    expect(editor.trackEffects(track.trackId)).toEqual([]);
+    expect(input.disconnect).toHaveBeenCalled();
   });
 
   it('disconnecting the editor disconnects the master chain', () => {

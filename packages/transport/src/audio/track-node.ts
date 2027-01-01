@@ -27,6 +27,7 @@ export class TrackNode {
   private _panStage: PanStage;
   private _muteNode: GainNode;
   private _effects: { input: AudioNode; output: AudioNode } | null = null;
+  private _hadEffects = false;
 
   constructor(id: TrackId, audioContext: AudioContext, panLaw: DecidedPanLaw = 'mono') {
     this.id = id;
@@ -87,6 +88,7 @@ export class TrackNode {
     this._inputNode.connect(effectsInput);
     effectsOutput.connect(this._volumeNode);
     this._effects = { input: effectsInput, output: effectsOutput };
+    this._hadEffects = true;
   }
 
   /** Remove the effects chain and restore `input → volume`. No-op without one. */
@@ -100,19 +102,18 @@ export class TrackNode {
     this._effects = null;
   }
 
-  /** @internal */
-  get hasEffects(): boolean {
-    return this._effects !== null;
+  /**
+   * Whether the track has an effects chain or had one.
+   * @internal
+   */
+  get hadEffects(): boolean {
+    return this._hadEffects;
   }
 
   dispose(): void {
     // The chain's return edge would otherwise keep feeding (and retaining)
     // this dead track's volume node.
-    try {
-      this._effects?.output.disconnect(this._volumeNode);
-    } catch {
-      // The chain's owner may take it apart as soon as the track is removed.
-    }
+    this._releaseEffectsReturn();
     this._effects = null;
     for (const node of [this._inputNode, this._volumeNode, this._muteNode]) {
       try {

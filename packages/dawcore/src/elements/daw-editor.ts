@@ -3718,7 +3718,7 @@ export class DawEditorElement
     // The listeners of this connection go, and its waits end: a track's
     // load wait resolves (the track is kept and loads after a reparent).
     this._connection.abort(abortError('<daw-editor> was disconnected'));
-    this._effectsManager?.disposeAll(this._engine !== null);
+    this._effectsManager?.disposeAll();
     this._effectsManager = null;
     this._clips.cancel();
     // Before the engine is disposed: every pointer interaction ends here. A
@@ -4323,8 +4323,7 @@ export class DawEditorElement
       this._announcer.forget(trackId, clipIds);
     }
     this._peaksFiles.forget(clipIds);
-    const effects = this._effectsManager;
-    const chain = effects?.takeTrackChain(trackId);
+    const disposeChain = this._effectsManager?.takeTrackChain(trackId);
     // Clean up per-clip data before removing the track
     if (clipIds.length > 0) {
       const nextPeaks = new Map(this._peaksData);
@@ -4351,10 +4350,15 @@ export class DawEditorElement
     const during = 'track "' + trackId + '" was removed';
     const played = this._arrangement;
     if (arrangementTrack) {
-      this._callPastAdapter(holder, during, () =>
-        holder.removeTrack(trackId, isPageTrack && !asEdit ? { undoable: false } : undefined)
-      );
-    } else if (detached) {
+      try {
+        this._callPastAdapter(holder, during, () =>
+          holder.removeTrack(trackId, isPageTrack && !asEdit ? { undoable: false } : undefined)
+        );
+      } finally {
+        disposeChain?.(holds(this._arrangement));
+      }
+    } else disposeChain?.(holds(this._arrangement));
+    if (!arrangementTrack && detached) {
       // Out of the undo and redo states only: the adapter does not hear of it.
       holder.removeTrack(trackId, { undoable: false });
       // What the editor keeps for the clips its record of the take names goes,
@@ -4373,7 +4377,6 @@ export class DawEditorElement
       // with its element (#848, #990).
       for (const id of unheld) this._releaseElementClipId(id);
     }
-    if (chain) effects?.disposeTakenChain(trackId, chain, holds(this._arrangement));
     // A waiting track's removal is reported by no delivery (nor one on a
     // detached editor, which follows nothing): the selection goes with it,
     // and the controls linked to it are told. An id `setTracks` dropped stays

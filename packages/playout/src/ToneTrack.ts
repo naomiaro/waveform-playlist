@@ -92,6 +92,7 @@ export class ToneTrack {
   private track: Track;
   private effectsCleanup?: () => void;
   private _hasClosureEffects: boolean;
+  private _hadEffects: boolean;
   private _effectsChain: { input: AudioNode; output: AudioNode } | null = null;
 
   constructor(options: ToneTrackOptions) {
@@ -121,6 +122,7 @@ export class ToneTrack {
     // Pre-fader insert (#660): inputGain → [effects] → Volume. The fader,
     // pan and mute all come after the effects.
     this._hasClosureEffects = Boolean(options.effects);
+    this._hadEffects = this._hasClosureEffects;
     if (options.effects) {
       const cleanup = options.effects(this.inputGain, this.volumeNode, false);
       if (cleanup) {
@@ -603,6 +605,7 @@ export class ToneTrack {
     this.inputGain.connect(input);
     output.connect(this._faderNativeInput);
     this._effectsChain = { input, output };
+    this._hadEffects = true;
   }
 
   /** Restore the direct inputGain → volume connection. Safe when nothing is connected. */
@@ -620,9 +623,13 @@ export class ToneTrack {
     this.inputGain.connect(this.volumeNode);
   }
 
-  /** @internal */
-  get hasEffects(): boolean {
-    return this._hasClosureEffects || this._effectsChain !== null;
+  /**
+   * Whether the track has effects of its own or had some: a `trackEffects`
+   * function, also one that connects an empty chain, or `connectEffects()`.
+   * @internal
+   */
+  get hadEffects(): boolean {
+    return this._hadEffects;
   }
 
   /** Targeted disconnect of the chain's return edge (output → volume); a
@@ -643,6 +650,9 @@ export class ToneTrack {
   }
 
   dispose(): void {
+    // First: the rest must not be heard without the effects.
+    this.stopAllSources();
+
     if (this.effectsCleanup) {
       try {
         this.effectsCleanup();
@@ -652,8 +662,6 @@ export class ToneTrack {
         );
       }
     }
-
-    this.stopAllSources();
 
     // Clear Transport schedule events and disconnect native fade gain nodes
     this.scheduledClips.forEach((scheduled, index) => {
@@ -679,12 +687,7 @@ export class ToneTrack {
 
     // Drop an external chain's return edge so it stops feeding (and
     // retaining) this track's dead volume node.
-    try {
-      this._effectsChain?.output.disconnect(this._faderNativeInput);
-    } catch {
-      // The chain's owner may take it apart as soon as the track is removed.
-    }
-    this._effectsChain = null;
+    this._releaseEffectsChain();
     try {
       this.inputGain.dispose();
     } catch (err) {
