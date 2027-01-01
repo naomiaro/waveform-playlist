@@ -1553,10 +1553,11 @@ interface UseIntegratedRecordingReturn {
 #### Example
 
 ```tsx
+import { useIsPlaying } from '@dawcore/react';
 import { useArrangement, useSelectedTrackId } from '@dawcore/react/web-audio';
 import { useToneAdapter } from '@dawcore/react/tone-adapter';
 import { useIntegratedRecording, useRecordingProgress } from '@dawcore/react/recording';
-import { SegmentedVUMeter } from '@dawcore/react/ui';
+import { SegmentedVUMeter, stopUnavailableClicks } from '@dawcore/react/ui';
 import type { RecordingProgressSource } from '@waveform-playlist/core';
 
 // Rendered inside <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter}>
@@ -1578,6 +1579,10 @@ function RecordingControls() {
     changeDevice,
     error,
   } = useIntegratedRecording(arrangement, selectedTrackId);
+
+  // A take starts at rest, once the playlist is ready
+  const { isPlaying, isStarting, canPlay } = useIsPlaying();
+  const isUnavailable = !isRecording && (isPlaying || isStarting || !canPlay);
 
   // Before a first grant the browser names no device: open the default one.
   if (!stream && !hasLabels) {
@@ -1604,7 +1609,11 @@ function RecordingControls() {
           </option>
         ))}
       </select>
-      <button onClick={isRecording ? stopRecording : () => startRecording()}>
+      <button
+        ref={stopUnavailableClicks}
+        aria-disabled={isUnavailable || undefined}
+        onClick={isRecording ? stopRecording : () => startRecording()}
+      >
         {isRecording ? 'Stop' : 'Record'}
       </button>
       {isRecording && <ElapsedTime progress={progress} />}
