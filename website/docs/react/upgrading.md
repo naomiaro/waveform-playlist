@@ -39,6 +39,22 @@ grep -rnE "<WebAudioProvider|audioBuffer" src
 <WebAudioProvider arrangement={arrangement} createAdapter={createAdapter} sampleRate={48000}>
 ```
 
+## A track removed during a play is heard about 20 ms longer
+
+**Packages:** `@waveform-playlist/playout`.
+
+With `useToneAdapter`, what sounds of a track that is removed plays on to one time about 20 ms ahead, through its effects, so that a track that takes its place follows without a gap. In v20.0 it stopped at once. The cleanup function its `trackEffects` returned is called then, no longer in the same step as the removal. A pause, a stop and a seek still silence the track at once.
+
+An audio track that loses its last clip keeps its effects, so `trackEffects` is not called again when it gets a clip.
+
+**Find:** a `trackEffects` function that returns a cleanup, and tests that expect the cleanup in the same step as the removal, or a second call for a track that was empty.
+
+```bash
+grep -rnw "trackEffects" src
+```
+
+**Replace with:** nothing in an app; in a test, wait for the cleanup.
+
 ## From v19 to v20
 
 The breaking changes since v19.0.0, and the changes a page or a test can observe. v20 moves the five React packages into one, `@dawcore/react`. No component, hook, prop or type was renamed and the move changes nothing they do: what changes is the package an app installs, the module each name is imported from, and the things listed after the rename. The last entry is a fix to takes that is in the same release.

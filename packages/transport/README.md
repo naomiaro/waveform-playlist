@@ -177,7 +177,8 @@ transport.connectTrackEffects('vocals', highpass, compressor);
 // A single-node effect is its own input and output:
 // transport.connectTrackEffects('vocals', reverb, reverb);
 
-// Remove effects — restores the track's direct routing
+// Remove effects — restores the track's direct routing. Not before removeTrack()
+// during a play: the track's last 20 ms would be heard without them
 transport.disconnectTrackEffects('vocals');
 
 // Master bus effects — inserted between master gain and destination
@@ -263,7 +264,7 @@ new Transport(audioContext: AudioContext, options?: TransportOptions)
 
 - `setTracks(tracks)` — Set all tracks (rebuilds audio graph)
 - `addTrack(track)` — Add a single track
-- `removeTrack(trackId)` — Remove a track
+- `removeTrack(trackId)` — Remove a track. During a play it is heard for about 20 ms more, so that another track can take over without a gap; take an effects chain of your own apart after this call, not before it
 - `updateTrack(trackId, track)` — Update a track's clips
 
 **Track Controls:**
