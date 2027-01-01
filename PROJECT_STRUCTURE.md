@@ -764,6 +764,9 @@ audiowaveform -i audio.mp3 -o peaks-stereo.dat -z 256 --split-channels
   ```
   src/spectrogram/
   ├── SpectrogramProvider.tsx  # Provider (fills SpectrogramIntegrationContext, owns the worker pool)
+  ├── spectrogramPainter.ts    # Draws the registered canvases that are not drawn yet, one FFT at a time
+  ├── paintPlan.ts             # What each waiting canvas is drawn from: audio, part, look, place
+  ├── drawOrder.ts             # Which chunks are next: on screen, overscan, rest, over all clips
   ├── spectrogram-helpers.ts   # Pure helpers: chunk tiers, sample ranges, config keys, registered ranges
   ├── audioRegistration.ts     # Which audio the pool holds: one key per AudioBuffer, spectrogram tracks only
   ├── canvasRegistry.ts        # Each view's canvases of a clip, by channel

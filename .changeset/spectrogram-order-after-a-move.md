@@ -5,7 +5,7 @@
 
 `<daw-editor>` draws the parts of spectrograms on screen first, those of every track before anything off screen, also after a clip has moved. Before, the tracks were drawn one after the other with their parts off screen, and the order was that of a clip's place when it was first drawn, so a part brought on screen by a move waited until all that was off screen had been drawn. What lies up to one and a half screens beside the view is drawn after it, no longer together with it, as in the React editor.
 
-A scroll keeps what is drawn. Before, each 100 px of a scroll stopped the computation under way and drew everything again, so with a fine hop size most of the screen stayed blank until the scroll ended. Now a computation is stopped only when it holds up the screen.
+A scroll keeps what is drawn. Before, each 100 px of a scroll stopped the computation under way and drew everything again, so with a fine hop size most of the screen stayed blank until the scroll ended. Now a computation is stopped only when it holds up the screen. A clip that is added on screen stops one too, and no longer waits for an idle page.
 
 `daw-spectrogram-ready` comes for a track as soon as its part on screen is drawn and the browser has the pixels. Before, it could come while clips of the track on screen were still blank, after a zoom or when the spectrogram was switched on. With nothing of the track on screen it waits for the part beside the view, as before. A scroll of less than 100 px brings no event.
 
