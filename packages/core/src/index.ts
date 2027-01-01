@@ -35,6 +35,7 @@ export {
   applyFadeOut,
 } from './fades';
 export * from './clipFades';
+export * from './clipHandover';
 export * from './fadeCurvePaths';
 export * from './fadeTypes';
 export * from './keyboard';

@@ -22,6 +22,7 @@
   },
   "changesets": [
     "assumed-sample-rate",
+    "clip-handover-while-playing",
     "clip-without-source-warning",
     "prerelease-peer-ranges",
     "regenerate-peaks-waits-for-the-rate",

@@ -102,7 +102,7 @@ describe('each clip is started once', () => {
       const now = page.raw.currentTime;
       track.replaceClips([clip(0, at), clip(at, 30 - at, at)]);
       page.advance(1);
-      const after = heard().filter((source) => source.stop > now);
+      const after = heard().filter((source) => source.stop > now && source.startedAt >= now);
       const right = after.filter(({ offset }) => offset >= at - 1e-9);
       const left = after.filter(({ offset }) => offset < at - 1e-9);
       expect(right).toHaveLength(1);

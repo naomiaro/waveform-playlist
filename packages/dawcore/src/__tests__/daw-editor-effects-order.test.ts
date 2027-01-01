@@ -328,3 +328,63 @@ describe('the effects chains are connected again', () => {
     expect(connectTrackEffects).not.toHaveBeenCalled();
   });
 });
+
+describe('a track with effects that is removed', () => {
+  async function connectedEditor() {
+    const arrangement = createArrangement({ tracks: [withClip('a'), withClip('b')] });
+    const made = await editorOf(arrangement);
+    // What goes in no longer comes out once the chain is taken apart.
+    const input = made.connectTrackEffects.mock.calls.slice(-1)[0][1] as { disconnect: Mock };
+    input.disconnect.mockClear();
+    const { disconnectTrackEffects } = (made.adapter as Editor).transport;
+    return { ...made, arrangement, input, disconnectTrackEffects };
+  }
+
+  it('leaves the adapter before they are taken apart, or it is heard without them', async () => {
+    const { editor, adapter, input, disconnectTrackEffects } = await connectedEditor();
+    editor.removeTrack('a');
+    const [removed] = adapter.removeTrack.mock.invocationCallOrder;
+    expect(removed).toBeLessThan(input.disconnect.mock.invocationCallOrder[0]);
+    expect(editor.trackEffects('a')).toEqual([]);
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+  });
+
+  it('takes them apart also when the removal throws', async () => {
+    const { editor, arrangement, input, disconnectTrackEffects } = await connectedEditor();
+    vi.spyOn(arrangement, 'removeTrack').mockImplementation(() => {
+      throw new Error('refused');
+    });
+    expect(() => editor.removeTrack('a')).toThrow('refused');
+    expect(editor.trackEffects('a')).toEqual([]);
+    expect(disconnectTrackEffects).toHaveBeenCalledWith('a');
+    expect(input.disconnect).toHaveBeenCalled();
+  });
+
+  it('and brought back by a listener of the removal: it plays without them', async () => {
+    const { editor, arrangement, connected, input, disconnectTrackEffects } =
+      await connectedEditor();
+    const stop = arrangement.subscribe(() => {
+      stop();
+      arrangement.undo();
+    });
+    editor.removeTrack('a');
+    expect(arrangement.getTracks()).toHaveLength(2);
+    expect(connected()).toEqual([]);
+    expect(disconnectTrackEffects).toHaveBeenCalledWith('a');
+    expect(input.disconnect).toHaveBeenCalled();
+  });
+
+  it('and brought back by a listener that gives it others: it keeps those', async () => {
+    const { editor, arrangement, connected, input, disconnectTrackEffects } =
+      await connectedEditor();
+    const stop = arrangement.subscribe(() => {
+      stop();
+      arrangement.undo();
+      editor.addTrackEffect('a', 'native-gain');
+    });
+    editor.removeTrack('a');
+    expect(connected()).toEqual(['a']);
+    expect(disconnectTrackEffects).not.toHaveBeenCalled();
+    expect(input.disconnect).toHaveBeenCalled();
+  });
+});

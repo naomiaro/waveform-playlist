@@ -39,8 +39,8 @@ export interface ToneAdapterOptions extends LatencyOptions {
    * with the track's id each time the adapter builds that track's audio graph:
    * `setTracks`, `addTrack`, a SoundFont swap, and an `updateTrack` that
    * builds rather than edits in place (a MIDI track, or an audio track that
-   * had no clips before). An `updateTrack` that only changes the clips of an
-   * existing audio track keeps its graph and does not ask.
+   * gets its first clip). An `updateTrack` that only changes the clips of an
+   * audio track, also by taking the last one, keeps its graph and does not ask.
    */
   trackEffects?: (trackId: TrackId) => TrackEffectsFunction | undefined;
   /** When provided, MIDI clips use SoundFont sample playback instead of PolySynth */
@@ -156,7 +156,36 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
     return track.clips.filter((c): c is AudioClip => Boolean(c.audioBuffer) && !isMidiClip(c));
   }
 
-  function addAudioTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
+  /** The clips as a playout track holds them: their starts counted from that of the first. */
+  function clipInfosOf(audioClips: readonly AudioClip[], startTime: number): ClipInfo[] {
+    return audioClips.map((clip) => ({
+      buffer: clip.audioBuffer!,
+      startTime: clip.start - startTime,
+      duration: clip.duration,
+      offset: clip.offset,
+      fadeIn: clip.fadeIn,
+      fadeOut: clip.fadeOut,
+      gain: clip.gain,
+    }));
+  }
+
+  /**
+   * Gives an audio track that has a playout track the clips it has now, which
+   * keeps its audio graph (no glitch), also when the last clip goes: that one
+   * sounds until the track it was moved to takes over. False: there is none.
+   */
+  function replaceAudioClips(p: TonePlayout, track: PlayoutTrack): boolean {
+    const audioClips = playableAudioClips(track);
+    if (audioClips.length === 0) return p.replaceTrackClips(track.id, []);
+    const startTime = Math.min(...audioClips.map((clip) => clip.start));
+    const clipInfos = clipInfosOf(audioClips, startTime);
+    // The track's own pan law (#684), exactly as on the native transport
+    // and in the export; its clips do not change it.
+    return p.replaceTrackClips(track.id, clipInfos, startTime, trackPanLaw(track));
+  }
+
+  /** `clipsLater`: the track is built with none of its clips. */
+  function addAudioTrackToPlayout(p: TonePlayout, track: PlayoutTrack, clipsLater: boolean): void {
     const audioClips = playableAudioClips(track);
     if (audioClips.length === 0) return;
 
@@ -176,18 +205,8 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
       endTime,
     };
 
-    const clipInfos: ClipInfo[] = audioClips.map((clip) => ({
-      buffer: clip.audioBuffer!,
-      startTime: clip.start - startTime,
-      duration: clip.duration,
-      offset: clip.offset,
-      fadeIn: clip.fadeIn,
-      fadeOut: clip.fadeOut,
-      gain: clip.gain,
-    }));
-
     p.addTrack({
-      clips: clipInfos,
+      clips: clipsLater ? [] : clipInfosOf(audioClips, startTime),
       track: trackObj,
       effects: options?.trackEffects?.(track.id),
       panLaw: trackPanLaw(track),
@@ -225,18 +244,29 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
   }
 
   // Add a single PlayoutTrack to the playout (shared by buildPlayout and addTrack)
-  function addTrackToPlayout(p: TonePlayout, track: PlayoutTrack): void {
+  function addTrackToPlayout(p: TonePlayout, track: PlayoutTrack, clipsLater = false): void {
     try {
       if (trackKind(track) === 'midi') {
         addMidiTrackToPlayout(p, track);
       } else {
-        addAudioTrackToPlayout(p, track);
+        addAudioTrackToPlayout(p, track, clipsLater);
       }
     } finally {
       // Nothing to play, or it could not be built: its solo counts all the
       // same, as on the native transport.
       if (track.soloed && !p.getTrack(track.id)) p.setSolo(track.id, true);
     }
+  }
+
+  // Adds one track, to a song that may be playing: its clips join the play once
+  // the track is there and its solo counts. A MIDI track has no handover; its
+  // notes are started from the position.
+  function addTrackToSong(p: TonePlayout, track: PlayoutTrack): void {
+    addTrackToPlayout(p, track, _isPlaying);
+    p.applyInitialSoloState();
+    if (!_isPlaying) return;
+    if (trackKind(track) === 'midi') p.resumeTrackMidPlayback(track.id);
+    else replaceAudioClips(p, track);
   }
 
   // Recreates TonePlayout after dispose. The initial playout is created eagerly
@@ -337,6 +367,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         buildPlayout(tracks);
         return;
       }
+      playout.silenceRemovedTracks();
       // Incremental: diff by track ID — only remove/add what changed
       const newTrackIds = new Set(tracks.map((t) => t.id));
       const oldTrackIds = new Set(playout.heldTrackIds());
@@ -368,44 +399,17 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
 
       if (!playout) return;
 
-      // Audio track: try a clip-level update, which keeps the track's audio
-      // graph (no glitch). A MIDI track is always rebuilt.
-      const audioClips = trackKind(track) === 'midi' ? [] : playableAudioClips(track);
-      if (audioClips.length > 0) {
-        const startTime = Math.min(...audioClips.map((clip) => clip.start));
-        const clipInfos: ClipInfo[] = audioClips.map((clip) => ({
-          buffer: clip.audioBuffer!,
-          startTime: clip.start - startTime,
-          duration: clip.duration,
-          offset: clip.offset,
-          fadeIn: clip.fadeIn,
-          fadeOut: clip.fadeOut,
-          gain: clip.gain,
-        }));
-
-        // The track's own pan law (#684), exactly as on the native transport
-        // and in the export; its clips do not change it.
-        const audioUpdated = playout.replaceTrackClips(
-          trackId,
-          clipInfos,
-          startTime,
-          trackPanLaw(track)
-        );
-        if (audioUpdated) {
-          playout.applyInitialSoloState();
-          return;
-        }
+      // A MIDI track is always rebuilt.
+      if (trackKind(track) !== 'midi' && replaceAudioClips(playout, track)) {
+        playout.applyInitialSoloState();
+        return;
       }
 
       // Full remove and re-add: a MIDI track, or an audio track with no
       // playout track yet (an empty placeholder getting its first clip).
       playout.takeOutTrack(trackId);
       _midiTrackBuild.delete(trackId);
-      addTrackToPlayout(playout, track);
-      playout.applyInitialSoloState();
-      if (_isPlaying) {
-        playout.resumeTrackMidPlayback(trackId);
-      }
+      addTrackToSong(playout, track);
     },
 
     addTrack(track: PlayoutTrack): void {
@@ -418,8 +422,7 @@ export function createToneAdapter(options?: ToneAdapterOptions): ToneAdapter {
         );
         return;
       }
-      addTrackToPlayout(playout, track);
-      playout.applyInitialSoloState();
+      addTrackToSong(playout, track);
     },
 
     removeTrack(trackId: TrackId): void {
