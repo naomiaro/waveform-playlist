@@ -21,11 +21,14 @@
     "website": "0.0.0"
   },
   "changesets": [
+    "ask-to-play",
     "assumed-sample-rate",
     "clip-drag-lets-go",
     "clip-handover-while-playing",
     "clip-without-source-warning",
+    "muted-player-with-context",
     "prerelease-peer-ranges",
+    "refused-start-with-context",
     "regenerate-peaks-waits-for-the-rate",
     "spectrogram-lazy-worker-audio",
     "spectrogram-worker-early-supersede",
