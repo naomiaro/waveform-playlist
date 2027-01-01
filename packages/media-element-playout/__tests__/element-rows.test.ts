@@ -87,17 +87,21 @@ function setup(first: Source, isUnlocked: boolean) {
   };
   let isOfQuestion = false;
   /** The events of questions that are on their way, each with the load it was sent after. */
-  let asked: { load: number; isHeard: boolean }[] = [];
+  let asked: { name: string; load: number; isHeard: boolean }[] = [];
   /** The next `emptied` is taken for that of a load of the playout's own. */
   const loads = { isOwn: false };
+  /** The page pauses the next play as it hears of it, before the playout does. */
+  const page = { isPausing: false };
   const inOrder = element._inOrder.bind(element);
   element._inOrder = (name, before, delay) => {
-    const event = isAsking ? { load: element._tasks, isHeard: false } : null;
+    const isPaused = name === 'play' && page.isPausing;
+    const event = isAsking ? { name, load: element._tasks, isHeard: false } : null;
     if (event) asked = [...asked, event];
     inOrder(
       name,
       () => {
         before?.();
+        if (isPaused) element.pause();
         isOfQuestion = event !== null && !event.isHeard;
         asked = asked.filter((other) => other !== event);
       },
@@ -109,6 +113,9 @@ function setup(first: Source, isUnlocked: boolean) {
     element.addEventListener(name, () => {
       if (!isOfQuestion) heard.sent.push(name);
       isOfQuestion = false;
+      if (name === 'pause') forgive();
+      if (halfUsed) asked = asked.filter((event) => event !== halfUsed);
+      halfUsed = undefined;
     });
   }
   // What hiding a question costs. The first `play` and `pause` to come stand for
@@ -123,6 +130,8 @@ function setup(first: Source, isUnlocked: boolean) {
     const used = removed.slice(0, untold);
     asked = asked.filter((event) => !used.includes(event));
   };
+  /** The `pause` of a question whose `play` stood for one that the page has paused already. */
+  let halfUsed: (typeof asked)[number] | undefined;
   /** The playout expects no event any more that a load has removed. */
   const forget = () => {
     forgive();
@@ -137,7 +146,14 @@ function setup(first: Source, isUnlocked: boolean) {
     }
     loads.isOwn = false;
   });
-  element.addEventListener('loadstart', forget);
+  element.addEventListener('loadstart', () => {
+    const { length } = heard.sent;
+    forgive();
+    const next = asked.find(isRemoved);
+    // The page's `pause` is still to come, and stays untold with its `play`.
+    if (heard.sent.length < length && element.paused && next?.name === 'pause') halfUsed = next;
+    asked = asked.filter((event) => event === halfUsed || !isRemoved(event));
+  });
   playout.setOnPlaybackComplete(() => void heard.complete++);
   playout.on('play', () => heard.starts.push(playout.getCurrentTime()));
   const answer = (isRefused: boolean) => {
@@ -147,7 +163,7 @@ function setup(first: Source, isUnlocked: boolean) {
       else wait.resolve();
     }
   };
-  return { playout, element, context, heard, answer, loads, forget, forgive };
+  return { playout, element, context, heard, answer, loads, page, forget, forgive };
 }
 
 type Mode = 'rest' | 'wait' | 'run';
@@ -163,6 +179,8 @@ function createModel() {
     isRounded: false,
     /** How far the clock can be off: each pause can settle it back. */
     slack: 0.3,
+    /** How far the element can be past `at`: a play that the page paused late has run that long. */
+    ahead: 0,
     end: null as number | null,
     rate: 1,
     isSuspended: false,
@@ -196,6 +214,7 @@ function createModel() {
   };
   const move = (to: number) => {
     m.at = to;
+    m.ahead = 0;
     m.isKnown = true;
     m.isRounded = false;
   };
@@ -298,6 +317,19 @@ const STEPS: Record<string, Step> = {
       if (o.m.at >= LENGTH) o.move(0);
     },
   },
+  /** The pause comes with the `play` event, so after a `loadstart` of the same task is on its way. */
+  outsidePlayPausedLater: {
+    skip: isRunning,
+    real: (r) => {
+      r.page.isPausing = true;
+      r.element.play().catch(() => {});
+      r.page.isPausing = false;
+    },
+    model: (o) => {
+      STEPS.outsidePlayPause.model(o, 0, 0);
+      o.m.ahead += SETTLE * o.m.rate;
+    },
+  },
   outsidePause: {
     skip: isSilent,
     real: (r) => r.element.pause(),
@@ -391,6 +423,7 @@ const TOGETHER = [
   ['suspend', 'source', 'play', 'outsideLoad', 'outsidePlay'],
   ['suspend', 'source', 'play', 'answer', 'outsideLoad', 'outsidePlay'],
   ['suspend', 'source', 'play', 'outsideSource', 'outsidePlayPause'],
+  ['suspend', 'source', 'play', 'outsideSource', 'outsidePlayPausedLater'],
   ['suspend', 'outsidePlay', 'playRefused'],
   ['rate', 'outsideSource', 'outsideLoad'],
   ['outsideRate', 'outsideLoad', 'outsideLoad', 'playBounded'],
@@ -414,6 +447,8 @@ const BEFORE_SOURCE = [
   'stop',
   'seek',
   'outsidePlay',
+  'outsidePlayPause',
+  'outsidePlayPausedLater',
   'outsidePause',
   'outsideSource',
   'answer',
@@ -457,7 +492,7 @@ async function run(seed: number) {
     m.isKnown = false;
     if (m.isStalled) return;
     m.at += seconds * m.rate;
-    if (m.end === null || m.at + 0.01 * m.rate < m.end) return;
+    if (m.end === null || m.at + 0.01 * m.rate + m.ahead < m.end) return;
     // An element that was played on after its clock had settled back is behind.
     const latest = m.end + 0.01 * m.rate + FakeAudio.settling;
     if (heard.complete > m.complete || m.at >= latest) {
@@ -485,10 +520,13 @@ async function run(seed: number) {
     const now = playout.getCurrentTime();
     if (m.isKnown && m.isRounded) expect(Math.abs(now - m.at), where).toBeLessThan(1e-6);
     else if (m.isKnown) expect(now, where).toBe(m.at);
-    else expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(m.slack);
+    else
+      expect(Math.abs(now - m.at), `${where}: at ${now}, not ${m.at}`).toBeLessThan(
+        m.slack + m.ahead
+      );
     m.at = now;
     // A silent element is not read again: what it has settled back shows at the next play.
-    if (m.mode === 'run') m.slack = 0.3;
+    if (m.mode === 'run') Object.assign(m, { slack: 0.3, ahead: 0 });
     m.isKnown = m.mode !== 'run';
     m.isRounded = false;
   };

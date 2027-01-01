@@ -8,7 +8,8 @@ function hasFoundSource({ networkState }: HTMLMediaElement): boolean {
 
 /** Whether the browser lets a new audio element of this page play now. Nobody hears its events. */
 function isNewElementAllowed(page: Document): boolean {
-  const element = page.createElement('audio');
+  // By its namespace: `createElement` of an SVG or XML page makes no audio element.
+  const element = page.createElementNS('http://www.w3.org/1999/xhtml', 'audio') as HTMLAudioElement;
   element.play().catch(() => {});
   // A `play()` that is refused leaves it paused.
   const isAllowed = !element.paused;
@@ -36,8 +37,8 @@ function isNewElementAllowed(page: Document): boolean {
 export class StartQuestion {
   /** The pairs still to come, the first first. An early one comes before the next `loadstart`. */
   private _pairs: readonly { readonly isEarly: boolean }[] = [];
-  /** The `play` of the first has come. */
-  private _isBegun = false;
+  /** The `play` of the first has come, and the element was playing then or not. */
+  private _begun: { readonly isPlaying: boolean } | null = null;
   /** The `emptied` of a load of the track's own is on its way. */
   private _isEmptiedDue = false;
 
@@ -79,16 +80,16 @@ export class StartQuestion {
   takes(event: 'play' | 'pause'): boolean {
     // A second `play` with no `pause` between: a load of an element with no
     // source has removed that `pause`, which it says with no event (WebKit).
-    if (this._isBegun && event === 'play') this._endFirst();
-    if (this._pairs.length === 0 || this._isBegun !== (event === 'pause')) return false;
+    if (this._begun && event === 'play') this._endFirst();
+    if (this._pairs.length === 0 || (this._begun !== null) !== (event === 'pause')) return false;
     if (event === 'pause') this._endFirst();
-    else this._isBegun = true;
+    else this._begun = { isPlaying: !this._element.paused };
     return true;
   }
 
   private _endFirst(): void {
     this._pairs = this._pairs.slice(1);
-    this._isBegun = false;
+    this._begun = null;
   }
 
   /** The track has loaded another source, in this task. */
@@ -106,18 +107,19 @@ export class StartQuestion {
 
   /**
    * The element's `loadstart`: an early pair that has not come by now never does.
-   * Returns whether it took the `play` of an element that plays: the two of a
-   * question come together, so that one was not its own.
+   * Returns whether it took the `play` of an element that has played since: that
+   * one was real, for a question leaves its element paused. Any other begun pair
+   * keeps its place: its `pause` can still come, or the next `play` ends it.
    */
   handleLoadStart(): boolean {
-    const isEarlyBegun = this._isBegun && this._pairs[0].isEarly;
-    if (isEarlyBegun) this._isBegun = false;
-    this._pairs = this._pairs.filter(({ isEarly }) => !isEarly);
-    return isEarlyBegun && !this._element.paused;
+    const isReal = this._begun !== null && this._begun.isPlaying && !this._element.paused;
+    if (isReal) this._endFirst();
+    this._pairs = this._pairs.filter(({ isEarly }, i) => !isEarly || (i === 0 && this._begun));
+    return isReal;
   }
 
   private _forget(): void {
     this._pairs = [];
-    this._isBegun = false;
+    this._begun = null;
   }
 }

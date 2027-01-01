@@ -17,7 +17,10 @@ export class FakeAudio extends EventTarget {
   static seekingDelay = 0;
   /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
   static isRunning = false;
-  /** After a pause the clock settles this much back, never past where it ran from, with no event (WebKit: up to 0.2 s). */
+  /**
+   * After a pause the clock settles this much back, with no event (WebKit: up to
+   * 0.2 s). Not past where it ran from: there WebKit was off by a few ms at most.
+   */
   static settling = 0;
   /** A load answers the plays of audio that had loaded only after its `emptied` (WebKit). */
   static isAnsweringLate = false;
@@ -61,7 +64,7 @@ export class FakeAudio extends EventTarget {
   _muted = false;
   preload = '';
   /** The page it belongs to, which makes others. */
-  ownerDocument = { createElement: () => new FakeAudio() };
+  ownerDocument = { createElementNS: () => new FakeAudio() };
   /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error = null;
   /** A click has played it before, so it may play without one (WebKit). */
@@ -314,7 +317,7 @@ export class FakeAudio extends EventTarget {
     const at = this._time;
     if (FakeAudio.settling > 0) {
       setTimeout(() => {
-        // Never to before the place it ran from (run in Chromium, Firefox and WebKit).
+        // Not past where it ran from (see `settling`).
         const from = Math.min(at, this._from);
         if (this.paused && this._time === at) this._time = Math.max(from, at - FakeAudio.settling);
       }, 20);

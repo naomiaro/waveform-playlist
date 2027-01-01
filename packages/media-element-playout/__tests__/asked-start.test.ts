@@ -479,6 +479,44 @@ describe('the events of the question are kept, and only those', () => {
       expect(await events()).toEqual(['pause:false']);
     });
 
+    it('of the page with a play, which the page pauses as it hears of it', async () => {
+      const { playout, element, events } = setup({ isUnlocked: true });
+      element.addEventListener('play', () => element.pause(), { once: true });
+      playout.setSource({ source: 'b.mp3' });
+      playout.play();
+      element.src = 'page.mp3';
+      element.play().catch(() => {});
+      // Both stay untold, never one of the two.
+      expect(await events()).toEqual([]);
+      expect([playout.isPlaying, element.paused]).toEqual([false, true]);
+      element.play().catch(() => {});
+      element.pause();
+      expect(await events()).toEqual(['play:false', 'pause:false']);
+    });
+
+    it.each([
+      // The playout hears of the play once it is paused, or of the load while it plays.
+      { name: 'play', isFirst: true },
+      { name: 'emptied', isFirst: false },
+    ])(
+      'of the page with a play that it pauses itself at the $name: nothing starts once the context runs',
+      async ({ name, isFirst }) => {
+        const element = new FakeAudio('page.mp3');
+        const listen = () => element.addEventListener(name, () => element.pause(), { once: true });
+        if (isFirst) listen();
+        const { playout, answer } = setup({ element });
+        if (!isFirst) listen();
+        playout.play();
+        await vi.advanceTimersByTimeAsync(20);
+        element.src = 'other.mp3';
+        element.play().catch(() => {});
+        await vi.advanceTimersByTimeAsync(20);
+        await answer();
+        await vi.advanceTimersByTimeAsync(20);
+        expect([playout.isPlaying, element.paused]).toEqual([false, true]);
+      }
+    );
+
     it('while audio that has not loaded is asked for', async () => {
       const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
       element.load();

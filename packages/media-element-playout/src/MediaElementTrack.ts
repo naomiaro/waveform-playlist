@@ -20,6 +20,11 @@ export function onTrackStart(track: MediaElementTrack, listener: () => void): vo
   startListeners.set(track, listener);
 }
 
+/** Package-internal: no start waits for the AudioContext any more. The element is left as it is. */
+export function dropWaitingStart(track: MediaElementTrack): void {
+  track['_nextGeneration']();
+}
+
 /**
  * Extended HTMLAudioElement with vendor-prefixed preservesPitch properties.
  * `preservesPitch` is standard; the `moz` and `webkit` prefixes are for older browsers.

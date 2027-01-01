@@ -169,8 +169,10 @@ and say nothing.) The player asks the browser first, with a silent `play()` and
   also on the player's own (`track.element`): `volumechange` when it is muted or at
   volume 0, and in WebKit a `play` and a `pause` before the real `play`. Use the
   player's `on('play')` and `on('pause')`, which leave them out.
-- **Start a muted player in a click, and resume a new `AudioContext` in one.** WebKit
-  refuses a new muted player without a click, and it sometimes lets the audio element
+- **Start a muted player in a click too, in every browser,** when its context has to be
+  resumed: the player asks with the sound on. (Without an `audioContext` Firefox and
+  WebKit play muted audio with no click, and Chromium does not.)
+- **Resume a new `AudioContext` in a click.** WebKit sometimes lets the audio element
   play but not the context, so `isPlaying` stays `true` with nothing heard: with a new
   context and an element of yours that a click has played before, for example, or in a
   frame from another site, started just after a click in the outer page.

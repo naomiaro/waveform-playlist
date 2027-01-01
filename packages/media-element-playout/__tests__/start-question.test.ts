@@ -27,11 +27,12 @@ describe('whom it asks', () => {
     const { element, play, question } = setup();
     FakeAudio.isRefusing = false;
     const made = new FakeAudio();
-    const createElement = vi.spyOn(element.ownerDocument, 'createElement').mockReturnValue(made);
+    const create = vi.spyOn(element.ownerDocument, 'createElementNS').mockReturnValue(made);
     const playMade = vi.spyOn(made, 'play');
     await question.ask();
     expect(play).not.toHaveBeenCalled();
-    expect(createElement.mock.calls).toEqual([['audio']]);
+    // By its namespace: in an SVG or XML page `createElement('audio')` is no audio element.
+    expect(create.mock.calls).toEqual([['http://www.w3.org/1999/xhtml', 'audio']]);
     expect([playMade.mock.calls.length, made.paused]).toEqual([1, true]);
     expect(question.takes('play')).toBe(false);
   });
@@ -45,7 +46,7 @@ describe('whom it asks', () => {
     const made = new FakeAudio();
     vi.spyOn(made, 'play').mockImplementation(refused);
     vi.spyOn(element, 'play').mockImplementation(refused);
-    vi.spyOn(element.ownerDocument, 'createElement').mockReturnValue(made);
+    vi.spyOn(element.ownerDocument, 'createElementNS').mockReturnValue(made);
     await expect(question.ask()).rejects.toMatchObject({ name: 'NotAllowedError' });
   });
 
@@ -141,15 +142,42 @@ describe('the events it takes', () => {
     void question.ask();
     element.networkState = 2;
     void question.ask();
-    expect(question.takes('play')).toBe(true);
-    // That was not its own, then, if the element plays: the two of an early one come together.
+    // Not its own, then: that element would be paused, and its two come together.
     element.paused = false;
+    expect(question.takes('play')).toBe(true);
     expect(question.handleLoadStart()).toBe(true);
     expect((['pause', 'play', 'pause'] as const).map((event) => question.takes(event))).toEqual([
       false,
       true,
       true,
     ]);
+  });
+
+  it('are of the one that has begun only, when two early ones are out at a loadstart', () => {
+    const { element, question } = setup();
+    element.networkState = 3;
+    void question.ask();
+    void question.ask();
+    expect(question.takes('play')).toBe(true);
+    expect(question.handleLoadStart()).toBe(false);
+    expect((['pause', 'play', 'pause'] as const).map((event) => question.takes(event))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  // The page pauses its play as it hears of it: the `pause` is still to come.
+  it('are both of a play of the page that is paused by the loadstart', () => {
+    const { element, question } = setup();
+    element.networkState = 3;
+    void question.ask();
+    element.paused = false;
+    expect(question.takes('play')).toBe(true);
+    element.paused = true;
+    expect(question.handleLoadStart()).toBe(false);
+    expect(question.takes('pause')).toBe(true);
+    expect(question.takes('play')).toBe(false);
   });
 
   // Run in WebKit: an element with no source is empty while the `pause` is still
@@ -168,6 +196,14 @@ describe('the events it takes', () => {
       const { question } = lost();
       expect(question.handleLoadStart()).toBe(false);
       expect(question.takes('play')).toBe(false);
+    });
+
+    it('tell of no play at the loadstart that comes before the next one', () => {
+      const { element, question } = lost();
+      element.paused = false;
+      expect(question.handleLoadStart()).toBe(false);
+      expect(question.takes('play')).toBe(false);
+      expect(question.takes('pause')).toBe(false);
     });
 
     it('end at the next play, which is another', () => {

@@ -17,7 +17,7 @@ export class FakeAudio extends EventTarget {
   static seekingDelay: number;
   /** The clock runs while it plays, by `Date.now()` (a fake timer's too). Without it a test moves it. */
   static isRunning: boolean;
-  /** After a pause the clock settles this much back, with no event (WebKit: up to 0.2 s). */
+  /** After a pause the clock settles this much back, not past where it ran from, with no event (WebKit: up to 0.2 s). */
   static settling: number;
   /** A load answers the plays of audio that had loaded only after its `emptied` (WebKit). */
   static isAnsweringLate: boolean;
@@ -47,7 +47,7 @@ export class FakeAudio extends EventTarget {
   muted: boolean;
   preload: string;
   /** The page it belongs to, which makes others. */
-  ownerDocument: { createElement(name: 'audio'): FakeAudio };
+  ownerDocument: { createElementNS(namespace: string, name: string): FakeAudio };
   /** Set by audio that cannot be loaded: a source whose name starts with `bad`. */
   error: unknown;
   /** A click has played it before, so it may play without one (WebKit). */
