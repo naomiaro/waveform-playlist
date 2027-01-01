@@ -160,7 +160,7 @@ grep -rnwE "removeTrack|trackEffects" src
 
 **Packages:** `@dawcore/transport`.
 
-`play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). In v20.0 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. The playback time rests until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With `useToneAdapter` nothing changes.
+`play()`, and a seek during playback, start everything that plays at one time a little ahead: 10 ms and the audio context's `baseLatency` after the call (about 13 to 15 ms with the default `latencyHint` in our runs), or 25 ms where it reports none (Firefox). In v20 they started "now", and on a busy page one track could begin 128 or 256 samples after another and stay that late until the next play. The playback time rests until the sound begins, so the playhead and recorded takes follow what is heard. A pause before then leaves the position as it was. A seek is silent for that time. With `useToneAdapter` nothing changes.
 
 The first click of a count-in is on time. It came about 30 to 45 ms late, so the first beat was short by as much. The beats are announced (`countIn`) when they were.
 
