@@ -24,15 +24,15 @@ function setup({
     disconnect() {},
     gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {} },
   });
-  const waits: (() => void)[] = [];
+  const waits: { resolve: () => void; reject: (err: unknown) => void }[] = [];
   const context = {
     state,
     currentTime: 0,
     destination: {},
     createMediaElementSource: node,
     createGain: node,
-    // Never rejects: what a browser does without a click.
-    resume: vi.fn(() => new Promise<void>((resolve) => waits.push(resolve))),
+    // Settles only when a test says so: a browser leaves it pending without a click.
+    resume: vi.fn(() => new Promise<void>((resolve, reject) => waits.push({ resolve, reject }))),
   };
   const playout = new MediaElementPlayout();
   let heard: string[] = [];
@@ -64,14 +64,18 @@ function setup({
     return told;
   };
   /** One `resume()` of several is answered: the first. */
-  const answerFirst = () => waits.shift()?.();
+  const answerFirst = () => waits.shift()?.resolve();
   /** The context runs, and what waited for it goes on (in this task). */
   const answer = async () => {
     context.state = 'running';
-    for (const resolve of waits.splice(0)) resolve();
+    for (const { resolve } of waits.splice(0)) resolve();
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
-  return { playout, element, context, events, answer, answerFirst, errors };
+  /** The context cannot be resumed. */
+  const fail = (err: unknown) => {
+    for (const { reject } of waits.splice(0)) reject(err);
+  };
+  return { playout, element, context, events, answer, answerFirst, fail, errors };
 }
 
 beforeEach(() => {
@@ -516,6 +520,21 @@ describe('the events of the question are kept, and only those', () => {
         expect([playout.isPlaying, element.paused]).toEqual([false, true]);
       }
     );
+
+    it('of the page with a play that it pauses itself: a resume() that fails then tells of no refusal', async () => {
+      const element = new FakeAudio('page.mp3');
+      element.addEventListener('play', () => element.pause(), { once: true });
+      const { playout, events, fail, errors } = setup({ element });
+      playout.play();
+      await events();
+      element.src = 'other.mp3';
+      element.play().catch(() => {});
+      await events();
+      fail(new Error('the context cannot be resumed'));
+      expect(await events()).toEqual([]);
+      expect(errors).toEqual([]);
+      expect([playout.isPlaying, element.paused]).toEqual([false, true]);
+    });
 
     it('while audio that has not loaded is asked for', async () => {
       const { playout, element, events, answer } = setup({ isPageElement: true, isUnlocked: true });
