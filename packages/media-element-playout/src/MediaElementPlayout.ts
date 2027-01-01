@@ -6,6 +6,7 @@ import {
   shownValue,
 } from '@waveform-playlist/core';
 import {
+  dropWaitingStart,
   MediaElementTrack,
   onTrackStart,
   type MediaElementTrackOptions,
@@ -336,9 +337,10 @@ export class MediaElementPlayout {
         if (isPlayOfLoad) return this._be(this._state);
         // Read as it is: the place before the load says nothing of this one.
         this._be('resting', track.currentTime, null);
-        // A start that waits for the AudioContext is dropped too. One that the
-        // page has made since the load goes on: its `play` follows.
-        if (track.element.paused) track.pause();
+        // A start that waits for the AudioContext is dropped too. A play that the
+        // page has made since the load goes on: its `play` follows, unless the
+        // page pauses it before.
+        dropWaitingStart(track);
       },
     ],
   ];
