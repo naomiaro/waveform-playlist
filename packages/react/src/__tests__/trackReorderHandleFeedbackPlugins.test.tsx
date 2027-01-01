@@ -39,6 +39,7 @@ const Slot: React.FC = () => {
     setDragSource: (value: boolean) => void dragSource.push(value),
     measureRows: () => null,
     previewDrop: () => {},
+    beginDrag: () => () => {},
   }).current;
   return (
     <div ref={elementRef} data-slot="">

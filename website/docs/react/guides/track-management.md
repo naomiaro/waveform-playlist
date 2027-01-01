@@ -64,7 +64,7 @@ import {
 </WaveformTrackControls>;
 ```
 
-`onRemove` is called with the track's id; removing the track is yours to do, with `arrangement.removeTrack(id)` (see [Adding and Removing Tracks](#adding-and-removing-tracks)). The grip's move-up and move-down buttons work with no other setup; dragging by the grip needs a `ClipInteractionProvider` above the view.
+`onRemove` is called with the track's id; removing the track is yours to do, with `arrangement.removeTrack(id)` (see [Adding and Removing Tracks](#adding-and-removing-tracks)). The grip's move-up and move-down buttons work with no other setup; dragging by the grip needs a `ClipInteractionProvider` above the view, or [a `DragDropProvider` of your own](/docs/react/guides/custom-drag-setup#track-reordering-needs-no-wiring-here).
 
 When a track is removed while something in its panel has the keyboard focus, by this button, by a button of your own or by an Undo, the focus moves to the same control of the next track, or of the previous one when it was the last. When no track is left, it moves to the timeline. The same control is the one with the same spoken name but for the track's: name the controls of your own panel alike (`Delete Vocals`, `Delete Bass`). You need no code for it, and a focus that is elsewhere on the page is left alone. If you stop rendering the view when the last track goes, move the focus yourself: the timeline it would go to is gone. If a dialog asks for confirmation first, close it before you remove the track: the focus then returns to the button that opened it, and moves on from there.
 

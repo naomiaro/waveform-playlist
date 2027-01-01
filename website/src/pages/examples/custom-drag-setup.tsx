@@ -40,6 +40,7 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
           <ul>
             <li>Drag a clip header to move the clip; it stops at its neighbours</li>
             <li>Drag a clip edge to trim it</li>
+            <li>Drag a track by its grip to reorder the tracks: the grip carries out its own drag, so the provider has no handler for it</li>
             <li>Untick the first box: the trim handles go away and headers no longer drag</li>
             <li>Tick the second box: trim handles widen from 8px to 24px, and a touch has to hold for 250ms, then move more than 3px, before it drags</li>
           </ul>
@@ -47,7 +48,7 @@ export default function CustomDragSetupExamplePage(): React.ReactElement {
           <h3>How it is wired</h3>
           <p>
             The drag behaviour comes from three pieces of the library placed in your own provider. The clips
-            are told what they may do by <code>ClipInteractionOptions</code>; <code>Waveform</code> takes no
+            are told what they may do by <code>ClipInteractionOptions</code>; no part of the view takes a
             prop for it.
           </p>
           <pre style={{
@@ -80,12 +81,12 @@ const modifiers = useMemo(
   modifiers={modifiers}
 >
   <ClipInteractionOptions enabled={interactive} touchOptimized={touchOptimized}>
-    <WaveformEditor />
+    {/* <WaveformRoot>, its parts, and <TrackReorderGrip /> beside each track's panel */}
   </ClipInteractionOptions>
 </DragDropProvider>`}
           </pre>
           <p>
-            This is shortened: the page also selects the track of a clip when its drag starts. The collision
+            This is shortened: the page also selects a clip, and its track, when its drag starts. The collision
             modifier takes the <code>arrangement</code>, so the list is not rebuilt each time the tracks change.
             The full walkthrough, with snap-to-grid and annotation dragging, is in the{' '}
             <Link to="/docs/react/guides/custom-drag-setup">Custom Drag Setup guide</Link>.

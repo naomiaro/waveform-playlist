@@ -15,19 +15,16 @@ import { WaveformTrackControls } from '../components/TrackControlsColumn';
 import { WaveformRoot } from '../components/WaveformRoot';
 import { WaveformViewOptions } from '../index';
 import { WaveformTracks } from '../components/TrackRows';
-import { useEditorControls, useTimeline } from '../contexts/providerContexts';
-import type { TrackReorderData } from '../utils/clipDragData';
+import { useTimeline } from '../contexts/providerContexts';
 import { testArrangement, TestProvider } from './helpers/arrangementProvider';
 import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
 import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c', 'd'];
-let controls: ReturnType<typeof useEditorControls>;
 let trackIds: string[] = [];
 let isReady = false;
 
 const Probe: React.FC = () => {
-  controls = useEditorControls();
   const timeline = useTimeline();
   trackIds = timeline.tracks.map(({ id }) => id);
   isReady = timeline.isReady;
@@ -68,7 +65,6 @@ async function mount() {
     slotOf,
     rowHeight,
     setWaveHeight: (height: number) => act(async () => rerender(view(height))),
-    dropIndex: (sourceOf('a').data as TrackReorderData).dropIndex,
     domOrder: () => IDS.map((_, i) => IDS.find((id) => column.children[i] === slotOf(id))),
     async drag(id: string, y: number) {
       await act(async () => {
@@ -78,6 +74,7 @@ async function mount() {
     },
     moveTo: (y: number) => act(async () => manager.actions.move({ to: { x: 10, y } })),
     stop: () => act(async () => manager.actions.stop({ canceled: true })),
+    drop: () => act(async () => manager.actions.stop()),
   };
 }
 
@@ -113,33 +110,54 @@ afterEach(async () => {
 
 describe('where the rows are, for a track-reorder drag (#615)', () => {
   /** The first y, from `top`, at which track a takes the next place, and the one after. */
-  function expectMiddles(dropIndex: TrackReorderData['dropIndex'], top: number, row: number) {
-    expect(dropIndex(top + row * 1.5 - 1)).toBe(0);
-    expect(dropIndex(top + row * 1.5)).toBe(1);
-    expect(dropIndex(top + row * 2.5 - 1)).toBe(1);
-    expect(dropIndex(top + row * 2.5)).toBe(2);
+  async function expectMiddles(
+    { arrangement, manager, drag, moveTo, drop }: Awaited<ReturnType<typeof mount>>,
+    top: number,
+    row: number
+  ) {
+    /** Where track a lands when it is dropped at `y`; it is put back. */
+    const dropIndex = async (y: number) => {
+      await drag('a', top);
+      await moveTo(y);
+      await drop();
+      const index = arrangement.getTracks().findIndex(({ id }) => id === 'a');
+      if (index > 0) act(() => arrangement.undo());
+      expect(arrangement.getTracks().map(({ id }) => id)).toEqual(IDS);
+      await waitFor(() => expect(manager.dragOperation.status.idle).toBe(true));
+      return index;
+    };
+    expect(await dropIndex(top + row * 1.5 - 1)).toBe(0);
+    expect(await dropIndex(top + row * 1.5)).toBe(1);
+    expect(await dropIndex(top + row * 2.5 - 1)).toBe(1);
+    expect(await dropIndex(top + row * 2.5)).toBe(2);
   }
 
   it('from the top of the column, wherever the page is scrolled to', async () => {
-    const { column, rowHeight, dropIndex } = await mount();
+    const view = await mount();
+    const { column, rowHeight } = view;
     expect(rowHeight).toBeGreaterThan(0);
     const total = rowHeight * IDS.length;
     drawAt(column, 300, total, total);
-    expectMiddles(dropIndex, 300, rowHeight);
+    await expectMiddles(view, 300, rowHeight);
     drawAt(column, -120, total, total);
-    expectMiddles(dropIndex, -120, rowHeight);
+    await expectMiddles(view, -120, rowHeight);
   });
 
   it.each([0.5, 1.5])('under a zoom or a scale of %s', async (scale) => {
-    const { column, rowHeight, dropIndex } = await mount();
+    const view = await mount();
+    const { column, rowHeight } = view;
     const total = rowHeight * IDS.length;
     drawAt(column, 300, total * scale, total);
-    expectMiddles(dropIndex, 300, rowHeight * scale);
+    await expectMiddles(view, 300, rowHeight * scale);
   });
 
   it("in an iframe: dnd-kit's positions are counted in the page around it", async () => {
-    const { column, slotOf, rowHeight, dropIndex } = await mount();
+    const view = await mount();
+    const { column, slotOf, rowHeight } = view;
     const frame = document.body.appendChild(document.createElement('iframe'));
+    // What dnd-kit's drag asks this document for, as the page's above.
+    frame.contentDocument!.getAnimations ??= () => [];
+    frame.contentWindow!.matchMedia ??= window.matchMedia;
     // The slot as part of the iframe's document. Only as far as dnd-kit's
     // `getFrameTransform` looks: jsdom's documents have an `AbortSignal` each,
     // and dnd-kit's listeners do not take the other one's.
@@ -147,10 +165,10 @@ describe('where the rows are, for a track-reorder drag (#615)', () => {
     const total = rowHeight * IDS.length;
     drawAt(column, 40, total, total);
     drawAt(frame, 250, 900, 900);
-    expectMiddles(dropIndex, 290, rowHeight);
+    await expectMiddles(view, 290, rowHeight);
     // The iframe drawn at half its size.
     vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 250, 250, 450));
-    expectMiddles(dropIndex, 270, rowHeight / 2);
+    await expectMiddles(view, 270, rowHeight / 2);
     frame.remove();
   });
 });
@@ -212,19 +230,15 @@ describe("the panels' slots during a track-reorder drag (#615)", () => {
   });
 
   it('do not slide after a drop at another place', async () => {
-    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const { arrangement, column, slotOf, rowHeight, drag, moveTo, drop } = await mount();
     const total = rowHeight * IDS.length;
     drawAt(column, 0, total, total);
     await drag('a', rowHeight / 2);
     await moveTo(rowHeight * 1.6);
     await waitFor(() => expect(topOf(slotOf('b'))).toBe(0));
-    // What the drop commits (ClipInteractionProvider).
-    act(() => {
-      controls.setTrackDragPreview(null);
-      controls.reorderTrack('a', 1);
-    });
+    await drop();
+    expect(arrangement.getTracks().map(({ id }) => id)).toEqual(['b', 'a', 'c', 'd']);
     expect(IDS.map((id) => slides(slotOf(id)))).toEqual([false, false, false, false]);
-    await stop();
   });
 });
 
@@ -232,18 +246,13 @@ describe('the rows of a drag are the ones on the page now (#615)', () => {
   const topOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).top);
 
   it('a second drag starts from the order the first one left', async () => {
-    const { column, slotOf, rowHeight, drag, moveTo, stop } = await mount();
+    const { column, slotOf, rowHeight, drag, moveTo, drop, stop } = await mount();
     const total = rowHeight * IDS.length;
     drawAt(column, 0, total, total);
     await drag('a', rowHeight / 2);
     await moveTo(rowHeight * 3.6);
     await waitFor(() => expect(topOf(slotOf('d'))).toBe(rowHeight * 2));
-    // What the drop commits (ClipInteractionProvider).
-    act(() => {
-      controls.setTrackDragPreview(null);
-      controls.reorderTrack('a', 3);
-    });
-    await stop();
+    await drop();
     await waitFor(() => expect(trackIds).toEqual(['b', 'c', 'd', 'a']));
 
     // a, in the last row now, up past the middle of the third. From its first

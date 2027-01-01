@@ -2,12 +2,12 @@
 //
 // Several reorder grips in one panel are handles of one slot: the one that is
 // held says how the slot looks, whatever the others do (#615). Under the real
-// ClipInteractionProvider, with a real dnd-kit drag.
+// ClipInteractionProvider and an app's own provider, with real dnd-kit drags.
 import './jsdom-polyfills'; // must be first
 import React, { StrictMode } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useDragDropManager } from '@dnd-kit/react';
+import { DragDropProvider, useDragDropManager } from '@dnd-kit/react';
 
 const { columns } = vi.hoisted(() => ({ columns: [] as { draggedTrackId: string | null }[] }));
 vi.mock('../components/FocusAfterTrackRemoval', async (importOriginal) => {
@@ -33,6 +33,8 @@ import { clip, makeFakeAdapter, track } from './helpers/engineHarness';
 import { reorderSources } from './helpers/reorderSources';
 
 const IDS = ['a', 'b', 'c'];
+type Wrapper = React.FC<React.PropsWithChildren>;
+const Plain: Wrapper = ({ children }) => <DragDropProvider>{children}</DragDropProvider>;
 type Manager = NonNullable<ReturnType<typeof useDragDropManager>>;
 let manager: Manager;
 let isReady = false;
@@ -67,10 +69,11 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe.each([
-  ['', React.Fragment],
-  [' in StrictMode', StrictMode],
-])('several grips in one panel%s (#615)', (_name, Mode) => {
+describe.each<[string, React.ElementType, Wrapper]>([
+  ['', React.Fragment, ClipInteractionProvider as Wrapper],
+  [' in StrictMode', StrictMode, ClipInteractionProvider as Wrapper],
+  [" under an app's provider", React.Fragment, Plain],
+])('several grips in one panel%s (#615)', (_name, Mode, Provider) => {
   /** `grips`: the keys of the grips in every panel. */
   async function mount(grips: readonly string[]) {
     const arrangement = testArrangement(IDS.map((id) => track(id, [clip(`clip-${id}`, 0, 1)])));
@@ -78,7 +81,7 @@ describe.each([
     const page = (keys: readonly string[]) => (
       <Mode>
         <TestProvider arrangement={arrangement} createAdapter={() => adapter}>
-          <ClipInteractionProvider>
+          <Provider>
             <Probe />
             <WaveformRoot>
               <WaveformTrackControls>
@@ -88,7 +91,7 @@ describe.each([
               </WaveformTrackControls>
               <WaveformTracks />
             </WaveformRoot>
-          </ClipInteractionProvider>
+          </Provider>
         </TestProvider>
       </Mode>
     );

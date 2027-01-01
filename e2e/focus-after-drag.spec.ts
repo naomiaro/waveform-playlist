@@ -58,6 +58,7 @@ test.describe('The focus after a drag in React', { tag: ['@react', '@accessibili
     });
   });
 
+  // Not in WebKit, where a press with the mouse gives the grip, a button, no focus.
   test.describe('of a track', () => {
     // React's reorder at the drop moves one of the two slots in the DOM: the
     // dragged one on the way down, the other on the way up.

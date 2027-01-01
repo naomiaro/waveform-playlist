@@ -1,5 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react';
-import { flushSync } from 'react-dom';
+import React, { useMemo, useRef } from 'react';
 import { DragDropProvider } from '@dnd-kit/react';
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers';
 import type { Modifiers } from '@dnd-kit/abstract';
@@ -10,15 +9,15 @@ import {
   useTimelineAxis,
   useTimeline,
   useEditorControls,
-  useDragGuardOptional,
 } from '../contexts/providerContexts';
 import { useClipDragHandlers } from '../hooks/useClipDragHandlers';
 import { useSnapFunction } from '../hooks/useSnapFunction';
 import { DestroyAfterCommit } from '../providerInternals/DestroyAfterCommit';
 import { DragWatch } from '../providerInternals/DragWatch';
+import { isDragOver } from '../providerInternals/dragOver';
 import { useDragSensors } from '../hooks/useDragSensors';
 import { ClipCollisionModifier } from '../modifiers/ClipCollisionModifier';
-import { trackOfDragData, type TrackReorderData } from '../utils/clipDragData';
+import { trackOfDragData } from '../utils/clipDragData';
 import { dragPlugins } from '../utils/dragPlugins';
 import { SnapToGridModifier } from '../modifiers/SnapToGridModifier';
 import {
@@ -71,8 +70,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
   const snap = snapProp ?? inherited.snap;
   const axis = useTimelineAxis();
   const { tracks } = useTimeline();
-  const { setSelectedTrackId, setSelectedClipId, reorderTrack, setTrackDragPreview } =
-    useEditorControls();
+  const { setSelectedTrackId, setSelectedClipId } = useEditorControls();
 
   // The one snap function: the move modifier and the trim snap both use it.
   // `undefined` when the snap is off or there is no grid.
@@ -102,63 +100,21 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
     onDragEnd,
   } = useClipDragHandlers({ snapSamplePosition });
 
-  // Undo and redo do nothing during a track-reorder drag (#848, #906); the
-  // clip drags mark the guard in useClipDragHandlers.
-  const dragGuard = useDragGuardOptional();
-  const endReorderGuardRef = useRef<(() => void) | null>(null);
-  const endReorderGuard = useCallback(() => {
-    endReorderGuardRef.current?.();
-    endReorderGuardRef.current = null;
-  }, []);
-  // A drag cut short by unmount may not get its dragend.
-  React.useEffect(() => endReorderGuard, [endReorderGuard]);
-
-  // A drag selects its clip, or its track: a finger's drag sends no press that would.
+  // A drag selects its clip: a finger's drag sends no press that would. Not the
+  // drag of a track, which its handle carries out (`useTrackReorderHandle`).
   const onDragStart = React.useCallback(
     (event: Parameters<typeof handleDragStart>[0]) => {
       const data = event.operation?.source?.data as
         | { kind?: string; clipId?: ClipId; trackId?: TrackId; trackIndex?: number }
         | undefined;
-      if (data?.kind === 'track-reorder') {
-        endReorderGuard();
-        endReorderGuardRef.current = dragGuard?.begin() ?? null;
-        if (data.trackId) setSelectedTrackId(data.trackId);
-        return; // clip handler guards also skip this kind
-      }
+      if (data?.kind === 'track-reorder' || isDragOver(event)) return;
       const track = data ? trackOfDragData(tracksRef.current, data) : undefined;
       const clip = track?.clips.find(({ id }) => id === data?.clipId);
       if (clip) setSelectedClipId(clip.id);
       else if (track) setSelectedTrackId(track.id);
       handleDragStart(event);
     },
-    [handleDragStart, setSelectedTrackId, setSelectedClipId, dragGuard, endReorderGuard]
-  );
-
-  // Wrap onDragEnd: track-reorder sources commit via reorderTrack, clip sources
-  // flow through to the existing move/trim handler unchanged.
-  const handleDragEnd = React.useCallback(
-    (event: Parameters<typeof onDragEnd>[0]) => {
-      const data = event.operation.source?.data as Partial<TrackReorderData> | undefined;
-      if (data?.kind === 'track-reorder') {
-        endReorderGuard();
-        const { trackId, dropIndex } = data;
-        const toIndex =
-          event.canceled || !dropIndex ? null : dropIndex(event.operation.position.current.y);
-        // ONE commit for the reorder and the cleared preview. dnd-kit calls
-        // this inside `startTransition`, where clearing the preview would be
-        // a transition update while the reorder (the arrangement, read with
-        // `useSyncExternalStore`) renders at once. Nothing here remounts the
-        // slots: the item is the keyed slot itself (#796).
-        flushSync(() => {
-          setTrackDragPreview(null);
-          // The arrangement ignores a move to the place the track has.
-          if (trackId && toIndex !== null) reorderTrack(trackId, toIndex);
-        });
-        return;
-      }
-      onDragEnd(event);
-    },
-    [onDragEnd, reorderTrack, setTrackDragPreview, endReorderGuard]
+    [handleDragStart, setSelectedTrackId, setSelectedClipId]
   );
 
   // Build modifiers array
@@ -183,7 +139,7 @@ export const ClipInteractionProvider: React.FC<ClipInteractionProviderProps> = (
         plugins={dragPlugins}
         onDragStart={onDragStart}
         onDragMove={onDragMove}
-        onDragEnd={handleDragEnd}
+        onDragEnd={onDragEnd}
         modifiers={modifiers}
       >
         {/* An outside change to what is dragged cancels the drag (#848). */}
