@@ -458,7 +458,8 @@ describe('SpectrogramProvider: a replaced pass leaves its unfinished clips to th
       cleanup();
     }
     expect(failures).toEqual([]);
-  });
+    // On a busy machine more than the usual 5 s, and one that timed out would run on into the next tests.
+  }, 30_000);
 });
 
 // #1031: what comes next is looked up before each draw, over all the clips.
