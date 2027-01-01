@@ -472,6 +472,7 @@ export class SpectrogramOrchestrator extends EventTarget {
    */
   protected abortPass(): void {
     this.onShown?.();
+    this.wake?.();
     this.generation += 1;
     this.drawing = null;
     this.pool.abortGeneration(this.generation);
@@ -896,11 +897,12 @@ export class SpectrogramOrchestrator extends EventTarget {
 
   protected yieldUntilIdle(): Promise<void> {
     return new Promise((resolve) => {
-      this.wake = () => {
-        this.wake = null;
+      const wake = () => {
+        // Also called when the page is idle after the wait has been ended.
+        if (this.wake === wake) this.wake = null;
         resolve();
       };
-      const { wake } = this;
+      this.wake = wake;
       if (typeof requestIdleCallback === 'function') requestIdleCallback(wake);
       else setTimeout(wake, 0);
     });

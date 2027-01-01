@@ -533,7 +533,10 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
     expect(events).toEqual(['ready a', 'ready a']);
   });
 
-  it('and nothing off screen is computed before it does, for a while', async () => {
+  it.each([
+    ['in the buffer', 2000],
+    ['past it', 1000],
+  ])('and nothing %s is computed before it does, for a while', async (_, bufferEnd) => {
     const { orch, mockPool, asked, answer, answerAll, draws } = setup({
       a1: { left: 0, chunks: 2 },
       b1: { left: 1000, chunks: 1 },
@@ -552,7 +555,7 @@ describe('SpectrogramOrchestrator: when a track is ready (#1031)', () => {
       ms === 100
         ? limits.push(callback)
         : setTimer(callback, ms, ...rest)) as unknown as typeof setTimeout);
-    orch.setViewport(showing());
+    orch.setViewport(showing(bufferEnd));
     await settle();
     await answer();
     expect(asked).toHaveLength(0);
@@ -758,6 +761,28 @@ describe('SpectrogramOrchestrator: a scroll (#1031)', () => {
     await settle();
     expect(events).toEqual(['ready a', 'ready a']);
   });
+});
+
+it('a new look while the pass waits for an idle page is drawn without that wait', async () => {
+  const idle: Array<() => void> = [];
+  vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+  const { orch, registerCanvas, answer, draws } = setup({
+    a1: { left: 0, chunks: 2 },
+    b1: { left: 0, chunks: 0 },
+  });
+  orch.setViewport(showing());
+  await settle();
+  await answer(); // a1:0; the pass waits with a1:1
+  orch.setColorMap('magma');
+  await settle();
+  await answer();
+  expect(draws()).toEqual(['a1:0', 'a1:0']);
+  // The page is idle for the old pass: the wait of this one can still be ended.
+  idle[0]();
+  registerCanvas('b1', 0);
+  await settle();
+  await answer();
+  expect(draws()).toEqual(['a1:0', 'a1:0', 'b1:0']);
 });
 
 it('a new look while the pass waits for an idle page: the old pass asks for nothing', async () => {

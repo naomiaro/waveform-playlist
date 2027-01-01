@@ -186,6 +186,21 @@ describe('SpectrogramPainter: a canvas that mounts', () => {
     expect(drawn()).toEqual(['b:0']);
   });
 
+  it('on screen: it does not wait either after a pass that was stopped in such a wait', async () => {
+    idle = [];
+    const { register, paint, painter, answer, drawn } = setUp({});
+    register('a:3');
+    paint();
+    painter.abort();
+    paint();
+    idle[0](); // of the pass that was stopped
+    register('b:0');
+    paint();
+    await tick();
+    await answer();
+    expect(drawn()).toEqual(['b:0']);
+  });
+
   it('after all is drawn, is the only one drawn', async () => {
     const { register, paint, finish, drawn } = setUp({});
     register('a:0');

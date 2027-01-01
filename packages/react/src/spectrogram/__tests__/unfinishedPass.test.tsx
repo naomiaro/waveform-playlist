@@ -570,7 +570,10 @@ describe('SpectrogramProvider: the order over all clips', () => {
     ]);
     await answer(); // c1:0; the FFT of c2:0, just past the screen, is under way
     screen.scrollLeft = 2200; // c1:3 is on screen, c2:0 is not
-    document.dispatchEvent(new Event('scroll'));
+    // At the view's own element: a scroll does not bubble.
+    const element = document.body.appendChild(document.createElement('div'));
+    element.dispatchEvent(new Event('scroll'));
+    element.remove();
     await act(async () => fake.requests[0].abort());
     await settle();
     expect(drawn()).toEqual(['c1:0', 'c1:3', 'c2:0']);
@@ -639,6 +642,18 @@ describe('SpectrogramProvider: the order over all clips', () => {
     expect(drawn()).toEqual(['c1:0', 'c1:1', 'c1:2', 'c2:0']);
     expect(fake.asked).toHaveLength(4);
     expect(fake.aborted).toHaveLength(aborts);
+  });
+
+  it('one that is released on screen no longer keeps its FFT from stopping', async () => {
+    await mountChunks(0, [
+      ['c1', 0],
+      ['c2', 0],
+    ]);
+    const aborts = fake.aborted.length;
+    await act(async () => fake.integration!.unregisterSpectrogramCanvas('c1-ch0-chunk0'));
+    expect(fake.aborted).toHaveLength(aborts + 1);
+    await settle();
+    expect(drawn()).toEqual(['c2:0']);
   });
 
   it('an unmount ends the drawing', async () => {

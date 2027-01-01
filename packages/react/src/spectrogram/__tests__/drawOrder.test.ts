@@ -41,6 +41,18 @@ describe('DrawOrder (#1031)', () => {
     expect(made.every(({ place }) => place.mock.calls.length === 2)).toBe(true);
   });
 
+  it.each([
+    ['scrolled', { scrollLeft: 3000 }],
+    ['made wider', { clientWidth: 3500 }],
+  ])('looks again when the view was %s', (_, change) => {
+    const view = { scrollLeft: 0, clientWidth: 900 } as HTMLElement;
+    const { job } = makeJob(3000, 1);
+    const order = new DrawOrder([{ ...job, container: () => view }], () => null);
+    expect(order.next()?.tier).toBe('remainingIndices');
+    Object.assign(view, change);
+    expect(order.next()?.tier).toBe('viewportIndices');
+  });
+
   it('a draw of what is on screen holds it up only when it reaches past the overscan', () => {
     const { job } = makeJob(0, 4);
     const order = new DrawOrder([job], () => null);

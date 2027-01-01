@@ -2385,6 +2385,10 @@ export class DawEditorElement
     v.scrollSelector = '.scroll-area';
     // Only the empty grid is sized from the area's height (_emptyGridHeight).
     v.rendersOnHeightChange = () => this.grid && this._getOrderedTracks().length === 0;
+    // A render on its way tells them itself, with the canvases of its zoom.
+    v.onSmallScroll = () => {
+      if (!this.isUpdatePending) this._tellSpectrogramViewport();
+    };
     return v;
   })();
   private _scrollSync = (() => {
@@ -3907,26 +3911,33 @@ export class DawEditorElement
     // After the sync: the browser scrolls to the control that gets the focus.
     if (this.shadowRoot) this._focusAfterRemoval.drawn(this.shadowRoot, this._returnFocus);
     // On every update: a scroll, a resize and a zoom change what is on screen,
-    // and so does a clip that has moved. The orchestrator compares: what is on
-    // screen is read as it is then, so only a scroll that moves the buffer on
-    // draws again.
-    const viewport = this._viewport;
-    const { containerWidth, visibleStart, visibleEnd } = viewport;
-    if (viewport.attached) {
-      this._spectrogramController?.setViewport({
-        get visibleStartPx() {
-          return viewport.liveScrollLeft;
-        },
-        get visibleEndPx() {
-          return viewport.liveScrollLeft + containerWidth;
-        },
-        bufferStartPx: visibleStart,
-        bufferEndPx: visibleEnd,
-        samplesPerPixel: this._exactSpp,
-        sampleRate: this.sampleRate,
-      });
-    }
+    // and so does a clip that has moved.
+    this._tellSpectrogramViewport();
   }
+
+  /**
+   * Tells the spectrograms what is on screen. The orchestrator compares: with the
+   * same buffer it only stops a computation that holds up what is on screen now,
+   * so this is called for each small scroll too.
+   */
+  private _tellSpectrogramViewport(): void {
+    const viewport = this._viewport;
+    if (!viewport.attached) return;
+    const { containerWidth, visibleStart, visibleEnd } = viewport;
+    this._spectrogramController?.setViewport({
+      get visibleStartPx() {
+        return viewport.liveScrollLeft;
+      },
+      get visibleEndPx() {
+        return viewport.liveScrollLeft + containerWidth;
+      },
+      bufferStartPx: visibleStart,
+      bufferEndPx: visibleEnd,
+      samplesPerPixel: this._exactSpp,
+      sampleRate: this.sampleRate,
+    });
+  }
+
   /**
    * The manual slot assignment (#484), from the rows just drawn and the
    * children: derived after every render, never stored.

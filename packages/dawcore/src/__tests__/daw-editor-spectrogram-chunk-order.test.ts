@@ -77,10 +77,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const LENGTH = 60;
-
-/** A clip of 60 s, six chunks at 100 px a second, with its first chunk on screen. */
-async function mounted(start: number) {
+/**
+ * Clips at 100 px a second, a track each: by default one of 60 s, six chunks.
+ * The screen is 900 px wide, by default with the first chunk on it.
+ */
+async function mounted(
+  start: number,
+  { from = start * 100 + 50, length = 60, others = [] as number[] } = {}
+) {
   const editor: Editor = await mountEditor({
     adapter: makeFakeAdapter({ sampleRate: 48000 }).adapter,
     before: (e) => {
@@ -89,31 +93,33 @@ async function mounted(start: number) {
     },
   });
   // What is on screen, which happy-dom does not lay out.
-  const from = start * 100 + 50;
   const screen = { scrollLeft: from, updated: from };
   Object.defineProperties(editor._viewport, {
     _scrollContainer: { value: screen, writable: true },
+    _lastScrollLeft: { value: from, writable: true },
     containerWidth: { value: 900 },
     // Of the last scroll of 100 px or more, as the controller has them.
     visibleStart: { get: () => Math.max(0, screen.updated - 1350) },
     visibleEnd: { get: () => screen.updated + 2250 },
   });
-  const clip = createClipFromSeconds({
-    start,
-    duration: LENGTH,
-    audioBuffer: makeAudioBuffer(LENGTH),
-  });
+  const clips = [start, ...others].map((at) =>
+    createClipFromSeconds({ start: at, duration: length, audioBuffer: makeAudioBuffer(length) })
+  );
+  const [clip] = clips;
   const settled = async () => {
     await editor.updateComplete;
     await new Promise((resolve) => setTimeout(resolve, 60)); // the frame that registers
     await tick(20); // each lets a pass go on past one wait for an idle page
   };
-  editor.arrangement.addTrack({
-    ...createTrack({ name: 's', clips: [clip] }),
-    renderMode: 'spectrogram',
-  });
+  for (const own of clips) {
+    editor.arrangement.addTrack({
+      ...createTrack({ name: 's', clips: [own] }),
+      renderMode: 'spectrogram',
+    });
+  }
   return {
     editor,
+    clipIds: clips.map(({ id }) => id),
     settled,
     async scrollTo(px: number) {
       screen.scrollLeft = screen.updated = px;
@@ -123,6 +129,7 @@ async function mounted(start: number) {
     /** A scroll of less than 100 px, for which the editor does not update. */
     scrollALittle(px: number) {
       screen.scrollLeft += px;
+      editor.shadowRoot.querySelector('.scroll-area').dispatchEvent(new Event('scroll'));
     },
     async moveTo(seconds: number) {
       editor.arrangement.moveClip(
@@ -185,6 +192,50 @@ it('<daw-editor>: a chunk a small scroll brought on screen is on screen (#1031)'
   expect(chunks()).toEqual([[0], [1]]); // without chunk 2 of the buffer
 });
 
+describe('<daw-editor>: a scroll of less than 100 px, for which it does not render (#1031)', () => {
+  it('stops a computation off screen for a clip it brings on screen', async () => {
+    const release: Array<() => void> = [];
+    pool.computeFFT = () => new Promise((resolve) => release.push(resolve));
+    // 3800 to 4800 px, and from 6000 px on: both beside the screen.
+    const { editor, clipIds, settled, scrollALittle } = await mounted(38, {
+      length: 10,
+      from: 5050,
+      others: [60],
+    });
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    const renders = vi.spyOn(editor, 'requestUpdate');
+    scrollALittle(90); // the second clip is 50 px right of the screen
+    expect(renders).not.toHaveBeenCalled();
+    release[0](); // too late: that of the first clip was stopped
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    release[1]();
+    await settled();
+    expect(pool.draws[0]).toEqual([`${clipIds[1]}-ch0-chunk0`]);
+  });
+
+  it('does not tell again that a track is ready', async () => {
+    const { editor, settled, scrollALittle } = await mounted(50);
+    const ready = vi.fn();
+    editor.addEventListener('daw-spectrogram-ready', ready);
+    await settled();
+    expect(ready).toHaveBeenCalledTimes(1);
+    scrollALittle(90);
+    await settled();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a new zoom to the render that lays the canvases out for it', async () => {
+    const { editor, settled, scrollALittle } = await mounted(50);
+    await settled();
+    const told = vi.spyOn(editor._spectrogramController, 'setViewport');
+    editor.samplesPerPixel = 960;
+    scrollALittle(90);
+    expect(told).not.toHaveBeenCalled();
+    await editor.updateComplete;
+    expect(told).toHaveBeenCalled();
+  });
+});
+
 describe('<daw-spectrogram>: a registered canvas says where it is (#1031)', () => {
   async function registered() {
     const places: Array<() => number> = [];
@@ -223,12 +274,17 @@ describe('<daw-spectrogram>: a registered canvas says where it is (#1031)', () =
 
 describe('<daw-spectrogram>: all of them register in one frame (#1031)', () => {
   /** An editor with an element for each clip, whose registration goes to `register`. */
-  function mountElements(clipIds: string[], register: (clipId: string) => void) {
+  function mountElements(
+    clipIds: string[],
+    register: (clipId: string, onDrawn: () => void) => void,
+    unregister: (canvasId: string) => void = () => {}
+  ) {
     const editor = document.createElement('div');
     Object.defineProperty(editor, 'tagName', { value: 'DAW-EDITOR' });
     Object.assign(editor, {
-      _spectrogramRegisterCanvas: (reg: { clipId: string }) => register(reg.clipId),
-      _spectrogramUnregisterCanvas: () => {},
+      _spectrogramRegisterCanvas: (reg: { clipId: string; onDrawn: () => void }) =>
+        register(reg.clipId, reg.onDrawn),
+      _spectrogramUnregisterCanvas: unregister,
     });
     document.body.append(editor);
     const elements = clipIds.map((clipId) =>
@@ -264,5 +320,35 @@ describe('<daw-spectrogram>: all of them register in one frame (#1031)', () => {
     frames.slice(1).forEach((frame) => frame(0));
     vi.unstubAllGlobals();
     expect(seen).toEqual(['b', 'd']);
+  });
+
+  it('one whose old canvases cannot be released keeps none of the others waiting', async () => {
+    const seen: string[] = [];
+    let isBroken = false;
+    const elements = mountElements(
+      ['a', 'b'],
+      (clipId, onDrawn) => {
+        seen.push(clipId);
+        onDrawn();
+      },
+      (canvasId) => {
+        if (isBroken && canvasId.startsWith('a-')) throw new Error('no worker');
+      }
+    );
+    await vi.waitFor(() => expect(seen).toEqual(['a', 'b']));
+    await new Promise((resolve) => setTimeout(resolve, 100)); // the frames after which they are seen
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    );
+    // A trimmed part: the canvases there are stay until the frame of the new ones.
+    for (const element of elements) Object.assign(element, { clipOffsetSeconds: 1, length: 400 });
+    await Promise.all(elements.map((element) => element.updateComplete));
+    isBroken = true;
+    expect(() => frames[0](0)).toThrow('no worker');
+    frames.slice(1).forEach((frame) => frame(0));
+    isBroken = false;
+    vi.unstubAllGlobals();
+    expect(seen).toEqual(['a', 'b', 'b']);
   });
 });
